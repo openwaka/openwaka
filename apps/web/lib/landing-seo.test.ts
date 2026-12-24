@@ -4,10 +4,11 @@ import { describe, it } from "node:test";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
+import { listAutomationTemplates } from "@/lib/automation-templates";
 import { validateDocImageBytes } from "@/lib/docs-renderer/image-meta";
 import { applicationUrl, dubApplication, showPartnerProgram } from "@/lib/partner-program";
-import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
-import { getInfoDocument, LEGAL_ADDRESS, LEGAL_ENTITY, SUPPORT_EMAIL } from "@/components/landing/legal-content";
+import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { getInfoDocument, LEGAL_ADDRESS, LEGAL_ENTITY, PRIVACY_EMAIL, SUPPORT_EMAIL } from "@/components/landing/legal-content";
 import { SLACK_BOT_SCOPES } from "@/lib/slack-app-manifest";
 import { LOCALES, type Locale } from "@/lib/locale";
 import { SITE_ORIGIN, siteOrigin } from "@/lib/site";
@@ -24,12 +25,15 @@ const PATHS = [
   PRICING_PATH,
   EXPERTS_PATH,
   SLACK_PATH,
+  TEAMS_PATH,
   "/integrations",
   ...SOLUTION_PAGES.map(solutionHref),
   PLAYBOOKS_PATH,
   ...SKILL_SOLUTION_SLUGS.map(skillSolutionHref),
   ...INFO_PATHS,
 ] as const;
+
+const TEMPLATE_PATHS = ["/templates", ...listAutomationTemplates().map(item => `/templates/${item.id}` as const)] as const;
 
 describe("public page addresses", () => {
   it("uses the OpenWaka channel by default and validates optional Dub overrides", () => {
@@ -66,7 +70,7 @@ describe("public page addresses", () => {
   });
 
   it("make each version its own canonical, with the same alternates", () => {
-    for (const path of PATHS) {
+    for (const path of [...PATHS, ...TEMPLATE_PATHS]) {
       for (const locale of LOCALES) {
         const metadata = publicPageMetadata({ path, locale, title: "t", description: "d" });
         assert.equal(metadata.alternates?.canonical, localePath(path, locale));
@@ -119,7 +123,7 @@ describe("sitemap", () => {
     // The Docs exist in fewer languages; lib/product-docs.test.ts checks their entries.
     const entries = sitemap().filter((entry) => !/\/docs(\/|$)/.test(entry.url));
     const urls = entries.map((entry) => entry.url);
-    const indexed = PATHS.filter((path) => path !== EXPERTS_PATH || applicationUrl);
+    const indexed = [...PATHS, ...TEMPLATE_PATHS].filter((path) => path !== EXPERTS_PATH || applicationUrl);
     assert.equal(new Set(urls).size, indexed.length * LOCALES.length);
     assert.equal(urls.includes(SITE_ORIGIN + EXPERTS_PATH), !!applicationUrl);
     for (const entry of entries) {
@@ -129,6 +133,9 @@ describe("sitemap", () => {
       // Reciprocal: the entry is one of its own alternates, and every alternate has its own entry.
       assert.ok(Object.values(languages).includes(entry.url), `${entry.url} lists itself`);
       for (const href of Object.values(languages)) assert.ok(urls.includes(href), `${href} has an entry`);
+    }
+    for (const path of TEMPLATE_PATHS) {
+      for (const locale of LOCALES) assert.ok(urls.includes(SITE_ORIGIN + localePath(path, locale)));
     }
     assert.ok(urls.includes(SITE_ORIGIN));
     assert.ok(urls.includes(`${SITE_ORIGIN}/pt-br/product`));
@@ -144,6 +151,7 @@ describe("sitemap", () => {
     assert.ok(urls.includes(`${SITE_ORIGIN}/zh/pricing`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/pt-br/pricing`));
     for (const locale of LOCALES) assert.ok(urls.includes(SITE_ORIGIN + localePath(SLACK_PATH, locale)));
+    for (const locale of LOCALES) assert.ok(urls.includes(SITE_ORIGIN + localePath(TEAMS_PATH, locale)));
     assert.ok(urls.includes(`${SITE_ORIGIN}/privacy`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/terms`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/support`));
@@ -192,6 +200,7 @@ describe("search snippets", () => {
         ["playbooks", meta.playbooks],
         ["pricing", meta.pricing],
         ["slack", meta.slack],
+        ["teams", meta.teams],
         ["experts", meta.experts],
         ...SKILL_SOLUTIONS.map(
           (solution) =>
@@ -225,6 +234,16 @@ describe("search snippets", () => {
 });
 
 describe("legal and support pages", () => {
+  it("uses OpenWaka contact emails in every language", () => {
+    assert.equal(SUPPORT_EMAIL, "support@openwaka.com");
+    assert.equal(PRIVACY_EMAIL, "privacy@openwaka.com");
+    for (const locale of LOCALES) {
+      for (const page of ["privacy", "terms", "support", "security"] as const) {
+        assert.doesNotMatch(JSON.stringify(getInfoDocument(page, locale)), /@aisa\.one/i, `${locale}/${page} contains a legacy email address`);
+      }
+    }
+  });
+
   it("matches the exact Slack bot scope set in the Privacy Policy and includes support contact in every language", () => {
     const expectedScopes = [...SLACK_BOT_SCOPES].sort();
     for (const locale of LOCALES) {
@@ -243,10 +262,16 @@ describe("legal and support pages", () => {
         /recent messages and earlier threads|近期消息和更早的话题|mensagens recentes e tópicos anteriores/,
         `${locale} privacy policy says Waka can read recent channel messages and earlier threads`,
       );
+      assert.match(historyRow[1], /1:1 DM with Waka|一对一私信|DM individual com a Waka/, `${locale} privacy policy limits private channel reads`);
+      const retention = slackSection.bullets?.join("\n") ?? "";
+      for (const fact of [/\b50\b/, /\b7\b/, /\b30\b/, /\b24\b/]) assert.match(retention, fact, `${locale} privacy policy states Slack cache and review retention`);
 
       const privacy = JSON.stringify(privacyDoc);
       const terms = JSON.stringify(getInfoDocument("terms", locale));
       const support = JSON.stringify(getInfoDocument("support", locale));
+      const removal = getInfoDocument("support", locale).sections.flatMap((section) => section.qa ?? [])
+        .find(({ a }) => a.includes("openwaka.com/channels") && a.includes("14"));
+      assert.ok(removal?.a.includes(PRIVACY_EMAIL) && !removal.a.includes(SUPPORT_EMAIL), `${locale} support sends Slack data removal to the privacy email`);
       assert.ok(privacy.includes(SUPPORT_EMAIL), `${locale} privacy policy names support email`);
       assert.ok(terms.includes(SUPPORT_EMAIL), `${locale} terms name support email`);
       assert.ok(support.includes(SUPPORT_EMAIL), `${locale} support page names support email`);
@@ -263,5 +288,41 @@ describe("legal and support pages", () => {
       /<span>\{`© \$\{LEGAL_ENTITY\} · \$\{LEGAL_ADDRESS\}`\}<\/span>/,
       "public landing footer renders the legal entity copyright and registered address",
     );
+  });
+
+  it("states in every language how Slack data is used, who processes it and when it is deleted", () => {
+    assert.equal(SLACK_BOT_SCOPES.length, 28);
+    for (const locale of LOCALES) {
+      const { sections } = getInfoDocument("privacy", locale);
+      const section = (id: string) => sections.find((item) => item.id === id)!;
+      const slack = section("slack-data-practices");
+      const scope = (name: string) => slack.table!.rows.find(([cell]) => cell.includes(name))![1];
+      assert.match(scope("channels:history"), /event trigger|事件触发器|gatilho de eventos/i, `${locale} event triggers`);
+      assert.match(scope("channels:manage"), /admin or owner|管理员或所有者|administrador ou proprietário/, `${locale} channel creation`);
+      assert.match(scope("users:read.email"), /never use Slack-sourced emails|来自 Slack 的邮箱绝不用于|Nunca usamos e-mails vindos do Slack/, `${locale} Slack emails`);
+
+      const bullet = (start: RegExp) => slack.bullets!.find((text) => start.test(text)) ?? "";
+      assert.match(bullet(/^(No model training|不用于模型训练|Sem treino)/), /any AI models|任何 AI 模型|nenhum modelo de IA/, `${locale} training`);
+      const review = bullet(/^(Review drafts|外部频道的审核草稿|Rascunhos de revisão)/);
+      assert.match(review, /\b24\b/);
+      assert.match(review, /scheduled background cleanup|定时后台任务|limpeza agendada/, `${locale} review cleanup`);
+      const cleanup = bullet(/^(Disconnect and uninstall|断开与卸载|Desconexão)/);
+      const automatic = /automatically and permanently|自动永久删除|automática e permanente/;
+      for (const fact of [/app_uninstalled/, /tokens_revoked/, /\b14\b/, automatic, /\/team/]) assert.match(cleanup, fact, `${locale} disconnect cleanup`);
+
+      const providers = section("subprocessors").table!.rows;
+      for (const name of ["Anthropic", "OpenAI", "Google", "Vercel AI Gateway", "PostHog", "Dub"]) {
+        assert.ok(providers.some(([provider]) => provider.includes(name)), `${locale} names ${name}`);
+      }
+      const retention = section("retention").bullets!;
+      assert.ok(retention.some((text) => automatic.test(text) && /\b14\b/.test(text)), `${locale} Slack retention`);
+      assert.ok(retention.some((text) => /^(AI memory|AI 记忆|Memória de IA)/.test(text) && /\b14\b/.test(text) && text.includes("/account")), `${locale} memory retention`);
+      assert.doesNotMatch(JSON.stringify(sections), /train foundation AI|训练基础大模型|modelos de IA fundamentais/, locale);
+      assert.doesNotMatch(JSON.stringify(getInfoDocument("terms", locale).sections), /train foundation AI|训练基础大模型|modelos de IA fundamentais/, `${locale} terms`);
+
+      const deletion = getInfoDocument("support", locale).sections.find(({ id }) => id === "data-and-security")!.paragraphs!.join(" ");
+      assert.match(deletion, /Slack[^.。]*\b14\b|\b14\b[^.。]*Slack/, `${locale} support deletion time for Slack`);
+      assert.match(deletion, /\b30\b/, `${locale} support deletion time for other records`);
+    }
   });
 });

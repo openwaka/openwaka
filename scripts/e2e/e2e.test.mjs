@@ -11,6 +11,7 @@ import { buildReport, parseStory, testSlug } from "./report.mjs";
 import { adInsights, RAISED_ADSET, SHOP_HISTORY_DAYS, shopOrders } from "./connector-data.mjs";
 import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
+import { startMemberEvals } from "./member-evals.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
 import { assertLocalOnly, buildStackEnv } from "./stack.mjs";
 
@@ -405,4 +406,26 @@ test("publish-report passes the preview project and scope to the deploy command"
   });
   assert.equal(published.url, "https://reports-preview.vercel.app");
   assert.equal(published.commented, false);
+});
+
+test("an eval run survives Postgres closing one of its idle connections", async (t) => {
+  const saved = { ...process.env };
+  t.after(() => {
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
+    Object.assign(process.env, saved);
+  });
+  t.mock.method(console, "warn", () => {});
+  const members = await startMemberEvals();
+  t.after(members.close);
+  const admin = await members.pool.connect();
+  try {
+    const { rows: [idle] } = await members.pool.query("SELECT pg_backend_pid() AS pid");
+    // Without a listener on the pool, this error ends the process even when every case passed.
+    const closed = once(members.pool, "error");
+    await admin.query("SELECT pg_terminate_backend($1)", [idle.pid]);
+    await closed;
+    assert.equal(members.pool.listenerCount("error"), 1);
+  } finally {
+    admin.release();
+  }
 });

@@ -10,7 +10,7 @@ import { memberAuth } from "./whatsapp-auth";
 
 export async function slackRoomFixture(t: TestContext, organizationId: string, profiles: Record<string, string>) {
   const team = "T" + randomUUID().replaceAll("-", "").toUpperCase();
-  const room = { guest: false, senderGuest: false, external: false, unavailable: false, peer: "USENDER", name: "partners" };
+  const room = { joined: true, archived: false, members: ["UBOT", "ULISTENER"], guest: false, senderGuest: false, external: false, unavailable: false, peer: "USENDER", name: "partners" };
   process.env.CHANNEL_SECRET_KEY ||= "slack-room-tests-only";
   await db.insert(tables.slackConnection).values({
     organizationId, slackTeamId: team, slackTeamName: "Workspace", appId: "AAPP", botUserId: "UBOT",
@@ -24,13 +24,18 @@ export async function slackRoomFixture(t: TestContext, organizationId: string, p
     const channel = body.get("channel") ?? "";
     const sender = body.get("user") ?? "";
     switch (url.pathname.split("/").at(-1)) {
+      case "chat.update": return Response.json({ ok: true, ts: "1.1", channel: "DCREATOR" });
+      case "conversations.list": return Response.json({ ok: true, channels: [
+        { id: "CPUBLIC", name: room.name, is_member: room.joined, is_shared: room.external, is_channel: true, is_private: false },
+      ] });
       case "conversations.info":
+        if (channel === "COTHERTEAM") return Response.json({ ok: false, error: "channel_not_found" });
         return Response.json(room.unavailable ? { ok: false, error: "missing_scope" } : { ok: true, channel: {
-          id: channel, name: room.name, is_shared: room.external, is_channel: channel.startsWith("C"), is_private: channel === "CPRIVATE",
+          id: channel, name: room.name, is_member: room.joined, is_archived: room.archived, is_shared: room.external, is_channel: channel.startsWith("C"), is_private: channel === "CPRIVATE",
           is_mpim: channel.startsWith("G"), is_im: channel.startsWith("D"), user: room.peer,
         } });
-      case "conversations.members": return Response.json({ ok: true, members: ["UBOT", "ULISTENER"] });
-      case "users.list": return Response.json({ ok: true, members: [{ id: "ULISTENER", team_id: team, is_restricted: room.guest }] });
+      case "conversations.members": return Response.json({ ok: true, members: room.members });
+      case "users.list": return Response.json({ ok: true, members: [{ id: "UBOT", team_id: team, is_bot: true }, { id: "UOTHER", team_id: team, is_restricted: false }, { id: "ULISTENER", team_id: team, is_restricted: room.guest }, { id: "USENDER", team_id: team, is_restricted: room.senderGuest }] });
       case "users.info": return Response.json({ ok: true, user: {
         id: sender, team_id: team, is_restricted: room.senderGuest, profile: { email: profiles[sender] },
       } });
@@ -47,7 +52,7 @@ export async function slackRoomFixture(t: TestContext, organizationId: string, p
   }) };
 }
 
-export async function slackWorkspace(t: TestContext) {
+export async function slackWorkspace(t: TestContext, profiles: Record<string, string> = {}) {
   const orgId = await makeTestOrg();
   const userId = randomUUID();
   const email = userId + "@example.test";
@@ -63,7 +68,7 @@ export async function slackWorkspace(t: TestContext) {
     WAKA_S3_BUCKET_NAME: "", S3_BUCKET_NAME: "" });
   await db.insert(tables.user).values({ id: userId, name: "Member", email, emailVerified: true });
   await makeTestMember(orgId, userId);
-  const { attrs, room, team } = await slackRoomFixture(t, orgId, { USENDER: email });
+  const { attrs, room, team } = await slackRoomFixture(t, orgId, { ...profiles, USENDER: email });
   const makeContext = (channel: string) => {
     const current = memberAuth("waka-slack", identity, { ...attrs(channel + ":123.456"), linkedUserId: "linked" });
     const turn = { id: randomUUID() };
@@ -74,4 +79,24 @@ export async function slackWorkspace(t: TestContext) {
     };
   };
   return { ...identity, directory, makeContext, room };
+}
+
+/** Record DM targets without sending anything outside the Slack fixture. */
+export function captureSlackDms(t: TestContext, canOpen = true) {
+  const calls: string[][] = [];
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const operation = url.pathname.split("/").at(-1)!;
+    if (url.hostname !== "slack.com" || !["conversations.open", "chat.postMessage"].includes(operation)) return fetch(input, init);
+    const raw = String(init?.body);
+    const body = new URLSearchParams(raw.startsWith("{") ? JSON.parse(raw) : raw);
+    if (operation === "conversations.open") {
+      calls.push(["open", body.get("users")!]);
+      return Response.json(canOpen ? { ok: true, channel: { id: "DCREATOR" } } : { ok: false, error: "missing_scope" });
+    }
+    calls.push(["post", body.get("channel")!, body.get("markdown_text")!]);
+    return Response.json({ ok: true, channel: "DCREATOR", ts: "1.1", message: {} });
+  });
+  return calls;
 }

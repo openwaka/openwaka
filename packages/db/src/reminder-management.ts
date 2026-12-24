@@ -14,7 +14,7 @@ export type ReminderActor = { organizationId: string; userId: string; role?: str
 
 export function visibleReminderWhere(actor: ReminderActor) {
   if (actor.userId === null) return {
-    organizationId: actor.organizationId, executionMode: "turn", visibility: "org",
+    organizationId: actor.organizationId, capMicros: { isNull: true as const }, executionMode: "turn", visibility: "org",
     chatId: { in: actor.slackChatIds }, createdByUserId: { isNull: true as const },
   };
   const shared = { visibility: "org" };
@@ -22,7 +22,7 @@ export function visibleReminderWhere(actor: ReminderActor) {
   const ownerless = { visibility: "personal", createdByUserId: { isNull: true as const } };
   return {
     organizationId: actor.organizationId,
-    executionMode: "turn",
+    executionMode: "turn", capMicros: { isNull: true as const },
     OR: actor.role === "admin" ? [shared, mine, ownerless] : [shared, mine],
   };
 }
@@ -48,7 +48,7 @@ export type ChatTypeRef = { chatId: string | null; chat?: { chatType: string; pl
  */
 export function isPrivateChatTask(row: ChatTypeRef): boolean {
   if (row.chatId === null || row.chat?.platform === "web") return false;
-  return row.chat?.chatType !== "group" || row.chat.platform === "slack";
+  return row.chat?.chatType !== "group" || row.chat.platform === "slack" || row.chat.platform === "teams";
 }
 
 type ManagedReminder = ReminderRow & ChatTypeRef;
@@ -65,7 +65,7 @@ export async function reminderChannelError(input: {
 }, connection: Pick<Database, "query"> = db): Promise<"channel_not_connected" | null> {
   if (input.chatId) {
     const chat = await connection.query.chat.findFirst({ where: { id: input.chatId, organizationId: input.organizationId }, columns: { platform: true } }).then((row) => row ?? null);
-    return chat?.platform === "whatsapp" || chat?.platform === "telegram" || chat?.platform === "slack" || chat?.platform === "web" || chat?.platform === "imessage"
+    return chat?.platform === "whatsapp" || chat?.platform === "telegram" || chat?.platform === "slack" || chat?.platform === "web" || chat?.platform === "imessage" || chat?.platform === "teams"
       ? null : "channel_not_connected";
   }
   const linked = input.creatorUserId
@@ -211,6 +211,9 @@ export async function prepareReminderUpdate(
       // Switching a team task back to personal runs under the creator's private principal; require the creator to
       // explicitly supply and confirm the instruction and always write it atomically under editReminder's lock.
       if (existing.visibility === "org" && value === "personal") {
+        if (existing.chat?.platform === "teams" && existing.chat.chatType !== "p2p") {
+          return { ok: false as const, error: "visibility_invalid" as const };
+        }
         if (validatedInstruction === undefined) return { ok: false as const, error: "instruction_required" as const };
         instruction = validatedInstruction;
       }

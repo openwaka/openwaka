@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { createRequire, registerHooks } from "node:module";
 import { test, type TestContext } from "node:test";
+import { db, tables } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
+import { APPROVAL_COPY } from "../../lib/approval-copy";
+import { alwaysApproved } from "../../lib/connector-always-approve";
+import { approveConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { teamsMessaging } from "./teams-messaging";
 import telegram from "../channels/telegram";
 import { signInInstructions } from "./connector-sign-in";
 
@@ -223,6 +230,73 @@ test("Telegram only accepts the offered budget on its own message and removes al
   assert.equal(await click(data), undefined);
 });
 
+test("a settled approval updates its card or says it is always approved, with the view Eve gives an adapter", async (t) => {
+  const { active } = await whatsappForTest(t, "102");
+  // Not a snapshot: the readers in `eve/events` throw on this one.
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const view = requireEve("#protocol/session-projection/fold.js").emptySessionView();
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const eveContext = new ContextContainer();
+  eveContext.set(SessionKey, { sessionId: "settled-session", auth: { current: null } });
+  const attributes = { orgId: "settled-org", userId: "settled-user" };
+  const session = { id: "settled-session", auth: { current: { attributes } } };
+  const request = { kind: "approval", prompt: "Send it?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const sent: string[] = [];
+  const contexts = {
+    telegram: { adapter: Reflect.get(telegram, "adapter"), ctx: { telegram: {
+      async post() { return { id: "20" }; },
+      async editMessageText(edit: { text: string }) { sent.push(edit.text); },
+    } } },
+    whatsapp: { adapter: Reflect.get(active.channel, "adapter"), ctx: {
+      thread: { id: "whatsapp:102:200", adapter: active.whatsapp, async startTyping() {}, async post(text: string) { sent.push(text); return { id: "1" }; } },
+    } },
+  };
+  for (const [name, { adapter, ctx }] of Object.entries(contexts)) for (const always of [false, true]) {
+    sent.length = 0;
+    const callId = `${name}-${always}`;
+    if (always) {
+      const pin = ["connector-action-target", attributes.orgId, attributes.userId, JSON.stringify([session.id, callId])] as const;
+      await rememberConnectorTarget(...pin, "{}");
+      await db.transaction(tx => approveConnectorTarget(...pin, { alwaysApprove: true, tx }));
+    }
+    const context = { ...ctx, state: {}, session, view };
+    await contextStorage.run(eveContext, async () => {
+      await adapter["interaction.opened"]({ data: { interactionId: callId, subject: { callId }, request } }, context);
+      await adapter["interaction.settled"]({ data: { interactionId: callId, outcome: "accepted" } }, context);
+    });
+    if (name === "telegram") assert.deepEqual(sent, [`Send it?\n\n${always ? alwaysApproved("en") : "Approved"}`]);
+    else assert.deepEqual(sent, always ? [alwaysApproved("en")] : []);
+  }
+});
+
+test("Telegram uses the member language for a budget check and retires its Stop callback", async t => {
+  const adapter = Reflect.get(telegram, "adapter");
+  const orgId = await makeTestOrg();
+  const userId = await makeTestUser();
+  t.after(async () => { await dropTestOrgs([orgId]); await dropTestUsers([userId]); });
+  await db.update(tables.user).set({ locale: "pt-BR" }).where(eq(tables.user.id, userId));
+  const posts: unknown[] = [];
+  const ctx = {
+    state: {}, session: { auth: { current: { attributes: { orgId, userId } } } },
+    telegram: {
+      async post(message: unknown) { posts.push(message); return { id: "42" }; },
+      async editMessageText(message: unknown) { posts.push(message); },
+    },
+  };
+  const request = { kind: "budget", prompt: "Continue?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Stop" }] };
+  await adapter["interaction.opened"]({ data: { interactionId: "limit", request } }, ctx);
+  const prompt = APPROVAL_COPY["pt-BR"].usageLimitPrompt;
+  assert.deepEqual(posts[0], { text: prompt, reply_markup: { inline_keyboard: [[
+    { text: "Aprovar", callback_data: "eve:0" }, { text: "Parar", callback_data: "eve:1" },
+  ]] } });
+  const stop = { answers: [{ interactionId: "telegram_callback:42:eve:1" }] };
+  assert.deepEqual((await adapter.deliver(stop, ctx)).answers, [{ interactionId: "limit", optionId: "deny" }]);
+  await adapter["interaction.settled"]({ data: { interactionId: "limit", outcome: "declined" } }, ctx);
+  assert.deepEqual(posts[1], { messageId: "42", text: prompt + "\n\nParado", replyMarkup: { inline_keyboard: [] } });
+  assert.equal(await adapter.deliver(stop, ctx), undefined);
+});
+
 test("the Chat SDK skips the usage prompt only for a scheduled run", async t => {
   const { active } = await whatsappForTest(t, "104");
   const adapter = Reflect.get(active.channel, "adapter");
@@ -231,14 +305,23 @@ test("the Chat SDK skips the usage prompt only for a scheduled run", async t => 
   const { SessionKey } = requireEve("#context/keys.js");
   const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
   const view = emptySessionView();
-  const line = { facts: [{ type: "interaction.opened", data: { interactionId: "limit", subject: { turnId: "turn" },
-    request: { kind: "budget", prompt: "Continue?" } } }] };
+  const orgId = await makeTestOrg();
+  t.after(() => dropTestOrgs([orgId]));
+  await db.update(tables.organization).set({ replyLanguage: "de" }).where(eq(tables.organization.id, orgId));
+  const { createSessionLimitContinuationRequest } = requireEve("#harness/hitl/budget-request.js");
+  const { request } = createSessionLimitContinuationRequest({ sessionId: "test", turnSequence: 1, windowIndex: 0 });
+  const line = { facts: [{ type: "interaction.opened", data: { interactionId: "limit", subject: { turnId: "turn" }, request } }] };
   foldLine(view, line, view.position, { retention: "operational" });
-  const post = t.mock.fn(async () => ({ id: "prompt" }));
+  const post = t.mock.fn(async (message: { fallbackText: string }) => {
+    assert.equal(message.fallbackText, [
+      APPROVAL_COPY.de.usageLimitPrompt, "", "1. Freigeben", "2. Stoppen", "", APPROVAL_COPY.de.replyWithNumberHint,
+    ].join("\n"));
+    return { id: "prompt" };
+  });
   const thread = { id: "whatsapp:104:200", adapter: active.whatsapp, post };
   for (const scheduledOccurrenceId of ["occurrence", undefined]) {
     const context = new ContextContainer();
-    const session = { sessionId: "test", auth: { current: { attributes: { scheduledOccurrenceId } } } };
+    const session = { sessionId: "test", auth: { current: { attributes: { orgId, scheduledOccurrenceId } } } };
     context.set(SessionKey, session);
     const ctx = { state: {}, thread, view, session };
     await contextStorage.run(context, async () => {
@@ -283,4 +366,53 @@ test("Telegram deliver resolves Eve's real telegramCallbackAnswer format includi
   // Stale button from another message is rejected even when encoded by Eve.
   const staleEncoded = telegramCallbackAnswer("eve:0", "54");
   assert.equal(await adapter.deliver({ answers: [staleEncoded], state: { callbackMessageId: "54" } }, ctx), undefined);
+});
+
+test("Teams keeps group mentions together, separates channel roots and accepts nested replies", async () => {
+  const channel = teamsMessaging({
+    credentials: { webhookVerifier: () => true },
+    async admit(activity) {
+      const memberId = activity.from.id;
+      return {
+        memberId, connectionId: "install",
+        auth: { authenticator: "waka-teams", principalType: "user", principalId: memberId, attributes: { memberId } },
+      };
+    },
+  });
+  assert.equal(channel.receive, undefined);
+  const route = channel.routes[0]!;
+  assert.ok(route.transport !== "websocket");
+  const deliveries = new Map<string, string>();
+  async function mention(id: string, conversationType: string, conversationId: string, sender = "alice", replyToId?: string) {
+    const pending: Promise<unknown>[] = [];
+    const request = new Request("https://example.org/eve/v1/teams", {
+      method: "POST",
+      body: JSON.stringify({
+        id, type: "message", channelId: "msteams", serviceUrl: "https://smba.trafficmanager.net/emea/",
+        conversation: { id: conversationId, conversationType, tenantId: "tenant" },
+        from: { id: sender }, recipient: { id: "bot" }, replyToId, text: "<at>Bot</at> hello",
+        entities: [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Bot</at>" }],
+      }),
+    });
+    await route.handler(request, {
+      waitUntil: (work: Promise<unknown>) => pending.push(work),
+      from: (address: string) => ({
+        async send(_text: unknown, options: { idempotencyKey: string }) {
+          deliveries.set(options.idempotencyKey, address);
+        },
+      }),
+    } as unknown as Parameters<typeof route.handler>[1]);
+    await Promise.all(pending);
+  }
+  await Promise.all([
+    mention("1", "groupChat", "group"), mention("2", "groupChat", "group"),
+    mention("3", "groupChat", "group", "bob"), mention("4", "channel", "room"),
+    mention("5", "channel", "room;messageid=4", "alice", "child"),
+    mention("6", "channel", "room;messageid=6"), mention("7", "unknown", "ambiguous"),
+  ]);
+  assert.equal(deliveries.size, 6);
+  assert.equal(deliveries.get("1"), deliveries.get("2"));
+  assert.notEqual(deliveries.get("1"), deliveries.get("3"));
+  assert.equal(deliveries.get("4"), deliveries.get("5"));
+  assert.notEqual(deliveries.get("4"), deliveries.get("6"));
 });

@@ -2,34 +2,36 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 332679dcf399
+source: 8c3664e257c5
 ---
 
 ## O que faz
 
-Um servidor MCP é um serviço que oferece ferramentas para assistentes de IA. Quando um admin da equipe adiciona um, a Waka consegue encontrar e usar as ferramentas dele nos chats de todos os membros daquela equipe, junto com suas outras capacidades.
+Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor, os membros podem usar suas ferramentas nas conversas compatíveis. No Microsoft Teams, elas funcionam em chats privados e conversas internas verificadas.
 
 ## Disponibilidade e pré-requisitos
 
-Os servidores MCP personalizados ficam na aba "MCP personalizado" da página "Integrações" do console web. Eles não dependem do catálogo de integrações usado pelos serviços conectados.
+Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integrações" do console web. Eles não dependem do catálogo de integrações usado pelos serviços conectados.
 
-- Admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores. Só admins podem testar novas configurações antes de salvar.
+- Admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores. Só admins podem testar novas configurações antes de salvar. Eles também podem testar, renomear, ativar ou desativar um servidor salvo [no chat](change-settings-in-chat.md).
 - Membros veem a lista de servidores e as ferramentas de cada um, e podem testar a conexão de um servidor salvo. Membros veem só o endereço do servidor, sem o caminho completo, e nunca as credenciais.
 
 ## Como usar
 
-1. Como admin, escolha "Adicionar MCP personalizado". Informe um nome (de 1 a 40 caracteres, único na equipe) e o endereço do servidor, que precisa começar com https://.
+1. Como admin, escolha **Adicionar integração → Servidor MCP**. Informe um nome (de 1 a 40 caracteres, único na equipe) e o endereço do servidor, que precisa começar com https://.
 2. Escolha como a Waka faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
 3. Use "Testar conexão". O teste se conecta ao servidor e lista as ferramentas dele.
 4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar. É possível autorizar servidores diferentes em abas separadas. Para o mesmo servidor, conclua na janela mais recente. Se o endereço mudar, recomece. Um servidor salvo sem autorização válida não conta como conectado.
 5. Peça a tarefa à Waka no chat, com palavras simples. Ela procura a ferramenta certa no servidor e a usa.
 
-Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, servidores MCP personalizados ficam desativados por padrão em canais externos do Slack Connect; um admin pode ativar **Permitir em canais externos** nas configurações do servidor, e servidores liberados exibem o selo **External**.
+Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas estiverem ativadas para a equipe, servidores MCP personalizados ficam desativados por padrão em canais externos; um admin pode ativar **Permitir em canais externos** nas configurações do servidor, e servidores liberados exibem o selo **External**.
+
+Administradores podem permitir ou bloquear o uso em canais externos pelo chat. Confira a conexão. Pessoas externas podem ver os resultados.
 
 ## Limites
 
 - As ferramentas só rodam sem perguntar quando o servidor as marca como somente leitura. Todas as outras esperam a aprovação de quem fez o pedido. Numa execução agendada, uma ferramenta dessas é recusada; peça no chat.
-- Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
+- Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
 - Servidores que exigem um app registrado manualmente no console de desenvolvedor deles não são compatíveis com OAuth.
 - Não é possível ver as credenciais depois de salvar. Editar o login substitui as credenciais; apontar o servidor para outro host exige informá-las de novo, e mudar o endereço de um servidor OAuth exige autorizar de novo.
@@ -39,5 +41,5 @@ Um servidor desativado mantém as configurações, mas a Waka não o usa até el
 ## Equívocos comuns
 
 - "Qualquer membro pode adicionar um servidor MCP personalizado." Só admins podem.
-- "Um servidor MCP personalizado aparece nos serviços conectados." Ele tem a própria aba, e as ferramentas dele são compartilhadas com a equipe toda.
+- "Um servidor MCP personalizado aparece nos serviços conectados." Ele fica em Personalizadas, e as ferramentas dele são compartilhadas com a equipe toda.
 - "A Waka usa qualquer ferramenta do servidor sem perguntar." Só as ferramentas que o servidor marca como somente leitura rodam direto.

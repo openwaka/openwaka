@@ -1,25 +1,61 @@
 import type { Locale } from "./locale";
+import { shownPart } from "./shown-part";
 
-export const batchCopy = {
+const messageCopy = {
   en: { send: "Send selected", deny: "Deny all", sent: "Send items", hint: "Reply with the numbers to send, e.g. 1,3,5, or ALL / NONE." },
   zh: { send: "发送所选项", deny: "全部拒绝", sent: "发送所选序号", hint: "回复要发送的序号，例如 1,3,5；也可以回复 ALL（全部）或 NONE（全部拒绝）。" },
   "pt-BR": { send: "Enviar selecionados", deny: "Recusar todos", sent: "Enviar itens", hint: "Responda com os números a enviar, por exemplo 1,3,5, ou ALL / NONE." },
   de: { send: "Ausgewählte senden", deny: "Alle ablehnen", sent: "Auswahl senden:", hint: "Antworten Sie mit den Nummern, die gesendet werden sollen, zum Beispiel 1,3,5, oder mit ALL (alle) / NONE (keine)." },
 } satisfies Record<Locale, Record<string, string>>;
 
+const fileCopy = {
+  en: { send: "Write selected files", apply: "Apply selected changes", sent: "Apply items", hint: "Reply with the file numbers, e.g. 1,3,5, or ALL / NONE." },
+  zh: { send: "写入所选文件", apply: "应用所选更改", sent: "应用所选序号", hint: "回复文件序号，例如 1,3,5；也可以回复 ALL（全部）或 NONE（全部拒绝）。" },
+  "pt-BR": { send: "Gravar arquivos selecionados", apply: "Aplicar alterações selecionadas", sent: "Aplicar itens", hint: "Responda com os números dos arquivos, por exemplo 1,3,5, ou ALL / NONE." },
+  de: { send: "Ausgewählte Dateien schreiben", apply: "Ausgewählte Änderungen anwenden", sent: "Auswahl anwenden:", hint: "Antworten Sie mit den Dateinummern, z. B. 1,3,5, oder mit ALL (alle) / NONE (keine)." },
+};
+
+const fileTitles = [
+  ["en", /^Write (\d+) files to .+\?$/, /^Change (\d+) files in .+\?$/],
+  ["zh", /^(?:用 .+ 账号)?向 .+ 写入 (\d+) 个文件？$/, /^(?:用 .+ 账号)?更改 .+ 中的 (\d+) 个文件？$/],
+  ["pt-BR", /^Gravar (\d+) arquivos em .+\?$/, /^Alterar (\d+) arquivos em .+\?$/],
+  ["de", /^(\d+) Dateien in .+ schreiben\?$/, /^(\d+) Dateien in .+ ändern\?$/],
+] as const;
+
+export function fileBatchTitle(prompt: string) {
+  const title = prompt.split("\n", 1)[0]!;
+  for (const [locale, write, change] of fileTitles) {
+    const match = write.exec(title) ?? change.exec(title);
+    if (match) return { locale, count: Number(match[1]), changes: change.test(title) };
+  }
+}
+
+export function batchCopy(heading: string, locale: Locale) {
+  const files = fileBatchTitle(heading);
+  const copy = messageCopy[locale];
+  if (!files) return copy;
+  const file = fileCopy[locale];
+  return { ...copy, ...file, send: files.changes ? file.apply : file.send };
+}
+
 export function batchRows(prompt: string) {
   const lines = prompt.trim().split(/\n+/);
+  if (shownPart(prompt)) lines.pop();
   const heading = lines.shift() ?? "";
   const count = heading.match(/^(?:Send (\d+) emails|Proceed with these (\d+) actions|Enviar (\d+) e-mails|Realizar estas (\d+) ações)\b/) ??
     heading.match(/^(?:(\d+) E-Mails(?: .+)? senden|Diese (\d+) Aktionen(?: .+)? ausführen)\?$/) ??
     heading.match(/(?:发送 (\d+) 封邮件|执行以下 (\d+) 项操作)？$/);
-  if (!count || lines.length < 2 || lines.length > 20 || Number(count.slice(1).find(Boolean)) !== lines.length) return null;
+  const size = fileBatchTitle(heading)?.count ?? Number(count?.slice(1).find(Boolean));
+  // Common details and the Slack account notice both belong to the pinned heading.
+  const details = [heading];
+  while (details.length <= 2 && lines.length && !/^[-*•] /.test(lines[0]!)) details.push(lines.shift()!);
+  if (lines.length < 2 || lines.length > 20 || size !== lines.length) return null;
   if (!lines.every(line => /^[-*•] /.test(line))) return null;
-  return { heading, rows: lines.map(line => line.slice(2)) };
+  return { heading: details.join("\n"), rows: lines.map(line => line.slice(2)) };
 }
 
 export function whatsappBatchText(heading: string, rows: readonly string[], locale: Locale) {
-  return [heading, ...rows.map((row, index) => `${index + 1}. ${row}`), "", batchCopy[locale].hint].join("\n");
+  return [heading, ...rows.map((row, index) => `${index + 1}. ${row}`), "", batchCopy(heading, locale).hint].join("\n");
 }
 
 /** One-based positions in the immutable presented list. Invalid input never means "all". */

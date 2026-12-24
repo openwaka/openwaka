@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { LOCAL_HOSTS } from "../local-db.mjs";
 import { openBrowser } from "./browser.mjs";
 
 const registry = [];
@@ -49,22 +50,37 @@ export async function waitFor(fn, { timeout = 30_000, interval = 250, message = 
 }
 
 /** Create a per-test context. The runner calls this before each test and calls dispose() afterward. */
-/** Seed a cached, team-only PDF for channel transport tests that do not exercise Chromium. */
-export async function seedDocPdf(t, organizationId, userId, title) {
+/** Put a file in the local workspace store. */
+export async function seedObject(t, key, bytes, contentType) {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
+  await mkdir(dir, { recursive: true });
+  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType, metadata: {} };
+  await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
+}
+
+/** Seed a team-only Doc with one version and one stored file. */
+async function seedDoc(t, organizationId, userId, title, { file, contentType, bytes }) {
   const id = randomUUID();
   const versionId = randomUUID();
-  const bytes = "%PDF-1.7 channel fixture";
   const digest = createHash("sha256").update(bytes).digest("hex");
   await t.query(`INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)`,
     [id, organizationId, userId, title]);
   await t.query(`INSERT INTO doc_version (id, "docId", "createdByUserId", number, size, sha256, "sourceSha256")
-    VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, bytes.length, digest]);
-  const key = `${organizationId}/docs/${id}/${versionId}/index.pdf`;
-  const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
-  await mkdir(dir, { recursive: true });
-  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType: "application/pdf", metadata: {} };
-  await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
+    VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, Buffer.byteLength(bytes), digest]);
+  await seedObject(t, `${organizationId}/docs/${id}/${versionId}/${file}`, bytes, contentType);
   return { id, bytes };
+}
+
+/** Seed a cached, team-only PDF for channel transport tests that do not exercise Chromium. */
+export function seedDocPdf(t, organizationId, userId, title) {
+  return seedDoc(t, organizationId, userId, title, { file: "index.pdf", contentType: "application/pdf", bytes: "%PDF-1.7 channel fixture" });
+}
+
+/** Seed a team-only Doc that the web reader can open. */
+export function seedDocHtml(t, organizationId, userId, title, body) {
+  const bytes = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
+  return seedDoc(t, organizationId, userId, title, { file: "index.html", contentType: "text/html; charset=utf-8", bytes });
 }
 
 export function createContext({ stack, runOptions, artifacts }) {
@@ -232,9 +248,9 @@ export function createContext({ stack, runOptions, artifacts }) {
     },
 
     /** Open a signed-in Playwright page in local Chrome, or a guest page if user is null. Capture a screenshot on failure and close the page after the test. */
-    async page(user, { locale = "en", viewport, userAgent, headers, timezoneId } = {}) {
+    async page(user, { locale = "en", viewport, touch = false, userAgent, headers, timezoneId, ignoreHTTPSErrors } = {}) {
       browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
-      const context = await browser.newContext({ viewport, userAgent, timezoneId, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, userAgent, timezoneId, ignoreHTTPSErrors, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
       const url = new URL(base);
       const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
       for (const pair of user?.cookies ?? []) {
@@ -259,20 +275,29 @@ export function createContext({ stack, runOptions, artifacts }) {
         if (msg.type() === "error" && !/Failed to load resource/.test(msg.text())) page.errors.push(`console: ${msg.text().slice(0, 300)}`);
       });
       page.on("response", (res) => {
-        if (res.status() >= 500 && res.url().startsWith(base)) page.errors.push(`HTTP ${res.status()} ${new URL(res.url()).pathname}`);
+        // Tests also start servers of their own, so match every local address, not only the shared server.
+        const url = new URL(res.url());
+        if (res.status() >= 500 && LOCAL_HOSTS.has(url.hostname)) page.errors.push(`HTTP ${res.status()} ${url.pathname}`);
+      });
+      // A request that dies in the browser leaves no trace in the server logs, so name it here. Leaving a page aborts its own,
+      // and a stopped server refuses the ones that follow.
+      page.on("requestfailed", (req) => {
+        const url = new URL(req.url());
+        const reason = req.failure()?.errorText;
+        if (LOCAL_HOSTS.has(url.hostname) && !["net::ERR_ABORTED", "net::ERR_CONNECTION_REFUSED"].includes(reason)) console.log(`    ${reason} ${req.method()} ${url.pathname}`);
       });
       const goto = page.goto.bind(page);
-      page.goto = (path, o) => goto(path.startsWith("http") ? path : base + path, o);
+      page.goto = (path, o) => goto(/^(https?|file):/.test(path) ? path : base + path, o);
       pages.push(page);
       return page;
     },
 
     /**
-     * Start at /login on a guest page from t.page(null), enter the email, continue and fill in the code.
-     * Leave the browser at its post-sign-in destination and return the email.
+     * Start at /login, or the login address given, on a guest page from t.page(null), enter the email, continue and fill
+     * in the code. Leave the browser at its post-sign-in destination and return the email.
      */
-    async signInInBrowser(page, email = `${uid("e2e-")}@example.test`) {
-      await page.goto("/login");
+    async signInInBrowser(page, email = `${uid("e2e-")}@example.test`, login = "/login") {
+      await page.goto(login);
       const after = mailCursor();
       await page.getByLabel("Work email").fill(email);
       await page.getByRole("button", { name: "Continue with email", exact: true }).click();
@@ -301,8 +326,10 @@ export function createContext({ stack, runOptions, artifacts }) {
      */
     async screenshot(page, name, { caption, locator, fullPage = true } = {}) {
       const file = artifacts.shot(name, { caption, page: page.label });
-      if (locator) await locator.screenshot({ path: file, animations: "disabled" });
-      else await page.screenshot({ path: file, fullPage, animations: "disabled" });
+      // Playwright hides the caret by styling inputs, which React reports as a hydration mismatch on a page still loading.
+      const options = { path: file, animations: "disabled", caret: "initial" };
+      if (locator) await locator.screenshot(options);
+      else await page.screenshot({ ...options, fullPage });
       return file;
     },
   };

@@ -87,20 +87,13 @@ def from_call(tool, data):
     out = []
     if not isinstance(data, dict):
         return out
-    if tool == "get_twitter_tweet_advanced_search":
-        inner = data.get("data") if isinstance(data.get("data"), dict) else data
-        for t in inner.get("tweets") or []:
-            text = t.get("text") or ""
-            if text.startswith("RT @") or t.get("retweeted_tweet"):
+    if tool == "twitter.search":
+        for t in (data.get("data") or {}).get("tweets") or []:
+            if t.get("isRetweet"):
                 continue
-            try:
-                d = datetime.strptime(t.get("createdAt", ""), "%a %b %d %H:%M:%S %z %Y").date().isoformat()
-            except ValueError:
-                d = ""
-            r = row("X", "post", t.get("url") or t.get("twitterUrl") or "", text, "X", d,
-                    num(t.get("likeCount")) + num(t.get("retweetCount")) + num(t.get("quoteCount")),
-                    num(t.get("replyCount")), tool)
-            out.append(r)
+            m = t.get("metrics") or {}
+            out.append(row("X", "post", t.get("url") or "", t.get("text") or "", "X", (t.get("createdAt") or "")[:10],
+                           num(m.get("likes")) + num(m.get("retweets")) + num(m.get("quotes")), num(m.get("replies")), tool))
     elif tool in ("get_reddit_search", "get_reddit_subreddit"):
         for p in data.get("posts") or []:
             link = "https://www.reddit.com" + p["permalink"] if p.get("permalink") else p.get("url", "")
@@ -122,6 +115,8 @@ def from_call(tool, data):
             r = row("Reddit", "comment", c.get("url") or "", c.get("body"), "r/" + (post.get("subreddit") or ""),
                     day(c.get("created_utc")), num(c.get("score") or c.get("ups")), 0, tool, thread, thread_url)
             out.append(r)
+    else:
+        print(f"WARNING: this script cannot read {tool} results; count them yourself")
     return out
 
 

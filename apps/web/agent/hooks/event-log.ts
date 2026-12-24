@@ -16,13 +16,14 @@ export function alertHook(env: Record<string, string | undefined>) {
           turnStarted(event.data.turnId);
         },
         "turn.settled"(event, ctx) {
-          const noReply = calls(ctx.view, { name: "no_reply" }).some((call) => call.turnId === event.data.turnId);
+          const noReply = calls(ctx.view, { name: "no_reply" }).some((call) => call.turnId === event.data.turnId && call.state === "completed");
           turnSettled({ ...event.data, noReply }, ctx.session.auth.current);
         },
       }),
       ...(metrics && {
         "usage.recorded"({ data }) {
-          if (data.kind === "model") recordModelCost(data.usage.costUsd);
+          // A parent also records its subagents' spend, owned by the call; the subagent's own runs already counted it.
+          if (data.kind === "model" && data.owner && "runId" in data.owner) recordModelCost(data.usage.costUsd);
         },
       }),
       ...((logs || metrics) && {

@@ -16,6 +16,13 @@ export const MeContextResponseSchema = z.object({
   organizations: z.array(MeOrganizationSchema),
   /** Whether this deployment accepts a new team now (lib/auth/team-limit.ts). */
   canCreateTeam: z.boolean(),
+  /**
+   * Present when the user, as this team's admin, still has setup's required steps to do (lib/api/setup-required.ts). Left
+   * out otherwise: pages of the version before this field accept the response, and new pages accept that version's.
+   */
+  setupRequired: z.literal(true).optional(),
+  /** Present, only when the page asks with `?goals=1`, while the team has Slack or the user has a goal: the menu shows Goals. */
+  goals: z.literal(true).optional(),
 }).strict();
 export type MeContextBody = z.infer<typeof MeContextResponseSchema>;
 

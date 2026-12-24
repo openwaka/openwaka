@@ -8,6 +8,7 @@ import {
   formatDuration,
   isChannelProblem,
   failingRun,
+  latestRunProblem,
   matchesCreator,
   otherCreators,
   runHistoryCsv,
@@ -47,6 +48,13 @@ function run(status: RunStatus, runAt: string): SimulationRecord {
 }
 
 describe("failing filter", () => {
+  it("shows unconfirmed Teams delivery on the task row without marking it as failed", () => {
+    const unknown = { ...run("unknown", "2026-11-04T01:00:00Z"), reason: "teams_delivery_unknown" };
+    const task = item({ id: "uncertain", channel: "teams", simulationHistory: [unknown] });
+    assert.equal(latestRunProblem(task), unknown);
+    assert.equal(failingRun(task), undefined);
+  });
+
   it("uses the latest run for active tasks and the scheduled slot for completed tasks", () => {
     assert.equal(Boolean(failingRun(item({ id: "a", simulationHistory: [run("failed", "2026-11-04T01:00:00Z")] }))), true);
     assert.equal(Boolean(failingRun(item({ id: "b", simulationHistory: [run("missed", "2026-11-04T01:00:00Z")] }))), true);
@@ -72,6 +80,8 @@ describe("run helpers", () => {
     assert.equal(isChannelProblem("imessage_not_configured"), true);
     assert.equal(isChannelProblem("imessage_send_failed"), false);
     assert.equal(isChannelProblem("model_failed"), false);
+    assert.equal(isChannelProblem("teams_recipient_unavailable"), false);
+    assert.equal(isChannelProblem("teams_delivery_unknown"), false);
     assert.equal(isChannelProblem(null), false);
   });
 

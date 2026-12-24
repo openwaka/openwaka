@@ -1,12 +1,41 @@
 import { selectedIndices } from "./batch-selection";
-import { db, type ConnectionAccount } from "@waka/db";
+import { db, type Database, type ConnectionAccount } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
-type ConnectorPin = "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+export type ActionPin = { grant: string; connectionId: string; actionId: string; rawId: string; canAlwaysApprove: boolean };
+
+/** Changes reviewed through `agent/lib/reviewed-change.ts`, with the tool that asks for each. */
+export const REVIEWED_CHANGES = {
+  goal: "goal-target",
+  create_event_trigger: "app-trigger-target",
+  manage_event_trigger: "event-destination-target",
+  connector_manage_account: "connector-account-target",
+  browser_open: "browser-step-target",
+  browser_click: "browser-step-target",
+  browser_fill: "browser-step-target",
+  browser_select: "browser-step-target",
+  browser_press: "browser-step-target",
+  manage_doc: "doc-change-target",
+  publish_doc: "doc-data-target",
+  publish_site: "site-publish-target",
+  site_data: "site-data-target",
+  run_scheduled_task: "task-run-target",
+  workspace_settings: "workspace-settings-target",
+  update_slack_channel_settings: "slack-channel-settings-target",
+  update_workspace_instructions: "workspace-instructions-target",
+  ads_execute: "ads-execute-target",
+  ads_disconnect: "ads-disconnect-target",
+  social_execute: "social-execute-target",
+  social_disconnect: "social-disconnect-target",
+} as const;
+export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
+
+const CONNECTOR_PINS = ["connector-permissions-target", "connector-disconnect-target", "connector-batch-target", "connector-action-target"] as const;
+type ConnectorPin = ReviewedChange | typeof CONNECTOR_PINS[number];
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
-export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: ConnectionAccount) {
+export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: Pick<ConnectionAccount, "id" | "connectedAccountId" | "providerConfigId" | "subjectId" | "label" | "scope">) {
   return JSON.stringify({ id, connectedAccountId, providerConfigId, subjectId, label, scope });
 }
 
@@ -22,6 +51,19 @@ export async function rememberConnectorTarget(prefix: ConnectorPin, orgId: strin
     VALUES (${prefix}, ${targetKey(orgId, userId, callId)}, ${target})
     ON CONFLICT (key_prefix, cache_key) DO NOTHING
   `);
+}
+
+/** A digest of everything pinned for one open request, to tell whether a repeated request still means the same. */
+export async function pinnedDigest(orgId: string, userId: string, sessionId: string, callId: string) {
+  const prefixes = [...new Set([...Object.values(REVIEWED_CHANGES), ...CONNECTOR_PINS])];
+  const pins = await db.execute<{ prefix: string; value: string }>(sql`
+    SELECT key_prefix AS prefix, value FROM chat_state_cache
+    WHERE key_prefix IN (${sql.join(prefixes.map(prefix => sql`${prefix}`), sql`, `)})
+      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))}
+      AND (expires_at IS NULL OR expires_at > now())
+    ORDER BY key_prefix
+  `, "objects");
+  return createHash("sha256").update(JSON.stringify(pins.map(({ prefix, value }) => [prefix, value]))).digest("hex");
 }
 
 /** Read only the validated selection count at settlement. Execution still owns the one-time claim. */
@@ -48,12 +90,37 @@ export async function consumeConnectorTarget(prefix: ConnectorPin, orgId: string
 }
 
 /** Eve can recheck request policy on resume. Only a real response marks the pinned target as executable. */
-export async function approveConnectorTarget(prefix: ConnectorPin, orgId: string, userId: string, callId: string, selection?: string): Promise<boolean> {
-  const rows = await db.execute<{ value: string }>(sql`
-    UPDATE chat_state_cache SET value = 'approved:' || value || ${selection ? ":" + selection : ""}
+export async function approveConnectorTarget(
+  prefix: ConnectorPin, orgId: string, userId: string, callId: string,
+  options?: { selection: string } | { alwaysApprove: true; tx: Database },
+): Promise<boolean> {
+  const always = options && "alwaysApprove" in options;
+  const suffix = options && "selection" in options ? ":" + options.selection : "";
+  const rows = await (always ? options.tx : db).execute<{ value: string }>(sql`
+    UPDATE chat_state_cache SET value = ${always ? "approved:always:" : "approved:"} || value || ${suffix}
     WHERE key_prefix = ${prefix} AND cache_key = ${targetKey(orgId, userId, callId)}
       AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
     RETURNING value
   `, "objects");
   return rows.length === 1;
+}
+
+export async function pendingActionPin(tx: Database, orgId: string, userId: string, callId: string) {
+  const [pin] = await tx.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache
+    WHERE key_prefix = 'connector-action-target' AND cache_key = ${targetKey(orgId, userId, callId)}
+      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
+    FOR UPDATE
+  `, "objects");
+  return pin ? JSON.parse(pin.value) as ActionPin : null;
+}
+
+export async function approvedAlways(orgId: string, userId: string, sessionId: string, callId: string) {
+  const [row] = await db.execute(sql`
+    SELECT 1 FROM chat_state_cache
+    WHERE key_prefix = 'connector-action-target'
+      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))}
+      AND value LIKE 'approved:always:%' AND (expires_at IS NULL OR expires_at > now())
+  `, "objects");
+  return Boolean(row);
 }

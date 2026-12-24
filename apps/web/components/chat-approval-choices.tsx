@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { alwaysApproved } from "@/lib/connector-always-approve";
 import { batchCopy, type webBatchCard } from "@/lib/batch-selection";
 import { APPROVAL_COPY, inferApprovalLocale } from "@/lib/approval-copy";
 import type { Locale } from "@/lib/locale";
@@ -21,6 +22,8 @@ export type ChatApprovalChoicesProps = {
 export type ChatApprovalCardProps = ChatApprovalChoicesProps & {
   heading: string;
   details: readonly string[];
+  /** Still open, with its buttons off until the current reply ends. */
+  paused?: boolean;
 };
 
 const BASE_BUTTON =
@@ -110,6 +113,7 @@ export function ChatApprovalCard({
   details,
   options,
   disabled,
+  paused = false,
   selectedLabel = null,
   groupLabel,
   onSelect,
@@ -119,17 +123,19 @@ export function ChatApprovalCard({
 
   const locale = approvalCardLocale(options, heading, details);
   const copy = APPROVAL_COPY[locale];
-  const outcome = !disabled
+  const settled = disabled && !paused;
+  const outcome = !settled
     ? "open"
-    : options.some(option => option.label === selectedLabel && (option.index === 1 || option.budget))
+    : options.some(option => option.label === selectedLabel && (option.index === 1 || option.budget || option.always))
       ? "approved"
       : selectedLabel === options.at(-1)?.label
         ? "declined"
         : "expired";
-  const isStopOption = options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
+  const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
+  const isStopOption = scheduled || options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
   const settledText =
-    outcome === "approved"
-      ? copy.approved
+    scheduled && selectedLabel ? selectedLabel : outcome === "approved"
+      ? options.some(option => option.always && option.label === selectedLabel) ? alwaysApproved(locale) : copy.approved
       : outcome === "declined"
         ? (isStopOption ? copy.stopped : copy.denied)
         : copy.expired;
@@ -137,13 +143,13 @@ export function ChatApprovalCard({
   return (
     <div
       data-slot="chat-approval-card"
-      data-state={disabled ? "settled" : "open"}
-      data-outcome={disabled ? outcome : undefined}
+      data-state={settled ? "settled" : "open"}
+      data-outcome={settled ? outcome : undefined}
       className={cn("mt-1 max-w-[520px] rounded-xl border border-border bg-card", className)}
     >
       <div className="px-4 py-3">
         <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
-        {!disabled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
+        {!settled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
       </div>
       <div className="border-t border-border px-4 py-3.5">
         {details.length > 0 ? (
@@ -163,7 +169,7 @@ export function ChatApprovalCard({
             ))}
           </div>
         ) : null}
-        {disabled ? (
+        {settled ? (
           <div
             data-slot="chat-approval-status"
             data-outcome={outcome}
@@ -186,7 +192,7 @@ export function ChatApprovalCard({
         ) : (
           <ChatApprovalChoices
             options={options}
-            disabled={false}
+            disabled={disabled}
             selectedLabel={null}
             groupLabel={groupLabel}
             onSelect={onSelect}
@@ -203,24 +209,25 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
   disabled: boolean;
   onSelect: (option: ChatPromptOption) => void;
 }) {
-  const copy = batchCopy[inferApprovalLocale(card.heading)];
+  const unescape = (row: string) => row.replace(/\\([\\`*_\[\]<>~|])/g, "$1");
+  const copy = batchCopy(card.heading, inferApprovalLocale(card.heading));
   const [checked, setChecked] = useState(() => card.rows.map(() => true));
   const selected = checked.flatMap((on, i) => on ? [i + 1] : []);
   function submit(deny: boolean) {
     const selection = deny ? "NONE" : selected.join(",");
     if (deny) setChecked(card.rows.map(() => false));
     onSelect({ label: deny ? copy.deny : copy.sent + " " + selected.join(", "), index: deny ? 2 : 1,
-      tone: deny ? "default" : "primary", batch: { interactionId: card.id, selection, preview: JSON.stringify([card.heading, card.rows]) } });
+      tone: deny ? "default" : "primary", answer: { interactionId: card.id.split(".")[1]!, optionId: deny ? "deny" : "approve" }, batch: { interactionId: card.id, selection, preview: JSON.stringify([card.heading, card.rows]) } });
   }
   return (
     <fieldset disabled={disabled} className="mt-3 min-w-0" data-slot="chat-batch-approval">
-      <legend className="font-medium">{card.heading}</legend>
+      <legend className="whitespace-pre-line font-medium">{unescape(card.heading)}</legend>
       <div className="mt-2 divide-y divide-border">
         {card.rows.map((row, i) => (
           <label key={i} className="flex items-start gap-3 py-2 leading-6">
             <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
               onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
-            <span className="min-w-0 wrap-anywhere">{i + 1}. {row.replace(/\\([\\`*_\[\]<>~|])/g, "$1")}</span>
+            <span className="min-w-0 wrap-anywhere">{i + 1}. {unescape(row)}</span>
           </label>
         ))}
       </div>

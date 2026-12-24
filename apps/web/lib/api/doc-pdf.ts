@@ -3,10 +3,11 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { mcpFetch } from "@waka/connector-client/mcp";
-import { readDocPdf } from "@waka/db";
+import { DOC_DATA_CSP, DOC_DATA_HEAD, readDocPdf, type DocSourceFormat } from "@waka/db";
 import { chromium, type Browser, type Route } from "playwright-core";
 
 import { authBaseURL } from "../auth/origin";
+import { docLiveData } from "./doc-data";
 
 const PDF_ORIGIN = "https://doc-pdf.invalid";
 const RUNTIME = "/docs-runtime/v1";
@@ -19,11 +20,12 @@ let exportsInProgress = 0;
 let serverlessExecutable: Promise<string> | undefined;
 
 export function exportDocPdf(input: Parameters<typeof readDocPdf>[0], signal?: AbortSignal) {
-  return readDocPdf(input, (html) => renderDocPdf(html, authBaseURL(), signal));
+  return readDocPdf(input, (html, format) => renderDocPdf(html, format, authBaseURL(), signal),
+    async found => (await docLiveData(found, true))?.sources ?? null);
 }
 
 /** Render a verified publication with its print stylesheet. The browser receives only routed assets. */
-async function renderDocPdf(snapshot: Uint8Array, readerOrigin: string, signal?: AbortSignal): Promise<Buffer> {
+async function renderDocPdf(snapshot: Uint8Array, format: DocSourceFormat, readerOrigin: string, signal?: AbortSignal): Promise<Buffer> {
   if (exportsInProgress >= MAX_CONCURRENT_EXPORTS) throw new Error("doc_pdf_busy");
   const deadline = AbortSignal.any([AbortSignal.timeout(45_000), ...(signal ? [signal] : [])]);
   let browser: Browser | undefined;
@@ -36,7 +38,12 @@ async function renderDocPdf(snapshot: Uint8Array, readerOrigin: string, signal?:
     deadline.throwIfAborted();
     const context = await browser.newContext({ offline: true, serviceWorkers: "block" });
     const page = await context.newPage();
-    await page.route("**/*", pdfAssets(snapshot, readerOrigin, deadline));
+    if (format === "html") {
+      // Intercept popups too. Never pass interactive content to the Markdown HTTPS image loader.
+      await context.route("**/*", interactivePdfRoute(snapshot));
+    } else {
+      await page.route("**/*", pdfAssets(snapshot, readerOrigin, deadline));
+    }
     await page.goto(`${PDF_ORIGIN}/`, { waitUntil: "domcontentloaded" });
     await page.emulateMedia({ media: "print" });
     await page.evaluate(async (origin) => {
@@ -49,7 +56,9 @@ async function renderDocPdf(snapshot: Uint8Array, readerOrigin: string, signal?:
       });
       await Promise.allSettled([...images, document.fonts.ready]);
     }, readerOrigin);
-    await page.waitForFunction(
+    if (format === "html") {
+      await page.waitForTimeout(250);
+    } else await page.waitForFunction(
       () => !("mermaid" in window) || !document.querySelector(".doc-diagram:not([data-rendered])"),
       undefined,
       { timeout: 5_000 },
@@ -90,7 +99,7 @@ async function launchBrowser() {
       .filter((key) => process.env[key] !== undefined)
       .map((key) => [key, process.env[key]!]),
   );
-  return chromium.launch({ executablePath, args, env, headless: true, timeout: 15_000 });
+  return chromium.launch({ executablePath, args, env, headless: true, timeout: 30_000 });
 }
 
 const FONT_PACKAGE = "@fontsource-variable/noto-sans-sc";
@@ -111,6 +120,26 @@ export function resolveFontCssPath(
   } catch {
     return undefined;
   }
+}
+
+export function interactivePdfRoute(snapshot: Uint8Array) {
+  let served = false;
+  // The snapshot of a live Doc carries the policy this rule needs. Its scripts run with rows on our own server.
+  const live = Buffer.from(snapshot).includes(DOC_DATA_HEAD.slice(DOC_DATA_HEAD.indexOf("</script>")));
+  return async (route: Route) => {
+    const request = route.request();
+    if (served || request.method() !== "GET" || request.resourceType() !== "document" || request.url() !== `${PDF_ORIGIN}/`) {
+      return route.abort();
+    }
+    served = true;
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      headers: {
+        "content-security-policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" + (live ? "; " + DOC_DATA_CSP : ""),
+      },
+      body: Buffer.from(snapshot),
+    });
+  };
 }
 
 function pdfAssets(snapshot: Uint8Array, readerOrigin: string, signal: AbortSignal) {

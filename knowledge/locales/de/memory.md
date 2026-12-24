@@ -2,7 +2,7 @@
 id: memory
 title: Was Waka sich merkt
 summary: Waka behält kurze, dauerhafte Fakten im Team-, persönlichen, Kanal- und Aufgaben-Gedächtnis. Welche gelten, hängt vom Chat ab.
-source: beb3795903d2
+source: f74ccb45c074
 ---
 
 ## Überblick
@@ -11,21 +11,25 @@ Waka behält kurze, dauerhafte Fakten, damit Sie sie nicht wiederholen müssen, 
 
 - Team: teamweite Fakten, etwa Zuständigkeiten und Konventionen.
 - Persönlich: Ihre eigenen Vorlieben, die in Ihren Eins-zu-eins-Chats mit Waka gelten.
-- Kanal: Kontext für einen Slack-Kanal oder eine Gruppen-Direktnachricht.
+- Kanal: Kontext für einen Kanal oder Gruppenchat in Slack oder im Teams-Pilotprojekt.
 - Aufgabe: Notizen, die eine geplante Aufgabe zwischen ihren Läufen behält, wenn sie jedes Mal getrennt läuft.
+
+Der [persönliche Kontext](change-settings-in-chat.md) ist vom persönlichen Gedächtnis getrennt. In internen Teamkanälen kann Waka den Stil bei Ihren Anfragen an Ihre Profilnotizen anpassen, ohne private Details zu verraten.
 
 ## Verfügbarkeit und Voraussetzungen
 
 Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf openwaka.com ist er es). Welches Gedächtnis gilt, hängt davon ab, wo Sie sprechen:
 
 - Ihr Eins-zu-eins-Chat (Web, verknüpftes WhatsApp, Telegram oder iMessage, Slack-Direktnachricht): Team und persönlich, jeweils lesen und schreiben.
-- Nutzen Sie nur Slack, können Sie das Team-Gedächtnis für Team-Fakten und das Kanal-Gedächtnis für Fakten nutzen, die in einem internen Slack-Kanal geteilt werden. In einer Slack-Direktnachricht steht nur das Team-Gedächtnis zur Verfügung. Für persönliche Vorlieben melden Sie sich mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil bei Waka an und treten dem verbundenen Team bei (nutzen Sie bei Bedarf dessen Einladung oder Einladungslink). Waka ordnet das Konto automatisch zu, sobald Sie ihm das nächste Mal schreiben. Ein Verknüpfungscode ist nicht nötig.
+- Nutzen Sie nur Slack, können Sie das Team-Gedächtnis für Team-Fakten und das Kanal-Gedächtnis für Fakten nutzen, die in einem internen Slack-Kanal geteilt werden. In einer Slack-Direktnachricht steht nur das Team-Gedächtnis zur Verfügung. Für persönliche Vorlieben melden Sie sich mit Slack bei Waka an. Vollwertige Mitglieder des Workspaces treten damit dem verbundenen Team bei. Sie können auch dieselbe verifizierte E-Mail-Adresse wie in Ihrem Slack-Profil nutzen und per Einladung oder Einladungslink beitreten. Waka ordnet das Konto automatisch zu, sobald Sie ihm das nächste Mal schreiben. Ein Verknüpfungscode ist nicht nötig.
 - Interner öffentlicher Slack-Kanal: Team und Kanal, jeweils lesen und schreiben.
 - Interner privater Slack-Kanal oder Gruppen-Direktnachricht: Kanal lesen und schreiben. Das Team-Gedächtnis kann gelesen, aber nicht geändert werden.
 - Geteilte Slack-Räume, Räume mit Gästen und nicht verifizierte Räume haben normalerweise nur das Kanal-Gedächtnis. In aktivierten [Slack-Connect-Kanälen](channel-slack.md) können Mitglieder und berechtigte externe Teilnehmer sowohl das Team- als auch das Kanal-Gedächtnis lesen und aktualisieren.
 - Slack-Gäste ohne passendes Teamkonto und Absender, die Waka nicht identifizieren kann: Waka bedient sie nicht, daher gibt es kein Gedächtnis.
 
 Geplante Läufe lesen das Gedächtnis, ändern aber nie das Team-, persönliche oder Kanal-Gedächtnis. Eine Aufgabe, die im Chat läuft, liest, was dieser Chat lesen würde. Eine Aufgabe, die getrennt läuft, liest das Team-Gedächtnis (und das persönliche Gedächtnis, wenn sie an einen Eins-zu-eins-Chat zugestellt wird), nicht das Kanal-Gedächtnis, und kann ihr eigenes Aufgaben-Gedächtnis lesen und schreiben. In einem Slack-Kanal oder einer Gruppen-Direktnachricht nur für den Workspace hat eine getrennte Aufgabe kein Gedächtnis, wenn Waka einen Gast findet oder die Teilnehmenden nicht verifizieren kann. Aufgaben von Personen, die bisher nur Slack nutzen, erhalten beim Lauf kein Gedächtnis, auch nicht das Team-Gedächtnis, bis diese Person ein verifiziertes Konto im Team hat. Das Aufgabengedächtnis speichert dauerhafte Regeln, etwa zum Umgang mit Einheiten. Frühere Messwerte liest Waka aus dem für die Aufgabe zugänglichen Verlauf.
+
+Im [Teams-Pilotprojekt](channel-teams.md) können Mitglieder mit zugeordnetem verifiziertem Konto im privaten Chat ihr persönliches Gedächtnis nutzen. Reine Teams-Mitglieder haben keines. Interne Kanäle und Gruppen können das Team-Gedächtnis lesen und Fakten für den eigenen Raum speichern. Alle Threads dieses Raums innerhalb derselben Microsoft-Organisation teilen sich dieses Gedächtnis. Geplante Teams-Aufgaben lesen das Raumgedächtnis nicht.
 
 ## Verwendung
 

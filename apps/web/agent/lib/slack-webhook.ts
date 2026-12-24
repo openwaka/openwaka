@@ -1,5 +1,6 @@
+import type { RouteHandlerArgs } from "eve/channels";
 import type { SessionReader } from "eve/sessions";
-import { callSlackApi } from "eve/channels/slack";
+import { callSlackApi, type SlackChannelState } from "eve/channels/slack";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -7,6 +8,7 @@ import {
   cachedSlackConnectionForToken, removeRevokedSlackConnection, slackConnectionForTeam, slackTokenRevoked,
 } from "../../lib/slack-connection";
 import { acceptedSlackReplyPart, fetchFinalReply } from "./final-reply";
+import { logSlackHistoryRead, type SlackHistorySource } from "./slack-timing";
 import {
   hydrateSlackThreadCache, readSlackThreadCache, recordSlackOutboundMessage, recordWakaSlackPost, sliceCachedThreadReplies,
 } from "./slack-thread-cache";
@@ -14,20 +16,24 @@ import {
 export type SlackWebhookConnection = NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>>;
 export const slackWebhookContext = new AsyncLocalStorage<{
   connection?: SlackWebhookConnection;
+  sender?: Record<string, unknown>;
+  from?: RouteHandlerArgs<SlackChannelState>["from"];
   resolveSession?: (address: string) => Promise<SessionReader | undefined>;
-  channelId?: string;
-  channelType?: string;
-  allowSenderEmail?: Promise<boolean>;
+  retry?: boolean;
+  covering?: Promise<boolean>;
   typedText?: string;
   keepInteractionOpen?: boolean;
-  budget?: { budgetInteraction: string; budgetMicros: string };
+  approvalChoice?: { alwaysApprove: string } | { budgetInteraction: string; budgetMicros: string };
   batch?: { batchInteraction: string; batchSelection: string };
   isDirectMessage?: boolean;
+  /** An outside person's question, answered once an admin turned on outside access. */
+  waitingQuestion?: boolean;
 }>();
 
 type Payload = {
   state?: { values?: Record<string, Record<string, { selected_options?: { value: string }[] }>> };
-  message?: { blocks?: Record<string, unknown>[] };
+  container?: { message_ts?: string };
+  message?: { ts?: string; blocks?: Record<string, unknown>[] };
   actions?: { action_id?: string; value?: string }[];
   response_url?: string;
   type?: string;
@@ -39,7 +45,7 @@ type Payload = {
   user?: { id?: string };
   authorizations?: { is_bot?: boolean; team_id?: string }[];
   event_time?: number;
-  event?: { type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
+  event?: { action_token?: string; ts?: string; type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
 };
 
 export function slackWebhookPayload(body: string, contentType: string | null) {
@@ -70,16 +76,12 @@ export async function verifySlackWebhook(request: Request, body: string) {
 
   const { payload, form, teamId } = slackWebhookPayload(body, request.headers.get("content-type"));
   if (typeof teamId !== "string" || typeof payload?.api_app_id !== "string") return true;
-  const connection = await slackConnectionForTeam(teamId);
+  // Webhooks routed by another process must observe connector mode changes immediately.
+  const connection = await slackConnectionForTeam(teamId, true);
   if (!connection || connection.appId !== payload.api_app_id) return true;
 
   const scope = slackWebhookContext.getStore();
-  if (scope) {
-    scope.connection = connection;
-    const channel = form ? payload.channel?.id : payload.event?.channel;
-    scope.channelId = typeof channel === "string" ? channel : undefined;
-    scope.channelType = payload.event?.channel_type;
-  }
+  if (scope) scope.connection = connection;
   const revokedBots = payload.event?.tokens?.bot;
   const revoked = payload.event?.type === "tokens_revoked" && Array.isArray(revokedBots) && revokedBots.includes(connection.botUserId);
   if (!form && payload.type === "event_callback" && (payload.event?.type === "app_uninstalled" || revoked) &&
@@ -178,7 +180,28 @@ async function recordDeliveredPost(connectionId: string, operation: string, fiel
   }
 }
 
-export const fetchSlack: typeof fetch = async (input, init) => {
+type HistoryRead = { fresh?: boolean; source: SlackHistorySource; orgId?: string; limited?: boolean };
+
+export async function fetchSlack(input: Parameters<typeof fetch>[0], init?: RequestInit, onCachedThread?: () => void) {
+  const operation = new URL(input instanceof Request ? input.url : input).pathname;
+  const kind = operation === "/api/conversations.history" ? "channel" : operation === "/api/conversations.replies" ? "thread" : null;
+  const read: HistoryRead = { source: "slack", fresh: !!onCachedThread };
+  if (!kind) return fetchSlackApi(input, init, read);
+  const started = performance.now();
+  try {
+    const response = await fetchSlackApi(input, init, read);
+    const result = await response.clone().json().catch(() => null) as { ok?: unknown; error?: unknown } | null;
+    if (read.limited && result?.ok === true) onCachedThread?.();
+    const error = response.status === 429 ? "ratelimited" : result?.ok === true ? undefined : String(result?.error ?? "failed");
+    logSlackHistoryRead({ ...read, kind, started, error });
+    return response;
+  } catch (error) {
+    logSlackHistoryRead({ ...read, kind, started, error: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "failed" });
+    throw error;
+  }
+}
+
+async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestInit | undefined, read: HistoryRead): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : input);
   const token = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
     .get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
@@ -188,6 +211,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
   const connection = isSlackApi && token
     ? (storeConnection?.botToken === token ? storeConnection : cachedSlackConnectionForToken(token))
     : undefined;
+  read.orgId = connection?.organizationId;
 
   const trackFields = connection && (operation === "conversations.replies" || operation === "chat.postMessage" || operation === "chat.update" ||
     operation === "chat.startStream" || operation === "files.completeUploadExternal")
@@ -198,12 +222,16 @@ export const fetchSlack: typeof fetch = async (input, init) => {
     ? await readSlackThreadCache(connection!.id, trackFields!.channel, trackFields!.ts).catch(() => null)
     : null;
 
-  if (cacheableReplies && cachedThread && (cachedThread.rootSeen || cachedThread.hydrated)) {
+  // The event cache contains no reaction updates. Keep cooldowns, coalescing and fallback for live reads.
+  if (!read.fresh && cacheableReplies && cachedThread && (cachedThread.rootSeen || cachedThread.hydrated)) {
+    read.source = "cache";
     return cachedRepliesResponse(cachedThread, trackFields!);
   }
 
   // Respect an active per-workspace 429 cooldown for conversations.replies without hitting Slack again.
   if (cacheableReplies && (repliesCooldownUntil.get(connection!.id) ?? 0) > Date.now()) {
+    read.source = "cooldown";
+    read.limited = true;
     if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread, trackFields!);
     return slackJsonResponse({ ok: false, error: "ratelimited" }, 429);
   }
@@ -214,11 +242,13 @@ export const fetchSlack: typeof fetch = async (input, init) => {
     const flightKey = `${connection!.id}:${trackFields!.channel}:${trackFields!.ts}:${Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : "default"}`;
     const existing = inFlightReplies.get(flightKey);
     if (existing) {
+      read.source = "shared";
       const outcome = await existing;
       if (outcome.result?.ok === true && Array.isArray(outcome.result.messages)) {
         return slackJsonResponse(outcome.result);
       }
       if ((outcome.status === 429 || outcome.result?.error === "ratelimited") && cachedThread && cachedThread.messages.length > 0) {
+        read.limited = true;
         return cachedRepliesResponse(cachedThread, trackFields!);
       }
       return slackJsonResponse(outcome.result ?? { ok: false, error: "request_failed" }, outcome.status);
@@ -243,6 +273,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
       }
       const rateLimited = response.status === 429 || (result?.ok === false && result.error === "ratelimited");
       if (rateLimited) {
+        read.limited = true;
         const cooldown = retryAfterMs ?? DEFAULT_RATE_LIMIT_MS;
         if (cooldown > 0) repliesCooldownUntil.set(connection!.id, Date.now() + cooldown);
         if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread, trackFields!);
@@ -279,6 +310,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
   if (cacheableReplies) {
     const rateLimited = response.status === 429 || (result?.ok === false && result.error === "ratelimited");
     if (rateLimited) {
+      read.limited = true;
       const cooldown = parseRetryAfterMs(response) ?? DEFAULT_RATE_LIMIT_MS;
       if (cooldown > 0) repliesCooldownUntil.set(connection.id, Date.now() + cooldown);
       if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread, trackFields!);
@@ -296,10 +328,10 @@ export const fetchSlack: typeof fetch = async (input, init) => {
   }
 
   return response;
-};
+}
 
 export async function requestSlack(
-  source: { botToken: string; request?: typeof callSlackApi; signal?: AbortSignal }, operation: string, body: Record<string, unknown>,
+  source: { botToken: string; request?: typeof callSlackApi; signal?: AbortSignal; onCachedThread?: () => void }, operation: string, body: Record<string, unknown>,
 ) {
   const timeout = AbortSignal.timeout(operation === "users.info" ? 700 : 3_000);
   return (source.request ?? callSlackApi)({
@@ -310,7 +342,7 @@ export async function requestSlack(
         if (source.signal) signals.push(source.signal);
         if (init?.signal) signals.push(init.signal);
         const signal = AbortSignal.any(signals);
-        const response = await fetchSlack(input, { ...init, signal });
+        const response = await fetchSlack(input, { ...init, signal }, source.onCachedThread);
         // Eve otherwise waits for Retry-After and retries, delaying the reply.
         if (response.status !== 429) return response;
         await response.body?.cancel();

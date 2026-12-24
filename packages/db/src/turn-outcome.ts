@@ -6,15 +6,15 @@
  * rule change lands everywhere at once. It has no database import because the web client also uses it
  * (`@waka/db/turn-outcome`).
  */
-import { ADD_REACTION_TOOL, isSendTool, isToolPart, scheduledTriggerOf, toolNameOf, type MessagePart } from "./message-parts";
+import { ADD_REACTION_TOOL, isSendTool, isToolPart, scheduledTriggerOf, toolNameOf, type MessagePart, type ScheduledTaskOutcome } from "./message-parts";
 
 /**
  * A turn's outcome, decided by what reached the chat, not by the model's text.
  * - running: a segment is still running.
  * - delivered: a post_message, send_file or add_reaction call stopped at output-available.
  * - completed: the scheduled task succeeded without attempting a send.
- * - unknown: nothing is confirmed delivered and a segment is unknown (the process stopped mid-turn).
- * - failed: the turn ended without delivering a reply, or was stopped for exhausted credits.
+ * - unknown: the process stopped before confirming a reply, or a scheduled Teams result is missing a receipt.
+ * - failed: the turn ended without a reply, ran out of credits, or lost access before finishing a scheduled Teams result.
  * The web keys its labels and badges by this union, so a new outcome does not compile until every page handles it.
  */
 type TurnOutcome = "running" | "delivered" | "completed" | "unknown" | "failed";
@@ -30,6 +30,8 @@ export type TurnRow = {
 /** Everything the readers need from one pass over the parts, so no reader walks them with its own rule. */
 export type TurnSummary = {
   outcome: TurnOutcome;
+  /** What the task accomplished, separately from whether a reply reached the chat. */
+  taskOutcome?: ScheduledTaskOutcome;
   /** All assistant segments finished successfully, including silent maintenance. */
   completed: boolean;
   /** post_message and send_file calls that stopped at output-available. The replay's delivery note reads it. */
@@ -74,7 +76,9 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
     }
   }
   const unknown = segments.find((row) => row.status === "unknown");
+  const trigger = scheduledTriggerOf(rows[0]?.parts ?? []);
   const facts = {
+    taskOutcome: trigger?.taskOutcome,
     completed: segments.length > 0 && segments.every((row) => row.status === "done"),
     replies,
     sendAttempts,
@@ -86,9 +90,14 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
   const last = segments.at(-1);
   // The out-of-credits notice may be delivered even though the turn itself failed.
   if (last?.status === "failed" && last.error === "credits_exhausted") return { ...facts, outcome: "failed", reason: last.error };
+  // A Teams result can span multiple posts. Earlier receipts still count, even when its tail could not be delivered or confirmed.
+  if (trigger && ((last?.status === "unknown" && last.error === "teams_delivery_unknown") ||
+      (last?.status === "failed" && last.error === "teams_recipient_unavailable"))) {
+    return { ...facts, outcome: last.status, reason: last.error };
+  }
   if (replies + reactions > 0) return { ...facts, outcome: "delivered", reason: null };
   if (unknown) return { ...facts, outcome: "unknown", reason: unknown.error ?? null };
-  if (facts.completed && sendAttempts === 0 && scheduledTriggerOf(rows[0]?.parts ?? [])) return { ...facts, outcome: "completed", reason: null };
+  if (facts.completed && sendAttempts === 0 && trigger) return { ...facts, outcome: "completed", reason: null };
   return { ...facts, outcome: "failed", reason: (last?.status === "failed" ? last.error : null) ?? sendError ?? last?.error ?? null };
 }
 
@@ -105,7 +114,7 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
  * of falling into a default that calls it "Pending".
  */
 export const WHATSAPP_AWAITING_REPLY = "whatsapp_awaiting_reply";
-export const RUN_STATUSES = ["pending", "running", "awaiting_reply", "delivered", "completed", "failed", "unknown", "missed", "skipped"] as const;
+export const RUN_STATUSES = ["pending", "running", "awaiting_continuation", "awaiting_reply", "delivered", "completed", "failed", "unknown", "missed", "skipped"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export function isRunStatus(value: unknown): value is RunStatus {
@@ -113,10 +122,14 @@ export function isRunStatus(value: unknown): value is RunStatus {
 }
 
 /** A run's status and reason. `turn` summarizes the turn the occurrence started; null when it has no messages. */
-export function runOf(occurrence: { status: string; error: string | null }, turn: TurnSummary | null, executionMode = "turn"): { status: RunStatus; reason: string | null } {
+export function runOf(occurrence: { status: string; error: string | null }, turn: TurnSummary | null, executionMode = "turn"): { status: RunStatus; reason: string | null; taskOutcome?: ScheduledTaskOutcome } {
   if (executionMode === "memory" && turn?.completed) return { status: "completed", reason: null };
   if (turn?.reason === WHATSAPP_AWAITING_REPLY) return { status: "awaiting_reply", reason: turn.reason };
-  if (turn) return { status: turn.outcome, reason: turn.reason };
+  if (turn) {
+    const result = { status: turn.outcome, reason: turn.reason };
+    if (!turn.taskOutcome || turn.outcome === "running" || turn.outcome === "unknown") return result;
+    return { ...result, taskOutcome: turn.taskOutcome };
+  }
   switch (occurrence.status) {
     case "pending":
     case "missed":
@@ -141,5 +154,5 @@ export function runNotSent(status: RunStatus): boolean {
 
 /** The run's result can still change. The task page polls while its latest run is in progress. */
 export function runInProgress(status: RunStatus): boolean {
-  return status === "pending" || status === "running";
+  return status === "pending" || status === "running" || status === "awaiting_continuation";
 }

@@ -1,0 +1,116 @@
+import { db } from "@waka/db";
+import { defineDynamic, defineTool } from "eve/tools";
+import { z } from "zod";
+
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
+import { rememberPreference } from "../../lib/api/personal-context";
+import { profilePatch, saveProfile } from "../../lib/api/user-settings";
+import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
+import { isCloudBrowserEnabled } from "../../lib/feature-flags";
+import { LOCALES } from "../../lib/locale";
+import { isAllowedModelId } from "../../lib/model-catalog";
+import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
+import { parseToolInput, type MemberAuth } from "../lib/tool-support";
+import { settingsActor, verifiedChat } from "../lib/verified-chat";
+
+const inputSchema = z.object({
+  action: z.enum(["get", "update", "remember_context", "remove_signed_in_website"]),
+  preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
+  name: z.string().trim().min(1).max(100).optional().describe("Display name."),
+  locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
+  timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
+  defaultModel: z.string().nullable().optional().describe("A model id from get. Null follows the team's default."),
+  website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
+}).strict();
+
+export async function account(userId: string) {
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true, timeZone: true } });
+  // Slack-only and Teams-only members have no console account. Their profile comes from the chat app.
+  return user && !isTeamPlaceholderEmail(user.email) ? user : null;
+}
+
+/** The websites Waka stays signed in to for this person. Null in a chat with others, and without the cloud browser. */
+async function signedInWebsites(auth: MemberAuth) {
+  const chat = await verifiedChat(auth);
+  return chat && !chat.sharedRoom && await isCloudBrowserEnabled(chat.organizationId) ? listBrowserSignIns(chat) : null;
+}
+
+async function current(auth: MemberAuth) {
+  const actor = await settingsActor(auth);
+  const [user, models, websites] = await Promise.all([account(actor.userId), readModelSettings(actor), signedInWebsites(auth)]);
+  if (!user || !models) throw new Error("This member has no Waka console account, so personal settings do not apply. Their name comes from the chat app.");
+  const { name, locale, timeZone } = user;
+  const { multiModelEnabled, personalDefaultModel, workspaceDefaultModel, deployment } = models;
+  return { actor, settings: {
+    name, locale, timeZone,
+    ...(multiModelEnabled ? {
+      defaultModel: personalDefaultModel, teamDefaultModel: workspaceDefaultModel ?? deployment.workspace,
+      availableModels: models.catalog.map(model => ({ id: model.id, name: model.name })),
+    } : { modelChoiceAvailable: false }),
+    ...(websites && { signedInWebsites: websites.map(({ site }) => site) }),
+  } };
+}
+
+export const userSettings = defineTool({
+  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
+    + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser.",
+  inputSchema,
+  availableInSubagents: false,
+  async execute(value, ctx) {
+    const { action, preference, defaultModel, website, ...profile } = parseToolInput(inputSchema, value);
+    if (action === "remove_signed_in_website") {
+      if (!website || preference !== undefined || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one website to remove.");
+      const actor = await settingsActor(ctx.session.auth);
+      const found = (await signedInWebsites(ctx.session.auth))?.find(({ site }) => site === website.toLowerCase());
+      if (!found || !await removeBrowserSignIn(actor, found.id)) {
+        throw new Error("Waka is not signed in to that website for them. In their one-to-one chat, get lists the websites it is.");
+      }
+      captureProductEvent("waka_browser_sign_in_changed", {
+        orgId: actor.organizationId, userId: actor.userId, source: "agent", key: ctx.session.id + ":" + ctx.callId,
+      }, { action: "removed" });
+      return { removed: found.site, note: "Waka's copy is deleted. To end the session at the website too, they sign out there." };
+    }
+    if (website !== undefined) throw new Error("Use remove_signed_in_website to remove a website.");
+    if (action === "remember_context") {
+      if (!preference || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one preference to remember.");
+      const actor = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth));
+      if (!actor || !await account(actor.userId)) throw new Error("Personal context requires a verified internal chat and a Waka account.");
+      if (await rememberPreference(actor, workspaceBlobStore(), preference)) {
+        captureProductEvent("waka_skill_state_changed", {
+          orgId: actor.organizationId, userId: actor.userId, source: "agent", key: ctx.session.id + ":" + ctx.callId,
+        }, { source_kind: "personal", action: "save" });
+      }
+      return { saved: true };
+    }
+    if (preference !== undefined) throw new Error("Use remember_context to save a preference.");
+    const { actor, settings } = await current(ctx.session.auth);
+    const changesProfile = Object.keys(profile).length > 0;
+    if (action === "get") {
+      if (changesProfile || defaultModel !== undefined) throw new Error("Use update to change settings.");
+      return settings;
+    }
+    if (!changesProfile && defaultModel === undefined) throw new Error("Pass at least one setting to change.");
+    const patch = profilePatch.safeParse(profile);
+    if (!patch.success) throw new Error("The time zone must be an IANA name such as Europe/Berlin. Nothing changed.");
+    // Check every field before the first write.
+    if (typeof defaultModel === "string" && !isAllowedModelId(defaultModel, process.env)) {
+      throw new Error("That model is not available. Use an id from get. Nothing changed.");
+    }
+    if (defaultModel !== undefined) {
+      const saved = await saveModelSettings(actor, { personalDefaultModel: defaultModel });
+      if (!saved.ok) throw new Error(`The model could not be changed (${saved.error}). Nothing changed.`);
+    }
+    if (changesProfile) await saveProfile(actor, patch.data);
+    return { ok: true, settings: (await current(ctx.session.auth)).settings };
+  },
+});
+
+export default defineDynamic(async ctx => {
+  if (!ctx.turn) return null;
+  // Offered to members without an account too, who are refused when they call it. A tool list that depends on
+  // the speaker would break the prompt cache of a shared room.
+  return await turnVerifiedInteractiveChat(ctx) ? { user_settings: userSettings } : null;
+});

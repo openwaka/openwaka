@@ -41,7 +41,12 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       return;
     }
     if (req.headers["x-e2e-host"] === "ai-gateway.vercel.sh") {
-      if (aiGatewayError) {
+      if (req.method === "GET" && req.url === "/v1/models/catalog") {
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+          models: [{ slug: "anthropic/claude-sonnet-5.6", providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
+          providerAliases: {},
+        }));
+      } else if (aiGatewayError) {
         res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: aiGatewayError }));
       } else if (req.method === "POST" && req.url?.endsWith("/language-model") &&
         Buffer.concat(chunks).toString().includes("opened web chat with you for the first time")) {
@@ -99,7 +104,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
     t.assert.equal(await page.getByRole("radio").count(), 0);
     await t.createTeamInBrowser(page, "Owner Team");
-    await page.getByRole("link", { name: "Finish setup" }).click();
+    await page.getByRole("button", { name: "Finish setup" }).click();
     await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
     // Web chat is the home page; with no chat app set up it shows no chat-app hint.
     await page.getByRole("textbox", { name: "Message Waka" }).waitFor({ timeout: 30_000 });
@@ -119,7 +124,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await t.screenshot(newcomer, "public-sign-up", { caption: "The existing installation shows account creation on its login page." });
     await newcomer.getByRole("button", { name: "Create account", exact: true }).click();
     await t.createTeamInBrowser(newcomer, "Newcomer Team");
-    await newcomer.getByRole("link", { name: "Finish setup" }).click();
+    await newcomer.getByRole("button", { name: "Finish setup" }).click();
     await newcomer.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
     await newcomer.locator(".is-assistant").filter({ hasText: introduction }).waitFor({ timeout: 60_000 });
     t.assert.equal(await newcomer.getByRole("note").count(), 0);
@@ -186,7 +191,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       const card = page.getByRole("region", { name: "WhatsApp" });
       await card.getByText(status, { exact: true }).waitFor();
       t.assert.deepEqual(await card.locator("p").allTextContents(), [status]);
-      t.assert.equal(await page.getByRole("button", { name: "Link WhatsApp" }).count(), 0);
+      t.assert.equal(await card.getByRole("button").count(), 0);
       await t.screenshot(page, "whatsapp-unconfigured-" + role, { caption: "The " + role + " sees WhatsApp isn't available; only the owner gets the setup step." });
     }
     await invitee.goto(web.url + "/channels?connect=whatsapp");
@@ -241,8 +246,8 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal(verified.status(), 200);
     const webhook = web.url + webhookPath;
     await signedIn.goto(web.url + "/channels");
-    await signedIn.getByRole("button", { name: "Link WhatsApp" }).waitFor();
-    await t.screenshot(signedIn, "whatsapp-configured", { caption: "Members can link their accounts once the environment is configured." });
+    await signedIn.getByRole("region", { name: "WhatsApp", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor();
+    await t.screenshot(signedIn, "whatsapp-configured", { caption: "Members can connect their accounts once the environment is configured." });
 
     const challenge = await fetch(webhook + "?" + new URLSearchParams({
       "hub.mode": "subscribe", "hub.verify_token": verifyToken, "hub.challenge": "meta-challenge",

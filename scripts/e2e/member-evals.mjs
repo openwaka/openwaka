@@ -12,6 +12,8 @@ export async function startMemberEvals({ slack = false } = {}) {
   const url = localDatabaseUrl(process.env.DATABASE_URL, `waka_test_eval_${randomUUID().replaceAll("-", "")}`);
   const blobs = await mkdtemp(join(tmpdir(), "waka-eval-"));
   const pool = new pg.Pool({ connectionString: url });
+  // pool.end() resolves before its connections are closed, so dropping the database can still cut one off.
+  pool.on("error", (error) => console.warn("[evals] Pool connection closed:", error.message));
   let connector;
   async function close() {
     try {

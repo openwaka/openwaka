@@ -4,14 +4,16 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
+import telegram from "../channels/telegram";
 import { connectAuthKey, instructionsLocale, signInInstructions } from "./connector-sign-in";
-import { connectedAccountLabel, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInMember } from "./telegram-sign-in";
+import { connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInMember } from "./telegram-sign-in";
 
 describe("Telegram connector sign-in card", () => {
   it("recognizes only connector sign-in names", () => {
     const name = connectAuthKey({ service: "github", scope: "personal", callId: "call_1" });
     assert.deepEqual(parseConnectorSignIn(name), { service: "github", scope: "personal" });
     assert.deepEqual(parseConnectorSignIn(connectAuthKey({ service: "gmail", scope: "team", connectionId: "c1", callId: "x" })), { service: "gmail", scope: "team", connectionId: "c1" });
+    assert.deepEqual(parseConnectorSignIn(connectAuthKey({ service: "github", scope: "personal", chooseScope: true, callId: "x" })), { service: "github", scope: "choose" });
     assert.equal(parseConnectorSignIn("mcp:linear"), null);
     assert.equal(parseConnectorSignIn("connector:github:admin:new:abc"), null);
     assert.equal(parseConnectorSignIn(undefined), null);
@@ -23,7 +25,7 @@ describe("Telegram connector sign-in card", () => {
     assert.match(card.text, /<i>链接 1 小时内有效/);
     assert.equal(card.parse_mode, "HTML");
     assert.deepEqual(card.reply_markup.inline_keyboard, [[{ text: "🔐 连接 GitHub", url: "https://openwaka.com/connect/t" }]]);
-    assert.match(signInCard({ locale: "en", scope: "team", service: "Gmail", url: "u" }).text, /team admin/);
+    assert.match(signInCard({ locale: "en", scope: "team", service: "Gmail", url: "u" }).text, /sign in to the web app with your own account/);
     assert.match(signInCard({ locale: "pt-BR", scope: "personal", service: "Gmail", url: "u" }).text, /Conecte sua conta Gmail/);
   });
 
@@ -34,7 +36,7 @@ describe("Telegram connector sign-in card", () => {
   });
 
   it("turns into a connected card without the button", () => {
-    const card = signInEndedCard({ locale: "zh", scope: "personal", service: "GitHub", ending: "connected", account: "octocat" });
+    const card = signInEndedCard({ locale: "zh", scope: "personal", service: "GitHub", ending: "connected", account: { label: "octocat", scope: "personal" } });
     assert.equal(card.text, "✅ <b>GitHub 已连接</b>\noctocat · 个人账号\n正在接着处理你刚才的请求…");
     assert.deepEqual(card.reply_markup, { inline_keyboard: [] });
     assert.equal(signInEndedCard({ locale: "en", scope: "team", service: "Gmail", ending: "connected" }).text,
@@ -47,7 +49,7 @@ describe("Telegram connector sign-in card", () => {
     for (const outcome of ["declined", "withdrawn", "interrupted", "abandoned"]) assert.equal(signInEnding(outcome), "cancelled");
     assert.equal(signInEnding("failed"), "failed");
     assert.equal(signInEnding("invalid"), "failed");
-    const failed = signInEndedCard({ locale: "pt-BR", scope: "personal", service: "GitHub", ending: "failed", account: "ignored" });
+    const failed = signInEndedCard({ locale: "pt-BR", scope: "personal", service: "GitHub", ending: "failed", account: { label: "ignored", scope: "personal" } });
     assert.equal(failed.text, "⚠️ <b>Não foi possível conectar GitHub</b>\nTente de novo ou conecte pela página Integrações do app web.");
   });
 
@@ -56,6 +58,9 @@ describe("Telegram connector sign-in card", () => {
     assert.equal(instructionsLocale(zh, "GitHub", "team"), "zh");
     assert.equal(instructionsLocale(signInInstructions({ locale: "pt-BR", scope: "personal", serviceName: "Gmail" }), "Gmail", "personal"), "pt-BR");
     assert.equal(instructionsLocale(zh, "GitHub", "personal"), null);
+    const choose = signInInstructions({ locale: "de", scope: "personal", chooseScope: true, serviceName: "GitHub" });
+    assert.match(choose, /das ganze Team/);
+    assert.equal(instructionsLocale(choose, "GitHub", "choose"), "de");
     assert.equal(instructionsLocale("something else", "GitHub", "team"), null);
     assert.equal(instructionsLocale(undefined, "GitHub", "team"), null);
   });
@@ -78,6 +83,9 @@ describe("the account name on the connected card", () => {
     id: randomUUID(), organizationId: orgId, provider: "github", accountLabel: label, status, ownerMemberId: memberId,
     remoteUserId: "remote", connectedAccountId: "ca", providerConfigId: "pc", remoteProjectId: "rp", createdAt: updatedAt, updatedAt,
   }).returning().then(([row]) => row!);
+  const teamAccount = (label: string, updatedAt: Date) => db.insert(tables.connection).values({
+    id: randomUUID(), organizationId: orgId, provider: "github", accountLabel: label, status: "active", remoteUserId: "r", updatedAt,
+  });
 
   before(async () => {
     await db.insert(tables.user).values({ id: userId, name: "Mia", email: `${userId}@example.com` });
@@ -98,36 +106,67 @@ describe("the account name on the connected card", () => {
   it("names the account this sign-in added", async () => {
     await account("old", minutesAgo(30));
     await account("new", minutesAgo(0));
-    assert.equal(await connectedAccountLabel(member, target, minutesAgo(5)), "new");
+    assert.deepEqual(await connectedAccount(member, target, minutesAgo(5)), { label: "new", scope: "personal" });
   });
 
   it("names the only account even when the sign-in left it unchanged", async () => {
     await account("only", minutesAgo(30));
-    assert.equal(await connectedAccountLabel(member, target, minutesAgo(5)), "only");
+    assert.deepEqual(await connectedAccount(member, target, minutesAgo(5)), { label: "only", scope: "personal" });
   });
 
   it("names no account when an existing one of several was picked again", async () => {
     await account("a", minutesAgo(30));
     await account("b", minutesAgo(20));
-    assert.equal(await connectedAccountLabel(member, target, minutesAgo(5)), null);
+    assert.deepEqual(await connectedAccount(member, target, minutesAgo(5)), null);
   });
 
   it("skips accounts that are not active", async () => {
     await account("old", minutesAgo(30));
     await account("broken", minutesAgo(0), "expired");
-    assert.equal(await connectedAccountLabel(member, target, minutesAgo(5)), "old");
+    assert.deepEqual(await connectedAccount(member, target, minutesAgo(5)), { label: "old", scope: "personal" });
   });
 
   it("names the reconnected account by its ID", async () => {
     const mine = await account("mine", minutesAgo(30));
     await account("other", minutesAgo(0));
-    assert.equal(await connectedAccountLabel(member, { ...target, connectionId: mine.id }, minutesAgo(5)), "mine");
+    assert.deepEqual(await connectedAccount(member, { ...target, connectionId: mine.id }, minutesAgo(5)), { label: "mine", scope: "personal" });
   });
 
   it("never names a team account on a personal sign-in", async () => {
-    await db.insert(tables.connection).values({
-      id: randomUUID(), organizationId: orgId, provider: "github", accountLabel: "team", status: "active", remoteUserId: "r", updatedAt: new Date(),
-    });
-    assert.equal(await connectedAccountLabel(member, target, minutesAgo(5)), null);
+    await teamAccount("team", new Date());
+    assert.deepEqual(await connectedAccount(member, target, minutesAgo(5)), null);
+  });
+
+  it("finds the account in either scope when the scope was picked on the page", async () => {
+    const choose = { service: "github", scope: "choose" as const };
+    await account("mine", minutesAgo(30));
+    assert.deepEqual(await connectedAccount(member, choose, minutesAgo(5)), { label: "mine", scope: "personal" });
+    await teamAccount("shared", minutesAgo(1));
+    assert.deepEqual(await connectedAccount(member, choose, minutesAgo(5)), { label: "shared", scope: "team" });
+    // An existing one of several was used again, or two changed meanwhile.
+    assert.equal(await connectedAccount(member, choose, minutesAgo(0)), null);
+    assert.equal(await connectedAccount(member, choose, minutesAgo(40)), null);
+  });
+
+  it("shows the picked scope on the Telegram card from start to end", async () => {
+    await account("mine", minutesAgo(30));
+    const adapter = Reflect.get(telegram, "adapter");
+    const shown: string[] = [];
+    const context = {
+      state: {}, session: { auth: { current: { attributes: { orgId, userId } } } },
+      telegram: {
+        chatId: "42", chatType: "private",
+        async post(card: { text: string }) { shown.push(card.text); return { id: "7" }; },
+        async request(_method: string, card: { text: string }) { shown.push(card.text); return { ok: true }; },
+        async startTyping() {},
+      },
+    };
+    const asked = { service: "github", scope: "personal" as const, chooseScope: true, callId: "call_1" };
+    const signIn = { name: connectAuthKey(asked), displayName: "GitHub", url: "https://example.test/connect/t", instructions: signInInstructions({ ...asked, locale: "zh", serviceName: "GitHub" }) };
+    await adapter["interaction.opened"]({ data: { interactionId: "i1", subject: {}, request: { kind: "sign-in", prompt: "", signIn } } }, context);
+    await teamAccount("团队 GitHub", new Date(Date.now() + 1000));
+    await adapter["interaction.settled"]({ data: { interactionId: "i1", outcome: "accepted" } }, context);
+    assert.match(shown[0]!, /^🔗 <b>连接 GitHub<\/b>\n\n点下面的按钮，选好谁能用/);
+    assert.equal(shown[1], "✅ <b>GitHub 已连接</b>\n团队 GitHub · 团队账号\n正在接着处理你刚才的请求…");
   });
 });

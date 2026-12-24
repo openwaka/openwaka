@@ -3,7 +3,7 @@
 import { accessFailureReason } from "@/lib/analytics/access-reason";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
-import { isSlackPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { isSlackPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import type { Locale } from "@/lib/locale";
 
 import { useState } from "react";
@@ -14,6 +14,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { ChannelLogo } from "@/components/brand-icons";
 import { PersonAvatar } from "@/components/person-avatar";
+import { TeamMemberSettings } from "@/components/team-member-settings";
 import { DataTable, RowActionsMenu, type DataTableColumn } from "@/components/data-table";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -54,7 +55,7 @@ import { cn, visibleEmail } from "@/lib/utils";
 
 type Role = "admin" | "member";
 type AuthError = { code?: string; message?: string; status?: number } | null | undefined;
-type MembersTab = "members" | "invites";
+type MembersTab = "members" | "invites" | "settings";
 type InviteTab = "email" | "link";
 /** Per-address result for a batch of email invitations. */
 type InviteResult = { email: string; link: string | null; error: TranslationKey | null };
@@ -309,7 +310,8 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     const inviter = members?.find((member) => member.userId === inviterId);
     return inviter ? inviter.user.name || visibleEmail(inviter.user.email) : "—";
   };
-  const showInvites = isAdmin && tab === "invites";
+  const shownTab = tab === "invites" && !isAdmin ? "members" : tab;
+  const showInvites = shownTab === "invites";
 
   const renderIdentity = (member: MemberRow) => (
     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -323,14 +325,14 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
             </Badge>
           ) : null}
         </p>
-        <p className="truncate text-[13px] text-muted-foreground">{isSlackPlaceholderEmail(member.user.email) ? "Slack" : visibleEmail(member.user.email)}</p>
+        <p className="truncate text-[13px] text-muted-foreground">{isSlackPlaceholderEmail(member.user.email) ? "Slack" : isTeamsPlaceholderEmail(member.user.email) ? "Teams" : visibleEmail(member.user.email)}</p>
       </div>
     </div>
   );
 
   const renderRole = (member: MemberRow) => {
     const role = asRole(member.role);
-    if (!isAdmin || member.userId === myUserId || isSlackPlaceholderEmail(member.user.email)) {
+    if (!isAdmin || member.userId === myUserId || isTeamPlaceholderEmail(member.user.email)) {
       return <span className="text-[13px] font-medium text-foreground">{t(roleKey(member.role))}</span>;
     }
     return (
@@ -617,21 +619,22 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       {loaded.error ? (
         <PageLoadError message={t("membersLoadError")} onRetry={reload} />
       ) : (
-        <Tabs value={showInvites ? "invites" : "members"} onValueChange={(next) => setTab(next as MembersTab)} className="gap-4">
+        <Tabs value={shownTab} onValueChange={(next) => setTab(next as MembersTab)} className="gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            {isAdmin ? (
-              <TabsList className="h-10 self-start">
-                <TabsTrigger value="members" className="px-3">
-                  {t("membersTitle")}
-                  {tabCount(members?.length)}
-                </TabsTrigger>
+            <TabsList className="h-10 self-start">
+              <TabsTrigger value="members" className="px-3">
+                {t("membersTitle")}
+                {tabCount(members?.length)}
+              </TabsTrigger>
+              {isAdmin ? (
                 <TabsTrigger value="invites" className="px-3">
                   {t("membersTabInvites")}
                   {tabCount(invitations?.length)}
                 </TabsTrigger>
-              </TabsList>
-            ) : null}
-            <div className="flex flex-col gap-3 sm:ml-auto sm:flex-row sm:items-center">
+              ) : null}
+              <TabsTrigger value="settings" className="px-3">{t("membersTabSettings")}</TabsTrigger>
+            </TabsList>
+            {shownTab === "settings" ? null : <div className="flex flex-col gap-3 sm:ml-auto sm:flex-row sm:items-center">
               {showInvites ? null : roleSelect}
               <SearchInput
                 wrapperClassName="sm:w-[280px]"
@@ -639,10 +642,11 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-            </div>
+            </div>}
           </div>
           <TabsContent value="members">{membersTable}</TabsContent>
           {isAdmin ? <TabsContent value="invites">{invitesPanel}</TabsContent> : null}
+          <TabsContent value="settings"><TeamMemberSettings key={organizationId} orgId={organizationId} /></TabsContent>
         </Tabs>
       )}
 

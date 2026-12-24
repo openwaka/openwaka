@@ -2,7 +2,7 @@
 // web and the fake external services in this process. The environment is derived from the root .env (development
 // values) and overlaid with safe overrides; the stack refuses to start when any address is not local.
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import pg from "pg";
@@ -20,11 +20,14 @@ import { startFakeStripe } from "./fake-stripe.mjs";
 
 /** Clear these variables for e2e because they contact external services or change sign-in or channel behavior. */
 const BLANKED = [
+  "WAKA_DOCS_VERCEL_TOKEN", "WAKA_DOCS_VERCEL_PROJECT_ID", "WAKA_DOCS_VERCEL_TEAM_ID",
   "DUB_API_KEY", "DUB_REFERRAL_DOMAIN", "WAKA_E2E_DUB_ORIGIN",
   "WAKA_DEMO_BOOKING_URL",
-  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX",
+  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER", "WAKA_FLAG_SLACK_GOALS", "WAKA_FLAG_GOOGLE_COMMENTS",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
+  "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_STORE_APP_ID", "TEAMS_TENANT_ID", "TEAMS_ALLOWED_TENANTS", "TEAMS_SIGN_IN", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",
+  "TEAMS_GRAPH_APP_ID", "TEAMS_GRAPH_CERTIFICATE", "TEAMS_GRAPH_PRIVATE_KEY",
   "LINQ_PHONE_NUMBER", "LINQ_API_KEY", "LINQ_WEBHOOK_SECRET", "LINQ_API_BASE_URL",
   "PHOTON_PROJECT_ID", "PHOTON_API_KEY", "PHOTON_WEBHOOK_SECRET", "PHOTON_PHONE_NUMBER", "PHOTON_API_BASE_URL",
   // Photon's adapter reads these itself when an option is left out.
@@ -58,6 +61,8 @@ const BLANKED = [
   // Allow private networking only for this process's fake MCP (fake-mcp.mjs), configured by the extra below.
   "WAKA_MCP_ALLOW_PRIVATE",
   "WAKA_GOOGLE_ADS_ATTRIBUTION",
+  "WAKA_META_ADS_ATTRIBUTION",
+  "NEXT_PUBLIC_META_PIXEL_ID",
   "POSTHOG_KEY",
   "NEXT_PUBLIC_POSTHOG_KEY",
   "POSTHOG_HOST",
@@ -228,7 +233,8 @@ async function waitForHttp(url, timeoutMs) {
 }
 
 function startProcess(name, cmd, args, env, logDir, cwd = root) {
-  const log = createWriteStream(join(logDir, `${name}.log`));
+  // Several tests may start a process under the same name; keep the earlier output to explain a failure.
+  const log = createWriteStream(join(logDir, `${name}.log`), { flags: "a" });
   // Use a separate process group so shutdown also stops next and tsx children.
   const child = spawn(cmd, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   // waitForLine waits for exit on startup failure (e.g. missing pnpm). Handle error here so an uncaught event cannot interrupt cleanup.
@@ -259,6 +265,14 @@ function stopProcess(child) {
       resolveStop();
     }
   });
+}
+
+/**
+ * Eve keeps the last model catalog for five minutes, for the whole project. Every test serves its own fake catalog, so
+ * without this a test can start with the previous one's list, miss its model and fail every reply.
+ */
+function forgetModelCatalog() {
+  rmSync(join(root, "apps/web/.eve/cache/model-catalog.json"), { force: true });
 }
 
 /**
@@ -305,6 +319,8 @@ export async function startStack(opts) {
     if (docsRuntime.status !== 0) throw new Error(`build-docs-runtime failed:\n${docsRuntime.stderr}`);
 
     stack.db = new pg.Pool({ connectionString: databaseUrl, max: 4 });
+    // Dropping the database can cut off a connection that is still closing.
+    stack.db.on("error", (error) => console.warn("[e2e] Pool connection closed:", error.message));
     cleanups.push(() => stack.db.end());
 
     stack.connector = await startFakeConnector();
@@ -364,6 +380,7 @@ export async function startStack(opts) {
       let eve;
       if (cleanEnv) {
         const evePort = await freePort();
+        forgetModelCatalog();
         eve = startProcess(`${name}-eve`, "pnpm", [
           "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(evePort),
         ], { ...childEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, `${name}-eve`) }, logDir);
@@ -390,6 +407,7 @@ export async function startStack(opts) {
       const url = `http://127.0.0.1:${port}`;
       const childEnv = { ...env, ...extra, PORT: String(port), EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, name) };
       assertLocalOnly(childEnv);
+      forgetModelCatalog();
       const child = startProcess(name, "pnpm", [
         "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(port),
       ], childEnv, logDir);

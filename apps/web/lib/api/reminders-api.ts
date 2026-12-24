@@ -23,6 +23,7 @@ import {
   toolNameOf,
   type MessagePart,
   type RunStatus,
+  type ScheduledTaskOutcome,
   webThreadId,
 } from "@waka/db";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
@@ -112,6 +113,7 @@ export type ReminderRunView = {
   durationMs: number | null;
   /** One of RUN_STATUSES in @waka/db/turn-outcome, which says what each value means. */
   status: RunStatus;
+  taskOutcome?: ScheduledTaskOutcome;
   reason: string | null;
   channel: string | null;
   runAt: string;
@@ -177,8 +179,10 @@ async function loadReminderRuns(
   const ids = rows.map((row) => row.id);
   // Include the selected occurrence even when newer scheduled slots have pushed it outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
-  const picked = await db.execute<{ id: string; number: bigint; total: bigint }>(sql`
-    SELECT id, number, total FROM (
+  const picked = await db.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
+    SELECT id, number, total, id IN (
+      SELECT value::jsonb #>> '{auth,attributes,scheduledOccurrenceId}' FROM chat_state_cache WHERE key_prefix = 'scheduled-budget'
+    ) AS waiting FROM (
       SELECT id,
         row_number() OVER (PARTITION BY "reminderId" ORDER BY "createdAt", id) AS number,
         count(*) OVER (PARTITION BY "reminderId") AS total,
@@ -191,6 +195,7 @@ async function loadReminderRuns(
     ) ranked
     WHERE rn <= ${limit} OR id = ${selectedRunId}
   `, "objects");
+  const waiting = new Set(picked.filter(row => row.waiting).map(row => row.id));
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
   const occurrences = picked.length
     ? await db.query.reminderOccurrence.findMany({
@@ -242,13 +247,14 @@ async function loadReminderRuns(
   for (const occurrence of occurrences) {
     const turn = occurrence.messageId ? byTurn.get(occurrence.messageId) : undefined;
     // The shared rule (turn-outcome.ts): the occurrence until its turn starts, then the turn's outcome.
-    const { status, reason } = runOf(occurrence, turn ? summarizeTurn(turn.rows) : null, occurrence.reminder.executionMode);
+    const { status: outcome, reason, taskOutcome } = runOf(occurrence, turn ? summarizeTurn(turn.rows) : null, occurrence.reminder.executionMode);
+    const status = outcome === "unknown" && waiting.has(occurrence.id) ? "awaiting_continuation" : outcome;
     let messages: string[] = [];
     let files: string[] = [];
     let durationMs: number | null = null;
     if (turn) {
       if (occurrence.reminder.executionMode !== "memory" && !privateChat.has(occurrence.reminderId)) ({ messages, files } = turnSentContent(turn.rows));
-      if (status !== "running" && status !== "unknown") durationMs = turnDurationMs(turn.times);
+      if (status !== "running" && status !== "unknown" && status !== "awaiting_continuation") durationMs = turnDurationMs(turn.times);
     }
     const runAt = (occurrence.executedAt ?? occurrence.scheduledAt).toISOString();
     const view: ReminderRunView = {
@@ -258,6 +264,7 @@ async function loadReminderRuns(
       triggeredBy: personView(occurrence.triggeredBy),
       durationMs,
       status,
+      taskOutcome,
       reason,
       channel: turn?.platform ?? destinations.get(occurrence.reminderId) ?? "whatsapp",
       runAt,
@@ -283,7 +290,7 @@ async function loadReminderRuns(
 }
 
 function reminderChannel(platform: string | undefined) {
-  return platform === "slack" || platform === "telegram" || platform === "imessage" || platform === "web" ? platform : "whatsapp";
+  return platform === "teams" || platform === "slack" || platform === "telegram" || platform === "imessage" || platform === "web" ? platform : "whatsapp";
 }
 
 type ReminderRecord = typeof tables.reminder.$inferSelect & {
@@ -376,17 +383,18 @@ type ChatAppTarget = "telegram" | "imessage";
  * The creator's own private Telegram and iMessage chats, as the reminder tool records them when the task is made in that
  * chat, while the app is set up and the account is linked. Delivery checks the link again on every run.
  */
-async function ownChatAppChats(actor: OrgActor) {
+export async function ownChatAppChats(actor: Pick<OrgActor, "organizationId" | "userId">) {
   const member = await db.query.member.findFirst({
     where: { organizationId: actor.organizationId, userId: actor.userId },
     columns: { id: true },
-    with: { telegramBinding: { columns: { telegramUserId: true, boundAt: true } }, imessageBinding: { columns: { handle: true, line: true, threadId: true } } },
+    with: { whatsappBinding: { columns: { waUserId: true } }, telegramBinding: { columns: { telegramUserId: true, boundAt: true } }, imessageBinding: { columns: { handle: true, line: true, threadId: true } } },
   });
   const telegramUserId = member?.telegramBinding?.boundAt ? member.telegramBinding.telegramUserId : null;
   const imessage = member?.imessageBinding;
   const imessageThreadId = imessage?.threadId && isCurrentImessageLink(imessage, readImessageSettings()?.line ?? null) ? imessage.threadId : null;
   return {
     memberId: member?.id ?? null,
+    waUserId: member?.whatsappBinding?.waUserId,
     telegram: telegramUserId && telegramBotToken() ? telegramThreadId(telegramUserId) : null,
     imessage: imessageThreadId,
   };
@@ -532,7 +540,7 @@ export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) 
   const run = await runReminderNow(actor, task);
   if (task && run.ok && !run.reused) {
     captureProductEvent("waka_scheduled_run_requested", {
-      userId: actor.userId, orgId: actor.organizationId, key: run.occurrenceId,
+      userId: actor.userId, orgId: actor.organizationId, source: actor.source, key: run.occurrenceId,
     }, { channel: reminderChannel(task.chat?.platform), trigger: "manual", context_mode: effectiveContextMode(task) });
   }
   return run;

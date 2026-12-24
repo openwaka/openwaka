@@ -9,12 +9,16 @@ import { decideWorkbenchGate } from "@/lib/api/workbench-gate";
 import { accountLocalePlan } from "@/lib/account-locale";
 import { authClient } from "@/lib/auth/client";
 import { reportReturnSurface } from "@/lib/analytics/access-flow";
-import { loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { CONSOLE_HOME, loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import { browserTimeZone } from "@/lib/time-zone";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { LiveWorkbenchProvider } from "@/lib/live-workbench";
 import { OrgDataScope, useWarmRoute } from "@/lib/org-data";
+import { GOALS_NAV_COOKIE } from "@/lib/goals";
+import { rememberSetupDestination } from "@/lib/setup-destination";
+import { openDuringSetup } from "@/lib/setup-progress";
 import { PageLoadError } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { WorkbenchLoading } from "@/components/workbench-loading";
@@ -25,6 +29,10 @@ type WorkbenchOrgValue = {
   organizations: { id: string; name: string; role: string; logo: string | null; timeZone: string | null }[];
   /** Whether this deployment accepts a new team now; see lib/auth/team-limit.ts. */
   canCreateTeam: boolean;
+  /** Whether this admin still has setup's required steps to do; see lib/api/setup-required.ts. */
+  setupRequired: boolean;
+  /** Whether the menu shows Goals: the team has Slack or the member has a goal. The last answer until a new one arrives. */
+  goals: boolean;
   refresh: () => void;
   phase: "loading" | "ready" | "unavailable";
   unavailableReason: string | null;
@@ -35,6 +43,8 @@ const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   role: null,
   organizations: [],
   canCreateTeam: false,
+  setupRequired: false,
+  goals: false,
   refresh: () => {},
   phase: "loading",
   unavailableReason: null,
@@ -72,16 +82,23 @@ export function useWarmLink(href: string) {
  * edit. Navigating between pages reuses it.
  * OrgDataScope partitions page data by account and team and clears it when either changes.
  */
-export function WorkbenchOrgProvider({ children }: { children: React.ReactNode }) {
+export function WorkbenchOrgProvider({ goalsHint = false, children }: { goalsHint?: boolean; children: React.ReactNode }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), []);
   const me = useMeOrg(true, String(refreshKey));
   const ready = me.state === "ready";
+  const goals = ready ? me.goals : goalsHint;
+  useEffect(() => {
+    // The app layout reads this on the next page load, so the menu does not move when the answer arrives.
+    if (ready) document.cookie = `${GOALS_NAV_COOKIE}=${goals ? "1" : ""}; path=/; max-age=${goals ? 31536000 : 0}; samesite=lax`;
+  }, [ready, goals]);
   const value: WorkbenchOrgValue = {
     orgId: ready ? me.orgId : null,
     role: ready ? me.role : null,
     organizations: ready ? me.organizations : [],
     canCreateTeam: ready && me.canCreateTeam,
+    setupRequired: ready && me.setupRequired,
+    goals,
     refresh,
     phase: me.state,
     unavailableReason: me.state === "unavailable" ? me.reason : null,
@@ -96,24 +113,26 @@ export function WorkbenchOrgProvider({ children }: { children: React.ReactNode }
 
 /**
  * The workbench always uses the organization API. Send signed-out users to /login and users without a team to
- * /onboarding/org.
+ * /onboarding/org. An admin with setup's required steps to do gets the setup page in place of the pages they open.
  * Wait for session confirmation before rendering product lists.
  */
 export function WorkbenchState({ children }: { children: React.ReactNode }) {
   const org = useWorkbenchOrg();
   const reason = org.unavailableReason ?? undefined;
   const gate = decideWorkbenchGate(org.phase, reason);
+  const path = usePathname();
+  const heldForSetup = gate === "ready" && org.setupRequired && path !== null && !openDuringSetup(path);
   let body = children;
   if (gate === "loading") body = <WorkbenchLoading />;
   if (gate === "signed-out") body = <SignedOutRedirect />;
   if (gate === "needs-org") body = <NeedsOrgRedirect />;
   if (gate === "error") body = <WorkbenchError reason={reason ?? "unreachable"} />;
+  if (heldForSetup) body = <SetupRedirect />;
 
   const orgId = gate === "ready" ? org.orgId : null;
-  const path = usePathname();
   useEffect(() => {
-    if (orgId && path && path !== "/chat") reportReturnSurface(path, orgId);
-  }, [orgId, path]);
+    if (orgId && path && path !== "/chat" && !heldForSetup) reportReturnSurface(path, orgId);
+  }, [orgId, path, heldForSetup]);
   const role = gate === "ready" ? org.role : null;
   return (
     <LiveWorkbenchProvider key={orgId ?? "none"} orgId={orgId} role={role} loading={gate === "loading"}>
@@ -153,9 +172,15 @@ function SignedOutRedirect() {
   const { t } = useLocale();
   // The fallback link carries just the path if automatic navigation fails. The automatic redirect includes the full query string.
   const href = loginHref(pathname);
+  const reported = useRef(false);
 
   useEffect(() => {
-    router.replace(loginHref(`${window.location.pathname}${window.location.search}`));
+    const { pathname, search, searchParams } = new URL(window.location.href);
+    if (!reported.current && pathname === "/checkout" && searchParams.get("offer")?.startsWith("promo_")) {
+      reported.current = true;
+      trackProductEvent("waka_offer_login_required");
+    }
+    router.replace(loginHref(`${pathname}${search}`));
   }, [router]);
 
   return (
@@ -176,6 +201,18 @@ function NeedsOrgRedirect() {
   }, [router]);
 
   return <p className="text-sm text-muted-foreground">{t("needsOrgRedirect")}</p>;
+}
+
+function SetupRedirect() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const target = window.location.pathname + window.location.search;
+    if (target !== CONSOLE_HOME) rememberSetupDestination(target);
+    router.replace("/setup");
+  }, [router]);
+
+  return <WorkbenchLoading />;
 }
 
 function WorkbenchError({ reason }: { reason: string }) {

@@ -548,7 +548,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "Wählen Sie in der Konsole „Telegram verknüpfen“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
+          "body": "Wählen Sie unter „Chat-Apps“ neben Telegram „Verbinden“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
           "demo": "Telegram-Demo ansehen"
         },
         "slack": {
@@ -1181,6 +1181,7 @@
   },
   "Pricing": {
     "hero": {
+      "enterPromotion": "Haben Sie einen Aktionscode?",
       "title": "Ein Credit-Guthaben für das ganze Team.",
       "body": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen, freigeschaltet beim Einrichten von Waka. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Waka selbst."
     },
@@ -1406,6 +1407,10 @@
         "description": "Sehen Sie, wie Waka private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
       }
     },
+    "teams": {
+      "title": "Waka für Microsoft Teams · Leitfaden zum Pilotprojekt",
+      "description": "So antwortet Waka in Microsoft Teams. Erfahren Sie, wer am Pilotprojekt teilnehmen kann und welche Berechtigungen bei der Einrichtung nötig sind."
+    },
     "slack": {
       "title": "Waka für Slack · Ihr KI-Kollege",
       "description": "Fügen Sie Waka zu Slack hinzu. Stellen Sie Fragen in Channels und Direktnachrichten, durchsuchen Sie Teamdateien und planen Sie regelmäßige Berichte."
@@ -1415,8 +1420,8 @@
       "description": "Das Waka-Partnerprogramm. Berechnen Sie Provisionen für Team-Tarife und Aufladungen und erfahren Sie, wie Sie Kunden per E-Mail anmelden."
     }
   },
-  "GoogleAdsConsent": {
-    "text": "Darf Waka diesen Anzeigenklick in einem Cookie speichern und Ihre Anmeldung und Käufe 90 Tage lang über PostHog Google Ads zuordnen?",
+  "AdConsent": {
+    "text": "Darf Waka diesen Anzeigenklick in einem Cookie speichern und Ihre Anmeldung und Käufe bis zu 90 Tage lang über PostHog {platform} zuordnen?",
     "privacy": "Datenschutz",
     "decline": "Ablehnen",
     "allow": "Erlauben"
@@ -1425,6 +1430,42 @@
     "text": "Diese Seite ist auch auf Deutsch verfügbar.",
     "action": "Auf Deutsch ansehen",
     "dismiss": "Schließen"
+  },
+  "Teams": {
+    "headline": "Mit Waka arbeiten",
+    "accent": "in Microsoft Teams",
+    "intro": "Im Pilotprojekt können Sie Waka privat schreiben oder @Waka in einem internen Kanal oder Gruppenchat erwähnen. Bitten Sie Waka um eine Übergabeliste, eine Datei oder regelmäßige Updates direkt im Gespräch.",
+    "guide": "Pilotleitfaden lesen",
+    "support": "Support kontaktieren",
+    "sample": {
+      "channel": "Einführung neuer Preise",
+      "label": "Beispielunterhaltung",
+      "prompt": "Kannst du die Übergabe vorbereiten? Die neuen Preise gelten ab Donnerstag. Mia aktualisiert die Website. Leo testet vorher den Bestellvorgang.",
+      "reply": "Preisumstellung am Donnerstag",
+      "items": [
+        "Mia veröffentlicht am Donnerstag die neuen Preise auf der Website.",
+        "Leo testet vor der Veröffentlichung den Bestellvorgang mit den neuen Preisen."
+      ]
+    },
+    "how": "Teams-Pilotprojekt einrichten",
+    "steps": [
+      {
+        "title": "Pilotprojekt freischalten",
+        "body": "Bitten Sie den Betreiber Ihrer Waka-Installation, Teams für Ihr Team freizuschalten und den Bot für den Nachrichtenempfang einzurichten."
+      },
+      {
+        "title": "Organisation verknüpfen",
+        "body": "Ein Waka-Teamadmin mit der Microsoft-Rolle „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
+      },
+      {
+        "title": "App installieren und testen",
+        "body": "Ein Teams-Admin lässt das Paket für das Pilotprojekt zu und installiert es. Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal @Waka im Erwähnungsmenü aus."
+      }
+    ],
+    "permissions": {
+      "title": "Welche Nachrichten Waka lesen darf",
+      "body": "Bei der Installation oder Aktualisierung gibt der Besitzer des Teams oder Gruppenchats alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat frei, auch solche ohne Erwähnung. So kann Waka Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
+    }
   },
   "Slack": {
     "headline": "Ihr KI-Kollege",
@@ -1435,20 +1476,20 @@
     "how": "So fügen Sie Waka zu Slack hinzu",
     "steps": [
       {
-        "title": "Bei Waka anmelden",
-        "body": "Wählen Sie „Zu Slack hinzufügen“ und melden Sie sich an. Wählen Sie ein Waka-Team, das Sie verwalten, oder erstellen Sie ein neues."
-      },
-      {
         "title": "Workspace auswählen",
-        "body": "Klicken Sie unter „Chat-Apps“ auf „Zu Slack hinzufügen“. Prüfen Sie, ob Slack den richtigen Workspace anzeigt."
+        "body": "Klicken Sie auf „Zu Slack hinzufügen“. Prüfen Sie, ob Slack den richtigen Workspace anzeigt."
       },
       {
         "title": "Berechtigungen prüfen",
         "body": "Klicken Sie in Slack auf „Zulassen“. Falls eine Genehmigung nötig ist, bitten Sie einen Slack-Admin, die App freizugeben."
+      },
+      {
+        "title": "Mit Ihrem Team loslegen",
+        "body": "Waka meldet Sie mit Ihrer Slack-E-Mail-Adresse an und erstellt ein Team für den Workspace. Wenn Sie bereits ein Waka-Team ohne Slack verwalten, verbindet Waka dieses Team."
       }
     ],
     "accuracy": "KI-Antworten können Fehler enthalten. Prüfen Sie wichtige Angaben, bevor Sie danach handeln.",
-    "plan": "Je nach Workspace-Tarif und den Richtlinien von Slack kann für alle Funktionen des KI-Assistenten und des Workspace ein kostenpflichtiger Slack-Tarif erforderlich sein."
+    "plan": "Um Waka im Bereich für KI-Agenten in Slack zu nutzen, ist ein kostenpflichtiger Slack-Tarif erforderlich. Direktnachrichten, Erwähnungen in Channels und Threads funktionieren auch mit kostenlosen Slack-Tarifen."
   },
   "Experts": {
     "intro": "Empfehlen Sie Waka einem neuen Team. Ab der ersten Zahlung erhalten Sie zwölf Monate lang 20 % Provision auf anrechenbare Team-Abos und Guthabenaufladungen.",

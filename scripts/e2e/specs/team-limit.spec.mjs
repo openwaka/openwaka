@@ -103,27 +103,67 @@ test("hosted teams: billing unlocks the starter offer in stages on the first tea
   await credits.getByText("1,000", { exact: true }).first().waitFor();
   const unlocks = credits.getByRole("list");
   t.assert.deepEqual(await unlocks.getByRole("link").allInnerTexts(), [
-    "Add Waka to Slack\n+4,000", "Link a chat app\n+1,000", "Invite a teammate or start Team\n+4,000",
+    "Connect Slack or Microsoft Teams where available\n+4,000", "Link a chat app\n+1,000", "Invite a teammate or start Team\n+4,000",
   ]);
-  t.assert.equal(await unlocks.getByRole("link", { name: /Add Waka to Slack/ }).getAttribute("href"), "/channels");
+  t.assert.equal(await unlocks.getByRole("link", { name: /Connect Slack or Microsoft Teams where available/ }).getAttribute("href"), "/channels");
   t.assert.equal(await unlocks.getByRole("link", { name: /Link a chat app/ }).getAttribute("href"), "/channels");
   await t.screenshot(page, "first-team-starter", { caption: "A new first team starts with 1,000 free credits and sees what unlocks the rest of the 10,000." });
 
   await t.member(user, first, "First teammate");
   await page.reload();
   await credits.getByText("5,000", { exact: true }).first().waitFor();
-  t.assert.deepEqual(await credits.getByRole("list").getByRole("link").allInnerTexts(), ["Add Waka to Slack\n+4,000", "Link a chat app\n+1,000"]);
+  t.assert.deepEqual(await credits.getByRole("list").getByRole("link").allInnerTexts(), ["Connect Slack or Microsoft Teams where available\n+4,000", "Link a chat app\n+1,000"]);
   const grants = await t.query('SELECT source, "amountMicros" FROM credit_grant WHERE "organizationId" = $1 ORDER BY source', [first.id]);
   t.assert.deepEqual(grants.map((grant) => [grant.source, grant.amountMicros]), [["starter", "2500000"], ["starter_team", "10000000"]]);
-  await t.screenshot(page, "first-team-teammate", { caption: "A second member unlocks 4,000 more credits; Slack and the other chat apps are the steps left." });
+  await t.screenshot(page, "first-team-teammate", { caption: "A second member unlocks 4,000 more credits; The shared workspace reward and personal chat app reward remain." });
 
-  await t.team(user, "Second team");
+  await t.query('INSERT INTO teams_connection (id, "organizationId", "teamsTenantId") VALUES ($1,$2,$3)',
+    [t.uid("install-"), first.id, t.uid("tenant-")]);
   await page.reload();
+  await credits.getByText("9,000", { exact: true }).first().waitFor();
+  t.assert.deepEqual(await credits.getByRole("list").getByRole("link").allInnerTexts(), ["Link a chat app\n+1,000"]);
+  await t.screenshot(page, "teams-linked", { caption: "Linking Teams unlocks the shared 4,000-credit workspace reward." });
+
+  const person = t.uid("person-");
+  await t.query('INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt") VALUES ($1,$2,$3,false,now(),now())',
+    [person, "Teams colleague", person + "@teams.invalid"]);
+  await t.query('INSERT INTO member (id, "organizationId", "userId", role, "createdAt") VALUES ($1,$2,$3,$4,now())',
+    [t.uid("member-"), first.id, person, "member"]);
+  const members = await t.page(user);
+  await members.goto("/members");
+  await members.getByText("Teams colleague", { exact: true }).filter({ visible: true }).waitFor();
+  await members.getByText("Teams", { exact: true }).filter({ visible: true }).waitFor();
+  t.assert.doesNotMatch(await members.locator("body").innerText(), /@teams\.invalid/);
+  await t.screenshot(members, "teams-member", { caption: "The member list shows the channel instead of an internal address." });
+
+  const noCredits = page.getByText(/This team starts without free credits/);
+  await page.goto("/onboarding/org");
+  await noCredits.waitFor();
+  await t.screenshot(page, "second-team-notice", { caption: "Before creating a second team, the form says that it starts without free credits." });
+
+  const second = await t.team(user, "Second team");
+  await page.goto("/billing");
   await credits.getByText("0", { exact: true }).waitFor();
   await plan.getByText("Free", { exact: true }).waitFor();
   t.assert.equal(await plan.getByText(/Free gives/).count(), 0);
   t.assert.doesNotMatch(await credits.innerText(), /NaN|Infinity/);
   await t.screenshot(page, "second-team-credits", { caption: "The next team starts with zero credits and can select a paid plan." });
+
+  // Waka still introduces itself there, without the model, and says where to get credits. A reload shows it once.
+  await page.goto("/chat");
+  const replies = page.locator(".is-assistant");
+  await replies.filter({ hasText: "Hi Team creator, I'm Waka" }).filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
+  t.assert.equal(await replies.getByRole("link", { name: "Get credits in Billing" }).getAttribute("href"), "/billing");
+  await page.reload();
+  await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 60_000 });
+  t.assert.equal(await replies.count(), 1);
+  t.assert.doesNotMatch(await replies.innerText(), /out of credits/);
+  await t.screenshot(page, "second-team-welcome", { caption: "A team without credits gets a normal welcome with a link to Billing." });
+  // A real request still gets the short notice.
+  await page.getByRole("textbox", { name: "Message Waka" }).fill("Research our competitors");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await replies.filter({ hasText: "Your team is out of credits. Go to Billing." }).waitFor({ timeout: 60_000 });
+  t.assert.deepEqual(await t.query('SELECT 1 FROM credit_grant WHERE "organizationId" = $1', [second.id]), []);
 
   await page.goto("/orgs");
   const createLink = page.getByRole("link", { name: "Create a team", exact: true });

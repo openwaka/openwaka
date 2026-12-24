@@ -2,16 +2,17 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: 18d24a46d011
+source: 337363daf469
 ---
 
 ## Überblick
 
-Ein Skill ist ein kurzer schriftlicher Ablauf, mit optionalen Skripten und Referenzdateien, der Waka sagt, wie eine bestimmte Art von Arbeit geht. Passt Ihre Anfrage zu einem Skill, lädt Waka ihn zuerst.
+Ein Skill beschreibt einen Arbeitsablauf und kann Skripte und Referenzdateien enthalten. Waka lädt den passenden Skill zuerst.
 
 Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 
 - Word-Dokumente: Word-Dateien und Vorlagen erstellen, lesen und bearbeiten.
+- Das [Markenkit](personalization-and-brand-kit.md) bündelt wiederverwendbare Richtlinien und Dateien. Beginnen Sie in den Teameinstellungen.
 - PDF: PDF-Dateien lesen, zusammenführen, teilen, ausfüllen, mit Wasserzeichen versehen, erstellen und per OCR erfassen.
 - PowerPoint: Foliensätze und Vorlagen erstellen, lesen und bearbeiten.
 - Excel: Tabellen und CSV-Dateien erstellen, bereinigen, korrigieren und konvertieren.
@@ -22,25 +23,29 @@ Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 - Vergleich mit Konkurrenz-Websites: bis zu drei Websites nach Besuchen, Suchverkehr, Links und Keywords vergleichen, mit drei nächsten Schritten und einer Excel-Arbeitsmappe.
 - Influencer-Suche und Ansprache: Creator auf TikTok, Instagram oder YouTube finden und prüfen und eine Excel-Auswahlliste liefern.
 - Keyword- und Nischenrecherche: die Google-Suchen, die Klickkosten, die Schwierigkeit, den Trend und die Top 10 eines Keywords prüfen, dann ein Urteil mit einem Excel-Blatt zu Keywords und Wettbewerbern geben.
-- Social-Trend-Radar: die meistbeachteten Beiträge zu einem Thema auf X, Reddit, YouTube, TikTok, Xiaohongshu oder Douyin oder die neuesten Beiträge aus einer Liste von X-Konten finden, nach Themen gruppiert mit nächsten Schritten, und als tägliche oder wöchentliche Zusammenfassung wiederholen.
-- Konten-Tracker für Wettbewerber und Creator: eine Liste von Marken- oder Creator-Konten auf Instagram, TikTok, YouTube, Xiaohongshu oder Douyin beobachten, sehen, was jedes gepostet hat, welche Beiträge mindestens doppelt so viel Interaktion wie üblich für dieses Konto erhielten und wie sich die Follower seit dem letzten Lauf verändert haben, mit einem Excel-Tracker, und als wöchentliche Zusammenfassung wiederholen.
+- Trends auf X, Reddit, YouTube, TikTok, Xiaohongshu und Douyin verfolgen. Sie erhalten beliebte Beiträge, Themen und nächste Schritte, auf Wunsch regelmäßig.
+- Marken und Creator auf Instagram, TikTok, YouTube und X verfolgen. Der Bericht zeigt neue Beiträge, doppelt so hohe Resonanz und Followerzahlen, auch als regelmäßige Excel-Übersicht.
 - Recherche in chinesischen Social-Media-Apps: ein Thema auf Xiaohongshu, bei offiziellen WeChat-Konten, auf Zhihu, Weibo und Bilibili suchen, die Kommentare unter den Top-Beiträgen lesen und die Themen, die Konten dahinter und eine Excel-Arbeitsmappe erhalten, auf Wunsch wöchentlich.
-- Radar für Nachfrage und Probleme: Personen auf Reddit und X finden, die nach einer Lösung für ein Problem oder einem Tool suchen, von einem Tool abwandern oder sich darüber beschweren, mit ihren Schmerzpunkten, gewünschten Funktionen, genannten Alternativen und Preisen, einem Urteil, wie stark die Nachfrage ist, und einem Excel-Blatt mit Links, und als wöchentlichen Feed neuer Threads wiederholen.
-- Auswertung von Bewertungen und Kommentaren: die Bewertungen und Kommentare zu einem Produkt, einer App, einem Ort oder einem Beitrag lesen (App Store, Google Play, Amazon, Google Maps, Reddit, TikTok, YouTube oder Xiaohongshu), gruppieren, worüber sich Personen beschweren, was sie sich wünschen und was sie loben, mit Zahlen, sagen, was zu beheben ist, eine Excel-Arbeitsmappe liefern und als wöchentliche Zusammenfassung neuer Bewertungen wiederholen.
+- Nachfrage auf Reddit und X untersuchen. Zitate, Preise, Alternativen und Links als Excel-Bericht oder regelmäßige Übersicht erhalten.
+- Bewertungen und Kommentare aus Shops und sozialen Medien nach Lob und Kritik gruppieren. Excel-Bericht mit Häufigkeiten, Prioritäten und Links, auch regelmäßig.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Die Recherche-Skills nutzen den kostenpflichtigen Webdaten-Dienst von Waka, der in Ihrer Installation verfügbar sein muss. Die Skills B2B- und Lokal-Lead-Finder sowie Influencer-Suche und Ansprache können außerdem Entwürfe für Ansprache-E-Mails erstellen, wenn ein E-Mail-Konto verbunden ist, und senden sie erst, nachdem Sie bestätigt haben.
+Recherche erfordert Wakas kostenpflichtigen Webdatendienst. Mit einem verbundenen E-Mail-Konto kann Waka Leads und Influencern schreiben. Sie bestätigen den Versand.
 
-Alle können Skills durchsuchen und auf der Seite Skills als ZIP-Dateien herunterladen. Nur Admins können Team-Skills hinzufügen, bearbeiten, ausschalten, einschalten oder löschen und integrierte Skills für das Team ein- oder ausschalten. Ist das Dateilimit erreicht, bleibt der Skill beim Versuch, ihn auszuschalten, aktiv. Schaffen Sie Platz für eine Datei und versuchen Sie es erneut.
+Alle können Skills ansehen und als ZIP laden. Nur Admins verwalten Team-Skills und schalten integrierte Skills hier oder [im Chat](change-settings-in-chat.md) um. Ist das Dateilimit erreicht, schaffen Sie vor dem Ausschalten Platz für eine Datei.
 
 ## Verwendung
 
-Bitten Sie einfach um die Arbeit. Waka wählt den passenden Skill. Wenn Sie einen bestimmten Skill verlangen möchten, beginnen Sie Ihre Nachricht mit einem Schrägstrich und seinem Namen, zum Beispiel „/xlsx bereinige diese Tabelle“. Erwähnen Sie in Slack, auch in Direktnachrichten, zuerst Waka und dann den Slash-Befehl.
+Unter Skill-Nutzung sehen Admins zuletzt verwendete Team-Skills und die Anzahl der Aufrufe. Im Webchat zeigt /usage das Teamguthaben. Private Angaben gehören unter Profil → Persönlicher Kontext. Waka kann lange Notizen und aktive Team-Skills nachts kürzen, ohne eine Nachricht zu senden. Bei aktiver Abrechnung kostet das Credits.
 
-Teams können eigene Team-Skills hinzufügen, die alle Mitglieder gemeinsam nutzen. Ein Admin kann Waka im Chat bitten, einen zu erstellen, zu ändern, zu entfernen oder zu installieren („mach aus dem, was wir gerade getan haben, einen Team-Skill“), oder auf der Seite Skills ein ZIP, einen Ordner oder ein öffentliches GitHub-Repository importieren.
+Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese Tabelle“. In Slack erwähnen Sie Waka zuerst, auch in Direktnachrichten.
 
-Um einen integrierten Skill anzupassen, kopiert ein Admin ihn als Team-Skill unter einem neuen Namen und bearbeitet die Kopie. Ein Team-Skill mit demselben Namen wie ein integrierter ersetzt diesen für das Team.
+Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
+
+Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
+
+„Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat zustimmen. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
 
 ## Grenzen
 

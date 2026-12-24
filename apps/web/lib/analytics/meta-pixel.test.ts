@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  hasMetaPixelRegistrationCookie,
+  metaPixelRegistration,
   isMetaPixelExcludedUrl,
   META_PIXEL_REGISTRATION_COOKIE,
   metaPixelId,
@@ -56,9 +56,17 @@ describe("isMetaPixelExcludedUrl", () => {
       ["/", "?wbraid=click"],
       ["/experts", "?dub_id=partnerClick"],
       ["/pricing", "?utm_source=demo&via=partner"],
+      ["/checkout", "?tier=20k&offer=promo_mail"],
+      ["/login", "?next=%2Fcheckout%3Ftier%3D20k%26offer%3Dpromo_mail"],
       ["/invite/inv_secret_123", ""],
       ["/join/tok_secret_456", ""],
       ["/connect/sealed_token", ""],
+      ["/teams/upload/team.ticket", ""],
+      ["/login", "?next=%2Fteams%2Fupload%2Fteam.ticket"],
+      ["/login", "?next=%2Fapi%2Fteams%2Ffiles%2Fticket"],
+      ["/connect-api/setup_token", ""],
+      ["/comment-reply/draft_token", ""],
+      ["/login", "?next=%2Fconnect-api%2Fsetup_token"],
       ["/p/550e8400-e29b-41d4-a716-446655440000", ""],
       ["/p/550e8400-e29b-41d4-a716-446655440000/raw", ""],
       ["/connector/callback", "?code=abc&state=xyz"],
@@ -118,13 +126,13 @@ describe("Meta Pixel CompleteRegistration and Dub sign-up helpers", () => {
     }
   });
 
-  it("matches only an exact waka_meta_reg=1 cookie entry", () => {
+  it("accepts only the standalone flag or an exact registration event UUID", () => {
     assert.equal(META_PIXEL_REGISTRATION_COOKIE, "waka_meta_reg");
-    assert.equal(hasMetaPixelRegistrationCookie("waka_meta_reg=1"), true);
-    assert.equal(hasMetaPixelRegistrationCookie("foo=bar; waka_meta_reg=1; baz=2"), true);
-    assert.equal(hasMetaPixelRegistrationCookie(""), false);
-    assert.equal(hasMetaPixelRegistrationCookie("waka_meta_reg=0"), false);
-    assert.equal(hasMetaPixelRegistrationCookie("other_waka_meta_reg=1"), false);
-    assert.equal(hasMetaPixelRegistrationCookie("waka_meta_reg=12"), false);
+    const id = "4fa5ec68-60ba-87ff-856a-f6c27321e045";
+    assert.equal(metaPixelRegistration(`foo=bar; waka_meta_reg=${id}; baz=2`), id);
+    assert.equal(metaPixelRegistration("waka_meta_reg=1"), "1");
+    for (const value of ["", "waka_meta_reg=0", "other_waka_meta_reg=1", "waka_meta_reg=12", `waka_meta_reg=${id}x`]) {
+      assert.equal(metaPixelRegistration(value), undefined);
+    }
   });
 });

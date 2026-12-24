@@ -2,7 +2,7 @@
 id: link-imessage
 title: Vincular o iMessage
 summary: Vincule seu número em "Apps de mensagens" para conversar com a Waka no privado pelo Mensagens, responder aprovações digitando e receber arquivos.
-source: 6b0f2948bc76
+source: 9b2291bf0f9e
 ---
 
 ## O que faz
@@ -13,20 +13,23 @@ Vincular o iMessage dá a você um chat privado e individual com a Waka da sua e
 
 - Se sua conta Waka usa um e-mail, verifique-o antes de vincular.
 - O iMessage fica disponível depois de configurado para a sua instalação. Se não estiver, "Apps de mensagens" mostra o iMessage como não configurado.
+- Em algumas instalações, os admins de uma equipe nova só podem vincular o app depois de adicionar a Waka ao Slack ou ao Microsoft Teams e conectar uma ferramenta. Veja [Primeiros passos](getting-started.md).
 - Em algumas instalações, "Apps de mensagens" não mostra um número da Waka. O seu administrador passa o número para você e precisa adicionar você do lado dele antes; até lá, a Waka não consegue responder.
 - Você precisa de um celular que consiga mandar mensagem para o número da Waka. A Waka vincula quem manda o código: o seu número de telefone ou o e-mail do seu Apple ID, se o Mensagens enviar por ele.
 
 ## Como usar
 
-- Para vincular: em "Apps de mensagens", escolha "Vincular iMessage". Você recebe um código como IMSG-7K2M-Q9XD-4T6W-8HPN. Ele funciona uma vez só e expira em 10 minutos. Mande o código para o número da Waka: escolha "Abrir Mensagens", escaneie o QR code com o celular ou digite o código numa nova mensagem para o número mostrado. Se "Apps de mensagens" mostrar só o código, envie-o pelo iMessage para o número que seu administrador passou.
+- Para vincular: em "Apps de mensagens", escolha "Conectar" ao lado de iMessage. Você recebe um código como IMSG-7K2M-Q9XD-4T6W-8HPN. Ele funciona uma vez só e expira em 10 minutos. Mande o código para o número da Waka: escolha "Abrir Mensagens", escaneie o QR code com o celular ou digite o código numa nova mensagem para o número mostrado. Se "Apps de mensagens" mostrar só o código, envie-o pelo iMessage para o número que seu administrador passou.
 - A Waka diz o nome da equipe e pede para você confirmar. Responda SIM (ou YES) para vincular o número, ou NÃO (ou NO) para cancelar. Nada é vinculado antes da sua resposta SIM. Depois, a Waka dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta.
 - Depois de vincular, "Apps de mensagens" mostra o número ou e-mail vinculado e "Abrir conversa", que abre o Mensagens com o número da Waka. "Abrir conversa" não aparece quando o número foi passado pelo seu administrador.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
-- Aprovações e perguntas chegam como opções numeradas, porque o iMessage não tem botões. Responda com o número ou com uma palavra curta de confirmação ou cancelamento. Para uma lista de itens, responda com números como 1,3, ou com ALL ou NONE.
+- Aprovações e perguntas chegam como opções numeradas, porque o iMessage não tem botões. Digite o número ou o texto da opção. Para uma ação, você também pode responder com suas palavras. Para uma lista de itens, responda com números como 1,3, ou com ALL ou NONE.
 - Mande fotos e arquivos como qualquer outra mensagem. A Waka lê tudo na mesma conversa.
 - Os arquivos que a Waka manda, e os PDFs de Docs publicados, chegam como anexo.
 - Peça para a Waka agendar uma tarefa nesta conversa, e os resultados voltam para cá.
-- Para desvincular, use "Apps de mensagens". Desvincular apaga o histórico desta conversa com a Waka.
+- Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de iMessage, depois "Desconectar", e confirme. Isso apaga o histórico desta conversa com a Waka.
+
+Peça à Waka em um chat privado na web ou no Slack para iniciar a conexão. Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
 
 ## Limites
 

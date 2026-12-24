@@ -78,6 +78,28 @@ describe("connection accounts", () => {
     await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId: owner, role: "member" });
     assert.deepEqual((await listConnectionAccounts(organizationId, undefined, owner)).map((row) => row.id), [team.id]);
   });
+
+  it("limits a grant to one row per member and to the account's own team, and derives the access from it", async () => {
+    const organizationId = await org(), otherOrg = await org();
+    const mate = await makeTestUser(), outsider = await makeTestUser();
+    const join = (orgId: string, userId: string) => db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId, role: "admin" }).returning().then(([row]) => requireRow(row));
+    try {
+      const [mine, teammate, stranger] = [await join(organizationId, owner), await join(organizationId, mate), await join(otherOrg, outsider)];
+      const row = await account(organizationId, "github", "Mine", { ownerMemberId: mine.id });
+      const grant = (orgId: string, memberId: string) => db.insert(tables.connectionMemberAccess).values({ connectionId: row.id, organizationId: orgId, memberId });
+      await assert.rejects(() => grant(otherOrg, stranger.id), "the account belongs to another team");
+      const seen = async (userId: string) => (await listConnectionAccounts(organizationId, undefined, userId)).map(({ accessScope, isOwner, sharedBy }) => [accessScope, isOwner, sharedBy !== null]);
+      assert.deepEqual([await seen(owner), await seen(mate)], [[["personal", true, false]], []]);
+      await grant(organizationId, teammate.id);
+      await assert.rejects(() => grant(organizationId, teammate.id));
+      assert.deepEqual([await seen(owner), await seen(mate)], [[["shared", true, false]], [["shared", false, true]]]);
+      assert.deepEqual(await listConnectionAccounts(organizationId), [], "team tasks and shared rooms have no member to match");
+      await db.delete(tables.connection).where(eq(tables.connection.id, row.id));
+      assert.equal(await db.$count(tables.connectionMemberAccess, eq(tables.connectionMemberAccess.connectionId, row.id)), 0);
+    } finally {
+      await dropTestUsers([mate, outsider]);
+    }
+  });
   it("changes local access while keeping a fixed subject even after the original member leaves", async () => {
     const organizationId = await org();
     const otherOrg = await org();

@@ -16,7 +16,7 @@ export default defineEval<typeof config>({
       const publish = (input: Fields) => [{ toolName: "publish_doc", input }];
       const source = "# Dispatch\n\nFour crates", data = "site,units\nPort,4\n";
       const first = await turn(web, [bash("printf 'site,units\\nPort,4\\n' > data.csv"),
-        publish({ title: "Dispatch", markdown: source, attachments: ["data.csv"] })], "Publish");
+        publish({ title: "Dispatch", markdown: source, attachments: [{ path: "data.csv", name: "data.csv" }] })], "Publish");
       const created = record(first.observed.toolCalls.find(c => c.name === "publish_doc")?.output);
       const docId = String(created.docId);
       f.check(created.version === 1 && created.visibility === "team" && created.changed, "team v1");
@@ -29,7 +29,7 @@ export default defineEval<typeof config>({
       const stdout = String(record(inspected.observed.toolCalls[0]?.output).stdout);
       f.check(stdout.includes(source) && stdout.endsWith(data) && draft.version === 1, "staged source and CSV");
       const edited = source + " confirmed";
-      for (const [expectedVersion, input, number] of [[1, { markdownPath: path, attachments: [attachment] }, 1],
+      for (const [expectedVersion, input, number] of [[1, { markdownPath: path, attachments: [{ path: attachment, name: "data.csv" }] }, 1],
         [1, { markdown: edited }, 2], [2, { markdown: edited, attachments: [] }, 3]] as const) {
         const result = await turn(web, [publish({ docId, expectedVersion, ...input })], "Revision " + number);
         const output = record(result.observed.toolCalls[0]?.output);

@@ -23,6 +23,7 @@ import { memberAuth } from "./whatsapp-auth";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate, isDynamicSentinel } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
 
 type Context = Awaited<ReturnType<typeof scheduledToolsContext>>["ctx"];
@@ -218,8 +219,9 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const f = await slackWorkspace(t);
   const { orgId, memberId, userId } = f;
   Object.assign(process.env, {
-    WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture",
+    WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId, WAKA_FLAG_CLOUD_BROWSER: orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture",
     OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
+    WAKA_SITES_ORGS: orgId, WAKA_SITES_VERCEL_TOKEN: "fixture", WAKA_SITES_VERCEL_TEAM_ID: "fixture", WAKA_SITES_NEON_API_KEY: "fixture", WAKA_SITES_NEON_ORG_ID: "fixture",
   });
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
   await db.insert(tables.connection).values({
@@ -234,12 +236,21 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     "aisa_search", "aisa_get_schema", "aisa_quote", "aisa_run", "connector_search_actions", "connector_list_actions",
     "connector_get_action", "connector_execute_action", "connector_execute_batch", "publish_doc", "read_doc", "list_docs", "export_doc_pdf"];
   const chat = ["manual", "ask_question", "aisa_set_budget", "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task"];
-  const internal = ["connector_connect", "list_team_members"];
-  const interactive = [...chat, ...internal, "connector_disconnect", "delete_doc"];
-  const direct = ["connect_chat_app", "slack_channel_settings", "update_slack_channel_settings"];
+  const internal = ["connector_connect", "list_team_members", "use_browser"];
+  const triggers = ["list_app_triggers", "list_event_triggers", "create_event_trigger", "test_event_trigger", "manage_event_trigger"];
+  const interactive = ["create_custom_api", ...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_manage_account", "connector_disconnect", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "slack_channel_settings", "update_slack_channel_settings", "workspace_instructions", "update_workspace_instructions", "publish_site", "site_data"];
+  const direct = ["connect_chat_app"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
-  const slack = [...history, "list_slack_channels"];
-  const run = [...internal, ...slack, "no_reply", "report_problem"];
+  const slack = [...history, "list_slack_channels", "send_slack_chart"];
+  const manage = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
+    "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel", "check_teammate_availability",
+    "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas",
+    "create_slack_list", "read_slack_list", "edit_slack_list", "search_slack"];
+  const ads = ["ads_list_connections", "ads_search_operations", "ads_get_operation", "ads_execute"];
+  const adsChat = [...ads, "ads_connect", "ads_disconnect"];
+  const social = ["social_list_accounts", "social_search_operations", "social_get_operation", "social_execute"];
+  const socialChat = [...social, "social_connect", "social_disconnect"];
+  const run = [...internal, ...slack, ...ads, ...social, "no_reply", "report_problem"];
   const all = new Set<string>();
   async function check(ctx: Context, expected: string[], memory: string[]) {
     process.env.VERCEL = "1";
@@ -258,15 +269,15 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   }
   const web = f.makeContext("CROOM");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
-  await check(web, [...interactive, ...direct], ["organization+", "personal+"]);
-  await check(f.makeContext("DDM"), [...interactive, ...direct, ...slack, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
-  await check(f.makeContext("CROOM"), [...interactive, ...slack, "send_slack_dm", "post_to_slack_channel"], ["organization+", "channel+"]);
+  await check(web, [...interactive, ...direct, ...adsChat, ...socialChat], ["organization+", "personal+"]);
+  await check(f.makeContext("DDM"), ["goal", ...interactive, ...direct, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "send_slack_form", "post_to_slack_channel"], ["organization+", "personal+"]);
+  await check(f.makeContext("CROOM"), ["goal", ...interactive, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "send_slack_form", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
   const personal = await scheduledToolsContext(f, "DDM:123.456", "personal");
   await check(personal.ctx, [...run, "cancel_scheduled_task", "update_scheduled_task"], ["organization", "personal", "task+"]);
   const team = await scheduledToolsContext(f, "CROOM:123.456");
   await check(team.ctx, run, ["organization", "task+"]);
   const webTask = await scheduledToolsContext(f, "web");
-  await check(webTask.ctx, [...internal, "no_reply", "report_problem"], ["organization", "task+"]);
+  await check(webTask.ctx, [...internal, ...ads, ...social, "no_reply", "report_problem"], ["organization", "task+"]);
 
   f.room.external = true;
   const external = f.makeContext("CROOM");
@@ -277,7 +288,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   external.session.auth.current = external.session.auth.initiator = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
     slackTeamId, slackThreadId: "CROOM:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
   });
-  await check(external, [...chat, ...history, "post_to_slack_channel"], ["organization+", "channel+"]);
+  await check(external, [...chat, ...history, "post_to_slack_channel", "send_slack_chart"], ["organization+", "channel+"]);
 
   const page = await readFile(new URL("../../../../docs/agent.md", import.meta.url), "utf8");
   const matrix = page.split("## Tool × Context Availability Matrix")[1]?.split("\n## ")[0];

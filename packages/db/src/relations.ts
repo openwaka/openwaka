@@ -33,15 +33,24 @@ export const relations = defineRelations(tables, (r) => ({
     connections: r.many.connection({ from: r.organization.id, to: r.connection.organizationId }),
     mcpServers: r.many.mcpServer({ from: r.organization.id, to: r.mcpServer.organizationId }),
     slackChannelPolicies: r.many.slackChannelPolicy({ from: r.organization.id, to: r.slackChannelPolicy.organizationId }),
+    teamsConnection: r.one.teamsConnection({ from: r.organization.id, to: r.teamsConnection.organizationId }),
     slackConnection: r.one.slackConnection({ from: r.organization.id, to: r.slackConnection.organizationId }),
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),
+    usageReport: r.one.workspaceUsageReport({ from: r.organization.id, to: r.workspaceUsageReport.organizationId }),
+    proactiveRoutines: r.many.proactiveRoutineState({ from: r.organization.id, to: r.proactiveRoutineState.organizationId }),
   },
   creditGrant: {
     organization: r.one.organization({ from: r.creditGrant.organizationId, to: r.organization.id, optional: false }),
   },
   subscription: {
     organization: r.one.organization({ from: r.subscription.referenceId, to: r.organization.id, optional: false }),
+  },
+  workspaceUsageReport: {
+    organization: r.one.organization({ from: r.workspaceUsageReport.organizationId, to: r.organization.id, optional: false }),
+  },
+  proactiveRoutineState: {
+    organization: r.one.organization({ from: r.proactiveRoutineState.organizationId, to: r.organization.id, optional: false }),
   },
   member: {
     organization: r.one.organization({ from: r.member.organizationId, to: r.organization.id, optional: false }),
@@ -65,6 +74,9 @@ export const relations = defineRelations(tables, (r) => ({
     organization: r.one.organization({ from: r.slackChannelPolicy.organizationId, to: r.organization.id, optional: false }),
     updatedBy: r.one.user({ from: r.slackChannelPolicy.updatedByUserId, to: r.user.id }),
   },
+  teamsConnection: {
+    rooms: r.many.teamsRoom({ from: r.teamsConnection.id, to: r.teamsRoom.connectionId }),
+  },
   imessageBinding: {
     member: r.one.member({ from: r.imessageBinding.memberId, to: r.member.id, optional: false }),
   },
@@ -87,6 +99,10 @@ export const relations = defineRelations(tables, (r) => ({
     organization: r.one.organization({ from: r.connection.organizationId, to: r.organization.id, optional: false }),
     owner: r.one.member({ from: r.connection.ownerMemberId, to: r.member.id }),
     connectedBy: r.one.user({ from: r.connection.connectedByUserId, to: r.user.id }),
+    memberAccess: r.many.connectionMemberAccess({ from: r.connection.id, to: r.connectionMemberAccess.connectionId }),
+  },
+  connectionMemberAccess: {
+    member: r.one.member({ from: r.connectionMemberAccess.memberId, to: r.member.id, optional: false }),
   },
   mcpServer: {
     organization: r.one.organization({ from: r.mcpServer.organizationId, to: r.organization.id, optional: false }),
@@ -108,7 +124,11 @@ export const relations = defineRelations(tables, (r) => ({
   doc: {
     organization: r.one.organization({ from: r.doc.organizationId, to: r.organization.id, optional: false }),
     creator: r.one.user({ from: r.doc.createdByUserId, to: r.user.id }),
+    memberAccess: r.many.docMemberAccess({ from: r.doc.id, to: r.docMemberAccess.docId }),
     versions: r.many.docVersion({ from: r.doc.id, to: r.docVersion.docId }),
+  },
+  docMemberAccess: {
+    member: r.one.member({ from: r.docMemberAccess.memberId, to: r.member.id, optional: false }),
   },
   docVersion: {
     doc: r.one.doc({ from: r.docVersion.docId, to: r.doc.id, optional: false }),

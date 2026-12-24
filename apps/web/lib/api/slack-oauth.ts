@@ -1,23 +1,36 @@
-import { captureProductEvent } from "../analytics/product-server";
-import { db, hasDatabaseError, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
-import { sql } from "drizzle-orm";
+import { afterResponse } from "../after-response";
+import { captureAnonymousConnection, captureProductEvent } from "../analytics/product-server";
+import { db, hasDatabaseError, isIanaTimeZone, openChannelSecret, requireRow, sealChannelSecret, tables } from "@waka/db";
+import type { OrgActor } from "./org-context";
+import { and, eq, sql } from "drizzle-orm";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
+import { slackProfile, slackUserName, type SlackUser } from "../../agent/lib/slack-member";
 import { captureConversion } from "../analytics/server";
 import { authBaseURL } from "../auth/origin";
-import { resolveRequestUserId } from "../auth/session-user";
+import { isPlaceholderEmail } from "../auth/placeholder-email";
+import { SLACK_INSTALL_PATH } from "../auth/post-auth-destination";
+import { resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
+import {
+  createInstallerTeam, findInstallerAccount, installerCanCreateTeam, isTeamAdmin, signInInstaller, soleTeamWithoutSlack,
+  type SlackInstaller,
+} from "../auth/slack-installer";
 import { deliverConnectCallback } from "../connect-link";
+import { LOCALES, requestLocale } from "../locale";
 import { SLACK_BOT_SCOPES } from "../slack-app-manifest";
 import { readSlackSettings } from "../slack-config";
 import { invalidateSlackConnections } from "../slack-connection";
+import { cancelSlackDataPurge, forgetSlackWorkspace } from "../slack-purge";
+import { welcomeSlackUser } from "../slack-welcome";
 import { requireOrgAdmin } from "./org-context";
 
 const CALLBACK_PATH = "/api/slack/oauth/callback";
 const COOKIE_NAME = "waka_slack_oauth";
-const PENDING_SECONDS = 600;
+const PENDING_SECONDS = 1800;
 const SLACK_CONNECT_CB_PREFIX = "slack-connect-cb";
 
 let slackCallbackDeliverOverride: typeof deliverConnectCallback | null = null;
@@ -27,13 +40,29 @@ export function setSlackConnectCallbackDeliveryForTests(deliver: typeof deliverC
   slackCallbackDeliverOverride = deliver;
 }
 
-const pendingSchema = z.object({
+const orgPendingSchema = z.object({
+  mode: z.literal("org").default("org"),
   organizationId: z.string(),
   userId: z.string(),
   state: z.string(),
   expiresAt: z.number(),
   connectCallbackUrl: z.string().url().optional(),
+  fromSetup: z.literal(true).optional(),
+  directInstall: z.literal(true).optional(),
+  /** Reconnecting: the only workspace the callback may save. */
+  reconnectTeamId: z.string().optional(),
 });
+
+/** An install that starts outside a team, from Slack or the public Slack page. `userId` is null for a signed-out visitor. */
+const directPendingSchema = z.object({
+  mode: z.literal("direct_install"),
+  userId: z.string().nullable(),
+  locale: z.enum(LOCALES).nullable(),
+  state: z.string(),
+  expiresAt: z.number(),
+});
+const pendingSchema = z.union([directPendingSchema, orgPendingSchema]);
+type DirectPending = z.infer<typeof directPendingSchema>;
 
 const installationSchema = z.object({
   ok: z.literal(true),
@@ -42,10 +71,49 @@ const installationSchema = z.object({
   team: z.object({ id: z.string().min(1), name: z.string().min(1) }),
   bot_user_id: z.string().min(1),
   app_id: z.string().min(1),
+  authed_user: z.object({ id: z.string().min(1) }).optional(),
 });
+type Installation = z.infer<typeof installationSchema>;
+type SlackSettings = NonNullable<ReturnType<typeof readSlackSettings>>;
 
 type Result = "connected" | "denied" | "invalid_state" | "forbidden" |
-  "workspace_taken" | "exchange_failed" | "not_configured";
+  "workspace_taken" | "wrong_workspace" | "exchange_failed" | "not_configured";
+type DirectResult = Exclude<Result, "forbidden" | "wrong_workspace"> | "email_required" | "sign_in_required" | "team_limit";
+
+type Pending = z.infer<typeof pendingSchema>;
+type OrgOptions = { connectCallbackUrl?: string; fromSetup?: boolean; directInstall?: boolean; reconnect?: boolean };
+type EntryPoint = "chat" | "setup" | "channels" | "direct_install";
+
+function entryPoint(options?: OrgOptions): EntryPoint {
+  if (options?.directInstall) return "direct_install";
+  return options?.connectCallbackUrl ? "chat" : options?.fromSetup ? "setup" : "channels";
+}
+
+const failureReasons = {
+  denied: "denied", invalid_state: "invalid_state", forbidden: "forbidden", not_configured: "configuration",
+  workspace_taken: "conflict", wrong_workspace: "conflict", team_limit: "conflict", email_required: "identity", sign_in_required: "identity",
+  exchange_failed: "provider",
+} as const;
+
+function captureSlackFailure(
+  result: keyof typeof failureReasons,
+  actor: { userId?: string | null; orgId?: string; entry?: EntryPoint },
+  callback?: { pending: Pending | null; at: Date },
+) {
+  const pending = callback?.pending;
+  const at = callback?.at;
+  const expired = pending && at && pending.expiresAt <= at.getTime();
+  const duration = pending && at ? Math.max(0, at.getTime() - (pending.expiresAt - PENDING_SECONDS * 1000)) : undefined;
+  const fields = {
+    kind: "channel", provider_class: "slack", phase: callback ? "exchange" : "start", entry_point: actor.entry,
+    reason: result === "invalid_state" && expired ? "expired" : failureReasons[result],
+    duration_ms: duration,
+  };
+  if (!actor.userId) return captureAnonymousConnection("waka_connection_failed", fields, pending?.state, at);
+  captureProductEvent("waka_connection_failed", {
+    userId: actor.userId, orgId: actor.orgId, key: pending?.state, at,
+  }, fields);
+}
 
 function pendingCookie(value: string, base: string, maxAge: number) {
   const secure = base.startsWith("https://") ? "; Secure" : "";
@@ -80,13 +148,41 @@ function authorizeUrl() {
   return new URL("https://slack.com/oauth/v2/authorize");
 }
 
+/** Send the browser to Slack's consent page, keeping `pending` in a sealed cookie only the callback receives. */
+function redirectToSlack(
+  config: SlackSettings, base: string,
+  pending: Omit<DirectPending, "state" | "expiresAt"> | Omit<z.input<typeof orgPendingSchema>, "state" | "expiresAt">,
+) {
+  const state = randomBytes(24).toString("base64url");
+  const sealed = sealChannelSecret(JSON.stringify({ ...pending, state, expiresAt: Date.now() + PENDING_SECONDS * 1000 }));
+  const url = authorizeUrl();
+  url.search = new URLSearchParams({
+    client_id: config.clientId,
+    scope: SLACK_BOT_SCOPES.join(","),
+    redirect_uri: new URL(CALLBACK_PATH, base).href,
+    state,
+    // Only a hint: Slack may preselect another workspace the admin is signed in to, so the callback checks the result.
+    ...(pending.mode !== "direct_install" && pending.reconnectTeamId ? { team: pending.reconnectTeamId } : {}),
+  }).toString();
+  const response = redirect(url.href, pendingCookie(sealed, base, PENDING_SECONDS));
+  const entry = pending.mode === "direct_install" ? "direct_install" : entryPoint(pending);
+  const fields = { kind: "channel", provider_class: "slack", method: "oauth", scope: "team", entry_point: entry };
+  const orgId = pending.mode === "direct_install" ? undefined : pending.organizationId;
+  if (pending.userId) captureProductEvent("waka_connection_started", { userId: pending.userId, orgId }, fields);
+  else captureAnonymousConnection("waka_connection_started", fields, state);
+  return response;
+}
+
 export async function startSlackOAuth(
   request: Request,
   orgId: string,
-  options?: { connectCallbackUrl?: string },
+  options?: OrgOptions,
 ) {
   const base = authBaseURL();
-  const done = (result: Result) => {
+  const entry = entryPoint(options);
+  let userId: string | undefined;
+  const done = (result: keyof typeof failureReasons) => {
+    captureSlackFailure(result, { userId, orgId, entry });
     if (options?.connectCallbackUrl) {
       const state = result === "forbidden" ? "admin_required" : "error";
       return redirect(new URL(`/connect/done?state=${state}&service=Slack&svc=slack&code=${result}`, base).href);
@@ -96,39 +192,66 @@ export async function startSlackOAuth(
   try {
     const ctx = await requireOrgAdmin(request, orgId);
     if (!ctx.ok) return done("forbidden");
+    userId = ctx.actor.userId;
     const config = readSlackSettings();
-    if (!config) {
-      captureProductEvent("waka_connection_failed", { orgId, userId: ctx.actor.userId }, {
-        kind: "channel", provider_class: "slack", phase: "start", reason: "configuration",
-      });
-      return done("not_configured");
-    }
+    if (!config) return done("not_configured");
+    const current = options?.reconnect ? await db.query.slackConnection.findFirst({
+      where: { organizationId: ctx.actor.organizationId }, columns: { slackTeamId: true },
+    }) : null;
 
-    const state = randomBytes(24).toString("base64url");
-    const sealed = sealChannelSecret(JSON.stringify({
+    return redirectToSlack(config, base, {
       organizationId: ctx.actor.organizationId,
       userId: ctx.actor.userId,
-      state,
-      expiresAt: Date.now() + PENDING_SECONDS * 1000,
       ...(options?.connectCallbackUrl ? { connectCallbackUrl: options.connectCallbackUrl } : {}),
-    }));
-    const url = authorizeUrl();
-    url.search = new URLSearchParams({
-      client_id: config.clientId,
-      scope: SLACK_BOT_SCOPES.join(","),
-      redirect_uri: new URL(CALLBACK_PATH, base).href,
-      state,
-    }).toString();
-    captureProductEvent("waka_connection_started", { userId: ctx.actor.userId, orgId: ctx.actor.organizationId }, {
-      kind: "channel", provider_class: "slack", method: "oauth", scope: "team", entry_point: options?.connectCallbackUrl ? "chat" : "console",
+      ...(options?.fromSetup ? { fromSetup: true } : {}),
+      ...(options?.directInstall ? { directInstall: true } : {}),
+      ...(current ? { reconnectTeamId: current.slackTeamId } : {}),
     });
-    return redirect(url.href, pendingCookie(sealed, base, PENDING_SECONDS));
   } catch {
     return done("exchange_failed");
   }
 }
 
-function slackPost(method: "oauth.v2.access" | "apps.uninstall" | "auth.revoke", body: URLSearchParams, authorization?: string) {
+/**
+ * Where an install that started outside a team ends. Signed-out visitors return to sign-in, which continues to the install
+ * when signing in or trying again can fix the problem.
+ */
+function directResultUrl(base: string, result: DirectResult, signedIn: boolean) {
+  if (signedIn || result === "connected") return new URL(`/channels?slack=${result}`, base).href;
+  const final = result === "workspace_taken" || result === "team_limit" || result === "not_configured";
+  return new URL(`/login?${new URLSearchParams({ ...(final ? {} : { next: SLACK_INSTALL_PATH }), slack: result })}`, base).href;
+}
+
+/**
+ * The public install address, for Slack's own "Add to Slack" and the public Slack page. An admin whose active team has no
+ * Slack yet gets the console's install for that team. Anyone else approves first; the callback then finds or creates their
+ * account and team from the identity Slack confirms.
+ */
+export async function startSlackDirectInstall(request: Request) {
+  const base = authBaseURL();
+  let userId: string | null = null;
+  const fail = (result: "not_configured" | "exchange_failed") => {
+    captureSlackFailure(result, { userId, entry: "direct_install" });
+    return redirect(directResultUrl(base, result, Boolean(userId)));
+  };
+  try {
+    userId = await resolveRequestUserId(request);
+    const config = readSlackSettings();
+    if (!config) return fail("not_configured");
+    const activeOrgId = userId && await resolveActiveOrganizationId(request);
+    if (userId && activeOrgId && await isTeamAdmin(userId, activeOrgId) &&
+        !await db.query.slackConnection.findFirst({ where: { organizationId: activeOrgId }, columns: { id: true } })) {
+      return await startSlackOAuth(request, activeOrgId, { directInstall: true });
+    }
+    return redirectToSlack(config, base, {
+      mode: "direct_install", userId, locale: requestLocale(request.headers),
+    });
+  } catch {
+    return fail("exchange_failed");
+  }
+}
+
+function slackPost(method: "oauth.v2.access" | "apps.uninstall" | "auth.revoke" | "users.info", body: URLSearchParams, authorization?: string) {
   return fetch(`https://slack.com/api/${method}`, {
     method: "POST",
     body,
@@ -151,12 +274,25 @@ export async function uninstallSlack(botTokenSealed: string) {
   }
 }
 
-async function finishSlackOAuth(request: Request, base: string): Promise<Result | "duplicate_state"> {
+/** Best effort: drop an installation no team will use. A workspace that already has a team keeps its app and its token. */
+async function discardInstallation({ access_token: botToken, team }: Installation) {
+  try {
+    const existing = await db.query.slackConnection.findFirst({ where: { slackTeamId: team.id }, columns: { botTokenSealed: true } });
+    if (!existing) await uninstallSlack(sealChannelSecret(botToken));
+    // Slack may return the incumbent installation's token for a repeat authorization.
+    else if (openChannelSecret(existing.botTokenSealed) !== botToken) {
+      await slackPost("auth.revoke", new URLSearchParams(), `Bearer ${botToken}`);
+    }
+  } catch {
+    // The result is final even if cleanup fails.
+  }
+}
+
+async function finishSlackOAuth(request: Request, base: string, pending: Pending | null): Promise<Result | "duplicate_state"> {
   const config = readSlackSettings();
   if (!config) return "not_configured";
   const query = new URL(request.url).searchParams;
-  const pending = readPending(request);
-  if (!pending || pending.expiresAt <= Date.now() || pending.state !== query.get("state") ||
+  if (pending?.mode !== "org" || pending.expiresAt <= Date.now() || pending.state !== query.get("state") ||
       pending.userId !== await resolveRequestUserId(request)) return "invalid_state";
 
   const ctx = await requireOrgAdmin(request, pending.organizationId);
@@ -170,23 +306,12 @@ async function finishSlackOAuth(request: Request, base: string): Promise<Result 
   if (pending.connectCallbackUrl && !await claimSlackCallbackOnce(pending.state).catch(() => false)) {
     return "duplicate_state";
   }
-  const result = await exchangeSlackOAuth(query, base, config, ctx.actor).catch(() => "exchange_failed" as const);
-  if (result !== "connected") {
-    captureProductEvent("waka_connection_failed", {
-      orgId: pending.organizationId, userId: pending.userId, key: `${pending.organizationId}/slack/${pending.expiresAt}`,
-      at: new Date(pending.expiresAt - PENDING_SECONDS * 1000),
-    }, {
-      kind: "channel", provider_class: "slack", phase: "exchange",
-      reason: result === "denied" ? "denied" : result === "workspace_taken" ? "conflict" : "provider",
-    });
-  }
-  return result;
+  return exchangeSlackOAuth(query, base, config, ctx.actor, entryPoint(pending), pending.reconnectTeamId);
 }
 
-async function exchangeSlackOAuth(
-  query: URLSearchParams, base: string, config: NonNullable<ReturnType<typeof readSlackSettings>>,
-  { organizationId, userId }: { organizationId: string; userId: string },
-): Promise<"connected" | "denied" | "exchange_failed" | "workspace_taken"> {
+async function exchangeSlackCode(
+  query: URLSearchParams, base: string, config: SlackSettings,
+): Promise<Installation | "denied" | "exchange_failed"> {
   const error = query.get("error");
   if (error === "access_denied") return "denied";
   const code = query.get("code");
@@ -197,8 +322,30 @@ async function exchangeSlackOAuth(
     redirect_uri: new URL(CALLBACK_PATH, base).href,
   }), `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}`);
   if (!response.ok) return "exchange_failed";
-  const installation = installationSchema.parse(await response.json());
-  const { access_token: botToken, team, app_id: appId, bot_user_id: botUserId } = installation;
+  return installationSchema.parse(await response.json());
+}
+
+async function exchangeSlackOAuth(
+  query: URLSearchParams, base: string, config: SlackSettings, actor: { organizationId: string; userId: string }, entry: EntryPoint,
+  reconnectTeamId?: string,
+): Promise<"connected" | "denied" | "exchange_failed" | "workspace_taken" | "wrong_workspace"> {
+  const installation = await exchangeSlackCode(query, base, config);
+  if (typeof installation === "string") return installation;
+  const result = reconnectTeamId && installation.team.id !== reconnectTeamId ? "wrong_workspace"
+    : await saveSlackConnection(installation, actor, entry);
+  if (result !== "connected") await discardInstallation(installation);
+  return result;
+}
+
+/**
+ * Connect or refresh the team's workspace. A workspace another team holds stays with that team. Connecting a different
+ * workspace disconnects the previous one: its channel policies, cached threads and pending reviews go, the rest of its data
+ * is scheduled for deletion, and Waka is uninstalled from it. Reconnecting a workspace cancels its scheduled deletion.
+ */
+async function saveSlackConnection(
+  { access_token: botToken, team, app_id: appId, bot_user_id: botUserId, authed_user: installer }: Installation,
+  { organizationId, userId }: { organizationId: string; userId: string }, entry: EntryPoint,
+): Promise<"connected" | "workspace_taken"> {
   const data = {
     slackTeamId: team.id,
     slackTeamName: team.name,
@@ -207,25 +354,109 @@ async function exchangeSlackOAuth(
     botTokenSealed: sealChannelSecret(botToken),
     createdById: userId,
   };
+  const connection = tables.slackConnection;
+  let connectionId: string;
+  let replaced: { botTokenSealed: string } | undefined;
   try {
-    await db.insert(tables.slackConnection).values({ ...data, organizationId }).onConflictDoUpdate({ target: tables.slackConnection.organizationId, set: data });
+    [connectionId, replaced] = await db.transaction(async tx => {
+      await cancelSlackDataPurge(organizationId, team.id, tx);
+      const [previous] = await tx.select().from(connection).where(eq(connection.organizationId, organizationId)).for("update");
+      const swapped = previous && previous.slackTeamId !== team.id ? previous : undefined;
+      // A new installation ID also retires the old workspace's sessions, pending reviews and cache writes still in flight.
+      // Replies without a mention were allowed for the old workspace's channels, like the policies cleared below.
+      const [current] = await tx.insert(connection).values({ ...data, organizationId })
+        .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID(), replyWithoutMention: false }) } })
+        .returning({ id: connection.id });
+      if (swapped) await forgetSlackWorkspace(swapped, tx);
+      return [requireRow(current).id, swapped] as const;
+    });
   } catch (error) {
     if (!(hasDatabaseError(error, "23505"))) throw error;
     const existing = await db.query.slackConnection.findFirst({ where: { slackTeamId: team.id } }).then((row) => row ?? null);
     if (!existing || existing.organizationId === organizationId) throw error;
-    try {
-      // Slack may return the incumbent installation's token for a repeat authorization.
-      if (openChannelSecret(existing.botTokenSealed) !== botToken) {
-        await slackPost("auth.revoke", new URLSearchParams(), `Bearer ${botToken}`);
-      }
-    } catch {
-      // Conflict handling is complete even if cleanup fails.
-    }
     return "workspace_taken";
   }
   invalidateSlackConnections();
-  captureConversion("waka_channel_connected", userId, undefined, { org_id: organizationId, channel: "slack" });
+  if (installer) afterResponse(() => welcomeSlackUser({ ...data, id: connectionId, organizationId, botToken }, installer.id, userId, "install"));
+  captureConversion("waka_channel_connected", userId, undefined, { org_id: organizationId, channel: "slack", entry_point: entry });
+  if (replaced) {
+    await clearOrgSlackReviews(organizationId).catch(() => {});
+    await uninstallSlack(replaced.botTokenSealed);
+  }
   return "connected";
+}
+
+/** The installer as Slack confirms them: a full member of this workspace with a confirmed email. Null for anyone else. */
+async function confirmedInstaller({ access_token: botToken, team, authed_user: authedUser }: Installation): Promise<SlackInstaller | null> {
+  if (!authedUser) return null;
+  const response = await slackPost("users.info", new URLSearchParams({ user: authedUser.id }), `Bearer ${botToken}`);
+  const { ok, user } = await response.json() as { ok?: unknown; user?: SlackUser };
+  const profile = ok === true ? slackProfile(user, authedUser.id, team.id) : null;
+  if (!user || !profile?.internalMember || user.is_email_confirmed !== true) return null;
+  const email = z.email().safeParse(profile.email);
+  if (!email.success || isPlaceholderEmail(email.data)) return null;
+  return {
+    email: email.data,
+    name: slackUserName(user) ?? email.data.split("@")[0],
+    timeZone: isIanaTimeZone(user.tz) ? user.tz : null,
+  };
+}
+
+/** Find or create the installer's account and team, connect the workspace, and return the cookies that sign them in. */
+async function connectInstaller(
+  request: Request, pending: DirectPending, installation: Installation,
+): Promise<{ result: DirectResult; cookies?: string[] }> {
+  const installer = await confirmedInstaller(installation).catch(() => null);
+  if (!installer) return { result: "email_required" };
+  const existing = await db.query.slackConnection.findFirst({
+    where: { slackTeamId: installation.team.id }, columns: { organizationId: true },
+  });
+  const account = pending.userId ? { id: pending.userId } : await findInstallerAccount(installer.email);
+  if (existing) {
+    if (!account || account === "unverified" || !await isTeamAdmin(account.id, existing.organizationId)) return { result: "workspace_taken" };
+  } else if (account === "unverified") {
+    return { result: "sign_in_required" };
+  }
+  const teamId = existing?.organizationId ?? (account && await soleTeamWithoutSlack(account.id));
+  if (!teamId && !await installerCanCreateTeam(account?.id ?? null)) return { result: "team_limit" };
+
+  const session = await signInInstaller(
+    request, account ? { userId: account.id } : { ...installer, locale: pending.locale }, teamId ?? undefined,
+  );
+  let result: DirectResult = "exchange_failed";
+  try {
+    const organizationId = teamId ?? await createInstallerTeam(session, installation.team.name, installer.timeZone);
+    result = organizationId === "team_limit" ? organizationId
+      : await saveSlackConnection(installation, { organizationId, userId: session.userId }, "direct_install");
+  } finally {
+    if (result !== "connected") await session.revoke();
+  }
+  return result === "connected" ? { result, cookies: session.cookies } : { result };
+}
+
+async function finishDirectInstall(request: Request, base: string, pending: DirectPending): Promise<{ result: DirectResult; cookies?: string[] }> {
+  const config = readSlackSettings();
+  if (!config) return { result: "not_configured" };
+  const query = new URL(request.url).searchParams;
+  if (pending.expiresAt <= Date.now() || pending.state !== query.get("state") ||
+      (pending.userId && pending.userId !== await resolveRequestUserId(request))) return { result: "invalid_state" };
+  const installation = await exchangeSlackCode(query, base, config);
+  if (typeof installation === "string") return { result: installation };
+  const outcome = await connectInstaller(request, pending, installation).catch(() => ({ result: "exchange_failed" as const }));
+  if (outcome.result !== "connected") await discardInstallation(installation);
+  return outcome;
+}
+
+async function completeDirectInstall(request: Request, base: string, pending: DirectPending, at: Date) {
+  const { result, cookies = [] }: { result: DirectResult; cookies?: string[] } =
+    await finishDirectInstall(request, base, pending).catch(() => ({ result: "exchange_failed" as const }));
+  if (result !== "connected") {
+    captureSlackFailure(result, { userId: pending.userId, entry: "direct_install" }, { pending, at });
+  }
+  const signedIn = result !== "connected" && Boolean(await resolveRequestUserId(request));
+  const response = redirect(directResultUrl(base, result, signedIn), pendingCookie("", base, 0));
+  for (const cookie of cookies) response.headers.append("set-cookie", cookie);
+  return response;
 }
 
 async function claimSlackCallbackOnce(state: string): Promise<boolean> {
@@ -243,8 +474,15 @@ async function claimSlackCallbackOnce(state: string): Promise<boolean> {
 
 export async function completeSlackOAuth(request: Request) {
   const base = authBaseURL();
+  const at = new Date();
   const pending = readPending(request);
-  const result = await finishSlackOAuth(request, base).catch(() => "exchange_failed" as const);
+  if (pending?.mode === "direct_install") return completeDirectInstall(request, base, pending, at);
+  const result = await finishSlackOAuth(request, base, pending).catch(() => "exchange_failed" as const);
+  if (result !== "connected" && result !== "duplicate_state") {
+    captureSlackFailure(result, {
+      userId: pending?.userId, orgId: pending?.organizationId, entry: pending ? entryPoint(pending) : undefined,
+    }, { pending, at });
+  }
   const clearCookie = pendingCookie("", base, 0);
   if (pending?.connectCallbackUrl) {
     if (result === "invalid_state") {
@@ -275,5 +513,26 @@ export async function completeSlackOAuth(request: Request) {
     const params = new URLSearchParams({ state: doneState, service: "Slack", svc: "slack", code: result });
     return redirect(new URL(`/connect/done?${params.toString()}`, base).href, clearCookie);
   }
-  return redirect(new URL(`/channels?slack=${result}`, base).href, clearCookie);
+  // Without the sealed cookie the install could have started signed out, and Chat apps would drop the notice at sign-in.
+  if (!pending && result === "invalid_state") {
+    return redirect(directResultUrl(base, result, Boolean(await resolveRequestUserId(request))), clearCookie);
+  }
+  // Setup shows the step done and what it brought. Chat apps explains anything that went wrong.
+  const path = `${result === "connected" && pending?.fromSetup ? "/setup" : "/channels"}?slack=${result}`;
+  return redirect(new URL(path, base).href, clearCookie);
+}
+
+export async function disconnectSlack(actor: OrgActor) {
+  const removed = await db.transaction(async tx => {
+    const [row] = await tx.delete(tables.slackConnection)
+      .where(eq(tables.slackConnection.organizationId, actor.organizationId)).returning();
+    if (row) await forgetSlackWorkspace(row, tx);
+    return row;
+  });
+  invalidateSlackConnections();
+  if (removed) {
+    await clearOrgSlackReviews(removed.organizationId).catch(() => {});
+    captureConversion("waka_channel_disconnected", actor.userId, undefined, { org_id: actor.organizationId, channel: "slack" });
+    await uninstallSlack(removed.botTokenSealed);
+  }
 }

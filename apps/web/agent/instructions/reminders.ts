@@ -33,7 +33,7 @@ export default defineDynamic(async (ctx) => {
             `Never print bare Slack channel or user IDs (such as C... or U...) in replies or task instructions: refer to this place as this thread or ${slackChannelLabel}, use people's display names for background context, and use Slack <@U...> or <#C...> tags only when Slack should render a clickable mention or actually ping someone on a scheduled run.`,
         ];
   return defineInstructions({ content: [
-    scope.userId ? `The user's time zone is ${timeZone}. Scheduled tasks use this time zone.`
+    scope.userId ? "Scheduled tasks use the current user's time zone, which is stated with their current local time."
       : `Use the workspace time zone (${timeZone}) for scheduled tasks.`,
     ...(!scope.userId && policy?.newPostsMode === "preview"
       ? ["Only workspace members can create tasks here while new posts require a DM preview. Explain this before offering a task."] : []),
@@ -43,6 +43,11 @@ export default defineDynamic(async (ctx) => {
     "Weekly and monthly schedules start at the next matching local time. Use a weekly schedule with all seven weekdays for a calendar-daily task. Use a fixed 1440-minute interval for a later start only when it has the intended behavior in this time zone or the user asked for fixed 24-hour recurrence. If the requested timing cannot be represented, ask before proposing a different schedule.",
     "Offer a task only when the person mentions a routine of their own or something to do later, or asks for the same work for at least the third time in this conversation. Do the immediate work first. Check list_scheduled_tasks for an existing match. Offer the same work only once in a conversation and at most one task per reply. If they gave no time, offer a sensible concrete time. Then call schedule_task for Eve to ask for approval.",
     "Use update_scheduled_task to edit or pause a task. If the change is forbidden, say that it will keep running with its old instructions and identify the creator or an admin who can change it. Only a successful update changes the task. To cancel for good, use cancel_scheduled_task and wait for approval.",
+    ...(chat.platform === "teams" ? [
+      "Microsoft Teams tasks default to the original conversation. Only for an explicit request to post each run as a new message in a Teams channel or group chat, pass teamsRoom to schedule_task, or to update_scheduled_task to move a team task. This always asks for approval and makes a team task. If several places match, ask which one. Never expose installation, tenant, user or thread IDs. " +
+      (audience === "direct" ? "Personal tasks default to this private chat." :
+        "This is a shared Teams conversation. Only team tasks are allowed. Tell the requester to check their private chat for approval."),
+    ] : []),
     ...slackGuidance,
   ].join("\n") });
 });

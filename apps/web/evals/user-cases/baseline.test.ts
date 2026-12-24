@@ -3,9 +3,9 @@ import { readdirSync } from "node:fs";
 import { test } from "node:test";
 import { groups, lanes, scenarios, schemaVersion } from "./baseline.json";
 
-test("the user case manifest and discovered files each cover U01 through U50 exactly once", async () => {
+test("the user case manifest and discovered files each cover U01 through U57 exactly once", async () => {
   assert.equal(schemaVersion, 1);
-  const ids = Array.from({ length: 50 }, (_, i) => "U" + String(i + 1).padStart(2, "0"));
+  const ids = Array.from({ length: 57 }, (_, i) => "U" + String(i + 1).padStart(2, "0"));
   const files = readdirSync(new URL(".", import.meta.url)).filter(file => file.endsWith(".eval.ts"));
   assert.deepEqual(files.sort(), ids.map(id => id + ".eval.ts"));
   assert.deepEqual(scenarios.map(s => s.id), ids);
@@ -23,7 +23,7 @@ test("category boundaries, lane totals and group floors match every recorded cas
     semantic: cases.reduce((sum, c) => sum + c.semantic, 0),
   });
   for (const [index, s] of scenarios.entries()) {
-    assert.equal(s.category, 1 + [7, 14, 20, 26, 32, 38, 44].filter(end => index >= end).length, s.id);
+    assert.equal(s.category, 1 + [7, 14, 20, 26, 32, 38, 44, 51].filter(end => index >= end).length, s.id);
     assert.equal(s.verdict, "passed", s.id);
     assert.ok(Number.isInteger(s.deterministic) && s.deterministic > 0, s.id);
     assert.ok(Number.isInteger(s.semantic) && (s.mode === "live" ? s.semantic > 0 : s.semantic === 0), s.id);

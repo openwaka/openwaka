@@ -8,8 +8,9 @@ import { toast } from "sonner";
 
 import { DocManageDialog } from "@/components/doc-actions";
 import { DocShareDialog } from "@/components/doc-share-dialog";
-import { DocCreator, DocVisibility, formatDocDate, formatDocTime, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
+import { DocCreator, DocVisibility, formatDocDate, formatDocTime, hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,12 +31,14 @@ type Sort = "updated" | "created";
 type Listing = { items: DocRow[]; nextOffset: number | null; total: number; creators: { id: string; name: string | null }[] };
 type Managing = { doc: DocRow; action: "rename" | "delete" };
 
-export function DocsView({ publicOrigin }: { publicOrigin: string | null }) {
+type DocsProps = { publicOrigin: string | null; customDomains: boolean };
+
+export function DocsView(props: DocsProps) {
   const { orgId } = useWorkbenchOrg();
-  return orgId ? <DocsDirectory key={orgId} orgId={orgId} publicOrigin={publicOrigin} /> : null;
+  return orgId ? <DocsDirectory key={orgId} orgId={orgId} {...props} /> : null;
 }
 
-function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: string | null }) {
+function DocsDirectory({ orgId, publicOrigin, customDomains }: DocsProps & { orgId: string }) {
   const { tr, docsTitle } = useDocsText();
   const [query, setQuery] = useState("");
   /** The search box; the list follows it 250 ms after the last keystroke. */
@@ -96,7 +99,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
 
   const sortLabel = (value: unknown) => (value === "created" ? tr("Recently created", "最近创建", "Criados recentemente", "Zuletzt erstellt") : tr("Recently updated", "最近更新", "Atualizados recentemente", "Zuletzt aktualisiert"));
   const visibilityLabel = (value: unknown) =>
-    value === "team" ? tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team") : value === "public" ? tr("Public", "已公开分享", "Público", "Öffentlich") : tr("All sharing", "全部分享", "Todas as visibilidades", "Alle Freigaben");
+    value === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : value === "team" ? tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team") : value === "public" ? tr("Public", "已公开分享", "Público", "Öffentlich") : tr("All sharing", "全部分享", "Todas as visibilidades", "Alle Freigaben");
   const creatorLabel = (value: unknown) => {
     if (!value || value === ALL) return tr("All creators", "所有创建者", "Todos os criadores", "Alle Ersteller");
     const found = data?.creators.find((item) => item.id === value);
@@ -108,7 +111,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
       <Select
         value={visibility || ALL}
         onValueChange={(next) => {
-          setVisibility(next === "team" || next === "public" ? next : "");
+          setVisibility(next === "specific" || next === "team" || next === "public" ? next : "");
           setOffset(0);
         }}
       >
@@ -116,7 +119,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
           <SelectValue>{visibilityLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end" className="min-w-44">
-          {[ALL, "team", "public"].map((value) => (
+          {[ALL, "specific", "team", "public"].map((value) => (
             <SelectItem key={value} value={value}>
               {visibilityLabel(value)}
             </SelectItem>
@@ -286,6 +289,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
 
       {sharing ? (
         <DocShareDialog
+          customDomains={customDomains}
           publicOrigin={publicOrigin}
           doc={{ ...sharing, organizationId: orgId }}
           open
@@ -304,7 +308,8 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
           action={managing.action}
           onClose={() => setManaging(null)}
           onSaved={() => {
-            toast.success(managing.action === "rename" ? tr("Title saved.", "标题已保存。", "Título salvo.", "Titel gespeichert.") : tr("Doc deleted.", "文档已删除。", "Documento excluído.", "Dokument gelöscht."));
+            toast.success(managing.action === "rename" ? tr("Title saved.", "标题已保存。", "Título salvo.", "Titel gespeichert.")
+              : managing.doc.kind === "site" ? tr("Site deleted.", "站点已删除。", "Site excluído.", "Website gelöscht.") : tr("Doc deleted.", "文档已删除。", "Documento excluído.", "Dokument gelöscht."));
             setManaging(null);
             void reload();
           }}
@@ -328,7 +333,7 @@ function DocListRow({
   const { locale, tr } = useDocsText();
   const download = useDocDownload(doc.id, doc.title);
   const pdf = useDocDownload(doc.id, doc.title, { version: doc.version?.number, format: "pdf" });
-  const shareLabel = tr("Share", "分享", "Compartilhar", "Teilen");
+  const shareLabel = tr("Share", "分享", "Compartilhar", "Teilen"), site = doc.kind === "site", signIn = hasSignIn(doc);
 
   async function downloadFromMenu(action: () => Promise<string | null>) {
     const failure = await action();
@@ -348,7 +353,10 @@ function DocListRow({
           <WakaDocLineIcon className="size-4" />
         </span>
         <div className="min-w-0">
-          <h2 className="truncate text-sm font-medium text-foreground group-hover:underline group-hover:underline-offset-2">{doc.title}</h2>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-sm font-medium text-foreground group-hover:underline group-hover:underline-offset-2">{doc.title}</h2>
+            {site ? <Badge variant="secondary">{tr("Site", "站点", "Site", "Website")}</Badge> : null}
+          </div>
           {doc.version ? (
             <p className="truncate text-[13px] text-muted-foreground tabular-nums">
               v{doc.version.number} · {tr("Updated", "更新于", "Atualizado em", "Aktualisiert")} {formatDocDate(doc.version.createdAt, locale)}
@@ -377,37 +385,41 @@ function DocListRow({
             <TooltipContent>{shareLabel}</TooltipContent>
           </Tooltip>
         ) : null}
-        <DropdownMenu>
+        {signIn && !doc.canManage ? null : <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${tr("More actions", "更多操作", "Mais ações", "Weitere Aktionen")} ${doc.title}`} />}>
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem
-              disabled={download.busy}
-              onClick={() => void downloadFromMenu(download.download)}
-            >
-              <Download />
-              {tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen")}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={pdf.busy} onClick={() => void downloadFromMenu(pdf.download)}>
-              <FileDown />
-              {pdf.label}
-            </DropdownMenuItem>
+            {site ? null : (
+              <DropdownMenuItem
+                disabled={download.busy}
+                onClick={() => void downloadFromMenu(download.download)}
+              >
+                <Download />
+                {tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen")}
+              </DropdownMenuItem>
+            )}
+            {signIn ? null : (
+              <DropdownMenuItem disabled={pdf.busy} onClick={() => void downloadFromMenu(pdf.download)}>
+                <FileDown />
+                {pdf.label}
+              </DropdownMenuItem>
+            )}
             {doc.canManage ? (
               <>
                 <DropdownMenuItem onClick={() => onManage("rename")}>
                   <Pencil />
-                  {tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
+                  {site ? tr("Rename site", "修改标题", "Renomear site", "Website umbenennen") : tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={() => onManage("delete")}>
                   <Trash2 />
-                  {tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
+                  {site ? tr("Delete site", "删除站点", "Excluir site", "Website löschen") : tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
                 </DropdownMenuItem>
               </>
             ) : null}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
     </article>
   );

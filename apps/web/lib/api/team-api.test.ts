@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { captureProductEvents } from "../analytics/capture-fixture";
+import { syncAllSites } from "./sites";
+import { testSite } from "./site-fixture";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { mintSignInCode } from "../auth/sign-in-code";
 import { normalizeTeamPatch, TEAM_LOGO_MAX_CHARS } from "../team-settings";
@@ -99,6 +101,24 @@ async function linkWhatsapp(memberId: string, waUserId: string | null) {
 }
 
 describe("team settings validation", () => {
+  it("normalizes workspace preferences, preserving paragraphs and counting Unicode code points", () => {
+    for (const personality of [null, "standard", "warm"]) {
+      assert.deepEqual(normalizeTeamPatch({ personality }), { ok: true, data: { personality: personality === "warm" ? "warm" : null } });
+    }
+    for (const personality of ["Warm", "", "other", false, 1]) {
+      assert.deepEqual(normalizeTeamPatch({ personality }), { ok: false, error: "personality_invalid" });
+    }
+    for (const workspaceInstructions of [null, "", "  \n "]) {
+      assert.deepEqual(normalizeTeamPatch({ workspaceInstructions }), { ok: true, data: { workspaceInstructions: null } });
+    }
+    const text = "📋".repeat(4_000);
+    assert.deepEqual(normalizeTeamPatch({ workspaceInstructions: " " + text + " " }), { ok: true, data: { workspaceInstructions: text } });
+    assert.deepEqual(normalizeTeamPatch({ workspaceInstructions: " a\r\n\r\n  b  c " }), { ok: true, data: { workspaceInstructions: "a\n\n  b  c" } });
+    for (const workspaceInstructions of [text + "a", 5, {}]) {
+      assert.deepEqual(normalizeTeamPatch({ workspaceInstructions }), { ok: false, error: "workspace_instructions_invalid" });
+    }
+  });
+
   it("normalizes names, clears an empty Waka name, and rejects bad languages, logos and names", () => {
     assert.deepEqual(normalizeTeamPatch({ name: "  North \n wind ", wakaName: "  ", replyLanguage: null }), {
       ok: true,
@@ -127,6 +147,26 @@ describe("team settings validation", () => {
 });
 
 describe("team settings through Better Auth", () => {
+  it("lets only admins set and clear workspace preferences and lets members read them", async () => {
+    const auth = await getAuth();
+    const { organizationId, alice, bob } = await team();
+    const update = (headers: Headers, data: Record<string, unknown>) =>
+      call(() => auth.api.updateOrganization({ body: { organizationId, data }, headers, asResponse: true }));
+    const values = { personality: "warm", workspaceInstructions: "  Our team\r\n\r\nUse bullets. " };
+    assert.equal((await update(alice.headers, values)).status, 200);
+    assert.equal((await update(bob.headers, { personality: "standard", workspaceInstructions: "" })).status, 403);
+    assert.equal((await update(alice.headers, { personality: "other" })).body.code, "PERSONALITY_INVALID");
+    assert.equal((await update(alice.headers, { workspaceInstructions: "a".repeat(4001) })).body.code, "WORKSPACE_INSTRUCTIONS_INVALID");
+    const full = await call(() => auth.api.getFullOrganization({ query: { organizationId }, headers: bob.headers, asResponse: true }));
+    assert.equal(full.body.personality, "warm");
+    assert.equal(full.body.workspaceInstructions, "Our team\n\nUse bullets.");
+    const reset = await update(alice.headers, { personality: null, workspaceInstructions: null });
+    assert.equal(reset.status, 200);
+    const saved = await db.query.organization.findFirst({ where: { id: organizationId } }).then(requireRow);
+    assert.equal(saved.personality, null);
+    assert.equal(saved.workspaceInstructions, null);
+  });
+
   it("lets an admin rename the team and set its avatar, Waka name and reply language; a member cannot", async () => {
     const auth = await getAuth();
     const t = await team();
@@ -360,7 +400,7 @@ describe("generic invite link", () => {
     assert.equal(await db.$count(tables.member, and(eq(tables.member.organizationId, t.organizationId), eq(tables.member.userId, erin.userId))), 0);
   });
 
-  it("disables the reusable invite link when a member is removed or leaves, while keeping it on failed attempts", async () => {
+  it("disables the reusable invite link when a member is removed or leaves, while keeping it on failed attempts", async ctx => {
     const t = await team();
     const auth = await getAuth();
     const dave = await signUp("dave-remove");
@@ -387,6 +427,9 @@ describe("generic invite link", () => {
     assert.notEqual(soleAdminLeave.status, 200);
     assert.deepEqual(await readInviteLink(t.admin), { token: firstToken });
 
+    const site = await testSite(ctx, t.organizationId, t.alice.userId);
+    await site.publish();
+    assert.equal((await site.member(dave.email)).role, "team");
     // Removing Dave atomically disables the reusable invite link so Dave cannot rejoin with it.
     const removed = await auth.api.removeMember({
       body: { memberIdOrEmail: daveMember.id, organizationId: t.organizationId },
@@ -394,6 +437,7 @@ describe("generic invite link", () => {
       asResponse: true,
     });
     assert.equal(removed.status, 200);
+    assert.equal(await site.member(dave.email), undefined);
     assert.deepEqual(await readInviteLink(t.admin), { token: null });
     assert.deepEqual(await readJoinInfo(firstToken, dave.userId), { ok: false, status: 404, error: "not_found" });
     assert.deepEqual(await joinWithInviteLink(firstToken, dave.userId), { ok: false, status: 404, error: "not_found" });
@@ -404,12 +448,15 @@ describe("generic invite link", () => {
     assert.notEqual(secondToken, firstToken);
     assert.deepEqual(await joinWithInviteLink(secondToken, erin.userId), { ok: true, organizationId: t.organizationId, joined: true });
 
+    await syncAllSites();
+    assert.equal((await site.member(erin.email)).role, "team");
     const left = await auth.api.leaveOrganization({
       body: { organizationId: t.organizationId },
       headers: erin.headers,
       asResponse: true,
     });
     assert.equal(left.status, 200);
+    assert.equal(await site.member(erin.email), undefined);
     assert.deepEqual(await readInviteLink(t.admin), { token: null });
     assert.deepEqual(await readJoinInfo(secondToken, erin.userId), { ok: false, status: 404, error: "not_found" });
     assert.deepEqual(await joinWithInviteLink(secondToken, erin.userId), { ok: false, status: 404, error: "not_found" });

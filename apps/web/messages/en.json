@@ -548,7 +548,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "Select Link Telegram in the console, then tap Start in the bot’s chat. Send requests privately and approve actions with a tap.",
+          "body": "In Chat apps, select Connect next to Telegram, then tap Start in the bot’s chat. Send requests privately and approve actions with a tap.",
           "demo": "See the Telegram demo"
         },
         "slack": {
@@ -1181,6 +1181,7 @@
   },
   "Pricing": {
     "hero": {
+      "enterPromotion": "Have a promotion code?",
       "title": "One credit balance for the whole team.",
       "body": "Your first team gets up to {freeCredits} free credits that never expire, unlocked as you set Waka up. Add teammates at no extra cost. Choose Team for monthly credits or host Waka yourself."
     },
@@ -1406,6 +1407,10 @@
         "description": "See how Waka separates private and shared data, limits access to connected accounts and requests approval for sensitive actions."
       }
     },
+    "teams": {
+      "title": "Waka for Microsoft Teams · Pilot guide",
+      "description": "See how Waka replies in Microsoft Teams, who can join the pilot and which permissions administrators review before installation."
+    },
     "slack": {
       "title": "Waka for Slack · Your AI teammate",
       "description": "Add Waka to Slack to answer questions in channels and DMs, search team files, connect tools and send scheduled reports back to the thread."
@@ -1415,8 +1420,8 @@
       "description": "Explore the Waka partner program. Estimate commissions on Team plans and top-ups, see how to refer a client by email and check payout rules."
     }
   },
-  "GoogleAdsConsent": {
-    "text": "May Waka save this ad click in a cookie and use PostHog to match your sign-up and purchases to Google Ads for 90 days?",
+  "AdConsent": {
+    "text": "May Waka save this ad click in a cookie and use PostHog to match your sign-up and purchases to {platform} for up to 90 days?",
     "privacy": "Privacy policy",
     "decline": "Decline",
     "allow": "Allow"
@@ -1425,6 +1430,42 @@
     "text": "This page is also available in English.",
     "action": "View in English",
     "dismiss": "Close"
+  },
+  "Teams": {
+    "headline": "Work with Waka",
+    "accent": "in Microsoft Teams",
+    "intro": "On a pilot team, you can message Waka privately or mention @Waka in an internal channel or group chat. Ask for a handoff, a file or a scheduled update right where you need it.",
+    "guide": "Read the pilot guide",
+    "support": "Contact support",
+    "sample": {
+      "channel": "Launch planning",
+      "label": "Example thread",
+      "prompt": "Can you draft a handoff? The new pricing goes live Thursday. Mia updates the site. Leo checks the checkout before it goes live.",
+      "reply": "Thursday’s pricing launch",
+      "items": [
+        "Mia — publish the new prices on the website on Thursday.",
+        "Leo — test checkout with the new prices before publication."
+      ]
+    },
+    "how": "Set up a Teams pilot",
+    "steps": [
+      {
+        "title": "Enable the pilot",
+        "body": "Ask your Waka operator to enable Teams for your team and configure the bot to receive messages."
+      },
+      {
+        "title": "Link your organization",
+        "body": "In Chat apps, a Waka team admin signs in as a Microsoft Global Administrator, links the organization and downloads the app package."
+      },
+      {
+        "title": "Install and try it",
+        "body": "A Teams admin allows and installs the package for the pilot. Send Waka a private message or select @Waka from the mention menu in an internal channel."
+      }
+    ],
+    "permissions": {
+      "title": "What the room owner approves",
+      "body": "When the app is installed or upgraded, the team or group chat owner grants access to all new messages in that scope, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
+    }
   },
   "Slack": {
     "headline": "Your AI teammate",
@@ -1435,20 +1476,20 @@
     "how": "How to add Waka to Slack",
     "steps": [
       {
-        "title": "Sign in to Waka",
-        "body": "Select Add to Slack and sign in. Choose a Waka team you administer or create a new one."
-      },
-      {
         "title": "Choose your workspace",
-        "body": "In Chat apps, select Add to Slack. Check that Slack shows the workspace you want to connect."
+        "body": "Select Add to Slack. Check that Slack shows the workspace you want to connect."
       },
       {
         "title": "Review permissions",
         "body": "Select Allow in Slack. If your workspace requires approval, ask a Slack admin to approve the app."
+      },
+      {
+        "title": "Start with your team",
+        "body": "Waka signs you in with your Slack email and creates a team for the workspace. If you already manage a Waka team without Slack, it connects that team."
       }
     ],
     "accuracy": "AI answers can be inaccurate. Check important details before acting on them.",
-    "plan": "Depending on your workspace tier and Slack’s policies, full AI assistant and workspace features may require a paid Slack plan."
+    "plan": "A paid Slack plan is required to use Waka in Slack's AI agent container. Direct messages, channel mentions, and threads work on free Slack plans."
   },
   "Experts": {
     "intro": "Refer a new team and earn 20% on eligible Team subscriptions and credit top-ups for 12 months from the first payment.",

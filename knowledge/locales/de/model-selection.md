@@ -1,0 +1,33 @@
+---
+id: model-selection
+title: Das Antwortmodell wählen
+summary: Wählen Sie Ihr Modell, legen Sie Standards für das Team und Slack-Kanäle fest oder nutzen Sie !fast und !deep für eine einzelne Antwort.
+source: cd0f267618e0
+---
+
+## Überblick
+
+Sie können ein Modell für den Alltag wählen und für einzelne Anfragen wechseln. Ein Admin legt das Modell des Arbeitsbereichs und die Modelle für `!fast` und `!deep` fest.
+
+## Verfügbarkeit und Voraussetzungen
+
+Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und Microsoft Teams. Bei nur einem Modell ist der Bereich Modell schreibgeschützt. Die Befehle ändern dann nichts.
+
+## Verwendung
+
+- Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Waka auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
+- Probieren Sie „!fast Fasse diese E-Mail zusammen“ oder „!deep Vergleiche beide Angebote“. Der Befehl kann überall als einzelnes Wort stehen. Im Webchat zeigt `!` die Modelle an.
+- Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch mit Freigabe in jedem verifizierten internen Chat. Geben Sie außerhalb des Kanals seinen Namen an.
+- Für Kanäle in Microsoft Teams wählen Admins das Modell unter **Chat-Apps → Microsoft Teams → Verwalten**. Alternativ bitten sie Waka [im Chat](change-settings-in-chat.md) darum. Private Kanäle haben kein eigenes Modell.
+
+In einem geprüften internen Slack-Chat zeigt eine vorübergehende Reaktion 👀 auf Ihrer DM oder @Erwähnung, dass Waka daran arbeitet. Bei einem aktiven Befehl erscheint stattdessen ⚡ oder 🧠. Die fertige Antwort nennt das Modell. In externen oder ungeprüften Chats bleiben diese Hinweise verborgen.
+
+## Grenzen
+
+Ein aktiver Befehl hat Vorrang. Dann folgen das Modell des Slack- oder Teams-Kanals, Ihr persönlicher Standard und der Arbeitsbereichsstandard. Geplante Aufgaben verwenden das Modell des Kanals oder des Arbeitsbereichs. In Slack Connect und in Chats mit Gästen oder ungeprüften Personen gelten weder Ihr persönlicher Standard noch `!deep`. Sie können weiterhin `!fast` verwenden. In Teams verwenden Entwürfe für externe Chats das Modell des Kanals oder des Arbeitsbereichs, sofern Sie nicht `!fast` anfordern. Für Teams-Gruppenchats lässt sich kein eigenes Modell festlegen.
+
+Waka ignoriert Befehle in Code und zitierten Zeilen. Bei beiden Befehlen in einer Nachricht bleibt das übliche Modell aktiv.
+
+## Häufige Irrtümer
+
+Die nächste Anfrage verwendet wieder das übliche Modell. Die Befehle ändern keine gespeicherten Einstellungen.

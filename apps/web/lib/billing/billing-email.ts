@@ -6,12 +6,14 @@ import { formatCredits } from "../credits";
 import { emailSenderFromEnv } from "../email";
 import { renderEmailHtml } from "../email-layout";
 import { notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
-import { emailLocale, type Locale } from "../locale";
+import { emailLocale, localeTag, type Locale } from "../locale";
 
-const messages = {
+export const billingMessages = {
   en: {
     subjects: { 70: "Waka credits: 70% used", 90: "Waka credits: 90% used", 100: "Your Waka team is out of credits" },
     remaining: (team: string, amount: string) => `${team} has ${amount} Waka credits remaining.`,
+    used: (team: string, used: string, total: string) => `${team} has used ${used} of the ${total} credits it had after the last top-up.`,
+    runOut: (date: string) => `At the last 7 days' pace, the balance runs out around ${date}.`,
     billing: "View billing",
     limitSubjects: { 80: "80% of your automatic top-up budget used", 100: "Automatic top-up has reached its billing-period limit" },
     limitBodies: {
@@ -32,6 +34,8 @@ const messages = {
   zh: {
     subjects: { 70: "Waka 积分已使用 70%", 90: "Waka 积分已使用 90%", 100: "你的团队已用完 Waka 积分" },
     remaining: (team: string, amount: string) => `${team} 的 Waka 积分还剩 ${amount}。`,
+    used: (team: string, used: string, total: string) => `${team} 上次充值后共有 ${total} 积分，已用 ${used} 积分。`,
+    runOut: (date: string) => `按最近 7 天的用量，余额预计在 ${date}前后用完。`,
     billing: "查看积分",
     limitSubjects: { 80: "自动充值预算已用到 80%", 100: "自动充值已达本账单周期上限" },
     limitBodies: {
@@ -52,6 +56,8 @@ const messages = {
   "pt-BR": {
     subjects: { 70: "Créditos Waka: 70% usados", 90: "Créditos Waka: 90% usados", 100: "Sua equipe está sem créditos Waka" },
     remaining: (team: string, amount: string) => `${team} tem ${amount} créditos Waka restantes.`,
+    used: (team: string, used: string, total: string) => `${team} já usou ${used} dos ${total} créditos que tinha após a última recarga.`,
+    runOut: (date: string) => `No ritmo dos últimos 7 dias, o saldo acaba por volta de ${date}.`,
     billing: "Ver cobrança",
     limitSubjects: { 80: "80% do orçamento de recargas automáticas utilizado", 100: "Limite de recargas automáticas atingido neste período" },
     limitBodies: {
@@ -72,6 +78,8 @@ const messages = {
   de: {
     subjects: { 70: "Waka-Guthaben: 70 % verbraucht", 90: "Waka-Guthaben: 90 % verbraucht", 100: "Ihrem Waka-Team ist das Guthaben ausgegangen" },
     remaining: (team: string, amount: string) => `${team} hat noch ${amount} Waka-Credits.`,
+    used: (team: string, used: string, total: string) => `${team} hat ${used} der ${total} Credits verbraucht, die nach dem letzten Aufladen verfügbar waren.`,
+    runOut: (date: string) => `Beim Verbrauch der letzten 7 Tage ist das Guthaben etwa am ${date} aufgebraucht.`,
     billing: "Abrechnung ansehen",
     limitSubjects: { 80: "80 % des Budgets für automatisches Aufladen verbraucht", 100: "Automatisches Aufladen hat das Limit des Abrechnungszeitraums erreicht" },
     limitBodies: {
@@ -98,14 +106,34 @@ function billingHtml(locale: Locale, subject: string, line: string, action: { la
 
 const billingAdminRecipients = teamAdminRecipients;
 
-export async function emailBillingAdmins(organizationId: string, notice: CreditUsageAlert | { limitLevel: 80 | 100 } | { invoiceUrl: string; kind?: "automatic" | "reminder" | "renewal" }) {
+type UsageNotice = CreditUsageAlert & { runOutAt?: string | null };
+
+/** Credits used and left, then when they run out at the current pace. Credits only, never money. */
+function usageLine(team: string, notice: UsageNotice, locale: Locale) {
+  const copy = billingMessages[locale];
+  const credits = (micros: string, rounding?: "nearest") => formatCredits(micros, locale, readCreditUsd(), { rounding });
+  const remaining = copy.remaining(team, credits(notice.remainingMicros));
+  if (notice.level === 100) return remaining;
+  const date = (value: string) => new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "long", timeZone: "UTC" }).format(new Date(value));
+  const { runOutAt } = notice;
+  return [
+    copy.used(team, credits(notice.usedMicros, "nearest"), credits(notice.baselineMicros)),
+    remaining,
+    runOutAt && copy.runOut(date(runOutAt)),
+  ].filter(Boolean).join(locale === "zh" ? "" : " ");
+}
+
+export async function emailBillingAdmins(
+  organizationId: string, notice: UsageNotice | { limitLevel: 80 | 100 } | { invoiceUrl: string; kind?: "automatic" | "reminder" | "renewal" },
+  recipients?: Awaited<ReturnType<typeof teamAdminRecipients>>,
+) {
   const send = await emailSenderFromEnv();
   if (!send) return;
-  const org = await billingAdminRecipients(organizationId);
+  const org = recipients ?? await billingAdminRecipients(organizationId);
   if (!org) return;
   await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
-    const copy = messages[locale];
+    const copy = billingMessages[locale];
     const { subject, line, url, label } = "invoiceUrl" in notice ? {
       subject: notice.kind === "reminder" ? copy.reminderSubject : notice.kind === "renewal" ? copy.renewalSubject : copy.autoSubject,
       line: (notice.kind === "reminder" ? copy.reminderBody : notice.kind === "renewal" ? copy.renewalBody : copy.autoBody)(org.name),
@@ -113,7 +141,7 @@ export async function emailBillingAdmins(organizationId: string, notice: CreditU
       label: copy.invoice,
     } : {
       subject: "limitLevel" in notice ? copy.limitSubjects[notice.limitLevel] : copy.subjects[notice.level],
-      line: "limitLevel" in notice ? copy.limitBodies[notice.limitLevel](org.name) : copy.remaining(org.name, formatCredits(notice.remainingMicros, locale, readCreditUsd())),
+      line: "limitLevel" in notice ? copy.limitBodies[notice.limitLevel](org.name) : usageLine(org.name, notice, locale),
       url: new URL("/billing", appBaseURL()).href,
       label: copy.billing,
     };
@@ -140,7 +168,7 @@ export async function emailCreditRequest(organizationId: string, requester: stri
   const url = new URL("/billing", appBaseURL()).href;
   const sent = await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
-    const copy = messages[locale];
+    const copy = billingMessages[locale];
     const line = copy.askBody(requester, org.name);
     const subject = copy.askSubject(requester);
     try {

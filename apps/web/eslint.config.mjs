@@ -1,10 +1,27 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import consoleScale from "./eslint/console-scale.mjs";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    files: ["components/**/*.tsx", "app/(app)/**/*.tsx"],
+    // The public site has its own type and layout.
+    ignores: ["components/landing/**", "components/docs/**", "**/*.test.tsx"],
+    plugins: { waka: { rules: { "console-scale": consoleScale } } },
+    rules: { "waka/console-scale": "error" },
+  },
+  {
+    files: ["agent/**/*.ts", "lib/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", {
+        selector: "CallExpression[callee.name='createPostgresState'] Property[key.name='url']",
+        message: "Pass `client: db.$client`. A pool opened from `url` has no error listener, so one dropped connection ends the process.",
+      }],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

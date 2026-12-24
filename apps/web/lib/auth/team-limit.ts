@@ -1,13 +1,15 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { db, requireRow, starterClaimHashes, tables, transaction, type Database } from "@waka/db";
-import { isPlaceholderEmail } from "@waka/db/placeholder-email";
+import { db, requireRow, starterClaimHashes, tables, transaction, whereSql, type Database } from "@waka/db";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
 import type { BetterAuthOptions, DBAdapter } from "better-auth";
 import { APIError } from "better-auth/api";
 import { organization, type OrganizationOptions } from "better-auth/plugins";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import { syncTeamSites } from "../api/sites";
+import { detachMemberApps } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { hasResendKey } from "../email";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
@@ -15,6 +17,8 @@ import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter }>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
 const MAX_TEAMS_PER_USER = 3;
+/** A team has at most this many members apart from Slack and Teams auto-members. */
+const MEMBERSHIP_LIMIT = 100;
 
 /** Return the active auth endpoint transaction when inside a transactionalOrganization wrapper, else top-level db. */
 export function currentAuthTransaction(): Database {
@@ -58,8 +62,19 @@ export async function cancelPendingInvitations(
 export async function canCreateTeam(userId?: string, database: Database = db): Promise<boolean> {
   if (process.env.WAKA_MULTI_TEAM !== "1") return (await database.$count(tables.organization)) === 0;
   if (!userId) return false;
+  // Slack-only and Teams-only accounts cannot be admins, so they cannot create a team either.
+  const user = await database.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
+  if (isTeamPlaceholderEmail(user?.email)) return false;
   const managed = and(eq(tables.member.userId, userId), inArray(tables.member.role, ["admin", "owner"]));
   return (await database.$count(tables.member, managed)) < MAX_TEAMS_PER_USER;
+}
+
+/** The number of members at which a team is full. It grows with the team's Slack-only and Teams-only members, which do not use up seats. */
+export async function membershipLimit(database: Database, organizationId: string): Promise<number> {
+  const domains = [SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN];
+  return MEMBERSHIP_LIMIT + await database.$count(tables.member, whereSql("member", {
+    organizationId, user: { OR: domains.map(domain => ({ email: { ilike: `%@${domain}` } })) },
+  }));
 }
 
 // Coordinate with the deletion service's session lock. Deletion uses its own SQL, never these endpoints.
@@ -94,6 +109,17 @@ async function runInAuthTransaction<T>(
         : body?.organizationId;
       if (typeof organizationId === "string" && organizationId) {
         await lockOrganization(tx, organizationId);
+        if (mutation === "remove" || mutation === "leave") {
+          // Both Better Auth endpoints reach the same adapter after their permission checks.
+          const remove = adapter.delete;
+          adapter.delete = async args => {
+            if (args.model === "member") {
+              const member = await adapter.findOne<typeof tables.member.$inferSelect>({ model: "member", where: args.where });
+              if (member) await detachMemberApps(member.organizationId, [member], tx);
+            }
+            return remove(args);
+          };
+        }
         if (mutation !== "add" && mutation !== "accept") {
           // Only the last-admin checks list members on these endpoints. Better Auth otherwise
           // takes one page of members before filtering for admins, even with a dynamic seat limit.
@@ -110,10 +136,15 @@ async function runInAuthTransaction<T>(
       }
     }
     // Direct adapter calls and Better Auth's internal getCurrentAdapter must see the same transaction.
-    return authTransaction.run({ tx, adapter }, () =>
+    const output = await authTransaction.run({ tx, adapter }, () =>
       als.run({ adapter, pendingHooks, isTransactionActive: true }, () => work(tx)),
     );
-  });
+    if (mutation) {
+      const member = await changedMember(output);
+      if (member) await syncTeamSites(member.organizationId, tx);
+    }
+    return output;
+  }, mutation ? { timeout: 120_000 } : undefined);
   for (const hook of pendingHooks) {
     await (typeof hook === "function" ? hook() : hook.run());
   }
@@ -218,6 +249,35 @@ export function transactionalOrganization<const O extends OrganizationOptions>(o
   return plugin;
 }
 
+/** The identities a starter claim is made with. `unverified`: the account has none it may claim with. */
+async function starterIdentity(database: Database, user: { id: string; email: string; emailVerified: boolean }) {
+  const accounts = await database
+    .select({ providerId: tables.account.providerId, accountId: tables.account.accountId })
+    .from(tables.account)
+    .where(eq(tables.account.userId, user.id));
+  const hashes = starterClaimHashes({ email: user.email, emailVerified: user.emailVerified, accounts });
+  // Placeholder accounts never claim starter credits; when email verification is configured, require a verified identity.
+  return { ...hashes, unverified: hashes.primaryHashes.length === 0 && (isPlaceholderEmail(user.email) || hasResendKey()) };
+}
+
+async function starterClaimed(database: Database, lookupHashes: string[]): Promise<boolean> {
+  if (lookupHashes.length === 0) return false;
+  return (await database.$count(tables.starterCreditClaim, inArray(tables.starterCreditClaim.identityHash, lookupHashes))) > 0;
+}
+
+/**
+ * Whether a team this account creates now would get the starter offer. For display only:
+ * `claimStarterCreditsForNewTeam` decides, under its locks, when the team is created.
+ */
+export async function canClaimStarterCredits(userId: string): Promise<boolean> {
+  const user = await db.query.user.findFirst({
+    where: { id: userId }, columns: { id: true, email: true, emailVerified: true, starterCreditsGrantedAt: true },
+  });
+  if (!user || user.starterCreditsGrantedAt !== null) return false;
+  const { lookupHashes, unverified } = await starterIdentity(db, user);
+  return !unverified && !(await starterClaimed(db, lookupHashes));
+}
+
 export async function claimStarterCreditsForNewTeam(userId: string): Promise<boolean> {
   const tx = authTransaction.getStore()?.tx;
   if (!tx) throw new Error("Team creation requires a transaction");
@@ -244,34 +304,19 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
   }
   if (user.starterCreditsGrantedAt !== null) return false;
 
-  const accounts = await tx
-    .select({ providerId: tables.account.providerId, accountId: tables.account.accountId })
-    .from(tables.account)
-    .where(eq(tables.account.userId, userId));
-  const { primaryHashes, lookupHashes } = starterClaimHashes({
-    email: user.email,
-    emailVerified: user.emailVerified,
-    accounts,
-  });
-
-  if (primaryHashes.length === 0) {
-    // Placeholder accounts never claim starter credits; when email verification is configured, require a verified identity.
-    if (isPlaceholderEmail(user.email) || hasResendKey()) return false;
-  } else {
+  const { primaryHashes, lookupHashes, unverified } = await starterIdentity(tx, user);
+  if (unverified) return false;
+  if (primaryHashes.length > 0) {
     // Serialize concurrent claims across any shared verified email or OAuth subject in deterministic sorted lock order.
     for (const hash of [...lookupHashes].sort()) {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:starter-claim:${hash}`}, 0))`);
     }
-    const existing = await tx
-      .select({ identityHash: tables.starterCreditClaim.identityHash })
-      .from(tables.starterCreditClaim)
-      .where(inArray(tables.starterCreditClaim.identityHash, lookupHashes))
-      .limit(1);
+    const claimed = await starterClaimed(tx, lookupHashes);
     await tx
       .insert(tables.starterCreditClaim)
       .values(primaryHashes.map((identityHash) => ({ identityHash })))
       .onConflictDoNothing();
-    if (existing.length > 0) return false;
+    if (claimed) return false;
   }
 
   const claim = await tx.update(tables.user).set({ starterCreditsGrantedAt: sql`now()` })

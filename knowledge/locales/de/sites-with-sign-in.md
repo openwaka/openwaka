@@ -1,0 +1,58 @@
+---
+id: sites-with-sign-in
+title: Websites mit Anmeldung
+summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail anmelden und Daten eingeben. Erfahren Sie, wer was sieht und wie Sie sie ändern, wiederherstellen oder löschen.
+source: 6e5099d5037d
+---
+
+## Überblick
+
+Waka kann eine Website erstellen, auf der sich Personen anmelden und Daten eingeben, zum Beispiel ein Kundenportal, ein Antragsformular fürs Büro oder eine Bestellliste, die Lieferanten aktuell halten. Sie sagen im Chat, was Sie brauchen. Waka erstellt die Website, veröffentlicht sie und antwortet mit einem Link. Die Eingaben werden gespeichert und bleiben erhalten, wenn Sie die Website später ändern.
+
+Die Website steht mit der Kennzeichnung **Website** auf der Seite Docs und hat eine eigene Webadresse.
+
+Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jemand etwas eingibt, bitten Sie um eine [Website mit Live-Daten](sites.md).
+
+## Verfügbarkeit und Voraussetzungen
+
+- Websites mit Anmeldung müssen für Ihr Team eingeschaltet sein. Wenn Waka sagt, dass es keine erstellen kann, wenden Sie sich an die Person, die Ihre Installation betreibt.
+- Fragen Sie im Direktchat mit Waka oder in einem Raum, den nur Ihr Team lesen kann. In Räumen mit Gästen oder anderen Firmen, in geplanten Aufgaben und in Ereignisregeln lassen sich diese Websites weder erstellen noch ändern.
+- Wer die Website erstellt hat und die Team-Admins können sie ändern, wiederherstellen, teilen oder löschen und ihre Kunden und Daten im Chat verwalten.
+
+## Verwendung
+
+**Um eine Website bitten.** „Erstelle eine Website, auf der Kunden ihre Projekte sehen, jede Lieferung freigeben und Kommentare hinterlassen. Studio A ist ana@studio-a.example.“ Sagen Sie, wer sie nutzt und was diese Personen sehen und eingeben sollen. Waka zeigt eine Karte mit dem Titel, den Kunden und dem Chat, der Nachrichten erhält. Ohne Ihre Freigabe wird nichts veröffentlicht.
+
+**Anmelden.** Öffnen Sie die Adresse, geben Sie Ihre E-Mail-Adresse ein und dann den Code, den Sie erhalten. Ein Passwort gibt es nicht. Teammitglieder nutzen die E-Mail-Adresse ihres Waka-Kontos. Kunden nutzen die Adresse, die Sie Waka genannt haben, und brauchen kein Waka-Konto.
+
+**Wer was sieht.** Teammitglieder, die die Website öffnen können, sehen und ändern alle Daten. Ein Kunde sieht und ändert nur die Daten des eigenen Kundenkontos, meist der eigenen Firma. Zu einem Kundenkonto können mehrere Personen gehören.
+
+**Kunden hinzufügen oder entfernen.** „Gib leo@studio-b.example Zugriff für Studio B.“ „Entferne Ana aus dem Kundenportal.“ Waka bittet um Ihre Freigabe. Wer entfernt wird, verliert den Zugriff sofort, auch während einer laufenden Anmeldung. Steht eine E-Mail-Adresse nicht auf der Kundenliste, sagt Waka Ihnen das.
+
+**Teammitglieder auswählen.** Mit **Teilen** auf der Seite Docs öffnen Sie die Website für das ganze Team oder für einzelne Personen. Wer das Team verlässt, verliert den Zugriff.
+
+**Ändern.** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka ändert die Website, nennt auf der Karte die Änderungen und veröffentlicht sie erst nach Ihrer Freigabe. Die gespeicherten Daten bleiben erhalten.
+
+**Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
+
+**Nachrichten erhalten.** Die Website kann in den Chat schreiben, in dem Sie um sie gebeten haben, zum Beispiel wenn ein Kunde eine Lieferung freigibt. Sagen Sie Waka, worüber Sie informiert werden möchten. Wenn Sie keine Nachrichten mehr möchten, löschen Sie die Ereignisregel. Die Website läuft weiter und lässt sich weiterhin ändern.
+
+**Frühere Version wiederherstellen.** Öffnen Sie die Website auf der Seite Docs, wählen Sie unter **Versionsverlauf** eine Version und dann **Diese Version wiederherstellen**. Sie können auch Waka darum bitten. Nur die Website selbst wird zurückgesetzt. Die gespeicherten Daten bleiben, wie sie jetzt sind. Das dauert bis zu zwei Minuten.
+
+**Löschen.** Beim Löschen werden die Website, alle Versionen und alle eingegebenen Daten entfernt. Das ist endgültig.
+
+## Grenzen
+
+- Alle müssen sich anmelden. Für diese Websites gibt es keinen öffentlichen Link.
+- Sie haben keine [eigene Domain](online-docs.md) und lassen sich nicht als PDF oder HTML herunterladen.
+- Sie können keine Live-Daten aus einem verbundenen Konto zeigen.
+- Es gibt keine Testkopie. Eine freigegebene Änderung gilt sofort für alle. Schlägt die Veröffentlichung fehl, bleibt die vorherige Version online.
+- Frühere Versionen lassen sich nicht öffnen. Unter der Adresse läuft immer die neueste.
+- Ein Teammitglied ohne bestätigte E-Mail-Adresse in Waka kann sich nicht anmelden.
+
+## Häufige Irrtümer
+
+- „Kunden brauchen ein Waka-Konto.“ Nein. Es genügt die E-Mail-Adresse, die Sie Waka genannt haben.
+- „Eine alte Version bringt alte Daten zurück.“ Nein. Geänderte oder entfernte Daten bleiben so.
+- „Eine Änderung der Website löscht die Eingaben.“ Nein. Das geschieht nur, wenn Sie die Website löschen.
+- „Kunden füge ich unter Teilen hinzu.“ Teilen ist für Teammitglieder. Bitten Sie Waka im Chat, einen Kunden hinzuzufügen oder zu entfernen.

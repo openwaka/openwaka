@@ -15,8 +15,8 @@ const IMESSAGE = {
  * The team's Slack routes as the shared API contract defines them, answered in the browser with Playwright's
  * `page.route`, so these specs show every state of the card without a real Slack app or the backend's OAuth routes:
  *
- * - `GET /api/orgs/{orgId}/channels/slack` returns `{ configured, connected, workspaceName, connectedAt, canManage,
- *   installUrl, openUrl }`; `installUrl` is the install route for admins of a configured deployment, otherwise null,
+ * - `GET /api/orgs/{orgId}/channels/slack` returns `{ configured, connected, workspaceName, connectedAt, createdBy,
+ *   canManage, installUrl, openUrl }`; `installUrl` is the install route for admins of a configured deployment, otherwise null,
  *   and `openUrl` is the Slack app_redirect link for all members when connected.
  * - `DELETE` (admins) disconnects and returns the same shape.
  * - `GET …/channels/slack/install` stands in for the whole round trip through Slack: the admin approves, Slack's
@@ -32,6 +32,7 @@ async function mockSlack(page, team, state, { admin }) {
     connected: state.connected,
     workspaceName: state.connected ? state.workspaceName : null,
     connectedAt: state.connected ? state.connectedAt : null,
+    createdBy: state.connected && admin ? "Slack connect admin" : null,
     canManage: admin,
     installUrl: state.configured && admin ? install : null,
     openUrl: state.connected ? state.openUrl : null,
@@ -44,6 +45,10 @@ async function mockSlack(page, team, state, { admin }) {
     else if (method !== "GET") return route.fulfill({ status: method === "DELETE" ? 403 : 405, json: { error: "forbidden" } });
     await route.fulfill({ json: status() });
   });
+  await page.route(`**/api/orgs/${team.id}/channels/slack/channels`, route => route.fulfill({ json: {
+    workspaceName: state.workspaceName, slackTeamId: "TACME", allowExternalChannels: true, replyWithoutMention: false, catalog: [], channels: [],
+  } }));
+  await page.route(`**/api/orgs/${team.id}/channels/slack/join`, route => route.fulfill({ json: { channels: [] } }));
   await page.route(`**${install}`, async (route) => {
     Object.assign(state, {
       connected: true,
@@ -66,8 +71,7 @@ const CONNECTED = {
 
 /** The group headings on the page, in order, and the apps listed under each. */
 async function groups(page) {
-  // A card still loading is a placeholder without a heading; wait until every card has its own.
-  await page.locator("main [data-slot=skeleton]").first().waitFor({ state: "detached" });
+  await page.waitForFunction(() => !document.querySelector("main [data-slot=skeleton]"));
   const result = [];
   for (const section of await page.locator("main section[aria-labelledby]").all()) {
     const title = await section.getByRole("heading", { level: 2 }).textContent();
@@ -122,25 +126,25 @@ test("Chat apps groups apps into personal, team and not set up, hiding empty gro
     await withWeb("chat-apps-all", { ...TELEGRAM, ...IMESSAGE }, async (web) => {
       const state = slackState(CONNECTED);
       const page = await openChatApps(t, web, admin, { slack: as(admin, state) });
-      await page.getByRole("button", { name: "Link Telegram", exact: true }).waitFor();
+      await page.getByRole("region", { name: "Telegram", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor();
       t.assert.deepEqual(await groups(page), [["Personal chat apps", ["WhatsApp", "Telegram", "iMessage"]], ["Team chat apps", ["Slack"]]]);
-      await page.getByText("Each member links their own account to Waka, so Waka knows who is talking.", { exact: true }).waitFor();
-      await page.getByText("Anyone in the connected Slack workspace can DM or @mention Waka.", { exact: true }).waitFor();
+      await page.getByText("Each member connects their own account, so Waka knows who is talking.", { exact: true }).waitFor();
+      await page.getByText("One connection serves the whole team. Send Waka a direct message or @mention it in a channel.", { exact: true }).waitFor();
       await t.screenshot(page, "all-configured", { caption: "WhatsApp、Telegram、iMessage 在「Personal chat apps」，已接入的 Slack 在「Team chat apps」，每组标题下一行说明；没有「Not set up」组。" });
       t.assert.deepEqual(page.errors, []);
 
       await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", member.userId]);
       const zh = await openChatApps(t, web, member, { locale: "zh", slack: as(member, state) });
-      await zh.getByRole("button", { name: "关联 Telegram", exact: true }).waitFor();
+      await zh.getByRole("region", { name: "Telegram", exact: true }).getByRole("button", { name: "连接", exact: true }).waitFor();
       t.assert.deepEqual(await groups(zh), [["个人渠道", ["WhatsApp", "Telegram", "iMessage"]], ["团队渠道", ["Slack"]]]);
-      await zh.getByText("Waka 加入团队的 Slack 工作区。工作区里的成员可以直接私聊或 @Waka。", { exact: true }).waitFor();
+      await zh.getByText("一次连接，全团队可用。私信 Waka，或在频道里 @ 它。", { exact: true }).waitFor();
       await t.screenshot(zh, "all-configured-zh", { caption: "中文界面（成员）：「个人渠道」放 WhatsApp、Telegram、iMessage，「团队渠道」放 Slack，说明文字同样是一行。" });
       t.assert.deepEqual(zh.errors, []);
       await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["en", member.userId]);
 
       const phone = await openChatApps(t, web, member, { viewport: { width: 390, height: 844 }, slack: as(member, state) });
-      await phone.getByRole("button", { name: "Link Telegram", exact: true }).waitFor();
-      await phone.getByRole("button", { name: "Link iMessage", exact: true }).waitFor();
+      await phone.getByRole("region", { name: "Telegram", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor();
+      await phone.getByRole("region", { name: "iMessage", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor();
       await t.screenshot(phone, "all-configured-390", { caption: "手机宽度 390：分组标题和说明换行正常，卡片里的按钮排到状态下面。" });
       t.assert.deepEqual(phone.errors, []);
     });
@@ -148,7 +152,7 @@ test("Chat apps groups apps into personal, team and not set up, hiding empty gro
     await withWeb("chat-apps-telegram", { ...NO_WHATSAPP, ...TELEGRAM }, async (web) => {
       for (const person of [admin, member]) {
         const page = await openChatApps(t, web, person, { slack: as(person, slackState()) });
-        await page.getByRole("button", { name: "Link Telegram", exact: true }).waitFor();
+        await page.getByRole("region", { name: "Telegram", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor();
         t.assert.deepEqual(await groups(page), [["Personal chat apps", ["Telegram"]], ["Team chat apps", ["Slack"]], ["Not set up", ["WhatsApp", "iMessage"]]]);
         const notSetUp = page.getByRole("region", { name: "Not set up" });
         t.assert.equal(await notSetUp.getByRole("link", { name: "Setup guide" }).count(), person === admin ? 2 : 0);
@@ -202,18 +206,17 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
   // The notice from coming back from Slack (every line names Slack), apart from other live regions on the page.
   const notices = (page) => page.locator("[role=status], [role=alert]").filter({ hasText: /Slack/ });
   try {
-    // Not connected: an admin gets "Add to Slack" and one line on what happens; no form, no secrets.
+    // Not connected: an admin gets "Add to Slack" and nothing else; no form, no secrets.
     const page = await openChatApps(t, web, admin, { slack: slack(admin) });
     const addToSlack = card(page).getByRole("link", { name: "Add to Slack", exact: true });
     await addToSlack.waitFor();
     t.assert.equal(await addToSlack.getAttribute("href"), install);
     t.assert.equal(await addToSlack.getAttribute("target"), null, "a full-page navigation, not a new tab");
     await card(page).getByText("Not connected", { exact: true }).waitFor();
-    await card(page).getByText("You'll approve Waka in Slack, then come back here.", { exact: true }).waitFor();
     t.assert.equal(await page.getByRole("textbox").count(), 0);
     t.assert.equal(await page.getByText(/Bot User OAuth Token|Signing Secret|Create the Slack app/).count(), 0);
-    await page.getByRole("button", { name: "Link WhatsApp", exact: true }).waitFor();
-    await t.screenshot(page, "slack-admin-not-connected", { caption: "管理员、未接入：Slack 卡片只有一个带 Slack 标志的「Add to Slack」按钮，下面一句说明「去 Slack 里批准 Waka，然后会回到这里」。没有弹窗、没有要复制的 token 和密钥。" });
+    await page.getByRole("region", { name: "WhatsApp", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor();
+    await t.screenshot(page, "slack-admin-not-connected", { caption: "An admin, not connected: the Slack row has its status and one Add to Slack button. No dialog, token or secret to copy." });
 
     const memberPage = await openChatApps(t, web, member, { slack: slack(member) });
     await card(memberPage).getByText("Ask a team admin to add Waka to Slack.", { exact: true }).waitFor();
@@ -223,16 +226,16 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
 
     // One click: the browser leaves for Slack and comes back with ?slack=connected (mocked round trip).
     await addToSlack.click();
+    await page.getByRole("button", { name: "Skip for now" }).click();
     const success = page.getByRole("status").filter({ hasText: "Slack is connected." });
     await success.waitFor();
     await atChannels(page);
     await card(page).getByText("Connected to Acme Inc", { exact: true }).waitFor();
     await card(page).getByText(/^· [A-Z][a-z]{2} \d{1,2}, \d{4}$/).waitFor();
-    await card(page).getByText("DM Waka or @mention it in a channel it has joined.", { exact: true }).waitFor();
     const adminOpen = card(page).getByRole("link", { name: "Open chat", exact: true });
     await adminOpen.waitFor();
     t.assert.equal(await adminOpen.getAttribute("href"), "https://slack.com/app_redirect?app=AACME&team=TACME");
-    await t.screenshot(page, "slack-connected-notice", { caption: "点「Add to Slack」→ 在 Slack 里批准 → 回到这里：顶部一条绿色提示「Slack is connected.」，地址栏里的 ?slack=connected 已经去掉；卡片变成「Connected to Acme Inc」和接入日期，主按钮为「Open chat」，次要按钮为「Disconnect」。" });
+    await t.screenshot(page, "slack-connected-notice", { caption: "Back from approving in Slack: a green notice with next steps, and the row shows Connected to Acme Inc with the date, Open chat and Manage." });
     await page.reload();
     await card(page).getByText("Connected to Acme Inc", { exact: true }).waitFor();
     t.assert.equal(await success.count(), 0, "the notice shows once; a reload doesn't bring it back");
@@ -243,18 +246,23 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     await memberOpen.waitFor();
     t.assert.equal(await memberOpen.getAttribute("href"), "https://slack.com/app_redirect?app=AACME&team=TACME");
     t.assert.equal(await card(memberPage).getByRole("button").count(), 0);
-    await t.screenshot(memberPage, "slack-member-connected", { caption: "成员看到已接入的工作区和主按钮「Open chat」，没有「Disconnect」。" });
+    t.assert.equal(await card(memberPage).getByRole("link").count(), 1);
+    await t.screenshot(memberPage, "slack-member-connected", { caption: "A member sees the connected workspace and Open chat, without Manage." });
 
-    // Disconnect asks first and says Waka leaves that Slack workspace.
-    await card(page).getByRole("button", { name: "Disconnect", exact: true }).click();
+    // Disconnect is behind Manage. It asks first and says Waka leaves that Slack workspace.
+    await card(page).getByRole("link", { name: "Manage", exact: true }).click();
+    await page.waitForURL("**/channels/slack");
+    await page.getByRole("region", { name: "Connection" }).getByText(/· .+ · by Slack connect admin$/).waitFor();
+    await page.getByRole("region", { name: "Connection" }).getByRole("button", { name: "Disconnect", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Disconnect Slack?" });
-    await confirm.getByText("Waka will be removed from this Slack workspace and stop replying there. An admin can add it again.", { exact: true }).waitFor();
-    await t.screenshot(page, "slack-disconnect-confirm", { caption: "「Disconnect」先确认：说明断开后 Waka 会从这个 Slack 工作区移除、不再在那里回复，管理员可以重新添加。" });
+    await confirm.getByText("Waka will be removed from this Slack workspace and stop replying there. An admin can add it again. Channel settings, the bot token, cached messages and pending reviews are deleted immediately.").waitFor();
+    await t.screenshot(page, "slack-disconnect-confirm", { caption: "Disconnect asks first: Waka leaves this Slack workspace and stops replying there, and an admin can add it again." });
     await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await atChannels(page);
     await addToSlack.waitFor();
     await card(page).getByText("Not connected", { exact: true }).waitFor();
     t.assert.deepEqual(page.slackRequests.filter((method) => method === "DELETE"), ["DELETE"]);
-    await t.screenshot(page, "slack-admin-disconnected", { caption: "断开后卡片回到「Not connected」和「Add to Slack」，可以重新添加。" });
+    await t.screenshot(page, "slack-admin-disconnected", { caption: "After disconnecting, the admin is back on Chat apps and can add Slack again." });
     t.assert.deepEqual(memberPage.slackRequests.filter((method) => method !== "GET"), []);
 
     // Every result Slack's callback can send back gets its own line; an unknown one is just dropped from the address.
@@ -263,6 +271,7 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
       ["invalid_state", "That Slack approval expired or was opened in another browser. Click Add to Slack again."],
       ["forbidden", "Only team admins can add Waka to Slack."],
       ["workspace_taken", "That Slack workspace is already connected to another Waka team. Disconnect it there first."],
+      ["wrong_workspace", "You chose a different Slack workspace, so nothing changed. Try again and choose the connected workspace on Slack's page. To switch workspaces, disconnect first."],
       ["exchange_failed", "Slack didn't finish connecting. Try again."],
       ["not_configured", "Slack isn't set up for Waka yet."],
     ]) {
@@ -273,7 +282,7 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
       if (result === "denied" || result === "workspace_taken") {
         await t.screenshot(page, `slack-result-${result}`, {
           caption: result === "denied"
-            ? "在 Slack 里点了取消：回来后顶部红色提示「你在 Slack 里取消了，Slack 没有接入」，卡片还是「Add to Slack」，可以再试。"
+            ? "在 Slack 里点了取消：回来后顶部红色提示「你在 Slack 里取消了，Slack 没有连接」，卡片还是「Add to Slack」，可以再试。"
             : "这个 Slack 工作区已经接到别的 Waka 团队：提示说清楚原因和做法（先去那个团队解除）。其余几种结果（授权过期、不再是管理员、Slack 换取失败、部署没配 Slack）也各有一句。",
         });
       }
@@ -290,12 +299,12 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     // Chinese, coming back from a refused workspace.
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
     const zh = await openChatApps(t, web, admin, { locale: "zh", slack: slack(admin), path: "/channels?slack=workspace_taken" });
-    await zh.getByRole("alert").filter({ hasText: "这个 Slack 工作区已接入另一个 Waka 团队，请先在那个团队里解除接入。" }).waitFor();
+    await zh.getByRole("alert").filter({ hasText: "这个 Slack 工作区已连接到另一个 Waka 团队，请先在那个团队里断开连接。" }).waitFor();
     const zhCard = card(zh, "团队渠道");
     await zhCard.getByRole("link", { name: "添加到 Slack", exact: true }).waitFor();
-    await zhCard.getByText("在 Slack 里批准 Waka 后，会回到这里。", { exact: true }).waitFor();
+    await zhCard.getByText("未连接", { exact: true }).waitFor();
     await atChannels(zh);
-    await t.screenshot(zh, "slack-zh", { caption: "中文界面：按钮是「添加到 Slack」，下面一句「在 Slack 里批准 Waka 后，会回到这里」；从 Slack 回来时的提示也是中文。" });
+    await t.screenshot(zh, "slack-zh", { caption: "The same page in Chinese, with the notice for a workspace that another team has connected." });
     t.assert.deepEqual(zh.errors, []);
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["en", admin.userId]);
 
@@ -303,11 +312,12 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     state.connected = false;
     const phone = await openChatApps(t, web, admin, { viewport: { width: 390, height: 844 }, slack: slack(admin) });
     await card(phone).getByRole("link", { name: "Add to Slack", exact: true }).click();
+    await phone.getByRole("button", { name: "Skip for now" }).click();
     await phone.getByRole("status").filter({ hasText: "Slack is connected." }).waitFor();
     await card(phone).getByText("Connected to Acme Inc", { exact: true }).waitFor();
     await atChannels(phone);
     t.assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no horizontal scroll");
-    await t.screenshot(phone, "slack-connected-390", { caption: "手机宽度 390：添加成功的提示和已接入的 Slack 卡片，按钮排到状态下面，不出现横向滚动。" });
+    await t.screenshot(phone, "slack-connected-390", { caption: "At 390 px the buttons wrap under the status, without horizontal scrolling." });
     t.assert.deepEqual(phone.errors, []);
   } finally {
     for (const p of web.pages) await p.close().catch(() => {});

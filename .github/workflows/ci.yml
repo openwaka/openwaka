@@ -1,5 +1,6 @@
 # See docs/testing.md for required checks and the docs-only path filter.
 # No secrets or root .env: tests get a throwaway database on the service Postgres.
+# The repository variable CI_RUNNER picks the machines. Without it, or in a fork, jobs run on GitHub's own.
 name: ci
 
 on:
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
     steps:
@@ -53,7 +54,7 @@ jobs:
 
   static:
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -69,15 +70,12 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm docs:dependencies --check
           pnpm audit --prod --audit-level high --registry=https://registry.npmjs.org
-          pnpm lint
-          pnpm typecheck
-          pnpm knip
-          pnpm --filter @waka/web evals:list
+          pnpm run "/^(lint|typecheck|knip|evals:list)$/"
 
   test:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -109,12 +107,18 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Prepare the workbook builder for script tests
+        if: matrix.shard == 1
+        run: |
+          python3 -m venv "$RUNNER_TEMP/xlsx"
+          "$RUNNER_TEMP/xlsx/bin/pip" install openpyxl==3.1.5 defusedxml==0.7.1
+          echo "$RUNNER_TEMP/xlsx/bin" >> "$GITHUB_PATH"
       - run: node scripts/run-tests-shard.mjs ${{ matrix.shard }}/4
 
   slack-baseline:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     services:
       postgres:
@@ -143,13 +147,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:slack:baseline
 
   user-cases-baseline:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     services:
       postgres:
@@ -178,13 +182,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:user-cases:baseline
 
   everyday-baseline:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     services:
       postgres:
@@ -213,13 +217,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:everyday:baseline
 
   workflows-baseline:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     services:
       postgres:
@@ -248,7 +252,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm exec playwright-core install-deps firefox
       - run: pnpm exec playwright-core install firefox
       - run: pnpm evals:workflows:baseline
@@ -256,7 +260,7 @@ jobs:
   core-baseline:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     services:
       postgres:
@@ -285,11 +289,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:core:baseline
 
   gitleaks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -316,7 +320,7 @@ jobs:
   ci-pass:
     needs: [changes, static, test, slack-baseline, user-cases-baseline, everyday-baseline, workflows-baseline, core-baseline, gitleaks]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}

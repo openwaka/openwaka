@@ -1,13 +1,14 @@
 # Integrations
 
-OpenWaka reaches outside services in two ways, both managed on the console's **Integrations** page (`/connector`):
+OpenWaka reaches outside services in three ways, all managed on the console's **Integrations** page (`/connector`):
 
 | | What it is | Who configures it | Where the agent sees it |
 | --- | --- | --- | --- |
-| [Connectors](#connectors) | Accounts at third-party services (a catalog run by OOMOL), each connected once and then used through four generic tools | Any member for a Private account, an admin for a Team account | `connector_*` tools |
+| [Connectors](#connectors) | Accounts at third-party services (a catalog run by OOMOL), each connected once and then used through four generic tools | Any member for the accounts they add, which they can share; an admin for any team account | `connector_*` tools |
+| [Custom REST APIs](#custom-rest-apis) | A team HTTPS endpoint with shared credentials | Admins | One tool per allowed HTTP method |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | Tools discovered from the server at turn time |
 
-The built-in AIsa data tools are neither. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md).
+The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which team admins connect from chat rather than on the Integrations page.
 
 ## Connectors
 
@@ -27,7 +28,7 @@ Connectors are optional and switched on by environment variables (full list in [
 
 The OAuth return address is built from the app's public URL (`BETTER_AUTH_URL`). In production a deployment without it cannot start an OAuth sign-in.
 
-When the team key is missing, the Integrations page shows "The integration catalog isn't set up on this deployment", the account endpoints answer `503 connector_runtime_unconfigured`, and the agent has no `connector_*` tools. Custom MCP servers are unaffected. With the team key but not the project credentials, the catalog can be browsed but accounts cannot be connected, and the agent can search the catalog but cannot execute actions.
+When the team key is missing, the Integrations page shows "The integration catalog isn't set up on this deployment", the account endpoints answer `503 connector_runtime_unconfigured`, and the agent has no `connector_*` tools. Custom REST APIs and MCP servers are unaffected. With the team key but not the project credentials, the catalog can be browsed but accounts cannot be connected, and the agent can search the catalog but cannot execute actions.
 
 ### Catalog list
 
@@ -39,18 +40,41 @@ Each service includes totals for active, reconnecting and expired accounts, brok
 
 Instances share the OOMOL summaries and connectability results in the Next.js Data Cache with one-hour revalidation. The list reads account counts and usage for the current member on each request. See [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts).
 
-### Private and Team accounts
+### Who can use an account
 
-Every account belongs to one team, and its scope decides who can use it. The console says **Private** and **Team**; the API and the agent tools say `personal` and `team`.
+Every account belongs to one team. Its owner chooses who can use it on the account's **Access** tab:
 
-| | Private | Team |
-| --- | --- | --- |
-| Usable by | Only the member who added it, within this team | Every member of the team, and scheduled team tasks |
-| Who can add it | Any member | Admins |
-| Who can disconnect, reconnect or rename it | The owner | Admins |
-| Who can change its scope | Admins (for accounts they can see) | Admins |
+| | Only me | Specific teammates | Whole team |
+| --- | --- | --- | --- |
+| `accessScope` | `personal` | `shared` | `team` |
+| Stored as | `ownerMemberId` set, no grants | `ownerMemberId` set, 1 to 50 `connection_member_access` rows | `ownerMemberId` null, no grants |
+| Who sees and uses it | The owner | The owner and the chosen teammates | Every member |
+| Direct chats and personal scheduled tasks | Yes | Yes | Yes |
+| Verified internal Slack channels and group DMs, interactive | Yes, for the requester | Yes, for the owner or a grantee when team accounts are enabled | Yes, when enabled |
+| Other shared rooms and scheduled team tasks | No | No | Subject to room policy and external access settings |
+| Who renames, reconnects, disconnects it or sets its tool permissions | The owner | The owner | Admins and the member who connected it (`connectedByUserId`) |
+| Who can change access | The owner, to any of the three | The owner, to any of the three | The same people, to any of the three; the account becomes their own |
+| Who can allow external Slack channels | — | — | Admins |
 
-A service can have several accounts (for example two shops). Each has an account name, 1 to 40 characters, unique per team and service across Private and Team accounts. The agent picks an account by name and scope, and asks when more than one matches. Another member's Private account is invisible, to admins as well.
+`scope` in the API and the agent tools is the ownership, `personal` or `team`: a shared account is still its owner's personal account, and changing access never changes the sign-in it uses. `accessScope` is derived by [`connectionAccessScope`](../packages/db/src/connector.ts) and never stored.
+
+- **Management.** [`canManageAccount`](../apps/web/lib/api/org-role.ts) is the one rule for the console and the chat tools, checked again under lock before a save. Other members get `canManage: false` on a team account, a read-only Tools tab and no Settings tab. Management calls return 403.
+- **Visibility.** [`visibleConnectionWhere`](../packages/db/src/connector.ts) is the one filter for the console, the agent and scheduled runs. Accounts outside it return 404, to admins as well.
+- **Shared with a teammate.** The teammate gets `canManage: false`, the owner's name in `sharedBy`, a read-only Tools tab and no Settings tab. Management calls return 403. They never learn who else has access. They can leave the list, and only the owner can add them again.
+- **Revoking.** Each tool call and each scheduled run reads the grants again. A removed teammate's next call, an approval that was still open and their next scheduled run all fail.
+- **Giving an account to the team.** Any member can do this with an account they own. The grants are deleted in the same transaction, and the sign-in and tool permissions are kept. The member who connected the account keeps managing it alongside the admins until an admin reconnects it.
+- **Reconnecting.** Whoever starts a reconnect becomes `connectedByUserId`, on the console and from a chat link alike, because that step already revokes the previous sign-in. If an admin reconnects a member's team account, the member can no longer manage it or take it back, even if the admin does not finish signing in. Reconnecting pauses [app event handlers](scheduled-tasks.md#connected-app-events) until explicitly resumed. A reconnect by another person also deletes the account's [live data sources](architecture.md#live-data-in-docs). Renaming, tool permissions and access changes leave `connectedByUserId` as it is.
+- **Taking a team account back.** Whoever switches it to personal or shared becomes its owner, and `allowExternalChannels` is reset. If an admin does this, the member who connected it loses access unless the admin shares it with them.
+
+[The account endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route.ts) accepts one of these changes per PATCH:
+
+| Body | Effect |
+| --- | --- |
+| `{ scope, expectedScope }` | Moves the account to `personal` or `team`. `expectedScope` is the `accessScope` the page showed; 409 if it changed, or if ownership would change during a sign-in |
+| `{ sharedMemberIds }` | Replaces the whole list. An empty list makes the account personal. 400 for more than 50 members, or for one who is not on this team or has a Slack-only or Teams-only membership. On a team account, the caller also becomes its owner; 409 during a sign-in |
+| `{ leaveShared: true }` | The caller gives up an account shared with them |
+
+A service can have several accounts (for example two shops). Each has an account name, 1 to 40 characters, unique per team and service across all of them. The agent picks an account by name and scope, and asks when more than one matches.
 
 An account is **active** when it can run actions, **reconnecting** while a sign-in is in progress (an attempt is abandoned after one hour), and **expired** when the service rejected the sign-in or the attempt did not finish. An expired account is reconnected from the console; the account name and scope are kept.
 
@@ -61,18 +85,23 @@ The service page offers the sign-in modes the service supports:
 - **One-click authorization (OAuth).** The console opens a popup to the service. After approval OOMOL returns to `/connector/callback` (`apps/web/app/(app)/connector/callback/page.tsx`), which tells the opener and closes the popup; if the popup was not used, it goes back to the service page. The page then confirms the attempt with OOMOL.
 - **API key** and **entered credentials.** The values are sent to OOMOL and are not stored by OpenWaka.
 
+Adding an account (not reconnecting one) to a service in [`app-event-examples.ts`](../apps/web/lib/app-event-examples.ts) offers what Waka can watch it for, once. The list holds services whose [app events](scheduled-tasks.md#connected-app-events) are polled, and GitHub, which pushes them. Other push services are left out until delivery of their events is confirmed. Without [webhook setup](deploy/env.md#app-events), neither place offers anything.
+
+- **On the service page**, a panel above the accounts lists example requests. Each opens web chat with the request in the composer and sends nothing. The panel is page state: dismissing it or loading the page again removes it.
+- **In a chat**, the result of the tool call that added the account carries a `note` for the model: finish the request first, then it may offer this in one sentence, and never set it up unasked. The note is left out wherever no event handler could be set up: scheduled and event runs, members without a console account in Teams, rooms with outsiders or that cannot be verified, and a personal account in a shared room.
+
 **From a chat** (web chat, Slack, and private Telegram and WhatsApp chats; not iMessage, where Waka points the member to the Integrations page). For a missing account, reconnect or explicit request, [the connector tools](../apps/web/agent/tools/connectors.ts) validate the service against [SERVICE_ID_RE](../apps/web/lib/connector-connect-mode.ts) before authorization, including during catalog outages. For team OAuth they check the requester's current admin role. Other members get directions to ask an admin and no challenge. [Redemption](../apps/web/lib/api/chat-connect.ts) checks the role again.
 
 For eligible requests the chat shows a private sign-in link and the turn waits for it (eve's interactive sign-in, [connector-sign-in.ts](../apps/web/agent/lib/connector-sign-in.ts)):
 
-1. The link `/connect/<token>` is encrypted ([connect-link.ts](../apps/web/lib/connect-link.ts)): team, member, service, scope, the account to reconnect if any, eve's callback URL and a one-hour expiry. Opening it shows whose account it is for and starts nothing, so link previews and a forwarded link use nothing up. When the browser is signed in to the web app as the requester and there is only a sign-in to start (no account to choose, no admin sign-in needed), the page skips itself on the server: it redirects to `GET /api/connect/start?token=…`, which checks the same again and starts the sign-in (anyone else, and any request that is not a top-level GET of a document, such as a prefetch, prerender, `HEAD` or embed, is sent back to the page with `?stay=1` and uses nothing up). A Team account needs the requester signed in to the web app as an admin. An account that already works can be chosen instead of signing in again.
-2. **Continue** posts to `/api/connect/start`, which starts the OAuth sign-in with the return address `/connect/callback` and keeps the attempt in an HttpOnly cookie, one per attempt.
+1. The link `/connect/<token>` is encrypted ([connect-link.ts](../apps/web/lib/connect-link.ts)): team, member, service, scope, the account to reconnect if any, eve's callback URL and a one-hour expiry. Opening it shows whose account it is for and starts nothing, so link previews and a forwarded link use nothing up. For a new account the page always stops, even for the requester. Everything on it is prefilled, so one button goes on: they name the account (1 to 40 characters; a name already in use comes back to the field), and can use one that already works instead. When a team admin asked in a direct chat without saying personal or team, the link carries `chooseScope` and the page also asks who can use the account, with **Only me** selected. A picked scope is accepted only on such a link and passes the same checks as a team link. Team accounts are listed there only when the requester is signed in. A browser already signed in to the service can approve without showing anything, so this page is where the person sees what is about to be connected. With nothing to choose (a reconnect of one named account, or a [chat app](channels.md)) and the browser signed in as the requester, the page skips itself on the server: it redirects to `GET /api/connect/start?token=…`, which checks the same again and starts the sign-in (anyone else, and any request that is not a top-level GET of a document, such as a prefetch, prerender, `HEAD` or embed, is sent back to the page with `?stay=1` and uses nothing up). A Team account needs the requester signed in to the web app as an admin.
+2. **Continue** posts to `/api/connect/start`, which starts the OAuth sign-in with the return address `/connect/callback` and keeps the attempt, with the chosen name, in an HttpOnly cookie, one per attempt.
 3. `/connect/callback` confirms the attempt with OOMOL, then posts the result to eve's callback, which resumes the turn. eve answers 404 both when the turn stopped waiting and when it could not take the result, so a 404 is retried; the account stays saved either way. The page shows the result; while OOMOL has not reported yet it checks again every few seconds.
-4. The account is usable at once, Private or Team, and the resumed turn continues the original request. [Slack rooms requiring review](channels.md#slack) send the sign-in card to the requester’s DM. Sign-in started in a DM stays in that DM thread. Waka updates DM cards via `chat.update` when sign-in finishes or is cancelled. Other Slack rooms and failed DM sends use requester-only ephemeral cards, replaced via the captured `response_url`. Telegram edits the card in place and web chat replaces the button with the settled status. A Private link requires a direct chat and is sent only to the requester, is single-use and expires in an hour; the browser that opens it is not otherwise checked against the chat user.
+4. The account is usable at once, Private or Team, and the resumed turn continues the original request. In Slack, sign-in started in a DM stays in that DM thread. In internal rooms a team-account card stays in the thread and names the member it waits for: opening the link as anyone else connects nothing. A private-account card, and every card in [rooms requiring review](channels.md#slack), goes to the requester’s DM. Waka updates the card via `chat.update` when sign-in finishes or is cancelled. Only a failed post falls back to a requester-only ephemeral card, replaced via the captured `response_url`. Telegram edits the card in place and web chat replaces the button with the settled status. A Private link is sent only to the requester’s direct chat, is single-use and expires in an hour; the browser that opens it is not otherwise checked against the chat user.
 
 Services that need an API key or entered credentials are connected on the service page; the chat link says so. A scheduled run never shows a sign-in link.
 
-`/api/connector-oauth/callback` is the redirect URI given to a service's OAuth app. It redirects (302) to OOMOL's own callback with the query string unchanged ([proxy.ts](../apps/web/proxy.ts)).
+`/api/connector-oauth/callback` is the redirect URI given to a service's OAuth app. It redirects (302) to OOMOL's own callback with the query string unchanged ([proxy.ts](../apps/web/proxy.ts)). The answer to a [Microsoft approval link](#microsoft-administrator-approval) arrives there too and goes to Waka's result page instead.
 
 Some services have no OAuth client hosted by OOMOL, or need one per team. For those an admin registers the team's own OAuth app on the service page: client ID, client secret and the requested permissions, using the callback URL the page shows. Each team can register one app per service; members then authorize their own accounts against it. The app lives only in OOMOL, as a provider config whose slug is derived from the team and service; OpenWaka keeps no copy of the secret. The deployment can also [provide an app](#apps-provided-by-the-deployment) for such a service, so teams can connect without registering their own; a team's own app takes precedence over it.
 
@@ -93,6 +122,17 @@ The form and server reject masked values for the client secret, password inputs 
 OOMOL provider configs cannot be edited, so `PUT` deletes the old config and creates a new one with the same slug. Before either `PUT` or `DELETE` touches OOMOL, every account authorized through the old app, Private ones included, becomes **expired** with its OOMOL identifiers cleared: the trigger queues their revocation, and a reconnect uses the team's current app (or the deployment's app, or the hosted client) instead of failing with `oauth_application_missing`. Unnamed sign-in attempts on the old app are deleted. OpenWaka then asks OOMOL to disconnect those accounts (best effort) and delete the config. If that delete fails, the app stays and the expired accounts reconnect against it; if creating the replacement fails, the team has no app until an admin saves one. Accounts authorized through the deployment's app are not touched by either.
 
 Where OOMOL declares selectable permissions, the page lists them as options. Each option has a label, a risk level (standard, sensitive or destructive), and may be required, selected by default, or depend on another option. Dependencies are added automatically, required options cannot be cleared, and at most 256 scopes of up to 256 characters are accepted ([connector-oauth-scopes.ts](../apps/web/lib/connector-oauth-scopes.ts)).
+
+### Microsoft administrator approval
+
+Many Microsoft organizations let only an administrator approve an app that reads files or mail. The member then stops on a Microsoft page, and OOMOL reports the sign-in as unfinished without a reason. So [microsoft-approval.ts](../apps/web/lib/microsoft-approval.ts) gives the Microsoft services in the catalog an `adminApproval` value, on the account list and on the chat sign-in page. Each account has its own value there, because a reconnect can keep another app than a new account gets:
+
+- **The sign-in uses the deployment's app.** `url` is Microsoft's organization-wide consent link with that app's client ID and permissions, and `/api/connector-oauth/callback` as the return address, which the app already has. Without `scopes`, and when the catalog lists no permissions for the service, the link asks for `.default`: only the permissions registered on the Entra app, so register every permission the sign-in asks for. A specific `extra.tenant` is used as is, and `common` becomes `organizations`. With `consumers` there is no administrator, so nothing is offered.
+- **It uses the team's own app or OOMOL's hosted client.** `url` is null. An administrator connects their own account first and consents for the organization on Microsoft's page.
+
+The service page shows this after a sign-in window closes without connecting. The chat sign-in page shows it below the button, because a person stopped by Microsoft does not come back to Waka. `/connect/admin-approval` is a public page that shows Microsoft's answer. That answer is unsigned, so nothing is stored or unlocked from it: members connect as usual afterwards.
+
+An app used outside its own Microsoft organization also needs [publisher verification](https://learn.microsoft.com/en-us/entra/identity-platform/publisher-verification-overview), or Microsoft can refuse members there.
 
 ### Apps provided by the deployment
 
@@ -115,7 +155,7 @@ A deployment can provide an OAuth app for a service, typically one without a hos
 
 A new sign-in uses, in order, the team's own app, the deployment's app, OOMOL's hosted client; with none of them the service needs setup. A reconnect keeps the app the account was authorized with, unless that was an earlier version of the deployment's app (see below). This applies on the console and to chat sign-in links alike.
 
-On the service page an admin sees "Using the OAuth application provided by this deployment" instead of the setup form, and can still register the team's own app; removing it returns the team to the deployment's app. The client ID and secret never leave the server: the console and the API only learn that the deployment provides an app (`deploymentAvailable` in the account list's `oauthSettings`).
+On the service page an admin sees "Using the OAuth application provided by this deployment" instead of the setup form, and can still register the team's own app; removing it returns the team to the deployment's app. The secret never leaves the server: the console and the API learn that the deployment provides an app (`deploymentAvailable` in the account list's `oauthSettings`) and, for a Microsoft service, its client ID inside the [approval link](#microsoft-administrator-approval).
 
 All teams share one OOMOL provider config per deployment app, created on the first sign-in with a slug derived from the service and the app's values (`waka-deployment-<hash>`). Each team still authorizes its own accounts, as itself. Saving, replacing or removing a team's own app does not touch accounts on the deployment's app. Because the slug changes with any value, editing an entry (for example rotating the secret) creates a new config on the next sign-in: accounts on the old one keep working, and a reconnect moves them to the new one. Removing an entry stops new sign-ins through it; connected accounts keep working, and a reconnect then needs the team's own app. OpenWaka does not delete configs it no longer uses.
 
@@ -125,37 +165,174 @@ The setting is checked when the web server starts and during the Vercel build, l
 
 | Where | What |
 | --- | --- |
-| `Connection` table | One row per account: team, `ownerMemberId` (null for a Team account), `allowExternalChannels` (default `false`; team accounts only, enforced by a check constraint), account name, `provider` (the OOMOL service), `status`, who added it, and the OOMOL identifiers needed to execute (`connectedAccountId`, `providerConfigId`, `remoteProjectId`, plus the pending sign-in's request id). `remoteUserId` is the identity used at OOMOL: the team id for a Team account, the member id for a Private one. |
+| `Connection` table | One row per account: team, `ownerMemberId` (null for a team account), `allowExternalChannels` (default `false`; team accounts only, enforced by a check constraint), account name, `provider` (the OOMOL service), `status`, who added or last reconnected it, and the OOMOL identifiers needed to execute (`connectedAccountId`, `providerConfigId`, `remoteProjectId`, plus the pending sign-in's request id). `remoteUserId` is the identity used at OOMOL: the team id for an account added as a team account, the member id of whoever added it otherwise. Changing access keeps it. |
+| `connection_member_access` table | One row per teammate an account is shared with, and who granted it. A composite foreign key ties the row to an account of the same team. |
 | OOMOL | The credentials and tokens themselves. |
 | `ConnectorRevocation` table | When a `Connection` row is deleted or its authorization replaced, a database trigger records the remote identifiers (no credentials) so the OOMOL side can be revoked. Disconnecting from the console also asks OOMOL right away. |
 
-Rows are tied to the team and, for Private accounts, to the member: deleting the member or the team deletes the accounts. Queries live in [connector.ts](../packages/db/src/connector.ts) and [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts); the OOMOL HTTP clients are in [packages/connector-client](../packages/connector-client/src/index.ts).
+Rows are tied to the team and, for accounts with an owner, to the member: deleting the member or the team deletes the accounts with their grants. Deleting a teammate deletes only the grants they had. Queries live in [connector.ts](../packages/db/src/connector.ts) and [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts); the OOMOL HTTP clients are in [packages/connector-client](../packages/connector-client/src/index.ts).
 
 Nothing in the app reads `ConnectorRevocation` rows back to retry a failed remote revoke; the rows are the record of what still has to be revoked.
 
+### Tool permissions
+
+Open a connected account’s [Tools tab](../apps/web/components/connector-account-tools.tsx) to search by name, description or action ID. Whoever can use an account can view its settings. Only [its managers](#who-can-use-an-account) can edit them. The settings apply to everyone using the account and stay the same when its access changes.
+
+The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route.ts) joins the service catalog to the [saved choices](../packages/db/src/connector-tool-policy.ts). GET returns `canManage` and each tool’s empty-input default, nullable override and effective mode. Removed actions remain visible for reset. PATCH accepts one action and mode, up to 500 distinct updates, or `resetAll: true`. A null mode restores a single default. New settings must match the catalog. A management check under lock protects each save. Removing an account deletes its overrides. Renaming, reconnecting or changing scope retains them. Removing the last editor clears the editor reference.
+
+- With no override, [the default](../apps/web/agent/lib/connector-approval.ts) considers the actual inputs. Adding attendees or enabling notifications can turn a calendar update into a request for approval.
+- **Ask** requires an interactive approval even for a read. **Auto** permits a single action without a prompt, including in scheduled runs. The first personal action in an internal Slack thread still needs consent. **Off** blocks it everywhere. Both approval and execution check the current policy, using the canonical action ID first. Batch review remains mandatory and a disabled item blocks the whole batch.
+- Tool settings never grant access to an account, extend upstream permissions or enable an external channel. In verified internal chats a manager can approve [a single action and future uses](channels.md#chat-sdk-controls-in-the-pinned-adapters) or request a separate change. Each change card lists the account, scope and previous and requested settings. Execution checks the exact approved changes, grant, audience and current management rights again.
+
 ### How the agent uses connectors
 
-[connectors.ts](../apps/web/agent/tools/connectors.ts) registers five tools for a member's turn (and a scheduled run, which only sees Team accounts):
+[connectors.ts](../apps/web/agent/tools/connectors.ts) registers tools according to the [chat and task context](agent.md#tool--context-availability-matrix):
 
 | Tool | Does |
 | --- | --- |
 | `connector_search_actions` | Searches the catalog by keyword and reports which accounts the person can use for each hit |
 | `connector_list_actions` | Lists a service's actions |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write` or `destructive`) |
-| `connector_execute_batch` | Shows one approval for 2–20 outgoing actions using the same connected service, account and scope, and reports each outcome |
+| `connector_execute_batch` | Shows one approval for 2–20 outgoing actions or file changes in one GitHub repository on the same service, account and scope. Reports each outcome |
 | `connector_execute_action` | Runs an action with the chosen account; requests sign-in for missing or expired accounts when the requester can authorize them |
+| `connector_list_tool_permissions` | Searches a visible account’s tools and returns their permissions in an internal interactive chat |
+| `connector_update_tool_permissions` | Requests a manager’s approval for changes to one explicitly named account and scope |
+| `connector_manage_account` | After the requester confirms: renames 1–20 accounts of one service, including accounts with expired sign-in (`rename`), shares the requester's own account with specific teammates (`share`), removes a teammate's shared account from the requester's list (`leave_shared`), changes team ownership, removes a teammate, changes external access, or switches [requests in Google comments](google-comments.md) for the requester's own Google Drive account (`comment_requests`) |
+| `connector_disconnect` | Requests confirmation before disconnecting an account |
 | `connector_connect` | Connects or reconnects an account when the person asks |
 
 Rules enforced in code:
 
-- Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier.
-- When a team admin asks to connect a new service from a direct chat (or runs an action with no account yet) without specifying `personal` or `team`, the tool returns `scope_required` so the agent confirms personal vs team first via `ask_question` before sending a sign-in link. Verified internal [Slack rooms](channels.md#chats) default to `team` connections; admins can switch them to the requester’s personal accounts only via `allowTeamAccountsInChannels`. Enabled Slack Connect rooms can only use active `team` accounts with `allowExternalChannels = true` (off by default, and also disabled when `allowTeamAccountsInChannels` is false); they never fall back to personal accounts, omit `connector_connect` / `connector_disconnect`, and omit connector tools altogether when no external-enabled active team account exists. Unverified rooms have no connector access. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
-- Outgoing and destructive actions wait for the person's [approval](security.md#actions-that-need-a-members-approval). In a scheduled run it is denied, with a request to ask in chat.
-- When connecting by service alone, the selected scope's sole expired account is reconnected with its original ID and label. Multiple expired accounts require a choice. Active or reconnecting accounts take precedence. Setting `another` explicitly starts a new connection. On resume, the tool checks both new-account and reconnect authorization keys for the same call.
-- If OOMOL reports the sign-in as expired, the account is marked expired. The next attempt requests a reconnect from an eligible user. When email is configured, the call that marks it expired also emails the account's owner (a private account) or the team's admins (a team account) a link to reconnect it on `/integrations`.
+- Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier. An account shared by a teammate has scope `personal` and a `sharedBy` name, which approval cards show as well.
+- In verified internal interactive chats, [account managers](#who-can-use-an-account) can rename team accounts. Personal account management, including permission tools, renaming and disconnecting, requires a direct chat. Each entry must change the name. The card shows every current name, scope and new name. Execution rechecks access, account identity, authorization and names under lock and uses [the same rename operation as Integrations](../apps/web/lib/api/catalog-connection.ts). All changes commit together, including name swaps. A conflict or stale approval leaves every name unchanged.
+- Sharing and leaving work in direct chats only. `share` adds teammates and never removes anyone. The card names the account, the new teammates and those who already have access. Execution refuses when the authorization or the access list changed. In direct chat owners can use `remove_teammate` or `share_team`. Managers can take a team account back with `make_personal`. Admins use `open_external_access` and `close_external_access` for team accounts.
+- Admins can test a custom MCP server, and rename an MCP server or [custom REST API](#custom-rest-apis), turn it on or off, or change external access in chat with [`workspace_settings`](agent.md#settings-from-chat). The card warns about external access. A separate change sets or resets one allowed API method’s permission. Credentials stay in Integrations.
+- Asked to connect a service by name alone, the tool ignores accounts shared by teammates and starts the person’s own sign-in. When a shared account’s sign-in has expired, the tool names the owner who can reconnect it.
+- When a team admin asks to connect a new service from a direct chat (or runs an action with no account yet) without specifying `personal` or `team`, the sign-in link opens with that choice on its page; the agent does not ask first. For a new connection in a verified internal [Slack room](channels.md#chats), an unspecified scope defaults to team for an admin and personal for other members. With team accounts disabled, only unshared private accounts are available. Personal sign-in goes to the requester’s DM.
+- Interactive Slack actions resolve accounts for the current speaker and recheck them at execution. An omitted scope prefers a matching team account, falling back to the speaker's own or a teammate's grant. A personal batch may omit the label when only one account matches. Only a choice between several personal accounts reveals their labels. Personal approval cards identify the service, action and owner and warn that everyone in the channel can see the result. After the requester approves and the pinned grant is verified, Eve remembers consent for that user and connection in this thread. Denial and stale approvals give no consent. Subsequent calls still apply the current policy and batches always ask.
+- Enabled Slack Connect rooms can only use active `team` accounts with `allowExternalChannels = true` (off by default, and also disabled when `allowTeamAccountsInChannels` is false); they never fall back to personal accounts, omit `connector_connect` / `connector_disconnect`, and omit connector tools altogether when no external-enabled active team account exists. Unverified rooms have no connector access. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
+- By default, outgoing and destructive actions wait for the person's [approval](security.md#actions-that-need-a-members-approval). Scheduled runs can use single actions with an effective Auto setting.
+- When connecting by service alone, the selected scope's sole expired account (in either scope when an admin left it open) is reconnected with its original ID and label. Multiple expired accounts require a choice. Active or reconnecting accounts take precedence. Setting `another` explicitly starts a new connection. On resume, the tool checks both new-account and reconnect authorization keys for the same call.
+- If OOMOL reports the sign-in as expired, the account is marked expired. The next attempt requests a reconnect from an eligible user. When email is configured, the call that marks it expired also emails the account's owner (a personal or shared account) or the team's admins (a team account) a link to reconnect it on `/integrations`.
+- A [repository batch](../apps/web/agent/lib/connector-approval-copy.ts) accepts only `github.create_or_update_file` and `github.delete_file` in one repository. Each selected path runs serially as its own commit. The preview distinguishes creation, replacement (existing file SHA) and deletion. It omits file content, including Base64, but the approval pins the complete input. Non-message batches show common fields once and differences on each row.
+- Before sign-in, review or execution, catalog actions check required top-level input fields and unexpected keys in closed objects. A batch identifies the first invalid item by position. Open and pattern-defined keys remain available. Local rejections do not emit a provider execution outcome.
+- A missing permission returns the declared action scopes when available and directs the requester to an authorized account or reconnection in Integrations. If the team uses its own OAuth app, an admin first enables the required permission in the service’s connection settings. One of [the account’s managers](#who-can-use-an-account) then reconnects it.
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
 - Results are marked untrusted, and results over 20 KB are offloaded to the sandbox for reading.
+
+## Custom REST APIs
+
+An admin uses **Integrations → Add Custom → API** to save a bearer token or a key sent in a named header. The **Custom** tab lists these APIs alongside MCP servers even without a catalog. Members can inspect an API at `/connector/api/{id}`. Its **Tools** tab shares the [account permissions controls](../apps/web/components/connector-account-tools.tsx). Only admins can change configuration, permissions and external access, or delete the API. The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
+
+The [organization endpoints](../apps/web/app/api/orgs/%5BorgId%5D/custom-apis/route.ts) support list/create, read/patch/delete by ID and read/patch at `/{id}/tools`. The latter accepts the same action updates and reset as connector tools, using the uppercase method as `actionId`. Removing a method clears its override. Deletion cascades to all overrides and deletes the sealed credential. Disabling keeps both. Blank credentials preserve an existing secret for an unchanged target and auth configuration. Changes to the base URL or authentication require a replacement.
+
+The [setup tool](../apps/web/agent/tools/custom_api.ts) creates an inactive draft in a verified internal interactive admin chat. Its single-use link opens `/connect-api/{token}`. The [setup endpoint](../apps/web/app/api/connect-api/%5Btoken%5D/route.ts) requires the signed-in creator with current membership or a team admin. GET only previews the destination. POST takes `secret` and, for Basic, `username`. A conditional [database update](../packages/db/src/custom-api.ts) checks the hash, membership, expiry and unused state. Expired or consumed links return 410. An admin can complete a draft from Settings. Saving assumes no upstream validation.
+
+The [configuration schema](../apps/web/lib/api/custom-api-config.ts) accepts a public HTTPS base, allowed methods, optional documentation URL, name and auth type. The non-secret metadata is empty for bearer and Basic. Use `headerName` for header keys, `queryParam` for query keys and `hmacHeader` plus `hmacAlgorithm` (`sha256` or `sha512`) for a lowercase hex HMAC of the exact JSON body bytes or an empty string. The [transport](../apps/web/agent/lib/custom-api-request.ts) accepts a relative path, optional string query map and optional JSON body string except for GET. It refuses redirects, non-public addresses and paths outside the configured base. The timeout is 20 seconds and the response limit is 64 KiB. Errors after dispatch can have unknown outcomes and must not be replayed automatically.
+
+Enabled APIs with credentials expose one tool per allowed method. GET defaults to Auto. POST, PUT, PATCH and DELETE default to Ask. Off blocks calls even after approval. Scheduled runs cannot grant approval. Slack Connect requires both team access and explicit API access. Writes there require approval even with Auto. The agent rechecks audience, membership, API version, method and current policy before dispatch.
+
+## AIsa Ads
+
+When the deployment sets `AISA_API_KEY`, members can manage the team's ad accounts on Meta (Facebook and Instagram), Google, TikTok, LinkedIn, Pinterest, Reddit and Microsoft Advertising through AIsa Ads, from chat ([ads.ts](../apps/web/agent/tools/ads.ts)). `AISA_API_URL` changes the API origin (default `https://api.aisa.one`; HTTPS, or plain HTTP on a loopback host for tests).
+
+### Team isolation
+
+One deployment key serves every team, so each team gets its own AIsa social profile named `waka-org-<organization id>` ([aisa-api.ts](../apps/web/agent/lib/aisa-api.ts)). The same profile holds the team's [AIsa Social](#aisa-social) accounts:
+
+- The profile is found by name. Only `ads_connect` or `social_connect` creates it, so reads and searches by a team that never connected an ad or social media account leave nothing at AIsa. If two exist (two instances created one at the same moment), every instance uses the oldest. AIsa's default profile is never used.
+- OpenWaka stores no table or column for it. The profile ID is cached in memory for 10 minutes.
+- Every connection the agent uses is read back from AIsa and must belong to the team's profile. Another team's connection is refused before anything is sent. The list shows only the team's connections, without disconnected ones.
+- The model passes only a connection ID (`adc_...`), never a profile ID or the platform's account owner. Inputs that the operation does not declare are refused, and so are `.` and `..` as path parameters; the final URL must keep the declared path.
+
+### Tools
+
+| Tool | Does |
+| --- | --- |
+| `ads_list_connections` | Lists the team's connected ad accounts |
+| `ads_search_operations` | Searches the AIsa Ads operations by keyword and shows whether each reads, writes or can spend |
+| `ads_get_operation` | Reads one operation's inputs and rules |
+| `ads_execute` | Runs one operation on one of the team's connections |
+| `ads_connect` | Team admins only: starts the sign-in for an ad platform, or checks one already started |
+| `ads_disconnect` | Team admins only, in a direct chat: disconnects a connection after approval |
+
+The operations come from the public AIsa Ads OpenAPI document (`/info/openapi/aisa-ads.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([ads-catalog.ts](../apps/web/agent/lib/ads-catalog.ts)). Only operations that take a `connectionId` are offered. Account-wide operations are left out, and connecting and disconnecting go through their own tools.
+
+### Approvals and spend
+
+Each operation declares the scope it needs (`x-aisa-capabilities.required_scope`). That scope, not the model, decides what happens:
+
+| Scope | In a member's chat | In a scheduled run |
+| --- | --- | --- |
+| `ads:read` | Runs | Runs |
+| `ads:write` | Waits for the requester's approval | Refused |
+| `ads:spend`, or a status change that turns delivery on | Waits for approval, then sends `X-Aisa-Confirm: spend` | Refused |
+
+- Campaigns, ad sets and ads are created paused unless the member asked to start delivery (`startDelivery`). A status that turns delivery on without it is refused before any approval opens.
+- A spend operation with `validateOnly: true` only checks the request. It runs without approval or the confirmation header.
+- The approval shows the platform and connection, the operation, budgets and bids with the ad account's currency, the schedule with the ad account's time zone, the status and whether delivery starts. Every other input is listed in full under its API name, including nested settings, list items and values the change clears; for an uploaded image or video the card names the amount of file data instead ([approval-card-fields.ts](../apps/web/agent/lib/approval-card-fields.ts)). The card is written in the person's language (English, Chinese, Portuguese or German). Nothing is shortened: if it does not fit the chat's message limit, it is refused with a pointer to web chat.
+- Approving pins the exact request (operation, path, query, body, effect and connection) to the call ([connector-approval-target.ts](../apps/web/lib/connector-approval-target.ts)). Only the requester's own answer on the card marks the pin as approved, so a policy recheck on resume cannot run it. A different request after approval is refused and nothing is sent. A withdrawn or declined approval clears its pin ([ads-approval.ts](../apps/web/agent/hooks/ads-approval.ts)).
+- Only the member who asked can approve, and changes always need a member's own chat. Ad tools are not offered in Slack Connect channels, for members or guests: unlike connected accounts and custom MCP servers, ad accounts have no External switch ([channels.md](channels.md#slack-connect-permissions)).
+- Two kinds of change are for team admins only, in a direct chat: who can use or manage an ad account or Page (people, email invitations and Google manager links), and the ad account itself (creating one, its settings and spend cap, its billing, and its default conversion goals). Campaign, ad set, ad, creative and audience changes stay with every member, each with their own approval. The role and the chat are checked when the card opens and again when the change runs.
+- AIsa's `409 confirmation_required` answer is returned to the model as "nothing was sent". OpenWaka never adds the confirmation header on its own.
+- `outcome_unknown`, a server error or a timeout on a change is reported as unknown and never retried. OpenWaka sends no idempotency key, so the model checks the current state with a read first.
+- Money amounts are whole units of the ad account's currency (50 means 50.00), and dates without an offset are in the ad account's time zone. The tool descriptions tell the model this; AIsa validates the values.
+
+### Connecting and disconnecting
+
+Only team admins connect or disconnect ad accounts, and only in a direct chat (web chat, a Slack DM, Telegram, WhatsApp or iMessage), because the sign-in link is private. In a group chat the tool tells the admin to message Waka directly. `ads_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL, and the agent checks the sign-in session when the admin says they finished; the resulting connection must belong to the team's profile. Disconnecting asks the admin to approve first. Campaigns keep running on the ad platform after a disconnect.
+
+The tools exist only when `AISA_API_KEY` is set, for a member's turn or a team scheduled run in a chat with team access; Slack rooms limited to personal accounts do not get them. Scheduled runs get no `ads_connect` or `ads_disconnect`. Results are marked untrusted, and large ones are offloaded to the sandbox (`drafts/ads/`). AIsa's error text is cut to one line and stripped of the key.
+
+## AIsa Social
+
+When the deployment sets `AISA_API_KEY`, members can work with the team's social media accounts on X, Instagram, Facebook, Threads, LinkedIn, TikTok, YouTube, Pinterest and Google Business Profile through AIsa Social, from chat ([social.ts](../apps/web/agent/tools/social.ts)): list accounts, read posts, comments, messages and analytics, and draft, schedule or publish posts. It uses the same key, API origin and [team profile](#team-isolation) as AIsa Ads.
+
+### Team isolation
+
+- Every account (`acc_...`) and post (`pst_...`) a call names, anywhere in its path, query or body, is read back from AIsa and must belong to the team's profile ([social-client.ts](../apps/web/agent/lib/social-client.ts)). Another team's account or post is refused before anything is sent. The account list shows only the team's accounts, without disconnected ones.
+- The model never passes a profile ID. OpenWaka adds the team's profile to every operation that takes one, because many AIsa Social reads otherwise fall back to the AIsa account's default profile. Another profile ID anywhere in the request is refused.
+- A call must name the team's profile, account or post. A platform's own post ID (for example a comment reply on X) also needs the team account it belongs to, and a `platforms` entry must match its account's platform.
+- Uploaded media IDs (`med_...`) cannot be checked against a team, so media is passed as a public HTTPS URL of the file.
+- As with AIsa Ads, undeclared inputs and `.` or `..` as path parameters are refused.
+
+### Tools
+
+| Tool | Does |
+| --- | --- |
+| `social_list_accounts` | Lists the team's connected social media accounts |
+| `social_search_operations` | Searches the AIsa Social operations by keyword and shows whether each reads or makes a change, and its price |
+| `social_get_operation` | Reads one operation's inputs, price and rules |
+| `social_execute` | Runs one operation for the team's accounts |
+| `social_connect` | Team admins only: starts the sign-in for a social media account, or checks one already started |
+| `social_disconnect` | Team admins only, in a direct chat: disconnects an account after approval |
+
+The operations come from the public AIsa Social OpenAPI document (`/info/openapi/aisa-social.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([social-catalog.ts](../apps/web/agent/lib/social-catalog.ts)). Only operations that take the team's profile, an account or a post are offered. Operations on the whole AIsa account (profiles, account groups, contacts, queues, webhooks, media uploads, public lookups) and services that are not social accounts are left out, and listing, connecting and disconnecting accounts go through their own tools. Assigning a Google Business Profile location to another profile is left out too, because it adds an account without a sign-in by an admin.
+
+### Approvals and prices
+
+Each operation declares the scope it needs (`x-aisa-capabilities.required_scope`). That scope, not the model, decides what happens:
+
+| Scope | In a member's chat | In a scheduled run |
+| --- | --- | --- |
+| `social:read` | Runs | Runs |
+| `social:draft`, `social:publish` | Waits for the requester's approval | Refused |
+
+- Drafts, scheduled posts, edits, deletes, comment replies, likes, follows and every other change wait for the card. A post is published now only when the request says so (`publishNow`), otherwise it is scheduled or kept as a draft. A time without an offset needs an IANA time zone, and an unknown zone is refused before any approval opens.
+- The card names the action, the team's accounts with their platform, the full text (and any per-platform text, first comment or poll options), a link to every media file, when it publishes in words with the time zone, and the price. Every other input is listed in full under its API name, including nested settings, list items and lists or values the change clears ([approval-card-fields.ts](../apps/web/agent/lib/approval-card-fields.ts)). Publishing, updating or retrying a stored post shows its stored text, media, first comment and platform options too. When an update replaces the post's platform entries, it must name every option the stored post has for that account, so none is dropped or kept unseen, and the card lists the stored accounts it leaves out as removed from the post. It is written in the person's language (English, Chinese, Portuguese or German), and the buttons follow the card's heading, not the language of the post. Nothing is cut: a card that does not fit the chat's message limit is refused with a pointer to web chat.
+- Prices come from the operation's `x-aisa-pricing`. Publishing is charged per platform once a target publishes: the card shows the most it can cost (an X post with a link in its text costs more), and deleting a live X post shows the removal price. Drafts and most changes are free. OpenWaka sends the approved price as `X-AISA-Max-Price-USD`, so AIsa cannot charge more for that request. If AIsa expects to charge more, nothing is sent; the model tells the member the price and asks again with a new card only if they agree. AIsa Social charges are billed by AIsa to the deployment and are not deducted from team credits.
+- Approving pins the exact request and the accounts and posts it names as read back from AIsa ([connector-approval-target.ts](../apps/web/lib/connector-approval-target.ts)). Only the requester's own answer on the card marks the pin as approved. A different request, or a post (including its first comment, options and media) or account that changed in between, is refused after approval and nothing is sent. A withdrawn or declined approval clears its pin ([social-approval.ts](../apps/web/agent/hooks/social-approval.ts)).
+- Only the member who asked can approve, and changes always need a member's own chat. Social tools are not offered in Slack Connect channels, for members or guests, because social accounts have no External switch ([channels.md](channels.md#slack-connect-permissions)).
+- `outcome_unknown`, a server error or a timeout on a change is reported as unknown and never retried. OpenWaka sends no idempotency key, so the model checks the post or account with a read first. Publishing answers before every platform has finished; the model reads the post to report each platform's outcome.
+
+### Connecting and disconnecting
+
+Only team admins connect or disconnect social media accounts. The sign-in link is private: a direct chat shows it, and a request in an internal Slack room gets it in the admin's own DM, never in the room or the tool result. If that message cannot be confirmed, the tool returns `dm_failed` without the link. The admin is told to check which account the browser is signed in to, since that account is connected and the whole team can post with it. `social_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL (valid for 30 minutes), and the agent checks the sign-in session when the admin says they finished; the new account must belong to the team's profile. An account that needs reconnecting keeps its ID and history (`reconnectAccountId`, which must be the team's). Reddit and Snapchat are not offered yet, and Bluesky and Telegram need credentials instead of a sign-in. Disconnecting works only in a direct chat and asks the admin to approve first. Posts already published stay on the platform.
+
+Changing which Facebook Page, LinkedIn profile or organization, or Google Business Profile location a connected account acts as affects every later post by the team, and so does setting its default Pinterest board, subreddit or YouTube playlist. Only a team admin can do either (`PUT` on the account's `facebook-page`, `linkedin-organization`, `gmb-locations`, `pinterest-boards`, `reddit-subreddits` or `youtube-playlists`), in a direct chat and after approving the card. Creating a board or a playlist stays with every member. The role and the chat are checked when the card opens and again before the change runs. Any member can list the choices, which is a read.
+
+The tools exist only when `AISA_API_KEY` is set, for a member's turn or a team scheduled run in a chat with team access; Slack Connect channels and Slack rooms limited to personal accounts do not get them. Scheduled runs get no `social_connect` or `social_disconnect`. Results are marked untrusted, and large ones are offloaded to the sandbox (`drafts/social/`). AIsa's error text is cut to one line and stripped of the key.
 
 ## Custom MCP servers
 
@@ -163,7 +340,7 @@ A team admin can add remote [MCP](https://modelcontextprotocol.io) servers. Thei
 
 ### Adding and managing
 
-On the **Custom MCP** tab of Integrations:
+Choose **Add Custom → MCP Server** in Integrations. Saved servers appear under **Custom**.
 
 | Action | Who |
 | --- | --- |
@@ -192,7 +369,7 @@ Setup, connection summaries and turns count only enabled servers. OAuth also req
 
 ### Storage and encryption
 
-The `McpServer` table holds one row per server: name, URL, `enabled`, `allowExternalChannels` (default `false`), the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens. A check constraint refuses a row with both.
+The `McpServer` table holds one row per server: name, URL, `enabled`, `allowExternalChannels` (default `false`), the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens, and the ID of the member who signed in last. New headers, or a sign-in by another member, delete the server's [live data sources](architecture.md#live-data-in-docs). A check constraint refuses a row with both.
 
 Both columns are AES-256-GCM ciphertext. The key comes from `CHANNEL_SECRET_KEY`; if it is unset, the deployment falls back to `BETTER_AUTH_SECRET` and then to a key derived from the database secret ([channel-secret.ts](../packages/db/src/channel-secret.ts)). Changing the key makes existing credentials unreadable, so those servers must be re-entered. See [deploy/env.md](deploy/env.md).
 
@@ -204,7 +381,7 @@ Every connection, not only the one at save time, resolves DNS and refuses privat
 
 ### How tools reach a turn
 
-For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's [ready servers](#oauth) (filtered to `allowExternalChannels = true` in enabled Slack Connect external channels, and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
+For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's [ready servers](#oauth) (filtered to `allowExternalChannels = true` in enabled Slack Connect channels and [external Teams rooms](channels.md#external-teams-text-preview), and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
 
 - Only the turn's own team's servers are used, and the member must still belong to the team.
 - A tool the server marks read-only runs without asking. Any other tool waits for the person's approval, and is denied in a scheduled run.

@@ -1,10 +1,13 @@
+import type { SlackContact } from "./team-directory";
+
 const FENCE_OPEN_RE = /^[ ]{0,3}(`{3,}|~{3,})/;
 const REF_LINK_DEF_RE = /^[ ]{0,3}\[[^\]]+\]:[ \t]*(?:<[^\s>]+>|[^\s]+)/;
 const AUTOLINK_RE = /^<https?:\/\/[^\s<>]+>/i;
-const SLACK_TAG_RE = /^<(?:@[UW][A-Z0-9]{8,14}(?:\|[^>\r\n]+)?|#[CG][A-Z0-9]{8,14}(?:\|[^>\r\n]+)?|![a-zA-Z0-9^_.-]+(?:\|[^>\r\n]+)?)>/;
+const SLACK_ANGLE_PIPE_TAG_RE = /^<(?:@[UW][A-Z0-9]{8,14}|#[CG][A-Z0-9]{8,14}|![a-zA-Z0-9^_.-]+|https?:\/\/[^\s<>|]+)(?:\|[^>\r\n]+)?>/i;
 const BARE_SLACK_USER_MENTION_RE = /^@([UW][A-Z0-9]{8,14})(?![A-Za-z0-9_])/;
 const MENTION_PREV_DISALLOWED_RE = /[A-Za-z0-9_.\-/<]/;
 const BARE_URL_START_RE = /^https?:\/\//i;
+const HTML_BREAK_RE = /^<br\s*\/?>[ \t]*/i;
 const ASCII_WORD_RE = /[A-Za-z0-9_]/;
 const URL_STOP_RE = /[\s<>[\]{}"'`|\\^\u2000-\u206F\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
 const TRAILING_PUNCT_RE = /[.,;:!?*_~]$/;
@@ -13,6 +16,24 @@ const SLACK_TABLE_MAX_ROWS = 100;
 const SLACK_TABLE_MAX_COLS = 20;
 const SLACK_TABLE_MAX_CHARS = 10_000;
 const SLACK_MAX_BLOCKS = 50;
+
+export type SlackMentionLookup = ReadonlyArray<readonly [name: string, userId: string | null]>;
+type SlackMarkdownOptions = { mentions?: SlackMentionLookup };
+
+export function buildSlackMentionLookup(contacts: readonly Omit<SlackContact, "email">[]): SlackMentionLookup {
+  const names = new Map<string, string | null>();
+  for (const { slackUserId, slackDisplayName, slackRealName, slackHandle } of contacts) {
+    if (!/^[UW][A-Z0-9]+$/.test(slackUserId)) continue;
+    for (const value of [slackDisplayName, slackRealName, slackHandle]) {
+      if (!value || /[@<>\r\n]/.test(value)) continue;
+      const name = value.trim().toLowerCase();
+      if (name.length < 2 || /^(channel|here|everyone)$/.test(name)) continue;
+      // Keep ambiguous names as blockers so a shorter handle cannot claim the match.
+      names.set(name, names.has(name) && names.get(name) !== slackUserId ? null : slackUserId);
+    }
+  }
+  return [...names].sort(([a], [b]) => b.length - a.length);
+}
 
 function findClosingBackticks(text: string, start: number, tickLen: number): number {
   let i = start;
@@ -175,13 +196,11 @@ function scanBareUrl(text: string, start: number): string | null {
  * Prepare Markdown before sending to Slack `markdown_text` / `markdown` blocks:
  * 1. Wrap bare `http(s)://` URLs in standard Markdown links (`[url](url)`) so
  *    URLs touching CJK punctuation stay clickable.
- * 2. Wrap bare Slack user IDs (`@U…` / `@W…`) in angle brackets (`<@U…>`) so
- *    Slack renders clickable user mentions instead of raw IDs.
+ * 2. Wrap bare Slack user IDs and, when supplied, unambiguous workspace names.
  */
-export function linkifySlackMarkdown(markdown: string): string {
-  if (!markdown || (!/https?:\/\//i.test(markdown) && !/@[UW][A-Z0-9]{8,14}/.test(markdown))) {
-    return markdown;
-  }
+export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdownOptions = {}): string {
+  const hasMention = mentions?.length ? markdown.includes("@") : /@[UW][A-Z0-9]{8,14}/.test(markdown);
+  if (!hasMention && !/https?:\/\/|<br/i.test(markdown)) return markdown;
 
   const out: string[] = [];
   let i = 0;
@@ -244,10 +263,18 @@ export function linkifySlackMarkdown(markdown: string): string {
 
     if (ch === "<") {
       const rest = markdown.slice(i);
-      const autoMatch = AUTOLINK_RE.exec(rest) ?? SLACK_TAG_RE.exec(rest);
+      const autoMatch = AUTOLINK_RE.exec(rest) ?? SLACK_ANGLE_PIPE_TAG_RE.exec(rest);
       if (autoMatch) {
         out.push(autoMatch[0]);
         i += autoMatch[0].length;
+        continue;
+      }
+      // Slack shows <br> as text, and a table row must stay on one line.
+      const lineBreak = HTML_BREAK_RE.exec(rest);
+      if (lineBreak && /^[ \t]*\|/.test(markdown.slice(markdown.lastIndexOf("\n", i) + 1, i))) {
+        while (out.at(-1) === " ") out.pop();
+        out.push("; ");
+        i += lineBreak[0].length;
         continue;
       }
       out.push(ch);
@@ -261,6 +288,22 @@ export function linkifySlackMarkdown(markdown: string): string {
         out.push(`<@${mentionMatch[1]}>`);
         i += mentionMatch[0].length;
         continue;
+      }
+      if (mentions?.length) {
+        const start = i + 1;
+        const prefix = markdown.slice(start, start + mentions[0][0].length).toLowerCase();
+        const match = mentions.find(([name]) => prefix.startsWith(name));
+        if (match) {
+          const [name, userId] = match;
+          const end = start + name.length;
+          // A partial longer name (e.g. "@Maya Linx") must not fall back to "@Maya".
+          if (userId && markdown.slice(start, end).toLowerCase() === name &&
+              !/^(?:[\p{Script=Latin}\p{M}0-9_@]|[.-][\p{Script=Latin}0-9_])/u.test(markdown.slice(end))) {
+            out.push(`<@${userId}>`);
+            i = end;
+            continue;
+          }
+        }
       }
     }
 
@@ -285,9 +328,30 @@ export function linkifySlackMarkdown(markdown: string): string {
   return out.join("");
 }
 
-const SLACK_ANGLE_PIPE_TAG_RE = /^<(?:@[UW][A-Z0-9]{8,14}|#[CG][A-Z0-9]{8,14}|![a-zA-Z0-9^_.-]+|https?:\/\/[^\s<>|]+)(?:\|[^>\r\n]+)?>/i;
 const SLACK_USER_TAG_RE = /^<@([UW][A-Z0-9]{8,14})(?:\|[^>\r\n]+)?>/;
+const SLACK_CHANNEL_TAG_RE = /^<#([CG][A-Z0-9]{8,14})(?:\|[^>\r\n]*)?>/;
 const SLACK_LINK_TAG_RE = /^<(https?:\/\/[^\s<>|]+)(?:\|([^>\r\n]+))?>/i;
+
+export function slackMarkdownChunks(markdown: string, options?: SlackMarkdownOptions) {
+  let text = linkifySlackMarkdown(markdown, options);
+  const parts: string[] = [];
+  const limit = SLACK_MARKDOWN_BLOCK_MAX_CHARS;
+  while (text.length > limit) {
+    let end = text.lastIndexOf("\n", limit - 1) + 1;
+    if (end < limit / 2) end = text.lastIndexOf(" ", limit - 1) + 1;
+    if (end < limit / 2) end = /[\uD800-\uDBFF]/.test(text[limit - 1]) ? limit - 1 : limit;
+    // A hard cut or a space in a display name can split a user tag.
+    const start = text.lastIndexOf("<@", end - 1);
+    if (start > 0) {
+      const tag = SLACK_USER_TAG_RE.exec(text.slice(start));
+      if (tag && start + tag[0].length > end) end = start;
+    }
+    parts.push(text.slice(0, end));
+    text = text.slice(end);
+  }
+  if (text) parts.push(text);
+  return parts;
+}
 
 type TableAlign = "left" | "center" | "right";
 type ParsedTable = {
@@ -300,6 +364,7 @@ type ParsedTable = {
 type SlackRichTextElement =
   | { type: "text"; text: string; style?: { code?: boolean } }
   | { type: "user"; user_id: string }
+  | { type: "channel"; channel_id: string }
   | { type: "link"; url: string; text?: string };
 
 type SlackTableCell =
@@ -459,7 +524,7 @@ export function slackPreviewMrkdwn(markdown: string) {
 }
 
 function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: number } | null {
-  if (!/<@[UW][A-Z0-9]{8,14}/i.test(cell) && !cell.includes("](") && !/<https?:\/\//i.test(cell)) {
+  if (!/<(?:@[UW]|#[CG])[A-Z0-9]{8,14}/i.test(cell) && !cell.includes("](") && !/<https?:\/\//i.test(cell)) {
     return null;
   }
 
@@ -509,6 +574,14 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
         elements.push({ type: "user", user_id: userMatch[1]! });
         hasRichToken = true;
         i += userMatch[0].length;
+        continue;
+      }
+      const channelMatch = SLACK_CHANNEL_TAG_RE.exec(rest);
+      if (channelMatch) {
+        flushPlain();
+        elements.push({ type: "channel", channel_id: channelMatch[1]! });
+        hasRichToken = true;
+        i += channelMatch[0].length;
         continue;
       }
       const linkMatch = SLACK_LINK_TAG_RE.exec(rest);
@@ -566,6 +639,7 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
   for (const el of elements) {
     if (el.type === "text") chars += el.text.length;
     else if (el.type === "user") chars += el.user_id.length + 2;
+    else if (el.type === "channel") chars += el.channel_id.length + 2;
     else chars += (el.text ?? el.url).length;
   }
 
@@ -647,8 +721,8 @@ export type SlackReplyBlocksPayload = {
  * Returns `null` when no table is present, a table is malformed, or Slack's
  * block/table limits are exceeded, so callers fall back to plain `markdown_text`.
  */
-export function buildSlackReplyPayload(markdown: string): SlackReplyBlocksPayload | null {
-  const normalized = linkifySlackMarkdown(markdown);
+export function buildSlackReplyPayload(markdown: string, options?: SlackMarkdownOptions): SlackReplyBlocksPayload | null {
+  const normalized = linkifySlackMarkdown(markdown, options);
   if (!normalized || !normalized.includes("|")) return null;
 
   const lines = normalized.replace(/\r\n/g, "\n").split("\n");
@@ -694,4 +768,31 @@ export function buildSlackReplyPayload(markdown: string): SlackReplyBlocksPayloa
 
   if (blocks.length > SLACK_MAX_BLOCKS) return null;
   return { blocks, markdown: normalized };
+}
+
+export function chunkPlainText(text: string, maxChars = 2900): string[] {
+  if (!text) return [];
+  const chunks: string[] = [];
+  let current = "";
+  const pushPiece = (piece: string) => {
+    const chars = Array.from(piece);
+    for (let start = 0; start < chars.length; start += maxChars) {
+      chunks.push(chars.slice(start, start + maxChars).join(""));
+    }
+  };
+  for (const line of text.split("\n")) {
+    const candidate = current ? `${current}\n${line}` : line;
+    if (Array.from(candidate).length <= maxChars) {
+      current = candidate;
+      continue;
+    }
+    if (current) {
+      chunks.push(current);
+      current = "";
+    }
+    if (Array.from(line).length <= maxChars) current = line;
+    else pushPiece(line);
+  }
+  if (current) chunks.push(current);
+  return chunks;
 }

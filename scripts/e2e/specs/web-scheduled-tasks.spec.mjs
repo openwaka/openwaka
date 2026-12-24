@@ -277,3 +277,60 @@ test("web: task creator can edit instruction on their own Slack task while non-c
   await adminDialog.getByText("someone's private chat", { exact: false }).waitFor();
   t.assert.deepEqual(adminPage.errors, []);
 }, { timeout: 120_000 });
+
+test("web: Teams tasks name their destination and preserve shared chat restrictions", async t => {
+  const admin = await t.user("Morgan Lee");
+  const team = await t.team(admin, "Northwind");
+  const creator = await t.user("Alex Chen");
+  await joinAsMember(t, creator, team);
+  const chatId = t.uid("teams-chat-"), taskId = t.uid("teams-task-"), turnId = t.uid("teams-run-");
+  const address = "private-routing-identifier";
+  const secret = "private-message-content";
+  await t.query(`insert into chat (id, "organizationId", platform, "channelId", "chatType") values ($1,$2,'teams',$3,'group')`,
+    [chatId, team.id, address]);
+  await t.query(`insert into reminder (id,"organizationId","createdByUserId","chatId",visibility,title,instruction,"timeZone",kind,"localStart","everyMinutes",weekdays,status,"updatedAt")
+    values ($1,$2,$3,$4,'org','Project digest','Summarize project milestones and highlight blockers.','UTC','interval',now(),360,'{}','active',now())`,
+    [taskId, team.id, creator.userId, chatId]);
+  await t.query(`insert into message (id,"turnId","organizationId","chatId",role,parts) values ($1,$1,$2,$3,'user','[]')`, [turnId, team.id, chatId]);
+  await t.query(`insert into message (id,"turnId","organizationId","chatId",role,parts,status,"finishedAt") values ($1,$2,$3,$4,'assistant',$5,'done',now())`,
+    [t.uid("part-"), turnId, team.id, chatId, JSON.stringify([{ type: "tool-post_message", toolCallId: "posted", state: "output-available", input: { text: secret }, output: { ok: true } }])]);
+  await t.query(`insert into reminder_occurrence (id,"reminderId","scheduledAt","executedAt",status,"messageId") values ($1,$2,now(),now(),'executed',$3)`,
+    [t.uid("occurrence-"), taskId, turnId]);
+  const path = `/api/orgs/${team.id}/reminders/${taskId}`;
+  for (const viewer of [creator, admin]) {
+    const { reminder } = await t.api(viewer, path);
+    t.assert.equal(reminder.channel, "teams");
+    t.assert.equal(reminder.runs.length, 1);
+    t.assert.equal(reminder.runs[0].channel, "teams");
+    for (const hidden of [secret, address]) t.assert.ok(!JSON.stringify(reminder).includes(hidden));
+    const run = await t.request(path + "/run", { method: "POST", cookie: viewer.cookie });
+    t.assert.equal(run.status, 400);
+    t.assert.equal(run.json.error, "private_chat_task");
+  }
+  const change = await t.request(path, { method: "PATCH", cookie: creator.cookie, body: { visibility: "personal", instruction: "Keep this private" } });
+  t.assert.equal(change.status, 400);
+  t.assert.equal(change.json.error, "visibility_invalid");
+  const page = await t.page(admin);
+  await page.goto("/reminders");
+  await page.getByRole("button", { name: "Open Project digest", exact: true }).waitFor({ timeout: 60_000 });
+  await page.getByText("Microsoft Teams", { exact: true }).first().waitFor();
+  await t.screenshot(page, "teams-list", { caption: "An existing Teams task shows its original destination on the task list." });
+  await page.getByRole("button", { name: "Open Project digest", exact: true }).click();
+  await page.getByText("This task stays in its original Teams conversation.", { exact: false }).waitFor();
+  t.assert.ok(await page.getByRole("button", { name: "Run now", exact: true }).isDisabled());
+  await t.screenshot(page, "teams-detail", { caption: "Run now is disabled. The note explains which changes are available." });
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  t.assert.ok(await dialog.getByLabel("What should Waka do?").isDisabled());
+  await t.screenshot(page, "teams-admin", { caption: "Another admin can reschedule the task but cannot change its instruction." });
+  t.assert.deepEqual(page.errors, []);
+  for (const [locale, text] of [["zh", "任务会发回原来的 Teams 会话"], ["pt-BR", "A tarefa permanece na conversa original do Teams"], ["de", "Die Aufgabe bleibt im ursprünglichen Teams-Chat"]]) {
+    await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', [locale, creator.userId]);
+    const mobile = await t.page(creator, { locale, viewport: { width: 390, height: 880 } });
+    await mobile.goto(`/reminders/${taskId}`);
+    await mobile.getByText(text, { exact: false }).waitFor();
+    t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await t.screenshot(mobile, "teams-task-" + locale, { caption: "Original Teams conversation and delivery restrictions on mobile (" + locale + ")." });
+    t.assert.deepEqual(mobile.errors, []);
+  }
+}, { timeout: 150_000 });

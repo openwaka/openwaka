@@ -39,7 +39,7 @@ import { fetchConnectorCatalog } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
 import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
-import { McpServerList, useMcpServers } from "@/components/mcp-servers";
+import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
 type CatalogSort = "popular" | "name";
@@ -58,7 +58,7 @@ type CatalogListItem = {
   searchAliases: string[];
   categoryIds: string[];
   usage: number;
-  accounts: AccountCounts & Partial<Record<ConnectionScope, AccountCounts>>;
+  accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
 };
 
 type CatalogList = {
@@ -81,7 +81,7 @@ const catalogCache = new Map<string, CatalogList>();
 
 export function ConnectorView() {
   const { t } = useLocale();
-  const { organizationId } = useDemo();
+  const { organizationId, canManageOrg } = useDemo();
   const searchParams = useSearchParams();
   const [query, setQuery] = React.useState(() => searchParams.get("q") ?? "");
   const [page, setPage] = React.useState(() => positivePage(searchParams.get("page")));
@@ -91,6 +91,9 @@ export function ConnectorView() {
   /** Kept here so the Filter & Sort card stays as the user left it across loading and tab switches. */
   const [filtersOpen, setFiltersOpen] = React.useState(true);
   const mcp = useMcpServers();
+  const rest = useCustomApis();
+  // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
+  const addCustom = canManageOrg && <AddCustom key={organizationId} reload={() => { mcp.reload(); rest.reload(); }} />;
   const [loaded, setLoaded] = React.useState<{ orgId: string; list: CatalogList } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   /** Bumped by Retry to read the catalog again. */
@@ -186,14 +189,14 @@ export function ConnectorView() {
     />
   );
 
-  // Without the connector service there is no catalog to browse or filter; custom MCP servers still work.
+  // Without the connector service there is no catalog to browse or filter; custom integrations still work.
   if (catalog?.runtime === "unconfigured") {
     return (
       <div className="space-y-8">
-        <PageHeader title={t("connectorTitle")} description={t("connectorRuntimeMissing")} />
+        <PageHeader actions={addCustom} title={t("connectorTitle")} description={t("connectorRuntimeMissing")} />
         <section aria-labelledby="connector-mcp" className="space-y-4">
-          <h2 id="connector-mcp" className="text-base font-semibold text-foreground">{t("mcpTab")}</h2>
-          <McpServerList query="" state={mcp} />
+          <h2 id="connector-mcp" className="text-base font-semibold text-foreground">{t("customTab")}</h2>
+          <CustomList rest={rest} query="" state={mcp} />
         </section>
       </div>
     );
@@ -202,7 +205,7 @@ export function ConnectorView() {
   return (
     <Tabs value={tab} onValueChange={(value) => setTab(tabParam(typeof value === "string" ? value : null))} className="gap-0">
       <div className="mb-7">
-        <PageHeader title={t("connectorTitle")} />
+        <PageHeader actions={addCustom} title={t("connectorTitle")} />
       </div>
       <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <TabsList className="max-w-full flex-wrap *:transition-colors group-data-[orientation=horizontal]/tabs:h-auto max-sm:w-full max-[24rem]:*:gap-1 max-[24rem]:*:px-1.5 max-[24rem]:*:text-[13px]">
@@ -215,9 +218,8 @@ export function ConnectorView() {
             {initialLoading ? null : <TabCount value={connected.length} />}
           </TabsTrigger>
           <TabsTrigger value="mcp">
-            <span className="max-sm:sr-only">{t("mcpTab")}</span>
-            <span aria-hidden className="sm:hidden">{t("mcpTabShort")}</span>
-            {mcp.body ? <TabCount value={mcp.body.servers.length} /> : null}
+            {t("customTab")}
+            {mcp.body && rest.apis ? <TabCount value={mcp.body.servers.length + rest.apis.length} /> : null}
           </TabsTrigger>
         </TabsList>
         <SearchInput
@@ -232,7 +234,7 @@ export function ConnectorView() {
       </div>
 
       <div className="space-y-10 pt-7">
-        {/* Custom MCP servers do not come from the OOMOL catalog, so their tab never waits for it or shows its errors. */}
+        {/* Custom integrations do not come from the OOMOL catalog, so their tab never waits for it or shows its errors. */}
         {tab !== "mcp" && error ? (
           <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={() => setRevision((value) => value + 1)} />
         ) : null}
@@ -289,7 +291,7 @@ export function ConnectorView() {
         )}
 
         <TabsContent value="mcp">
-          <McpServerList query={query} state={mcp} />
+          <CustomList rest={rest} query={query} state={mcp} />
         </TabsContent>
       </div>
     </Tabs>
@@ -589,11 +591,13 @@ function AccountState({ accounts }: { accounts: CatalogListItem["accounts"] }) {
   const { active, expired, reconnecting } = accounts;
   if (active > 0) {
     const teamCount = accounts.team?.active;
+    const sharedCount = accounts.shared?.active ?? 0;
     const privateCount = accounts.personal?.active;
     const label = teamCount === undefined || privateCount === undefined
       ? t("connectorAccountsActive", { count: active })
       : [
           teamCount > 0 && t("connectorAccountsTeam", { count: teamCount }),
+          sharedCount > 0 && t(sharedCount === 1 ? "connectorAccountsSharedOne" : "connectorAccountsShared", { count: sharedCount }),
           privateCount > 0 && t(privateCount === 1 ? "connectorAccountsPrivateOne" : "connectorAccountsPrivate", { count: privateCount }),
         ].filter(Boolean).join(" · ");
     return (

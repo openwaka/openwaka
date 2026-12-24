@@ -1,7 +1,8 @@
+import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
-import { readImessageSettings, type ImessageSettings, type MessagePart } from "@waka/db";
+import { db, readImessageSettings, type ImessageSettings, type MessagePart } from "@waka/db";
 import type { FileUpload, Message, PostableMarkdown, Thread } from "chat";
 import { POST, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
@@ -9,7 +10,7 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
@@ -27,11 +28,34 @@ async function reportFailure(failure: TurnFailure, thread: Thread | null, sessio
   if (notice) await deliverImessage(thread.id, notice);
 }
 
+export async function deliverScheduledImessage(
+  auth: { authenticator: string; attributes: Record<string, unknown> }, segmentId: string, text: string, key: string,
+  threadId: string,
+) {
+  const { eventRunId } = auth.attributes;
+  if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
+  if (!await verifyImessageScheduledRun(auth, segmentId)) {
+    await finishScheduledRun(segmentId, "imessage_not_linked");
+    return;
+  }
+  try {
+    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: text }), undefined, agentActor(auth, key));
+    const part: MessagePart = {
+      type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
+    };
+    await finishScheduledRun(segmentId, null, [part]);
+  } catch {
+    await failScheduledRun(segmentId, "imessage_send_failed", async (notice) => {
+      if (await verifyImessageScheduledRun(auth, segmentId, "failed")) await deliverImessage(threadId, notice);
+    });
+  }
+}
+
 async function createBridge(settings: ImessageSettings) {
   const provider = imessageProvider(settings);
   const connection = await provider.connect();
   const state = createPostgresState({
-    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+    client: db.$client,
     autoCreateSchema: false,
     keyPrefix: provider.keyPrefix,
   });
@@ -54,21 +78,7 @@ async function createBridge(settings: ImessageSettings) {
         const auth = session.auth.current;
         const segmentId = auth?.attributes.scheduledSegmentId;
         if (auth && typeof segmentId === "string") {
-          if (!await verifyImessageScheduledRun(auth, segmentId)) {
-            await finishScheduledRun(segmentId, "imessage_not_linked");
-            return;
-          }
-          try {
-            const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(thread.id, { markdown: text }), undefined, agentActor(auth, session.id + ":" + data.partId));
-            const part: MessagePart = {
-              type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
-            };
-            await finishScheduledRun(segmentId, null, [part]);
-          } catch {
-            await failScheduledRun(segmentId, "imessage_send_failed", async (notice) => {
-              if (await verifyImessageScheduledRun(auth, segmentId, "failed")) await deliverImessage(thread.id, notice);
-            });
-          }
+          await deliverScheduledImessage(auth, segmentId, text, session.id + ":" + data.partId, thread.id);
           return;
         }
         // The handle may have been unlinked or moved to another team while the turn ran.
@@ -78,12 +88,16 @@ async function createBridge(settings: ImessageSettings) {
       },
       async "turn.settled"({ data }, { channel, session, view }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
+        const auth = session.auth.current;
+        if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
+        const thread = channel.thread;
         if (data.outcome === "completed") {
           await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+          const scope = lowCreditScope(auth);
+          const notice = thread && scope && await currentImessageLink(auth) && await lowCreditNotice(data, scope, { sessionId: session.id });
+          if (notice) await deliverImessage(thread.id, { markdown: notice }).catch(() => console.warn("Could not send the low-credit notice"));
           return;
         }
-        const auth = session.auth.current;
-        const thread = channel.thread;
         if (!thread) return;
         const segmentId = auth?.attributes.scheduledSegmentId;
         if (auth && typeof segmentId === "string") {
@@ -198,7 +212,7 @@ type ChannelState = ImessageChannel["routes"][number] extends import("eve/channe
 const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
-  state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
+  state: createPostgresState({ client: db.$client, autoCreateSchema: false }),
   turnPolicy: "steer",
 }).channel;
 

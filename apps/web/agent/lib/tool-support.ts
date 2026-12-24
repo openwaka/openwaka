@@ -2,10 +2,13 @@ import { db } from "@waka/db";
 import type { z } from "zod";
 
 import { reminderChannelName, sessionIdentity } from "./identity";
+import { externalRoom } from "./teams-external";
+import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
+import { teamsEnabled } from "../../lib/teams-config";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readSlackRoom } from "./slack-channel-meta";
-import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
+import { goalIssuerPrefix, isSlackGoalWake, slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
 import { verifyWebScheduledRun } from "./web-scheduled";
@@ -31,6 +34,10 @@ export function memberScope(auth: MemberAuth) {
   const principal = auth.current;
   if (!principal || !(MEMBER_AUTHENTICATORS as readonly string[]).includes(principal.authenticator) || typeof principal.attributes.orgId !== "string" || !principal.attributes.orgId) return null;
   const scope = sessionIdentity({ current: principal });
+  if (principal.authenticator === "waka-teams" &&
+      (typeof principal.attributes.teamsConnectionId !== "string" || typeof principal.attributes.teamsTenantId !== "string" ||
+        (principal.principalType === "user" && !scope.memberId) ||
+        (principal.attributes.scheduledOccurrenceId && typeof principal.attributes.scheduledSegmentId !== "string"))) return null;
   if (isExternalSlackSender(auth)) {
     return principal.principalId === scope.orgId && !principal.attributes.scheduledOccurrenceId &&
       scope.memberId === null && scope.userId === null ? scope : null;
@@ -62,13 +69,22 @@ export async function requireMember(auth: MemberAuth) {
     return scope;
   }
   const attrs = auth.current?.attributes;
+  if (scheduledTeamsPrincipal(auth.current)) {
+    if (!await teamsRun(auth.current).catch(() => undefined)) throw new Error("teams_recipient_unavailable");
+    return scope;
+  }
   if (attrs?.scheduledOccurrenceId) {
     if (typeof attrs.threadId !== "string" || typeof attrs.scheduledSegmentId !== "string") {
       throw new Error("This scheduled run has no verified recipient.");
     }
     if (auth.current?.authenticator === "waka-slack") {
+      if (attrs.goalId && (!scope.userId || !await db.query.reminderOccurrence.findFirst({
+        where: { id: String(attrs.scheduledOccurrenceId), messageId: String(attrs.scheduledTurnId), status: "executed",
+          reminder: { organizationId: scope.orgId, id: String(attrs.goalId), chatId: String(attrs.scheduledChatId),
+            createdByUserId: scope.userId, status: "active", capMicros: { isNotNull: true } } }, columns: { id: true },
+      }))) throw new Error("The goal is no longer active.");
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,
-        typeof attrs.slackTeamId === "string" ? attrs.slackTeamId : null);
+        typeof attrs.slackTeamId === "string" ? attrs.slackTeamId : null, attrs.eventRunId);
       if (recipient === null) {
         if (attrs.scheduledRecipientMemberId || attrs.scheduledVisibility !== "org" || auth.current.principalId !== scope.orgId) {
           throw new Error("slack_member_unavailable");
@@ -109,6 +125,16 @@ export async function requireMember(auth: MemberAuth) {
   } else {
     const member = scope.userId && await db.query.member.findFirst({ where: { organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member || member.id !== scope.memberId) throw new Error("A current workspace member is required.");
+    if (auth.current?.authenticator === "waka-teams") {
+      if (attrs?.teamsExternalFingerprint !== undefined && !await externalRoom(attrs, new AbortController().signal)) {
+        throw new Error("The external Teams audience could not be verified.");
+      }
+      if (typeof attrs?.teamsConnectionId !== "string" || typeof attrs.teamsTenantId !== "string" ||
+          !await teamsEnabled(scope.orgId) || !await db.query.teamsConnection.findFirst({
+            where: { id: attrs.teamsConnectionId, teamsTenantId: attrs.teamsTenantId, organizationId: scope.orgId },
+            columns: { id: true },
+          })) throw new Error("Teams is no longer connected to this team.");
+    }
     if (auth.current?.authenticator === "waka-telegram" &&
         (typeof attrs?.telegramUserId !== "string" || !await currentTelegramLink(auth.current, attrs.telegramUserId))) {
       throw new Error("Your Telegram account is no longer linked.");
@@ -122,6 +148,18 @@ export async function requireMember(auth: MemberAuth) {
 
 // External service principals share an organization ID. Bind each answer to the original Slack sender and thread.
 export function sameInteractiveRequester(requester: MemberAuth["current"], responder: MemberAuth["current"]) {
+  if (isSlackGoalWake(requester) && responder && requester) {
+    const prefix = goalIssuerPrefix(responder.attributes);
+    return responder.authenticator === "waka-slack" && responder.principalType === "user" &&
+      !responder.attributes.scheduledOccurrenceId && requester.principalId === responder.principalId &&
+      !!prefix && requester.issuer === prefix + requester.attributes.scheduledOccurrenceId;
+  }
+  const comment = commentRun({ current: requester });
+  if (comment) {
+    // The web channel restores the run's own identity for the member who clicks its card.
+    return comment === commentRun({ current: responder }) && requester!.principalId === responder!.principalId &&
+      requester!.issuer === responder!.issuer && requester!.attributes.memberId === responder!.attributes.memberId;
+  }
   if (!requester || !responder || requester.principalId !== responder.principalId ||
       requester.authenticator !== responder.authenticator || requester.issuer !== responder.issuer ||
       requester.attributes.scheduledOccurrenceId || responder.attributes.scheduledOccurrenceId) return false;
@@ -135,12 +173,31 @@ export function sameInteractiveRequester(requester: MemberAuth["current"], respo
       requester.attributes[key] === responder.attributes[key]);
 }
 
+/** The run ID when an event's result goes to a Slack channel. */
+export function channelEvent(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return auth.current?.authenticator === "waka-slack" && typeof attrs?.eventRunId === "string" &&
+    typeof attrs.threadId === "string" && /^[CG][A-Z0-9]+$/.test(attrs.threadId) ? attrs.eventRunId : undefined;
+}
+
+/** The run that answers a member's comment on a Google file. It uses their own accounts, and its approval cards go to their web chat. */
+export function commentRun(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return auth.current?.authenticator === "waka-web" && auth.current.principalType === "user" &&
+    typeof attrs?.eventRunId === "string" && typeof attrs.googleCommentFileId === "string" ? attrs.eventRunId : undefined;
+}
+
 export function needsUserApproval(auth: MemberAuth) {
-  if (auth.current?.attributes.scheduledOccurrenceId) {
+  if (auth.current?.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth.current) && !commentRun(auth)) {
     const channel = reminderChannelName(auth.current.authenticator);
     return { type: "denied" as const, reason: `This action needs approval. Ask the person to request it in their ${channel} chat.` };
   }
   return "user-approval" as const;
+}
+
+/** Nobody can watch or take over a browser here. */
+export function isUnattended(auth: MemberAuth) {
+  return needsUserApproval(auth) !== "user-approval" || Boolean(commentRun(auth));
 }
 
 export function record(value: unknown): Record<string, unknown> | null {

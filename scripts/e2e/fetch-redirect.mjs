@@ -1,3 +1,6 @@
+import dns from "node:dns/promises";
+import { syncBuiltinESMExports } from "node:module";
+
 // Only for the local web process the e2e stack starts: a `node --import` preload that sends fetches aimed at external
 // services to fake services on this machine:
 // - api.dub.co -> the fake Dub collector (fake-dub.mjs, WAKA_E2E_DUB_ORIGIN)
@@ -19,10 +22,20 @@ function localOrigin(name) {
   return target;
 }
 
+const vercel = localOrigin("WAKA_E2E_VERCEL_ORIGIN");
+if (vercel) {
+  const resolveTxt = dns.resolveTxt;
+  dns.resolveTxt = async name => name === "_waka.status.example.test"
+    ? (await fetch(new URL("/txt", vercel))).json()
+    : resolveTxt(name);
+  syncBuiltinESMExports();
+}
+
 const dub = localOrigin("WAKA_E2E_DUB_ORIGIN");
 const resend = localOrigin("WAKA_E2E_RESEND_ORIGIN");
 const github = localOrigin("WAKA_E2E_GITHUB_ORIGIN");
 const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
+const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
 
@@ -30,6 +43,10 @@ const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
 function targetFor(url) {
   if (url.protocol !== "https:") return null;
   const host = url.hostname.toLowerCase();
+  if (host === "api.vercel.com" || host === "status.example.test") {
+    if (!vercel) throw new Error("e2e Vercel requires a local fake");
+    return vercel;
+  }
   if (host === "api.dub.co") {
     if (!dub) throw new Error("e2e Dub requires a local fake");
     return dub;
@@ -43,6 +60,10 @@ function targetFor(url) {
   if ((host === "slack.com" && url.pathname.startsWith("/api/")) || host === "files.slack.com") {
     if (!slack) throw new Error("e2e Slack requires a local fake");
     return slack;
+  }
+  if (["login.botframework.com", "login.microsoftonline.com", "graph.microsoft.com", "smba.trafficmanager.net", "pilot-my.sharepoint.com"].includes(host)) {
+    if (!teams) throw new Error("e2e Teams requires a local fake");
+    return teams;
   }
   if (gateway && host === "ai-gateway.vercel.sh") return gateway;
   return null;

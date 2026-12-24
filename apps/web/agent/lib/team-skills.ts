@@ -9,20 +9,21 @@ export function requiredToolGuidance(tools: string[]): string {
 
 export function connectorGuidance(
   providers: string[],
-  accounts: Pick<ConnectionAccount, "provider" | "status">[],
+  accounts: (Pick<ConnectionAccount, "provider" | "status"> & { sharedBy?: string | null })[],
   externalOnly = false,
 ): string {
   const messages: string[] = [];
   for (const provider of providers) {
-    const matches = accounts.filter((account) => account.provider === provider);
+    // Only its owner can reconnect an account a teammate shares, so until then this person needs one of their own.
+    const matches = accounts.filter((account) => account.provider === provider && (account.status === "active" || !account.sharedBy));
     if (matches.some(({ status }) => status === "active")) continue;
     if (externalOnly) {
       messages.push(`This skill needs ${provider}, which is not enabled for external Slack channels.`);
       continue;
     }
     if (matches.some(({ status }) => status === "reconnecting")) messages.push("Finish reconnecting " + provider + " in Integrations.");
-    else if (matches.length) messages.push(provider + " authorization expired. connector_connect sends the user a link to reconnect it.");
-    else messages.push("This skill needs " + provider + ". connector_connect sends the user a link to add it.");
+    else if (matches.length) messages.push(provider + " authorization expired. connector_connect, when available, sends the user a link to reconnect it.");
+    else messages.push("This skill needs " + provider + ". connector_connect, when available, sends the user a link to add it.");
   }
   return messages.length ? "\n\n" + messages.join("\n") : "";
 }

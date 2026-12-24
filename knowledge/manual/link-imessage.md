@@ -19,20 +19,23 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 
 - If your Waka account uses an email address, verify it before linking.
 - iMessage is available once it is set up for your installation. If not, Chat apps lists it as not set up.
+- On some installations, a new team's admins can link it only after adding Waka to Slack or Microsoft Teams and connecting a tool. See [Getting started](getting-started.md).
 - On some installations Chat apps shows no Waka number. Your admin gives you the number to text and has to add you on their side first; until then Waka cannot reply to you.
 - You need a phone that can text the Waka number. Waka links whatever sends the code: your phone number, or your Apple ID email if Messages sends from it.
 
 ## How to use it
 
-- Link: on Chat apps, choose Link iMessage. You get a code like IMSG-7K2M-Q9XD-4T6W-8HPN. It works once and expires after 10 minutes. Send it to the Waka number: choose Open Messages, scan the QR code with your phone, or type the code into a new message to the number shown. If Chat apps shows only the code, text it from iMessage to the number your admin gave you.
+- Link: on Chat apps, choose Connect next to iMessage. You get a code like IMSG-7K2M-Q9XD-4T6W-8HPN. It works once and expires after 10 minutes. Send it to the Waka number: choose Open Messages, scan the QR code with your phone, or type the code into a new message to the number shown. If Chat apps shows only the code, text it from iMessage to the number your admin gave you.
 - Waka names the team and asks you to confirm. Reply YES to link the number, or NO to cancel. Nothing is linked until you reply YES. Then Waka welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language.
 - Once linked, Chat apps shows the linked number or email and Open chat, which opens Messages with the Waka number. Open chat is missing when your admin gave you the number.
 - Messages run in the team of the member that requested the link code.
-- Approvals and questions arrive as numbered options, because iMessage has no buttons. Reply with the number or a short confirmation or cancellation word. For a list of items, reply with numbers such as 1,3, or ALL or NONE.
+- Approvals and questions arrive as numbered options, because iMessage has no buttons. Type the number or label. For one action, you can also reply in your own words. For a list of items, reply with numbers such as 1,3, or ALL or NONE.
 - Send photos and files like any other message. Waka reads them in the same chat.
 - Files Waka sends, and PDFs of published Docs, arrive as attachments.
 - Ask Waka to schedule a task in this chat, and its results come back here.
-- Unlink on Chat apps. Unlinking deletes this chat's history with Waka.
+- Disconnect: on Chat apps, choose Manage next to iMessage, then Disconnect, and confirm. This deletes this chat's history with Waka.
+
+Ask Waka in a private web or Slack chat to start linking. You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
 
 ## Limits and boundaries
 

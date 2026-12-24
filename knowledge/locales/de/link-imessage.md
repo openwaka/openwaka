@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: 6b0f2948bc76
+source: 9b2291bf0f9e
 ---
 
 ## Überblick
@@ -13,20 +13,23 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 
 - Verwendet Ihr Waka-Konto eine E-Mail-Adresse, bestätigen Sie sie vor dem Verknüpfen.
 - iMessage ist verfügbar, sobald es für Ihre Installation eingerichtet ist. Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
+- In manchen Installationen können Admins eines neuen Teams die App erst verknüpfen, nachdem sie Waka zu Slack oder Microsoft Teams hinzugefügt und ein Tool verbunden haben. Siehe [Erste Schritte](getting-started.md).
 - Bei manchen Installationen zeigt Chat-Apps keine Waka-Nummer. Dann nennt Ihnen Ihr Admin die Nummer, an die Sie schreiben, und muss Sie vorher auf seiner Seite hinzufügen. Bis dahin kann Waka Ihnen nicht antworten.
 - Sie brauchen ein Handy, das Nachrichten an die Waka-Nummer senden kann. Waka verknüpft den Absender des Codes: Ihre Telefonnummer oder die E-Mail-Adresse Ihrer Apple-ID, wenn die Nachrichten-App von ihr aus sendet.
 
 ## Verwendung
 
-- Verknüpfen: Wählen Sie unter Chat-Apps iMessage verknüpfen. Sie erhalten einen Code wie IMSG-7K2M-Q9XD-4T6W-8HPN. Er funktioniert einmal und läuft nach 10 Minuten ab. Senden Sie ihn an die Waka-Nummer: Wählen Sie Nachrichten-App öffnen, scannen Sie den QR-Code mit Ihrem Handy oder tippen Sie den Code in eine neue Nachricht an die angezeigte Nummer. Zeigt Chat-Apps nur den Code, senden Sie ihn per iMessage an die Nummer, die Sie von Ihrem Admin erhalten haben.
+- Verknüpfen: Wählen Sie unter Chat-Apps neben iMessage „Verbinden“. Sie erhalten einen Code wie IMSG-7K2M-Q9XD-4T6W-8HPN. Er funktioniert einmal und läuft nach 10 Minuten ab. Senden Sie ihn an die Waka-Nummer: Wählen Sie Nachrichten-App öffnen, scannen Sie den QR-Code mit Ihrem Handy oder tippen Sie den Code in eine neue Nachricht an die angezeigte Nummer. Zeigt Chat-Apps nur den Code, senden Sie ihn per iMessage an die Nummer, die Sie von Ihrem Admin erhalten haben.
 - Waka nennt das Team und bittet Sie um Bestätigung. Antworten Sie mit JA (oder YES), um die Nummer zu verknüpfen, oder mit NEIN (oder NO), um abzubrechen. Bis Sie mit JA antworten, wird nichts verknüpft. Danach begrüßt Waka Sie mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos.
 - Nach der Verknüpfung zeigt Chat-Apps die verknüpfte Nummer oder E-Mail-Adresse und Chat öffnen, was die Nachrichten-App mit der Waka-Nummer öffnet. Hat Ihnen Ihr Admin die Nummer gegeben, fehlt Chat öffnen.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
-- Freigaben und Fragen kommen als nummerierte Optionen an, weil iMessage keine Schaltflächen hat. Antworten Sie mit der Nummer oder einem kurzen Bestätigungs- oder Abbruchwort. Bei einer Liste von Einträgen antworten Sie mit Nummern wie 1,3 oder mit ALL oder NONE.
+- Freigaben und Fragen kommen als nummerierte Optionen an, weil iMessage keine Schaltflächen hat. Tippen Sie die Nummer oder die Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten. Bei einer Liste von Einträgen antworten Sie mit Nummern wie 1,3 oder mit ALL oder NONE.
 - Senden Sie Fotos und Dateien wie jede andere Nachricht. Waka liest sie im selben Chat.
 - Dateien, die Waka sendet, und PDFs veröffentlichter Docs kommen als Anhänge an.
 - Wenn Sie Waka in diesem Chat bitten, eine Aufgabe zu planen, kommen ihre Ergebnisse hierher zurück.
-- Verknüpfung aufheben unter Chat-Apps. Das Aufheben der Verknüpfung löscht den Verlauf dieses Chats mit Waka.
+- Trennen: Wählen Sie unter Chat-Apps neben iMessage „Verwalten“, dann „Trennen“, und bestätigen Sie. Das löscht den Verlauf dieses Chats mit Waka.
+
+Bitten Sie Waka im privaten Web- oder Slack-Chat, die Verbindung einzurichten. Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
 
 ## Grenzen
 

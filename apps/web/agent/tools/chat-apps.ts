@@ -1,9 +1,11 @@
-import { db, readWhatsappSettings, whatsappBindingView } from "@waka/db";
+import { db, readImessageSettings, readWhatsappSettings, whatsappBindingView } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
+import { readOwnImessageBinding } from "../../lib/api/imessage-binding";
+import { appBaseURL } from "../../lib/auth/origin";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { canLinkChat, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { canLinkChat, isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConfigured } from "../../lib/chat-apps";
 import { type ChatAppChannel } from "../../lib/connect-link";
 import { telegramBotToken, telegramBotUsername } from "../../lib/telegram-bot";
@@ -30,14 +32,15 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
   const channelSchema = canConnectSlack
     ? z.enum(["whatsapp", "telegram", "slack"])
     : z.enum(["whatsapp", "telegram"]);
+  const imessage = readImessageSettings(env);
   const inputSchema = z.object({
-    channel: channelSchema,
+    channel: imessage ? z.enum(["imessage", ...channelSchema.options] as const) : channelSchema,
     language,
   }).strict();
 
-  async function runConnect(channel: ChatAppChannel, chatLocale: "zh" | "en" | "pt-BR" | "de" | undefined, ctx: ToolContext) {
+  async function runConnect(channel: ChatAppChannel | "imessage", chatLocale: "zh" | "en" | "pt-BR" | "de" | undefined, ctx: ToolContext) {
     const current = ctx.session.auth.current;
-    if (!current || current.principalType !== "user" || current.attributes.scheduledOccurrenceId ||
+    if (ctx.session.schedule || !current || current.principalType !== "user" || current.attributes.eventRunId || current.attributes.scheduledSegmentId || current.attributes.scheduledOccurrenceId ||
         !CHAT_APP_CONNECT_AUTHENTICATORS.has(current.authenticator)) {
       return { ok: false as const, status: "unsupported_channel" as const, channel };
     }
@@ -58,6 +61,15 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
     }).then((row) => row ?? null);
     if (!member) throw new Error("A current workspace member is required.");
 
+    if (channel === "imessage") {
+      const origin = appBaseURL(env);
+      if (!imessage || !origin) return { ok: false, status: "not_configured", channel };
+      if (!canLinkChat(member.user)) return { ok: false, status: "email_verification_required", channel };
+      const binding = await readOwnImessageBinding({ organizationId: orgId, userId }, imessage);
+      if (binding?.linked) return { ok: true, status: "already_connected", channel, openUrl: binding.openUrl };
+      return { ok: true, status: "link_required", channel, openUrl: new URL("/channels?connect=imessage", origin).href,
+        note: "Give this private link to the requester. They send the code in Messages and confirm there." };
+    }
     const locale = chatLocale ?? await memberLocale(userId);
     const getToken = ctx.getToken.bind(ctx);
 
@@ -66,12 +78,12 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
       if (!displayNumber) {
         return { ok: false as const, status: "not_configured" as const, channel: "whatsapp" as const };
       }
-      if (isSlackPlaceholderEmail(member.user.email)) {
+      if (isTeamPlaceholderEmail(member.user.email)) {
         return {
           ok: false as const,
           status: "requires_web_account" as const,
           channel: "whatsapp" as const,
-          message: "Ask the user to sign in to the Waka web console with the verified email matching their Slack profile and join this team before linking WhatsApp.",
+          message: "Ask the user to sign in to the Waka web console with the verified email matching their chat profile and join this team before linking WhatsApp.",
         };
       }
       if (!canLinkChat(member.user)) {
@@ -113,12 +125,12 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
       if (!telegramBotToken(env)) {
         return { ok: false as const, status: "not_configured" as const, channel: "telegram" as const };
       }
-      if (isSlackPlaceholderEmail(member.user.email)) {
+      if (isTeamPlaceholderEmail(member.user.email)) {
         return {
           ok: false as const,
           status: "requires_web_account" as const,
           channel: "telegram" as const,
-          message: "Ask the user to sign in to the Waka web console with the verified email matching their Slack profile and join this team before linking Telegram.",
+          message: "Ask the user to sign in to the Waka web console with the verified email matching their chat profile and join this team before linking Telegram.",
         };
       }
       const openUrl = async () => {
@@ -203,9 +215,10 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
 
   return {
     connect_chat_app: defineTool({
-      description: canConnectSlack
+      availableInSubagents: false,
+      description: (imessage ? "For iMessage return a private setup link. " : "") + (canConnectSlack
         ? "Show a connect button in this chat to link the user's WhatsApp or Telegram account, or connect Slack for the team, and wait for it to finish. Pass language (the language the person is writing in)."
-        : "Show a connect button in this chat to link the user's WhatsApp or Telegram account, and wait for it to finish. Pass language (the language the person is writing in).",
+        : "Show a connect button in this chat to link the user's WhatsApp or Telegram account, and wait for it to finish. Pass language (the language the person is writing in)."),
       inputSchema,
       async execute(input, ctx) {
         return runConnect(input.channel, input.language, ctx);
@@ -216,7 +229,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
 
 export default defineDynamic(async (ctx) => {
   const current = ctx.session.auth.current;
-  if (!current || current.principalType !== "user" || current.attributes.scheduledOccurrenceId) return null;
+  if (ctx.session.schedule || !current || current.principalType !== "user" || current.attributes.eventRunId || current.attributes.scheduledSegmentId || current.attributes.scheduledOccurrenceId) return null;
   if (!CHAT_APP_CONNECT_AUTHENTICATORS.has(current.authenticator)) return null;
   if ((await turnChatAudience(ctx)).audience !== "direct") return null;
   const scope = memberScope(ctx.session.auth);

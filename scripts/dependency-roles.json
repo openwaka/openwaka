@@ -17,6 +17,9 @@
     },
     "Agent and chat": {
       "eve": "Runs agent turns, tools, approvals and scheduled work",
+      "@eve/agent-browser": "Defines the cloud browser's tools and runs them in its sandbox",
+      "sharp": "Makes chat previews of large images",
+      "@vercel/sandbox": "Runs event scripts in isolated sandboxes on Vercel",
       "ai": "Handles model calls, chat streams and voice transcription",
       "@ai-sdk/openai-compatible": "Calls an optional OpenAI-compatible model endpoint",
       "@ai-sdk/react": "Provides React hooks for AI SDK chat clients",
@@ -37,6 +40,7 @@
       "@streamdown/mermaid": "Renders Mermaid diagrams in replies"
     },
     "Identity and billing": {
+      "jose": "Verifies Microsoft identity tokens against Entra signing keys for Teams installation",
       "better-auth": "Manages sign-in, sessions and team membership",
       "@better-auth/core": "Provides the active authentication context for team limits",
       "@better-auth/drizzle-adapter": "Persists Better Auth records through Drizzle",
@@ -49,6 +53,7 @@
     },
     "Database and storage": {
       "drizzle-orm": "Defines the PostgreSQL schema and constructs database queries",
+      "tar-stream": "Packs and reads versioned Site source archives",
       "pg": "Connects to PostgreSQL from Node.js",
       "cuid": "Generates identifiers for database records",
       "@aws-sdk/client-s3": "Reads and writes objects in Amazon S3",
@@ -65,6 +70,7 @@
       "@vercel/functions": "Keeps functions alive while background work finishes"
     },
     "Documentation and files": {
+      "@fumari/image-size": "Checks image dimensions before sending an inline Teams attachment",
       "fumadocs-core": "Provides search and navigation for the product manual",
       "fumadocs-ui": "Supplies styles and interface components for documentation",
       "micromark": "Parses manual content written in Markdown",
@@ -116,8 +122,8 @@
       "@tailwindcss/node": "Compiles CSS for the published Doc theme",
       "@tailwindcss/turbopack": "Integrates Tailwind CSS with Turbopack",
       "@tailwindcss/typography": "Styles long-form document content",
-      "@vercel/sandbox": "Exercises hosted file mounts in workspace tests",
       "@types/node": "Supplies TypeScript definitions for Node.js",
+      "@types/tar-stream": "Supplies TypeScript definitions for Site source archives",
       "@types/pg": "Supplies TypeScript definitions for the PostgreSQL client",
       "@types/qrcode": "Supplies TypeScript definitions for QR code generation",
       "@types/react": "Supplies TypeScript definitions for React",
@@ -194,6 +200,11 @@
       "actions/setup-node": "Installs Node.js for CI",
       "actions/upload-artifact": "Stores test reports and artifacts",
       "pnpm/action-setup": "Provides the pnpm command"
+    },
+    "Cloud browser packages": {
+      "agent-browser": "Controls the cloud browser from the command line",
+      "playwright-core": "Installs Chromium and its system libraries",
+      "ws": "Serves the cloud browser's live view from its sandbox"
     }
   },
   "ubuntuSources": {
@@ -968,7 +979,6 @@
     "set-function-name": "Set a function's name property",
     "set-proto": "Robustly set the [[Prototype]] of an object",
     "setprototypeof": "A small polyfill for Object.setprototypeof",
-    "sharp": "Resizes, converts and processes images",
     "shebang-command": "Get the command from a shebang",
     "shebang-regex": "Regular expression for matching a shebang line",
     "shiki": "Highlights source code using language grammars",
@@ -1009,7 +1019,6 @@
     "tailwind-merge": "Merge Tailwind CSS classes without style conflicts",
     "tapable": "Just a little module for plugins",
     "tar-fs": "filesystem bindings for tar-stream",
-    "tar-stream": "Streaming reader and writer for tar archives",
     "teex": "Turn a readable stream into multiple readable streamx streams",
     "text-decoder": "Streaming text decoder that preserves multibyte Unicode characters",
     "throttleit": "Throttle a function to limit its execution rate",

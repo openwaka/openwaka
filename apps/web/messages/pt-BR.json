@@ -548,7 +548,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "No console, selecione Vincular Telegram. Na conversa com o bot, toque em Start. Faça seus pedidos no privado e use os botões da mensagem para aprovar ações.",
+          "body": "Em Apps de mensagens, clique em Conectar ao lado de Telegram. Na conversa com o bot, toque em Start. Faça seus pedidos no privado e use os botões da mensagem para aprovar ações.",
           "demo": "Ver exemplo no Telegram"
         },
         "slack": {
@@ -1181,6 +1181,7 @@
   },
   "Pricing": {
     "hero": {
+      "enterPromotion": "Tem um código promocional?",
       "title": "Um só saldo de créditos para a equipe toda.",
       "body": "A primeira equipe que você criar ganha até {freeCredits} créditos que nunca expiram, liberados conforme você configura a Waka. O plano Team oferece créditos mensais. Veja os preços em reais na página Cobrança ou hospede a Waka por conta própria."
     },
@@ -1406,6 +1407,10 @@
         "description": "Saiba como a Waka separa os dados pessoais dos dados da equipe, controla o acesso às contas conectadas e pede autorização para ações sensíveis."
       }
     },
+    "teams": {
+      "title": "Waka no Microsoft Teams · Guia do piloto",
+      "description": "Veja como a Waka responde no Microsoft Teams, quem pode participar do piloto e quais permissões os administradores precisam revisar antes da instalação."
+    },
     "slack": {
       "title": "Waka para Slack · Sua colega de IA",
       "description": "Adicione a Waka ao Slack para tirar dúvidas em canais e mensagens diretas, buscar arquivos da equipe, conectar ferramentas e agendar relatórios."
@@ -1415,8 +1420,8 @@
       "description": "Conheça o programa de parceiros da Waka. Simule comissões sobre o plano Team e recargas, veja como indicar clientes por e-mail e confira os repasses."
     }
   },
-  "GoogleAdsConsent": {
-    "text": "A Waka pode salvar este clique em um cookie e usar o PostHog para associar seu cadastro e suas compras ao Google Ads por 90 dias?",
+  "AdConsent": {
+    "text": "A Waka pode salvar este clique em um cookie e usar o PostHog para associar seu cadastro e suas compras ao {platform} por até 90 dias?",
     "privacy": "Privacidade",
     "decline": "Recusar",
     "allow": "Permitir"
@@ -1425,6 +1430,42 @@
     "text": "Esta página também está disponível em português.",
     "action": "Ver em português",
     "dismiss": "Fechar"
+  },
+  "Teams": {
+    "headline": "Trabalhe com a Waka",
+    "accent": "no Microsoft Teams",
+    "intro": "No piloto, você pode conversar com a Waka em particular ou mencionar @Waka em um canal ou chat em grupo interno. Peça uma lista de tarefas, um arquivo ou uma atualização agendada na própria conversa.",
+    "guide": "Ler o guia do piloto",
+    "support": "Falar com o suporte",
+    "sample": {
+      "channel": "Planejamento do lançamento",
+      "label": "Exemplo de conversa",
+      "prompt": "Pode organizar as tarefas? Os novos preços entram em vigor na quinta. Mia atualiza o site, e Leo testa a finalização da compra antes da publicação.",
+      "reply": "Mudança de preços de quinta-feira",
+      "items": [
+        "Mia publica os novos preços no site na quinta-feira.",
+        "Leo testa a finalização da compra com os novos preços antes da publicação."
+      ]
+    },
+    "how": "Como configurar o piloto no Teams",
+    "steps": [
+      {
+        "title": "Habilite o piloto",
+        "body": "Peça à pessoa responsável pela implantação da Waka que habilite o Teams para sua equipe e configure o bot para receber mensagens."
+      },
+      {
+        "title": "Vincule a organização",
+        "body": "Em Apps de mensagens, um administrador da equipe da Waka que também tenha a função de Administrador Global da Microsoft entra na conta Microsoft, vincula a organização e baixa o pacote do app."
+      },
+      {
+        "title": "Instale e teste",
+        "body": "Um administrador do Teams permite e instala o pacote para o piloto. Envie uma mensagem privada à Waka ou selecione @Waka no menu de menções de um canal interno."
+      }
+    ],
+    "permissions": {
+      "title": "O que o proprietário autoriza",
+      "body": "Ao instalar ou atualizar o app, o proprietário da equipe ou do chat em grupo autoriza a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
+    }
   },
   "Slack": {
     "headline": "Sua colega de IA",
@@ -1435,20 +1476,20 @@
     "how": "Como adicionar a Waka ao Slack",
     "steps": [
       {
-        "title": "Entre na Waka",
-        "body": "Clique em Adicionar ao Slack e entre na sua conta. Escolha uma equipe que você administra ou crie uma nova."
-      },
-      {
         "title": "Escolha o workspace",
-        "body": "Em Apps de mensagens, clique em Adicionar ao Slack. Confira se o Slack mostra o workspace certo."
+        "body": "Clique em Adicionar ao Slack. Confira se o Slack mostra o workspace certo."
       },
       {
         "title": "Confira as permissões",
         "body": "Clique em Permitir no Slack. Se o workspace exigir aprovação, peça a um admin do Slack que aprove o app."
+      },
+      {
+        "title": "Comece com sua equipe",
+        "body": "A Waka usa seu e-mail do Slack para entrar na sua conta e cria uma equipe para o workspace. Se você já administra uma equipe da Waka sem Slack, ela conecta essa equipe."
       }
     ],
     "accuracy": "As respostas geradas por IA podem conter erros. Confira as informações importantes antes de agir.",
-    "plan": "Dependendo do plano do workspace e das políticas do Slack, pode ser necessário um plano pago do Slack para usar todos os recursos do assistente de IA e do workspace."
+    "plan": "Para usar a Waka no espaço de agentes de IA do Slack, é necessário um plano pago do Slack. Mensagens diretas, menções em canais e tópicos funcionam nos planos gratuitos do Slack."
   },
   "Experts": {
     "intro": "Indique a Waka a uma nova equipe e ganhe 20% sobre assinaturas do plano Team e recargas de créditos elegíveis por 12 meses a partir do primeiro pagamento.",

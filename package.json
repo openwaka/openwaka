@@ -23,6 +23,7 @@
     "evals:user-cases:live": "node scripts/run-user-case-baseline.mjs --live",
     "evals:slack:baseline": "node scripts/run-slack-baseline.mjs",
     "evals:slack:live": "node scripts/run-slack-baseline.mjs --live",
+    "evals:list": "node scripts/list-evals.mjs",
     "e2e": "node scripts/e2e/run.mjs",
     "build": "node scripts/with-root-env.mjs pnpm --filter @waka/web build",
     "start": "node scripts/with-root-env.mjs pnpm --filter @waka/web start",
@@ -35,6 +36,7 @@
     "db:generate": "pnpm --filter @waka/db generate",
     "db:migrate": "node scripts/with-root-env.mjs pnpm --filter @waka/db migrate:deploy",
     "credits:grant": "pnpm --filter @waka/db exec tsx scripts/grant-credits.ts",
+    "check-migrations": "node scripts/check-migrations.mjs",
     "check:deploy-env": "node scripts/check-deploy-env.mjs",
     "waf": "node scripts/vercel-waf.mjs"
   },

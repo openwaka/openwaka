@@ -58,12 +58,12 @@ export class Fixture extends SlackApi {
       sealChannelSecret(this.token), this.bob.user);
     this.setup.slack.cases.set(this.token, this);
   }
-  async account(service: string, owner: "alice" | "team", outputs: Fields = {}, external = false) {
-    const remote = owner === "alice" ? this.alice.member : this.org;
+  async account(service: string, owner: "alice" | "bob" | "team", outputs: Fields = {}, external = false) {
+    const remote = owner === "team" ? this.org : this[owner].member;
     const { providerConfigId, connectedAccountId } = this.setup.connector.seedAccount(service, remote, null, outputs);
     await this.sql(`INSERT INTO connection(id,"organizationId",provider,"ownerMemberId","remoteUserId","remoteProjectId",
       "providerConfigId","connectedAccountId","accountLabel",status,"updatedAt","allowExternalChannels")
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',now(),$10)`, randomUUID(), this.org, service, owner === "alice" ? remote : null,
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',now(),$10)`, randomUUID(), this.org, service, owner === "team" ? null : remote,
       remote, this.setup.connector.env.OOMOL_PROJECT_ID, providerConfigId, connectedAccountId, owner + "-" + service, external);
     return connectedAccountId;
   }
@@ -195,14 +195,14 @@ export class Fixture extends SlackApi {
     await Promise.all(this.observers);
     return trace;
   }
-  async steer(first: string, correction: string, options: Options, follow = true) {
+  async steer(first: string, correction: string, options: Options, follow = true, actor = options.actor) {
     const gate = this.hold(), start = this.models.length, posts = this.accepted.length;
     const ts = this.ts(), root = options.thread ?? ts;
     const pending = this.message(first, { ...options, ts });
     try {
       await bounded(gate.entered, "first generation", this.signal, 60_000);
       this.check(!this.receipts.length && this.accepted.length === posts, "nothing sent before the correction");
-      await this.message(correction, { ...options, thread: root, follow });
+      await this.message(correction, { ...options, actor, thread: root, follow });
     } finally { gate.release(); await pending; }
     const latest = await until("admitted correction", () => this.models.slice(start + 1).find(m => m.input.includes(correction)),
       this.signal, 60_000);
@@ -210,7 +210,9 @@ export class Fixture extends SlackApi {
       latest.active.turnId === this.models[start].active.turnId, "correction reached the same active turn");
     const trace = await this.settled(latest);
     this.check(trace.outcome, "completed revised work", "completed");
-    const observed = await bounded(this.t.target.attach(latest.active.sessionId).nextTurn(), "steered turn", this.signal);
+    const session = this.sessions.get(latest.active.sessionId) ?? this.t.target.attach(latest.active.sessionId);
+    this.sessions.set(session.id, session);
+    const observed = await bounded(session.nextTurn(), "steered turn", this.signal);
     observed.succeeded();
     const answers = this.accepted.slice(posts);
     this.check(answers.every(p => p.thread_ts === root && p.channel === (options.channel ?? this.rooms.room)), "same destination");

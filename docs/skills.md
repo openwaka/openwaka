@@ -8,7 +8,21 @@ A skill is a short written procedure that teaches Waka how your team does one ki
 | Built-in | [Agent code](../apps/web/agent/skills) | Changes ship with the application. |
 | Waka-provided | [Repository packages](../skills) | Members can browse and export available packages on the Skills page. Admins can toggle them or copy them to a team skill. |
 
-There are no per-member skills: a team skill is visible to every member of the team.
+## Personal context
+
+Each member edits Markdown in [Profile → Personal context](../apps/web/components/account-context.tsx) at `/account?tab=context`. Cancel discards the draft. Saving an empty editor clears the notes. The [GET and PUT endpoint](../apps/web/app/api/orgs/%5BorgId%5D/personal-context/route.ts) uses the session user and verified organization membership, including for admins. Responses are private and uncached. Writes require the SHA-256 revision returned by GET (null for a new file). A concurrent edit returns 409. The file limit is 16 KiB of UTF-8, and the editor counts bytes the same way.
+
+[Storage](../apps/web/lib/api/personal-context.ts) writes plain Markdown to `/profile/context.md` in the user-scoped filesystem for this team (`/member/profile/context.md` in the member’s own shell). The Skills API, command menu, exports and usage counts exclude these notes. Writes compare the digest and use a conditional object write to guard against races.
+
+[Personal instructions](../apps/web/agent/instructions/personal-context.ts) load only the current verified speaker’s notes on Web, linked WhatsApp, Telegram, iMessage, internal Slack and internal Teams. A scheduled run of a personal task loads its owner’s notes, because it reports to them alone. They join the conversation history when they change, so the system prompt keeps its prompt cache. In a shared channel or group DM a new speaker counts as a change, so the newest block is always about the current speaker. It names their Slack or Teams user ID. In Slack this matches the sender of the message. Teams keeps a separate conversation for each sender. A speaker without notes gets a block that says so. When notes cannot be read or the room turns external, a notice says that no notes apply. Older blocks stay in the history that later turns read, and compaction can carry them into its summary. Only the text next to them keeps Waka from using or disclosing them, or copying them to shared memory, files, tools or messages. No code enforces it. [S54](../apps/web/evals/slack/S54.eval.ts) checks this with a real model. External, guest and unverified rooms, introductions, team tasks and runs started by an outside event get no context. Concurrent dynamic definitions [share one membership lookup](../apps/web/agent/lib/chat-audience.ts) per turn. [User settings](../apps/web/agent/tools/user_settings.ts) checks membership, audience and account again before `remember_context` appends one new preference of up to 1,000 characters without approval. Duplicate lines do not trigger writes or analytics. No action returns existing notes.
+
+## Overnight refinement
+
+Eve discovers the [hourly handler](../apps/web/agent/schedules/skill-refining.ts) under `agent/schedules/`. [Refinement](../apps/web/agent/lib/skill-refining.ts) atomically claims each workspace’s local date from 01:00 inclusive to 05:00 exclusive, using UTC if no team time zone is set. One `chat_state_cache` row under `skill-refine:` holds the workspace ID and last claimed date. Organization deletion clears it. Interrupted runs wait until another night.
+
+A per-file SHA-256 digest in `chat_state_cache` under `skill-refine-file:` skips unchanged content on later nights. Only a successful rewrite marks the digest as written. Profile shows its timestamp while the content still matches. Team and account deletion clear the corresponding cache entries.
+
+Each changed personal file over 3,000 bytes and enabled shared manifest over 4,000 bytes gets a separate model request without chat history, tools or delivery. When billing is enabled, the balance and low-balance lease gate each request. Reported model use is charged even if the edit is rejected, without sending alerts. Only a shorter nonempty document can replace the same file version. Profile notes stay plain Markdown. Team manifests must remain valid with their original YAML header. Managed packages are excluded.
 
 ## Format
 
@@ -47,6 +61,7 @@ Built-in skills own their names, and a team folder with the same name is ignored
 | --- | --- |
 | `skill-creator` | Adds, changes, removes, installs and exports team skills from chat |
 | `aisa` | How to use the built-in AIsa data tools. The skill is always listed; the tools it points at need `AISA_API_KEY` (see [agent.md](agent.md)). |
+| `site-with-login` | Starter and publishing workflow for [Sites with sign-in](architecture.md#sites-with-sign-in) in verified internal chats on enabled teams. |
 
 The names and descriptions are in [builtin-skills.ts](../packages/db/src/builtin-skills.ts).
 
@@ -60,7 +75,9 @@ The same files are the ones the console shows: a skill has no table, version or 
 
 Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Waka to load the skill with `eve__skill` before answering. In Slack, start with a mention of the OpenWaka bot, as in `@OpenWaka /weekly-sales-report summarize last week`. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
 
-Only a registered built-in, enabled team skill, or enabled managed skill available to this team is recognized. Unrecognized commands pass through as ordinary messages. Telegram handles its existing `/start` account-linking command first.
+In Web chat, the [command menu](../apps/web/app/api/orgs/%5BorgId%5D/skill-commands/route.ts) puts `/usage` first for admins. [Dispatch](../apps/web/agent/lib/skill-command.ts) uses the authenticated role to request `usage_balance` with an optional follow-up and a credits-only summary. This takes precedence over a shared `usage` skill. Other members and channels retain the shared command.
+
+Other commands must match a registered built-in, enabled team skill or enabled managed skill available to this team. Unrecognized commands pass through as ordinary messages. Telegram handles its existing `/start` account-linking command first.
 
 ## Creating and changing skills
 
@@ -70,6 +87,7 @@ An admin can ask Waka to make a skill from a conversation ("turn the way we just
 
 - Ask before overwriting a name during creation or installation. Put connector calls in the instructions via `connector_*` tools and declare their providers. To customize a managed skill, work on a newly named team copy.
 - Draft in the session workspace, test scripts on sample input, then publish by writing the folder.
+- For research, audits, shortlists and reports, build the data files on disk and publish a structured Waka Doc by default, regardless of item count. Pass the workbook or CSV paths in the `attachments` of `publish_doc()` and link to the Doc in chat. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`. For “no doc” or “file only”, skip the Doc and send the files in chat unless excluded. “No file” skips building and attaching files but keeps the Doc unless excluded. “Chat only” skips both.
 - For an archive or repository holding several skills, ask which one to install, and install only that one.
 - Share a skill by zipping its folder and sending it with `send_file`, which works only in WhatsApp; elsewhere the console's download does the same.
 
@@ -80,11 +98,13 @@ Only an admin's chat can write `/team/skills`; reading it is open to every turn.
 
 ### In the console
 
-The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Its home explains skills; admins also get "Teach Waka a new skill" there (a message to copy into chat, and upload). The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
+Admins can approve `toggle_team_skill` in chat. It rechecks the skill’s modification time and uses the same [storage operation](../apps/web/lib/api/skills-api.ts) as the page. Built-in skills use `toggle_managed_skill` even when a team skill has the same name.
+
+The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Everyone can browse the playbook gallery. Admins can upload skills, open a teaching draft in chat and see Skill usage. Only admins receive counts on skill details and the five most recently read team skills in `recent`, ordered by last use. The [successful load hook](../apps/web/agent/hooks/skill-usage.ts) counts a skill once per turn. The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
 
 | Action | Who |
 | --- | --- |
-| Browse skills, read `SKILL.md` and other files, download a skill as `<name>.zip` | Any member |
+| Browse team and provided skills, read `SKILL.md` and other files, download a skill as `<name>.zip` | Any member |
 | Import a skill from a ZIP, folder, or public GitHub repository | Admins |
 | Edit a text file of a skill | Admins |
 | Turn a skill off or on | Admins |
@@ -124,12 +144,14 @@ The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [sk
 
 ## Waka-provided skills
 
-Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization. A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.
+Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization, on the page or [in chat](agent.md#settings-from-chat). A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.
+
+The [brand-kit skill](../skills/brand-kit/SKILL.md) opens from Team settings as a prefilled chat request. Like the file-format utilities, it has no gallery card. It creates or refreshes `/team/brand/DESIGN.md` and `/team/brand/assets/` using ordinary shared team files. The managed skill and [automatic reminder](agent.md#workspace-personalization) are limited to verified internal chats and internal team tasks. This leaves existing [team file access](agent.md#files-and-sandbox) unchanged.
 
 Add a package with `pnpm new:skill <slug>` ([`scripts/new-skill.mjs`](../scripts/new-skill.mjs)). The slug uses the same rule as [`name`](#format): 1 to 64 lowercase letters, digits and single hyphens, not starting or ending with a hyphen. The command writes `skills/<slug>/SKILL.md` with that name and a description. An existing `skills/<slug>/` directory is left unchanged and the command exits with an error. `--scripts` also creates an empty `skills/<slug>/scripts/` directory. Replace the generated description and steps with the real procedure.
 
 In repository packages, write tool calls in inline code with parentheses, such as `aisa_search()`. The managed-skill test checks these references throughout the Markdown files and validates the tools declared in each manifest.
 
-Waka-provided packages include `influencer-outreach`, `ad-library-spy`, `b2b-lead-finder`, `amazon-category-report`, `keyword-niche-research`, `competitor-site-intel`, `ai-visibility-check`, `social-trend-radar`, `demand-signal-finder`, `voice-of-customer-miner`, `account-tracker`, `cn-content-research`, `xlsx`, `docx`, `pptx`, and `pdf`, and start enabled for every organization. Organization-specific opt-outs are stored in `{orgId}/meta/managed-skills.json`.
+Waka-provided packages include `influencer-outreach`, `ad-library-spy`, `b2b-lead-finder`, `amazon-category-report`, `keyword-niche-research`, `competitor-site-intel`, `ai-visibility-check`, `social-trend-radar`, `demand-signal-finder`, `voice-of-customer-miner`, `account-tracker`, `cn-content-research`, `brand-kit`, `xlsx`, `docx`, `pptx`, and `pdf`, and start enabled for every organization. Organization-specific opt-outs are stored in `{orgId}/meta/managed-skills.json`.
 
 When a Waka-provided or team skill pins verified AIsa MCP tool names and argument shapes (as `influencer-outreach`, `ad-library-spy`, `b2b-lead-finder`, `keyword-niche-research`, `competitor-site-intel`, `ai-visibility-check`, `social-trend-radar`, `demand-signal-finder`, `voice-of-customer-miner`, `account-tracker`, and `cn-content-research` do), the built-in `aisa` skill allows skipping `aisa_search` and calling `aisa_quote` then `aisa_run` directly, falling back to `aisa_get_schema` or `aisa_search` only on validation or tool-not-found errors.

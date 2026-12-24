@@ -7,10 +7,10 @@ import { formatConnectedListForLocale, hasConnectedItems, type ConnectedSummary 
  * The language Waka speaks with a member, as in their conversations: the team's reply language when set, otherwise the
  * member's account language. Null when neither is set, so the channel can fall back to what it knows about the sender.
  */
-export async function memberLocale(member: { userId: string; organizationId: string }): Promise<Locale | null> {
+export async function memberLocale(member: { userId?: string; organizationId: string }): Promise<Locale | null> {
   const [org, user] = await Promise.all([
     db.query.organization.findFirst({ where: { id: member.organizationId }, columns: { replyLanguage: true } }),
-    db.query.user.findFirst({ where: { id: member.userId }, columns: { locale: true } }),
+    member.userId ? db.query.user.findFirst({ where: { id: member.userId }, columns: { locale: true } }) : null,
   ]);
   if (isLocale(org?.replyLanguage)) return org.replyLanguage;
   return isLocale(user?.locale) ? user.locale : null;
@@ -26,7 +26,8 @@ const connectedFooter: Record<Locale, (list: string) => string> = {
   de: (list) => `Bereits verbunden und einsatzbereit: ${list} — fragen Sie mich direkt nach Daten oder Aufgaben dazu.`,
 };
 
-function connectedLine(locale: Locale, connected?: ConnectedSummary): string | null {
+/** One line naming the tools a person can already use in a direct chat, or null when there are none. */
+export function connectedLine(locale: Locale, connected?: ConnectedSummary): string | null {
   if (!hasConnectedItems(connected)) return null;
   const list = formatConnectedListForLocale(connected!, locale);
   return list ? connectedFooter[locale](list) : null;

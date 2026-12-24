@@ -1,5 +1,6 @@
+import type { CreditUsageAlert } from "@waka/db/credits";
 import { db, grantManualCredits, markedUpMicros, readCreditBalance, requireRow, tables } from "@waka/db";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -8,12 +9,13 @@ import { test } from "node:test";
 import { emptySessionView, foldEvents } from "eve/events";
 import type { HookContext } from "eve/hooks";
 
+import { holdLowCreditNotice } from "../../lib/billing/low-credit-notice";
 import { captureEvents } from "../../lib/event-log-fixture";
 import credits from "../hooks/credits";
 import { aisaTools, setAisaAbortSettleGraceMsForTests } from "../tools/aisa";
 
 import { conversationKey, readConversation } from "./aisa-budget";
-import { creditNotice } from "./credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "./credit-notice";
 import {
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
@@ -93,11 +95,20 @@ test("records charges once, cancels when either charge exhausts credits, and kee
   const ctx = { session: { id: "session-1", auth }, cancel } as unknown as HookContext;
   const usage = (runId: string, costUsd: number) => credits.events["usage.recorded"]!({
     type: "usage.recorded", scope: { turnId: "turn_0" },
-    data: { kind: "model", owner: { runId }, usage: { costUsd, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 } },
-  }, ctx);
+    data: { kind: "model", owner: { runId }, usage: { costUsd, inputTokens: 10, outputTokens: 5, cacheReadTokens: 4, cacheWriteTokens: 0 } },
+  }, { ...ctx, view: modelView });
+  const modelView = foldEvents(emptySessionView(), [
+    { type: "model.requested", data: { runId: "positive-balance", owner: { turnId: "turn_0" } } },
+    { type: "model.started", data: { runId: "positive-balance", modelId: "anthropic/claude-sonnet-5.5", attempt: 0 } },
+  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })) as never);
   await usage("positive-balance", 0.000001);
   assert.equal(await readCreditBalance(orgId), balance - BigInt(1));
   assert.equal(cancel.mock.callCount(), 0);
+  // The charge names the model that ran. Charges without a known model, and paid data, name none.
+  const models = await db.query.message.findMany({
+    where: { organizationId: orgId, model: { isNotNull: true } }, columns: { model: true, inputTokens: true, cachedInputTokens: true, outputTokens: true },
+  });
+  assert.deepEqual(models, [{ model: "anthropic/claude-sonnet-5.5", inputTokens: 10, cachedInputTokens: 4, outputTokens: 5 }]);
 
   const settled = {
     type: "call.settled", data: { callId: "drain", outcome: "completed", output: { spentMicros: Number(balance) } },
@@ -226,20 +237,16 @@ test("model.requested cancels the turn once the member is removed, even with bil
   assert.equal(removed.mock.callCount(), 1);
 });
 
-test("detects only new balance crossings and selects the highest credit usage alert", () => {
-  const trigger = (before: number, after: number, threshold: number | null = null, period = 100) =>
-    spendNotification(BigInt(before), BigInt(after), threshold === null ? null : BigInt(threshold), BigInt(period));
+test("a charge that crosses the top-up threshold tops up, and one that only alerts does not", () => {
+  const trigger = (before: number, after: number, threshold: number | null, alert?: CreditUsageAlert) =>
+    spendNotification({ before: BigInt(before), after: BigInt(after) }, threshold === null ? null : BigInt(threshold), alert);
+  const alert = { level: 100, remainingMicros: "0" } as const;
   assert.equal(trigger(31, 31, 30), undefined);
   assert.equal(trigger(30, 29, 30), undefined);
-  assert.equal(trigger(28, 27, 30), undefined);
+  assert.equal(trigger(31, 10, null), undefined);
   assert.deepEqual(trigger(51, 50, 50), { alertOnly: false, alert: undefined });
-  assert.deepEqual(trigger(31, 30, 30), { alertOnly: false, alert: { level: 70, remainingMicros: "30" } });
-  assert.deepEqual(trigger(31, 30), { alertOnly: true, alert: { level: 70, remainingMicros: "30" } });
-  assert.deepEqual(trigger(31, 10), { alertOnly: true, alert: { level: 90, remainingMicros: "10" } });
-  assert.deepEqual(trigger(200, 0, 0), { alertOnly: false, alert: { level: 100, remainingMicros: "0" } });
-  assert.equal(trigger(0, 0, 0), undefined);
-  assert.equal(trigger(10, 0, null, 0), undefined);
-  assert.deepEqual(trigger(100, 20, 25, -1), { alertOnly: false, alert: undefined });
+  assert.deepEqual(trigger(200, 0, 0, alert), { alertOnly: false, alert });
+  assert.deepEqual(trigger(31, 0, null, alert), { alertOnly: true, alert });
 });
 
 test("charges the member's web chat and notifies only once after a committed threshold crossing", async (t) => {
@@ -279,12 +286,14 @@ test("charges the member's web chat and notifies only once after a committed thr
   delivery.resolve(true);
   process.env.WAKA_BILLING = "1";
   const spend = (id: string, cost: number) => recordTurnCharge({ ...input, markup: "1", chargeId: id, costMicrosUsd: cost }, notify);
-  await spend("usage70", 601);
-  await spend("usage90", 200);
-  await spend("usage100", 101);
-  assert.deepEqual(notify.mock.calls.slice(1).map(call => call.arguments), [70, 90, 100].map((level, index) => [{
-    organizationId: orgId, alertOnly: true, alert: { level, remainingMicros: ["300", "100", "0"][index] },
-  }]));
+  await spend("usage70", 631);
+  await spend("usage90", 180);
+  await spend("usage100", 91);
+  assert.deepEqual(notify.mock.calls.slice(1).map(call => call.arguments), [
+    { level: 70, remainingMicros: "270", usedMicros: "631", baselineMicros: "901" },
+    { level: 90, remainingMicros: "90", usedMicros: "811", baselineMicros: "901" },
+    { level: 100, remainingMicros: "0" },
+  ].map(alert => [{ organizationId: orgId, alertOnly: true, alert }]));
   const chats = await db.query.chat.findMany({ where: { organizationId: orgId }, columns: { platform: true, channelId: true, threadRootId: true } });
   assert.deepEqual(chats, [{ platform: "web", channelId: webThreadId, threadRootId: memberId }]);
 });
@@ -306,10 +315,86 @@ test("the shared chat notice uses the member's stored locale and role on a cance
   const options = { view: emptySessionView() };
   assert.equal(await creditNotice(event, scope, options), "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.");
   assert.match(await creditNotice(event, scope, { webMember: { role: "admin", locale: "zh" } }) ?? "", /你的团队积分已用完。请前往\[账单\]\(\/billing\)。/);
+  // Credits that run out after the first model call still end in a notice, worded as unfinished work.
+  const viewOf = (...more: object[]) => ({ view: foldEvents(emptySessionView(), [
+    { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+    { type: "model.requested", data: { runId: "run", owner: { turnId: "turn" } } },
+    ...more,
+  ].map((fact, line) => ({ ...fact, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never) });
+  const started = viewOf();
+  const content = (phase: string) => ({ type: "content.completed", data: { partId: "part", runId: "run", kind: "text", phase, value: "Text" } });
+  assert.equal(await creditNotice(event, scope, viewOf(content("reply"))), null, "a finished answer needs no notice");
+  assert.match(await creditNotice(event, scope, viewOf(content("narration"))) ?? "", /parei antes de terminar/);
+  assert.equal(await creditNotice(event, scope, started), "Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador para adicionar créditos e depois peça para eu continuar.");
+  assert.match(await creditNotice(event, scope, { started: true, webMember: { role: "admin", locale: "zh" } }) ?? "", /还没做完就停止了。请前往\[账单\]\(\/billing\)充值/);
   assert.equal(await creditNotice({ ...event, outcome: "completed" }, scope, options), null);
   assert.equal(await creditNotice(event, { ...scope, memberId: "other" }, options), null);
   process.env.WAKA_BILLING = "0";
   assert.equal(await creditNotice(event, scope, options), null);
+  process.env.WAKA_BILLING = "1";
+  await grantManualCredits(orgId, BigInt(10_000_000));
+  assert.equal(await creditNotice(event, scope, started), null, "a turn a member stopped while credits remain gets no credits notice");
+});
+
+test("a held low-credit warning reaches one admin turn, in both web renderings, and is dropped once credits are added", async (t) => {
+  const before = process.env.WAKA_BILLING;
+  const orgId = randomUUID(), adminId = randomUUID(), adminMember = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+  t.after(async () => {
+    if (before === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = before;
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(inArray(tables.user.id, [adminId, userId]));
+  });
+  process.env.WAKA_BILLING = "1";
+  await db.insert(tables.organization).values({ id: orgId, name: "Low credit team", slug: orgId });
+  await db.insert(tables.user).values([
+    { id: adminId, name: "Admin", email: `${adminId}@example.test`, locale: "zh" },
+    { id: userId, name: "Member", email: `${userId}@example.test` },
+  ]);
+  await db.insert(tables.member).values([
+    { id: adminMember, organizationId: orgId, userId: adminId, role: "admin" },
+    { id: memberId, organizationId: orgId, userId, role: "member" },
+  ]);
+  await grantManualCredits(orgId, BigInt(1_000_000));
+  const admin = { orgId, userId: adminId, memberId: adminMember };
+  const member = { orgId, userId, memberId };
+  const completed = (turnId: string) => ({ turnId, outcome: "completed" } as const);
+  const held = () => db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache WHERE key_prefix = 'low-credit-notice' AND cache_key = ${orgId}`, "objects");
+
+  assert.equal(await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s" }), null, "nothing is held yet");
+  await holdLowCreditNotice(orgId, "low");
+  assert.equal(await lowCreditNotice(completed("turn-m"), member, { sessionId: "s" }), null, "members are not told");
+  assert.equal(await lowCreditNotice({ turnId: "turn-x", outcome: "cancelled" }, admin, { sessionId: "s" }), null);
+  assert.deepEqual(lowCreditScope(whatsappAuth(admin)), admin);
+  for (const scheduled of [{ scheduledOccurrenceId: "occ" }, { scheduledSegmentId: "seg" }] as Record<string, string>[]) {
+    assert.equal(await lowCreditNotice(completed("turn-s"), lowCreditScope(whatsappAuth(admin, scheduled)), { sessionId: "s" }), null,
+      "a personal scheduled run acts as the admin but is not their chat");
+  }
+  // The live reply claims the warning while the saved history, which read it unclaimed, is still loading its member.
+  let live: string | null = null;
+  const saved = await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: async () => {
+    live = await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: { role: "admin", locale: "zh" } });
+    return { role: "admin", locale: "zh" };
+  } });
+  assert.equal(live, "你的团队还剩 400 积分。请在 Waka 暂停前到[账单](/billing)充值。");
+  assert.equal(saved, live, "both renderings of the turn show it");
+  assert.equal(await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: { role: "admin", locale: "zh" } }), live,
+    "and so does a later reload");
+  assert.equal(await lowCreditNotice(completed("turn-b"), admin, { sessionId: "s" }), null, "one turn claims it");
+
+  await holdLowCreditNotice(orgId, "capped");
+  assert.match(await lowCreditNotice(completed("turn-b"), admin, { sessionId: "s", webMember: { role: "admin", locale: "en" } }) ?? "",
+    /^Auto top-up reached its limit for this billing period\. Your team has 400 credits left\. .*\[Billing\]\(\/billing\)/);
+
+  await holdLowCreditNotice(orgId, "low");
+  await grantManualCredits(orgId, BigInt(1));
+  assert.equal(await lowCreditNotice(completed("turn-c"), admin, { sessionId: "s" }), null, "credits added since then");
+  assert.deepEqual(await held(), []);
+
+  await holdLowCreditNotice(orgId, "low");
+  process.env.WAKA_BILLING = "0";
+  assert.equal(await lowCreditNotice(completed("turn-d"), admin, { sessionId: "s" }), null);
+  assert.equal((await held()).length, 1);
 });
 
 test("aisa_run separates budget occupancy from confirmed billing, settles aborted in-flight calls once within grace window, and logs OTLP-independent reconciliation", async (t) => {
@@ -511,30 +596,101 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     await credits.events["call.settled"]!(dupSettled, { session: { id: sessionId, auth }, view: dupView, cancel: () => {} } as unknown as HookContext);
     assert.equal(await readCreditBalance(orgId), BigInt(81_000));
 
-    // 4. Aborted mid-flight and upstream exceeds grace window -> fetch aborts, 0 billed (never charges quote), unreconciled logged.
+    // 4. Aborted mid-flight and the response arrives after the turn stopped waiting -> still billed once, in the background.
+    const until = async (done: () => Promise<boolean>) => {
+      for (let i = 0; i < 200; i++) {
+        if (await done()) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.fail("background settlement did not finish");
+    };
     setAisaAbortSettleGraceMsForTests(20);
     warns.length = 0;
-    const slowAbort = new AbortController();
-    batchHandler = async (fetchSignal) => new Promise((_resolve, reject) => {
-      slowAbort.abort();
-      fetchSignal?.addEventListener("abort", () => reject(fetchSignal.reason), { once: true });
-    });
-    const timedOutOut = await runAisa(slowAbortInput, "call-slow-abort", slowAbort.signal);
-    assert.equal(timedOutOut.ok, false);
-    assert.equal(timedOutOut.billedMicros, 0);
-    assert.equal(timedOutOut.spentMicros, 37_000);
+    const lateAbort = new AbortController();
+    let respond!: (response: Response) => void;
+    let upstreamSignal: AbortSignal | undefined;
+    batchHandler = (fetchSignal) => {
+      upstreamSignal = fetchSignal;
+      lateAbort.abort();
+      return new Promise((resolve) => { respond = resolve; });
+    };
+    await assert.rejects(() => runAisa(slowAbortInput, "call-late-abort", lateAbort.signal), { name: "AbortError" });
+    assert.equal(upstreamSignal?.aborted, false);
     assert.equal(await readCreditBalance(orgId), BigInt(81_000));
-    const finalConv = await readConversation(convKey);
-    assert.equal(finalConv.reserved, 0);
-    assert.equal(finalConv.spent, 25_000 + 9_000 + 37_000);
+    // Eve settles the stopped call without a result.
+    const lateSettled = { type: "call.settled", data: { callId: "call-late-abort", outcome: "interrupted" } } as const;
+    const lateView = foldEvents(emptySessionView(), [
+      { type: "call.requested", data: { callId: "call-late-abort", capability: { kind: "tool", name: "aisa_run" }, owner: { turnId } } },
+      lateSettled,
+    ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
+    const settleLate = () => credits.events["call.settled"]!(lateSettled, { session: { id: sessionId, auth }, view: lateView, cancel: () => {} } as unknown as HookContext);
+    await settleLate();
+    // Asking for the same lookup before the first request ends must not send or charge it again.
+    await until(async () => !!(await readConversation(convKey)).settling?.length);
+    fetchCalls = 0;
+    await assert.rejects(() => runAisa(slowAbortInput, "call-repeat", new AbortController().signal), /may still finish and be charged/);
+    assert.equal(fetchCalls, 0);
+    respond(new Response(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { structuredContent: { results: [
+        { call_id: "c1", successful: true, customer_cost_micros_usd: 6_000, data: { ok: 1 } },
+        { call_id: "c2", successful: true, customer_cost_micros_usd: 1_000, data: { ok: 2 } },
+        { call_id: "c3", successful: false, customer_cost_micros_usd: 0, error: { type: "upstream" } },
+      ] } },
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    await until(async () => await readCreditBalance(orgId) === BigInt(74_000) && (await readConversation(convKey)).reserved === 0);
+    await settleLate();
+    assert.equal(await readCreditBalance(orgId), BigInt(74_000));
+    assert.equal(warns.length, 0);
+    assert.deepEqual((await readConversation(convKey)).settling, []);
+
+    // 5. Aborted mid-flight and the upstream never answers -> 0 billed (never charges the quote), unreconciled logged.
+    await grantManualCredits(orgId, BigInt(126_000));
+    const lostAbort = new AbortController();
+    batchHandler = async () => {
+      lostAbort.abort();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      throw new TypeError("fetch failed");
+    };
+    await assert.rejects(() => runAisa(slowAbortInput, "call-lost-abort", lostAbort.signal), { name: "AbortError" });
+    await until(async () => (await readConversation(convKey)).reserved === 0);
+    assert.equal(await readCreditBalance(orgId), BigInt(200_000));
+    assert.equal((await readConversation(convKey)).spent, 25_000 + 9_000 + 7_000 + 37_000);
     assert.equal(warns.length, 1);
-    const timeoutLog = JSON.parse(warns[0]!);
-    assert.equal(timeoutLog.event, "waka.billing.aisa_unreconciled");
-    assert.equal(timeoutLog.callId, "call-slow-abort");
-    assert.equal(timeoutLog.matchable, false);
-    assert.equal(timeoutLog.quotedMicros, 37_000);
-    assert.equal(timeoutLog.reportedMicros, 0);
-    assert.equal(timeoutLog.unknownCount, 3);
+    const lostLog = JSON.parse(warns[0]!);
+    assert.equal(lostLog.event, "waka.billing.aisa_unreconciled");
+    assert.equal(lostLog.callId, "call-lost-abort");
+    assert.equal(lostLog.matchable, false);
+    assert.equal(lostLog.quotedMicros, 37_000);
+    assert.equal(lostLog.reportedMicros, 0);
+    assert.equal(lostLog.unknownCount, 3);
+
+    // 6. Aborted while a generated image is being saved -> the cost is already known and still billed once.
+    const imageAbort = new AbortController();
+    batchHandler = async () => new Response(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { structuredContent: { results: [
+        { call_id: "c1", successful: true, customer_cost_micros_usd: 3_000, data: { b64_json: "iVBORw0KGgo=" } },
+        { call_id: "c2", successful: true, customer_cost_micros_usd: 0, data: { ok: 2 } },
+        { call_id: "c3", successful: true, customer_cost_micros_usd: 0, data: { ok: 3 } },
+      ] } },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    let saving = false;
+    const imageCtx = {
+      ...makeCtx("call-image-abort", imageAbort.signal),
+      getSandbox: async () => ({
+        writeFiles: async () => {
+          saving = true;
+          imageAbort.abort();
+          throw imageAbort.signal.reason;
+        },
+      }),
+    };
+    await tools.aisa_run.execute(midAbortInput, imageCtx as never);
+    assert.equal(saving, true);
+    assert.equal(await readCreditBalance(orgId), BigInt(197_000));
   });
 });
 
@@ -604,6 +760,15 @@ test("low-balance org turn lease serializes turns at <= $0.50, releases on pause
     { webMember: { role: "member", locale: "en" }, sessionId: loserSession },
   );
   assert.match(loserNoticeEnMember ?? "", /credit balance is low and another request is already running/);
+  assert.equal(
+    await creditNotice(
+      { turnId: loserTurnId, outcome: "cancelled" },
+      scope,
+      { started: true, webMember: { role: "admin", locale: "zh" }, sessionId: loserSession },
+    ),
+    null,
+    "a started turn that a member stops must not blame another request, even while one holds the lease",
+  );
   assert.equal(
     await creditNotice(
       { turnId: winnerTurnId, outcome: "cancelled" },
@@ -680,6 +845,90 @@ test("low-balance org turn lease serializes turns at <= $0.50, releases on pause
   assert.deepEqual(highA.cancelled, []);
   assert.deepEqual(highB.cancelled, []);
   assert.equal(await db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } }), undefined);
+});
+
+test("a subagent works on its parent's low-balance lease, and only the parent releases it", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+  });
+  process.env.WAKA_BILLING = "1";
+  const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Low Balance", slug: orgId, starterCreditsEligible: false });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await grantManualCredits(orgId, BigInt(300_000));
+  const auth = { current: memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: `web:${memberId}:chat` }) };
+  /** Runs one event of a turn and returns why it cancelled the turn, if it did. */
+  const fire = async (name: "turn.started" | "model.requested" | "turn.paused" | "turn.settled", sessionId: string, turnId: string, parent?: string) => {
+    const cancelled: string[] = [];
+    const session = { id: sessionId, auth, ...(parent && { parent: { sessionId: parent, rootSessionId: parent, callId: "call", turn: { id: "turn-" + parent, sequence: 0 } } }) };
+    const data = name === "model.requested" ? { runId: "run", owner: { turnId } } : { turnId };
+    await credits.events[name]!({ type: name, data } as never, { session, cancel: (reason: string) => cancelled.push(reason) } as never);
+    return cancelled;
+  };
+  const lease = () => db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } });
+
+  assert.deepEqual(await fire("turn.started", "chat", "turn-chat"), []);
+  const held = await lease();
+  assert.ok(held);
+  assert.deepEqual(await fire("turn.started", "browser", "turn-browser", "chat"), []);
+  assert.deepEqual(await fire("model.requested", "browser", "turn-browser", "chat"), []);
+  // Neither a pause nor the end of the subagent frees the lease: its parent's turn goes on.
+  for (const event of ["turn.paused", "turn.settled"] as const) {
+    await fire(event, "browser", "turn-browser", "chat");
+    assert.equal((await lease())?.token, held.token, event);
+  }
+  // Another turn of the team stays out, and so does a subagent of that turn.
+  assert.deepEqual(await fire("turn.started", "other", "turn-other"), [LOW_BALANCE_BUSY_MESSAGE]);
+  assert.deepEqual(await fire("turn.started", "other-browser", "turn-browser", "other"), [LOW_BALANCE_BUSY_MESSAGE]);
+  // The end of the parent's turn, also when the person stopped it, frees it.
+  await fire("turn.settled", "chat", "turn-chat");
+  assert.equal(await lease(), undefined);
+  assert.deepEqual(await fire("turn.started", "other", "turn-other"), []);
+});
+
+test("a stopped browser run names the reason: no credits, or another request on a low balance", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+  });
+  process.env.WAKA_BILLING = "1";
+  const createTeam = async (name: string) => {
+    const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+    await db.insert(tables.organization).values({ id: orgId, name, slug: orgId, starterCreditsEligible: false });
+    await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+    await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+    return { orgId, userId, memberId };
+  };
+  const view = (settled: object) => foldEvents(emptySessionView(), [
+    { type: "model.requested", data: { runId: "run", owner: { turnId: "turn" } } },
+    { type: "model.started", data: { runId: "run", modelId: "anthropic/claude-sonnet-5.5", attempt: 0 } },
+    { type: "call.requested", data: { callId: "browser", capability: { kind: "tool", name: "use_browser" }, owner: { turnId: "turn" } } },
+    { type: "call.settled", data: { callId: "browser", ...settled } },
+  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })) as never);
+  const stopped = { outcome: "completed", output: { untrusted: true, status: "cancelled", report: null } };
+  const finished = { outcome: "completed", output: { untrusted: true, status: "completed", report: "Done" } };
+  const interrupted = { outcome: "interrupted" };
+
+  const empty = await createTeam("Empty");
+  const unfinished = "Your team ran out of credits, so I stopped before finishing. Ask an admin to top up, then ask me to continue.";
+  for (const settled of [stopped, finished, interrupted])
+    assert.equal(await creditNotice({ turnId: "turn", outcome: "cancelled" }, empty, { view: view(settled), sessionId: "chat" }), unfinished);
+
+  const low = await createTeam("Low");
+  await grantManualCredits(low.orgId, BigInt(300_000));
+  const lowNotice = (settled: object) => creditNotice({ turnId: "turn", outcome: "cancelled" }, low, { view: view(settled), sessionId: "chat" });
+  assert.equal(await lowNotice(stopped), null);
+  // Another request of the team holds the lease.
+  await credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "other" } } as never, {
+    session: { id: "other", auth: { current: memberAuth("waka-web", low, { webThreadId: `web:${low.memberId}:chat` }) } }, cancel: () => {},
+  } as never);
+  assert.equal(await lowNotice(stopped), "Your team's credit balance is low and another request is already running. Retry once it finishes or ask an admin to add credits.");
+  // Without a stopped browser run, the member may have stopped the turn themselves.
+  for (const settled of [finished, interrupted]) assert.equal(await lowNotice(settled), null);
 });
 
 test("turn.started cancels queued turns for removed members even with billing off, while allowing valid team scheduled tasks and non-member sessions", async (t) => {
@@ -792,4 +1041,27 @@ test("turn.started cancels queued turns for removed members even with billing of
     cancel: schedCancel,
   } as unknown as HookContext);
   assert.equal(schedCancel.mock.callCount(), 0);
+});
+
+test("Teams charges bind to the requester and the original room only once", async t => {
+  const orgId = randomUUID(), memberId = randomUUID(), userId = randomUUID();
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: "Teams billing", slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: userId + "@example.test" });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await grantManualCredits(orgId, BigInt(10_000));
+  const fields = { teamsConnectionId: randomUUID(), teamsTenantId: randomUUID(), teamsUserId: "sender",
+    teamsAadObjectId: randomUUID(), teamsConversationType: "channel", teamsConversationId: "room", teamsReplyToId: "root" };
+  const auth = { current: memberAuth("waka-teams", { orgId, memberId, userId }, fields) };
+  const entry = { auth, sessionId: randomUUID(), turnId: "turn", chargeId: "model:1", costMicrosUsd: 1000, markup: "1" };
+  await recordTurnCharge(entry);
+  await recordTurnCharge(entry);
+  assert.equal(await readCreditBalance(orgId), BigInt(9_000));
+  const chats = await db.query.chat.findMany({ where: { organizationId: orgId } });
+  assert.equal(chats.length, 1);
+  assert.deepEqual([chats[0].platform, chats[0].chatType, chats[0].threadRootId], ["teams", "group", memberId]);
+  assert.deepEqual(JSON.parse(chats[0].channelId), fields);
 });

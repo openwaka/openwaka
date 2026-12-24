@@ -19,7 +19,7 @@ import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { slackDeliveryTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
-import { buildSlackReplyPayload, linkifySlackMarkdown } from "./slack-markdown";
+import { buildSlackReplyPayload, slackMarkdownChunks } from "./slack-markdown";
 import { teamAdminsForOrg } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { fetchSlack, slackWebhookContext } from "./slack-webhook";
@@ -36,6 +36,7 @@ type Context = ChannelEventContext<SlackEventContext>;
 type FileRef = { key: string; filename: string };
 type DocRef = { id: string; title: string; version: number; visibility: string; url: string };
 type Review = {
+  eventRunId?: string;
   connectionId: string;
   orgId: string;
   memberId: string;
@@ -153,10 +154,15 @@ const copy = {
   },
 };
 
-const filePrefix = (orgId: string) => `openwaka:slack-review-files:${orgId}`;
-const docPrefix = (orgId: string) => `openwaka:slack-review-docs:${orgId}`;
-const reviewPrefix = (orgId: string) => `openwaka:slack-review:${orgId}`;
-const turnPrefix = (orgId: string) => `openwaka:slack-review-turn:${orgId}`;
+const FILE_PREFIX = "openwaka:slack-review-files:";
+const DOC_PREFIX = "openwaka:slack-review-docs:";
+const REVIEW_PREFIX = "openwaka:slack-review:";
+const TURN_PREFIX = "openwaka:slack-review-turn:";
+const REVIEW_PREFIXES = [FILE_PREFIX, DOC_PREFIX, REVIEW_PREFIX, TURN_PREFIX];
+const filePrefix = (orgId: string) => FILE_PREFIX + orgId;
+const docPrefix = (orgId: string) => DOC_PREFIX + orgId;
+const reviewPrefix = (orgId: string) => REVIEW_PREFIX + orgId;
+const turnPrefix = (orgId: string) => TURN_PREFIX + orgId;
 const expires = () => new Date(Date.now() + 24 * 60 * 60_000).toISOString();
 
 // Eve can number turns locally to a session, including separate sessions in the same Slack thread.
@@ -277,24 +283,46 @@ async function discardReview(review: Review) {
   await cleanup(review, connection?.id === review.connectionId ? slackApi(connection.botToken) : undefined);
 }
 
+type StateRow = { key_prefix: string; cache_key: string; value: string };
+
+/** Delete what a removed row still holds: staged files, unpublished Docs or a whole draft with its preview messages. */
+async function discardRow(row: StateRow, expired: boolean) {
+  const prefix = REVIEW_PREFIXES.find(value => row.key_prefix.startsWith(value));
+  if (!prefix || prefix === TURN_PREFIX) return;
+  const orgId = row.key_prefix.slice(prefix.length);
+  if (prefix === FILE_PREFIX) return removeFiles(orgId, JSON.parse(row.value));
+  if (prefix === DOC_PREFIX) {
+    const docs: (DocRef & { userId: string })[] = JSON.parse(row.value);
+    return removeDocs(orgId, docs[0].userId, docs);
+  }
+  const review: Review = JSON.parse(row.value);
+  if (expired) captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
+  await discardReview(review);
+}
+
 async function clearReviews(orgId: string, filter: SQL, expired = false) {
-  const rows = await db.execute<{ key_prefix: string; cache_key: string; value: string }>(sql`
+  const rows = await db.execute<StateRow>(sql`
     DELETE FROM chat_state_cache
     WHERE key_prefix IN (${filePrefix(orgId)}, ${docPrefix(orgId)}, ${reviewPrefix(orgId)}, ${turnPrefix(orgId)})
       AND ${filter} RETURNING key_prefix, cache_key, value
   `, "objects");
+  for (const row of rows) await discardRow(row, expired);
+}
+
+/** Remove expired drafts of every team, including teams that never open another review. Returns how many rows it removed. */
+export async function expireAllSlackReviews(limit = 100): Promise<number> {
+  const rows = await db.execute<StateRow>(sql`
+    DELETE FROM chat_state_cache WHERE ctid = ANY(ARRAY(
+      SELECT ctid FROM chat_state_cache
+      WHERE (${sql.join(REVIEW_PREFIXES.map(prefix => sql`key_prefix LIKE ${prefix + "%"}`), sql` OR `)}) AND expires_at <= now()
+      LIMIT ${limit} FOR UPDATE SKIP LOCKED
+    )) RETURNING key_prefix, cache_key, value
+  `, "objects");
   for (const row of rows) {
-    if (row.key_prefix === turnPrefix(orgId)) continue;
-    if (row.key_prefix === filePrefix(orgId)) await removeFiles(orgId, JSON.parse(row.value));
-    else if (row.key_prefix === docPrefix(orgId)) {
-      const docs: (DocRef & { userId: string })[] = JSON.parse(row.value);
-      await removeDocs(orgId, docs[0].userId, docs);
-    } else {
-      const review: Review = JSON.parse(row.value);
-      if (expired) captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
-      await discardReview(review);
-    }
+    // The rows are gone, so one that cannot be cleaned up must not leave the others' files behind.
+    await discardRow(row, true).catch(() => console.warn("Slack review expiry cleanup failed"));
   }
+  return rows.length;
 }
 
 export function clearOrgSlackReviews(orgId: string) {
@@ -308,7 +336,7 @@ export function clearMemberSlackReviews(orgId: string, userId: string) {
   END = ${userId}`);
 }
 
-// Reclaim abandoned previews on the next review or action in this workspace.
+// Reclaim abandoned previews on the next review or action in this workspace. expireAllSlackReviews covers quiet teams.
 function expireReviews(orgId: string) {
   return clearReviews(orgId, sql`expires_at <= now()`, true);
 }
@@ -318,20 +346,6 @@ async function saveReview(id: string, review: Review, expiresAt = expires()) {
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES (${reviewPrefix(review.orgId)}, ${id}, ${JSON.stringify(review)}, ${expiresAt})
   `);
-}
-
-// Slack limits all Markdown blocks in one message to 12,000 characters combined.
-function chunks(text: string) {
-  const parts: string[] = [];
-  while (text.length > 12_000) {
-    let end = text.lastIndexOf("\n", 11_999) + 1;
-    if (end < 6_000) end = text.lastIndexOf(" ", 11_999) + 1;
-    if (end < 6_000) end = /[\uD800-\uDBFF]/.test(text[11_999]) ? 11_999 : 12_000;
-    parts.push(text.slice(0, end));
-    text = text.slice(end);
-  }
-  if (text) parts.push(text);
-  return parts;
 }
 
 // Use the same Markdown for the preview and delivery, even when the model omitted a link or all text.
@@ -345,7 +359,7 @@ function replyParts(review: Review, publicOrigin?: string | null) {
   }) : review.docs;
   const links = docs.filter(doc => !text.includes(doc.url))
     .map(doc => `[${doc.title.replace(/[\\[\]<>]/g, "\\$&")}](${doc.url})`);
-  return chunks(linkifySlackMarkdown([text, ...links].filter(Boolean).join("\n\n")));
+  return slackMarkdownChunks([text, ...links].filter(Boolean).join("\n\n"));
 }
 
 function replyBody(markdownText: string) {
@@ -583,7 +597,7 @@ async function queueReview(review: Review, api: SlackApiOptions, ctx?: Context) 
 }
 
 // A separate post must never consume files or Docs staged for the reply in the originating thread.
-export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review, "orgId" | "connectionId" | "teamId" | "channelId">,
+export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review, "eventRunId" | "orgId" | "connectionId" | "teamId" | "channelId">,
   botToken: string, text: string, threadTs = "") {
   const api = slackApi(botToken);
   const review: Review = { ...target, text, locale: await memberLocale(target.userId), threadTs, post: true,
@@ -599,7 +613,7 @@ export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review
 export async function postSlackChannelMessage(token: string, channel: string, text: string, signal: AbortSignal, threadTs?: string) {
   const { postSlackMessage } = await import("@chat-adapter/slack/api");
   let ts: string | undefined;
-  for (const part of chunks(linkifySlackMarkdown(text))) {
+  for (const part of slackMarkdownChunks(text)) {
     signal.throwIfAborted();
     const message = await postSlackMessage({ ...slackApi(token), channel, ...(threadTs ? { threadTs } : {}), ...replyBody(part) });
     if (!message.id) throw new Error("slack_send_failed");
@@ -638,6 +652,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
     if (connection?.organizationId !== orgId) throw new Error("Slack workspace disconnected");
     api = slackApi(connection.botToken);
     review = { connectionId: connection.id, orgId, memberId, userId, teamId, slackUserId, channelId, threadTs,
+      ...(typeof attrs.eventRunId === "string" && { eventRunId: attrs.eventRunId }),
       text, ...staged, locale, dmChannelId: "", messages: [], previews: [] };
     return await queueReview(review, api, ctx);
   } catch {
@@ -686,6 +701,18 @@ export async function handleSlackReviewAction(id: string, action: string, reques
   if (review.connectionId !== connection.id || review.teamId !== team || review.slackUserId !== requester ||
       typeof review.threadTs !== "string" || (separatePost && !SLACK_CHANNEL_ID.test(review.channelId))) return;
   const posting = action === SLACK_EXT_REVIEW_POST_ACTION_ID || action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID;
+  if (posting && review.eventRunId) {
+    const run = await db.query.eventHandlerRun.findFirst({
+      where: { id: review.eventRunId, organizationId: review.orgId, status: { in: ["running", "completed"] } }, columns: { handlerId: true },
+    });
+    const chat = run && await db.query.chat.findFirst({
+      where: { organizationId: review.orgId, platform: "slack", channelId: review.channelId, threadRootId: connection.id }, columns: { id: true },
+    });
+    if (!chat || !await db.query.eventHandler.findFirst({
+      where: { id: run!.handlerId, status: "active", deliveryChannel: "chat", targetChatId: chat.id, createdByUserId: review.userId },
+      columns: { id: true },
+    })) return;
+  }
   const policy = await resolveSlackChannelPolicy(review.orgId, team, review.channelId);
   if (posting && (separatePost || (policy.enabled && !policy.workspaceAllowExternal))) {
     const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);

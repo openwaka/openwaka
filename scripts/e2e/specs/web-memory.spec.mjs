@@ -92,6 +92,7 @@ test("memory follows a bound member across four chat channels and only reaches t
       members: ["UBOT", "UOWNER", "UPEER", "UUNBOUND", ...(input.channel === "CMIXED" ? ["UGUEST"] : [])] });
     if (req.url.endsWith("/users.list")) return json({ ok: true, members: ["UOWNER", "UPEER", "UUNBOUND", "UGUEST"]
       .map(id => ({ id, team_id: teamId, is_restricted: id === "UGUEST" })) });
+    if (req.url.endsWith("/conversations.list")) return json({ ok: true, channels: [] });
     if (req.url.endsWith("/conversations.info")) {
       const id = input.channel;
       if (id === "CPUBLIC") roomLookups++;
@@ -114,8 +115,10 @@ test("memory follows a bound member across four chat channels and only reaches t
       WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key" }, { cleanEnv: true });
     const page = await t.page(owner);
     await page.goto(web.url + "/channels");
-    await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
+    // The first visit compiles this page and its routes, which can take half a minute on a slow machine.
+    await page.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
     await page.getByRole("link", { name: "Allow", exact: true }).click();
+    await page.getByRole("button", { name: "Skip for now" }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();
     await page.waitForURL(web.url + "/channels");
     const [{ id }] = await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, owner.userId]);

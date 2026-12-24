@@ -1,8 +1,8 @@
 {
-  "checkedAt": "2026-12-17T09:36:35.288Z",
-  "lockSha256": "a3b8939e72eb4d56a6855da164d7ad8cc7a92d13e8ea8d03141bd8d0524257f2",
-  "production": 896,
-  "all": 1303,
+  "checkedAt": "2026-12-23T12:58:17.514Z",
+  "lockSha256": "239864cf998305af98f12fb8d1e1452b8625ff790ce2376a2de02bcc5c5ff3e6",
+  "production": 900,
+  "all": 1302,
   "findings": [
     {
       "name": "@hono/node-server",
@@ -64,6 +64,14 @@
       "name": "postcss-selector-parser",
       "version": "6.0.10",
       "severity": "moderate",
+      "id": "GHSA-67xj-gfww-g738",
+      "patched": ">=6.1.6",
+      "production": false
+    },
+    {
+      "name": "postcss-selector-parser",
+      "version": "6.0.10",
+      "severity": "moderate",
       "id": "GHSA-rj75-hqrm-r3gf",
       "patched": ">=6.1.5",
       "production": false
@@ -106,6 +114,14 @@
       "severity": "low",
       "id": "GHSA-xhq7-xmqj-769h",
       "patched": ">=3.1.9",
+      "production": true
+    },
+    {
+      "name": "hono",
+      "version": "4.13.16",
+      "severity": "low",
+      "id": "GHSA-fchq-xxfc-3c5m",
+      "patched": ">=4.13.26",
       "production": true
     },
     {

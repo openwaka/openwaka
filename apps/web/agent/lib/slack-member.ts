@@ -28,8 +28,17 @@ export type SlackUser = {
   is_external?: boolean;
   is_restricted?: boolean;
   is_ultra_restricted?: boolean;
+  is_email_confirmed?: boolean;
+  is_admin?: boolean;
+  is_owner?: boolean;
+  is_primary_owner?: boolean;
+  tz?: string;
+  tz_label?: string;
   real_name?: string;
-  profile?: { email?: unknown; real_name?: string; display_name?: string };
+  profile?: {
+    email?: unknown; real_name?: string; display_name?: string;
+    status_text?: string; status_emoji?: string; status_expiration?: number; huddle_state?: string;
+  };
 };
 
 async function memberByEmail(email: string, organizationId: string) {
@@ -47,12 +56,19 @@ export function placeholderEmail(teamId: string, slackUserId: string) {
   return `${slackPlaceholderPrefix(teamId)}${hash}@${SLACK_EMAIL_DOMAIN}`;
 }
 
+/** Whether this Slack account was removed from the team or left it, so Waka refuses it until it is readmitted. */
+export async function slackAutoJoinBlocked(
+  organizationId: string, slackTeamId: string, userId: string, profileEmail: string | null, database: Pick<typeof db, "query"> = db,
+) {
+  const email = placeholderEmail(slackTeamId, userId);
+  return !!await database.query.slackAutoJoinBlock.findFirst({
+    where: { organizationId, email: { in: profileEmail ? [profileEmail, email] : [email] } }, columns: { email: true },
+  });
+}
+
 async function slackMember(organizationId: string, slackTeamId: string, userId: string, name: string, create: boolean, profileEmail: string | null) {
   const email = placeholderEmail(slackTeamId, userId);
-  const emails = profileEmail ? [profileEmail, email] : [email];
-  const blocked = (database: Pick<typeof db, "query">) => database.query.slackAutoJoinBlock.findFirst({
-    where: { organizationId, email: { in: emails } }, columns: { email: true },
-  });
+  const blocked = (database: Pick<typeof db, "query">) => slackAutoJoinBlocked(organizationId, slackTeamId, userId, profileEmail, database);
   const find = () => db.query.member.findFirst({ where: { organizationId, user: { email } }, columns: memberSelect }).then((row) => row ?? null);
   const found = await find();
   if (found) return await blocked(db) ? null : found;
@@ -80,14 +96,17 @@ async function slackMember(organizationId: string, slackTeamId: string, userId: 
   }
 }
 
+export function slackUserName(user: SlackUser): string | undefined {
+  return [user.profile?.real_name, user.real_name, user.profile?.display_name]
+    .find((value) => typeof value === "string" && value.trim())?.trim();
+}
+
 export function slackProfile(user: SlackUser | undefined, userId: string, teamId: string): SlackProfile | null {
   if (user?.id !== userId || user.team_id !== teamId || user.deleted || user.is_bot || user.is_app_user || user.is_stranger) return null;
   const address = user.profile?.email;
-  const name = [user.profile?.real_name, user.real_name, user.profile?.display_name]
-    .find((value) => typeof value === "string" && value.trim())?.trim();
   return {
     email: typeof address === "string" ? address.trim().toLowerCase() || null : null,
-    name: name || "Slack user",
+    name: slackUserName(user) || "Slack user",
     internalMember: user.is_restricted === false && !user.is_ultra_restricted && !user.is_external,
     guest: user.is_restricted === true || user.is_ultra_restricted === true,
   };
@@ -146,6 +165,7 @@ export async function setSlackAccountBlock(organizationId: string, email: string
 
 export async function scheduledSlackMember(
   botToken: string, teamId: string, organizationId: string, email: string, dmPeer?: string, signal?: AbortSignal,
+  onLookupFailure?: () => void,
 ) {
   if (isSlackPlaceholderEmail(email)) {
     const peer = dmPeer ?? await scheduledPlaceholderPeer(botToken, teamId, email, signal);
@@ -156,18 +176,21 @@ export async function scheduledSlackMember(
   const response = await callSlackApi({
     botToken, api: verificationApi(signal), operation: dmPeer ? "users.info" : "users.lookupByEmail",
     body: dmPeer ? { user: dmPeer } : { email },
+  }).catch(error => {
+    onLookupFailure?.();
+    throw error;
   });
   const user = response.user as SlackUser | undefined;
   if (!response.ok || !user?.id) return;
   const profile = slackProfile(user, dmPeer ?? user.id, teamId);
   if (!profile?.internalMember || profile.email !== email.toLowerCase()) return;
   const member = await memberByEmail(profile.email, organizationId);
-  return member && { id: member.id, slackUserId: user.id };
+  return member && { id: member.id, slackUserId: user.id, emailConfirmed: user.is_email_confirmed };
 }
 
 /**
  * Resolves a Slack sender to a team member. A verified email that matches one account on the team uses that account.
- * Otherwise a full workspace member gets their own Slack-only member, created on the first DM or @mention. Slack guests
+ * Otherwise a full workspace member gets their own Slack-only member, created on the first DM, @mention or eligible channel post. Slack guests
  * (single- and multi-channel) get no member: they are refused, and a member created for them before is no longer used.
  */
 export function createSlackSenderResolver(

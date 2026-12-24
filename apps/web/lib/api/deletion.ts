@@ -1,9 +1,11 @@
+import { detachAppSources, detachMemberApps } from "../app-subscriptions";
 import { captureAggregateEvent } from "../analytics/product-server";
 import {
   billingEnabled,
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
+  DocError,
   databaseSecret,
   db,
   deleteObjectKeys,
@@ -30,7 +32,7 @@ import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { getAuth } from "../auth/auth";
 import { sendNotice } from "../notification-emails";
 import { sendDeletionCodeEmail } from "../auth/deletion-code-email";
-import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
 import { resolveRequestUserId } from "../auth/session-user";
 import { PIX_UPGRADE } from "../billing/pix-upgrades";
 import { findCurrentSubscription, getStripeConnection, stripeRequest } from "../billing/stripe";
@@ -39,6 +41,7 @@ import { isFreshAuthSession } from "../auth/session-freshness";
 import { emailSenderFromEnv, hasResendKey, type EmailSender } from "../email";
 import { emailLocale, requestLocale, type Locale } from "../locale";
 import { invalidateSlackConnections } from "../slack-connection";
+import { removeTeamSites, syncTeamSites } from "./sites";
 import { workspaceBlobStore } from "./blob-runtime";
 import { memberUploadPartsPrefix } from "./chat-upload";
 import { isOrgAdminRole } from "./org-role";
@@ -349,7 +352,7 @@ export async function getAccountDeletionPreview(
 
   for (const m of memberships) {
     const others = m.allMembers.filter((peer) => peer.userId !== user.id);
-    const otherRealMembers = others.filter((peer) => !isSlackPlaceholderEmail(peer.email));
+    const otherRealMembers = others.filter((peer) => !isTeamPlaceholderEmail(peer.email));
     const otherRealAdmins = otherRealMembers.filter((peer) => isOrgAdminRole(peer.role));
     const slackPlaceholderCount = others.length - otherRealMembers.length;
 
@@ -358,7 +361,7 @@ export async function getAccountDeletionPreview(
       orgsToDelete.push({ id: m.organizationId, name: m.orgName, hasSlack: m.hasSlack, slackPlaceholderCount: 0 });
     } else if (isOrgAdminRole(m.role) && otherRealAdmins.length === 0) {
       if (otherRealMembers.length === 0) {
-        // Category C: sole admin + only @slack.invalid placeholder members -> delete with account.
+        // Category C: sole admin + only channel-only placeholder members -> delete with account.
         orgsToDelete.push({ id: m.organizationId, name: m.orgName, hasSlack: m.hasSlack, slackPlaceholderCount });
       } else {
         // Category D: sole admin + other real console members -> hard block.
@@ -772,6 +775,8 @@ async function closeBillingForDeletion(orgId: string): Promise<DeletionResult> {
 async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: boolean }> {
   const snapshot = await loadOrgDeletionSnapshot(orgId);
   if (!snapshot) return { deleted: false };
+  await removeTeamSites(orgId);
+  await detachAppSources(eq(tables.eventSource.organizationId, orgId));
 
   // Step 3: Stop scheduled runs and disconnect Slack.
   await cancelOrgReminders(orgId);
@@ -796,7 +801,7 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
       const memKeys = collectOrgMemoryKeys({
         orgId,
         memberIds: snapshot.members.map((m) => m.id),
-        slackTeamIds: snapshot.slackConnection ? [snapshot.slackConnection.slackTeamId] : [],
+        slackTeamIds: snapshot.slackTeamIds,
         slackChannelIds: snapshot.slackCacheChannelIds,
         reminders: snapshot.reminders,
         chats: snapshot.chats,
@@ -807,7 +812,11 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
     }
   }
 
-  // Step 5: Delete DB records atomically (cascades + connection_revoke trigger + org-exclusive @slack.invalid users).
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE
+    (key_prefix = 'skill-refine:' AND cache_key = ${orgId}) OR
+    (key_prefix = 'skill-refine-file:' AND split_part(cache_key, ':', 1) = ${orgId})`);
+
+  // Step 5: Delete DB records atomically (cascades + connection_revoke trigger + org-exclusive channel-only users).
   const memberIds = snapshot.members.map((m) => m.id);
   const res = await deleteOrganizationDatabaseRecords(orgId, {
     memberIds,
@@ -906,7 +915,11 @@ export async function deleteOrganizationForAdmin(input: {
     if (!closed.ok) return closed;
     const members = await db.query.member
       .findMany({ where: { organizationId: input.orgId }, columns: { userId: true }, with: { user: { columns: { email: true, locale: true } } } });
-    await executeOrganizationDeletion(input.orgId);
+    try { await executeOrganizationDeletion(input.orgId); }
+    catch (error) {
+      if (error instanceof DocError && error.code === "site_removal_failed_retry") return { ok: false, status: 503, error: error.code };
+      throw error;
+    }
     const team = membership.organization.name;
     const isDeleter = (member: { userId: string }) => member.userId === input.session.userId;
     await sendNotice(members.filter(isDeleter).map(({ user }) => user), { kind: "team_deleted", team, byYou: true });
@@ -1032,7 +1045,11 @@ export async function deleteAccountForUser(input: {
       }
       const deletedOrgIds: string[] = [];
       for (const org of preview.orgsToDelete) {
-        await executeOrganizationDeletion(org.id);
+        try { await executeOrganizationDeletion(org.id); }
+        catch (error) {
+          if (error instanceof DocError && error.code === "site_removal_failed_retry") return { ok: false, status: 503, error: error.code };
+          throw error;
+        }
         deletedOrgIds.push(org.id);
       }
 
@@ -1041,6 +1058,8 @@ export async function deleteAccountForUser(input: {
         where: { userId: user.id },
         columns: { id: true, organizationId: true },
       });
+      for (const member of remainingMemberships) await syncTeamSites(member.organizationId, db, user.id);
+      for (const member of remainingMemberships) await detachMemberApps(member.organizationId, [{ id: member.id, userId: user.id }]);
       const keptSnapshots = await Promise.all(
         remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
       );
@@ -1078,6 +1097,9 @@ export async function deleteAccountForUser(input: {
       if (input.beforeFinalDelete) {
         await input.beforeFinalDelete().catch(() => {});
       }
+
+      await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'skill-refine-file:'
+        AND split_part(cache_key, ':', 2) = 'user' AND split_part(cache_key, ':', 3) = ${user.id}`);
 
       // Step 4 & 5: Delete kept-org private DB rows, temp tables (verification, whatsapp_login), and user row.
       const waUserIds = [

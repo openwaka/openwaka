@@ -1,50 +1,65 @@
 ---
 id: connected-accounts
-title: Private and team accounts
-summary: Connected accounts are private to one member or shared with the team; a service can have several named accounts, and you can connect or disconnect them in chat.
+title: Private, shared and team accounts
+summary: Use a connected account yourself, share it with specific teammates or open it to the whole team; a service can have several named accounts, and you can connect or disconnect them in chat.
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_execute_action, connector_execute_batch]
+coversTools: [connector_execute_action, connector_execute_batch, connector_list_tool_permissions, connector_update_tool_permissions, connector_manage_account]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
 ---
 
 ## What it does
 
-Every connected account belongs to your team and is either private or shared:
+Every connected account belongs to your team. It can be used by:
 
-- Private accounts. Any member can add one. Only that member can use it, and only that member can reconnect, rename or disconnect it. Nobody else on the team can see it, admins included.
-- Team accounts. Only admins can add them. Every member can use them, and so can scheduled team tasks. Only admins reconnect, rename or disconnect them.
+- **Only me** (private). Any member can add one. Nobody else can see it, admins included.
+- **Specific teammates** (shared). Up to 50 people chosen by the owner have access. Other members, including admins, cannot see it. Removing access takes effect immediately.
+- **Whole team** (team). Every member and scheduled team tasks can use it. Admins can add one, and any member can turn their own account into one.
 
-A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters that is unique for that service in the team, across private and team accounts. Waka uses the name to pick the right one.
+The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
+
+A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters, unique for that service in the team. Waka uses the name to pick the right one.
 
 ## Availability and prerequisites
 
-On **Integrations**, the **All** and **Connected** tabs show one card per service. The card counts active **Team** and **Private** accounts separately. Open the service to see who added each account and its status. The **Team** and **Private** totals here also include accounts marked **Reconnecting** or **Sign-in expired**.
+Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**.
 
-Admins can also switch an account they can see between private and team: an admin can turn their own private account into a team account, or turn a team account into their own private account. Switching a team account to private automatically turns off external-channel access for it. An admin cannot convert another member's private account, because admins cannot see it; to share the same service with the team, an admin adds a separate team account. Where Slack Connect external permissions are enabled for the team, admins can open a team account's **Access** tab on the Integrations page and turn on **Allow in external channels** (off by default); enabled accounts display an **External** badge.
+You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can switch **Allow in external channels** on or off in chat or on the team account's **Access** tab. It starts off. Such accounts show an **External** badge.
 
 ## How to use it
 
 - Name the account when it matters: "post this on the EU shop account".
-- Waka uses your private accounts for your own work and team accounts for shared work. If more than one account matches and the choice matters, Waka asks which one to use.
-- Direct chats can use personal and team accounts. Verified internal Slack rooms use only team accounts by default; if an admin turns off **Team accounts in Slack channels** in Chat apps, only the requester’s personal accounts are available in verified internal rooms. Enabled [Slack Connect channels](channel-slack.md) cannot use connected accounts unless an admin turns on **Allow in external channels** for a specific team account (off by default); they never use personal accounts, and turning off **Team accounts in Slack channels** also disables external-enabled team accounts there. External requesters and team tasks never use personal accounts. Unverified rooms have no access.
-- To rename, reconnect or disconnect, open the account on the Integrations page. Renaming keeps the account working under its new name. You can also ask Waka in chat to disconnect a third-party account (Waka asks you to confirm first; members disconnect their own private accounts and admins disconnect team accounts). Disconnecting revokes access and removes the account; to use it again, add it again.
+- To change who can use your account, open it and choose an option under **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka in a direct chat to add them. For **Whole team**, confirm with **Share with whole team**. You and team admins can change it.
+- An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in a direct chat, ends your access.
+- If more than one account matches and the choice matters, Waka asks which one to use.
+- Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. With **Team accounts in Slack channels** off, only your unshared private accounts work. Enabled [Slack Connect](channel-slack.md) rooms require that setting and **External** team accounts. Unverified rooms have no access.
+- In Integrations, rename, reconnect or disconnect an account. In chat you can confirm up to 20 renames per service or one disconnection. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
 
-Check the service name in Integrations if Waka cannot find it. Reconnect your own private accounts there or in chat. For a team account Waka directs members to an admin without sending a sign-in link. When the only account of the selected type has expired, Waka reconnects it under the same name with the same access unless you ask for another account. If several have expired, specify which one. Finish any sign-in in progress within an hour.
+Check the service name in Integrations. Reconnect accounts you manage there or in chat. Waka names the manager for other accounts. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour.
+
+Waka may request missing details, such as a project ID. If a permission is missing, choose an authorized account or ask its manager to reconnect it in Integrations. For a custom sign-in app, an admin must enable the permission in the service settings first.
+
+In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. Check who can act with your sign-in before approving.
 
 ## Limits and boundaries
 
-- Scheduled team tasks only use team accounts, never anyone's private account. Your personal scheduled tasks can use your private accounts.
+- In an internal Slack thread, approve the first use of each personal account, even a read. Everyone there can see results. Waka hides the account name unless you need to choose among several. A shared account’s card names its owner. Later actions follow your settings.
+- Personal scheduled tasks recheck access to your accounts and those shared with you. Team tasks cannot use them.
+- In [Teams](channel-teams.md), internal rooms and their scheduled tasks can use team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
-- Outgoing actions (such as sending email or inviting someone) and actions the service marks as destructive wait for your approval, whichever account runs them.
-- Removing a member from the team removes their private accounts. Deleting the team removes all of its accounts.
+- Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
+- **Off** blocks a tool. **Ask** always asks. **Auto** allows single actions, including scheduled ones. Batches and first personal use in a Slack thread still ask.
+- In a verified internal chat (private in Teams), ask “Turn off refunds on our team shop account.” Only account managers can approve changes.
+- Removing a member removes their private and shared accounts, and their access to other people's. Deleting the team removes all of its accounts.
 
 ## Common misconceptions
 
-- "An admin can use my private account." Private accounts are visible and usable only by the member who added them.
-- "If my private account expired, Waka will use the team account instead." Waka does not switch to a different account type on its own; it asks first.
-- "An admin can turn my private account into a team account." Admins cannot see other members' private accounts, so they cannot convert them; an admin adds a separate team account instead.
-- "A member can fix an expired team account." Only admins can reconnect team accounts. Members see "Only an admin can manage team connections."
+- "An admin can use my private or shared account." Only you and the teammates you choose can see or use it.
+- "If my private account expired, Waka will use the team account instead." Waka asks before switching account types.
+- "Teammates can change an account I share." They can only use it or remove it from their list.
+- "An admin can turn my account into a team account." Only you can.
+- "Sharing with the whole team hands my account to the admins." You keep managing it unless an admin reconnects it or makes it their own.
+- "Any member can fix an expired team account." Only someone who manages it can reconnect it.

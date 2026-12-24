@@ -1,5 +1,5 @@
 import { authBaseURL } from "../auth/origin";
-import { docsPublicOrigin, isDocsPublicHost } from "../docs-origin";
+import { DOC_DOMAIN_ORIGIN, docsPublicOrigin, isDocsPublicHost } from "../docs-origin";
 import { requestLocale } from "@/lib/locale";
 import { workspaceBlobStore } from "./blob-runtime";
 import { docRequestUserId } from "./doc-access";
@@ -15,9 +15,11 @@ export async function serveDocFile(request: Request, docId: string, mode: DocFil
     const blobs = workspaceBlobStore();
     // Next can construct request.url from its bind address. The frame script must match the browser's origin.
     const share = docsPublicOrigin();
-    const origin = share ? (isDocsPublicHost(request) ? share : new URL(authBaseURL()).origin) : url.origin;
+    const origin = request.headers.get(DOC_DOMAIN_ORIGIN) ??
+      (share ? (isDocsPublicHost(request) ? share : new URL(authBaseURL()).origin) : url.origin);
     return await docFileResponse({
       blobs, docId, mode, origin, signal: request.signal,
+      destination: request.headers.get("sec-fetch-dest"), site: request.headers.get("sec-fetch-site"), userAgent: request.headers.get("user-agent"),
       userId, version, snapshot: docSnapshotParam(url),
     });
   } catch (error) {

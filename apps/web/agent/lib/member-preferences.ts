@@ -25,6 +25,7 @@ export function memberPreferences(ctx: DynamicContext, scope: SessionIdentity) {
       .then(requireRow);
     const user = org.members[0]?.user;
     const locale = isLocale(user?.locale) ? user.locale : "en";
-    return { locale, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : locale, timeZone: resolveTimeZone(user?.timeZone, org.timeZone) };
+    const teamLanguage = isLocale(org.replyLanguage) ? org.replyLanguage : undefined;
+    return { locale, teamLanguage, replyLanguage: teamLanguage ?? locale, timeZone: resolveTimeZone(user?.timeZone, org.timeZone) };
   });
 }

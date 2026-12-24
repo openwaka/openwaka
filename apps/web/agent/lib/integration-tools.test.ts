@@ -23,7 +23,7 @@ import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
 import { CALL_FAILED, record } from "./tool-support";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
-import { connectorTools } from "../tools/connectors";
+import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import { redactResponse, teamMcpConnections } from "../connections/mcp";
 import { bashTool } from "../tools/bash";
 import { webFetchTool } from "../tools/web_fetch";
@@ -66,6 +66,184 @@ function assertSavedRows(summary: unknown, files: Map<string, string>, folder: s
   assert.match(String(view.hint), /Python or jq.*openpyxl/);
   assert.ok(JSON.stringify(view).length < 1_000);
 }
+
+test("connector_manage_account binds one rename confirmation to the requester and the whole plan", async t => {
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Rename", slug: organizationId });
+  const owner = await member(organizationId), admin = await member(organizationId);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, admin.memberId));
+  t.mock.method(OomolTeamClient.prototype, "getService", async () => ({ displayName: "Gmail" }));
+  const tool = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture" })!.connector_manage_account!;
+  assert.equal(tool.availableInSubagents, false);
+  const policy = tool.approval!;
+  assert.ok("request" in policy && typeof policy.request === "function" && policy.prompt && policy.response);
+  const { request, prompt, response } = policy;
+  const personal = (account: string, newName: string) => ({ account, newName, scope: "personal" as const });
+  const team = (account: string, newName: string) => ({ account, newName, scope: "team" as const });
+  type Rename = ReturnType<typeof personal | typeof team>;
+  function card(renames: Rename[], ctx = context(owner), service = "gmail") {
+    const toolInput = { action: "rename" as const, service, renames, language: "en" as const };
+    const callId = randomUUID(), principal = ctx.session.auth.current!;
+    const approved = { ...ctx, callId, approval: { responder: principal } } as ToolContext;
+    return {
+      request: () => request({ ...ctx, callId, toolInput } as never),
+      prompt: () => prompt({ callId, input: toolInput } as never),
+      answer: (responder = principal, decision = "approve") => response({
+        session: ctx.session, request: { principal, callId, toolInput }, response: { principal: responder, decision },
+      } as never),
+      execute: async (changes = renames) => tool.execute({ ...toolInput, renames: changes }, approved),
+      unapproved: async () => tool.execute(toolInput, { ...ctx, callId }),
+    };
+  }
+  async function approve(review: ReturnType<typeof card>) {
+    assert.equal(await review.request(), "user-approval");
+    assert.equal((await review.answer()).status, "allowed");
+  }
+  async function add(accountLabel: string, who: typeof owner, isTeam = false, status = "active") {
+    const id = randomUUID();
+    await db.insert(tables.connection).values({
+      id, organizationId, provider: "gmail", accountLabel, status, connectedByUserId: who.userId,
+      ownerMemberId: isTeam ? null : who.memberId, remoteUserId: isTeam ? organizationId : who.memberId,
+      connectedAccountId: randomUUID(), providerConfigId: "config", remoteProjectId: "project",
+    });
+    return id;
+  }
+  const label = async (id: string) => (await db.query.connection.findFirst({ where: { id } }))?.accountLabel;
+  const mine = await add("My inbox", owner);
+  const other = await add("Private", admin);
+  const borrowed = await add("Borrowed", admin);
+  await db.insert(tables.connectionMemberAccess).values({ connectionId: borrowed, organizationId, memberId: owner.memberId });
+  const first = await add("First", owner, true);
+  const second = await add("Second", admin, true, "expired");
+  const third = await add("Third", admin, true);
+
+  await t.test("only the requester can approve, and the normalized personal name is committed once", async () => {
+    const review = card([personal("My inbox", "  Order   Desk ")]);
+    await assert.rejects(review.unapproved, /requires approval/);
+    assert.equal(await review.request(), "user-approval");
+    assert.equal(review.prompt(), "Rename Gmail account?\n• My inbox (personal) → Order Desk");
+    assert.equal((await review.answer(context(admin).session.auth.current!)).status, "rejected");
+    assert.equal(await label(mine), "My inbox");
+    assert.equal((await review.answer()).status, "allowed");
+    assert.deepEqual(await review.execute(), {
+      ok: true, service: "gmail", serviceName: "Gmail", renamed: [{ from: "My inbox", to: "Order Desk", scope: "personal" }],
+    });
+    assert.equal(await label(mine), "Order Desk");
+    await assert.rejects(review.execute, /fresh approval/);
+  });
+
+  await t.test("rejects missing or denied consent and changes to the approved name or grant", async () => {
+    const input = [personal("Order Desk", "Orders")];
+    const missing = card(input);
+    assert.equal(await missing.request(), "user-approval");
+    await assert.rejects(missing.execute, /approval/);
+    const denied = card(input);
+    assert.equal(await denied.request(), "user-approval");
+    await denied.answer(undefined, "deny");
+    await assert.rejects(denied.execute, /approval/);
+    const changed = card(input);
+    await approve(changed);
+    await assert.rejects(changed.execute([personal("Order Desk", "Other")]), /changed/);
+    const stale = card(input);
+    await approve(stale);
+    await db.update(tables.connection).set({ connectedAccountId: randomUUID() }).where(eq(tables.connection.id, mine));
+    assert.equal(await stale.request(), "user-approval");
+    await assert.rejects(stale.execute, /changed/);
+    assert.equal(await label(mine), "Order Desk");
+  });
+
+  await t.test("checks names, duplicates, service-wide conflicts and ownership before review", async () => {
+    for (const [entries, reason] of [
+      [[], /Invalid/], [Array(21).fill(team("First", "Next")), /Invalid/],
+      [[team("First", " ")], /1–40/], [[team("First", "x".repeat(41))], /40/],
+      [[team("First", " First ")], /unchanged/], [[team("First", "Private")], /taken/],
+      [[team("First", "One"), team("First", "Two")], /only once/],
+      [[team("First", "New  name"), personal("Order Desk", "New name")], /distinct/],
+      [[team("Second", "Other")], /Only a team admin/],
+      [[personal("Private", "Other")], /personal.*Private/], [[personal("Borrowed", "Other")], /personal.*Borrowed/],
+      [[personal("First", "One")], /personal.*First/],
+    ] as const) {
+      const result = record(await card([...entries]).request());
+      assert.equal(result?.type, "denied");
+      assert.match(String(result.reason), reason);
+    }
+    assert.equal(record(await card([team("First", "Valid")], context(owner), "bad/service").request())?.type, "denied");
+    assert.equal(record(await card([personal("Order Desk", "Valid")], context(admin)).request())?.type, "denied");
+    assert.equal(await label(other), "Private");
+    const ownTeam = card([team("First", "Support")]);
+    await approve(ownTeam);
+    await ownTeam.execute();
+    assert.equal(await label(first), "Support");
+  });
+
+  await t.test("rechecks the whole batch after a label change and loss of admin rights", async () => {
+    const entries = [team("Support", "One"), team("Second", "Two")];
+    const stale = card(entries, context(admin));
+    await approve(stale);
+    await db.update(tables.connection).set({ accountLabel: "Changed" }).where(eq(tables.connection.id, second));
+    await assert.rejects(stale.execute, /Second/);
+    assert.equal(await label(first), "Support");
+    await db.update(tables.connection).set({ accountLabel: "Second" }).where(eq(tables.connection.id, second));
+    const demoted = card(entries, context(admin));
+    await approve(demoted);
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, admin.memberId));
+    await assert.rejects(demoted.execute, /access changed/);
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, admin.memberId));
+    assert.equal(await label(second), "Second");
+  });
+
+  await t.test("one admin card handles a swap, an expired account and a third rename", async t => {
+    const events = captureProductEvents(t);
+    const review = card([team("Support", "Second"), team("Second", "Support"), team("Third", "Orders")], context(admin));
+    await approve(review);
+    assert.equal(review.prompt(), "Rename 3 Gmail accounts?\n• Support (team) → Second\n• Second (team) → Support\n• Third (team) → Orders");
+    const result = await review.execute();
+    assert.ok("renamed" in result && result.renamed?.length === 3);
+    assert.deepEqual(await Promise.all([first, second, third].map(label)), ["Second", "Support", "Orders"]);
+    assert.equal((await db.query.connection.findFirst({ where: { id: second } }))?.status, "expired");
+    const sent = await events.next();
+    assert.deepEqual([sent.event, sent.distinct_id, sent.properties.org_id, sent.properties.batch_size],
+      ["waka_connector_accounts_renamed", admin.userId, organizationId, 3]);
+    assert.doesNotMatch(JSON.stringify(sent), /Support|Orders|Second|gmail/);
+    await assert.rejects(review.execute, /approval/);
+    await events.none();
+  });
+
+  await t.test("competing approved chains cannot overwrite each other or leave partial names", async () => {
+    const ids = await Promise.all(["East", "West", "North", "South"].map(name => add(name, owner, true)));
+    const a = card([team("East", "West"), team("West", "Sales")]);
+    const b = card([team("North", "South"), team("South", "Sales")]);
+    await Promise.all([approve(a), approve(b)]);
+    const results = await Promise.allSettled([a.execute(), b.execute()]);
+    assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+    assert.deepEqual(await Promise.all(ids.map(label)), results[0].status === "fulfilled"
+      ? ["West", "Sales", "North", "South"] : ["East", "West", "South", "Sales"]);
+  });
+
+  await t.test("Slack rechecks room access and excludes shared personal accounts", async t => {
+    await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, owner.userId));
+    const { attrs, room } = await slackRoomFixture(t, organizationId, { USENDER: owner.userId + "@example.test" });
+    const current = memberAuth("waka-slack", { ...owner, orgId: organizationId }, attrs("CROOM:123.456"));
+    const base = context(owner);
+    const ctx = { ...base, session: { ...base.session, auth: { current, initiator: current } } };
+    const own = [personal("Order Desk", "New")];
+    assert.equal(record(await card(own, ctx).request())?.type, "denied");
+    const review = card([team("Second", "New")], ctx);
+    await approve(review);
+    await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
+      .where(eq(tables.slackConnection.organizationId, organizationId));
+    await assert.rejects(review.execute, /disabled/);
+    assert.equal(record(await card(own, ctx).request())?.type, "denied");
+    await db.insert(tables.connectionMemberAccess).values({ organizationId, connectionId: mine, memberId: admin.memberId });
+    assert.equal(record(await card(own, ctx).request())?.type, "denied");
+    for (const state of ["external", "unavailable"] as const) {
+      room[state] = true;
+      assert.equal(record(await card(own, ctx).request())?.type, "denied");
+      room[state] = false;
+    }
+    assert.equal(await label(first), "Second");
+  });
+});
 
 test("the catalog and invitation arguments gate outgoing calls before any provider request", async (t) => {
   let entry: Record<string, unknown> = {};
@@ -125,7 +303,8 @@ test("the catalog and invitation arguments gate outgoing calls before any provid
   entry = { service: "gmail", operationType: "write", actionId: "gmail.send_email" };
   const send = { actionId: "gmail.send_email" };
   await assert.rejects(async () => tool.execute(send, ctx), /requires approval/);
-  const reason = "This action needs approval. Ask the person to request it in their WhatsApp chat.";
+  // Account policy lookup requires a verified task recipient even for a default Ask action.
+  const reason = "This scheduled run has no verified recipient.";
   assert.deepEqual(await decide(send, scheduled.session), { type: "denied", reason });
   await assert.rejects(async () => tool.execute(send, scheduled), { message: reason });
   assert.equal(requests.length, cases.length + 3);
@@ -167,7 +346,7 @@ test("connector calls see team and own accounts and only send server-selected se
   const selectors: unknown[] = [];
   let badCatalog = false;
   let failureResponse: { status: number; body: Record<string, unknown> } | undefined;
-  let rejectRecipient: string | undefined;
+  let rejectTarget: string | undefined;
   let rejection = "invalid_input";
   let providerOutput: unknown = "provider result";
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
@@ -179,7 +358,7 @@ test("connector calls see team and own accounts and only send server-selected se
     }
     if (failureResponse) return Response.json({ success: false, ...failureResponse.body }, { status: failureResponse.status });
     selectors.push(payload);
-    if (rejectRecipient && payload.input.to === rejectRecipient) {
+    if (rejectTarget && (payload.input.to ?? payload.input.path) === rejectTarget) {
       return Response.json({ errorCode: rejection, message: "Rejected" }, { status: 422 });
     }
     return Response.json({ data: { output: providerOutput } });
@@ -284,6 +463,39 @@ test("connector calls see team and own accounts and only send server-selected se
     await assert.rejects(async () => run("six"), /new approval/);
     assert.equal(selectors.length, start + 6);
 
+    await t.test("one review writes selected repository files in order, even across a failure", async t => {
+      const before = selectors.length;
+      const actionId = "github.create_or_update_file";
+      const files = { ...input, items: Array.from({ length: 8 }, (_, i) => ({ actionId, input: {
+        owner: "acme", repo: "website", branch: "main", path: i + ".html", message: "Add pages", content: "Page " + i,
+      } })) };
+      const original = { ...action };
+      Object.assign(action, { actionId, operationType: "destructive" });
+      t.after(() => { Object.assign(action, original); rejectTarget = undefined; });
+      const callId = "files";
+      const review = () => request({ ...ctx, callId, toolInput: files } as never);
+      assert.equal(await review(), "user-approval");
+      assert.match(policy.prompt!({ input: files, callId, toolName: "connector_execute_batch" }), /^Write 8 files to acme\/website/);
+      assert.equal(selectors.length, before);
+      const approve = () => respond({ session: ctx.session, request: { interactionId: callId, callId, principal, toolInput: files },
+        response: { decision: "approve", principal: { ...principal,
+          attributes: { ...principal.attributes, batchInteraction: callId, batchSelection: "1,3,8" } } } } as never);
+      assert.equal((await approve()).status, "allowed");
+      rejectTarget = "2.html";
+      const execute = () => batch.execute(files, { ...approved, callId });
+      const result = await execute();
+      assert.ok("results" in result);
+      assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "written" : "failed")),
+        ["written", "declined", "failed", "declined", "declined", "declined", "declined", "written"]);
+      await assert.rejects(async () => execute(), /new approval/);
+      assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), [0, 2, 7].map(i => files.items[i].input));
+      assert.equal(await review(), "user-approval");
+      assert.equal((await approve()).status, "allowed");
+      files.items[0].input.content = "Changed after review";
+      await assert.rejects(async () => execute(), /new approval/);
+      assert.equal(selectors.length, before + 3);
+    });
+
     await t.test("only the member's exact selected positions are dispatched once", async () => {
       const before = selectors.length;
       await ask("subset");
@@ -324,6 +536,21 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), edited.items.map(item => item.input));
     });
 
+    await t.test("an invalid batch item identifies its position before approval", async () => {
+      Object.assign(action, { inputSchema: { type: "object", required: ["to"] } });
+      const before = selectors.length;
+      try {
+        const invalid = { ...input, items: [items[0], { ...items[1], input: { text: "example-private" } }] };
+        const rejection = await request({ ...ctx, toolInput: invalid } as never);
+        assert.equal(record(rejection)?.type, "denied");
+        assert.match(String(record(rejection)?.reason), /Item 2.*required.*to/);
+        assert.doesNotMatch(JSON.stringify(rejection), /example-private/);
+        assert.equal(selectors.length, before);
+      } finally {
+        Reflect.deleteProperty(action, "inputSchema");
+      }
+    });
+
     await t.test("scheduled runs, invalid lists and a swapped account send nothing", async () => {
       const before = selectors.length;
       const scheduled = { ...ctx, session: { auth: { current: whatsappAuth({ orgId: me.organizationId, userId: null, memberId: null },
@@ -350,7 +577,7 @@ test("connector calls see team and own accounts and only send server-selected se
     await t.test("terminal account failures stop selected items and retain declines", async (t) => {
       const events = captureProductEvents(t);
       const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
-      rejectRecipient = items[2].input.to;
+      rejectTarget = items[2].input.to;
       for (const code of ["credential_expired", "connected_account_not_found"]) {
         const before: number = selectors.length;
         rejection = code;
@@ -364,9 +591,12 @@ test("connector calls see team and own accounts and only send server-selected se
           assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "sent" : "failed")),
             ["sent", "declined", "failed", "not_started", "declined", "not_started"]);
           assert.equal(selectors.length, before + 2);
-          const sent = await events.next();
-          const failed = await events.next();
-          const expired = await events.next();
+          // The SDK can deliver separate analytics batches out of order.
+          const captured = [await events.next(), await events.next(), await events.next()];
+          const sent = captured.find(e => e.event === "waka_connector_action_finished" && e.properties.outcome === "success");
+          const failed = captured.find(e => e.event === "waka_connector_action_finished" && e.properties.outcome === "failed");
+          const expired = captured.find(e => e.event === "waka_connection_reauth_required");
+          assert.ok(sent && failed && expired);
           assert.deepEqual([sent.event, sent.properties.scope, sent.properties.outcome], ["waka_connector_action_finished", "personal", "success"]);
           assert.deepEqual([failed.event, failed.properties.operation_class, failed.properties.outcome], ["waka_connector_action_finished", "write", "failed"]);
           assert.deepEqual([expired.event, expired.properties.reason], ["waka_connection_reauth_required", code === "credential_expired" ? "expired" : "revoked"]);
@@ -376,13 +606,13 @@ test("connector calls see team and own accounts and only send server-selected se
           await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, mine.id));
         }
       }
-      rejectRecipient = undefined;
+      rejectTarget = undefined;
       rejection = "invalid_input";
     });
 
     await t.test("reports each item and continues after a provider rejection", async () => {
       const before = selectors.length;
-      rejectRecipient = items[2].input.to;
+      rejectTarget = items[2].input.to;
       try {
         await ask("partial");
         await answer("partial", "approve");
@@ -392,7 +622,7 @@ test("connector calls see team and own accounts and only send server-selected se
         assert.equal(record(result.results[2])?.error, "invalid_input");
         assert.deepEqual(result.results.map(item => item.index), [1, 2, 3, 4, 5, 6]);
         assert.equal(selectors.length, before + 6);
-      } finally { rejectRecipient = undefined; }
+      } finally { rejectTarget = undefined; }
     });
   });
   await t.test("Slack actions recheck account access and apply standard approvals", async t => {
@@ -411,7 +641,7 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.ok("actions" in result);
       return result.actions[0].accounts.map(account => account.name).sort();
     };
-    assert.deepEqual(await list(channel), ["Team"]);
+    assert.deepEqual(await list(channel), ["Team", undefined]);
     assert.deepEqual(await list(dm), ["Mine", "Team"]);
     const policy = execute.approval!;
     assert.ok("request" in policy && typeof policy.request === "function");
@@ -434,18 +664,21 @@ test("connector calls see team and own accounts and only send server-selected se
     });
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, orgId));
-    assert.deepEqual(await list(channel), ["Mine"]);
+    assert.deepEqual(await list(channel), [undefined]);
     assert.deepEqual(await list(dm), ["Mine", "Team"]);
     assert.deepEqual(await list(context(me)), ["Mine", "Team"]);
     await assert.rejects(async () => execute.execute({ ...input, scope: "team" }, channel), /disabled/);
     await assert.rejects(async () => execute.execute({ actionId: input.actionId, account: "Team" }, channel), /Select a connected/);
     await assert.rejects(async () => tools.connector_connect.execute({ service: "github", scope: "team" }, channel), /disabled/);
-    assert.ok("result" in await execute.execute({ actionId: input.actionId }, channel));
-    assert.equal(record(selectors.at(-1))?.connectedAccountId, "ca_Mine");
+    const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
+    const state = new ContextContainer();
+    await contextStorage.run(state, async () => {
+      await assert.rejects(async () => execute.execute({ actionId: input.actionId }, channel), /requires approval/);
+    });
     const before = selectors.length;
     Object.assign(action, { actionId: "github.send_payment", operationType: "write" });
     const payment = { ...input, actionId: action.actionId };
-    assert.equal(await request({ ...channel, toolInput: payment } as never), "user-approval");
+    assert.equal(await contextStorage.run(state, () => request({ ...channel, toolInput: payment } as never)), "user-approval");
     await assert.rejects(async () => execute.execute(payment, dm), /requires approval/);
     const batch = tools.connector_execute_batch.approval!;
     assert.ok("request" in batch && typeof batch.request === "function");
@@ -486,6 +719,30 @@ test("connector calls see team and own accounts and only send server-selected se
     const asked = await tools.connector_connect.execute({ service: "github" }, context(me));
     assert.equal(record(asked)?.status, "already_connected");
   });
+  await t.test("Teams sign-in requires a private chat and a current installation", async t => {
+    const orgId = orgs[0].id;
+    const newcomer = await member(orgId);
+    const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, OOMOL_PERSONAL_API_KEY: "fixture" });
+    const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+    const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+    await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, organizationId: orgId, teamsTenantId });
+    function teamsContext(teamsConversationType: string) {
+      const current = memberAuth("waka-teams", { ...newcomer, orgId }, { teamsConnectionId, teamsTenantId, teamsConversationType });
+      return { ...context(newcomer), session: { auth: { current } } } as unknown as ToolContext;
+    }
+    const connect = async (scope: string) => tools.connector_connect.execute({ service: "github" }, teamsContext(scope));
+    const discover = dynamicEvaluate(dynamicConnectors);
+    for (const scope of ["channel", "groupChat", ""]) {
+      assert.equal(await discover(teamsContext(scope)), null);
+      await assert.rejects(connect(scope), /unavailable/);
+    }
+    assert.ok((await discover(teamsContext("personal"))).connector_connect);
+    await assert.rejects(connect("personal"), error => isConnectionAuthorizationRequiredError(error));
+    await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, teamsConnectionId));
+    assert.equal(await discover(teamsContext("personal")), null);
+    await assert.rejects(connect("personal"), /no longer connected|unavailable/);
+  });
   await t.test("a private WhatsApp chat sends a sign-in link for a missing account", async () => {
     // Telegram goes through the same channel check; its session needs a linked Telegram account to exist at all.
     const newcomer = await member(orgs[0].id);
@@ -512,6 +769,93 @@ test("connector calls see team and own accounts and only send server-selected se
     const started = await provider!.startAuthorization({ principal: { type: "user", id: newcomer.userId }, connection: { url: "" }, callbackUrl: "https://waka.test/cb" });
     assert.match(started.challenge.instructions ?? "", /^Abra o link para conectar sua própria conta/);
   });
+  await t.test("catalog fields are checked before a provider action", async (t) => {
+    const events = captureProductEvents(t);
+    const before = selectors.length;
+    const schema = { type: "object", required: ["project_id"], properties: { project_id: {} }, additionalProperties: false };
+    Object.assign(action, { inputSchema: schema });
+    t.after(() => Reflect.deleteProperty(action, "inputSchema"));
+    const run = (fields: Record<string, unknown>) => execute.execute({ ...input, input: fields }, context(me));
+    const missing = await run({ project: "example-secret-value" });
+    assert.equal(record(missing)?.error, "invalid_input");
+    assert.match(String(record(missing)?.detail), /project_id/);
+    const extra = await run({ project_id: 1, extra: "example-secret-value" });
+    assert.match(String(record(extra)?.detail), /project_id/);
+    assert.doesNotMatch(JSON.stringify([missing, extra]), /example-secret-value/);
+    assert.equal(selectors.length, before);
+    await events.none();
+    schema.additionalProperties = true;
+    assert.equal(record(await run({ project_id: 1, extra: false }))?.ok, true);
+    assert.equal((await events.next()).properties.outcome, "success");
+    await events.none();
+  });
+
+  await t.test("Google Drive reads drop or rename parameters of Google's own API", async (t) => {
+    const before = { ...action };
+    t.after(() => { Reflect.deleteProperty(action, "inputSchema"); Object.assign(action, before); });
+    await db.insert(tables.connection).values({
+      organizationId: me.organizationId, ownerMemberId: me.memberId, provider: "googledrive", remoteUserId: me.memberId,
+      remoteProjectId: "project", providerConfigId: "pc_drive", connectedAccountId: "ca_Drive", accountLabel: "Drive", status: "active",
+    });
+    const run = async (name: string, accepted: string[], fields: Record<string, unknown>) => {
+      Object.assign(action, { service: "googledrive", actionId: "googledrive." + name, operationType: "read",
+        inputSchema: { type: "object", properties: Object.fromEntries(accepted.map(field => [field, {}])), additionalProperties: false } });
+      const result = await execute.execute({ actionId: action.actionId, scope: "personal", input: fields }, context(me));
+      return record(result)?.ok ? record(selectors.at(-1))?.input : record(result)?.detail;
+    };
+    const list = ["q", "pageSize", "supportsAllDrives"];
+    assert.deepEqual(await run("files.list", list, { q: "a", supportsAllDrives: true, fields: "files(id,name)" }), { q: "a", supportsAllDrives: true });
+    const get = ["fileId", "includeSharedDrives"];
+    assert.deepEqual(await run("files.get", get, { fileId: "f", supportsAllDrives: false }), { fileId: "f", includeSharedDrives: false });
+    assert.deepEqual(await run("files.get", get, { fileId: "f", supportsAllDrives: true, includeSharedDrives: false }), { fileId: "f", includeSharedDrives: false });
+    // Anything else could change what is read, so the model still has to correct it.
+    assert.match(String(await run("files.list", list, { q: "a", folder: "x" })), /Unexpected input field/);
+    assert.match(String(await run("files.export", ["fileId"], { fileId: "f", supportsAllDrives: true })), /Unexpected input field/);
+  });
+
+  await t.test("read retries reach the provider and missing scopes identify who can reconnect", async (t) => {
+    const events = captureProductEvents(t);
+    const ctx = context(me);
+    const query = { actionId: "github.run_query", scope: "personal" as const };
+    const originalId = action.actionId;
+    Object.assign(action, { actionId: query.actionId, requiredScopes: ["reports.read"] });
+    t.after(() => {
+      failureResponse = undefined;
+      action.actionId = originalId;
+      Reflect.deleteProperty(action, "requiredScopes");
+    });
+    const run = (fields: Record<string, unknown>) => execute.execute({ ...query, input: fields }, ctx);
+    const event = async (outcome: string) => {
+      const sent = await events.next();
+      assert.deepEqual([sent.event, sent.properties.operation_class, sent.properties.outcome], ["waka_connector_action_finished", "read", outcome]);
+      assert.doesNotMatch(JSON.stringify(sent), /SELECT|reports.read|example-private/);
+    };
+    failureResponse = { status: 400, body: { errorCode: "invalid_input", message: "Unknown column" } };
+    assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.error, "invalid_input");
+    await event("failed");
+    failureResponse = undefined;
+    assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.ok, true);
+    await event("success");
+    failureResponse = { status: 403, body: { errorCode: "scope_missing" } };
+    const denied = await run({ project_id: 1, query: "SELECT 2" });
+    assert.equal(record(denied)?.error, "scope_missing");
+    assert.match(String(record(denied)?.guidance), /Integrations/);
+    const guidance = String(record(denied)?.guidance);
+    assert.match(guidance, /reports.read/);
+    assert.match(guidance, /If your team uses its own OAuth app.*admin.*permission.*settings.*Reconnect your private account/);
+    await event("failed");
+    const deniedTeam = await execute.execute({ ...query, scope: "team", input: { query: "SELECT 2" } }, ctx);
+    assert.match(String(record(deniedTeam)?.guidance), /settings.*Have the member who connected the team account or a team admin reconnect it/);
+    await event("failed");
+    failureResponse = { status: 408, body: { errorCode: "timeout" } };
+    await assert.rejects(async () => run({ query: "SELECT 3" }), /timeout/);
+    await event("failed");
+    failureResponse = undefined;
+    assert.equal(record(await run({ query: "SELECT 3" }))?.ok, true);
+    await event("success");
+    await events.none();
+  });
+
   badCatalog = true;
   await assert.rejects(async () => tools.connector_search_actions.execute({ q: "search" }, context(me)), /response was invalid/);
   const events = captureEvents(t);
@@ -674,8 +1018,12 @@ test("AIsa tools require a key, enforce exact quotes and report unknown paid exe
   await assert.rejects(async () => running.execute({ calls: [{ tool: "get_weather", arguments: { city: "Paris" } }] }, ctx), /exact tools and arguments/);
   assert.equal(record(await running.execute(input, ctx))?.ok, true);
   failRun = true;
+  const message = "The outcome is unknown and may already have taken effect. Check the result before retrying.";
   assert.deepEqual(await running.execute(input, ctx), {
-    ok: false, error: "unknown", spentMicros: 10_000, billedMicros: 0, message: "The outcome is unknown and may already have taken effect. Check the result before retrying.",
+    ok: false, error: "unknown", spentMicros: 10_000, billedMicros: 0, message,
+    calls: [{ tool: "get_weather", itemIndex: 1, ok: false, error: "unknown", message }],
+    report: { outcome: "unknown", counts: { succeeded: 0, no_results: 0, failed: 0, unknown: 1 },
+      items: [{ itemIndex: 1, tool: "get_weather", outcome: "unknown", retry: "do_not_retry" }] },
   });
   assert.deepEqual(called, ["batch_quote", "batch_use", "batch_use"]);
 });
@@ -903,6 +1251,130 @@ test("AIsa locates rejected inputs without reflecting messages, credentials or a
     ["forecast", 1, "city", "invalid_arguments"], ["forecast", 2, undefined, "rate_limited"],
   ]);
   assert.match(String(record(result.calls?.[1])?.message), /do not retry automatically/);
+});
+
+test("AIsa reports each lookup in fully rejected and mixed batches", async t => {
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Lookup", slug: orgId });
+  const owner = await member(orgId);
+  const env = { NODE_ENV: "test", AISA_API_KEY: "fixture" } as const;
+  const rejects = [
+    [{ code: "invalid_arguments" }, "after_correction"], [{ status: 429 }, "later"],
+    [{ status: 401 }, "after_access_restored"], [{ status: 402 }, "after_funding"],
+    [{ code: "not_found" }, "do_not_retry"], [{ type: "permission" }, "after_access_restored"],
+    [{ type: "payment" }, "after_funding"], [{ message: "Provider rejected the request" }, "do_not_retry"],
+  ] as const;
+  const mixed = [
+    [[], "no_results"], [{ results: [] }, "no_results"], [{ search_metadata: { id: "mock" }, local_map: {}, local_results: [] }, "no_results"],
+    [[{ title: "match" }], "succeeded"], [{ title: "match", tags: [] }, "succeeded"],
+    [[{ body: "x".repeat(12_000) }], "succeeded"],
+  ] as const;
+  let entries: object[] = [];
+  let dispatched = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    const { params } = JSON.parse(String(options.body));
+    if (params.name === "batch_use") dispatched++;
+    const results = params.name === "batch_quote" ? params.arguments.calls.map(({ call_id }: { call_id: string }) => ({
+      call_id, successful: true, data: { currency: "USD", estimated_cost_micros_usd: 10 },
+    })) : entries;
+    return Response.json({ id: 1, result: { structuredContent: { results } } });
+  });
+  async function run(count: number, blockedRetries: number[] = []) {
+    const ctx = context(owner);
+    const input = { calls: Array.from({ length: count }, (_, i) => ({ tool: "lookup", arguments: { query: String(i) } })) };
+    const output = await aisaTools(env)!.aisa_quote.execute(input, ctx);
+    const quote = { callId: "q", name: "aisa_quote", kind: "tool", label: "Quote", state: "completed", input, output } as CallObservation;
+    const tool = aisaTools(env, [quote], ctx.session)!.aisa_run;
+    const raw = await tool.execute(input, ctx);
+    assert.ok("ok" in raw);
+    const workspace = resultWorkspace();
+    for (const target of [workspace.ctx, {} as ToolModelOutputContext]) {
+      const projection = await tool.toModelOutput!(raw, target);
+      assert.equal(projection.type, raw.ok || raw.report?.outcome === "partial" ? "json" : "error-text");
+      const view = projection.type === "error-text" ? JSON.parse(projection.value) : projection.value;
+      assert.deepEqual(record(view)?.report, raw.report);
+    }
+    const before = dispatched;
+    for (const itemIndex of blockedRetries) {
+      const retry = { calls: [input.calls[itemIndex - 1]] };
+      await assert.rejects(async () => tool.execute(retry, ctx), /Do not repeat a lookup with an unknown outcome/);
+    }
+    assert.equal(dispatched, before);
+    return raw;
+  }
+  for (const [data, outcome] of mixed) {
+    entries = [
+      { call_id: "c3", successful: false, error: { code: "invalid_arguments" } },
+      { call_id: "c1", successful: true, customer_cost_micros_usd: 6, data },
+    ];
+    const raw = await run(3);
+    assert.equal(raw.ok, false);
+    assert.equal(raw.billedMicros, 6);
+    assert.deepEqual(raw.report, {
+      outcome: "partial", counts: { succeeded: Number(outcome === "succeeded"), no_results: Number(outcome === "no_results"), failed: 1, unknown: 1 },
+      items: [
+        { itemIndex: 1, tool: "lookup", outcome, retry: "do_not_retry" },
+        { itemIndex: 2, tool: "lookup", outcome: "unknown", retry: "do_not_retry" },
+        { itemIndex: 3, tool: "lookup", outcome: "failed", retry: "after_correction" },
+      ],
+    });
+  }
+  for (const [error, retry] of rejects) {
+    entries = [{ call_id: "c2", successful: false, error: { code: "not_found" } }, { call_id: "c1", successful: false, error }];
+    const raw = await run(2);
+    assert.equal(raw.ok, false);
+    assert.deepEqual(raw.report, {
+      outcome: "failed", counts: { succeeded: 0, no_results: 0, failed: 2, unknown: 0 },
+      items: [
+        { itemIndex: 1, tool: "lookup", outcome: "failed", retry },
+        { itemIndex: 2, tool: "lookup", outcome: "failed", retry: "do_not_retry" },
+      ],
+    });
+  }
+  entries = [{ call_id: "c1", successful: true, data: { count: 5 } }];
+  const complete = await run(1);
+  assert.equal(complete.ok, true);
+  assert.equal(complete.report?.items[0].outcome, "succeeded");
+  entries = [
+    { call_id: "c1", successful: true, data: null, customer_cost_micros_usd: 7 },
+    { call_id: "c2", data: [], customer_cost_micros_usd: 20 },
+    { call_id: "c3", successful: false, customer_cost_micros_usd: 30 },
+    { call_id: "c3", successful: true, data: [], customer_cost_micros_usd: 40 },
+  ];
+  const ambiguous = await run(3, [2, 3]);
+  assert.equal(ambiguous.spentMicros, 27);
+  assert.equal(ambiguous.billedMicros, 7);
+  assert.equal(ambiguous.report?.outcome, "unknown");
+  assert.deepEqual(ambiguous.report?.items.map(item => [item.outcome, item.retry]), Array(3).fill(["unknown", "do_not_retry"]));
+
+  entries = [{ call_id: "c1", successful: true, data: { total: 7, data: { results: [] } } }];
+  assert.equal((await run(1)).report?.items[0].outcome, "unknown");
+
+  await t.test("paid batch analytics report execution independently of usable data and confirmed charges", async t => {
+    const events = captureProductEvents(t);
+    const first = { call_id: "c1", successful: true, data: null, customer_cost_micros_usd: 7 };
+    const rejected = { call_id: "c2", successful: false };
+    const scenarios = [
+      { replies: [first], count: 1, report: "unknown", execution: "completed", chargeKnown: true },
+      { replies: [{ ...first, data: {} }], count: 1, report: "unknown", execution: "completed", chargeKnown: true },
+      { replies: [first, rejected], count: 2, report: "unknown", execution: "partial", chargeKnown: true },
+      { replies: [{ ...rejected, call_id: "c1" }], count: 1, report: "failed", execution: "failed", chargeKnown: true },
+      { replies: [first], count: 2, report: "unknown", execution: "unknown", chargeKnown: false },
+      { replies: [{ call_id: "c1", successful: true, data: [1] }], count: 1, report: "completed", execution: "completed", chargeKnown: false },
+    ];
+    for (const scenario of scenarios) {
+      entries = scenario.replies;
+      const raw = await run(scenario.count);
+      assert.equal(raw.report?.outcome, scenario.report);
+      const captured = [await events.next(), await events.next()];
+      assert.ok(captured.some(event => event.event === "waka_paid_call_quoted"));
+      const finished = captured.find(event => event.event === "waka_paid_call_finished");
+      assert.ok(finished);
+      assert.equal(finished.properties.outcome, scenario.execution);
+      assert.equal(finished.properties.charge_known, scenario.chargeKnown);
+    }
+    await events.none();
+  });
 });
 
 test("AIsa quotes and runs show only bounded, redacted reasons for provider and lookup failures", async t => {
@@ -1365,6 +1837,136 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
     /Extra Params Service \(unsupported_oauth\) is not supported for connection yet.*not available on the Integrations page/,
   );
   assert.equal(getTokenCalls, 0);
+});
+
+test("the call that adds an account Waka can watch tells the model once that it may offer that", async t => {
+  t.mock.property(process, "env", { ...process.env, VERCEL: "" });
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Watch", slug: orgId });
+  const me = await member(orgId);
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, me.userId));
+  let output: unknown = "provider result";
+  t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
+    const { pathname } = new URL(String(url));
+    if (pathname.endsWith("/mcp")) {
+      const { id, params } = JSON.parse(String(options?.body));
+      const actionId = String(params.arguments.actionId);
+      return Response.json({ jsonrpc: "2.0", id, result: { structuredContent: { action: {
+        service: actionId.split(".")[0], actionId, operationType: actionId.includes("send") ? "write" : "read" } } } });
+    }
+    const service = pathname.split("/v1/providers/")[1];
+    if (service) return Response.json({ success: true, data: { service, displayName: "Gmail", authTypes: ["oauth2"], categories: [],
+      oauthClientConfig: { service, clientConfigPolicy: "default_only", configured: true, nextConnectSource: "default" } } });
+    return Response.json({ data: { output } });
+  });
+  const { attrs, room } = await slackRoomFixture(t, orgId, { USENDER: me.userId + "@example.test" });
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "team-key", OOMOL_PROJECT_API_KEY: "project-key", OOMOL_PROJECT_ID: "project",
+    OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test", OOMOL_WEBHOOK_SECRET: "whsec_test",
+  };
+  const tools = connectorTools(env, context(me).session)!;
+  async function account(provider: string, personal = true) {
+    const id = randomUUID();
+    await db.insert(tables.connection).values({
+      id, organizationId: orgId, ownerMemberId: personal ? me.memberId : null, remoteUserId: personal ? me.memberId : orgId, provider,
+      providerConfigId: "pc_" + provider, remoteProjectId: "project", connectedAccountId: "ca_" + id, accountLabel: "Inbox " + id.slice(0, 4), status: "active",
+    });
+    return id;
+  }
+  /** A resumed call: eve hands back the sign-in it finished, for a new account ("new") or a reconnect (the account's ID). */
+  const resumed = (id: string, intent = "new", current = memberAuth("waka-web", { ...me, orgId })) => {
+    const base = context(me);
+    return { ...base, session: { ...base.session, auth: { current } },
+      getToken: async (provider: never, options: { authKey: string }) =>
+        options.authKey.split(":")[3] === intent ? { token: id } : (base.getToken as (provider: never) => unknown)(provider),
+    } as unknown as ToolContext;
+  };
+  const noteOf = (result: unknown) => record(result)?.note;
+  const offer = /When a customer emails my Gmail.*Finish the person's request first.*offer this once.*Never set it up unless they ask.*already came up/;
+  const gmail = await account("gmail");
+
+  const connected = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail));
+  assert.equal(record(connected)?.status, "connected");
+  assert.match(String(noteOf(connected)), offer);
+  const again = await tools.connector_connect.execute({ service: "gmail" }, context(me));
+  assert.deepEqual([record(again)?.status, noteOf(again)], ["already_connected", undefined], "a later call says nothing");
+  assert.match(String(noteOf(await tools.connector_connect.execute({ service: "gmail", another: true }, resumed(gmail)))), offer);
+
+  const read = { actionId: "gmail.search_threads" };
+  const { toModelOutput } = tools.connector_execute_action;
+  const execute = async (input: { actionId: string }, ctx: ToolContext) => {
+    const result = await tools.connector_execute_action.execute(input, ctx);
+    assert.ok("ok" in result);
+    return result;
+  };
+  const ran = await execute(read, resumed(gmail));
+  assert.equal(ran.ok, true);
+  assert.match(String(noteOf(ran)), offer);
+  assert.equal(noteOf(await execute(read, context(me))), undefined, "the next action says nothing");
+  output = Array.from({ length: 500 }, (_, id) => ({ id, name: "entry-" + id }));
+  const saved = await toModelOutput!(await execute(read, resumed(gmail)), resultWorkspace().ctx);
+  assert.match(String(noteOf(saved.value)), offer, "the note survives a result too large to show whole");
+  output = "provider result";
+  const signsInNow = { ...context(me), getToken: async () => ({ token: await account("outlook") }) } as unknown as ToolContext;
+  const needsApproval = await execute({ actionId: "outlook.send_email" }, signsInNow);
+  assert.equal(needsApproval.ok, false);
+  assert.match(String(noteOf(needsApproval)), /emails my Outlook/, "the retry after approval has no sign-in left to report");
+
+  await t.test("not after a reconnect", async () => {
+    const result = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, gmail));
+    assert.deepEqual([record(result)?.status, noteOf(result)], ["connected", undefined]);
+    assert.equal(noteOf(await execute(read, resumed(gmail, gmail))), undefined);
+    const [{ accountLabel }] = await db.select().from(tables.connection).where(eq(tables.connection.id, gmail));
+    assert.equal(noteOf(await tools.connector_connect.execute({ service: "gmail", account: accountLabel! }, resumed(gmail, gmail))), undefined);
+  });
+  await t.test("not for a service without examples, or without the project webhook", async () => {
+    const stripe = await account("stripe");
+    const result = await tools.connector_connect.execute({ service: "stripe" }, resumed(stripe));
+    assert.deepEqual([record(result)?.status, noteOf(result)], ["connected", undefined]);
+    const off = connectorTools({ ...env, OOMOL_WEBHOOK_SECRET: " " }, context(me).session)!;
+    assert.equal(noteOf(await off.connector_connect.execute({ service: "gmail" }, resumed(gmail))), undefined);
+  });
+  await t.test("not in scheduled and event runs", async () => {
+    const threadId = webThreadId(me.memberId);
+    const chat = await ensureChat({ organizationId: orgId, platform: "web", channelId: threadId, threadRootId: me.memberId, chatType: "p2p" });
+    const [turnId, scheduledSegmentId] = [randomUUID(), randomUUID()];
+    const fields = { organizationId: orgId, chatId: chat.id, turnId, parts: [] };
+    await db.insert(tables.message).values([
+      { ...fields, id: turnId, role: "user", createdByUserId: me.userId },
+      { ...fields, id: scheduledSegmentId, role: "assistant", status: "running" },
+    ]);
+    const scheduled = { scheduledOccurrenceId: "run", scheduledSegmentId, threadId };
+    for (const run of [scheduled, { ...scheduled, eventRunId: "run" }]) {
+      const auth = memberAuth("waka-web", { ...me, orgId }, run);
+      assert.equal(noteOf(await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, "new", auth))), undefined);
+      const result = await execute(read, resumed(gmail, "new", auth));
+      assert.deepEqual([result.ok, noteOf(result)], [true, undefined]);
+    }
+  });
+  await t.test("not in Teams, even in a verified private chat", async () => {
+    const [teamsConnectionId, teamsTenantId] = [randomUUID(), randomUUID()];
+    // The Slack fixture gave this test its own process.env.
+    process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId;
+    await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, organizationId: orgId, teamsTenantId });
+    const auth = memberAuth("waka-teams", { ...me, orgId }, { teamsConnectionId, teamsTenantId, teamsConversationType: "personal" });
+    const result = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, "new", auth));
+    assert.deepEqual([record(result)?.status, noteOf(result)], ["connected", undefined]);
+  });
+  await t.test("in an internal Slack room for a team account only, and never with outsiders", async () => {
+    const slack = memberAuth("waka-slack", { ...me, orgId }, attrs("CTEST:123.456"));
+    const team = await account("gmail", false);
+    const connect = () => tools.connector_connect.execute({ service: "gmail", scope: "team" }, resumed(team, "new", slack));
+    assert.match(String(noteOf(await connect())), offer);
+    await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
+    const personal = await tools.connector_connect.execute({ service: "gmail", scope: "personal" }, resumed(gmail, "new", slack));
+    assert.deepEqual([record(personal)?.status, noteOf(personal)], ["connected", undefined]);
+    await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: true }).where(eq(tables.slackConnection.organizationId, orgId));
+    for (const flag of ["external", "guest"] as const) {
+      room[flag] = true;
+      await assert.rejects(async () => connect(), /unavailable/);
+      room[flag] = false;
+    }
+  });
 });
 
 test("AIsa reports HTTP, transport and embedded provider failures without logging tool inputs or responses", async t => {

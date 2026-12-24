@@ -1,5 +1,7 @@
 "use client";
 
+import type { DocKind, DocSourceFormat, DocVisibility } from "@waka/db";
+import { signInFailed, signInStarted } from "@/lib/analytics/access-flow";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -11,7 +13,9 @@ import {
   CloudOff,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
+  ExternalLink,
   FileCode,
   FileDown,
   Globe,
@@ -26,17 +30,21 @@ import {
   Share2,
   Trash2,
   TriangleAlert,
+  Users,
 } from "lucide-react";
 import { cn } from "cn";
 
+import { ChannelLogo } from "@/components/brand-icons";
 import { DocEditInstructionDialog, DocManageDialog } from "@/components/doc-actions";
+import { DocDataStatus, DocLinkDialog, docLinkHref, useDocData } from "@/components/doc-live-data";
 import { DocShareDialog } from "@/components/doc-share-dialog";
-import { formatDocTime, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
+import { formatDocTime, hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
 import { PersonAvatar } from "@/components/person-avatar";
 import { DocStatusIllustration, STATUS_ACTION_CLASS, StatusPage } from "@/components/status-page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WakaMark } from "@/components/waka-mark";
@@ -48,7 +56,7 @@ import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
 type Attachment = { name: string; size: number };
-type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; visibility: "team" | "public"; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string } };
+type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; kind: DocKind; siteUrl?: string | null; live: boolean; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
 type History = { number: number; createdAt: string; publisherName: string | null };
 type Action = "rename" | "restore" | "delete";
 
@@ -57,9 +65,10 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
 
 /**
  * The reading page: a workbench toolbar over the published snapshot. The snapshot is the sandboxed HTML from
- * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session.
+ * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session. A site with sign-in runs at its own
+ * address instead, so the page links to it.
  */
-export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; publicOrigin: string | null; publicDocs: boolean }) {
+export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false, slackSignIn = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean; slackSignIn?: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
   const mobile = useIsMobile();
   const observedOpen = useRef(false);
@@ -74,6 +83,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const [historyError, setHistoryError] = useState(false);
   const [failed, setFailed] = useState<"access" | "error" | null>(null);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
+  const [slackWorkspace, setSlackWorkspace] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -88,6 +98,16 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const [deleted, setDeleted] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState<string | null>(null);
   const [attachmentError, setAttachmentError] = useState<{ key: string; message: string } | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  // The version whose page asks for live data that no longer has a source.
+  const [missingData, setMissingData] = useState<string | null>(null);
+  // Members pin the version they see; visitors pin the snapshot the metadata described.
+  const pinned = doc && (doc.member ? `version=${doc.version.number}` : `snapshot=${encodeURIComponent(doc.version.snapshot ?? "")}`);
+  const latestShown = doc?.version.number === doc?.currentVersion;
+  const dataMissing = !!pinned && missingData === pinned, showsData = latestShown && (doc?.live || dataMissing);
+  const liveData = useDocData(doc?.live && latestShown ? `/api/docs/${docId}/data?${pinned}` : null, frame, {
+    denied: () => setReload((n) => n + 1), newer: (version) => { if (doc && version > doc.currentVersion) setNewVersion(version); },
+  });
   const downloadVersion = doc?.member ? { version: doc.version.number, track: !publicDocs } : { snapshot: doc?.version.snapshot, track: !publicDocs };
   const download = useDocDownload(docId, doc?.title ?? "", downloadVersion);
   const pdf = useDocDownload(docId, doc?.title ?? "", { ...downloadVersion, format: "pdf" });
@@ -141,20 +161,25 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
           }
         }
       })
-      .catch((e: unknown) => {
+      .catch(async (e: unknown) => {
         if (!live) return;
         const status = e instanceof DocsRequestError ? e.status : null;
+        const unavailable = status !== null && [401, 403, 404].includes(status);
         if (!publicDocs && !observedFailure.current) {
           observedFailure.current = true;
-          trackProductEvent("waka_doc_access_failed", { surface: "reader", reason_class: status !== null && [401, 403, 404].includes(status) ? "unavailable" : "load_failed" });
+          trackProductEvent("waka_doc_access_failed", { surface: "reader", reason_class: unavailable ? "unavailable" : "load_failed" });
         }
-        setFailed(status !== null && [401, 403, 404].includes(status) ? "access" : "error");
+        const workspace = unavailable && slackSignIn
+          ? await docsRequest<{ name: string | null }>(`/api/docs/${docId}/slack-workspace`).catch(() => null) : null;
+        if (!live) return;
+        setSlackWorkspace(workspace?.name ?? null);
+        setFailed(unavailable ? "access" : "error");
         setFailedStatus(status);
       });
     return () => {
       live = false;
     };
-  }, [docId, selected, reload, initialized, publicDocs]);
+  }, [docId, selected, reload, initialized, publicDocs, slackSignIn]);
 
   useEffect(() => {
     if (!doc || deleted) return;
@@ -210,20 +235,33 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     }
   }
 
+  function trackOpened() {
+    if (publicDocs || doc?.id !== docId || observedOpen.current) return;
+    observedOpen.current = true;
+    trackProductEvent("waka_doc_opened", { org_id: doc.organizationId, visibility: doc.visibility, viewer_relation: doc.viewerRelation, live: doc.live });
+  }
+
   // The framed snapshot has no session, so its attachment links ask this page to download (public/doc-reader/frame.js).
   // Only a name in this version's attachment list is accepted. With the list unavailable, the notice under the
   // toolbar already says so and offers Retry.
   const onFrameMessage = useEffectEvent((event: MessageEvent) => {
     if (!doc || event.source !== frame.current?.contentWindow) return;
-    const data = event.data as { type?: unknown; name?: unknown } | null;
+    const data = event.data as { type?: unknown; name?: unknown; href?: unknown; missing?: unknown } | null;
     if (data?.type === "waka:doc-ready") {
-      if (!publicDocs && doc.id === docId && !observedOpen.current) {
-        observedOpen.current = true;
-        trackProductEvent("waka_doc_opened", { org_id: doc.organizationId, visibility: doc.visibility, viewer_relation: doc.viewerRelation });
-      }
+      liveData.send();
+      trackOpened();
       return;
     }
-    if (data?.type !== "waka:doc-attachment" || typeof data.name !== "string") return;
+    if (data?.type === "waka:doc-data-state") {
+      setMissingData(data.missing === true && pinned ? pinned : null);
+      return;
+    }
+    if (data?.type === "waka:doc-link") {
+      // Only a click can ask, and only one question at a time.
+      if ((doc.live || dataMissing) && navigator.userActivation?.isActive !== false) setLink((open) => open ?? docLinkHref(data.href));
+      return;
+    }
+    if (doc.version.sourceFormat === "html" || data?.type !== "waka:doc-attachment" || typeof data.name !== "string") return;
     if (doc.attachments?.some((item) => item.name === data.name)) void downloadAttachment(data.name);
   });
   useEffect(() => {
@@ -231,8 +269,11 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     return () => window.removeEventListener("message", onFrameMessage);
   }, []);
 
+  // A site with sign-in has no frame that reports when it is ready.
+  const onShown = useEffectEvent(() => { if (doc && hasSignIn(doc)) trackOpened(); });
   useEffect(() => {
     if (doc) document.title = doc.title;
+    onShown();
   }, [doc]);
 
   async function backToDocs() {
@@ -252,7 +293,8 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   async function copyLink() {
     if (!doc) return;
     try {
-      await navigator.clipboard.writeText(docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected }));
+      await navigator.clipboard.writeText(doc.siteUrl ?? (publicDocs && location.pathname === "/" ? location.origin + "/"
+        : docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected })));
       if (!publicDocs) trackProductEvent("waka_result_action", { action: "copy_link", object_kind: "doc", surface: "docs", evidence: "clipboard", outcome: "success", org_id: doc.organizationId });
       setCopied(true);
     } catch {
@@ -272,8 +314,9 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     return (
       <StatusPage
         illustration={<DocStatusIllustration tone="muted" badge={<Trash2 />} />}
-        title={tr("Doc deleted", "文档已删除", "Documento excluído", "Dokument gelöscht")}
-        description={tr("All versions were deleted and the link no longer works.", "所有版本已删除，链接已失效。", "Todas as versões foram excluídas e o link não funciona mais.", "Alle Versionen wurden gelöscht und der Link funktioniert nicht mehr.")}
+        title={doc?.kind === "site" ? tr("Site deleted", "站点已删除", "Site excluído", "Website gelöscht") : tr("Doc deleted", "文档已删除", "Documento excluído", "Dokument gelöscht")}
+        description={doc && hasSignIn(doc) ? tr("The site and all data people entered in it were deleted. The link no longer works.", "站点及其中录入的所有数据已删除，链接已失效。", "O site e todos os dados inseridos nele foram excluídos. O link não funciona mais.", "Die Website und alle darin eingegebenen Daten wurden gelöscht. Der Link funktioniert nicht mehr.")
+          : tr("All versions were deleted and the link no longer works.", "所有版本已删除，链接已失效。", "Todas as versões foram excluídas e o link não funciona mais.", "Alle Versionen wurden gelöscht und der Link funktioniert nicht mehr.")}
         aside={error ? <p role="alert" className="text-destructive">{error}</p> : null}
       >
         <Button className={STATUS_ACTION_CLASS} disabled={busy} onClick={() => void backToDocs()}>
@@ -285,7 +328,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   }
 
   if (failed) {
-    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, onRetry: () => {
+    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, slackWorkspace, onRetry: () => {
       if (!publicDocs) trackProductEvent("waka_recovery_action_taken", { action: "retry", surface: "reader", failure_class: "doc_load" });
       setReload((n) => n + 1);
     } };
@@ -315,10 +358,9 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     );
   }
 
-  const shared = doc.visibility === "public";
+  const shared = doc.visibility === "public", site = doc.kind === "site", signIn = hasSignIn(doc);
   const teamName = doc.organizationName;
-  // Members pin the version they see; visitors pin the snapshot the metadata described.
-  const frameSrc = `/p/${encodeURIComponent(docId)}/raw?${doc.member ? `version=${doc.version.number}` : `snapshot=${encodeURIComponent(doc.version.snapshot ?? "")}`}`;
+  const frameSrc = `/p/${encodeURIComponent(docId)}/raw?${pinned}`;
   const attachmentCount = doc.attachmentsStatus === "available" ? doc.attachments?.length ?? 0 : 0;
   const copyLabel = copied
     ? tr("Copied", "已复制", "Copiado", "Kopiert")
@@ -334,12 +376,21 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   // The snapshot renders its own attachment list; scroll the frame to it rather than duplicating it here.
   const showAttachments = () => frame.current?.contentWindow?.postMessage({ type: "waka:doc-show-attachments" }, "*");
 
+  const attachmentItems = doc.version.sourceFormat === "html"
+    ? doc.attachments?.map(({ name }) => (
+      <DropdownMenuItem key={name} onClick={() => void downloadAttachment(name)}>
+        <Paperclip /><span className="max-w-64 truncate">{name}</span>
+      </DropdownMenuItem>
+    ))
+    : <DropdownMenuItem onClick={showAttachments}><Paperclip />{attachmentsLabel}</DropdownMenuItem>;
   const downloadItems = (
     <>
-      <DropdownMenuItem disabled={download.busy} onClick={() => void download.download()}>
-        {download.busy ? <Loader2 className="animate-spin" /> : <FileCode />}
-        {htmlLabel}
-      </DropdownMenuItem>
+      {doc.live ? null : (
+        <DropdownMenuItem disabled={download.busy} onClick={() => void download.download()}>
+          {download.busy ? <Loader2 className="animate-spin" /> : <FileCode />}
+          {htmlLabel}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem disabled={pdf.busy} onClick={() => void pdf.download()}>
         {pdf.busy ? <Loader2 className="animate-spin" /> : <FileDown />}
         {pdf.label}
@@ -385,40 +436,42 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
               <p className="flex min-w-0 items-center truncate text-xs leading-4 text-muted-foreground tabular-nums" title={localTimeZone()}>
                 {doc.member ? (
                   <>
-                    {shared ? <Globe aria-hidden className="mr-1 size-3 shrink-0 text-success" /> : <Lock aria-hidden className="mr-1 size-3 shrink-0" />}
-                    <span className={shared ? "text-success" : undefined}>{shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
+                    {shared ? <Globe aria-hidden className="mr-1 size-3 shrink-0 text-success" /> : doc.visibility === "specific" ? <Lock aria-hidden className="mr-1 size-3 shrink-0" /> : <Users aria-hidden className="mr-1 size-3 shrink-0" />}
+                    <span className={shared ? "text-success" : undefined}>{doc.visibility === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
                   </>
                 ) : null}
-                <span className="truncate whitespace-pre">{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
+                <span className={cn("truncate whitespace-pre", showsData && "max-md:hidden")}>{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
+                {showsData ? (
+                  <span role="status" className="truncate whitespace-pre"><span className={doc.member ? undefined : "max-md:hidden"}>{" · "}</span><DocDataStatus state={liveData.state} missing={dataMissing} /></span>
+                ) : null}
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1 md:gap-1.5">
-            <div className="hidden items-center gap-1.5 md:flex">
-              <IconAction label={copyLabel} onClick={() => void copyLink()}>
-                {copied ? <Check /> : <Link2 />}
-              </IconAction>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-                  {download.busy || pdf.busy ? <Loader2 className="animate-spin" /> : <Download />}
-                  {tr("Download", "下载", "Baixar", "Herunterladen")}
-                  <ChevronDown className="text-muted-foreground" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-52">
-                  {downloadItems}
-                  {attachmentCount ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={showAttachments}>
-                        <Paperclip />
-                        {attachmentsLabel}
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            {signIn ? null : (
+              <div className="hidden items-center gap-1.5 md:flex">
+                <IconAction label={copyLabel} onClick={() => void copyLink()}>
+                  {copied ? <Check /> : <Link2 />}
+                </IconAction>
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+                    {download.busy || pdf.busy ? <Loader2 className="animate-spin" /> : <Download />}
+                    {tr("Download", "下载", "Baixar", "Herunterladen")}
+                    <ChevronDown className="text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-52">
+                    {downloadItems}
+                    {attachmentCount ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        {attachmentItems}
+                      </>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
 
             {doc.canManage ? (
               <Button
@@ -439,15 +492,10 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                 <MoreHorizontal />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-52">
-                {mobile ? (
+                {mobile && !signIn ? (
                   <>
                   {downloadItems}
-                  {attachmentCount ? (
-                    <DropdownMenuItem onClick={showAttachments}>
-                      <Paperclip />
-                      {attachmentsLabel}
-                    </DropdownMenuItem>
-                  ) : null}
+                  {attachmentCount ? attachmentItems : null}
                   <DropdownMenuItem onClick={() => void copyLink()}>
                     {copied ? <Check /> : <Link2 />}
                     {copyLabel}
@@ -469,12 +517,12 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => open("rename")}>
                       <Pencil />
-                      {tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
+                      {site ? tr("Rename site", "修改标题", "Renomear site", "Website umbenennen") : tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onClick={() => open("delete")}>
                       <Trash2 />
-                      {tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
+                      {site ? tr("Delete site", "删除站点", "Excluir site", "Website löschen") : tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
                     </DropdownMenuItem>
                   </>
                 ) : null}
@@ -487,8 +535,10 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
         {selected ? (
           <div className={`${BAND} bg-muted/50`}>
             <History className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1 text-foreground">
-              {tr(`Viewing v${selected}. The latest is v${doc.currentVersion}.`, `正在查看 v${selected}，最新是 v${doc.currentVersion}。`, `Visualizando v${selected}. A mais recente é v${doc.currentVersion}.`, `Sie sehen v${selected}. Die neueste Version ist v${doc.currentVersion}.`)}
+            <span className="min-w-0 flex-1 text-foreground max-sm:basis-4/5">
+              {signIn ? tr(`Viewing v${selected}. The live site runs v${doc.currentVersion}.`, `正在查看 v${selected}，线上站点运行的是 v${doc.currentVersion}。`, `Visualizando v${selected}. O site no ar usa a v${doc.currentVersion}.`, `Sie sehen v${selected}. Die aktive Website nutzt v${doc.currentVersion}.`)
+                : tr(`Viewing v${selected}. The latest is v${doc.currentVersion}.`, `正在查看 v${selected}，最新是 v${doc.currentVersion}。`, `Visualizando v${selected}. A mais recente é v${doc.currentVersion}.`, `Sie sehen v${selected}. Die neueste Version ist v${doc.currentVersion}.`)}
+              {doc.live && !latestShown ? " " + tr("Live data shows only in the latest version.", "实时数据只在最新版显示。", "Os dados ao vivo aparecem só na versão mais recente.", "Live-Daten erscheinen nur in der neuesten Version.") : null}
             </span>
             {doc.canManage && doc.version.number !== doc.currentVersion ? (
               <Button size="sm" variant="outline" onClick={() => open("restore")}>
@@ -519,7 +569,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
           </div>
         ) : null}
 
-        {doc.attachmentsStatus === "unavailable" ? (
+        {doc.attachmentsStatus === "unavailable" && !signIn ? (
           <div role="alert" className={`${BAND} text-destructive`}>
             <span className="flex min-w-0 flex-1 items-start gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -552,7 +602,12 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
         ) : null}
       </header>
 
-      <iframe ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
+      {signIn ? (
+        <SignInSite title={doc.title} url={doc.siteUrl} copied={copied} onCopy={() => void copyLink()} />
+      ) : (
+        // Live data must not leave the page, so it cannot open windows or start downloads. Links ask first.
+        <iframe sandbox={doc.live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"} ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
+      )}
 
       {doc.member ? (
         <Dialog open={versions} onOpenChange={setVersions}>
@@ -587,14 +642,16 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
           </DialogContent>
         </Dialog>
       ) : null}
-      {doc.canManage && editing ? <DocEditInstructionDialog id={docId} title={doc.title} onClose={() => setEditing(false)} /> : null}
+      {link ? <DocLinkDialog href={link} onClose={() => setLink(null)} /> : null}
+      {doc.canManage && editing ? <DocEditInstructionDialog id={docId} title={doc.title} signIn={signIn} onClose={() => setEditing(false)} /> : null}
       {doc.canManage && doc.organizationId ? (
         <DocShareDialog
+          customDomains={customDomains}
           publicOrigin={publicOrigin}
           doc={{ ...doc, organizationId: doc.organizationId }}
           open={sharing}
           onOpenChange={setSharing}
-          onSaved={(visibility) => setDoc((current) => (current ? { ...current, visibility } : null))}
+          onSaved={(visibility, sharedMembers) => setDoc((current) => (current ? { ...current, visibility, sharedMembers } : null))}
         />
       ) : null}
       {action && doc.organizationId ? (
@@ -618,6 +675,42 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   );
 }
 
+/** What the reader shows for a site with sign-in, whichever version is selected: the address always runs the latest. */
+function SignInSite({ title, url, copied, onCopy }: { title: string; url?: string | null; copied: boolean; onCopy: () => void }) {
+  const { tr } = useDocsText();
+  return (
+    <div className="flex min-h-0 flex-1 overflow-y-auto p-4">
+      <section className="m-auto w-full max-w-[480px] space-y-5 rounded-xl border border-border bg-card p-6">
+        <div className="space-y-1.5">
+          <h2 className="text-lg leading-snug font-semibold break-words text-foreground">{title}</h2>
+          <p className="text-sm text-muted-foreground">{tr("People sign in with their email to use this site.", "访问者使用邮箱登录后即可使用此站点。", "As pessoas entram com o e-mail para usar este site.", "Personen melden sich mit ihrer E-Mail-Adresse an, um diese Website zu nutzen.")}</p>
+        </div>
+        {url ? (
+          <>
+            <a href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "max-sm:w-full" })}>
+              <ExternalLink />
+              {tr("Open site", "打开站点", "Abrir site", "Website öffnen")}
+            </a>
+            <div className="flex items-center gap-2">
+              <Input
+                readOnly
+                aria-label={tr("Site address", "站点地址", "Endereço do site", "Website-Adresse")}
+                value={url}
+                onFocus={(event) => event.target.select()}
+                className="min-w-0 flex-1 bg-muted/40 font-mono text-[12px] text-muted-foreground"
+              />
+              <Button variant="outline" className="shrink-0" onClick={onCopy}>
+                {copied ? <Check /> : <Copy />}
+                {copied ? tr("Copied", "已复制", "Copiado", "Kopiert") : tr("Copy link", "复制链接", "Copiar link", "Link kopieren")}
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
 /** Quiet toolbar action: icon only, with the full action as its accessible name and tooltip. */
 function IconAction({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -628,7 +721,7 @@ function IconAction({ label, disabled, onClick, children }: { label: string; dis
   );
 }
 
-type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; onRetry: () => void };
+type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; slackWorkspace: string | null; onRetry: () => void };
 type SessionUser = { id: string; name: string; email: string };
 
 /** Reads the session only once a load has failed, so a doc that opens never asks for one. */
@@ -637,8 +730,8 @@ function DocFailureWithSession(props: FailureProps) {
   return <DocFailure {...props} session={data?.user ?? null} />;
 }
 
-/** The reader's full-page failure: no access (401/403/404, one message either way) or a load error with Retry. */
-function DocFailure({ kind, status, login, backLabel, onRetry, session }: FailureProps & { session: SessionUser | null }) {
+/** The reader's full-page failure: no access (401/403/404, one message either way unless their Slack workspace has the Doc) or a load error with Retry. */
+function DocFailure({ kind, status, login, backLabel, slackWorkspace, onRetry, session }: FailureProps & { session: SessionUser | null }) {
   const { tr } = useDocsText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -651,7 +744,7 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     </span>
   ) : null;
 
-  async function switchAccount() {
+  async function switchAccount(withSlack = false) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -660,6 +753,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
       setError(tr("Could not sign out. Please retry.", "退出登录失败，请重试。", "Não foi possível sair. Tente novamente.", "Abmelden fehlgeschlagen. Bitte versuchen Sie es erneut."));
       setBusy(false);
       return;
+    }
+    if (withSlack) {
+      signInStarted("slack");
+      // The server opens the Slack workspace this Doc's team is connected to. If Slack cannot start, the sign-in page can.
+      const started = await authClient.signIn.social({ provider: "slack", callbackURL: login, errorCallbackURL: `${login}&via=slack` }).catch((error: unknown) => ({ error }));
+      if (!started.error) return;
+      signInFailed("slack", "submit", started.error);
     }
     window.location.assign(login);
   }
@@ -687,7 +787,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
       illustration={<DocStatusIllustration tone="primary" badge={<Lock />} />}
       title={tr("This doc can't be opened", "无法打开这份文档", "Este documento não pode ser aberto", "Dieses Dokument lässt sich nicht öffnen")}
       description={
-        session ? (
+        session && slackWorkspace ? (
+          <>
+            {tr("It belongs to the team in the Slack workspace ", "这份文档在 Slack 工作区「", "Ele pertence à equipe do workspace do Slack ", "Es gehört zum Team im Slack-Workspace ")}
+            <span className="font-medium text-foreground">{slackWorkspace}</span>
+            {tr(", and you are signed in to a different team. Sign in to that workspace with Slack to open it.", "」的团队里，你现在登录的是另一个团队。用 Slack 进入这个工作区就能打开。", ", e você entrou em outra equipe. Entre nesse workspace com o Slack para abri-lo.", ", und Sie sind bei einem anderen Team angemeldet. Melden Sie sich mit Slack in diesem Workspace an, um es zu öffnen.")}
+          </>
+        ) : session ? (
           <>
             {tr("It may have been deleted, or ", "文档可能已经删除，或者 ", "Ele pode ter sido excluído, ou ", "Es wurde möglicherweise gelöscht, oder ")}
             <span className="font-medium text-foreground">{label}</span>
@@ -701,7 +807,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     >
       {session ? (
         <>
-          <Link className={buttonVariants({ className: STATUS_ACTION_CLASS })} href="/pages">
+          {slackWorkspace ? (
+            <Button className={cn(STATUS_ACTION_CLASS, "max-w-full")} disabled={busy} onClick={() => void switchAccount(true)}>
+              <ChannelLogo id="slack" className="size-5" />
+              <span className="truncate">{tr(`Open ${slackWorkspace}`, `进入 ${slackWorkspace}`, `Abrir ${slackWorkspace}`, `${slackWorkspace} öffnen`)}</span>
+            </Button>
+          ) : null}
+          <Link className={buttonVariants({ variant: slackWorkspace ? "outline" : "default", className: STATUS_ACTION_CLASS })} href="/pages">
             <ArrowLeft />
             {backLabel}
           </Link>

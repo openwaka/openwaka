@@ -94,7 +94,11 @@ type AisaReportBudgetPart = { type: "data-aisa-budget"; data: AisaReportBudgetDa
  */
 export type RunAudience = { visibility: "personal" | "org"; platform: string; audience: string; chatId: string };
 
+export type ScheduledTaskOutcome = "completed" | "partial" | "blocked";
+
 export type ScheduledTriggerData = {
+  /** Work accomplished independently of transport. Absent on older or unfinished runs. */
+  taskOutcome?: ScheduledTaskOutcome;
   reminderId: string;
   title: string;
   instruction: string;
@@ -170,7 +174,7 @@ export type ToolPart = {
 /** Original scheduled reply for recovery after an immediate or delayed WhatsApp rejection. */
 type WhatsappScheduledResultPart = {
   type: "data-whatsapp-scheduled-result";
-  data: { text: string; messageId?: string; failureNotice?: true };
+  data: { text: string; messageId?: string; failureNotice?: true; eventTitle?: string; notice?: true };
 };
 
 export type MessagePart =

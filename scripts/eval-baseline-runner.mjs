@@ -19,7 +19,7 @@ export function childIssues(run) {
   return issues;
 }
 
-export function baselineRunner({ suite, baseline, flag, example, isolated = [] }) {
+export function baselineRunner({ suite, baseline, flag, example, isolated = [], serverEnv = {} }) {
   const { scenarios } = baseline;
   const byId = new Map(scenarios.map(s => [s.id, s]));
   if (byId.size !== scenarios.length) throw new Error("Duplicate manifest ID");
@@ -142,7 +142,9 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
           assertions.some(a => a.errored) || deterministic < Math.max(1, scenario.deterministic) ||
           semantic < scenario.semantic || (semantic > 0) !== (group === "live")) issues.push(id);
       rows.push({ id, verdict, durationMs, deterministic, semantic, passedGates: gates.length - failures.length,
-        ...(scores && { scores }), failures, error: Boolean(error), metrics });
+        ...(scores && { scores }), failures, error: Boolean(error), metrics,
+        // Offline cases use only fake data, so their error can be printed. A live error may quote a provider reply.
+        ...(error && group !== "live" && { message: String(error.message ?? error).slice(0, 500) }) });
     }
     if (cases.size) issues.push("missing " + [...cases.keys()].join(" "));
     for (const key of ["deterministic", "semantic"]) {
@@ -153,15 +155,19 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
   }
 
   function lane({ group, ids }, env) {
-    const targets = ids.length ? ids.map(id => suite + "/" + id) : [suite, "--tag", suite + "-" + group];
+    // Eve bundles each file it is asked for, so name the cases. Each suite's baseline.test.ts checks that they match the files' tags.
+    const targets = (ids.length ? ids : scenarios.filter(s => s.group === group).map(s => s.id)).map(id => suite + "/" + id);
     const before = new Set(readdirSync(runs)), start = Date.now();
     const run = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...targets, "--strict", "--max-concurrency", "1"],
       { cwd: root, env: { ...env, WAKA_USER_CASE_GROUP: group }, encoding: "utf8", maxBuffer: 32 * 1024 ** 2 });
     if (run.error) throw run.error;
+    const exits = childIssues(run);
+    // Eve can fail before it writes a summary, and can pass every case and still exit with an error. Only its output says why.
+    if (exits.length) console.error((run.stdout.slice(-4_000) + run.stderr.slice(-8_000)).trim());
     const folder = join(runs, freshRun(before, readdirSync(runs)));
     const summary = read(join(folder, "summary.json"));
     const { issues, rows } = checkResults(group, summary, ids, id => read(join(folder, "evals", id + ".json")).result.logs ?? [], start);
-    issues.push(...childIssues(run));
+    issues.push(...exits);
     // Raw evidence is available even on a red pre-fix run. There is no expected-failure bypass.
     console.log(JSON.stringify({ group, ids, folder, elapsedMs: Date.now() - start, exit: run.status,
       passed: summary.passed, failed: summary.failed, errored: summary.errored, skipped: summary.skipped, rows, issues }));
@@ -178,7 +184,7 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
       TZ: "UTC", NEXT_TELEMETRY_DISABLED: "1", EVE_TELEMETRY_DISABLED: "1", COREPACK_ENABLE_NETWORK: "0",
       WAKA_MEMBER_EVALS: "1", WAKA_USER_CASE_EVALS: "1", [flag]: "1",
       WAKA_USER_CASE_MODE: live ? "live" : "protocol", WAKA_SLACK_EVAL_OFFLINE: "1", WAKA_E2E_BASE_SANDBOX: "1",
-      AI_GATEWAY_API_KEY: "", WAKA_MODEL: "",
+      AI_GATEWAY_API_KEY: "", WAKA_MODEL: "", ...serverEnv,
     });
     if (live) {
       const key = process.env.AI_GATEWAY_API_KEY?.trim(), oidc = process.env.VERCEL_OIDC_TOKEN;
@@ -187,10 +193,10 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
         env.VERCEL_OIDC_TOKEN = oidc;
       else throw new Error("Live requires development Gateway credentials");
       env.WAKA_MODEL = modelName;
-      if (spawnSync("docker", ["image", "inspect", "waka-everyday-office:ab54608e02d2"], { env, stdio: "ignore" }).status !== 0)
+      if (spawnSync("docker", ["image", "inspect", "waka-everyday-office:8859ed401f25"], { env, stdio: "ignore" }).status !== 0)
         throw new Error("Prepare the live Office image with pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts");
     }
-    const image = "ghcr.io/vercel/eve:dockerfile-ab54608e02d2";
+    const image = "ghcr.io/vercel/eve:dockerfile-8859ed401f25";
     if (spawnSync("docker", ["image", "inspect", image], { env, stdio: "ignore" }).status !== 0)
       throw new Error("Offline evals need a local Docker daemon and cached " + image);
     await ensurePostgres(env.DATABASE_URL);

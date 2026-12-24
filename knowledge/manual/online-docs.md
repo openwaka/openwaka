@@ -1,11 +1,11 @@
 ---
 id: online-docs
 title: Online Docs
-summary: Waka can publish, find, update and delete online Docs with charts, code blocks, images, downloadable attachments, version history and PDF export.
+summary: Publish reports, dashboards and sites, choose who can read them, refresh the same link on a schedule, download files, restore versions or delete a Doc.
 category: workspace
 visibility: public
 status: shipped
-coversTools: [publish_doc, list_docs, read_doc, export_doc_pdf, delete_doc]
+coversTools: [publish_doc, list_docs, read_doc, export_doc_pdf, delete_doc, manage_doc]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/architecture.md
@@ -13,42 +13,44 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-When you ask for a document, Waka can publish it as an online Doc: a formatted page with its own link, table of contents, tables, syntax-highlighted code blocks, Mermaid diagrams and charts, images, and optional downloadable file attachments. It replies with the link in the chat. Every member of your team can open the Doc, and its creator or a team admin can update it in place or share it publicly.
+Waka publishes a Doc and replies with a link. Reports can include a table of contents, tables, highlighted code, Mermaid diagrams, charts, images and downloadable files. Interactive dashboards can have filters, tabs and clickable charts. A Doc with [live data](sites.md) or [sign-in](sites-with-sign-in.md) is called a site.
 
-For a long report, research or analysis, Waka publishes a Doc without being asked, in direct chats and team chats alike, with its data files (such as CSV or Excel) attached to the Doc, unless you ask for a file. A new Doc is visible to every member of your team.
-
-Waka can also find existing team Docs by title, load a published version into a workspace draft to make targeted edits, and publish a new version under the same link. Each Doc keeps its versions, can be downloaded as HTML or exported as a PDF, and is listed on the Docs page of the web console.
+For long reports, research and analysis, Waka usually publishes a Doc with the data files attached unless you request a file. For team Docs, Waka also sends data files in chat if you have no web sign-in, or for scheduled reports outside web chat, if anyone on the team lacks it.
 
 ## Availability and prerequisites
 
-Signed-in or linked members can publish and export in every chat app. In verified internal chats, team tasks can find and read Docs, export PDFs and publish team-only Docs. They can update a team-only Doc with no individual owner. For a member’s Doc, the task creator must still belong to the team and either own the Doc or be an admin. No scheduled task can update a publicly shared Doc.
+Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram, iMessage and private or internal [Teams chats](channel-teams.md). Full members of a connected Slack workspace can join with Continue with Slack. From a team Doc link, it opens the right workspace.
 
-A new Doc is visible to team members only; anyone else is asked to sign in with a team account. Its creator or a team admin can turn on public sharing, so anyone with the link can read and download it without signing in, including later versions. Turning public sharing off blocks new visits, but copies already downloaded cannot be recalled.
+New Docs default to **Team members**, even in a private chat. The creator or a team admin can change access in **Share**, or limit it in a direct chat with Waka.
 
-On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public links open on openwaka.ai without a session, even if you are signed in on the main site. To manage a Doc or browse older versions, open it from the Docs page on openwaka.com.
+- **Specific people** lets the creator, team admins and selected teammates open the Doc. Leave the list empty for just the creator and admins. Removed readers lose access at once.
+- **Team members** lets any signed-in team member open it.
+- **Public link** lets anyone with the link read and download the latest version without signing in, including future updates. Confirm before changing public access. Downloaded copies cannot be recalled.
+
+On hosted OpenWaka, team links and Slack previews open on openwaka.com, public links on openwaka.ai without a session. Manage Docs and browse older versions from the Docs page on openwaka.com.
 
 ## How to use it
 
-- "Write this up as a Doc." Waka publishes it and replies with the link.
-- "Find the onboarding Doc and add a section on security." Waka finds the Doc, reads its current Markdown into a workspace draft, edits it, and publishes a new version at the same link. If the Doc is shared publicly, Waka asks you to approve before publishing the update.
-- "Include the CSV data as a downloadable attachment." Waka can bundle workspace files with the published version so readers can download them directly from the Doc.
-- "Send me the onboarding Doc as a PDF." Name the Doc by its link or title. You can also ask for a specific version. If several titles match, paste the link to the one you want.
-- "Delete the onboarding Doc." Only its creator or a team admin can ask. Check the title before you confirm. Waka warns you if a public link will stop working. Only you can answer.
-- On the Docs page, search Docs, filter by sharing or creator, and sort by created or updated date.
-- Open a Doc to copy its link, download it as HTML or PDF, or browse its version history.
-- If you created the Doc or are an admin, you can also share it, rename it (the link stays the same), restore an earlier version or delete it. Restoring adds the old content as a new version and keeps all history; on a public Doc, the restored content is public straight away. Deleting removes every version and the link stops working at once. It cannot be undone.
+If **Custom domain** appears in **Share** for a public Doc, the creator or an admin can add a domain like status.example.com. Copy the DNS records to your domain provider and select **Check again** within two hours. The certificate is automatic. **Live** opens the latest version. Each team can connect 20 domains, each to one Doc. Restricting access pauses them. **Remove** keeps the public link. Manage domains only on the web.
+
+- “Build a private client dashboard with a client filter. Refresh this same link every weekday morning.” Ask in a direct chat and approve the schedule. Updates keep who can read it.
+- “Share this new report only with the finance leads.” Give their names or team email addresses. For matching names, use email.
+- “Only let Ana and Leo open the onboarding Doc.” Ask privately to restrict access, share with the team or enable a public link. Review readers and live data before approving.
+- “Find the onboarding Doc and add a security section.” Waka edits a draft and publishes a new version at the same link. Only the creator or an admin can do this. Updating a public Doc requires your approval.
+- “Attach the CSV” or “Send the onboarding Doc as a PDF.” Name a Doc by title or link and optionally a version. Paste the link if titles match.
+- On the Docs page, search by title, filter by sharing or creator and sort by creation or update date. Open a Doc to copy its link, download it or browse history.
+- “Rename the onboarding Doc”, “bring back version 3” or “delete it.” Creators and admins can ask in chat or use the Doc’s page. Restoring adds a new version, which public readers see at once. Deleting removes every version and the link for good. In chat, only the requester can confirm.
 
 ## Limits and boundaries
 
-- Scheduled tasks cannot delete Docs. In Slack, request deletion in a verified direct message or internal channel. Deletion is unavailable in Slack Connect, unverified rooms and conversations awaiting private review.
-- For Docs created by members, only the creator or a team admin can publish a new version. Updating a Doc that is currently shared publicly waits for the requesting member's approval because anyone with the link sees the new version immediately.
-- Markdown source can be up to 2 MB. Images can be HTTPS links or up to 32 local static PNG, JPEG, or WebP files (10 MB combined, up to 20 million pixels each, no animation). A version can bundle up to 16 downloadable file attachments (10 MB combined; unchanged updates reuse the previous version's attachments unless replaced or cleared).
-- Publishing unchanged source, images, and attachments does not create a duplicate version.
-- A PDF export arrives as a file in WhatsApp, Telegram, iMessage and Slack, and as a download link in web chat. In Slack, listing, reading, updating, or exporting an existing Doc requires a verified DM, an internal room or an enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. If a title matches more than one Doc, Waka asks which one.
-- Chat exports use the current team. To download a public Doc from another team, open its reader link.
+- Use direct chat to find, read, update or export restricted Docs. Shared chats and team tasks cannot access them. Internal team tasks can read team Docs, export PDFs and publish team-only Docs. They can update team-only Docs without an owner, or a member’s team-only Doc if the task creator is still a member and owns it or is an admin. Scheduled tasks cannot rename, restore, share or delete Docs, or update public ones.
+- Markdown and self-contained HTML each allow up to 2 MB of source. Interactive HTML runs in an isolated frame with embedded styles, scripts and data. It cannot load external resources or submit forms. Its data stays as published until a task or an update changes it. PDF exports capture the initial view. Open downloaded HTML only if you trust its source.
+- Markdown images can use HTTPS or up to 32 local static PNG, JPEG or WebP files (10 MB total, 20 million pixels each). Each version supports up to 16 attachments (10 MB total). Waka names the files it makes in the Doc's language. Updates keep attachments unless replaced or cleared.
+- PDF exports arrive as files in messaging apps, cards in Teams and download links in web chat. Chat exports use the current team. To download another team's public Doc, open its reader link.
+- In Slack, existing team Docs require a verified DM, internal room or enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. Request a rename, restore, deletion or the end of a public link in a verified DM or internal channel outside pending reviews. In Teams, ask in a private chat or internal room.
 
 ## Common misconceptions
 
-- Enabled Slack Connect channels can read team Docs. Authorized external participants can publish team Docs and revise Docs without a member creator. They receive no console access. In preview mode and in guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. Approving the Slack review makes the Docs public to anyone with the link and shares them in the thread shown in the preview. Asking for a separate channel post does not publish a team-only Doc. If a Doc changes after the preview, Waka posts nothing and asks you privately for a fresh review. **Reject** deletes only unchanged drafts. When a review expires after 24 hours, Waka removes unchanged drafts on the next review or button press. Elsewhere, use the web app to make Docs public.
+- Enabled Slack Connect channels can read team Docs. Authorized external participants can publish team Docs and revise Docs without a member creator. They receive no console access. In preview mode and in guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. Approving the Slack review makes the Docs public to anyone with the link and shares them in the thread shown in the preview. If a Doc changes after the preview, Waka posts nothing and asks you privately for a fresh review. **Reject** deletes only unchanged drafts. When a review expires after 24 hours, Waka removes unchanged drafts on the next review or button press.
 - Renaming a Doc does not change its link.
 - A Doc is not a file in your team or private files. It lives on the Docs page.

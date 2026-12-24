@@ -1,6 +1,7 @@
 import cuid from "cuid";
 import * as tables from "./schema";
-import { db as database, requireRow, type Database } from "./client";
+import { db as database, requireRow, transaction, type Database } from "./client";
+import { USAGE_ALERT_PREFIX } from "./deletion";
 import { eq, sql, type SQL } from "drizzle-orm";
 type CreditGrant = typeof tables.creditGrant.$inferSelect;
 
@@ -18,13 +19,15 @@ const SPEND_ORDER = sql`
 `;
 
 /**
- * When each starter stage unlocks, as a condition on the team row `o`: at once for `signup`, a connected Slack
- * workspace, a member's linked WhatsApp, Telegram or iMessage account, and a second member or a paid plan (an active or
+ * When each starter stage unlocks, as a condition on the team row `o`: at once for `signup`, a connected Slack workspace
+ * or Microsoft Teams organization, a member's linked WhatsApp, Telegram or iMessage account, and a second member or a paid plan (an active or
  * past-due Stripe subscription).
  */
 const STARTER_CONDITIONS: Record<StarterStage, SQL> = {
   signup: sql`true`,
-  slack: sql`EXISTS (SELECT 1 FROM slack_connection s WHERE s."organizationId" = o.id)`,
+  // Keep the historical grant source and unique index. Connecting both earns the same stage once.
+  slack: sql`EXISTS (SELECT 1 FROM slack_connection s WHERE s."organizationId" = o.id)
+    OR EXISTS (SELECT 1 FROM teams_connection t WHERE t."organizationId" = o.id)`,
   chat_app: sql`EXISTS (SELECT 1 FROM member m JOIN whatsapp_binding w ON w."memberId" = m.id
       WHERE m."organizationId" = o.id AND w."waUserId" IS NOT NULL)
     OR EXISTS (SELECT 1 FROM member m JOIN telegram_binding t ON t."memberId" = m.id
@@ -81,7 +84,7 @@ function starterOffer(state: StarterState, amounts: Record<StarterStage, bigint>
 
 /**
  * Issue every starter stage the team has unlocked and not yet received: the signup stage at once, the others when
- * their condition holds. Runs on each member turn and Billing request; a stage is one grant, made once (the unique
+ * their condition holds. Runs on each member turn, Billing request and setup progress read; a stage is one grant, made once (the unique
  * indexes absorb concurrent calls).
  */
 export async function ensureStarterCredits(
@@ -110,6 +113,31 @@ export async function readStarterOffer(organizationId: string, amounts = readSta
   };
 }
 
+export type StarterReward = {
+  stage: StarterStage;
+  /** What the stage's grant added, or what it will add once unlocked. */
+  amountMicros: bigint;
+  /** When the stage was granted, or null while it is locked. */
+  unlockedAt: Date | null;
+};
+
+/** Each stage of the team's starter offer that has given or can still give credits, or null when the team is not eligible for one. */
+export async function readStarterRewards(organizationId: string, amounts = readStarterStages(), db: Database = database): Promise<StarterReward[] | null> {
+  const [offer, grants] = await Promise.all([
+    readStarterOffer(organizationId, amounts, db),
+    db.query.creditGrant.findMany({
+      where: { organizationId, source: { in: Object.values(STARTER_SOURCES) } },
+      columns: { source: true, amountMicros: true, createdAt: true },
+    }),
+  ]);
+  if (!offer) return null;
+  return offer.stages.flatMap(({ stage, amountMicros }): StarterReward[] => {
+    const grant = grants.find(({ source }) => source === STARTER_SOURCES[stage]);
+    if (grant) return [{ stage, amountMicros: grant.amountMicros, unlockedAt: grant.createdAt }];
+    return amountMicros > BigInt(0) ? [{ stage, amountMicros, unlockedAt: null }] : [];
+  });
+}
+
 export async function grantManualCredits(organizationId: string, amountMicros: bigint, expiresAt: Date | null = null, id?: string, db: Database = database) {
   return db
     .insert(tables.creditGrant)
@@ -118,18 +146,33 @@ export async function grantManualCredits(organizationId: string, amountMicros: b
     .then(([row]) => requireRow(row));
 }
 
+/**
+ * Credits were taken back, which is not spending: the next charge measures the 70% and 90% alerts from the balance it
+ * finds. Call it after changing the grant, in the same transaction, so it locks in the same order as a charge.
+ */
+export async function restartUsageAlerts(organizationId: string, db: Database) {
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value)
+    VALUES (${USAGE_ALERT_PREFIX}, ${organizationId + ":balance"}, ${JSON.stringify({ granted: "", micros: "0", level: 0 })})
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+  `);
+}
+
 export async function revokePlatformCredits(id: string) {
-  const [grant] = await database.execute<CreditGrant & { revokedMicros: bigint }>(sql`
-    WITH active AS (
-      SELECT id, "remainingMicros" FROM credit_grant
-      WHERE id = ${id} AND source IN ('manual', 'top_up', 'auto_top_up') AND ${ACTIVE_AT_WRITE} FOR UPDATE
-    )
-    UPDATE credit_grant g SET "expiresAt" = clock_timestamp(),
-      "remainingMicros" = CASE WHEN g.source IN ('top_up', 'auto_top_up') THEN 0 ELSE active."remainingMicros" END
-    FROM active WHERE g.id = active.id
-    RETURNING g.*, active."remainingMicros" AS "revokedMicros"
-  `, "objects");
-  return grant;
+  return transaction(async (tx) => {
+    const [grant] = await tx.execute<CreditGrant & { revokedMicros: bigint }>(sql`
+      WITH active AS (
+        SELECT id, "remainingMicros" FROM credit_grant
+        WHERE id = ${id} AND source IN ('manual', 'top_up', 'auto_top_up') AND ${ACTIVE_AT_WRITE} FOR UPDATE
+      )
+      UPDATE credit_grant g SET "expiresAt" = clock_timestamp(),
+        "remainingMicros" = CASE WHEN g.source IN ('top_up', 'auto_top_up') THEN 0 ELSE active."remainingMicros" END
+      FROM active WHERE g.id = active.id
+      RETURNING g.*, active."remainingMicros" AS "revokedMicros"
+    `, "objects");
+    if (grant) await restartUsageAlerts(grant.organizationId, tx);
+    return grant;
+  });
 }
 
 export type TopUpSource = "top_up" | "auto_top_up";
@@ -174,19 +217,26 @@ export function listActiveCreditGrants(organizationId: string, db: Database = da
   `, "objects");
 }
 
+type PeriodGrant = { id: string; amountMicros: bigint; remainingMicros: bigint };
+
+/**
+ * The credits a team's current period started with: its plan grants, or without a current plan every starter stage granted
+ * so far.
+ */
 export async function readCreditPeriod(organizationId: string, db: Database = database) {
   const [subscription, starter] = await Promise.all([
-    db.execute<{ id: string; amountMicros: bigint }>(sql`
+    db.execute<PeriodGrant>(sql`
       WITH current_period AS (
         SELECT "periodStart", "periodEnd" FROM subscription
         WHERE "referenceId" = ${organizationId} AND "stripeSubscriptionId" IS NOT NULL
           AND status NOT IN ('canceled', 'incomplete', 'incomplete_expired')
         ORDER BY "createdAt" DESC LIMIT 1
       ), active_plan_grants AS (
-        SELECT id, "amountMicros", "createdAt", "expiresAt" FROM credit_grant
+        SELECT id, "amountMicros", "remainingMicros", "createdAt", "expiresAt" FROM credit_grant
         WHERE "organizationId" = ${organizationId} AND source = 'subscription' AND "expiresAt" > now()
       )
-      SELECT credit.id, credit."amountMicros" FROM active_plan_grants credit
+      SELECT credit.id, credit."amountMicros", credit."remainingMicros"
+      FROM active_plan_grants credit
       LEFT JOIN current_period period ON true
       WHERE CASE WHEN period."periodStart" IS NOT NULL AND period."periodEnd" IS NOT NULL
         THEN credit."createdAt" >= (period."periodStart" AT TIME ZONE 'UTC')
@@ -194,20 +244,23 @@ export async function readCreditPeriod(organizationId: string, db: Database = da
         ELSE credit."expiresAt" = (SELECT "expiresAt" FROM active_plan_grants ORDER BY "createdAt" DESC, id DESC LIMIT 1)
       END
     `, "objects"),
-    db.execute<{ amountMicros: string | null }>(sql`
-      SELECT sum("amountMicros")::text AS "amountMicros" FROM credit_grant
+    db.execute<PeriodGrant>(sql`
+      SELECT id, "amountMicros", "remainingMicros" FROM credit_grant
       WHERE "organizationId" = ${organizationId} AND source IN (${STARTER_SOURCE_LIST})
-    `, "objects").then(([row]) => row?.amountMicros ? { amountMicros: BigInt(row.amountMicros) } : null),
+    `, "objects"),
   ]);
+  const grants: PeriodGrant[] = subscription.length ? subscription : starter;
+  const total = (field: "amountMicros" | "remainingMicros") => grants.reduce((sum, grant) => sum + grant[field], BigInt(0));
   return {
     subscriptionGrantIds: new Set(subscription.map(({ id }) => id)),
-    amountMicros: subscription.length
-      ? subscription.reduce((sum, grant) => sum + grant.amountMicros, BigInt(0))
-      : starter?.amountMicros ?? BigInt(0),
+    amountMicros: total("amountMicros"),
+    remainingMicros: total("remainingMicros"),
   };
 }
 
-export type CreditDeduction = { before: bigint; after: bigint; requested: bigint; costDeltaMicros: number };
+export type CreditDeduction = {
+  before: bigint; after: bigint; requested: bigint; costDeltaMicros: number;
+};
 
 /** Deduct a segment's new spend while its write is still in the same transaction. */
 export async function deductCredits(tx: Database, organizationId: string, delta: bigint, costDeltaMicros: number): Promise<CreditDeduction> {

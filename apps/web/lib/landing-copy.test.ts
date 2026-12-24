@@ -51,6 +51,16 @@ function assertWhatsappFacts(text: string, where: string) {
 }
 
 describe("public page messages", () => {
+  it("explains pilot setup and message access in every Teams translation", () => {
+    for (const locale of LOCALES) {
+      const copy = MESSAGES[locale].Teams;
+      assert.deepEqual(shape(copy), shape(MESSAGES.en.Teams));
+      for (const [path, value] of strings(copy)) assert.ok(value.trim(), `${locale}.Teams.${path}`);
+      assert.equal(copy.steps.length, 3);
+      assert.match(copy.permissions.body, /mention|提及|@|mencionam|Erwähnung/i);
+    }
+  });
+
   it("offers three Slack installation steps and both Marketplace disclosures in every language", () => {
     for (const locale of LOCALES) {
       const copy = MESSAGES[locale].Slack;
@@ -60,7 +70,10 @@ describe("public page messages", () => {
       assert.match(copy.add, /Slack/);
       assert.match(copy.accuracy, /inaccurate|有误|erros|Fehler/);
       assert.match(copy.plan, /paid Slack plan|Slack 付费套餐|plano pago do Slack|kostenpflichtiger Slack-Tarif/);
+      assert.match(copy.plan, /free Slack plans|Slack 免费套餐|planos gratuitos do Slack|kostenlosen Slack-Tarifen/);
     }
+    assert.equal(MESSAGES.en.Slack.plan, "A paid Slack plan is required to use Waka in Slack's AI agent container. " +
+      "Direct messages, channel mentions, and threads work on free Slack plans.");
   });
 
   it("have the English keys, and the English values for structural fields, in every language", () => {

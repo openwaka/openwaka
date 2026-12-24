@@ -1,9 +1,9 @@
-import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, tables } from "@waka/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, sealChannelSecret, tables } from "@waka/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it, type TestContext } from "node:test";
-import { AUTO_TOP_UP_LIMITS, MICROS_PER_USD } from "@waka/db/credits";
+import { AUTO_TOP_UP_LIMITS, MICROS_PER_USD, type CreditUsageAlert } from "@waka/db/credits";
 import Stripe from "stripe";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
@@ -185,8 +185,19 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
   return { stripe, invoiceAt, calls, paid, open };
 }
 
-async function notify(organizationId: string, extra: { alert?: { level: 70 | 90 | 100; remainingMicros: string }; alertOnly?: boolean } = {}) {
+/** An alert as recordTurnCharge builds it, for a team that had 10,000 micros after its last top-up. */
+function usageAlert(level: 70 | 90 | 100): CreditUsageAlert {
+  if (level === 100) return { level, remainingMicros: "0" };
+  return { level, remainingMicros: "1000", usedMicros: String(level * 100), baselineMicros: "10000" };
+}
+
+async function notify(organizationId: string, extra: { alert?: CreditUsageAlert; alertOnly?: boolean } = {}) {
   return { status: (await notifyCreditBalance({ organizationId, ...extra })) ? 200 : 503 };
+}
+
+async function heldLowCredit(organizationId: string) {
+  const [row] = await db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache WHERE key_prefix = 'low-credit-notice' AND cache_key = ${organizationId}`, "objects");
+  return row ? JSON.parse(row.value) : null;
 }
 
 function putSettings(organizationId: string, settings: object) {
@@ -489,6 +500,7 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
   assert.deepEqual(subjects, ["80% of your automatic top-up budget used", "Automatic top-up has reached its billing-period limit"]);
   assert.equal(calls.filter(call => call === "pay").length, 5);
   assert.equal(receipts, 5, "each paid automatic top-up tells the admins once");
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" }, "the pause waits for an admin's chat");
 
   // A lower budget can already be exhausted without another paid invoice.
   await configure(org.organizationId, { ...activeSettings, periodLimitMicros: limit - BigInt(1_000_000) });
@@ -496,6 +508,93 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
   assert.equal(subjects.at(-1), "Automatic top-up has reached its billing-period limit");
   assert.equal(subjects.length, 3);
   assert.equal(calls.filter(call => call === "pay").length, 5);
+});
+
+it("holds a chat warning with a 70% alert only when no auto top-up pack is configured", async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await grantManualCredits(org.organizationId, BigInt(1_000_000));
+  await configure(org.organizationId, activeSettings);
+  stubPayment(t, org, "auto_top_up");
+  const subjects: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return new Response();
+  });
+  const alert = (level: 70 | 90) => notify(org.organizationId, { alertOnly: true, alert: usageAlert(level) });
+
+  assert.equal((await alert(70)).status, 200);
+  assert.deepEqual(subjects, [], "a configured pack silences 70% and 90%");
+  assert.equal(await heldLowCredit(org.organizationId), null);
+
+  await db.update(tables.organization).set({
+    autoTopUpMode: null, autoTopUpAmountMicros: null, autoTopUpThresholdMicros: null, autoTopUpMonthlyLimitMicros: null,
+  }).where(eq(tables.organization.id, org.organizationId));
+  assert.equal((await alert(70)).status, 200);
+  assert.deepEqual(subjects, ["Waka credits: 70% used"]);
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
+});
+
+it("drops a 70% or 90% alert when the same charge bought the last pack, and sends the pause notice once", async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await configure(org.organizationId, { ...activeSettings, periodLimitMicros: BigInt(pack.priceCents) * BigInt(10_000) });
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
+  const { calls } = stubPayment(t, org, "auto_top_up");
+  const subjects: string[] = [];
+  const lookup = Promise.withResolvers<Response>();
+  const teamId = "T" + org.organizationId;
+  await db.insert(tables.slackConnection).values({
+    organizationId: org.organizationId, slackTeamId: teamId, slackTeamName: "Workspace",
+    appId: "AAPP", botUserId: "UBOT", botTokenSealed: sealChannelSecret("xoxb-test"),
+  });
+  let checks = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    if (String(_url).endsWith("/users.lookupByEmail")) {
+      checks++;
+      return lookup.promise;
+    }
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return new Response();
+  });
+  assert.equal((await notify(org.organizationId, { alert: usageAlert(90) })).status, 200);
+  assert.equal(calls.filter(call => call === "pay").length, 1);
+  assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.equal(await readCreditBalance(org.organizationId), BigInt(10_000_000));
+  lookup.resolve(Response.json({ ok: false, error: "missing_scope" }));
+  for (let i = 0; i < 100 && !await heldLowCredit(org.organizationId); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(checks, 1);
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });
+});
+
+for (const fail of [false, true]) it(`${fail ? "sends" : "skips"} the empty-balance DM when the same charge's top-up ${fail ? "fails" : "succeeds"}`, async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await configure(org.organizationId, { ...activeSettings, thresholdMicros: BigInt(0), periodLimitMicros: BigInt(100_000_000) });
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
+  const { calls } = stubPayment(t, org, "auto_top_up", { fail });
+  await db.insert(tables.slackConnection).values({
+    organizationId: org.organizationId, slackTeamId: "T" + org.organizationId, slackTeamName: "Workspace",
+    appId: "AAPP", botUserId: "UBOT", botTokenSealed: sealChannelSecret("xoxb-test"),
+  });
+  let checks = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (!String(url).endsWith("/users.lookupByEmail")) return new Response();
+    assert.ok(calls.includes("pay"), "the top-up must settle first");
+    checks++;
+    return Response.json({ ok: false, error: "users_not_found" });
+  });
+  const events = captureProductEvents(t);
+  await notify(org.organizationId, { alert: usageAlert(100) });
+  if (fail) {
+    let event = await events.next();
+    while (event.event !== "waka_credit_dm_finished") event = await events.next();
+  } else await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(await readCreditBalance(org.organizationId), BigInt(fail ? 0 : 10_000_000));
+  assert.equal(checks, fail ? 1 : 0);
 });
 
 it("pauses before the first unaffordable pack and prefers the pause notice when one pack crosses both levels", async (t) => {
@@ -577,7 +676,7 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
   });
   for (const level of [70, 90, 100] as const) {
     assert.equal((await notify(org.organizationId, {
-      alertOnly: true, alert: { level, remainingMicros: level === 100 ? "0" : "1000" },
+      alertOnly: true, alert: usageAlert(level),
     })).status, 200);
   }
   assert.equal(sends.length, 2);
@@ -779,7 +878,7 @@ it("reports settings for a missing pack as off and emails a low-credit alert", a
     assert.match(JSON.parse(String(init.body)).subject, /70%/);
     return new Response();
   });
-  assert.equal((await notify(organizationId, { alertOnly: true, alert: { level: 70, remainingMicros: "1000" } })).status, 200);
+  assert.equal((await notify(organizationId, { alertOnly: true, alert: usageAlert(70) })).status, 200);
   assert.equal(sends.mock.callCount(), 1);
 });
 

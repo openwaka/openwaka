@@ -4,6 +4,7 @@ import {
   ensureChat,
   fileScopePrefix,
   readParts,
+  scheduledTriggerOf,
   requireRow,
   sha256Hex,
   tables,
@@ -11,23 +12,30 @@ import {
 } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
+import { sessions } from "eve/server";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { turnSentContent } from "../../lib/api/reminders-api";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { languageInstruction } from "../instructions/language";
 import { reminderTools } from "../tools/reminders";
-import sendFile from "../tools/send_file";
-import { dispatchDueReminders } from "./scheduled-run";
+import reportProblem from "../tools/report_problem";
+import { fileSender } from "../tools/send_file";
+import { answerScheduledBudget, closeScheduledBudget, messageScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget, waitForScheduledBudget } from "./scheduled-budget";
+import { turnMark } from "./turn-limits";
+import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { requireMember } from "./tool-support";
 import { deliveryTurnEvents, settleWebScheduledRun } from "./web-scheduled";
 import { memberAuth } from "./whatsapp-auth";
+
+const sendFile = fileSender();
 
 const orgId = randomUUID();
 const userId = randomUUID();
@@ -193,12 +201,47 @@ test("Web history stores just the confirmed delivery names and call IDs alongsid
 test("a team task uses team credentials and a silent turn finishes without a message", async () => {
   const { sent, row } = await dueRun("org");
   assert.equal(sent.auth.principalType, "service");
-  assert.equal((await languageFor(sent.auth))?.content, "Write in Brazilian Portuguese.");
+  const chosen = (await languageFor(sent.auth))?.content;
+  assert.match(String(chosen), /language its creator uses in this conversation.* If none is clear, use Brazilian Portuguese\.$/);
+  await db.update(tables.organization).set({ replyLanguage: "de" }).where(eq(tables.organization.id, orgId));
+  assert.match(String((await languageFor(sent.auth))?.content), /^Write every message of this scheduled run in German, whatever language the conversation or the task is in/);
+  // A follow-up or goal that continues a chat keeps the language of that chat.
+  const followUp = { ...sent.auth, attributes: { ...sent.auth.attributes, scheduledContextMode: "conversation" } };
+  assert.match(String((await languageFor(followUp))?.content), /language its creator uses in this conversation/);
+  await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
   assert.deepEqual(await requireMember({ current: sent.auth }), { orgId, memberId: null, userId: null });
   await settleWebScheduledRun(sent.auth, null, "", async () => assert.fail("A silent run produced a message"));
   const segment = await row();
   assert.equal(segment.status, "done");
   assert.deepEqual(readParts(segment.parts), []);
+});
+
+test("reported task coverage survives delivery, retries and repeated settlement", async (t) => {
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+  const posted = t.mock.fn(async (_message: { text: string }) => {});
+  for (const [outcome, text] of [
+    ["partial", "Verifiquei vendas. O estoque estava indisponível."],
+    ["blocked", "Não encontrei a pasta. Qual pasta devo verificar?"],
+    ["completed", "Verifiquei vendas e estoque."],
+    ["blocked", ""],
+  ] as const) {
+    const { sent, row } = await dueRun();
+    const session = { auth: { current: sent.auth } };
+    const tool = dynamicEvaluate(reportProblem)({ session });
+    const report = (assessment: string) => tool.execute({ problem: "instruction_unclear", what: "Private diagnostic", outcome: assessment }, { session });
+    await report("blocked");
+    await report(outcome);
+    await settleWebScheduledRun(sent.auth, null, text, posted);
+    await settleWebScheduledRun(sent.auth, null, text, posted);
+    const segment = await row();
+    const anchor = await db.query.message.findFirst({ where: { id: segment.turnId } }).then(requireRow);
+    assert.equal(scheduledTriggerOf(readParts(anchor.parts))?.taskOutcome, outcome);
+    assert.equal(segment.status, "done");
+    assert.equal(posted.mock.calls.at(-1)?.arguments[0].text, text || "Não consegui verificar tudo o que a tarefa pediu.");
+    assert.doesNotMatch(JSON.stringify([segment.parts, anchor.parts]), /Private diagnostic/);
+  }
+  assert.equal(posted.mock.callCount(), 4);
 });
 
 test("a team scheduled task delivers its web file to the recipient's private workspace", async (t) => {
@@ -335,4 +378,121 @@ test("deliveryTurnEvents filters out an overlapping earlier turn's events from a
     ended.push(event.type);
   }
   assert.deepEqual(ended, ["session.ended"]);
+});
+
+test("only the creator can resume the original occurrence and the next slot still runs once", async t => {
+  const chat = await ensureChat({ platform: "web", channelId: threadId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
+  const reminder = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Inventory", instruction: "Count items.",
+    visibility: "personal", contextMode: "conversation", timeZone: "UTC",
+    schedule: { kind: "interval", everyMinutes: 60, start: new Date().toISOString().slice(0, 16) },
+  });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  const tick = (at: Date) => dispatchDueReminders(async job => { jobs.push(job); }, at, { reminderIds: [reminder.id] });
+  await tick(reminder.nextRunAt!);
+  const [first] = jobs;
+  assert.equal(scheduledSessionAddress("web", threadId, first.auth), threadId);
+  const id = randomUUID();
+  const cardId = scheduledBudgetId(id);
+  t.after(() => closeScheduledBudget(id));
+  const session = { id: randomUUID(), auth: { current: first.auth } };
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+    checkpoint: { steps: 1, progress: "Contei os livros. Faltam os jornais." } }));
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  const posted: string[] = [];
+  const before = Date.now();
+  await showScheduledBudget(session, id, async (card, key, locale) => {
+    assert.equal(key, cardId);
+    assert.equal(locale, "pt-BR");
+    assert.deepEqual(card.options.map(option => option.label), ["Continuar", "Parar aqui"]);
+    posted.push(card.prompt);
+  });
+  assert.match(posted[0], /Inventory[\s\S]*Contei os livros. Faltam os jornais[\s\S]*24 horas/);
+  const pending = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "scheduled-budget", cacheKey: cardId } });
+  assert.ok(pending?.expiresAt && pending.expiresAt.getTime() >= before + 86_400_000 && pending.expiresAt.getTime() <= Date.now() + 86_400_000);
+  await waitForScheduledBudget({ sessionId: session.id, interactionId: id, auth: first.auth });
+  const next = new Date(reminder.nextRunAt!.getTime() + 3_600_000);
+  await tick(next);
+  await tick(next);
+  assert.equal(jobs.length, 2);
+  assert.notEqual(first.occurrenceId, jobs[1].occurrenceId);
+  assert.equal(scheduledSessionAddress("web", threadId, jobs[1].auth), JSON.stringify([threadId, jobs[1].occurrenceId]));
+  const sender = { channel: "waka-web", ...identity };
+  for (const other of [{ userId: randomUUID() }, { memberId: randomUUID() }, { orgId: randomUUID() }, { channel: "waka-slack" }]) {
+    await answerScheduledBudget(cardId, "continue", { ...sender, ...other });
+    await answerScheduledBudget(cardId, "stop-here", { ...sender, ...other });
+  }
+  await answerScheduledBudget(cardId, "approve", sender);
+  assert.equal(respond.mock.callCount(), 0);
+  await answerScheduledBudget(cardId, "continue", sender);
+  assert.deepEqual(respond.mock.calls[0].arguments, [session.id, [{ interactionId: id, optionId: "approve", text: "continue" }], { auth: first.auth }]);
+  await closeScheduledBudget(id);
+  await answerScheduledBudget(cardId, "stop-here", sender);
+  assert.equal(respond.mock.callCount(), 1);
+});
+
+test("a continuation card is in the language of its progress, not the account's", async t => {
+  const { sent } = await dueRun();
+  const interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 3, progress: "已完成 3 步，还剩 5 步。" } }));
+  await showScheduledBudget({ id: randomUUID(), auth: { current: sent.auth } }, interactionId, async (card, _key, locale) => {
+    assert.equal(locale, "zh");
+    assert.deepEqual(card.options.map(option => option.label), ["继续", "到此为止"]);
+    assert.match(card.prompt, /24 小时内没回复/);
+  });
+});
+
+test("the creator's messages answer an open card or end its wait, so the chat never stays silent", async t => {
+  const respond = t.mock.method(sessions, "respond", async () => ({ sessionId: "run", deliveryId: "answer" }));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 1, progress: "已完成 1 步。" } }));
+  const { sent } = await dueRun();
+  const card = async (attributes: Record<string, string> = {}, post = async () => {}) => {
+    const interactionId = randomUUID();
+    t.after(() => closeScheduledBudget(interactionId));
+    respond.mock.resetCalls();
+    await showScheduledBudget({ id: randomUUID(), auth: { current: { ...sent.auth, attributes: { ...sent.auth.attributes, ...attributes } } } },
+      interactionId, post);
+    return () => closeScheduledBudget(interactionId);
+  };
+  const answers = () => respond.mock.calls.map(call => (call.arguments as unknown as [string, { text: string }[]])[1][0].text);
+  // The card is already routable even if the channel is still waiting for the post to finish.
+  const closeOpening = await card({}, async () => { await privateChatInput(auth, "Continue"); });
+  assert.deepEqual(answers(), ["continue"]);
+  await closeOpening();
+  for (const [text, choice] of [["继续", "continue"], [" Continue. ", "continue"], ["1", "continue"], ["到此为止。", "stop"], ["2", "stop"]] as const) {
+    const close = await card();
+    assert.ok(await messageScheduledBudget(auth, text), text);
+    assert.deepEqual(answers(), [choice], text);
+    await close();
+  }
+  for (const text of ["What is the capital of France?", "继续，但是先查价格", null]) {
+    const close = await card();
+    assert.equal(await messageScheduledBudget(auth, text), null);
+    assert.deepEqual(answers(), ["stop"]);
+    await close();
+  }
+  // In a free chat the same words may answer an approval or a question there.
+  for (const own of [{ scheduledOverlap: "true" }, { scheduledContextMode: "task" }] as Record<string, string>[]) {
+    const close = await card(own);
+    for (const text of ["1", "2", "继续", "到此为止", "What is the capital of France?"]) assert.equal(await messageScheduledBudget(auth, text), undefined);
+    assert.deepEqual(answers(), [], "only the buttons answer a run in its own session");
+    await close();
+  }
+  await card();
+  assert.equal(await messageScheduledBudget(memberAuth("waka-web", { ...identity, userId: randomUUID() }), "继续"), undefined);
+  assert.equal(await messageScheduledBudget(auth, "继续", "another thread"), undefined);
+  assert.deepEqual(answers(), []);
+  assert.ok(await messageScheduledBudget(auth, "继续"));
+  assert.deepEqual(answers(), ["continue"]);
+});
+
+test("an undeliverable continuation resumes only the final handoff", async t => {
+  const { sent } = await dueRun();
+  const sessionId = randomUUID(), interactionId = randomUUID();
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 2, progress: "" } }));
+  await showScheduledBudget({ id: sessionId, auth: { current: sent.auth } }, interactionId, async () => { throw Error("Channel unavailable"); });
+  await waitForScheduledBudget({ sessionId, interactionId, auth: sent.auth });
+  assert.deepEqual(respond.mock.calls[0].arguments, [sessionId, [{ interactionId, optionId: "approve", text: "unavailable" }], { auth: sent.auth }]);
 });

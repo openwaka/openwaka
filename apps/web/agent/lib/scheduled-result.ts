@@ -1,7 +1,8 @@
-import { boundRow, db, readParts, scheduledTriggerOf, tables, type MessagePart, whereSql } from "@waka/db";
+import { boundRow, db, goalFailures, readParts, scheduledTriggerOf, tables, type MessagePart, type ScheduledTaskOutcome, whereSql } from "@waka/db";
+import { sql } from "drizzle-orm";
 import { emailLocale } from "../../lib/locale";
 
-const failureCopy = {
+export const failureCopy = {
   en: {
     turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the task into smaller steps or ask an admin to raise the limit.`,
     credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,
@@ -32,9 +33,37 @@ const failureCopy = {
   },
 };
 
+/** A run that wraps up at its limit finished only part of the task. */
+export async function recordScheduledWrapUp(segmentId: string) {
+  await db.execute(sql`
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb('partial'::text))
+    FROM message AS segment
+    WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
+      AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
+      AND (trigger.parts->0->'data'->>'executionMode') IS DISTINCT FROM 'memory'
+      AND (trigger.parts->0->'data'->>'taskOutcome') IS DISTINCT FROM 'partial'
+  `);
+}
+
+/**
+ * Store the assessment on the trigger, separate from delivery receipts on the assistant segment.
+ * Settlement fills an unassessed run; only an explicit new assessment can replace a reported gap.
+ * jsonb_set also preserves an audience snapshot concurrently written by memory recall.
+ */
+export async function recordScheduledOutcome(segmentId: string, assessment?: ScheduledTaskOutcome) {
+  await db.execute(sql`
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb(${assessment ?? "completed"}::text))
+    FROM message AS segment
+    WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND trigger.id = segment."turnId"
+      AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
+      AND (trigger.parts->0->'data'->>'executionMode') IS DISTINCT FROM 'memory'
+      AND ${assessment ? sql`segment.status = 'unknown'` : sql`NOT ((trigger.parts->0->'data') ? 'taskOutcome')`}
+  `);
+}
+
 export type DeliveredFile = { callId: string; filename: string };
 
-export function webDeliveryParts(id: string, text: string, files: readonly DeliveredFile[]): MessagePart[] {
+export function scheduledDeliveryParts(id: string, text: string, files: readonly DeliveredFile[]): MessagePart[] {
   return [
     { type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } },
     ...files.map(({ callId, filename }): MessagePart => ({
@@ -65,7 +94,10 @@ export async function failScheduledRun(
     .findFirst({
       where: { id, status: "unknown" },
       columns: { error: true },
-      with: { turn: { columns: { parts: true }, with: { createdBy: { columns: { locale: true } } } } },
+      with: { turn: { columns: { parts: true }, with: {
+        createdBy: { columns: { locale: true } },
+        occurrence: { columns: { reminderId: true }, with: { reminder: { columns: { capMicros: true } } } },
+      } } },
     })
     .then((row) => row ?? null);
   if (!run) return;
@@ -75,6 +107,9 @@ export async function failScheduledRun(
   if (!(await finishScheduledRun(id, reason)).count) return;
   const trigger = scheduledTriggerOf(readParts(run.turn.parts));
   if (!trigger || trigger.executionMode === "memory" || !run.turn.createdBy) return;
+  // A goal keeps waking up. Report a failure that repeats once, until a wake succeeds or fails for another reason.
+  if (run.turn.occurrence?.reminder.capMicros != null &&
+      (await goalFailures(run.turn.occurrence.reminderId, id))[0] === reason) return;
   const copy = failureCopy[emailLocale(run.turn.createdBy.locale)];
   const title = trigger.title.trim().replace(/\s+/g, " ");
   const format = reason === "credits_exhausted" ? copy.credits

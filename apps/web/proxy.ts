@@ -2,15 +2,19 @@ import { billingEnabled } from "@waka/db/credits";
 import createMiddleware from "next-intl/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { lookupDocDomain, routeDocDomain } from "@/lib/api/doc-domain-proxy";
 import { authBaseURL } from "@/lib/auth/origin";
-import { isDocsPublicHost } from "@/lib/docs-origin";
+import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
+import { adminApprovalResultPath } from "@/lib/microsoft-approval";
 import { routing } from "@/i18n/routing";
 import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@/lib/landing-path";
 
 /** next-intl's locale routing for the public pages: `/zh` → `app/(landing)/[locale]` with `zh`, `/en/…` → `/…`, `/pt-BR` → `/pt-br`. */
 const handleI18nRouting = createMiddleware(routing);
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  // Only the proxy may mark a request as coming from a custom Doc domain.
+  if (request.headers.has(DOC_DOMAIN_ORIGIN)) return new Response(null, { status: 400 });
   const { pathname, search } = request.nextUrl;
 
   // Static image assets under /solutions/ (e.g. /solutions/<skill>/cover.png) bypass next-intl so direct requests and next/image resolve them from public/.
@@ -18,11 +22,14 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const custom = await routeDocDomain(request, lookupDocDomain);
+  if (custom) return custom;
+
   if (isDocsPublicHost(request)) {
     if (pathname === "/robots.txt") {
       return new Response("User-agent: *\nDisallow: /\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
-    if (/^\/p\/[^/]+(?:\/raw)?$/.test(pathname) || /^\/api\/docs\/[^/]+(?:\/(?:file|pdf|attachments\/[^/]+))?$/.test(pathname)) {
+    if (/^\/p\/[^/]+(?:\/raw)?$/.test(pathname) || /^\/api\/docs\/[^/]+(?:\/(?:file|pdf|data|attachments\/[^/]+))?$/.test(pathname)) {
       if (!request.headers.has("cookie")) return NextResponse.next();
       const headers = new Headers(request.headers);
       headers.delete("cookie");
@@ -37,18 +44,20 @@ export function proxy(request: NextRequest) {
 
   // Billing is a workbench page: a real 404 while billing is off, before the App Router can stream the layout, and
   // never next-intl's locale routing while it is on.
-  if (pathname === "/billing") {
+  if (pathname === "/billing" || pathname === "/checkout") {
     return billingEnabled() ? NextResponse.next() : NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
   }
 
   // Handle this before App Router re-encodes the query. skipProxyUrlNormalize preserves the original URL.
   if (pathname === "/api/connector-oauth/callback") {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+    const query = new URL(request.url).search;
+    const approval = adminApprovalResultPath(new URLSearchParams(query));
     const connectorOrigin = (process.env.OOMOL_CONNECTOR_BASE_URL?.trim() || "https://connector.oomol.com").replace(/\/+$/, "");
     return new Response(null, {
       status: 302,
       headers: {
-        Location: `${connectorOrigin}/v1/oauth/callback${new URL(request.url).search}`,
+        Location: approval ? new URL(approval, authBaseURL()).href : `${connectorOrigin}/v1/oauth/callback${query}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
       },
@@ -56,8 +65,8 @@ export function proxy(request: NextRequest) {
   }
 
   // Only the original landing routes participate in locale handling on the app host.
-  if (!/^\/(?:privacy|terms|support|security|playbooks|integrations|experts|pricing|slack)?$/.test(pathname) &&
-      !/^\/(?:docs|product|solutions|en|zh|pt-br|pt-BR|de|landing)(?:\/|$)/.test(pathname)) {
+  if (!/^\/(?:privacy|terms|support|security|playbooks|integrations|experts|pricing|slack|teams)?$/.test(pathname) &&
+      !/^\/(?:docs|product|solutions|templates|en|zh|pt-br|pt-BR|de|landing)(?:\/|$)/.test(pathname)) {
     return NextResponse.next();
   }
 

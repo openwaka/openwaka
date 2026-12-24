@@ -1,5 +1,6 @@
 import { captureEvents } from "../event-log-fixture";
-import { ATTEMPT_TTL_MS, db, orgConnectionExternalName, requireRow, tables, whereSql } from "@waka/db";
+import { ATTEMPT_TTL_MS, db, docDataSources, orgConnectionExternalName, requireRow, saveDocDataSources, tables, whereSql } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -11,6 +12,7 @@ import { captureProductEvents, ownProperties } from "../analytics/capture-fixtur
 import { setSessionResolverForTests } from "../auth/session-user";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
 import {
+  chatConnectSummary,
   CATALOG_DETAIL_CACHE_LIMIT,
   CATALOG_DETAIL_CACHE_TTL_MS,
   connectModes,
@@ -48,7 +50,8 @@ const member = randomUUID();
 
 function teamOnlyCounts(active: number, reconnecting = 0) {
   const team = { active, reconnecting, expired: 0 };
-  return { ...team, team, personal: { active: 0, reconnecting: 0, expired: 0 } };
+  const none = { active: 0, reconnecting: 0, expired: 0 };
+  return { ...team, team, shared: none, personal: none };
 }
 
 after(async () => {
@@ -242,6 +245,31 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal((await saveOAuthApplication(actor(), "attio", { clientId: "id", clientSecret: "secret", scopes: [] })).ok, false);
       assert.equal(fixture.recorded.some((call) => call.path.endsWith("/link")), false);
     } finally { await fixture.close(); await resetOrg(orgA); }
+  });
+
+  it("keeps a site's live data when the same person signs in again, and deletes it when someone else does", async () => {
+    const fixture = new CatalogTeamFixture(), other = await makeTestUser();
+    await bindFixture(fixture);
+    const detail = { ...policyDetail("default_only", false, "attio"), authTypes: ["api_key"] };
+    setOomolTeamClientForTests({ async listServices() { return { services: [detail], totalCount: 1 }; }, async getService() { return detail; } });
+    try {
+      await makeTestMember(orgA, other);
+      const added = await saveCatalogApiKey(actor(), "attio", { apiKey: "fixture-key", scope: "team" });
+      assert.ok(added.ok);
+      const connectionId = added.connectionId, versionId = randomUUID(), docId = randomUUID();
+      const { id: memberId } = requireRow(await db.query.member.findFirst({ where: { organizationId: orgA, userId: admin } }));
+      await db.insert(tables.doc).values({ id: docId, organizationId: orgA, title: "Orders", createdByUserId: admin, visibility: "public" });
+      await db.insert(tables.docVersion).values({ id: versionId, docId, number: 1, size: 1, sha256: versionId, sourceSha256: versionId, createdByUserId: admin });
+      await saveDocDataSources(db, versionId, [{ name: "orders", memberId, connectionId, customApiId: null, mcpServerId: null, operation: "attio.list", input: {}, selection: { rows: "", fields: ["id"] }, refreshMinutes: 60 }]);
+      const names = async () => (await docDataSources(versionId)).map(source => source.name);
+      const reconnect = (userId: string) => saveCatalogApiKey({ ...actor(), userId }, "attio", { apiKey: "another-key", connectionId });
+      assert.ok((await reconnect(admin)).ok);
+      assert.deepEqual(await names(), ["orders"]);
+      const switched = await reconnect(other);
+      assert.ok(switched.ok);
+      assert.equal(switched.connectionId, connectionId);
+      assert.deepEqual(await names(), []);
+    } finally { await fixture.close(); await db.delete(tables.doc).where(eq(tables.doc.organizationId, orgA)); await resetOrg(orgA); await dropTestUsers([other]); }
   });
 
   it("never switches a reconnect away from its original app, including after a failed link", async () => {
@@ -552,6 +580,83 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { setDeploymentApps(null); await fixture.close(); setSessionResolverForTests(undefined); await resetOrg(orgA); await resetOrg(orgB); }
   });
 
+  it("offers a Microsoft approval link only while sign-ins use the deployment's app", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    bindService({ ...blingDetail(), service: "one_drive", displayName: "OneDrive" });
+    const memberId = await db.query.member.findFirst({ where: { organizationId: orgA, userId: member } }).then((row) => row!.id);
+    // The service page and the chat sign-in page agree.
+    const approval = async () => {
+      const page = await listServiceAccounts(actor(), "one_drive");
+      assert.ok(!("ok" in page));
+      const chat = await chatConnectSummary({ orgId: orgA, userId: member, memberId, service: "one_drive", scope: "personal" });
+      assert.deepEqual(chat?.adminApproval, page.service.adminApproval);
+      return page.service.adminApproval;
+    };
+    try {
+      assert.deepEqual(await approval(), { url: null });
+      setDeploymentApps({ one_drive: DEPLOYMENT_APP });
+      const link = await approval();
+      assert.equal(new URL(link!.url!).searchParams.get("client_id"), DEPLOYMENT_APP.clientId);
+      assert.equal(link!.url!.includes(DEPLOYMENT_APP.clientSecret), false);
+      assert.deepEqual(await saveOAuthApplication(actor(), "one_drive", { clientId: "own-client", clientSecret: "own-fixture", scopes: [] }), { ok: true });
+      assert.deepEqual(await approval(), { url: null });
+    } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
+  });
+
+  it("offers a reconnect the Microsoft approval link only when the account keeps the deployment's app", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    bindService(policyDetail("default_only", true, "one_drive"));
+    const memberId = await db.query.member.findFirst({ where: { organizationId: orgA, userId: member } }).then((row) => row!.id);
+    const self = { organizationId: orgA, userId: member, role: "member" };
+    const connect = async () => {
+      const started = await startCatalogOAuth(self, "one_drive", { scope: "personal" });
+      assert.ok(started.ok);
+      fixture.markConnected(started.connectionRequestId, `one-drive-${randomUUID()}`);
+      await listServiceAccounts(self, "one_drive");
+      return started.connectionId;
+    };
+    // The client ID in the link for a new account and for a reconnect, on the service page and the chat sign-in page.
+    const clientId = (approval: { url: string | null } | null | undefined) => {
+      assert.ok(approval);
+      return approval.url && new URL(approval.url).searchParams.get("client_id");
+    };
+    const offered = async (connectionId?: string) => {
+      const page = await listServiceAccounts(self, "one_drive");
+      assert.ok(!("ok" in page));
+      const onPage = connectionId ? page.accounts.find((account) => account.id === connectionId) : page.service;
+      const chat = await chatConnectSummary({ orgId: orgA, userId: member, memberId, service: "one_drive", scope: "personal", ...(connectionId ? { connectionId } : {}) });
+      assert.deepEqual(chat?.adminApproval, onPage?.adminApproval);
+      return clientId(onPage?.adminApproval);
+    };
+    /** The app a reconnect really signs in with. */
+    const reconnectSource = async (connectionId: string) => {
+      assert.ok((await startCatalogOAuth(self, "one_drive", { connectionId })).ok);
+      const configId = fixture.recorded.filter((call) => call.path.endsWith("/link")).at(-1)?.body?.providerConfigId;
+      return (await fixture.projectClient().listProviderConfigs()).find((config) => config.id === configId)?.oauthSource;
+    };
+    try {
+      const viaHosted = await connect();
+      setDeploymentApps({ one_drive: DEPLOYMENT_APP });
+      assert.equal(await offered(), DEPLOYMENT_APP.clientId, "a new account signs in with the deployment's app");
+      assert.equal(await offered(viaHosted), null);
+      assert.equal(await reconnectSource(viaHosted), "system");
+
+      const viaDeployment = await connect();
+      assert.equal(await offered(viaDeployment), DEPLOYMENT_APP.clientId);
+      const replaced = { ...DEPLOYMENT_APP, clientId: "replaced-client" };
+      setDeploymentApps({ one_drive: replaced });
+      assert.equal(await offered(viaDeployment), replaced.clientId, "a reconnect moves from a replaced deployment app to the current one");
+
+      setDeploymentApps({ one_drive: DEPLOYMENT_APP });
+      assert.deepEqual(await saveOAuthApplication(actor(), "one_drive", { clientId: "own-client", clientSecret: "own-fixture", scopes: [] }), { ok: true });
+      assert.equal(await offered(), null);
+      assert.equal(await offered(viaDeployment), DEPLOYMENT_APP.clientId, "the account keeps the deployment's app");
+      assert.equal(await reconnectSource(viaDeployment), "custom");
+    } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
+  });
+
   it("prefers a team's own app, leaves accounts on the deployment app alone, and falls back to it after removal", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -669,7 +774,6 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(await disconnectServiceAccount(actor(), "notification_webhook", saved.id), { ok: false, status: 404, error: "not_found" });
       assert.equal((await renameServiceAccount(self, "notification_webhook", saved.id, "My account")).ok, true);
       assert.deepEqual(await saveCatalogApiKey(self, "notification_webhook", { apiKey: "new", scope: "team", connectionId: saved.id }), { ok: false, status: 409, error: "connection_changed" });
-      assert.deepEqual(await updateServiceAccountScope(self, "notification_webhook", saved.id, "team", "personal"), { ok: false, status: 403, error: "forbidden_role" });
       assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", saved.id, "team", "personal"), { ok: false, status: 404, error: "not_found" });
       assert.deepEqual(await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "new", scope: "team", connectionId: saved.id }), { ok: false, status: 404, error: "not_found" });
       const team = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "team", scope: "team" });
@@ -738,6 +842,32 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { held.release(); await pending; await fixture.close(); await resetOrg(orgA); }
   });
 
+  it("lets the member who connected a team account replace its credential, and nobody else but admins", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    const creator = { organizationId: orgA, userId: member, role: "member" };
+    const other = await makeTestUser();
+    try {
+      await makeTestMember(orgA, other);
+      const created = await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "first", scope: "personal" });
+      assert.ok(created.ok);
+      const target = { apiKey: "next", connectionId: created.connectionId };
+      assert.deepEqual(await updateServiceAccountScope(creator, "notification_webhook", created.connectionId, "team", "personal"), { ok: true, scope: "team" });
+      assert.deepEqual(await saveCatalogApiKey({ ...creator, userId: other }, "notification_webhook", target), { ok: false, status: 403, error: "forbidden_role" });
+      assert.ok((await saveCatalogApiKey(creator, "notification_webhook", target)).ok);
+      const row = await db.query.connection.findFirst({ where: { id: created.connectionId } }).then(requireRow);
+      assert.deepEqual([row.status, row.ownerMemberId, row.connectedByUserId], ["active", null, member]);
+      assert.deepEqual(await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "new", scope: "team" }), { ok: false, status: 403, error: "forbidden_role" });
+      assert.deepEqual(await disconnectServiceAccount({ ...creator, userId: other }, "notification_webhook", created.connectionId), { ok: false, status: 403, error: "forbidden_role" });
+      // An admin's own credential takes the account over from the member who connected it.
+      assert.ok((await saveCatalogApiKey(actor(), "notification_webhook", target)).ok);
+      assert.equal((await db.query.connection.findFirst({ where: { id: created.connectionId } }).then(requireRow)).connectedByUserId, admin);
+      assert.deepEqual(await saveCatalogApiKey(creator, "notification_webhook", target), { ok: false, status: 403, error: "forbidden_role" });
+      assert.deepEqual(await disconnectServiceAccount(creator, "notification_webhook", created.connectionId), { ok: false, status: 403, error: "forbidden_role" });
+      assert.ok((await disconnectServiceAccount(actor(), "notification_webhook", created.connectionId)).ok);
+    } finally { await fixture.close(); await resetOrg(orgA); await dropTestUsers([other]); }
+  });
+
   it("keeps the original OOMOL subject for OAuth reconnect and disconnect after access changes", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -783,6 +913,15 @@ describe("catalog org connection", { concurrency: 1 }, () => {
 
       const viewer = { organizationId: orgA, userId: member, role: "member" };
       assert.deepEqual(await updateServiceAccountExternalAccess(viewer, "notification_webhook", teamAcc.connectionId, true), { ok: false, status: 403, error: "forbidden_role" });
+      // The member who connected a team account manages it, except for this setting.
+      const memberAcc = await saveCatalogApiKey(viewer, "notification_webhook", { apiKey: "member-secret", scope: "personal", label: "Member Hook" });
+      assert.ok(memberAcc.ok);
+      assert.deepEqual(await updateServiceAccountScope(viewer, "notification_webhook", memberAcc.connectionId, "team", "personal"), { ok: true, scope: "team" });
+      const managed = await listServiceAccounts(viewer, "notification_webhook");
+      assert.ok(!("ok" in managed));
+      assert.equal(managed.canManage, false, "the page keeps the external switch and the OAuth settings for admins");
+      assert.deepEqual(managed.accounts.map((row) => [row.id, row.canManage]), [[memberAcc.connectionId, true], [teamAcc.connectionId, false]]);
+      assert.deepEqual(await updateServiceAccountExternalAccess(viewer, "notification_webhook", memberAcc.connectionId, true), { ok: false, status: 403, error: "forbidden_role" });
       assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", personalAcc.connectionId, true), { ok: false, status: 400, error: "invalid_input" });
       assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", teamAcc.connectionId, "true"), { ok: false, status: 400, error: "invalid_input" });
 
@@ -902,11 +1041,11 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.ok(!("ok" in own) && !("ok" in other));
       const team = { active: 1, reconnecting: 0, expired: 1 };
       assert.deepEqual(own.services.find((item) => item.service === "github")?.accounts, {
-        active: 3, reconnecting: 1, expired: 2, team,
+        active: 3, reconnecting: 1, expired: 2, team, shared: { active: 0, reconnecting: 0, expired: 0 },
         personal: { active: 2, reconnecting: 1, expired: 1 },
       });
       assert.deepEqual(other.services.find((item) => item.service === "github")?.accounts, {
-        ...team, team, personal: { active: 0, reconnecting: 0, expired: 0 },
+        ...teamOnlyCounts(1), expired: 1, team,
       });
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
@@ -1175,9 +1314,16 @@ describe("catalog org connection", { concurrency: 1 }, () => {
             id: again.connectionId,
             label: "Admin's GitHub",
             scope: "team",
+            accessScope: "team",
+            isOwner: false,
+            sharedWith: [],
+            sharedBy: null,
+            canShareToTeam: false,
+            commentRequests: null,
             allowExternalChannels: false,
             canManage: false,
             status: "active",
+            adminApproval: null,
             addedBy: { id: admin, name: "Admin", email: `${admin}@example.com`, image: null },
             addedAt: "string",
           },
@@ -1478,7 +1624,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
 
-  it("reconnects an expired account in place, keeping its label and who added it", async () => {
+  it("reconnects an expired account in place, keeping its label and recording who reconnected it", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
     const actorA = { organizationId: orgA, userId: admin, role: "admin" as const };
@@ -1501,7 +1647,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(expired.accounts[0]?.status, "expired");
       assert.deepEqual(expired.service.accounts, { active: 0, reconnecting: 0, expired: 1 });
 
-      // Reconnect in place, preserving the name and creator and revoking the old remote account.
+      // Reconnect in place, preserving the name and revoking the old remote account.
       const again = await saveCatalogApiKey({ ...actorA, userId: other }, "notification_webhook", {
         apiKey: "key-renewed",
         connectionId: first.connectionId,
@@ -1513,7 +1659,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const after = await db.query.connection.findFirst({ where: { id: first.connectionId } }).then(requireRow);
       assert.equal(after.status, "active");
       assert.equal(after.accountLabel, "US store");
-      assert.equal(after.connectedByUserId, admin);
+      assert.equal(after.connectedByUserId, other);
       assert.notEqual(after.connectedAccountId, before.connectedAccountId);
       assert.deepEqual(fixture.deletedAppIds, [before.connectedAccountId]);
       assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgA)), 1);

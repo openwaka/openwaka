@@ -175,13 +175,18 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
           throw new Error(errors.at(-1));
         }
       }
+      if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
+        // The channel filter lets every scripted post through, so cases check the turn itself.
+        const { questions } = await new Request(input, init).json();
+        return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "boolean", probability: 1 }])) });
+      }
       return redirected(input, init);
     };
     console.info = function (value, ...rest) {
       if (typeof value === "string" && value.startsWith('{"event":"waka.agent.')) telemetry.push(JSON.parse(value));
       else info.call(console, value, ...rest);
     };
-    return { ...members, close, slack: { mode, cases, tasks, origin, telemetry, errors } };
+    return { ...members, close, slack: { mode, cases, tasks, origin, telemetry, errors, dispatching: Promise.resolve() } };
   } catch (error) {
     await close();
     throw error;

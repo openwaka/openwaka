@@ -76,10 +76,14 @@ function lane(group) {
   });
   mkdirSync(runs, { recursive: true });
   const before = new Set(readdirSync(runs));
-  const targets = live && selected.length ? selected.map(id => "user-cases/" + id) : ["user-cases", "--tag", "user-cases-" + group];
+  // Eve bundles each file it is asked for, so name the cases. baseline.test.ts checks that they match the files' tags.
+  const targets = (live && selected.length ? selected : baseline.scenarios.filter(s => s.group === group).map(s => s.id)).map(id => "user-cases/" + id);
   const run = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...targets,
     "--strict", "--max-concurrency", "2"], { cwd: root, env, encoding: "utf8", maxBuffer: 16 * 1024 ** 2 });
   if (run.error) throw run.error;
+  // Eve can fail before it writes a summary, and can pass every case and still exit with an error. Only its output says why.
+  const broken = run.status !== 0 || /cleanup failed/i.test(run.stderr + run.stdout);
+  if (broken && !live) console.error((run.stdout.slice(-4_000) + run.stderr.slice(-8_000)).trim());
   const fresh = readdirSync(runs).filter(name => !before.has(name));
   if (fresh.length !== 1) throw new Error(`Expected one fresh run, got ${fresh.length} (exit ${run.signal ?? run.status})`);
   const file = join(runs, fresh[0], "summary.json");
@@ -102,7 +106,7 @@ function lane(group) {
   });
   const issues = checkResults(group, summary, rows, selected);
   console.log(JSON.stringify({ group, file, passed: summary.passed, total: summary.totalEvals, rows }));
-  if (run.status !== 0 || /cleanup failed/i.test(run.stderr + run.stdout)) issues.push(`Eve exit or cleanup failure (${run.signal ?? run.status})`);
+  if (broken) issues.push(`Eve exit or cleanup failure (${run.signal ?? run.status})`);
   if (issues.length) throw new Error(`${group}: ${issues.join(", ")}`);
 }
 

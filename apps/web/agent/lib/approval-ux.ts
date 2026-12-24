@@ -1,20 +1,38 @@
-import { slackPreviewMrkdwn } from "./slack-markdown";
+import { chunkPlainText, slackPreviewMrkdwn } from "./slack-markdown";
+import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
+import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { slackBatchControls } from "./batch-channel-controls";
+import { rowCells, shownPart } from "../../lib/shown-part";
+import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
   APPROVAL_COPY,
+  approvalWaitingStatus,
   inferApprovalLocale,
   numberedApprovalText,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
-  parseTypedApprovalDecision,
-  type ApprovalDecision,
 } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
+import { splitScript } from "../../lib/script-approval";
 
+import { memberLocale as chatLocale } from "./chat-link-copy";
+import { memberLocale } from "./connector-sign-in";
 import { rejectedApproval } from "./product-events";
 import { sameInteractiveRequester, type MemberAuth } from "./tool-support";
+
+/** Eve supplies a fixed English budget prompt, so use the configured reply language for these cards. */
+export async function interactionLocale(
+  request: { kind?: string; prompt?: string } | undefined,
+  attrs?: Readonly<Record<string, unknown>>,
+): Promise<Locale> {
+  const userId = typeof attrs?.userId === "string" ? attrs.userId : undefined;
+  if (request?.kind === "budget" && typeof attrs?.orgId === "string") {
+    return await chatLocale({ organizationId: attrs.orgId, userId }) ?? "en";
+  }
+  const fallback = userId ? await memberLocale(userId) : "en";
+  return request?.kind === "approval" ? inferApprovalLocale(request.prompt, fallback) : fallback;
+}
 
 export function sameMemberResponder({ request, response }: {
   request: { principal?: MemberAuth["current"] };
@@ -27,13 +45,30 @@ export function sameMemberResponder({ request, response }: {
   return { status: "rejected" as const, reason: "Only the person who requested this action can answer." };
 }
 
+// Eve exposes the decision but omits custom responder attributes.
+// Read the committed selection before execution consumes the same pin.
+// Adapter handlers get Eve's internal view, which the `eve/events` readers refuse, so the call comes from the opened event.
+export async function settledAlwaysApprove(ctx: {
+  session?: { id?: string; auth?: { current?: { attributes: Readonly<Record<string, unknown>> } | null } };
+}, approval: Pick<PendingApprovalRecord, "callId">, outcome: string | undefined) {
+  const { orgId, userId } = ctx.session?.auth?.current?.attributes ?? {};
+  if (outcome !== "accepted" || !approval.callId || !ctx.session?.id ||
+      typeof orgId !== "string" || typeof userId !== "string") return false;
+  return approvedAlways(orgId, userId, ctx.session.id, approval.callId).catch(() => false);
+}
+
 export type PendingApprovalRecord = {
+  alwaysApproved?: boolean;
+  kind?: "approval" | "budget";
   interactionId: string;
+  /** The tool call the approval is for. */
+  callId?: string;
   locale: Locale;
-  optionIds: string[];
   options?: ApprovalOption[];
   prompt: string;
   messageId?: string;
+  /** Slack user ID of the member who can answer. */
+  requester?: string;
 };
 
 export type ApprovalUxState = {
@@ -65,6 +100,8 @@ export function trackOpenedInteraction(
     prompt?: string;
     options?: readonly ApprovalOption[];
     messageId?: string;
+    requester?: string;
+    subject?: object;
   },
   locale: Locale,
 ) {
@@ -73,21 +110,23 @@ export function trackOpenedInteraction(
   if (!order.includes(input.interactionId)) {
     state.wakaPromptOrder = [...order, input.interactionId];
   }
-  if (input.kind === "approval") {
+  if (input.kind === "approval" || input.kind === "budget") {
     state.wakaPendingApprovals = {
       ...state.wakaPendingApprovals,
       [input.interactionId]: {
         interactionId: input.interactionId,
+        kind: input.kind,
         locale,
-        optionIds: (input.options ?? []).map((option) => option.id),
         options: (input.options ?? []).map((option) => ({
           id: option.id,
           label: option.label,
           ...(option.description ? { description: option.description } : {}),
           ...(option.style ? { style: option.style } : {}),
         })),
-        prompt: input.prompt ?? "",
+        prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : input.prompt ?? "",
+        ...(input.subject && "callId" in input.subject ? { callId: String(input.subject.callId) } : {}),
         ...(input.messageId ? { messageId: input.messageId } : {}),
+        ...(input.requester ? { requester: input.requester } : {}),
       },
     };
     return;
@@ -146,86 +185,46 @@ export function stripSlackBotMention(text: string, botUserId: string): string {
 
 /** After the verified bot mention is removed, a decision addressed to someone else leaves the card open. */
 export function isRedirectedSlackDecision(text: string): boolean {
-  const words = text.replace(slackUserMention, " ");
-  return words !== text && parseTypedApprovalDecision(words) !== null;
+  return /^\s*<(?:@|!)[^>]+>/u.test(text);
 }
 
-/** An unmentioned reply can redirect a pending request, except for casual assent or a message to others. */
+/** Never pass a native option, number or a message to someone else to Eve as an unmentioned answer. */
 export function shouldKeepSlackInteractionOpen(text: string | null | undefined, botUserId?: string): boolean {
   if (!text) return false;
   for (const [, id] of text.matchAll(slackUserMention)) {
     if (id !== botUserId) return true;
   }
-  return /<!(?:here|channel|everyone|subteam\^[^>]+)>/iu.test(text) || parseTypedApprovalDecision(text) === "approve";
+  const reply = text.trim().toLowerCase();
+  return /<!(?:here|channel|everyone|subteam\^[^>]+)>/iu.test(text) || /^\d+$/.test(reply) ||
+    Object.values(APPROVAL_COPY).some(copy => [copy.approve, copy.deny, copy.stop].some(label => label.toLowerCase() === reply));
 }
 
-function matchDecisionOptionId(decision: ApprovalDecision, optionIds: readonly string[]): string | null {
-  if (decision === "approve") {
-    return optionIds.includes("approve") ? "approve" : null;
-  }
-  if (optionIds.includes("deny")) return "deny";
-  if (optionIds.includes("stop")) return "stop";
-  if (optionIds.includes("cancel")) return "cancel";
-  return null;
-}
-
-/**
- * Resolve a standalone typed confirmation/cancellation against currently open approvals for this member session.
- * - `multiApproval: "ambiguous"` (default, for channels with per-card interactionId callbacks like Telegram/Slack/WhatsApp):
- *   never matches when non-approval prompts are open; resolves when 1 approval is open; returns `ambiguous` for 2+.
- * - `multiApproval: "head"` (for Web chat, which shows one FIFO prompt at a time and sends plain text on button click):
- *   resolves the head prompt when it is an approval, and passes through when an earlier non-approval prompt is at the head.
- */
+/** Only exact options bypass steering. The web channel shows just the first pending prompt. */
 export function resolveTypedApprovalInput(
   state: ApprovalUxState,
   rawText: string | null | undefined,
   options?: { multiApproval?: "ambiguous" | "head" },
 ): TypedApprovalResolution {
   if (!rawText) return { kind: "passthrough" };
-  const decision = parseTypedApprovalDecision(rawText);
-  if (!decision) return { kind: "passthrough" };
-
   const pendingMap = state.wakaPendingApprovals ?? {};
   const pending = Object.values(pendingMap);
-  if (pending.length === 0) return { kind: "passthrough" };
+  const headId = options?.multiApproval === "head" && state.wakaPromptOrder?.[0];
+  const target = headId ? pendingMap[headId] : pending[0];
+  if (!target || (!headId && state.wakaOpenOtherPrompts?.length)) return { kind: "passthrough" };
 
-  if (options?.multiApproval === "head") {
-    const headId = state.wakaPromptOrder?.[0];
-    if (headId) {
-      const head = pendingMap[headId];
-      if (!head) return { kind: "passthrough" };
-      const optionId = matchDecisionOptionId(decision, head.optionIds);
-      if (!optionId) return { kind: "passthrough" };
-      return {
-        kind: "answer",
-        answer: { interactionId: head.interactionId, optionId },
-        locale: head.locale,
-      };
-    }
-    if ((state.wakaOpenOtherPrompts?.length ?? 0) > 0) return { kind: "passthrough" };
-    const [first] = pending;
-    const optionId = matchDecisionOptionId(decision, first!.optionIds);
-    if (!optionId) return { kind: "passthrough" };
-    return {
-      kind: "answer",
-      answer: { interactionId: first!.interactionId, optionId },
-      locale: first!.locale,
-    };
-  }
-
-  if ((state.wakaOpenOtherPrompts?.length ?? 0) > 0) return { kind: "passthrough" };
-  if (pending.length > 1) {
+  const text = rawText.trim().toLowerCase();
+  const choice = target.options?.find((option, index) => text === String(index + 1) || text === option.id.toLowerCase() ||
+    text === localizeApprovalOptionLabel(option, target.locale, target.kind).toLowerCase());
+  if (!choice || batchRows(target.prompt)) return { kind: "passthrough" };
+  if (options?.multiApproval !== "head" && pending.length > 1) {
     const locale = pending[pending.length - 1]!.locale;
     return { kind: "ambiguous", locale, hint: APPROVAL_COPY[locale].multiplePendingHint };
   }
 
-  const [only] = pending;
-  const optionId = matchDecisionOptionId(decision, only!.optionIds);
-  if (!optionId) return { kind: "passthrough" };
   return {
     kind: "answer",
-    answer: { interactionId: only!.interactionId, optionId },
-    locale: only!.locale,
+    answer: { interactionId: target.interactionId, optionId: choice.id },
+    locale: target.locale,
   };
 }
 
@@ -245,37 +244,40 @@ export type TelegramHitlState = ApprovalUxState & {
 export function buildLocalizedTelegramApproval(
   state: TelegramHitlState,
   interactionId: string,
-  request: { prompt: string; options?: readonly ApprovalOption[] },
+  request: { kind?: string; prompt: string; options?: readonly ApprovalOption[] },
   locale: Locale,
 ) {
   const options = (request.options ?? []).map((option) => ({
     id: option.id,
-    label: localizeApprovalOptionLabel(option, locale),
+    label: localizeApprovalOptionLabel(option, locale, request.kind),
   }));
   const buttons: { text: string; callback_data: string }[] = [];
   const nextCallbacks = { ...state.hitlCallbacks };
   let counter = state.nextHitlCallbackId ?? 0;
 
   for (const option of options) {
-    const key = `${TELEGRAM_HITL_CALLBACK_PREFIX}${counter.toString(36)}`;
+    const key = interactionId.startsWith("run-") ? `${interactionId}:${option.id}`
+      : `${TELEGRAM_HITL_CALLBACK_PREFIX}${counter.toString(36)}`;
     counter += 1;
     nextCallbacks[key] = { interactionId, optionId: option.id };
     buttons.push({ text: truncateText(option.label, 64), callback_data: key });
   }
 
+  const always = offeredAlwaysApprove(request.prompt);
+  if (always) buttons.splice(1, 0, { text: always.label, callback_data: `eve:t:${interactionId}` });
   const offer = offeredBudget(request.prompt);
   if (offer) buttons.splice(1, 0, { text: offer.label, callback_data: `eve:a:${interactionId}:${offer.micros}` });
   state.hitlCallbacks = nextCallbacks;
   state.nextHitlCallbackId = counter;
 
   const rows: { text: string; callback_data: string }[][] = [];
-  const width = offer ? 1 : 2;
+  const width = offer || always ? 1 : 2;
   for (let i = 0; i < buttons.length; i += width) {
     rows.push(buttons.slice(i, i + width));
   }
 
   return {
-    text: truncateText(request.prompt, TELEGRAM_PROMPT_MAX_LENGTH),
+    text: request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : truncateText(request.prompt, TELEGRAM_PROMPT_MAX_LENGTH),
     options,
     reply_markup: { inline_keyboard: rows },
   };
@@ -286,8 +288,10 @@ export function formatTelegramSettledApproval(
   outcome: string | undefined,
   locale: Locale,
   answeredBy?: string,
+  kind?: string,
+  always = false,
 ): string {
-  const label = truncateText(localizeApprovalOutcome(outcome, locale, answeredBy), 90);
+  const label = truncateText(always && outcome === "accepted" ? alwaysApproved(locale) : localizeApprovalOutcome(outcome, locale, answeredBy, kind), 90);
   return `${promptText}\n\n${label}`;
 }
 
@@ -301,27 +305,35 @@ type SlackInteractionCardPartsLike = {
   readonly details?: SlackCardMessageLike;
 };
 
-function localizeSlackOpenBlock(node: unknown, locale: Locale): unknown {
-  if (Array.isArray(node)) return node.map((item) => localizeSlackOpenBlock(item, locale));
+function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string, requester?: string): unknown {
+  if (Array.isArray(node)) return node.map((item) => localizeSlackOpenBlock(item, locale, kind, requester));
   if (!node || typeof node !== "object") return node;
 
   const record = node as Record<string, unknown>;
   const copy = APPROVAL_COPY[locale];
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    out[key] = localizeSlackOpenBlock(value, locale);
+    out[key] = localizeSlackOpenBlock(value, locale, kind, requester);
   }
 
-  // Localize button labels while keeping action_id and value verbatim for Eve's control validator.
-  if (out.type === "button" && typeof out.value === "string" && out.text && typeof out.text === "object") {
+  // Eve renders options with descriptions as radio buttons. Keep the action IDs and values
+  // intact for its validator, and omit the redundant English descriptions.
+  if (kind === "budget") {
+    if (out.type === "section") out.text = { type: "plain_text", text: copy.usageLimitPrompt };
+    if (out.type === "card") out.body = { type: "mrkdwn", text: copy.usageLimitPrompt };
+    if (out.type === "container") out.title = { type: "plain_text", text: copy.usageLimitPrompt };
+    if (typeof out.value === "string") delete out.description;
+  }
+  if ((out.type === "button" || kind === "budget") && typeof out.value === "string" && out.text && typeof out.text === "object") {
     const textObj = out.text as Record<string, unknown>;
     if (typeof textObj.text === "string") {
-      const label = localizeApprovalOptionLabel({ id: out.value, label: textObj.text }, locale);
+      const label = localizeApprovalOptionLabel({ id: out.value, label: textObj.text }, locale, kind);
       out.text = { ...textObj, text: label };
     }
   }
 
-  // Localize Eve's approval paused subtext / container subtitle.
+  // Eve's paused subtext / container subtitle says anyone can answer. Name the requester instead.
+  const waitingStatus = approvalWaitingStatus(locale, requester && `<@${requester}>`);
   for (const field of ["subtext", "subtitle"] as const) {
     const sub = out[field];
     if (sub && typeof sub === "object" && typeof (sub as Record<string, unknown>).text === "string") {
@@ -329,12 +341,12 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale): unknown {
       if (current.includes("I've paused until someone approves or denies.")) {
         out[field] = {
           ...(sub as Record<string, unknown>),
-          text: current.replace("I've paused until someone approves or denies.", copy.waitingStatus),
+          text: current.replace("I've paused until someone approves or denies.", waitingStatus),
         };
       } else if (current.includes("Waiting for your approval")) {
         out[field] = {
           ...(sub as Record<string, unknown>),
-          text: current.replace("Waiting for your approval", copy.waitingStatus),
+          text: current.replace("Waiting for your approval", waitingStatus),
         };
       }
     }
@@ -351,7 +363,7 @@ function escapeSlackTextChunk(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function escapeSlackMrkdwn(value: string): string {
+export function escapeSlackMrkdwn(value: string): string {
   let out = "";
   let lastIndex = 0;
   for (const match of value.matchAll(SAFE_SLACK_ENTITY_TAG_RE)) {
@@ -391,9 +403,11 @@ function localizeSlackSettledControls(
   locale: Locale,
   answeredBy?: string,
   dm = false,
+  kind?: string,
+  always = false,
 ): SlackCardMessageLike {
   const mention = answeredBy ? `<@${answeredBy}>` : undefined;
-  const label = localizeApprovalOutcome(outcome, locale, mention);
+  const label = always && outcome === "accepted" ? alwaysApproved(locale, mention) : localizeApprovalOutcome(outcome, locale, mention, kind);
   const icon = outcome === "accepted" ? ":white_check_mark:" : outcome === "declined" ? ":no_entry_sign:" : ":information_source:";
   const summaryLine = `${icon} *${label}*`;
   const details = dm ? slackDmPreview(prompt.split("\n"), 2) : escapeSlackMrkdwn(prompt);
@@ -404,10 +418,31 @@ function localizeSlackSettledControls(
   };
 }
 
-function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean): readonly SlackBlock[] {
-  const localized = localizeSlackOpenBlock(blocks, locale) as SlackBlock[];
+const SLACK_TABLE_COLUMNS = 20;
+
+/** Review details as plain text. The rows above a "First 3 of 120 rows" line become a table when Slack can show one. */
+function slackReviewBlocks(lines: string[]): SlackBlock[] {
+  const text = (part: string[]) => chunkPlainText(part.join("\n")).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }));
+  const prompt = lines.join("\n");
+  const end = lines.length - (offeredAlwaysApprove(prompt) ? 2 : 1);
+  let start = end;
+  while (start > 0 && rowCells(lines[start - 1]!)) start -= 1;
+  const rows = lines.slice(start, end).map((line) => rowCells(line)!);
+  const columns = Math.max(0, ...rows.map((row) => row.length));
+  if (!shownPart(prompt)?.rows || !columns || columns > SLACK_TABLE_COLUMNS) return text(lines);
+  return [...text(lines.slice(0, start)), {
+    type: "table",
+    column_settings: Array.from({ length: columns }, () => ({ is_wrapped: true })),
+    rows: rows.map((row) => Array.from({ length: columns }, (_, i) => ({ type: "raw_text", text: row[i] ?? "—" }))),
+  }, ...text(lines.slice(end))];
+}
+
+function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean, single: boolean, requester?: string): readonly SlackBlock[] {
+  const localized = localizeSlackOpenBlock(blocks, locale, undefined, requester) as SlackBlock[];
   const offer = dm ? undefined : offeredBudget(prompt);
-  const lines = dm ? prompt.split("\n") : prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const always = single && offeredAlwaysApprove(prompt);
+  const script = dm ? null : splitScript(prompt);
+  const lines = dm ? prompt.split("\n") : (script?.text ?? prompt).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length < 2 && !structured) return localized;
 
   const [heading, ...detailLines] = lines;
@@ -415,10 +450,19 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   const shortHeading = (heading?.length ?? 0) <= 140;
   const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação", de: "Anfrage prüfen" }[locale];
   const details = (shortHeading ? detailLines : lines).join("\n");
-  const detailText = dm
-    ? { type: "mrkdwn", verbatim: true, text: truncateSlackMrkdwn(slackDmPreview(shortHeading ? detailLines : lines, shortHeading ? 1 : 2), 2900) }
-    : structured ? { type: "plain_text", text: details } : { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) };
+  const detailBlocks: SlackBlock[] = !details ? [] : dm
+    ? [{ type: "section", text: { type: "mrkdwn", verbatim: true, text: truncateSlackMrkdwn(slackDmPreview(shortHeading ? detailLines : lines, shortHeading ? 1 : 2), 2900) } }]
+    : structured
+      ? slackReviewBlocks(shortHeading ? detailLines : lines)
+      : [{ type: "section", text: { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) } }];
+  if (script) detailBlocks.push(...chunkPlainText(script.source).map((text) => ({
+    type: "rich_text", elements: [{ type: "rich_text_preformatted", elements: [{ type: "text", text }] }],
+  })));
   function buttons(elements: SlackBlock[]) {
+    if (always) return elements.flatMap(button => button.value === "approve" ? [button, {
+      type: "button", text: { type: "plain_text", text: always.label },
+      action_id: "waka_always:" + button.action_id, value: "approve",
+    }] : [button]);
     if (!offer) return elements;
     return elements.flatMap(button => button.value === "approve" ? [button, {
       type: "button", text: { type: "plain_text", text: offer.label },
@@ -431,7 +475,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
     const childBlocks = (block.child_blocks as SlackBlock[]).flatMap((child) => {
       if (child.type === "actions" && Array.isArray(child.elements)) return [{ ...child, elements: buttons(child.elements) }];
       if (child.type !== "rich_text") return [child];
-      return details ? [{ type: "section", text: detailText }] : [];
+      return detailBlocks;
     });
     return {
       ...block,
@@ -447,6 +491,8 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
 export function localizeSlackApprovalCard(
   card: {
     readonly answeredBy?: string;
+    readonly alwaysApproved?: boolean;
+    readonly requester?: string;
     readonly interaction: {
       readonly interactionId?: string;
       readonly status: string;
@@ -459,31 +505,47 @@ export function localizeSlackApprovalCard(
   parts: SlackInteractionCardPartsLike,
   fallbackLocale: Locale = "en",
 ): SlackInteractionCardPartsLike {
-  if (card.interaction.request.kind !== "approval") return parts;
-  const locale = inferApprovalLocale(card.interaction.request.prompt, fallbackLocale);
+  const { kind, prompt } = card.interaction.request;
+  if (kind !== "approval" && kind !== "budget") return parts;
+  const locale = kind === "budget" ? fallbackLocale : inferApprovalLocale(prompt, fallbackLocale);
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
   const dm = tool === "send_slack_dm";
-  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc";
+  const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
+    "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel"].includes(tool ?? "");
+  const structured = dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || Object.hasOwn(REVIEWED_CHANGES, tool ?? "") || splitScript(prompt) !== null;
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
-  if (locale === "en" && !structured && !scheduledTask) return parts;
+  const open = card.interaction.status === "open" && card.interaction.answer === undefined;
+  // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.
+  if (kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
+    return open ? { ...parts, controls: { ...parts.controls,
+      blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind, card.requester) as SlackBlock[] } } : parts;
+  }
 
-  if (card.interaction.status === "open" && card.interaction.answer === undefined) {
-    const prompt = card.interaction.request.prompt;
-    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm);
-    return { ...parts, controls: { ...parts.controls, blocks:
-      tool === "connector_execute_batch" && card.interaction.interactionId
-        ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks } };
+  if (open) {
+    if (kind === "budget") {
+      return { controls: {
+        text: APPROVAL_COPY[locale].usageLimitPrompt,
+        blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind) as SlackBlock[],
+      } };
+    }
+    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action", card.requester);
+    const controls = tool === "connector_execute_batch" && card.interaction.interactionId
+      ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks;
+    const part = (tool === "connector_execute_action" || tool === "connector_execute_batch") && shownPart(prompt);
+    return { ...parts, controls: { ...parts.controls, blocks: part ? withSlackViewAll(controls, part) : controls } };
   }
 
   return {
     ...parts,
     controls: localizeSlackSettledControls(
-      card.interaction.request.prompt,
+      kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt,
       effectiveSlackOutcome(card.interaction.outcome, card.interaction.answer),
       locale,
       card.answeredBy,
       dm,
+      kind,
+      card.alwaysApproved,
     ),
   };
 }
@@ -525,34 +587,41 @@ export function extractChatSdkCardInteractionId(payload: unknown, actionPrefix: 
 export function buildLocalizedChatSdkApproval(
   interaction: {
     readonly interactionId: string;
-    readonly request: { readonly prompt: string; readonly options?: readonly ApprovalOption[] };
+    readonly request: { readonly kind?: string; readonly prompt: string; readonly options?: readonly ApprovalOption[] };
   },
   inputActionPrefix: string,
   locale: Locale,
 ) {
-  const batch = batchRows(interaction.request.prompt);
+  const { kind } = interaction.request;
+  const prompt = kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : interaction.request.prompt;
+  const batch = batchRows(prompt);
   if (batch) {
     const prompt = whatsappBatchText(batch.heading, batch.rows, locale);
     return { prompt, fallbackText: prompt, buttons: [] };
   }
   const buttons = (interaction.request.options ?? []).map((option) => ({
     id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, option.id),
-    label: localizeApprovalOptionLabel(option, locale),
+    label: localizeApprovalOptionLabel(option, locale, kind),
     style: option.style === "primary" || option.style === "danger" ? option.style : ("default" as const),
     value: option.id,
   }));
-  const offer = offeredBudget(interaction.request.prompt);
+  const always = offeredAlwaysApprove(prompt);
+  if (always) buttons.splice(1, 0, {
+    id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "always"),
+    label: always.label, style: "default", value: "approve",
+  });
+  const offer = offeredBudget(prompt);
   if (offer) buttons.splice(1, 0, {
     id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "budget-" + offer.micros),
     label: offer.label.length <= 20 ? offer.label : offer.label.replace("US$", "$"),
     style: "default", value: "approve",
   });
   const fallbackText = buttons.length > 0
-    ? numberedApprovalText(interaction.request.prompt, buttons.map(button => button.label), locale)
-    : interaction.request.prompt;
+    ? numberedApprovalText(prompt, buttons.map(button => button.label), locale)
+    : prompt;
 
   return {
-    prompt: interaction.request.prompt,
+    prompt,
     buttons,
     fallbackText,
   };
@@ -586,7 +655,7 @@ export function wrapChatSdkCommitted<
             const pending = interactionId ? ctx.state.wakaPendingApprovals?.[interactionId] : undefined;
             if (pending) {
               const localized = buildLocalizedChatSdkApproval(
-                { interactionId: pending.interactionId, request: { prompt: pending.prompt, options: pending.options } },
+                { interactionId: pending.interactionId, request: { kind: pending.kind, prompt: pending.prompt, options: pending.options } },
                 actionPrefix,
                 pending.locale,
               );

@@ -1,0 +1,231 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3fe6def8-6cc4-4e9d-aed6-c07c6698bde2",
+  "prevIds": [
+    "4d8b2c44-8f9f-46ff-90cf-285c9733d07f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "connection_tool_policy"
+      ],
+      "writes": [
+        "s|tbl|public.connection_tool_policy",
+        "n|tbl|public.connection_tool_policy",
+        "e|tbl|public.connection_tool_policy",
+        "n|rel|public.connection_tool_policy",
+        "n|type|public.connection_tool_policy",
+        "n|rel|public.connection_tool_policy_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "connection_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.connection_tool_policy.connection_tool_policy_connectionId_connection_id_fkey",
+        "n|fk|public.connection_tool_policy.connection_tool_policy_connectionId_connection_id_fkey",
+        "e|fk|public.connection_tool_policy.connection_tool_policy_connectionId_connection_id_fkey",
+        "n|con|public.connection_tool_policy.connection_tool_policy_connectionId_connection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.connection_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.connection_tool_policy.connectionId",
+        "n|col|public.connection.id",
+        "e|uniqueness|public.connection.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "connection_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.connection_tool_policy.connection_tool_policy_updatedByUserId_user_id_fkey",
+        "n|fk|public.connection_tool_policy.connection_tool_policy_updatedByUserId_user_id_fkey",
+        "e|fk|public.connection_tool_policy.connection_tool_policy_updatedByUserId_user_id_fkey",
+        "n|con|public.connection_tool_policy.connection_tool_policy_updatedByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.connection_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.connection_tool_policy.updatedByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "connection_tool_policy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "connectionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "actionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "updatedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "CURRENT_TIMESTAMP",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "connection_tool_policy_connectionId_connection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "connection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "connection_tool_policy_updatedByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updatedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "connection_tool_policy_pkey",
+        "columns": [
+          "connectionId",
+          "actionId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection_tool_policy",
+        "name": "connection_tool_policy_mode_check",
+        "value": "\"mode\" IN ('off', 'auto', 'ask')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

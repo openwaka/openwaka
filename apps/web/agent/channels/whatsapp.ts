@@ -1,20 +1,22 @@
+import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWhatsAppAdapter } from "@chat-adapter/whatsapp";
-import { readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappSettings } from "@waka/db";
+import { db, readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappSettings } from "@waka/db";
 import { Actions, Button, Card, CardText, NotImplementedError, ThreadImpl, type FileUpload, type Message, type PostableMarkdown, type Thread } from "chat";
 import { GET, POST, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
-import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
-import { whatsappBudgetSelection } from "../lib/batch-channel-controls";
-import { creditNotice } from "../lib/credit-notice";
+import { clearTrackedInteractions, extractPlainMessageText, type ApprovalUxState } from "../lib/approval-ux";
+import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
+import { answerScheduledBudget, privateChatInput } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
@@ -39,7 +41,7 @@ function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
 
 function createBridge(settings: WhatsappSettings) {
   const state = createPostgresState({
-    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+    client: db.$client,
     autoCreateSchema: false,
     keyPrefix: whatsappKeyPrefix(settings.phoneNumberId),
   });
@@ -72,8 +74,8 @@ function createBridge(settings: WhatsappSettings) {
     streaming: false,
     async resolveInputAuth(event) {
       const auth = await resolveWhatsappInputAuth(event);
-      const budget = whatsappBudgetSelection(event.actionId, event.value);
-      return auth && budget ? { ...auth, attributes: { ...auth.attributes, ...budget } } : auth;
+      const choice = whatsappBudgetSelection(event.actionId, event.value) ?? whatsappAlwaysSelection(event.actionId, event.value);
+      return auth && choice ? { ...auth, attributes: { ...auth.attributes, ...choice } } : auth;
     },
     events: {
       async "content.completed"({ data }, { channel, session }) {
@@ -83,10 +85,12 @@ function createBridge(settings: WhatsappSettings) {
         const text = data.value;
         const auth = session.auth.current;
         if (auth?.attributes.scheduledOccurrenceId) {
+          const { eventRunId, scheduledSegmentId } = auth.attributes;
+          if (typeof eventRunId === "string" && (typeof scheduledSegmentId !== "string" || !await eventRunLive(eventRunId, scheduledSegmentId))) return;
           await recordScheduledReply(
             auth, thread.id, text,
             (text, authorize, reply) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }, authorize),
-              undefined, reply ? agentActor(auth, session.id + ":" + data.partId) : undefined),
+              undefined, reply ? agentActor(auth, session.id + ":" + data.partId) : undefined, eventRunId ? "rate-limit" : undefined),
             scheduledDelivery,
           );
         } else {
@@ -96,11 +100,14 @@ function createBridge(settings: WhatsappSettings) {
       },
       async "turn.settled"({ data }, { channel, session, view }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
+        const auth = session.auth.current;
+        if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
         if (data.outcome === "completed") {
           await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+          const notice = channel.thread && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: session.id });
+          if (notice) await deliverWhatsapp(channel.thread.id, { markdown: notice }).catch(() => console.warn("Could not send the low-credit notice"));
           return;
         }
-        const auth = session.auth.current;
         if (!channel.thread) return;
         const threadId = channel.thread.id;
         if (auth?.attributes.scheduledOccurrenceId) {
@@ -166,7 +173,11 @@ function createBridge(settings: WhatsappSettings) {
     state,
     label: "WhatsApp",
     renderPrompt: (localized) => localized.buttons.length ? {
-      card: Card({ children: [CardText(localized.prompt), Actions(localized.buttons.map(button => Button(button)))] }),
+      card: Card({ children: [CardText(localized.prompt), Actions(localized.buttons.map(button => {
+        // WhatsApp limits reply button titles to 20 characters. The full offer stays in the card body.
+        const short = { "Always approve this tool": "Always approve", "Sempre aprovar esta ferramenta": "Sempre aprovar", "Dieses Tool immer genehmigen": "Immer genehmigen" };
+        return Button({ ...button, label: Object.hasOwn(short, button.label) ? short[button.label as keyof typeof short] : button.label });
+      }))] }),
       fallbackText: localized.fallbackText,
     } : localized.fallbackText,
   });
@@ -224,7 +235,7 @@ type ChannelState = WhatsappChannel["routes"][number] extends import("eve/channe
 const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
-  state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
+  state: createPostgresState({ client: db.$client, autoCreateSchema: false }),
   turnPolicy: "steer",
 }).channel;
 
@@ -247,8 +258,22 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
         };
         return {
           ...args.from(threadId),
-          send: (message, options) => forMember(options.auth?.attributes.memberId).send(message, options),
-          respond: (answers, options) => forMember(options.auth?.attributes.memberId).respond(answers, options),
+          async send(message, options) {
+            const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
+            return answer ?? forMember(options.auth?.attributes.memberId).send(message, { ...options, turnPolicy });
+          },
+          async respond(answers, options) {
+            const [answer] = answers as readonly { interactionId: string; optionId?: string }[];
+            if (answer?.interactionId.startsWith("run-")) {
+              const { orgId, memberId, userId } = options.auth?.attributes ?? {};
+              if (typeof orgId === "string" && typeof userId === "string" && typeof memberId === "string") {
+                const receipt = await answerScheduledBudget(answer.interactionId, answer.optionId ?? "", { channel: "waka-whatsapp", orgId, userId, memberId });
+                if (receipt) return receipt;
+              }
+              throw new Error("Inactive scheduled continuation");
+            }
+            return forMember(options.auth?.attributes.memberId).respond(answers, options);
+          },
         };
       },
     });

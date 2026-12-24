@@ -34,6 +34,7 @@ async function run(env: Record<string, string>, route: Route, slack: { id: strin
       calls.push(url);
       return route(url, init);
     }) as typeof fetch,
+    teamsOrganizations: async () => ["disabled", "pilot", "also-enabled"],
     slackConnections: async () => slack.map(({ token = SLACK_TOKEN, ...c }) => ({ ...c, botToken: () => token })),
     log: (attributes, failed) => events.push({ attributes, failed }),
   });
@@ -236,4 +237,40 @@ test("iMessage is healthy when the key works and the configured line belongs to 
   ({ events } = await run(env, () => json({ error: "linq-secret-key-value" }, 401)));
   assert.deepEqual(events, [{ attributes: { platform: "imessage", ok: false, reason: "token_invalid" }, failed: true }]);
   assert.doesNotMatch(JSON.stringify(events), /linq-secret-key-value/);
+});
+
+test("Teams checks the shared credential once for active pilots without logging token material", async () => {
+  const env = { TEAMS_APP_ID: "fixture-id", TEAMS_APP_PASSWORD: "private-app-password", WAKA_FLAG_TEAMS_CHANNEL: "pilot,also-enabled" };
+  const result = await run(env, (url, init) => {
+    assert.equal(url, "https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token");
+    assert.equal(init?.method, "POST");
+    assert.equal(init.redirect, "error");
+    const params = init.body as URLSearchParams;
+    assert.equal(params.get("scope"), "https://api.botframework.com/.default");
+    assert.equal(params.get("grant_type"), "client_credentials");
+    assert.equal(params.get("client_id"), env.TEAMS_APP_ID);
+    assert.equal(params.get("client_secret"), env.TEAMS_APP_PASSWORD);
+    return json({ access_token: "private-access-token" });
+  });
+  assert.equal(result.calls.length, 1);
+  assert.deepEqual(result.events, [{ attributes: { platform: "teams", ok: true }, failed: false }]);
+  const tenant = "d31af3d0-ad5b-41d3-9c52-46ae930fba93";
+  const scoped = await run({ ...env, TEAMS_TENANT_ID: tenant.toUpperCase() }, () => json({ access_token: "fixture" }));
+  assert.deepEqual(scoped.calls, [`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`]);
+  const shared = await run({ ...env, TEAMS_TENANT_ID: tenant, TEAMS_ALLOWED_TENANTS: "8f3c1a52-5a0e-4d53-9d0b-0f6d0a5f3c11" }, () => json({ access_token: "fixture" }));
+  assert.deepEqual(shared.calls, scoped.calls, "the bot gets its token from its own organization, whoever may connect");
+  const invalid = await run({ ...env, TEAMS_TENANT_ID: "invalid" }, () => json({}));
+  assert.equal(invalid.calls.length, 0);
+  assert.equal(invalid.events[0].attributes.reason, "incomplete_config");
+  const disabled = await run({ ...env, WAKA_FLAG_TEAMS_CHANNEL: "0" }, () => json({}));
+  assert.deepEqual(disabled, { events: [], calls: [] });
+  const missing = await run({ ...env, TEAMS_APP_PASSWORD: "" }, () => json({}));
+  assert.equal(missing.calls.length, 0);
+  assert.equal(missing.events[0].attributes.reason, "incomplete_config");
+  for (const [status, reason] of [[400, "token_invalid"], [401, "token_invalid"], [503, "http_503"], [200, "unexpected_response"]] as const) {
+    const { events } = await run(env, () => json({ error: "invalid_client", error_description: "private diagnostic" }, status));
+    assert.deepEqual(events, [{ attributes: { platform: "teams", ok: false, reason }, failed: true }]);
+  }
+  const failed = await run(env, () => { throw new Error(env.TEAMS_APP_PASSWORD); });
+  assert.deepEqual(failed.events, [{ attributes: { platform: "teams", ok: false, reason: "exception" }, failed: true }]);
 });

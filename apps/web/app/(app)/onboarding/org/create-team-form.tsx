@@ -4,6 +4,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Plug, Users } from "lucide-react";
 import { toast } from "sonner";
 import { accessFailureReason } from "@/lib/analytics/access-reason";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -11,6 +12,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { AuthField, AuthShell, AuthTitle, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo } from "@/components/brand-icons";
 import { OrgAvatar } from "@/components/org-avatar";
+import { StepGain, useCredits } from "@/components/starter-reward";
 import { Button } from "@/components/ui/button";
 import { fetchMeContext } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
@@ -19,25 +21,27 @@ import { CONSOLE_HOME, loginHref, SLACK_INSTALL_PATH } from "@/lib/auth/post-aut
 import type { ChatAppId } from "@/lib/chat-apps";
 import { markFirstVisit } from "@/lib/first-visit";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import type { StarterReward } from "@/lib/starter-rewards";
 import { browserTimeZone } from "@/lib/time-zone";
 
-/** Where a new team talks to Waka: a chat app this deployment offers, or web chat alone for now. */
-export type SetupApp = ChatAppId | "web";
+/** Where a new team talks to Waka on a deployment without Slack: a chat app it offers, or web chat alone for now. */
+type SetupApp = Exclude<ChatAppId, "slack"> | "web";
 
 const APP_HINT: Record<SetupApp, TranslationKey> = {
-  slack: "onboardingAppSlack",
   telegram: "onboardingAppPrivate",
   whatsapp: "onboardingAppPrivate",
   imessage: "onboardingAppImessage",
   web: "onboardingAppWeb",
 };
-const APP_NAME: Record<ChatAppId, string> = { slack: "Slack", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
+const APP_NAME: Record<Exclude<SetupApp, "web">, string> = { telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
 
 /**
- * Names the new team and asks where it will talk to Waka, among `apps` (Slack first). The choice only decides which
- * app the setup page opens with; nothing is stored for it.
+ * Names the new team. With `slack`, every team starts by adding Waka there, so the form shows setup's three steps and what
+ * each brings, with `rewards` (the starter credits a new team can unlock) when it gets any. Without it, the form asks where
+ * the team will talk to Waka among `apps`; the choice only decides which app the setup page opens with. `noCredits`: billing
+ * is on and this account has already used its starter offer, so the form says that the team starts at zero.
  */
-export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
+export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boolean; apps: ChatAppId[]; rewards: StarterReward[] | null; noCredits: boolean }) {
   const { t } = useLocale();
   const router = useRouter();
   const installSlack = useSearchParams().get("next") === SLACK_INSTALL_PATH;
@@ -45,7 +49,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
   const user = session?.user;
   const userId = user?.id;
   const [name, setName] = useState("");
-  const choices: SetupApp[] = [...apps, "web"];
+  const choices: SetupApp[] = [...apps.filter((id) => id !== "slack"), "web"];
   const [app, setApp] = useState<SetupApp>(choices[0]);
   const [pending, setPending] = useState(false);
   const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
@@ -85,7 +89,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
     setPending(true);
     // The team's time zone starts as the creator's browser zone; admins can change it in team settings.
     const timeZone = browserTimeZone();
-    if (firstTeam.current) trackProductEvent("waka_onboarding_team_submitted", { selected_channel: app });
+    if (firstTeam.current) trackProductEvent("waka_onboarding_team_submitted", { selected_channel: slack ? "slack" : app });
     const result = await createOrganizationRetryingSlugCollision(
       (slug) => authClient.organization.create({ name: trimmed, slug, ...(timeZone ? { timeZone } : {}) }),
       trimmed,
@@ -104,7 +108,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
       return;
     }
     markFirstVisit({ kind: "created" });
-    router.push(installSlack ? SLACK_INSTALL_PATH : `/setup?app=${app}`);
+    router.push(installSlack ? SLACK_INSTALL_PATH : slack ? "/setup" : `/setup?app=${app}`);
     router.refresh();
   }
 
@@ -151,7 +155,9 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
               />
             </span>
           </AuthField>
-          {!installSlack && apps.length > 0 ? (
+          {noCredits ? <p className="text-[13px] text-muted-foreground">{t("onboardingNoRewards")}</p> : null}
+          {!installSlack && slack ? <StepsAhead rewards={rewards} /> : null}
+          {!installSlack && !slack && apps.length > 0 ? (
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-[13px] font-medium">{t("onboardingWhere")}</legend>
               {choices.map((choice) => (
@@ -164,12 +170,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
                     {choice === "web" ? <span className="text-xs font-semibold text-muted-foreground">Web</span> : <ChannelLogo id={choice} className="size-5" />}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                      {choice === "web" ? t("onboardingAppWebName") : APP_NAME[choice]}
-                      {choice === "slack" ? (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{t("onboardingRecommended")}</span>
-                      ) : null}
-                    </span>
+                    <span className="text-sm font-medium">{choice === "web" ? t("onboardingAppWebName") : APP_NAME[choice]}</span>
                     <span className="text-[13px] text-muted-foreground">{t(APP_HINT[choice])}</span>
                   </span>
                 </label>
@@ -187,5 +188,35 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
         </form>
       </div>
     </AuthShell>
+  );
+}
+
+/** Setup's three steps with what each brings, and the credits a new team starts with. */
+function StepsAhead({ rewards }: { rewards: StarterReward[] | null }) {
+  const { t } = useLocale();
+  const format = useCredits();
+  const reward = (stage: StarterReward["stage"]) => rewards?.find((item) => item.stage === stage);
+  const now = reward("signup")?.credits ?? 0;
+  const more = (reward("slack")?.credits ?? 0) + (reward("team")?.credits ?? 0);
+  const steps = [
+    { icon: <ChannelLogo id="slack" className="size-5" />, title: t("setupStepTeamApp", { app: "Slack" }), gain: <StepGain reward={reward("slack")} text={t("setupGainApp")} /> },
+    { icon: <Plug className="size-4" />, title: t("setupStepTools"), gain: <StepGain text={t("setupGainTools")} /> },
+    { icon: <Users className="size-4" />, title: t("setupStepTeam"), gain: <StepGain reward={reward("team")} text={t("setupGainTeam")} /> },
+  ];
+  return (
+    <div className="space-y-2.5">
+      {now > 0 && more > 0 ? <p className="text-[13px] font-medium">{t("onboardingRewards", { now: format(now), more: format(more) })}</p> : null}
+      <ol aria-label={t("setupTitle")} className="divide-y divide-border rounded-xl border border-border bg-card">
+        {steps.map(({ icon, title, gain }) => (
+          <li key={title} className="flex items-center gap-3 px-3 py-2.5">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground">{icon}</span>
+            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className="text-sm font-medium">{title}</span>
+              {gain}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

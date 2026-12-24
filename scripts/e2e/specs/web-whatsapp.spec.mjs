@@ -16,7 +16,7 @@ test("the WhatsApp link dialog shows the supported regions only while the restri
   const web = await t.stack.startWeb("whatsapp-regions-off", { WHATSAPP_AI_REGION_RESTRICTION: "false" });
   try {
     await page.goto(web.url + "/channels");
-    await page.getByRole("button", { name: "Link WhatsApp" }).click();
+    await page.getByRole("region", { name: "WhatsApp", exact: true }).getByRole("button", { name: "Connect", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "WhatsApp" });
     await dialog.getByRole("link", { name: "Open WhatsApp and send" }).waitFor();
     t.assert.equal(await page.getByText("AI chat is limited by region", { exact: true }).count(), 0);

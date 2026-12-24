@@ -17,7 +17,7 @@ export default defineDynamic(async (ctx) => {
       : topLevel ? "Your result posts as a new message in this channel." : "Your replies and files post directly in this thread.";
     return defineInstructions({ content: [
       "External participants can see this shared Slack channel. Keep unrequested confidential team information private.",
-      "Team access is verified. Work in /team/workspace and use team tools only. Only team connected accounts and custom MCP servers explicitly enabled for external channels by a team admin are available here; personal accounts and connecting or disconnecting accounts are unavailable.",
+      "Team access is verified. Work in /team/workspace and use team tools only. Only team connected accounts, custom APIs and custom MCP servers explicitly enabled for external channels by a team admin are available here; personal accounts and connecting or disconnecting accounts are unavailable.",
       routing,
     ].join("\n") });
   }

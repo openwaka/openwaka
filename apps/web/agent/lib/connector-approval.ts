@@ -1,3 +1,21 @@
+import type { ToolPolicyMode } from "@waka/db";
+
+export function connectorToolName(action: Record<string, unknown> | undefined, actionId: string) {
+  for (const label of [action?.displayName, action?.name]) {
+    if (typeof label === "string" && label.trim() && label !== actionId) return label.trim();
+  }
+  const title = actionId.split(".").at(-1)!.replace(/[_-]+/g, " ");
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
+export function defaultConnectorToolPolicy(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
+  return connectorNeedsApproval(action, actionId, input) ? "ask" : "auto";
+}
+
+export function resolveConnectorToolPolicy(override: ToolPolicyMode | null, action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
+  return override ?? defaultConnectorToolPolicy(action, actionId, input);
+}
+
 function words(value: unknown) {
   return typeof value === "string"
     ? value.normalize("NFD").replace(/\p{M}/gu, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
@@ -61,7 +79,7 @@ function eventHasInvitees(input: Record<string, unknown>) {
   return false;
 }
 
-/** Destructive catalog entries always need approval. For writes, match outgoing operations, including issuing a
+/** By default destructive catalog entries need approval. For writes, match outgoing operations, including issuing a
  * fiscal document, in catalog IDs, titles or the leading description. A calendar write only becomes an invitation
  * when it has recipients or requests notifications. Reads and ordinary internal writes (including drafts) use the
  * normal path. */

@@ -7,12 +7,17 @@ import { memberScope } from "../lib/tool-support";
 export async function languageInstruction(ctx: DynamicContext) {
   const scope = memberScope(ctx.session.auth);
   if (!scope) return null;
-  const { replyLanguage } = await memberPreferences(ctx, scope);
+  const { replyLanguage, teamLanguage } = await memberPreferences(ctx, scope);
   const language = LANGUAGE_NAMES[replyLanguage];
-  const scheduled = ctx.session.auth.current?.attributes.scheduledOccurrenceId;
-  const content = scheduled ? `Write in ${language}.` :
+  const { scheduledOccurrenceId: scheduled, scheduledContextMode } = ctx.session.auth.current?.attributes ?? {};
+  // The only place that sets a run's language. The trigger note is English and must not name one.
+  // A run that continues a chat (follow-up, reminder, goal) keeps its language, as chat replies do. The team's setting is for separate runs.
+  const content = scheduled ? teamLanguage && scheduledContextMode !== "conversation"
+    ? `Write every message of this scheduled run in ${language}, whatever language the conversation or the task is in. This is the team's setting. Only a task that names its output language differs.`
+    : `Write every message of this scheduled run in the language its creator uses in this conversation, or else the language of its instruction, not the language of the trigger note. A task that names its output language uses that one. If none is clear, use ${language}.` :
     `If the user's latest message has no clear language (only a file, image, link, number or emoji), reply in ${language}.`;
-  return defineInstructions({ content: ctx.session.auth.current?.authenticator === "waka-imessage"
+  // In a shared room this changes with the speaker, so it goes into the history and leaves the cached system prompt alone.
+  return defineInstructions({ role: "user", content: ctx.session.auth.current?.authenticator === "waka-imessage"
     ? content + " This reply is delivered by text. After sending something, confirm the outcome in one short sentence with only the recipient and key facts. Omit the sender, account label, subject line and quoted message."
     : content });
 }

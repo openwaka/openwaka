@@ -1,14 +1,18 @@
-import { APPROVAL_COPY, numberedApprovalText } from "../../lib/approval-copy";
-import { sendsDraft } from "./connector-approval";
+import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { connectorToolName, sendsDraft } from "./connector-approval";
 import { whatsappBatchText } from "../../lib/batch-selection";
 import type { Locale } from "../../lib/locale";
+import { rowLine, shownPart, shownPartLine } from "../../lib/shown-part";
 import type { ConnectorBatch } from "./connector-batch";
+import { reviewModal } from "./slack-review-modal";
 
 type Item = { actionId: string; input?: Record<string, unknown> };
 type CatalogAction = Record<string, unknown>;
 type Words = Record<Locale, string>;
 
 const actions = {
+  read: { en: "Run this lookup", zh: "执行这项查询", "pt-BR": "Fazer esta consulta", de: "Diese Abfrage ausführen" },
   draft: { en: "Send this draft", zh: "发送这份草稿", "pt-BR": "Enviar este rascunho", de: "Diesen Entwurf senden" },
   email: { en: "Send an email", zh: "发送邮件", "pt-BR": "Enviar um e-mail", de: "E-Mail senden" },
   forward: { en: "Forward this message", zh: "转发这条消息", "pt-BR": "Encaminhar esta mensagem", de: "Diese Nachricht weiterleiten" },
@@ -31,6 +35,7 @@ function words(key: string) {
 
 // Only use catalog labels to recognize a known operation. Never put a provider's action ID on the card.
 function actionKind(id: string, action?: CatalogAction): Kind {
+  if (action?.operationType === "read") return "read";
   if (sendsDraft(action ?? {}, id)) return "draft";
   const operation = id.includes(".") ? id.slice(id.indexOf(".") + 1) : id;
   const name = words([action?.name, action?.displayName, operation].filter(Boolean).join(" "));
@@ -56,6 +61,28 @@ const fieldNames = {
   subject: { en: "Subject", zh: "主题", "pt-BR": "Assunto", de: "Betreff" },
   id: { en: "Item", zh: "项目", "pt-BR": "Item", de: "Element" },
 } satisfies Record<string, Words>;
+/** Teams cards lay out one labelled field per line, so every reviewed value needs a name people recognize. */
+const cardFields = {
+  tool: { en: "Action", zh: "操作", "pt-BR": "Ação", de: "Aktion" },
+  mail: { en: "From", zh: "发件邮箱", "pt-BR": "De", de: "Von" },
+  account: { en: "Account", zh: "账号", "pt-BR": "Conta", de: "Konto" },
+  to: { en: "To", zh: "发送给", "pt-BR": "Para", de: "An" },
+  body: { en: "Message", zh: "内容", "pt-BR": "Mensagem", de: "Nachricht" },
+} satisfies Record<string, Words>;
+const eventFields: Record<string, Words> = {
+  summary: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
+  title: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
+  start: { en: "Start", zh: "开始", "pt-BR": "Início", de: "Beginn" },
+  end: { en: "End", zh: "结束", "pt-BR": "Fim", de: "Ende" },
+  attendees: { en: "Guests", zh: "参与者", "pt-BR": "Participantes", de: "Teilnehmende" },
+  location: { en: "Location", zh: "地点", "pt-BR": "Local", de: "Ort" },
+  "start time": { en: "Start", zh: "开始", "pt-BR": "Início", de: "Beginn" },
+  "end time": { en: "End", zh: "结束", "pt-BR": "Fim", de: "Ende" },
+  "time zone": { en: "Time zone", zh: "时区", "pt-BR": "Fuso horário", de: "Zeitzone" },
+};
+export const recipientLabels = new Set([cardFields.to, fieldNames.cc, fieldNames.bcc, eventFields.attendees!].flatMap(words => Object.values(words)));
+const MAX_CARD_LINES = 40;
+const isoTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?|(:\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/;
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
@@ -65,7 +92,25 @@ function displayText(value: string, web: boolean) {
   return web ? text.replace(/[\\\x60*_[\]<>~|]/g, "\\$&") : text;
 }
 
-function fields(item: Item, locale: Locale, excerpt: number, web: boolean) {
+/** A name or title on a review card. Direction marks could reorder what the reader sees. */
+export function cardText(value: string, channel: string) {
+  return displayText(value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""), channel === "waka-web");
+}
+
+/** Keep the offset visible, because the reader may be in another time zone. */
+function cardTime(value: string) {
+  return value.replace(isoTime, (_, day: string, time: string, seconds = "", offset = "") =>
+    day + " " + time + seconds + (offset && (offset === "Z" ? " UTC" : " (UTC" + offset + ")")));
+}
+
+/** Keep the author's line breaks. Extra ones join the last line so a message cannot outgrow the card. */
+function cardLines(value: string) {
+  const lines = value.split(/\r\n|[\r\n\u2028\u2029]/).map(line => line.replace(/\s+/g, " ").trim())
+    .filter((line, i, all) => line || (i > 0 && all[i - 1]));
+  return [...lines.slice(0, MAX_CARD_LINES - 1), lines.slice(MAX_CARD_LINES - 1).filter(Boolean).join(" ")].join("\n").trim();
+}
+
+function fields(item: Pick<Item, "input">, locale: Locale, excerpt: number, web: boolean, card = false) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [];
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
@@ -85,22 +130,132 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean) {
       return;
     }
     if (value == null || value === "") return;
-    const text = String(value).replace(/\s+/g, " ").trim();
     const role = parent || field;
-    if (destination.test(role)) to.push(displayText(text, web));
+    const multiline = card && textField.test(field) && !parent && !destination.test(role);
+    const text = multiline ? cardLines(String(value)) : String(value).replace(/\s+/g, " ").trim();
+    if (destination.test(role) && !(card && role === "attendees")) to.push(displayText(text, web));
     else if (field === "subject" && !parent) subject.push(displayText(text, web));
     else if (textField.test(field) && !parent) {
       const suffix = { en: "… (preview)", zh: "…（节选）", de: "… (Auszug)", "pt-BR": "… (trecho)" };
       const chars = text.length > excerpt ? Array.from(text) : null;
-      body.push(displayText(chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text, web));
+      const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text;
+      body.push(card ? shown.replaceAll("\n", "\n  ") : displayText(shown, web));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
-      const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale] : label;
-      extra.push(displayText(name, web) + ": " + displayText(text, web));
+      const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale]
+        : card && Object.hasOwn(eventFields, label) ? eventFields[label]![locale] : label;
+      const value = displayText(card ? cardTime(text) : text, web);
+      const prefix = displayText(name, web) + ": ";
+      // A date and its time zone, or several guests, read as one field.
+      if (card && extra.at(-1)?.startsWith(prefix)) extra.push(extra.pop() + ", " + value);
+      else extra.push(prefix + value);
     }
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
   return { to: to.join(", "), subject: subject.join(" / "), body: body.join(" / "), extra };
+}
+
+const nested = (value: unknown): value is object => value !== null && typeof value === "object";
+
+const SHOWN_ROWS = 3;
+/** Shorter values may name the place an action changes, so they stay complete. */
+const LONG = 200;
+/** Who gets it and which cells change. "Email body" and the like are content. */
+const people = /\b(?:to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|members?|users?|people|e ?mails?|phones?|channels?|chats?|groups?|teams?|rooms?|targets?|destinations?|audiences?|assignees?|reviewers?|permissions?|collaborators?|subscribers?|ranges?)\b(?!.*\b(?:text|body|content|message|html|description|notes?)$)/;
+/** Single values that name what is changed. */
+const place = /\b(?:ids?|names?|title|subject|urls?|uri|links?|path|address|location|file|folder|sheet)\b/;
+/** Entries that name the things an action touches, such as the files to move or the records to update. */
+const reference = /\b(?:ids?|uuids?|keys?|paths?|files?|file ?names?|folders?|urls?|uris?|links?)\b/;
+const placeColumn = /^(?:cc|bcc|ranges?|sheet(?: id| name)?)$/;
+const sending = new Set<Kind>(["draft", "email", "forward", "reply", "message", "invite", "share", "payment"]);
+
+const cut = (text: string, max: number) => {
+  const chars = text.length > max ? Array.from(text) : [];
+  return chars.length > max ? chars.slice(0, max).join("") + "…" : text;
+};
+
+function hasKey(value: unknown, test: (name: string) => boolean): boolean {
+  return nested(value) && Object.entries(value).some(([key, entry]) => (!Array.isArray(value) && test(words(key))) || hasKey(entry, test));
+}
+
+/** A long list may be cut to its first rows, unless it says who gets something, what is removed or which things change. */
+function isLongList(name: string, list: unknown[], kind: Kind) {
+  const json = JSON.stringify(list), sends = sending.has(kind);
+  if (list.length <= SHOWN_ROWS || json.length <= LONG || people.test(name)) return false;
+  if (kind === "delete" || kind === "cancel" || reference.test(name) || hasKey(list, key => reference.test(key))) return false;
+  if (hasKey(list, key => destination.test(key) || placeColumn.test(key) || (sends && people.test(key)))) return false;
+  const rows = list.some(nested), addresses = /\S@\S/.test(json);
+  return sends ? rows && !addresses : rows || !addresses;
+}
+
+function leaves(value: unknown, key = ""): [string, string][] {
+  if (!nested(value)) return [[words(key), String(value ?? "")]];
+  return Object.entries(value).flatMap(([name, entry]) => leaves(entry, Array.isArray(value) ? key : name));
+}
+
+function firstRows(list: unknown[], max: number) {
+  const cell = (text: string) => cut(displayText(text, false), Math.min(max, LONG));
+  const shown = list.slice(0, SHOWN_ROWS);
+  if (!shown.some(nested)) return shown.map(value => "• " + cell(String(value ?? "")));
+  const rows = shown.map(entry => leaves(entry));
+  const keys = rows[0]!.map(([key]) => key);
+  const header = keys.every(Boolean) && new Set(keys).size === keys.length
+    && rows.every(row => row.length === keys.length && row.every(([key], i) => key === keys[i]));
+  const lines = rows.map(row => row.map(([key, value]) => header || !key ? value : `${key}: ${value}`));
+  return (header ? [keys, ...lines] : lines).map(row => rowLine(row.length ? row.map(cell) : [""]));
+}
+
+/** What a Slack card shows of an input that is too long for it. "View all" opens the rest. */
+function shorten(item: Item, kind: Kind, excerpt: number) {
+  const lists: { name: string; list: unknown[] }[] = [];
+  function visit(key: string, value: unknown, keep = false): unknown {
+    const name = words(key);
+    keep ||= people.test(name);
+    if (Array.isArray(value)) {
+      if (keep || !isLongList(name, value, kind)) return value.map(entry => visit(key, entry, keep));
+      lists.push({ name, list: value });
+      return undefined;
+    }
+    if (nested(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, visit(k, v, keep)]));
+    if (typeof value !== "string" || keep || place.test(name)) return value;
+    return cut(displayText(value, false), textField.test(name) ? excerpt : Math.max(LONG, excerpt));
+  }
+  const input = Object.fromEntries(Object.entries(item.input ?? {}).map(([key, value]) => [key, visit(key, value)]));
+  return {
+    input,
+    rows: lists.length === 1 ? { shown: SHOWN_ROWS, total: lists[0]!.list.length } : undefined,
+    lines: lists.flatMap(({ name, list }) => [displayText(name, false).replaceAll("│", "|") + ":", ...firstRows(list, excerpt)]),
+  };
+}
+
+/** Indent what belongs to a label, so a line inside a message never reads as another field. */
+function labelled(label: string, lines: string[]) {
+  return lines.length > 1 ? [label, ...lines.map(line => "  " + line)] : [`${label} ${lines[0] || "—"}`];
+}
+
+/** Every value in order and unshortened. A list entry without lists or objects inside is one row. */
+function reviewLines(value: unknown): string[] {
+  if (!nested(value)) return String(value ?? "").split(/\r\n|[\r\n\u2028\u2029]/);
+  if (!Array.isArray(value)) return Object.entries(value).flatMap(([key, entry]) => labelled(words(key) + ":", reviewLines(entry)));
+  return value.flatMap((entry, i) => {
+    const row = nested(entry) && !Object.values(entry).some(nested) && Object.entries(entry)
+      .map(([key, cell]) => (Array.isArray(entry) ? "" : words(key) + ": ") + (cell === null || cell === "" ? "—" : cell)).join(" | ");
+    return labelled(`${i + 1}.`, reviewLines(row || entry));
+  });
+}
+
+/** Everything a pending single or batch call will send, from its own input. */
+export function reviewText(call: unknown) {
+  const { input, items } = (nested(call) ? call : {}) as { input?: unknown; items?: unknown };
+  if (!Array.isArray(items)) return nested(input) ? reviewLines(input).join("\n") : "";
+  return items.flatMap((item, i) => labelled(`${i + 1}.`, reviewLines((item as Item).input ?? {}))).join("\n");
+}
+
+/** Never offer "View all" when Slack cannot show all of it. */
+function requireFullReview(prompt: string, call: unknown, failure: string) {
+  const part = shownPart(prompt);
+  if (part && !reviewModal(reviewText(call), part.locale)) throw new Error(failure);
+  return prompt;
 }
 
 function fromAccount(account: string | undefined, mode: "mail" | "channel" | "account", locale: Locale) {
@@ -127,7 +282,7 @@ function withAccount(action: string, account: string, locale: Locale) {
   return action + account + "?";
 }
 
-const limits: Record<string, number> = { "waka-web": Infinity, "waka-telegram": 3900, "waka-slack": 2800, "waka-whatsapp": 1024, "waka-imessage": 3000 };
+const limits: Record<string, number> = { "waka-web": Infinity, "waka-telegram": 3900, "waka-teams": 3900, "waka-slack": 2800, "waka-whatsapp": 1024, "waka-imessage": 3000 };
 // Try the complete message first. Shorten only body fields, measuring the rendered envelope and controls each time.
 function fitPreview(limit: number, render: (excerpt: number) => { prompt: string; displayed: string }, failure: string) {
   const full = render(Infinity);
@@ -154,54 +309,233 @@ const scopeNames = {
   personal: { en: "personal", zh: "个人", "pt-BR": "pessoal", de: "persönlich" },
   team: { en: "team", zh: "团队", "pt-BR": "equipe", de: "Team" },
 };
+/** Names whose account it is, so a teammate never approves an action on it as if it were their own. */
+const sharedByNames: Record<Locale, (name: string) => string> = {
+  en: name => `shared by ${name}`, zh: name => `由 ${name} 共享`, "pt-BR": name => `compartilhada por ${name}`, de: name => `geteilt von ${name}`,
+};
 
-export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; language?: Locale }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+function channelNotice(service: string, sharedBy: string | null | undefined, locale: Locale) {
+  const owner = sharedBy && cardText(sharedBy, "waka-slack");
+  const account = owner ? sharedByNames[locale](owner) : null;
+  return {
+    en: `This uses ${account ? `the ${service} account ${account}` : `your own ${service} account`}. Everyone in this channel can see the result.`,
+    zh: `将使用${account ?? "你自己的"} ${service} 账号。频道里的所有人都能看到结果。`,
+    "pt-BR": `Esta ação usa ${account ? `a conta do ${service} ${account}` : `sua própria conta do ${service}`}. Todos neste canal podem ver o resultado.`,
+    de: `Waka verwendet ${account ? `das ${service}-Konto (${account})` : `dein eigenes ${service}-Konto`}. Alle in diesem Kanal können das Ergebnis sehen.`,
+  }[locale];
+}
+
+export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean; channelService?: string }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
   const web = channel === "waka-web";
+  const slack = channel === "waka-slack";
   const accountMode = kind === "email" || kind === "draft" ? "mail" : ["forward", "reply", "message"].includes(kind) ? "channel" : "account";
-  const label = item.account && item.scope ? `${item.account} (${scopeNames[item.scope][locale]})` : item.account;
+  const access = item.sharedBy ? sharedByNames[locale](item.sharedBy) : item.scope && scopeNames[item.scope][locale];
+  const label = item.channelService ? undefined : item.account && access ? `${item.account} (${access})` : item.account;
   const source = fromAccount(displayText(label ?? "", web), accountMode, locale);
-  return fitPreview(limits[channel] ?? 1024, excerpt => {
-    const { to, subject, body, extra } = fields(item, locale, excerpt, web);
+  const failure = "The full approval details exceed this chat’s limit. Ask the member to review in web chat.";
+  const prompt = fitPreview(limits[channel] ?? 1024, excerpt => {
+    const short = slack && excerpt !== Infinity ? shorten(item, kind, excerpt) : null;
+    const { to, subject, body, extra } = fields(short ? { ...item, input: short.input } : item, locale, short ? Infinity : excerpt, web, channel === "waka-teams");
     const verb = actions[kind][locale];
     const targeted = ["email", "draft", "message", "invite", "reply", "forward"].includes(kind) && to;
     const heading = locale === "de"
       ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
       : withAccount(!targeted ? verb : locale === "zh" ? "向 " + to + " " + verb : verb + (locale === "pt-BR" ? " para " : " to ") + to, source, locale);
-    const details = [heading, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, body, ...extra];
+    const toolName = displayText(connectorToolName(catalog, typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
+    const tool = (item.canAlwaysApprove || kind === "read" || (item.channelService && kind === "change")) && toolName;
+    if (channel === "waka-teams") {
+      const named = (name: keyof typeof cardFields, value?: string | false) => value && cardFields[name][locale] + ": " + value;
+      const prompt = [
+        locale === "zh" ? verb + "？" : verb + "?", named("tool", (catalog || item.canAlwaysApprove) && toolName),
+        named(accountMode === "mail" ? "mail" : "account", displayText(label ?? "", web)), named("to", to),
+        // Everything that decides who receives what comes before a message that may be long.
+        ...extra, subject && fieldNames.subject[locale] + ": " + subject, named("body", body),
+        item.canAlwaysApprove && alwaysOffer[locale],
+      ].filter(Boolean).join("\n");
+      return { prompt, displayed: prompt };
+    }
+    // A quoted message must never become the offer line of a one-time approval, or claim that a complete card is shortened.
+    const quoted = (text: string) => offeredAlwaysApprove(text) || (slack && shownPart(text)) ? `“${text}”` : text;
+    const details = [heading, item.channelService && channelNotice(item.channelService, item.sharedBy, locale), tool, !targeted && quoted(to), subject && fieldNames.subject[locale] + ": " + subject,
+      ...(short ? [...extra, quoted(body), ...short.lines, shownPartLine(locale, short.rows)] : [quoted(body), ...extra])];
+    if (item.canAlwaysApprove) details.push(alwaysOffer[locale]);
     const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");
     const copy = APPROVAL_COPY[locale];
     const displayed = channel === "waka-imessage"
       ? numberedApprovalText(prompt, [copy.approve, copy.deny], locale)
       : channelText(prompt, channel);
     return { prompt, displayed };
-  }, "The full approval details exceed this chat’s limit. Ask the member to review in web chat.");
+  }, failure);
+  return slack ? requireFullReview(prompt, item, failure) : prompt;
 }
 
-export function batchPrompt(input: ConnectorBatch, channel = "waka-whatsapp", catalog?: Map<string, CatalogAction>) {
+const fileLabels = {
+  en: { create: "Create", overwrite: "Overwrite", delete: "Delete", branch: "Branch", default: "repository default", commit: "Commit message", hidden: "File contents hidden" },
+  zh: { create: "新建", overwrite: "覆盖", delete: "删除", branch: "分支", default: "仓库默认分支", commit: "提交说明", hidden: "未显示文件内容" },
+  "pt-BR": { create: "Criar", overwrite: "Sobrescrever", delete: "Excluir", branch: "Branch", default: "padrão do repositório", commit: "Mensagem do commit", hidden: "Conteúdo dos arquivos oculto" },
+  de: { create: "Erstellen", overwrite: "Überschreiben", delete: "Löschen", branch: "Branch", default: "Standard des Repositorys", commit: "Commit-Nachricht", hidden: "Dateiinhalte ausgeblendet" },
+};
+
+// Only these catalog operations have the reviewed one-path, one-commit contract.
+export function repositoryBatch({ service, items }: ConnectorBatch) {
+  return service === "github" && items.every(({ actionId }) =>
+    actionId === "github.create_or_update_file" || actionId === "github.delete_file");
+}
+
+function fileReview(items: ConnectorBatch["items"], locale: Locale, web: boolean) {
+  const labels = fileLabels[locale];
+  const { owner, repo } = items[0]!.input;
+  const target = (value: unknown) => {
+    if (typeof value !== "string" || !value || cardText(value, "") !== value) {
+      throw new Error("Provide explicit repository, path and commit details without ambiguous whitespace or direction marks.");
+    }
+    return displayText(value, web);
+  };
+  const repository = target(owner) + "/" + target(repo);
+  const changes = items.some(item => item.actionId === "github.delete_file");
+  const count = items.length;
+  const heading = {
+    en: changes ? `Change ${count} files in ${repository}` : `Write ${count} files to ${repository}`,
+    zh: changes ? `更改 ${repository} 中的 ${count} 个文件` : `向 ${repository} 写入 ${count} 个文件`,
+    "pt-BR": `${changes ? "Alterar" : "Gravar"} ${count} arquivos em ${repository}`,
+    de: `${count} Dateien in ${repository} ${changes ? "ändern" : "schreiben"}`,
+  }[locale];
+  const rows = items.map(({ actionId, input }) => {
+    if (input.owner !== owner || input.repo !== repo) throw new Error("Review each repository in a separate batch.");
+    const { path, message, branch, sha } = input;
+    // Only omit known file payloads. Refuse new fields until the card can describe their effects.
+    if (Object.entries(input).some(([key, value]) => typeof value !== "string" ||
+      !["owner", "repo", "path", "branch", "message", "sha", "content", "contentBase64"].includes(key))) {
+      throw new Error("Use only the documented repository file fields without headers or credentials.");
+    }
+    const operation = actionId === "github.delete_file" ? labels.delete : sha ? labels.overwrite : labels.create;
+    const commit = typeof message === "string" && /[\r\n]/.test(message) ? JSON.stringify(message) : message;
+    return { path: target(path), operation, branch: branch ? labels.branch + ": " + target(branch) : labels.default,
+      message: labels.commit + ": " + target(commit) };
+  });
+  return { heading, rows, hidden: labels.hidden };
+}
+
+export function batchPrompt(input: ConnectorBatch & { channelService?: string; sharedBy?: string | null }, channel = "waka-whatsapp", catalog?: Map<string, CatalogAction>) {
   const locale = input.language ?? "en";
   const count = input.items.length;
   const kinds = input.items.map(item => actionKind(item.actionId, catalog?.get(item.actionId)));
   const emails = kinds.every(kind => kind === "email");
   const web = channel === "waka-web";
-  const source = fromAccount(displayText(input.account, web), emails ? "mail" : "account", locale);
+  const source = fromAccount(displayText(input.channelService ? "" : input.account ?? "", web), emails ? "mail" : "account", locale);
+  const files = repositoryBatch(input) ? fileReview(input.items, locale, web) : null;
   const heading: Words = emails
     ? { en: `Send ${count} emails`, zh: `发送 ${count} 封邮件`, "pt-BR": `Enviar ${count} e-mails`, de: `${count} E-Mails senden` }
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
   const numbered = channel === "waka-whatsapp" || channel === "waka-imessage";
-  return fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
+  const slack = channel === "waka-slack";
+  const failure = "The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.";
+  const title = withAccount(files?.heading ?? heading[locale], source, locale);
+  const notice = input.channelService && channelNotice(input.channelService, input.sharedBy, locale);
+  const values: Record<string, unknown>[] = files?.rows ?? input.items.map(item => item.input);
+  const messages = kinds.some(kind => ["email", "message", "draft", "reply", "forward", "comment", "publish"].includes(kind));
+  // Never compare excerpts. Keep paths on the rows even when a file appears twice.
+  const common = Object.fromEntries(Object.entries(values[0]!).filter(([key, value]) =>
+    !messages && (!files || key !== "path") && values.every(row => JSON.stringify(row[key]) === JSON.stringify(value))));
+  const individual = values.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !Object.hasOwn(common, key))));
+  const prompt = fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
+    function details(data: Record<string, unknown>) {
+      if (files) return Object.values(data).filter(Boolean);
+      const { to, subject, body, extra } = fields({ input: data }, locale, excerpt, web);
+      return [to, subject, body, ...extra].filter(Boolean);
+    }
+    const shared = [...details(common), files?.hidden].filter(Boolean).join(" · ").replace(/^([-*•] )/, "· $1");
+    const header = [title, notice, shared].filter(Boolean).join("\n");
     const rows = input.items.map((item, i) => {
-      const { to, subject, body, extra } = fields(item, locale, excerpt, web);
-      const details = [to, subject, body, ...extra].filter(Boolean);
-      if (!details.length) throw new Error("Each batch item needs a visible destination or content.");
-      if (!emails) details.unshift(actions[kinds[i]!][locale]);
-      return (web ? "- " : "• ") + details.join(" — ");
+      const parts = details(individual[i]!);
+      if (!parts.length && !shared) throw new Error("Each batch item needs a visible destination or content.");
+      if (!emails && !files) parts.unshift(input.channelService && kinds[i] === "change"
+        ? displayText(connectorToolName(catalog?.get(item.actionId), item.actionId), web)
+        : actions[kinds[i]!][locale]);
+      return (web ? "- " : "• ") + parts.join(" — ");
     });
-    const prompt = withAccount(heading[locale], source, locale) + (web ? "\n\n" : "\n") + rows.join("\n");
+    const prompt = header + (web ? "\n\n" : "\n") + rows.join("\n") +
+      (slack && !files && excerpt !== Infinity ? "\n" + shownPartLine(locale) : "");
     const displayed = numbered
-      ? whatsappBatchText(withAccount(heading[locale], source, locale), rows.map(row => row.slice(2)), locale)
+      ? whatsappBatchText(header, rows.map(row => row.slice(2)), locale)
       : channelText(prompt, channel);
     return { prompt, displayed };
-  }, "The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.");
+  }, failure);
+  return slack ? requireFullReview(prompt, input, failure) : prompt;
+}
+
+export function permissionPrompt(
+  input: { account: string; service: string; scope: "personal" | "team" },
+  changes: { actionId: string; from: "off" | "ask" | "auto" | null; to: "off" | "ask" | "auto" | null }[],
+  locale: Locale, channel: string,
+) {
+  const copy = {
+    en: { heading: "Change tool permissions?", auto: "Auto", off: "Off", ask: "Ask", default: "Default" },
+    zh: { heading: "修改工具权限？", auto: "自动", off: "关闭", ask: "询问", default: "默认" },
+    "pt-BR": { heading: "Alterar permissões das ferramentas?", auto: "Automático", off: "Desativado", ask: "Perguntar", default: "Padrão" },
+    de: { heading: "Tool-Berechtigungen ändern?", auto: "Automatisch", off: "Aus", ask: "Nachfragen", default: "Standard" },
+  }[locale];
+  const render = (value: string) => displayText(value, channel === "waka-web");
+  const prompt = [
+    copy.heading, `${render(input.service)} · ${render(input.account)} (${scopeNames[input.scope][locale]})`,
+    ...changes.map(({ actionId, from, to }) => `${render(actionId)} · ${copy[from ?? "default"]} → ${copy[to ?? "default"]}`),
+  ].join("\n");
+  return reviewPrompt(prompt, channel);
+}
+
+/** Slack splits a review card into plain-text sections, so more fits than in one message. */
+export const reviewLimit = (channel: string) => channel === "waka-slack" ? 24_000 : limits[channel] ?? 1024;
+
+export function reviewPrompt(prompt: string, channel: string) {
+  // Never ask for consent to a clipped list.
+  if (prompt.length > reviewLimit(channel)) {
+    throw new Error("Review fewer changes at once or use web chat for the complete list.");
+  }
+  return prompt;
+}
+
+export function renamePrompt(
+  serviceName: string, changes: { from: string; to: string; scope: "personal" | "team" }[], locale: Locale, channel: string,
+) {
+  const render = (value: string) => displayText(value, channel === "waka-web");
+  const name = render(serviceName), count = changes.length;
+  const heading = {
+    en: count === 1 ? `Rename ${name} account?` : `Rename ${count} ${name} accounts?`,
+    zh: count === 1 ? `重命名 ${name} 账号？` : `重命名 ${count} 个 ${name} 账号？`,
+    "pt-BR": count === 1 ? `Renomear a conta do ${name}?` : `Renomear ${count} contas do ${name}?`,
+    de: count === 1 ? `${name}-Konto umbenennen?` : `${count} ${name}-Konten umbenennen?`,
+  }[locale];
+  return reviewPrompt([
+    heading, ...changes.map(({ from, scope, to }) => `• ${render(from)} (${scopeNames[scope][locale]}) → ${render(to)}`),
+  ].join("\n"), channel);
+}
+
+const sharingCopy = {
+  en: { access: "Already shared with:", note: "They can use this account through Waka.", by: "Shared by", again: "To use it again, they have to share it with you again." },
+  zh: { access: "已共享给：", note: "对方可以通过 Waka 使用这个账号。", by: "共享人：", again: "移除后要再用，需要对方重新共享给你。" },
+  "pt-BR": { access: "Já compartilhada com:", note: "Essas pessoas poderão usar esta conta pela Waka.", by: "Compartilhada por", again: "Para usar de novo, a pessoa precisa compartilhar a conta com você outra vez." },
+  de: { access: "Bereits geteilt mit:", note: "Diese Personen können das Konto über Waka nutzen.", by: "Geteilt von", again: "Um es wieder zu nutzen, muss es erneut mit Ihnen geteilt werden." },
+} satisfies Record<Locale, Record<string, string>>;
+
+export function sharePrompt(
+  serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
+) {
+  const render = (value: string) => cardText(value, channel);
+  const copy = sharingCopy[locale];
+  return reviewPrompt([
+    SETTINGS_APPROVAL_HEADINGS[locale].share, `${render(serviceName)} · ${render(account)}`,
+    ...recipients.map(({ name, email }) => `• ${render(name)} (${render(email)})`),
+    ...(existing.length ? [`${copy.access} ${existing.map(({ name }) => render(name)).join(", ")}`] : []),
+    copy.note,
+  ].join("\n"), channel);
+}
+
+export function leaveSharedPrompt(serviceName: string, account: string, owner: string, locale: Locale, channel: string) {
+  const render = (value: string) => cardText(value, channel);
+  const copy = sharingCopy[locale];
+  return reviewPrompt([
+    SETTINGS_APPROVAL_HEADINGS[locale].leave, `${render(serviceName)} · ${render(account)}`, `${copy.by} ${render(owner)}`, copy.again,
+  ].join("\n"), channel);
 }

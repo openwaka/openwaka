@@ -26,7 +26,7 @@ export function validTelegramWebhook(request: Request, env = process.env) {
 
 async function botRequest(
   token: string,
-  method: "getMe" | "setWebhook" | "sendDocument",
+  method: "getMe" | "setWebhook" | "sendDocument" | "sendMessage",
   body?: object,
   signal = AbortSignal.timeout(5000),
 ) {
@@ -43,6 +43,12 @@ async function botRequest(
     // Transport errors can include the credential-bearing Bot API URL.
   }
   throw new Error(`Telegram ${method} failed`);
+}
+
+export async function sendTelegramText(chatId: string, text: string) {
+  const token = telegramBotToken();
+  if (!token) throw new Error("Telegram is not configured");
+  await botRequest(token, "sendMessage", { chat_id: chatId, text });
 }
 
 export async function sendTelegramDocument(chatId: string, filename: string, bytes: Uint8Array, signal: AbortSignal) {

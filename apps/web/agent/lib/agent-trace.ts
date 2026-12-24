@@ -4,6 +4,7 @@ import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace-base"
 
 import { scrubTraceText } from "../../lib/trace-links";
 import { isPublicToolName } from "./agent-telemetry";
+import { stripTraceAttachments } from "./trace-attachments";
 
 /** Parse OTLP-style headers: comma-separated `key=value` pairs with percent-encoded values. */
 export function parseTraceHeaders(value: string | undefined): Record<string, string> | null {
@@ -45,7 +46,7 @@ type Caller = { authenticator: string; attributes?: Readonly<Record<string, unkn
 function channelName(value: unknown) {
   if (typeof value !== "string") return undefined;
   const channel = value.replace(/^(?:waka-|channel:)/, "");
-  return ["web", "whatsapp", "telegram", "slack", "imessage"].includes(channel) ? channel : undefined;
+  return ["web", "whatsapp", "telegram", "slack", "imessage", "teams"].includes(channel) ? channel : undefined;
 }
 
 export function traceDimensions(caller?: Caller | null) {
@@ -56,7 +57,11 @@ export function traceDimensions(caller?: Caller | null) {
   if (channel) {
     fields["waka.channel"] = channel;
     const thread = attrs.slackThreadId ?? attrs.threadId;
-    fields["waka.chat_type"] = channel === "slack" && !(typeof thread === "string" && thread.startsWith("D")) ? "group" : "p2p";
+    if (channel === "teams") {
+      const scope = attrs.teamsConversationType;
+      if (scope === "personal") fields["waka.chat_type"] = "p2p";
+      if (scope === "channel" || scope === "groupChat") fields["waka.chat_type"] = "group";
+    } else fields["waka.chat_type"] = channel === "slack" && !(typeof thread === "string" && thread.startsWith("D")) ? "group" : "p2p";
   }
   for (const [key, value] of Object.entries({ org_id: attrs.orgId, user_id: attrs.userId || attrs.memberId, member_id: attrs.memberId })) {
     if (typeof value === "string" && value) fields["waka." + key] = value;
@@ -64,8 +69,11 @@ export function traceDimensions(caller?: Caller | null) {
   return fields;
 }
 
+/** Every exported string passes through here: attachment bytes become their size, then links and tokens are redacted. */
 export function redactLinks(text: string): string {
-  return scrubTraceText(text, "agent")
+  // A full-content trace may include an entire model prompt, even a truncated event body.
+  if (text.includes("<untrusted-event-payload>")) return "[redacted event input]";
+  return scrubTraceText(stripTraceAttachments(text), "agent")
     .replace(/(\bBearer[ \t]+)[a-z0-9._~+/=-]+/gi, "$1[redacted]")
     .replace(/\b\d{5,}:(?=[\w-]*[a-z_-])[\w-]+/gi, "[redacted]");
 }

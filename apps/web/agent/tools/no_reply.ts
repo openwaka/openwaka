@@ -1,8 +1,48 @@
+import { calls } from "eve/events";
 import { noReply } from "eve/tools/no_reply";
 import { defineDynamic } from "eve/tools";
 
-// Scheduled runs, and Slack replies that reached Waka without a mention, may end without posting.
+import { sharedTeamsChat } from "../lib/chat-audience";
+import { isExternalSlackSender, type MemberAuth } from "../lib/tool-support";
+
+/** Slack and Teams conversations where Waka also hears messages that do not mention it. */
+function hearsFollowUps(auth: MemberAuth) {
+  const thread = auth.current?.attributes.slackThreadId;
+  return sharedTeamsChat(auth) || (typeof thread === "string" && !thread.startsWith("D") && !isExternalSlackSender(auth));
+}
+
+// Offered for a mention too, and refused when called: adding or removing a tool between two messages of a thread makes
+// the provider re-read the whole conversation at full price.
+const followUpsOnly: typeof noReply = {
+  ...noReply,
+  execute(input, ctx) {
+    const attrs = ctx.session.auth.current?.attributes;
+    if (attrs?.slackFollow !== "true" && attrs?.teamsFollow !== "true") throw new Error("This message is addressed to you. Reply to it.");
+    return noReply.execute!(input, ctx);
+  },
+};
+
+// Someone who writes to Waka during a scheduled run gets an answer, even when the check itself finds nothing.
+const scheduled: typeof noReply = {
+  ...noReply,
+  execute(input, ctx) {
+    if (ctx.session.auth.steeredBy?.some(({ attributes }) => attributes.slackFollow !== "true" && attributes.teamsFollow !== "true")) {
+      throw new Error("Someone wrote to you during this run. Answer them in your final reply. Text sent alongside a tool call does not reach them.");
+    }
+    return noReply.execute!(input, ctx);
+  },
+};
+
+// Scheduled runs, and Slack or Teams replies that reached Waka without a mention, may end without posting.
 export default defineDynamic((ctx) => {
   const attrs = ctx.session.auth.current?.attributes;
-  return attrs?.scheduledOccurrenceId || attrs?.slackFollow === "true" ? noReply : null;
+  if (!attrs?.scheduledOccurrenceId) return hearsFollowUps(ctx.session.auth) ? followUpsOnly : null;
+  // An unresolved check requires an explanation in the same channel. A later verified recovery may be silent.
+  const report = ctx.turn && ctx.view && calls(ctx.view, { turnId: ctx.turn.id, name: "report_problem" })
+    .findLast(call => call.state === "completed");
+  if (report) {
+    const input = report.input;
+    if (!input || typeof input !== "object" || !("outcome" in input) || input.outcome !== "completed") return null;
+  }
+  return scheduled;
 });

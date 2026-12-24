@@ -1,8 +1,13 @@
 import { defineDynamic, defineInstructions, type DynamicContext } from "eve/instructions";
 
-import { turnChatAudience } from "../lib/chat-audience";
+import { oomolTeamConfigFromEnv } from "@waka/connector-client";
+
+import { interactiveSlackRoom, turnChatAudience } from "../lib/chat-audience";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/connected-summary";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
+
+/** Says what the list leaves out, without telling the room whose accounts exist. */
+const OWN_ACCOUNTS = "This list leaves out the current speaker's own accounts, which may also be connected and work here. For “my” inbox, calendar or files, use connector_execute_action with scope personal; for “our” or shared ones, scope team. Do not ask which account when they said so.";
 
 /**
  * Per-turn user-role snapshot of active connected apps and MCP servers visible in this chat.
@@ -35,7 +40,8 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
   );
   const content = formatConnectedSummaryForPrompt(summary);
   if (!content) return null;
-  return defineInstructions({ role: "user", content });
+  const ownAccounts = !personalOnly && interactiveSlackRoom(ctx.session.auth, room) && Boolean(oomolTeamConfigFromEnv(process.env));
+  return defineInstructions({ role: "user", content: ownAccounts ? `${content} ${OWN_ACCOUNTS}` : content });
 }
 
 export default defineDynamic(connectedContextInstruction);

@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { db, LocalDirBlobStore, publishDoc, startGoal, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
+
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import workspaceActivity from "../hooks/workspace-activity";
+import { recordHumanActivity, routineTeam, setRoutinePaused, type RoutineKind } from "../../lib/proactive-updates";
+import { proactiveTeam } from "./proactive-fixture";
+import { runDueRoutine, runRoutineTurn, withoutBroadcast } from "./proactive-runner";
+import { clearSlackThreadCache } from "./slack-thread-cache";
+import { readProactivePost } from "./slack-proactive-cache";
+
+after(() => db.$client.end());
+
+const quiet = [{ tool: "no_action", input: { reason: "Nothing is stuck." } }];
+
+async function due(orgId: string, kind: RoutineKind, values: Partial<typeof tables.proactiveRoutineState.$inferInsert> = {}) {
+  const [row] = await db.insert(tables.proactiveRoutineState).values({ organizationId: orgId, kind, nextEligibleAt: new Date(Date.now() - 1_000), ...values }).returning();
+  return row!;
+}
+
+test("a run reads only what the whole team can see and offers no other tool", async t => {
+  const team = await proactiveTeam(t), { slack, orgId, adminId } = team;
+  const task = (title: string, visibility: string) => ({
+    organizationId: orgId, createdByUserId: adminId, title, instruction: title, kind: "once", localStart: new Date("2027-01-01T10:00:00Z"), timeZone: "UTC", visibility,
+  });
+  await db.insert(tables.reminder).values([task("Weekly numbers", "org"), task("SECRET-TASK", "personal")]);
+  await startGoal({ organizationId: orgId, userId: adminId, memberId: `m-${orgId}-${adminId}`,
+    teamId: slack.team, threadId: "CPRIVATE:123.456" },
+    { title: "SECRET-GOAL", instruction: "Review orders", plan: ["Check"], capMicros: BigInt(1000) });
+  const blobs = new LocalDirBlobStore(team.blobs);
+  const publish = (title: string, text: string) => publishDoc({
+    title, actor: { organizationId: orgId, userId: adminId }, bytes: Buffer.from("<html><body>" + text + "</body></html>"), source: Buffer.from(text), assets: [], blobs,
+  });
+  const { doc } = await publish("Launch plan", "The launch is on 4 March.");
+  for (const room of ["room", "private", "guest", "connect", "group"] as const) team.say("alice", "TEXT-" + room, { channel: slack.rooms[room], ageMs: 60_000 });
+  team.steps.push(
+    [{ tool: "list_team_tasks", input: {} }, { tool: "list_team_docs", input: {} }, { tool: "read_team_doc", input: { docId: doc.id } }, { tool: "list_channels", input: {} },
+      ...(["room", "private", "guest", "connect", "group", "dm"] as const).map(room => ({ tool: "read_channel", input: { channel: slack.rooms[room] } }))],
+    quiet,
+  );
+  const run = await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection);
+  assert.deepEqual(run, { outcome: "silent", delivered: [] });
+  assert.deepEqual(team.prompts[0]!.tools.sort(), ["list_channels", "list_team_docs", "list_team_tasks", "message_admin", "no_action", "post_to_channel", "read_channel", "read_team_doc"]);
+  const seen = team.prompts[1]!.prompt;
+  for (const expected of ["Weekly numbers", "Launch plan", "The launch is on 4 March.", "TEXT-room"]) assert.ok(seen.includes(expected), expected);
+  for (const hidden of ["SECRET-TASK", "SECRET-GOAL", "TEXT-private", "TEXT-guest", "TEXT-connect", "TEXT-group"]) assert.ok(!seen.includes(hidden), hidden);
+  assert.equal(team.posts().length, 0);
+});
+
+test("a check-in sends one message, without a channel-wide mention, and can be answered later", async t => {
+  const team = await proactiveTeam(t), { slack, orgId } = team;
+  const post = (text: string, channel = slack.rooms.room) => ({ tool: "post_to_channel", input: { channel, text } });
+  team.steps.push([post("Hidden", slack.rooms.private), post("Outside", slack.rooms.connect), post("<!channel> The import is stuck. Shall I draft a fix? @here")],
+    [post("Again"), { tool: "message_admin", input: { text: "Again" } }], quiet);
+  const run = await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection);
+  assert.deepEqual(run, { outcome: "delivered", delivered: [{ to: "channel" }] });
+  assert.equal(team.posts().length, 1);
+  const [sent] = slack.accepted;
+  assert.equal(sent!.channel, slack.rooms.room);
+  assert.doesNotMatch(JSON.stringify(team.posts()[0]!.fields), /<!|@here/);
+  assert.equal((await readProactivePost(team.connection.id, slack.rooms.room, sent!.ts))?.kind, "heartbeat");
+  await clearSlackThreadCache(team.connection.id);
+  assert.equal(await readProactivePost(team.connection.id, slack.rooms.room, sent!.ts), null, "removed with the installation");
+});
+
+test("the check-in for an admin goes to a DM", async t => {
+  const team = await proactiveTeam(t), { slack } = team;
+  team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed. Shall I look into it?" } }], quiet);
+  const run = await runRoutineTurn("heartbeat", (await routineTeam(team.orgId))!, team.connection);
+  assert.deepEqual(run.delivered, [{ to: "dm" }]);
+  assert.equal(slack.accepted[0]!.channel, slack.dm(slack.users.bob));
+});
+
+test("a later run is told what the same routine already sent, including in DMs", async t => {
+  const team = await proactiveTeam(t), { slack, orgId } = team;
+  const run = async (kind: RoutineKind) => runRoutineTurn(kind, (await routineTeam(orgId))!, team.connection);
+  const admin = (text: string) => [{ tool: "message_admin", input: { text } }];
+  team.steps.push(admin("The weekly task failed."), quiet, admin("The import is stuck."), quiet, quiet, quiet);
+  await run("heartbeat");
+  await run("heartbeat");
+  assert.doesNotMatch(team.prompts[0]!.prompt, /already sent on your own/);
+  await run("heartbeat");
+  const seen = team.prompts.at(-1)!.prompt;
+  for (const expected of ["already sent on your own", "The weekly task failed.", "The import is stuck.", `DM to <@${slack.users.bob}>`]) assert.ok(seen.includes(expected), expected);
+  await run("workflow_discovery");
+  assert.doesNotMatch(team.prompts.at(-1)!.prompt, /already sent on your own/);
+  assert.equal((await readProactivePost(team.connection.id, slack.dm(slack.users.bob), ""))?.text, "The import is stuck.", "a reply answers the newest DM");
+});
+
+test("discovery messages at most five people it read, once each, and one channel", async t => {
+  const team = await proactiveTeam(t), { slack } = team;
+  const extra = Array.from({ length: 6 }, (_, index) => {
+    const user = "U0EXTRA" + index;
+    slack.profiles.set(user, { id: user, name: user, team_id: slack.team, is_restricted: false, profile: { display_name: user } });
+    slack.messages.push({ type: "message", channel: slack.rooms.room, user, text: "Weekly update again", ts: slack.ts(60_000 + index) });
+    return user;
+  });
+  slack.rosters.set(slack.rooms.room, [slack.users.alice, slack.users.bob, slack.users.bot, ...extra]);
+  const dm = (slackUserId: string) => ({ tool: "message_teammate", input: { slackUserId, text: "Shall I prepare your weekly update?" } });
+  team.steps.push([dm(extra[0]!)], [{ tool: "read_channel", input: { channel: slack.rooms.room } }],
+    [dm(slack.users.carol), dm(extra[0]!), dm(extra[0]!), ...extra.slice(1).map(dm)],
+    [1, 2].map(() => ({ tool: "post_to_channel", input: { channel: slack.rooms.room, text: "Shall I collect the updates?" } })), quiet);
+  const run = await runRoutineTurn("workflow_discovery", (await routineTeam(team.orgId))!, team.connection);
+  assert.equal(run.delivered.filter(item => item.to === "dm").length, 5);
+  assert.equal(run.delivered.filter(item => item.to === "channel").length, 1);
+  assert.equal(new Set(slack.accepted.map(message => message.channel)).size, 6);
+  assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, team.orgId)), 0);
+});
+
+test("pausing while a DM opens blocks the DM and subsequent channel posts", async t => {
+  const team = await proactiveTeam(t), { orgId, adminId, slack } = team;
+  await recordHumanActivity(orgId);
+  team.say("alice", "Weekly update again", { ageMs: 60_000 });
+  const heartbeat = await due(orgId, "heartbeat");
+  const discovery = await due(orgId, "workflow_discovery");
+  for (const row of [heartbeat, discovery]) {
+    slack.before = async op => {
+      if (op === "conversations.open") await setRoutinePaused({ organizationId: orgId, userId: adminId, kind: row.kind, paused: true });
+    };
+    if (row.kind === "heartbeat") {
+      team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed." } }]);
+    } else {
+      team.steps.push(
+        [{ tool: "read_channel", input: { channel: slack.rooms.room } }],
+        [{ tool: "message_teammate", input: { slackUserId: slack.users.alice, text: "Shall I draft your update?" } }],
+        [{ tool: "post_to_channel", input: { channel: slack.rooms.room, text: "Shall I collect the updates?" } }],
+      );
+    }
+    team.steps.push(quiet);
+    assert.equal(await runDueRoutine(row), "silent");
+    assert.equal(team.posts().length, 0);
+    assert.equal(team.prompts.at(-1)!.prompt.match(/routine was paused/gi)?.length, row.kind === "heartbeat" ? 1 : 2);
+  }
+});
+
+test("a delay over one hour advances both routines without counting a run", async t => {
+  const team = await proactiveTeam(t), { orgId } = team;
+  const events = captureProductEvents(t);
+  const lastRunAt = new Date("2026-12-21T10:00:00Z");
+  const now = new Date("2026-12-25T11:00:00.001Z");
+  await recordHumanActivity(orgId, now);
+  for (const [kind, hour, next] of [
+    ["heartbeat", "09", "2026-12-25T15:00:00Z"],
+    ["workflow_discovery", "10", "2026-12-28T10:00:00Z"],
+  ] as const) {
+    const row = await due(orgId, kind, { lastRunAt, nextEligibleAt: new Date(`2026-12-25T${hour}:00:00Z`) });
+    assert.equal(await runDueRoutine(row, now), null);
+    const saved = await db.query.proactiveRoutineState.findFirst({ where: { id: row.id } });
+    assert.deepEqual(saved!.nextEligibleAt, new Date(next));
+    assert.deepEqual(saved!.lastRunAt, lastRunAt);
+  }
+  assert.equal(team.prompts.length, 0);
+  assert.equal(team.posts().length, 0);
+  await events.none();
+});
+
+test("a due run is skipped without a model call unless people wrote, and backs off after a delivery", async t => {
+  const team = await proactiveTeam(t), { orgId, slack } = team;
+  const events = captureProductEvents(t);
+  const now = new Date();
+  const heartbeat = await due(orgId, "heartbeat", { nextEligibleAt: new Date(now.getTime() - 3_600_000) });
+  assert.equal(await runDueRoutine(heartbeat, now), "no_activity", "exactly one hour late still runs");
+  assert.equal(await runDueRoutine(heartbeat), null, "already claimed");
+  const { properties } = await events.next();
+  assert.deepEqual([properties.routine, properties.outcome, properties.dms, properties.org_id], ["heartbeat", "no_activity", 0, orgId]);
+  assert.equal(team.prompts.length, 0);
+
+  const again = async (id: string) => (await db.update(tables.proactiveRoutineState).set({ nextEligibleAt: new Date(Date.now() - 1_000) })
+    .where(eq(tables.proactiveRoutineState.id, id)).returning())[0]!;
+  await recordHumanActivity(orgId, new Date(Date.now() - 5_000));
+  team.steps.push(quiet);
+  assert.equal(await runDueRoutine(await again(heartbeat.id)), "silent");
+  assert.equal(await runDueRoutine(await again(heartbeat.id)), "no_activity", "nothing new since that run");
+  assert.equal(team.prompts.length, 1);
+
+  const discovery = await due(orgId, "workflow_discovery");
+  team.steps.push([{ tool: "post_to_channel", input: { channel: slack.rooms.room, text: "Shall I prepare the weekly report?" } }], quiet);
+  assert.equal(await runDueRoutine(discovery), "delivered");
+  const row = await db.query.proactiveRoutineState.findFirst({ where: { id: discovery.id } });
+  assert.equal(row!.proposalCount, 1);
+  assert.ok(row!.lastDeliveredAt && row!.nextEligibleAt!.getTime() - Date.now() > 5 * 86_400_000);
+
+  team.steps.push(new Error("model"));
+  await recordHumanActivity(orgId);
+  assert.equal(await runDueRoutine(await again(heartbeat.id), new Date(Date.now() + 1_000)), "failed");
+});
+
+test("a small quiet workspace pauses both routines", async t => {
+  const team = await proactiveTeam(t), { orgId, slack } = team;
+  for (const actor of ["carol", "dave"] as const) slack.profiles.get(slack.users[actor])!.deleted = true;
+  await db.update(tables.organization).set({ lastHumanActivityAt: new Date(Date.now() - 3.5 * 86_400_000) }).where(eq(tables.organization.id, orgId));
+  const createdAt = new Date(Date.now() - 10 * 86_400_000);
+  await due(orgId, "workflow_discovery", { nextEligibleAt: null, createdAt });
+  assert.equal(await runDueRoutine(await due(orgId, "heartbeat", { createdAt })), "paused");
+  const rows = await db.query.proactiveRoutineState.findMany({ where: { organizationId: orgId } });
+  assert.deepEqual(rows.map(row => row.pauseReason), ["quiet_small_workspace", "quiet_small_workspace"]);
+  assert.equal(team.prompts.length, 0);
+});
+
+test("broadcast mentions are removed and personal mentions stay", () => {
+  assert.equal(withoutBroadcast("<!channel> hi <!subteam^S123|@ops> <@U1> @everyone"), " hi  <@U1> everyone");
+});
+
+test("only a turn a member started counts as activity", async t => {
+  const { orgId, adminId } = await proactiveTeam(t);
+  const lastActivity = async () => (await db.query.organization.findFirst({ where: { id: orgId }, columns: { lastHumanActivityAt: true } }))!.lastHumanActivityAt;
+  await db.update(tables.organization).set({ lastHumanActivityAt: null }).where(eq(tables.organization.id, orgId));
+  const start = (principal: object) => (workspaceActivity.events!["turn.started"] as (event: unknown, ctx: unknown) => Promise<void>)({}, { session: { auth: { current: principal } } });
+  await start({ principalType: "service", principalId: orgId, authenticator: "waka-web", attributes: { orgId, scheduledOccurrenceId: "run" } });
+  await start({ principalType: "user", principalId: adminId, authenticator: "waka-web", attributes: { orgId, userId: adminId, scheduledOccurrenceId: "run" } });
+  assert.equal(await lastActivity(), null);
+  await start({ principalType: "user", principalId: adminId, authenticator: "waka-web", attributes: { orgId, userId: adminId } });
+  assert.ok(await lastActivity());
+});

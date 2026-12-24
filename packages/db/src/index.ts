@@ -1,4 +1,9 @@
 export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
+export * from "./custom-api";
+export * from "./connector-tool-policy";
+export * from "./doc-data";
+export * from "./site-database";
+export * from "./doc-data-store";
 export * as tables from "./schema";
 export {
   billingEnabled,
@@ -6,7 +11,8 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, restartUsageAlerts, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
+export * from "./aisa-async-jobs";
 export { starterClaimHashes } from "./starter-claim";
 
 export {
@@ -20,6 +26,7 @@ export {
 export {
   type MessagePart,
   type RunAudience,
+  type ScheduledTaskOutcome,
   POST_MESSAGE_TOOL,
   SEND_FILE_TOOL,
   isToolPart,
@@ -32,12 +39,14 @@ export {
 } from "./message-parts";
 export {
   pollDueReminders,
+  resolveScheduledTarget,
   recentRunOutcomes,
   recordRunAudience,
   scheduledTriggerParts,
   startScheduledTurn,
 } from "./reminder-run";
 export type { RecentRunOutcome, ScheduledRunJob } from "./reminder-run";
+export { copyMemberFiles, mergeMember } from "./member-merge";
 export { databaseSecret } from "./deployment-secret";
 export { openChannelSecret, sealChannelSecret } from "./channel-secret";
 export {
@@ -63,14 +72,17 @@ export {
 export {
   ACCOUNT_LABEL_MAX,
   ATTEMPT_TTL_MS,
+  CONNECTION_SHARE_LIMIT,
+  connectionAccessScope,
   connectionAccountStatus,
   listConnectionAccounts,
+  managedConnectionWhere,
   markConnectionExpired,
   normalizeAccountLabel,
   orgConnectionExternalName,
   visibleConnectionWhere,
 } from "./connector";
-export type { ConnectionAccount, ConnectionAccountStatus, ConnectionScope } from "./connector";
+export type { ConnectionAccessScope, ConnectionAccount, ConnectionAccountStatus, ConnectionScope } from "./connector";
 export {
   LocalDirBlobStore,
   sha256Hex,
@@ -116,11 +128,14 @@ export type { McpServerRecord } from "./mcp-server";
 
 export {
   type DocActor,
+  type DocVisibility,
+  listDocAccessMembers,
   teamDocReader,
   teamDocPublisher,
   DOC_MAX_BYTES,
   DocError,
   validateDocHtml,
+  reserveSiteDoc,
   publishDoc,
   listDocs,
   readDoc,
@@ -138,9 +153,11 @@ export {
   restoreDoc,
   deleteDoc,
   pruneDocArtifacts,
+  docDataConfirmation,
 } from "./docs";
 
 export {
+  siteName, siteUrl,
   DOC_SOURCE_MAX_BYTES,
   DOC_ASSET_MAX_BYTES,
   DOC_MAX_ASSETS,
@@ -152,6 +169,7 @@ export {
   isHttpsDocImage,
   isValidDocAttachmentName,
   validateDocAttachmentBytes,
+  type DocSourceFormat,
   type DocAsset,
   type DocAttachment,
   type DocAttachmentDigest,
@@ -212,14 +230,23 @@ export {
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
+  collectScopedMemoryKeys,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  SLACK_PURGE_PREFIX,
+  USAGE_ALERT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,
+  type SlackPurgeJob,
 } from "./deletion";
+
+export * from "./event-triggers";
+export * from "./goals";
+export * from "./google-comments";

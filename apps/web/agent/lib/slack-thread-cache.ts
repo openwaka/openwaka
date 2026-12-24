@@ -1,13 +1,19 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
+import { SLACK_PROACTIVE_PREFIXES } from "./slack-proactive-cache";
 import { isSlackRefusal } from "./slack-refusal";
 
 const MUTE_PREFIX = "openwaka:slack-mute";
 const CACHE_PREFIX = "openwaka:slack-thread";
+export const SLACK_SEARCH_PREFIX = "openwaka:slack-search";
 const HISTORY_PREFIX = "openwaka:slack-history";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
-const REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
+export const SLACK_INVITER_PREFIX = "openwaka:slack-inviter";
+export const SLACK_ACCESS_PREFIX = "openwaka:slack-access";
+export const SLACK_REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
+const FORM_PREFIX = "openwaka:slack-form";
+const HOME_WELCOME_PREFIX = "openwaka:slack-home-welcome";
 const MAX_THREAD_MESSAGES = 50;
 const MAX_DELETED_TS = 100;
 const ROOT_ONLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -242,7 +248,7 @@ export async function readSlackThreadCache(connectionId: string, channelId: stri
   return parseCachedThread(row?.value);
 }
 
-type SlackApp = { id: string; botUserId: string; appId: string };
+type SlackApp = { id: string; botUserId: string; appId: string; allowTeamAccountsInChannels?: boolean };
 
 function postedByWaka(message: CachedSlackMessage, app: Pick<SlackApp, "botUserId" | "appId">): boolean {
   return (message.user === app.botUserId || message.app_id === app.appId) && !isSlackRefusal(message.text);
@@ -264,8 +270,8 @@ function mentionsWaka(app: SlackApp, text?: string) {
   return text?.includes(`<@${app.botUserId}>`) || text?.includes(`<@${app.botUserId}|`);
 }
 
-// Cache replies under a mentioned root immediately. For delivery, only the sender's own
-// mention is a candidate before Waka posts, and the channel must still verify their session.
+// For delivery, a teammate's mention can bridge the first post only in a shared
+// session. The channel still checks that the session is active.
 export async function slackThreadActivity(app: SlackApp, channelId: string, threadTs: string, sender?: string, now = Date.now()) {
   const [marker] = await db.execute<{ key_prefix: string }>(sql`
     SELECT key_prefix FROM chat_state_cache
@@ -276,7 +282,8 @@ export async function slackThreadActivity(app: SlackApp, channelId: string, thre
   if (marker) return marker.key_prefix === MUTE_PREFIX ? "muted" : "posted";
   const thread = await readSlackThreadCache(app.id, channelId, threadTs);
   if (thread?.messages.some(message => postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS)) return "posted";
-  if (thread?.messages.some(message => (sender ? message.user === sender : message.ts === threadTs) && mentionsWaka(app, message.text))) return "mentioned";
+  if (thread?.messages.some(message => (sender ? app.allowTeamAccountsInChannels || message.user === sender : message.ts === threadTs) &&
+      mentionsWaka(app, message.text))) return "mentioned";
   return null;
 }
 
@@ -468,17 +475,56 @@ export async function claimSlackHistoryRead(teamId: string) {
   return rows.length > 0;
 }
 
-export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<void> {
-  await database.execute(sql`
-    DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
+/**
+ * Claim the one-time welcome in a person's DM with Waka. One row per installation and Slack user, so concurrent opens
+ * send one message. It does not expire: clearSlackThreadCache removes it with the installation.
+ */
+export async function claimSlackHomeWelcome(connectionId: string, slackUserId: string): Promise<boolean> {
+  return claimOnce(connectionId, HOME_WELCOME_PREFIX, slackUserId);
+}
+
+export function claimSlackForm(connectionId: string, channelId: string, messageTs: string) {
+  return claimOnce(connectionId, FORM_PREFIX, channelId + ":" + messageTs);
+}
+
+export async function slackFormCompleted(connectionId: string, channelId: string, messageTs: string) {
+  const rows = await db.execute(sql`
+    SELECT 1 FROM chat_state_cache WHERE key_prefix = ${FORM_PREFIX} AND cache_key = ${cacheKey(connectionId, channelId, messageTs)}
+  `, "objects");
+  return rows.length > 0;
+}
+
+async function claimOnce(connectionId: string, prefix: string, key: string) {
+  const rows = await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value)
+    SELECT ${prefix}, ${`${connectionId}:${key}`}, '1'
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    RETURNING 1
+  `, "objects");
+  return rows.length > 0;
+}
+
+export async function releaseSlackHomeWelcome(connectionId: string, slackUserId: string): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = ${HOME_WELCOME_PREFIX} AND cache_key = ${`${connectionId}:${slackUserId}`}
   `);
+}
+
+/** Returns the public and private channels the removed rows named, which nothing else may record. */
+export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<string[]> {
+  const rows = await database.execute<{ channel: string }>(sql`
+    DELETE FROM chat_state_cache
+    WHERE key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    RETURNING split_part(cache_key, ':', 2) AS channel
+  `, "objects");
+  return [...new Set(rows.map(row => row.channel).filter(channel => /^[CG]/.test(channel)))];
 }
 
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${SLACK_SEARCH_PREFIX}, ${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");
@@ -489,7 +535,7 @@ export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "ex
 export async function claimPublicSlackRefusal(organizationId: string, channelId: string, threadTs: string): Promise<boolean> {
   const rows = await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    VALUES (${REFUSAL_PREFIX + organizationId}, ${`${channelId}:${threadTs}`}, '1', now() + interval '10 minutes')
+    VALUES (${SLACK_REFUSAL_PREFIX + organizationId}, ${`${channelId}:${threadTs}`}, '1', now() + interval '10 minutes')
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET expires_at = EXCLUDED.expires_at, updated_at = now()
     WHERE chat_state_cache.expires_at <= now()
     RETURNING 1

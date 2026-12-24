@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { randomInt, randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+import { db, ensureChat, tables, updateDoc, webThreadId } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
+import type { ToolContext } from "eve/tools";
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
+import { placeholderEmail } from "../lib/slack-member";
+import { slackWorkspace } from "../lib/slack-room-fixture";
+import { memberAuth, whatsappAuth } from "../lib/whatsapp-auth";
+import { deleteDocTool, listDocsTool, publishDocTool, readDocTool } from "./docs";
+
+after(() => db.$client.end());
+
+const report = { title: "Weekly report", markdown: "Summary" };
+
+function publisher() {
+  const blobs = new MemoryBlobStore();
+  const tool = publishDocTool(() => blobs, "https://example.test");
+  return async (ctx: unknown, input: Parameters<typeof tool.execute>[0] = report) => {
+    const result = await tool.execute(input, ctx as ToolContext);
+    assert.ok("docId" in result);
+    return result;
+  };
+}
+
+test("publish_doc flags a Slack-only requester only while the Doc is team-only", async t => {
+  const { userId, orgId, makeContext } = await slackWorkspace(t);
+  const ctx = makeContext("CPUBLIC");
+  const email = placeholderEmail(ctx.channel.metadata.teamId, "USENDER");
+  await db.update(tables.user).set({ email, emailVerified: false }).where(eq(tables.user.id, userId));
+  const publish = publisher();
+  const result = await publish(ctx);
+  assert.equal(result.visibility, "team");
+  assert.equal(result.requesterCannotOpenTeamDoc, true);
+
+  await updateDoc({ organizationId: orgId, userId }, result.docId, { visibility: "public" });
+  const shared = await publish({ ...ctx, approval: { outcome: "accepted" } },
+    { docId: result.docId, expectedVersion: result.version, markdown: "Update" });
+  assert.equal(shared.visibility, "public");
+  assert.ok(!("requesterCannotOpenTeamDoc" in shared));
+});
+
+test("publish_doc recognizes a WhatsApp placeholder requester", async t => {
+  const member = await slackWorkspace(t);
+  const waUserId = `5511${randomInt(100_000_000, 1_000_000_000)}`;
+  const teamNumber = "15550001111";
+  Object.assign(process.env, { WHATSAPP_PHONE_NUMBER_ID: "123", WHATSAPP_DISPLAY_NUMBER: teamNumber,
+    WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test" });
+  await db.update(tables.user).set({ email: `${member.userId}@whatsapp.invalid`, emailVerified: false })
+    .where(eq(tables.user.id, member.userId));
+  await db.insert(tables.whatsappBinding).values({ memberId: member.memberId, waUserId, boundAt: new Date(), teamNumber });
+  const current = whatsappAuth(member, { waUserId });
+  const publish = publisher();
+  const result = await publish({ session: { auth: { current } } });
+  assert.equal(result.requesterCannotOpenTeamDoc, true);
+});
+
+test("publish_doc flags an interactive external Slack sender whose Doc is published without a member userId", async t => {
+  const { orgId, makeContext, room } = await slackWorkspace(t);
+  process.env.FLAGS = "";
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  room.external = true;
+  const base = makeContext("CPUBLIC");
+  const teamId = base.channel.metadata.teamId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId,
+    slackTeamId: teamId,
+    slackChannelId: "CPUBLIC",
+    allowExternalPrompt: true,
+    threadReplyMode: "auto",
+  });
+  const current = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
+    slackTeamId: teamId,
+    slackThreadId: "CPUBLIC:123.456",
+    slackUserId: "UEXTERNAL",
+    slackExternalSender: "true",
+  });
+  const publish = publisher();
+  const result = await publish({ ...base, session: { ...base.session, auth: { current, initiator: current } } });
+  assert.equal(result.visibility, "team");
+  assert.equal(result.requesterCannotOpenTeamDoc, true);
+});
+
+test("only non-web schedules check the whole team for members without console access", async t => {
+  const member = await slackWorkspace(t);
+  const { orgId, memberId, userId, makeContext } = member;
+  const publish = publisher();
+  const slack = makeContext("CPUBLIC");
+  async function scheduled(platform: "web" | "slack") {
+    const threadId = platform === "web" ? webThreadId(memberId) : "CPUBLIC:123.456";
+    const chat = await ensureChat({ organizationId: orgId, platform, channelId: threadId,
+      chatType: platform === "web" ? "p2p" : "group", threadRootId: memberId });
+    const turnId = randomUUID(), segmentId = randomUUID();
+    const common = { organizationId: orgId, chatId: chat.id, turnId, parts: [] };
+    await db.insert(tables.message).values([
+      { ...common, id: turnId, role: "user", createdByUserId: userId },
+      { ...common, id: segmentId, role: "assistant", status: "unknown" },
+    ]);
+    const current = memberAuth(platform === "web" ? "waka-web" : "waka-slack",
+      { orgId, userId: null, memberId: null }, { threadId, scheduledSegmentId: segmentId,
+        scheduledOccurrenceId: randomUUID(), scheduledVisibility: "org", scheduledRecipientMemberId: memberId,
+        ...(platform === "slack" ? { slackTeamId: slack.channel.metadata.teamId } : { webThreadId: threadId }) });
+    return publish({ session: { auth: { current } } });
+  }
+
+  assert.ok(!("requesterCannotOpenTeamDoc" in await scheduled("slack")));
+  const peer = await makeTestUser();
+  t.after(() => dropTestUsers([peer]));
+  await makeTestMember(orgId, peer);
+  for (const domain of ["slack.invalid", "WHATSAPP.INVALID"]) {
+    await db.update(tables.user).set({ email: `${peer}@${domain}` }).where(eq(tables.user.id, peer));
+    assert.equal((await scheduled("slack")).requesterCannotOpenTeamDoc, true);
+  }
+  assert.ok(!("requesterCannotOpenTeamDoc" in await scheduled("web")));
+  const web = memberAuth("waka-web", member);
+  for (const ctx of [slack, { session: { auth: { current: web } } }]) {
+    const result = await publish(ctx);
+    assert.equal(result.visibility, "team");
+    assert.ok(!("requesterCannotOpenTeamDoc" in result));
+  }
+});
+
+test("personal tasks update a private interactive Doc at the same link with grants intact", async t => {
+  const owner = await slackWorkspace(t);
+  const { orgId, userId } = owner;
+  const peer = await makeTestUser(), other = await makeTestUser();
+  t.after(() => dropTestUsers([peer, other]));
+  for (const id of [peer, other]) await makeTestMember(orgId, id);
+  const store = new MemoryBlobStore(), origin = "https://example.test";
+  const publish = publishDocTool(() => store, origin), read = readDocTool(() => store, origin);
+  const html = "<html><select></select><script>document.title='Report'</script></html>";
+  const files = new Map([["/workspace/report.htm", Buffer.from(html)]]);
+  const sandbox = {
+    run: async () => ({ exitCode: 0, stdout: "/workspace/report.htm\n" }),
+    readFile: async () => new Response(html).body,
+    writeFiles: async ({ files: entries }: { files: { path: string; content: Uint8Array }[] }) => {
+      for (const file of entries) files.set(file.path, Buffer.from(file.content));
+    },
+  };
+  const context = (id: string = userId, attrs = {}) => ({
+    session: { auth: { current: memberAuth("waka-web", { orgId, userId: id, memberId: `m-${orgId}-${id}` }, attrs) } },
+    getSandbox: async () => sandbox,
+  }) as unknown as ToolContext;
+  const execute = async (input: Parameters<typeof publish.execute>[0], ctx = context()) => {
+    const result = await publish.execute(input, ctx);
+    assert.ok("docId" in result);
+    return result;
+  };
+  const title = "Status";
+  await assert.rejects(execute({ title, html, markdown: "Extra" }), /exactly one/);
+  await assert.rejects(execute({ title, htmlPath: "report.md" }), /htmlPath/);
+  for (const tag of ['<img src="https://example.org">', '<script src="//example.org"></script>']) {
+    await assert.rejects(execute({ title, html: "<html>" + tag + "</html>" }), /self-contained/);
+  }
+  await assert.rejects(execute({ title, html, visibility: "specific", sharedWith: ["test"] }), /Ambiguous/);
+  await assert.rejects(execute({ title, html, visibility: "specific", sharedWith: ["missing@example.test"] }), /No active/);
+  await assert.rejects(execute({ title, html, visibility: "private", sharedWith: [peer] }), /no additional/);
+  const events = captureProductEvents(t);
+  const privateDoc = await execute({ title, html, visibility: "private" });
+  assert.equal(privateDoc.visibility, "specific");
+  const first = await execute({ title, htmlPath: "report.htm", visibility: "specific", sharedWith: [peer, peer + "@test.waka.invalid"] });
+  for (let i = 0; i < 2; i++) {
+    const event = await events.next();
+    assert.equal(event.event, "waka_artifact_created");
+    assert.equal(event.properties.visibility, "specific");
+    assert.equal(event.properties.source_format, "html");
+    assert.doesNotMatch(JSON.stringify(event), /Status|report\.htm|@test\.waka/);
+  }
+  const { docId } = first;
+  const list = await listDocsTool(origin).execute({}, context(peer));
+  assert.ok("items" in list);
+  assert.deepEqual(list.items.map(d => d.docId), [docId]);
+  await assert.rejects(async () => read.execute({ docId }, context(other)), /not_found/);
+  const { ctx } = await scheduledToolsContext(owner, "web", "personal");
+  const scheduled = { ...ctx, getSandbox: async () => sandbox } as unknown as ToolContext;
+  const draft = await read.execute({ docId }, scheduled);
+  assert.ok("format" in draft);
+  assert.equal(draft.format, "html");
+  assert.deepEqual(draft.sharedWith, [peer + "@test.waka.invalid"]);
+  assert.match(draft.path, /source\.html$/);
+  assert.equal(files.get(draft.path)?.toString(), html);
+  const update = { docId, expectedVersion: 1, html: html.replace("Report", "Updated") };
+  const approval = publish.approval;
+  assert.ok(approval && typeof approval === "object");
+  assert.equal(await approval.request({ session: scheduled.session, toolInput: update } as never), "not-applicable");
+  const second = await execute(update, scheduled);
+  assert.equal(second.url, first.url);
+  assert.equal(second.visibility, "specific");
+  const granted = await read.execute({ docId }, context(peer));
+  assert.ok("version" in granted);
+  assert.equal(granted.version, 2);
+  assert.equal(granted.canManage, false);
+  await assert.rejects(execute({ ...update, visibility: "team" }, scheduled), /preserve access/);
+  owner.room.external = true;
+  await assert.rejects(execute({ title, html, visibility: "specific", sharedWith: [peer] },
+    owner.makeContext("CPUBLIC") as unknown as ToolContext), /internal member chat/);
+  await events.none();
+});
+
+test("group chats and team schedules cannot use the admin creator's private Docs", async t => {
+  const owner = await slackWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, owner.memberId));
+  const publish = publisher();
+  const { docId } = await publish(owner.makeContext("DDM"), { ...report, visibility: "private" });
+  const { ctx } = await scheduledToolsContext(owner, "web", "org");
+  const group = owner.makeContext("CPUBLIC");
+  for (const chat of [ctx, group]) {
+    const context = chat as unknown as ToolContext;
+    const result = await listDocsTool("https://example.test").execute({}, context);
+    assert.ok("items" in result);
+    assert.deepEqual(result.items, []);
+    await assert.rejects(async () => readDocTool(() => new MemoryBlobStore(), "https://example.test")
+      .execute({ docId }, context), /not_found/);
+    await assert.rejects(publish(chat, { docId, expectedVersion: 1, markdown: "Updated" }), /not_found/);
+  }
+  const approval = deleteDocTool().approval;
+  assert.ok(approval && typeof approval === "object");
+  assert.deepEqual(await approval.request({ session: group.session, toolInput: { docId } } as never),
+    { type: "denied", reason: "The Doc could not be found in this team." });
+});

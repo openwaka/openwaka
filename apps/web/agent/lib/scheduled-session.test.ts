@@ -3,7 +3,12 @@ import {
   db,
   ensureChat,
   requireRow,
+  readParts,
+  runOf,
+  scheduledTriggerOf,
+  scheduledTriggerParts,
   sealChannelSecret,
+  summarizeTurn,
   tables,
   telegramThreadId,
   webThreadId,
@@ -12,14 +17,24 @@ import {
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 
 import { telegramContinuationToken } from "eve/channels/telegram";
+import { sessions } from "eve/server";
 
+import { telegramWebhookSecret } from "../../lib/telegram-bot";
+import { closeScheduledBudget, privateChatInput } from "./scheduled-budget";
+import { turnMark } from "./turn-limits";
 import slackChannel from "../channels/slack";
 import telegramChannel from "../channels/telegram";
 import { memoryGrant } from "./memory-scope";
+import reportProblem from "../tools/report_problem";
+import { slackWorkspace } from "./slack-room-fixture";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import scheduledHook from "../hooks/scheduled";
 import taskMemory from "../memory/task";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
@@ -34,6 +49,7 @@ const waUserId = "5511999887766";
 const phoneNumberId = "100000000000099";
 const telegramUserId = "998877665";
 const slackTeamId = "T" + randomUUID().replaceAll("-", "").slice(0, 11).toUpperCase();
+const installationId = randomUUID();
 const slackChannelId = "C0123456789";
 const slackThreadTs = "1796000010.000001";
 const slackThread = `${slackChannelId}:${slackThreadTs}`;
@@ -55,7 +71,7 @@ before(async () => {
   await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "admin" });
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId, boundAt });
   await db.insert(tables.slackConnection).values({
-      organizationId: orgId, slackTeamId, slackTeamName: "Test Slack", appId: "A12345",
+      id: installationId, organizationId: orgId, slackTeamId, slackTeamName: "Test Slack", appId: "A12345",
       botUserId: "UBOT", botTokenSealed: sealChannelSecret("xoxb-test-token"),
     });
   invalidateSlackConnections();
@@ -120,6 +136,10 @@ test("memberAuth stamps a per-occurrence issuer on scheduled runs and identifies
   };
   assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /original Web chat conversation/);
   assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "org", contextMode: "task" }), /original Web chat conversation/);
+  // Two instructions about language contradicted each other, and results changed language from run to run. languageInstruction decides alone.
+  for (const goal of [undefined, { board: { plan: [], waitingFor: null } } as never]) {
+    assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation", goal }), /language/i);
+  }
   assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /Pre-approved AIsa data budget/);
   assert.match(
     scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "task", aisaBudgetMicros: 500_000 }),
@@ -166,11 +186,16 @@ test("scheduledSessionAddress maps personal tasks to the conversation address an
     JSON.stringify([telegramUserId, "occ-tg-o"]),
   );
 
-  // Slack
-  assert.equal(
-    scheduledSessionAddress("slack", slackThread, memberAuth("waka-slack", { orgId, userId, memberId }, { scheduledOccurrenceId: "occ-sl-p" })),
-    JSON.stringify([slackThread, memberId]),
-  );
+  const connection = { id: installationId, allowTeamAccountsInChannels: true };
+  const personal = memberAuth("waka-slack", { orgId, userId, memberId }, { scheduledOccurrenceId: "occ-sl-p" });
+  assert.equal(scheduledSessionAddress("slack", slackThread, personal, connection), JSON.stringify([slackThread, "team", installationId]));
+  assert.equal(scheduledSessionAddress("slack", slackThread, personal, { ...connection, allowTeamAccountsInChannels: false }),
+    JSON.stringify([slackThread, memberId]));
+  const dm = "D123:" + slackThreadTs;
+  assert.equal(scheduledSessionAddress("slack", dm, personal, connection), JSON.stringify([dm, memberId]));
+  assert.equal(scheduledSessionAddress("slack", slackThread, { ...personal, attributes: {
+    ...personal.attributes, scheduledContextMode: "task",
+  } }, connection), JSON.stringify([slackThread, "occ-sl-p"]));
   assert.equal(
     scheduledSessionAddress("slack", slackThread, memberAuth("waka-slack", { orgId, userId: null, memberId: null }, { scheduledOccurrenceId: "occ-sl-o" })),
     JSON.stringify([slackThread, "occ-sl-o"]),
@@ -197,7 +222,25 @@ test("interactive channels steer but each reminder queues behind running and pau
   });
   t.after(() => hook.deregister());
   const { reminderSender } = await import("../schedules/reminders");
-  const { default: web, retireWebTurn } = await import("../channels/web");
+  const { default: web, retireWebTurn, replyText } = await import("../channels/web");
+  await t.test("the web stream waits for history instead of flashing a second card after a steer", async () => {
+    const scope = { turnId: "turn" };
+    const request = { kind: "approval", prompt: "Send it?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+    const render = async (withdrawalTurn: string) => {
+      const delivery = {
+        sessionId: "session", deliveryId: "reply",
+        async *stream() {
+          yield { type: "interaction.settled", scope: { turnId: withdrawalTurn }, data: { interactionId: "old", outcome: "withdrawn" } };
+          yield { type: "delivery.consumed", data: { deliveryId: "reply", turnId: scope.turnId } };
+          yield { type: "interaction.opened", scope, data: { interactionId: "new", request } };
+          yield { type: "turn.paused", scope, data: { turnId: scope.turnId } };
+        },
+      };
+      return Array.fromAsync(replyText(delivery as never, { userId, orgId, memberId, name: "Member", role: "member", locale: "en" }));
+    };
+    assert.match((await render("other")).join(""), /Send it/);
+    assert.deepEqual(await render(scope.turnId), []);
+  });
   await t.test("late settlement cannot retire another Web session or turn", async () => {
     const thread = webThreadId(memberId), key = "active:" + thread;
     const sessionId = randomUUID(), turnId = randomUUID();
@@ -223,7 +266,8 @@ test("interactive channels steer but each reminder queues behind running and pau
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
   const { isSteeringDelivery } = requireEve("#kernel/admission.js");
-  const { principalOf } = requireEve("#kernel/principal.js");
+  const { principalOf, continueTurnAuth } = requireEve("#kernel/principal.js");
+  const { storedTurnPolicy } = requireEve("#channel/types.js");
   const channels = { web, imessage, whatsapp, slack: slackChannel, telegram: telegramChannel };
   const targets = Object.entries(channels).map(([name, definition]) => ({ ...definition, name, definition }));
   const inbox = t.mock.fn(async ({ continuationToken }: {
@@ -263,6 +307,16 @@ test("interactive channels steer but each reminder queues behind running and pau
     // A queued message from the same principal can still withdraw a waiting request.
     assert.equal(isSteeringDelivery({ ...command, auth: interactive }, turn, { heldOnPerson: true }), true, platform);
     assert.equal(isSteeringDelivery(command, turn, { heldOnPerson: true }), false, platform);
+    if (platform === "web" || platform === "whatsapp" || platform === "telegram") {
+      const policy = (await privateChatInput(interactive, "Any updates?")).turnPolicy;
+      const message = { auth: interactive, ...storedTurnPolicy(policy) };
+      const running = { principal: principalOf(auth) };
+      assert.equal(isSteeringDelivery(message, running), true);
+      assert.equal(continueTurnAuth(auth, interactive, message.principalPolicy), auth);
+      // A budget card can open after the channel checks for it but before Eve admits this message.
+      assert.equal(isSteeringDelivery(message, running, { paused: true }), false);
+      assert.equal(isSteeringDelivery(message, turn), true);
+    }
   }
   assert.equal(inbox.mock.callCount(), destinations.length);
 });
@@ -309,7 +363,7 @@ test("Telegram and Slack route receive() to shared vs isolated sessions", async 
         scheduledOccurrenceId: "occ-sl-p", scheduledSegmentId: "seg-sl-p", threadId: slackThread, slackTeamId,
       }),
     }, personal.ctx);
-    assert.equal(personal.sent[0].address, JSON.stringify([slackThread, memberId]));
+    assert.equal(personal.sent[0].address, JSON.stringify([slackThread, "team", installationId]));
 
     const org = captureReceiveContext();
     await slackChannel.receive!({
@@ -376,6 +430,59 @@ test("scheduled Slack memory follows the current recipient's workspace role and 
       peer = "";
       assert.equal(await check("organization"), undefined);
     }
+  }
+});
+
+test("Telegram reports a missing file as blocked and Slack reports mixed source coverage as partial", async t => {
+  const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { dynamicEvaluate } = eve("#dynamic/definition.js");
+  const { SessionKey } = eve("#context/keys.js");
+  const { ContextContainer, contextStorage } = eve("#context/container.js");
+  const { emptySessionView } = eve("#protocol/session-projection/fold.js");
+  for (const platform of ["telegram", "slack"] as const) {
+    const slack = platform === "slack";
+    let principal;
+    if (slack) {
+      const workspace = await slackWorkspace(t);
+      const { ctx } = await scheduledToolsContext(workspace, "CPUBLIC:123.456");
+      principal = ctx.session.auth.current;
+    } else {
+      const threadId = telegramThreadId(telegramUserId);
+      const chat = await ensureChat({ organizationId: orgId, platform, channelId: threadId, threadRootId: memberId, chatType: "p2p" });
+      const turnId = randomUUID(), segmentId = randomUUID();
+      const fields = { organizationId: orgId, chatId: chat.id, turnId };
+      const parts = scheduledTriggerParts({ reminderId: randomUUID(), title: "Check folder", instruction: "Find the report.", scheduledAt: new Date(), timeZone: "UTC" });
+      await db.insert(tables.message).values({ ...fields, id: turnId, role: "user", createdByUserId: userId, parts: JSON.parse(JSON.stringify(parts)) });
+      await db.insert(tables.message).values({ ...fields, id: segmentId, role: "assistant", status: "unknown", parts: [] });
+      principal = telegramAuth({ orgId, userId, memberId, boundAt }, telegramUserId, { scheduledSegmentId: segmentId, scheduledOccurrenceId: randomUUID(), threadId });
+    }
+    const outcome = slack ? "partial" : "blocked";
+    const text = slack ? "Checked the order feed. The partner site was unavailable." : "I could not locate the report. Which folder contains it?";
+    const steeredBy = slack ? undefined : [telegramAuth({ orgId, userId, memberId, boundAt }, telegramUserId)];
+    const session = { id: randomUUID(), auth: { current: principal, initiator: principal, steeredBy }, turn: { id: randomUUID() } };
+    const tool = dynamicEvaluate(reportProblem)({ session });
+    await tool.execute({ outcome, problem: slack ? "missing_tool" : "instruction_unclear", what: "Private diagnostic" }, { session });
+    const container = new ContextContainer();
+    container.set(SessionKey, session);
+    const posts: unknown[] = [];
+    const post = async (body: unknown) => { posts.push(body); return { id: "posted" }; };
+    const attrs: Record<string, string | undefined> = principal.attributes;
+    const teamId = attrs.slackTeamId;
+    const segmentId = attrs.scheduledSegmentId;
+    assert.ok(segmentId);
+    const state = slack ? { channelId: "CPUBLIC", threadTs: "123.456", installationTeamId: teamId, postedInThread: true } : {};
+    const context = { state, session, view: emptySessionView(),
+      thread: { post }, slack: { channelId: "CPUBLIC", threadTs: "123.456", teamId }, telegram: { chatId: telegramUserId, post },
+    };
+    const adapter = Reflect.get(slack ? slackChannel : telegramChannel, "adapter");
+    await contextStorage.run(container, () => adapter["content.completed"]({
+      type: "content.completed", data: { partId: "reply", kind: "text", phase: "reply", value: text }, scope: { turnId: session.turn.id },
+    }, context));
+    assert.deepEqual(posts, [text]);
+    const segment = await db.query.message.findFirst({ where: { id: segmentId }, with: { turn: true } }).then(requireRow);
+    assert.equal(segment.status, "done");
+    assert.equal(scheduledTriggerOf(readParts(segment.turn.parts))?.taskOutcome, outcome);
+    assert.deepEqual(readParts(segment.parts).map(part => part.type), ["tool-post_message"]);
   }
 });
 
@@ -469,7 +576,69 @@ test("scheduled hook uses session.auth.current, preserves shared personal sessio
   }
 });
 
-test("only a scheduled budget pause records the usage limit and sends one notice in either settlement order", async t => {
+async function dueTelegramRun() {
+  const chat = await ensureChat({ platform: "telegram", channelId: telegramThreadId(telegramUserId),
+    threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
+  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+  const reminder = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Digest", instruction: "Check.",
+    visibility: "personal", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
+    now: new Date(at.getTime() - 60_000),
+  });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
+  return jobs[0].auth;
+}
+
+test("Telegram routes a private continuation button back to its scheduled session", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test", BETTER_AUTH_SECRET: "fixture" });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, result: true }));
+  const current = await dueTelegramRun();
+  const id = randomUUID(), interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+    checkpoint: { steps: 2, progress: "Stock counted. Prices pending." } }));
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  const post = t.mock.fn(async (input: { text: string; reply_markup: { inline_keyboard: { callback_data: string }[][] } }) => ({ id: "1", ...input }));
+  await Reflect.get(telegramChannel, "adapter")["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } },
+    { session: { id, auth: { current } }, telegram: { chatId: telegramUserId, post }, state: {} });
+  const [card] = post.mock.calls[0].arguments;
+  assert.match(card.text, /Stock counted. Prices pending./);
+  const data = card.reply_markup.inline_keyboard[0][0].callback_data;
+  assert.ok(Buffer.byteLength(data) <= 64);
+  const route = telegramChannel.routes.find(candidate => candidate.method === "POST");
+  assert.ok(route);
+  const request = new Request("https://example.test/eve/v1/telegram", { method: "POST",
+    headers: { "x-telegram-bot-api-secret-token": telegramWebhookSecret()! },
+    body: JSON.stringify({ callback_query: { data, from: { id: Number(telegramUserId) },
+      message: { message_id: 1, chat: { type: "private", id: Number(telegramUserId) } } } }),
+  });
+  assert.equal((await route.handler(request, {} as never)).status, 200);
+  assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "continue" }], { auth: current }]);
+  const sent: { turnPolicy: unknown }[] = [];
+  const say = async (text: string, update_id: number) => {
+    const work: Promise<unknown>[] = [];
+    await route.handler(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify({ update_id, message: {
+      message_id: update_id, date: 1, text, from: { id: Number(telegramUserId), is_bot: false, first_name: "Ana" },
+      chat: { type: "private", id: Number(telegramUserId) } } }) }), {
+      waitUntil: (task: Promise<unknown>) => work.push(task),
+      from: () => ({ send: async (_message: unknown, options: { turnPolicy: unknown }) => { sent.push(options); return { result: async () => ({ outcome: "completed" }) }; } }),
+    } as never);
+    await Promise.all(work);
+  };
+  await say("Continue", 2);
+  assert.equal(respond.mock.callCount(), 2);
+  assert.equal(sent.length, 0, "a typed choice answers the card");
+  await say("What is the capital of France?", 3);
+  assert.equal(respond.mock.callCount(), 3);
+  assert.equal(sent.length, 1, "an ordinary message ends the wait and gets its own turn");
+  assert.equal(sent[0].turnPolicy, "steer");
+  await closeScheduledBudget(interactionId);
+  await say("How many are in stock?", 4);
+  assert.deepEqual(sent[1].turnPolicy, { mode: "steer", principal: "retain" });
+});
+
+test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
@@ -477,24 +646,15 @@ test("only a scheduled budget pause records the usage limit and sends one notice
   const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
   const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
   const adapter = Reflect.get(telegramChannel, "adapter");
-  const chat = await ensureChat({ platform: "telegram", channelId: telegramThreadId(telegramUserId),
-    threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
-  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
   for (const [kind, hookFirst, locale, expected] of [
     ["budget", true, "en", /usage limit.*smaller.*admin/],
     ["budget", false, "zh", /用量上限.*拆.*管理员/],
     ["budget", true, "de", /Nutzungslimit.*kleinere.*Admin/],
     ["approval", true, "en", /hit an error/],
+    ["sign-in", false, "en", /hit an error/],
   ] as const) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
-    const reminder = await createReminder({
-      organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Digest", instruction: "Check.",
-      visibility: "personal", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
-      now: new Date(at.getTime() - 60_000),
-    });
-    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-    await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
-    const current = jobs[0].auth;
+    const current = await dueTelegramRun();
     const id = String((current.attributes as Record<string, unknown>).scheduledSegmentId);
     const row = () => db.query.message.findFirst({ where: { id } }).then(requireRow);
     const turnId = "turn";
@@ -514,7 +674,7 @@ test("only a scheduled budget pause records the usage limit and sends one notice
     const channelCtx = { session, view, state: {}, telegram };
     if (kind === "budget") {
       await contextStorage.run(context, () => adapter["interaction.opened"](facts[1], channelCtx));
-      assert.deepEqual(notices, [], "a scheduled run cannot answer a continuation prompt");
+      assert.deepEqual(notices, [], "a hard cap has no continuation checkpoint");
     }
     const cancel = t.mock.fn();
     const ctx = { session, view: snapshotOf(view), cancel } as never;
@@ -608,4 +768,328 @@ test("a Slack room's recent run outcomes follow the audience recorded by each ru
   assert.deepEqual(await run(10), null);
   shared = false;
   assert.deepEqual(await run(5), { audience: "public", shown: [2, 1] });
+});
+
+test("Teams scheduled deliveries recheck the claimed destination before dispatch and posting", async t => {
+  const teamsTenantId = randomUUID(), teamsConnectionId = randomUUID(), serviceUrl = "https://smba.trafficmanager.net/emea/";
+  const teamsUserId = "sender", teamsAadObjectId = randomUUID(), email = userId + "@example.test";
+  const sender = { id: teamsUserId, aadObjectId: teamsAadObjectId, tenantId: teamsTenantId, email, userPrincipalName: email, userRole: "user" };
+  const filesDir = await mkdtemp(join(tmpdir(), "waka-scheduled-teams-"));
+  t.after(() => rm(filesDir, { recursive: true, force: true }));
+  const profile = { teamsTenantId, teamsConnectionId, teamsUserId, teamsAadObjectId };
+  const link = { organizationId: orgId, teamsTenantId, serviceUrl, botId: "bot" };
+  await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, ...link });
+  t.mock.property(process, "env", {
+    ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, BETTER_AUTH_URL: "https://example.test", WAKA_LOCAL_BLOB_DIR: filesDir,
+    TEAMS_FILE_CERTIFICATE: "fixture", TEAMS_FILE_PRIVATE_KEY: "fixture",
+    TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
+  });
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      try { return next(specifier, context); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        return next(specifier, { ...context, conditions: [...context.conditions, "import"] });
+      }
+    },
+  });
+  t.after(() => hook.deregister());
+  const { default: teams } = await import("../channels/teams");
+  const { reminderSender } = await import("../schedules/reminders");
+  const route = teams.routes[0]!;
+  assert.ok(route.transport !== "websocket");
+  const request = () => new Request("https://example.test/eve/v1/teams", { method: "POST", body: "{}" });
+  assert.equal((await route.handler(request(), {} as never)).status, 401);
+  const password = process.env.TEAMS_APP_PASSWORD;
+  process.env.TEAMS_APP_PASSWORD = "";
+  assert.equal((await route.handler(request(), {} as never)).status, 404);
+  process.env.TEAMS_APP_PASSWORD = password;
+  const { teamsDestination, readTeamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
+  const { teamsHandle } = await import("./teams-directory");
+  const { followsTeamsThread, teamsChannelHost } = await import("./teams-history");
+  const { teamsMembership } = await import("./teams-member");
+  await teamsChannelHost({ orgId, connectionId: teamsConnectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
+  t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: teamsTenantId, aadObjectId: teamsAadObjectId, roles: [] }]);
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
+  });
+  const { requireMember } = await import("./tool-support");
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
+  const posts: { path: string; text: string }[] = [];
+  const cards: { type: string; path: string }[] = [];
+  let revokeOnRateLimit = false;
+  let outside = false, lost = false;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    assert.ok(url.startsWith(serviceUrl));
+    if (url.endsWith("/members/sender")) return Response.json(sender);
+    const roster = outside ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender];
+    if (new URL(url).pathname.endsWith("/pagedmembers")) return Response.json({ members: roster });
+    if (url.endsWith("/members")) return Response.json(roster);
+    const body = JSON.parse(String(init.body));
+    if (body.attachments) {
+      cards.push({ type: body.attachments[0].contentType, path: new URL(url).pathname });
+      if (revokeOnRateLimit) {
+        outside = true;
+        return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      }
+      return Response.json({ id: "file-" + cards.length });
+    }
+    if (body.text === "Project update") {
+      assert.deepEqual(body.conversation, { id: "room;messageid=root" });
+      assert.equal(body.replyToId, "root");
+    }
+    posts.push({ path: new URL(url).pathname, text: body.text });
+    if (lost) throw new Error("Lost acknowledgement");
+    return Response.json({ id: "posted-" + posts.length });
+  });
+  const inbox = t.mock.fn(async ({ continuationToken }: {
+    continuationToken: string;
+    command: { auth: NonNullable<Parameters<typeof teamsRun>[0]>; turnPolicy: string; idempotencyKey: string; payload: { state: import("eve/channels/teams").TeamsChannelState } };
+  }) => ({ status: "accepted", sessionId: continuationToken }));
+  const send = reminderSender(createCrossChannelToFn({ dispatchContinuation: inbox }, [{ ...teams, name: "teams", definition: teams }]));
+  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+  async function due(scope: "personal" | "groupChat" | "channel", visibility: "personal" | "org", accepted = true, newPost = false) {
+    const fields = { ...profile, teamsConversationType: scope,
+      teamsConversationId: scope !== "channel" ? scope : newPost ? "room" : "room;messageid=root", teamsReplyToId: scope === "personal" || newPost ? "" : "root" };
+    const destination = teamsDestination(fields, newPost)!;
+    const chat = await ensureChat({ organizationId: orgId, platform: "teams", threadRootId: memberId,
+      chatType: destination.chatType, channelId: destination.channelId });
+    const reminder = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id,
+      title: "Project check", instruction: "Report changes", visibility, timeZone: "UTC",
+      schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000) });
+    const count = inbox.mock.callCount();
+    await dispatchDueReminders(send, undefined, { reminderIds: [reminder.id] });
+    assert.equal(inbox.mock.callCount(), count + Number(accepted));
+    return inbox.mock.calls.at(-1)?.arguments[0];
+  }
+  const { reminderTools } = await import("../tools/reminders");
+  async function createFromTeams(scope: "personal" | "channel") {
+    const session = { auth: { current: memberAuth("waka-teams", { orgId, memberId, userId }, {
+      ...profile, teamsConversationType: scope, teamsConversationId: scope === "personal" ? "personal" : "room;messageid=root",
+      teamsReplyToId: scope === "personal" ? "" : "root",
+    }) } };
+    const now = new Date();
+    const ctx = { session, now, memo: async (_key: unknown, run: () => unknown) => run() } as unknown as import("eve/tools").DynamicContext;
+    const tools = await reminderTools(ctx);
+    assert.ok(tools);
+    const proposal = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Team digest", instruction: "Report changes" };
+    const approval = tools.schedule_task.approval;
+    assert.ok(approval && "request" in approval && typeof approval.request === "function" && typeof approval.prompt === "function");
+    assert.equal(await approval.request({ toolInput: proposal, session } as never), "user-approval");
+    assert.match(approval.prompt({ input: proposal, callId: "schedule", toolName: "schedule_task" }), /Report changes/);
+    const toolCtx = { session, approval: { responder: { type: "user", id: userId } } } as unknown as import("eve/tools").ToolContext;
+    if (scope === "channel") {
+      const denied = await approval.request({ toolInput: { ...proposal, visibility: "personal" }, session } as never);
+      assert.ok(typeof denied === "object" && denied.type === "denied");
+      await assert.rejects(async () => tools.schedule_task.execute({ ...proposal, visibility: "personal" }, toolCtx), /direct chat/);
+      outside = true;
+      await assert.rejects(async () => tools.schedule_task.execute(proposal, toolCtx), /unavailable/);
+      assert.equal(await reminderTools(ctx), null);
+      outside = false;
+    }
+    const created = await tools.schedule_task.execute(proposal, toolCtx);
+    assert.ok("task" in created);
+    assert.equal(created.task.visibility, scope === "personal" ? "personal" : "org");
+    assert.equal(created.task.destination, scope === "personal" ? "Microsoft Teams private chat" : "Microsoft Teams channel thread");
+    const list = await tools.list_scheduled_tasks.execute({}, toolCtx);
+    assert.ok("tasks" in list);
+    assert.ok(list.tasks.some(task => task.id === created.task.id));
+    if (scope === "channel") assert.ok(list.tasks.every(task => task.visibility === "org"));
+    for (const id of [teamsTenantId, teamsAadObjectId, teamsConnectionId]) assert.ok(!JSON.stringify(list).includes(id));
+    const reminder = await db.query.reminder.findFirst({ where: { id: created.task.id } }).then(requireRow);
+    assert.ok(reminder.nextRunAt);
+    const count = inbox.mock.callCount();
+    await dispatchDueReminders(send, new Date(reminder.nextRunAt.getTime() + 1000), { reminderIds: [reminder.id] });
+    assert.equal(inbox.mock.callCount(), count + 1);
+    return inbox.mock.calls.at(-1)!.arguments[0];
+  }
+  const dm = await createFromTeams("personal");
+  const { teamsSessionAddress } = await import("./teams-directory");
+  assert.equal(dm.continuationToken, "teams:" + teamsSessionAddress({ tenantId: teamsTenantId, conversationId: "personal",
+    replyToActivityId: null, connectionId: teamsConnectionId, memberId, senderId: teamsUserId }));
+  assert.equal(dm.command.turnPolicy, "queue");
+  assert.equal(dm.command.auth.principalType, "user");
+  assert.equal(dm.command.idempotencyKey, dm.command.auth.attributes.scheduledOccurrenceId);
+  const signal = new AbortController().signal;
+  assert.deepEqual(await memoryGrant("personal", { current: dm.command.auth }, signal), { scope: [orgId, memberId], writable: false });
+  const channel = await createFromTeams("channel");
+  const { auth: teamAuth } = channel.command;
+  const threaded = readTeamsDestination(String(teamAuth.attributes.threadId))!;
+  assert.equal(threaded.fields.teamsConversationId, "room;messageid=root");
+  // Previously stored tasks have only a bare room ID. Deliver exactly the address on record.
+  const bareFields = { ...threaded.fields, teamsConversationId: "room" };
+  assert.deepEqual(readTeamsDestination(JSON.stringify(bareFields))?.fields, bareFields);
+  assert.equal(teamsDestination({ ...threaded.fields, teamsReplyToId: "another-root" }), null);
+  assert.equal(teamAuth.principalType, "service");
+  assert.equal((await requireMember({ current: teamAuth })).memberId, null);
+  assert.equal(await memoryGrant("personal", { current: teamAuth }, signal), undefined);
+  assert.equal((await memoryGrant("task", { current: teamAuth }, signal))?.writable, true);
+  assert.ok(channel.continuationToken.includes(String(teamAuth.attributes.scheduledOccurrenceId)));
+  assert.equal(await teamsRun({ ...teamAuth, attributes: { ...teamAuth.attributes,
+    scheduledSegmentId: dm.command.auth.attributes.scheduledSegmentId } }), undefined);
+  const { fileSender } = await import("../tools/send_file");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  function sendFile(current: typeof teamAuth, path = "report.txt", bytes = Buffer.from("report")) {
+    const ctx = { session: { auth: { current } }, abortSignal: signal, getSandbox: async () => ({
+      run: async ({ command }: { command: string }) => ({ exitCode: 0, stdout: /realpath -e -- '([^']+)'/.exec(command)?.[1] ?? "", stderr: "" }),
+      readFile: async () => new Response(new Uint8Array(bytes)).body,
+    }) } as unknown as import("eve/tools").ToolContext;
+    return fileSender().execute({ path }, ctx);
+  }
+  const { chatAudience } = await import("./chat-audience");
+  const { default: dynamicDocs } = await import("../tools/docs");
+  const { default: dynamicConnectors } = await import("../tools/connectors");
+  const { connectedContextInstruction } = await import("../instructions/connected-context");
+  const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
+  const dynamicContext = (current: typeof teamAuth) => ({ session: { auth: { current } },
+    memo: async (_key: unknown, run: () => unknown) => run() }) as unknown as import("eve/tools").DynamicContext;
+  assert.deepEqual(await chatAudience({ current: dm.command.auth }), { audience: "direct", teamAllowed: true });
+  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "group", teamAllowed: true });
+  for (const auth of [dm.command.auth, teamAuth]) {
+    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(dynamicContext(auth))), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
+  }
+  // Scheduled posts to a shared room use team accounts, in tools and in the prompt.
+  process.env.OOMOL_PERSONAL_API_KEY = "fixture";
+  await db.insert(tables.connection).values({ organizationId: orgId, provider: "notion", accountLabel: "Team wiki", connectedByUserId: userId,
+    connectedAccountId: randomUUID(), providerConfigId: "pc", remoteUserId: userId, remoteProjectId: "project", status: "active" });
+  assert.ok((await dynamicEvaluate(dynamicConnectors)(dynamicContext(teamAuth))).connector_execute_action);
+  for (const auth of [dm.command.auth, teamAuth]) {
+    assert.match(String((await connectedContextInstruction(dynamicContext(auth)))?.content), /Team wiki/);
+  }
+  // Team REST APIs follow team accounts. The cloud browser stays closed in shared rooms.
+  const { default: customApis } = await import("../tools/custom_api");
+  const { default: dynamicBrowser } = await import("../tools/use_browser");
+  const { browserMember } = await import("./cloud-browser");
+  await db.insert(tables.customApi).values({ organizationId: orgId, createdByUserId: userId, name: "Stock", slug: "stock", baseUrl: "https://example.test",
+    authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"] });
+  assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(dynamicContext(teamAuth))), ["api_stock_get"]);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = orgId;
+  assert.ok(await dynamicEvaluate(dynamicBrowser)(dynamicContext(dm.command.auth)));
+  assert.equal(await dynamicEvaluate(dynamicBrowser)(dynamicContext(teamAuth)), null);
+  await assert.rejects(browserMember({ current: teamAuth }), /not available in this chat/);
+  outside = true;
+  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "unknown", teamAllowed: false });
+  outside = false;
+  await sendFile(dm.command.auth);
+  await sendFile(teamAuth);
+  await sendFile(teamAuth, "small.png", png);
+  assert.deepEqual(cards, [
+    { type: "application/vnd.microsoft.teams.card.file.consent", path: "/emea/v3/conversations/personal/activities" },
+    { type: "application/vnd.microsoft.card.hero", path: "/emea/v3/conversations/room%3Bmessageid%3Droot/activities/root" },
+    { type: "image/png", path: "/emea/v3/conversations/room%3Bmessageid%3Droot/activities/root" },
+  ]);
+  await assert.rejects(async () => sendFile(teamAuth, "/member/workspace/private.txt"), /within the session workspace/);
+  await assert.rejects(async () => sendFile({ ...teamAuth, attributes: { ...teamAuth.attributes,
+    scheduledTurnId: dm.command.auth.attributes.scheduledTurnId } }), /unavailable/);
+  await assert.rejects(async () => sendFile({ ...teamAuth, attributes: { ...teamAuth.attributes,
+    teamsReplyToId: "new-thread" } }), /unavailable/);
+  assert.equal(cards.length, 3);
+  const handle = (job: typeof dm) => teamsHandle(teams, job.command.payload.state);
+  const { recordScheduledOutcome } = await import("./scheduled-result");
+  await recordScheduledOutcome(String(teamAuth.attributes.scheduledSegmentId), "partial");
+  await deliverTeamsRun(teamAuth, handle(channel), ["Project update"]);
+  assert.deepEqual(posts, [{ path: "/emea/v3/conversations/room%3Bmessageid%3Droot/activities/root", text: "Project update" }]);
+  const result = (auth: typeof teamAuth) => db.query.message.findFirst({ where: { id: String(auth.attributes.scheduledSegmentId) } }).then(requireRow);
+  const assessment = async (auth: typeof teamAuth) => {
+    const segment = await result(auth);
+    const trigger = requireRow(await db.query.message.findFirst({ where: { id: segment.turnId! } }));
+    return scheduledTriggerOf(readParts(trigger.parts))?.taskOutcome;
+  };
+  assert.equal((await result(teamAuth)).status, "done");
+  assert.equal(await assessment(teamAuth), "partial");
+  await deliverTeamsRun(teamAuth, handle(channel), ["Duplicate"]);
+  assert.equal(posts.length, 1);
+  const group = (await due("groupChat", "org"))!;
+  outside = true;
+  await deliverTeamsRun(group.command.auth, handle(group), ["Private"]);
+  assert.equal((await result(group.command.auth)).error, "teams_recipient_unavailable");
+  await due("channel", "org", false);
+  outside = false;
+  await due("channel", "personal", false);
+  assert.equal(posts.length, 1);
+  lost = true;
+  await deliverTeamsRun(dm.command.auth, handle(dm), ["DM"]);
+  assert.equal(posts[1]?.path, "/emea/v3/conversations/personal/activities");
+  assert.equal((await result(dm.command.auth)).status, "unknown");
+  await deliverTeamsRun(dm.command.auth, handle(dm), ["DM again"]);
+  assert.equal(posts.length, 2);
+  await settleTeamsRun(dm.command.auth, handle(dm), null);
+  assert.equal((await result(dm.command.auth)).status, "unknown");
+  assert.equal((await result(dm.command.auth)).error, "teams_delivery_unknown");
+  lost = false;
+  const quiet = (await due("personal", "personal"))!;
+  await settleTeamsRun(quiet.command.auth, handle(quiet), null);
+  assert.equal((await result(quiet.command.auth)).status, "done");
+  assert.equal(await assessment(quiet.command.auth), "completed");
+  assert.equal(posts.length, 2);
+  const failure = (await due("groupChat", "org"))!;
+  await settleTeamsRun(failure.command.auth, handle(failure), "test_failure");
+  assert.match(posts[2]!.text, /Project check/);
+  assert.match(posts[2]!.path, /groupChat\/activities\/root$/);
+  assert.equal((await result(failure.command.auth)).status, "failed");
+  await assert.rejects(async () => sendFile(teamAuth), /unavailable/); // Already settled.
+  // A task for a named channel starts a new post, and people can follow up in its thread.
+  const fresh = (await due("channel", "org", true, true))!;
+  await deliverTeamsRun(fresh.command.auth, handle(fresh), ["Weekly summary"]);
+  assert.deepEqual(posts.pop(), { path: "/emea/v3/conversations/room/activities", text: "Weekly summary" });
+  assert.equal((await result(fresh.command.auth)).status, "done");
+  assert.equal(await followsTeamsThread({ orgId, connectionId: teamsConnectionId, room: "room" }, "posted-4"), true);
+  const limited = (await due("groupChat", "org"))!;
+  revokeOnRateLimit = true;
+  await assert.rejects(async () => sendFile(limited.command.auth));
+  assert.equal(cards.length, 4); // No Connector replay after a guest joined.
+  revokeOnRateLimit = false;
+  outside = false;
+  assert.equal((await result(limited.command.auth)).error, "teams_delivery_unknown");
+  await assert.rejects(async () => sendFile(limited.command.auth), /unavailable/);
+  assert.equal(cards.length, 4);
+  for (const [status, reason] of [["unknown", "teams_delivery_unknown"], ["failed", "teams_recipient_unavailable"]] as const) {
+    await t.test(`preserves the first receipt and reports ${status} when delivery stops at the second part`, async () => {
+      const job = (await due("groupChat", "org"))!;
+      const auth = job.command.auth;
+      const before = posts.length;
+      function* parts() {
+        yield "First";
+        if (status === "unknown") lost = true;
+        else outside = true;
+        yield "Second";
+      }
+      await deliverTeamsRun(auth, handle(job), parts());
+      lost = outside = false;
+      await deliverTeamsRun(auth, handle(job), ["First", "Second"]);
+      await settleTeamsRun(auth, handle(job), null);
+      assert.deepEqual(posts.slice(before).map(post => post.text), status === "unknown" ? ["First", "Second"] : ["First"]);
+      const segment = await result(auth);
+      const trigger = requireRow(await db.query.message.findFirst({ where: { id: segment.turnId! } }));
+      const turn = summarizeTurn([trigger, segment].map(row => ({ ...row, parts: readParts(row.parts) })));
+      assert.equal(turn.replies, 1);
+      assert.deepEqual(runOf({ status: "executed", error: null }, turn), { status, reason });
+    });
+  }
+  await t.test("a scheduled Teams continuation posts an actionable card to the verified personal destination", async t => {
+    const { teamsInteractionEvents } = await import("./teams-interactions");
+    const job = (await due("personal", "personal"))!;
+    const interactionId = randomUUID();
+    t.after(() => closeScheduledBudget(interactionId));
+    t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+      checkpoint: { steps: 2, progress: "Stock counted. Prices pending." } }));
+    const ctx = { session: { id: randomUUID(), auth: { current: job.command.auth } },
+      channel: { state: job.command.payload.state, teams: handle(job) } } as never;
+    await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } } as never, ctx);
+    assert.deepEqual(cards.at(-1), { type: "application/vnd.microsoft.card.adaptive", path: "/emea/v3/conversations/personal/activities" });
+    await teamsInteractionEvents["interaction.settled"]({ data: { interactionId, response: { text: "expired" } } } as never, ctx);
+  });
+  const postsBeforeRevocation = posts.length;
+  const revoked = (await due("groupChat", "org"))!;
+  await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  await deliverTeamsRun(revoked.command.auth, handle(revoked), ["Revoked"]);
+  assert.equal((await result(revoked.command.auth)).error, "teams_recipient_unavailable");
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "admin" });
+  const stale = (await due("channel", "org"))!;
+  await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, teamsConnectionId));
+  await db.insert(tables.teamsConnection).values(link);
+  await deliverTeamsRun(stale.command.auth, handle(stale), ["Stale"]);
+  assert.equal(posts.length, postsBeforeRevocation);
+  await due("channel", "org", false);
 });

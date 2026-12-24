@@ -52,10 +52,16 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const docRobots = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }];
+    // Restrict embedded frames to this origin on every app page (including client-side transitions from /pages or /chat
+    // into /p/:docId) so a sandboxed HTML Doc cannot exfiltrate its content by navigating its own frame to an external site.
+    // Exclude raw Doc file endpoints so their own sandbox CSP header stays intact.
+    const frameSelf = [{ key: "Content-Security-Policy", value: "frame-src 'self'" }];
     return [
+      { source: "/((?!api/docs/|p/[^/]+/raw).*)", headers: frameSelf },
       { source: "/docs-runtime/v1/:file", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
       { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+      { source: "/webhook-setup/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
       { source: "/p/:path*", headers: docRobots },
       { source: "/api/docs/:path*", headers: docRobots },
     ];
@@ -66,6 +72,7 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: {
       ignore: [
+        /^\/(?:api\/webhooks|eve\/v1\/events|(?:api\/)?webhook-setup)\//,
         /^\/api\/slack\/oauth\/callback(?:\/|\?|$)/,
         /^\/api\/connector-oauth\/callback(?:\/|\?|$)/,
         /^\/api\/auth\/(?:oauth2\/)?callback(?:\/|\?|$)/,
@@ -95,6 +102,8 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
     // There are several root layouts (public pages, workbench, Docs), so the 404 for unmatched addresses is app/global-not-found.tsx.
     globalNotFound: true,
+    // Vercel restores this cache from an earlier deployment. The Tailwind loader then returned that deployment's styles, without new classes.
+    turbopackFileSystemCacheForBuild: false,
     // Local Docker acceptance shares a small VM with other development stacks.
     ...(process.env.WAKA_LOW_MEMORY_DEV === "1" ? {
       turbopackMemoryEviction: "full" as const,

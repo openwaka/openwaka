@@ -15,9 +15,11 @@ ownerDoc: docs/agent.md
 
 Waka can search the public web and read public pages on its own. For deeper or structured information, it uses AIsa, a built-in catalog of paid live data services: news, weather, products, prices and marketplaces, companies and people, SEO, finance and stocks, and social media. AIsa also offers paid generation services, such as images and short videos. Waka quotes sources exactly and says what it could not check.
 
+For a batch of lookups, Waka reports what each lookup found and which ones it could not verify. An empty result means the service completed the lookup and returned no matches. If only some lookups fail, you keep the others’ results. Waka identifies which failed lookups you can try again after correcting the input, restoring access, adding funds or waiting for a rate limit to clear. If the service sends conflicting replies for a lookup or omits its status, the quoted price counts toward your budget while the actual charge remains unconfirmed. Waka blocks another paid attempt in the same chat or budgeted scheduled run.
+
 ## Availability and prerequisites
 
-AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka can still search the web and read a public link you send, but it cannot use AIsa's data or generation services.
+AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka can still search the web and read a public link you send, but it cannot use AIsa's data or generation services. Managing the team's ad and social media accounts uses the same key, but a team admin connects each account first; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 
 Finding a data service, reading what it needs and getting a price quote are free. Running a lookup is paid per call. Where billing is turned on, the cost is taken from the team's shared credit balance.
 
@@ -25,7 +27,7 @@ Finding a data service, reading what it needs and getting a price quote are free
 
 Ask your question in plain words, for example "what are the top-selling standing desks on Amazon right now?". Waka finds a matching data service, checks its exact inputs, gets a price quote for the calls it plans to make, and then runs them. It picks the smallest call that can answer the question.
 
-Small lookups run without interrupting you. Waka asks for your approval first when a new batch would bring the total for your request above the automatic limit, US$0.30 by default. That total includes earlier batches in the same request. The card shows the estimated total for the new batch and previews up to five lookups, with details such as domains or sample keywords. For larger batches it also shows how many more lookups you would approve. Only the member who asked can approve it.
+Small lookups run without interrupting you. Waka asks for your approval first when a new batch would bring the total for your request above the automatic limit, US$0.30 by default. That total includes earlier batches in the same request. The card shows the estimated total for the new batch and previews up to five lookups, with details such as domains or sample keywords. For larger batches it also shows how many more lookups you would approve. Only the member who asked can approve it. If a paid lookup is only an extra, Waka first sends its findings, then offers it with the price.
 
 Choose **Approve** for this batch only, **Approve up to US$1** (or the amount shown) for a total budget, or **Deny**. You can also ask for a specific amount up to US$100, such as “Use a $3 budget for this research.” Confirm the amount on the card.
 
@@ -33,12 +35,14 @@ The budget applies only to you in this conversation or Slack thread for seven da
 
 ## Limits and boundaries
 
-- Waka can only run calls it has quoted in the same request, with exactly the same inputs.
+- Waka can only run calls it has quoted in the same request, with exactly the same inputs. If a new quote for the same lookup fails, Waka must get a fresh price before it can run that lookup.
 - One batch holds at most 20 calls.
+- Video generation and other long-running jobs finish after Waka replies and are charged when they finish, not when they start. Waka sets aside the quoted amount at the start; it counts toward your budget once, and checking progress is free. The team is charged the final cost, which can be lower or higher than the amount set aside. A job that fails or is cancelled is not charged. Credits set aside cannot be spent and do not trigger automatic top-up. If they cover all remaining credits, new requests pause until the jobs finish or credits are added. Billing shows the balance before amounts set aside.
 - If any lookup has no price ceiling, the approval card warns that the actual cost may be higher, even when the estimate is zero.
 - Scheduled tasks cannot answer approvals on the spot. By default, a lookup that would bring the run above US$0.30 is refused in a scheduled run unless you pre-approve a per-run AIsa data budget on that task when creating or editing it. Setting the task's budget to US$0.00 blocks paid or uncapped lookups on it.
 - With billing on, Waka refuses a lookup whose quote is more than the team's remaining credits and tells you the team does not have enough credits. When the balance reaches zero, Waka cannot take requests until credits are added. Admins get a link to the Billing page; other members are asked to contact an admin.
 - If a paid call times out, it may still have run and been charged. In chat and in budgeted scheduled runs, Waka blocks retrying the same timed-out call and pauses further paid calls after two uncapped timed-out batches in the same run.
+- If you stop Waka while a paid lookup is running, the lookup may still finish and is charged at its actual cost. Waka blocks the same lookup until the first one ends, for up to about four minutes. Running it again after that is charged again.
 - If a service rejects a lookup or a price request, Waka can explain why when the service gives a reason it can share. Otherwise, Waka tells you what it could not verify.
 
 ## Common misconceptions

@@ -1,20 +1,22 @@
+import { showScheduledBudget } from "./scheduled-budget";
 import { approvalPresentation } from "./product-events";
 import type { Thread } from "chat";
 
+import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { inferApprovalLocale, parseTypedApprovalDecision } from "../../lib/approval-copy";
+import { approvalShown, installApprovalSteering } from "./approval-steer";
 import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
 import {
   buildLocalizedChatSdkApproval,
   extractPlainMessageText,
+  interactionLocale,
   resolveTypedApprovalInput,
   trackOpenedInteraction,
-  trackSettledInteraction,
+  trackSettledInteraction, settledAlwaysApprove,
   wrapChatSdkCommitted,
   type ApprovalOption,
   type ApprovalUxState,
 } from "./approval-ux";
-import { memberLocale } from "./connector-sign-in";
 
 type AdapterState = ApprovalUxState & {
   shownPromptId?: string;
@@ -24,7 +26,7 @@ type DeliverCtx = { state: AdapterState; thread?: Thread | null };
 type EventCtx = {
   state: AdapterState;
   thread?: Thread | null;
-  session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
+  session?: { id: string; auth: { current?: import("eve/context").SessionAuthContext | null } };
 };
 
 type PromptState = {
@@ -33,12 +35,12 @@ type PromptState = {
   delete(key: string): Promise<unknown>;
 };
 
-/** The key under which a channel remembers the batch prompt or budget offer a member is looking at. */
+/** The key under which a channel remembers the selection tied to a member’s current prompt. */
 const promptKey = (threadId: string, memberId: string) => `batch:${threadId}:${memberId}`;
 
 /**
  * The auth attributes a typed reply carries: a selection such as "1,3", ALL or NONE answers the batch prompt the member
- * is looking at, and "2" takes the conversation budget offered on the approval they are looking at.
+ * is looking at, and "2" selects the budget or automatic approval offered on that specific card.
  */
 export async function typedApprovalAttributes(
   state: PromptState,
@@ -46,14 +48,14 @@ export async function typedApprovalAttributes(
 ): Promise<Record<string, string>> {
   const reply = input.text.trim();
   const selection = /^(?:[\d,，\s]+|all|none)$/i.test(reply) && !input.hasAttachments
-    ? await state.get<string | { budgetInteraction: string; budgetMicros: string }>(promptKey(input.threadId, input.memberId)) : null;
+    ? await state.get<string | { alwaysApprove: string } | { budgetInteraction: string; budgetMicros: string }>(promptKey(input.threadId, input.memberId)) : null;
   if (typeof selection === "string") return { batchInteraction: selection, batchSelection: reply };
   return reply === "2" && selection ? selection : {};
 }
 
 /**
  * Lets a member answer Eve's approval prompts by typing, on a Chat SDK channel whose buttons are optional or
- * missing: a number or a word for one approval, a selection such as "1,3", ALL or NONE for a batch.
+ * missing: a number or a button label for one approval, a selection such as "1,3", ALL or NONE for a batch.
  * `adapter` is the compiled adapter of the channel; `renderPrompt` turns a localized prompt into what is posted.
  */
 export function installTypedApprovals(input: {
@@ -73,9 +75,11 @@ export function installTypedApprovals(input: {
         const text = extractPlainMessageText(payload.message);
         const shown = ctx.state.shownPromptId && ctx.state.wakaPendingApprovals?.[ctx.state.shownPromptId];
         const offer = shown && offeredBudget(shown.prompt);
-        if (shown && offer && text && /^[123]$/.test(text.trim())) {
+        const always = shown && offeredAlwaysApprove(shown.prompt);
+        if (shown && (offer || always) && text && /^[123]$/.test(text.trim())) {
           const attrs = payload.auth?.attributes;
-          if (text.trim() === "2" && (attrs?.budgetInteraction !== shown.interactionId || attrs.budgetMicros !== String(offer.micros))) return;
+          if (text.trim() === "2" && (always ? attrs?.alwaysApprove !== shown.interactionId
+            : !offer || attrs?.budgetInteraction !== shown.interactionId || attrs.budgetMicros !== String(offer.micros))) return;
           return { answers: [{ interactionId: shown.interactionId, optionId: text.trim() === "3" ? "deny" : "approve" }], context: payload.context };
         }
         const batch = shown && batchRows(shown.prompt);
@@ -84,8 +88,8 @@ export function installTypedApprovals(input: {
           if (indices && payload.auth?.attributes.batchInteraction === shown.interactionId) {
             return { answers: [{ interactionId: shown.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };
           }
-          if (/^\s*(?:[\d,，]|all\b|none\b)/i.test(text) || parseTypedApprovalDecision(text)) {
-            await ctx.thread?.post(batchCopy[shown.locale].hint);
+          if (/^\s*(?:[\d,，\s]+|all|none)\s*$/i.test(text)) {
+            await ctx.thread?.post(batchCopy(batch.heading, shown.locale).hint);
             return;
           }
         }
@@ -102,19 +106,22 @@ export function installTypedApprovals(input: {
     };
   }
 
-  const defaultOpened = adapter["interaction.opened"] as ((event: { data: { interactionId: string; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } }, ctx: EventCtx) => Promise<void>) | undefined;
+  const defaultOpened = adapter["interaction.opened"] as ((event: { data: { interactionId: string; subject?: object; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } }, ctx: EventCtx) => Promise<void>) | undefined;
   adapter["interaction.opened"] = async (
-    event: { data: { interactionId: string; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } },
+    event: { data: { interactionId: string; subject?: object; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } },
     ctx: EventCtx,
   ) => {
     if (ctx.session?.auth?.current?.attributes.scheduledOccurrenceId && event.data.request?.kind === "budget") {
-      // The SDK checks its prompt queue on every commit until cancellation. Suppress this prompt throughout.
+      // The SDK also checks its prompt queue on every commit. Only show the run-specific buttons.
       ctx.state.shownPromptId = event.data.interactionId;
-      return;
+      const thread = ctx.thread;
+      if (!thread || thread.id !== ctx.session.auth.current.attributes.threadId || label !== "WhatsApp") return;
+      return showScheduledBudget(ctx.session, event.data.interactionId, async (card, interactionId, locale) => {
+        const localized = buildLocalizedChatSdkApproval({ interactionId, request: card }, "eve_input:", locale);
+        await thread.post(renderPrompt(localized) as Parameters<Thread["post"]>[0]);
+      });
     }
-    const userId = ctx.session?.auth?.current?.attributes.userId;
-    const fallback = typeof userId === "string" ? await memberLocale(userId) : "en";
-    const locale = inferApprovalLocale(event.data.request?.prompt, fallback);
+    const locale = await interactionLocale(event.data.request, ctx.session?.auth?.current?.attributes);
     trackOpenedInteraction(
       ctx.state,
       {
@@ -122,19 +129,23 @@ export function installTypedApprovals(input: {
         kind: event.data.request?.kind,
         prompt: event.data.request?.prompt,
         options: event.data.request?.options,
+        subject: event.data.subject,
       },
       locale,
     );
     await defaultOpened?.(event, ctx);
   };
 
-  const defaultSettled = adapter["interaction.settled"] as ((event: { data: { interactionId: string } }, ctx: EventCtx) => Promise<void>) | undefined;
+  const defaultSettled = adapter["interaction.settled"] as ((event: { data: { interactionId: string; outcome?: string } }, ctx: EventCtx) => Promise<void>) | undefined;
   adapter["interaction.settled"] = async (
-    event: { data: { interactionId: string } },
+    event: { data: { interactionId: string; outcome?: string } },
     ctx: EventCtx,
   ) => {
-    trackSettledInteraction(ctx.state, event.data.interactionId);
+    const pending = trackSettledInteraction(ctx.state, event.data.interactionId);
     await defaultSettled?.(event, ctx);
+    if (pending && await settledAlwaysApprove(ctx, pending, event.data.outcome)) {
+      await ctx.thread?.post(alwaysApproved(pending.locale)).catch(() => console.warn("Approval receipt delivery failed"));
+    }
   };
 
   const defaultCommitted = adapter["committed"] as ((event: unknown, ctx: EventCtx) => Promise<void>) | undefined;
@@ -143,7 +154,11 @@ export function installTypedApprovals(input: {
       defaultCommitted,
       "eve_input:",
       renderPrompt,
-      (ctx, id) => approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id),
+      (ctx, id) => {
+        const pending = ctx.state.wakaPendingApprovals?.[id];
+        if (pending) approvalShown(ctx.state, ctx.session, id, pending.locale);
+        approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id);
+      },
     );
     adapter["committed"] = async (event: unknown, ctx: EventCtx) => {
       const previous = ctx.state.shownPromptId;
@@ -155,8 +170,10 @@ export function installTypedApprovals(input: {
       const prompt = shown && ctx.state.wakaPendingApprovals?.[shown]?.prompt;
       const offer = prompt && offeredBudget(prompt);
       if (shown && offer) await state.set(key, { budgetInteraction: shown, budgetMicros: String(offer.micros) }, 2 * 60 * 60 * 1000);
+      else if (shown && prompt && offeredAlwaysApprove(prompt)) await state.set(key, { alwaysApprove: shown }, 2 * 60 * 60 * 1000);
       else if (shown && prompt && batchRows(prompt)) await state.set(key, shown);
       else await state.delete(key);
     };
   }
+  installApprovalSteering(adapter);
 }

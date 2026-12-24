@@ -21,22 +21,23 @@ import { formatClockIn } from "@/lib/api/reminder-view-model";
 import { plainReasonKey, reasonDetail } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { failingRun } from "@/lib/reminder-view-model";
+import { failingRun, latestRunProblem } from "@/lib/reminder-view-model";
 import { runInProgress, type RunStatus } from "@waka/db/turn-outcome";
 import { useDemo, type DeliveryChannel, type ReminderItem } from "@/lib/state";
 
 /**
- * A task made in a private chat-app chat or Slack: only its creator can change the instruction; the web cannot
+ * A task made in a private chat-app chat, Slack or Teams: only its creator can change the instruction; the web cannot
  * retarget or run it now, and run records carry no body text (the server enforces the same in isPrivateChatTask).
  * A web chat task is the member's own console conversation, so it is managed like any console task.
  */
 export function isPrivateChat(item: Pick<ReminderItem, "chatId" | "chatType" | "channel">): boolean {
   if (item.chatId === null || item.channel === "web") return false;
-  return item.chatType !== "group" || item.channel === "slack";
+  return item.chatType !== "group" || item.channel === "slack" || item.channel === "teams";
 }
 
 /** Explain web limits on chat-app tasks without telling the creator it is someone else's chat or blocking instructions. */
-export function privateChatNoteKey(item: Pick<ReminderItem, "mine">): TranslationKey {
+export function privateChatNoteKey(item: Pick<ReminderItem, "mine" | "channel" | "chatType">): TranslationKey {
+  if (item.channel === "teams" && item.chatType === "group") return "remindersTeamsGroupNote";
   return item.mine ? "remindersOwnChatAppNote" : "remindersPrivateChatNote";
 }
 
@@ -71,6 +72,7 @@ export function statusKey(status: ReminderItem["status"]): TranslationKey {
 const RUN_STATUS_KEY: Record<RunStatus, TranslationKey> = {
   pending: "remindersRunStatusPending",
   running: "remindersRunStatusRunning",
+  awaiting_continuation: "remindersRunStatusAwaitingContinuation",
   awaiting_reply: "remindersRunStatusAwaitingReply",
   delivered: "remindersRunStatusDelivered",
   completed: "remindersRunStatusCompleted",
@@ -100,6 +102,7 @@ export function useReminderCopy() {
   /** Show the original destination or the creator's WhatsApp conversation. Telegram and iMessage tasks always come from their chat. */
   const targetLabel = (item: Pick<ReminderItem, "chatId" | "mine" | "createdBy" | "channel">) => {
     if (item.channel === "web") return t("remindersChannelWeb");
+    if (item.channel === "teams") return "Microsoft Teams";
     if (item.channel === "slack") return t("remindersTargetSlack");
     if (item.channel === "telegram") return "Telegram";
     if (item.channel === "imessage") return "iMessage";
@@ -118,8 +121,9 @@ export function useReminderCopy() {
 
   /** Explains the failure shown next to the task title. */
   const lastRunProblem = (item: ReminderItem): string | null => {
-    const run = failingRun(item);
+    const run = latestRunProblem(item);
     if (!run) return null;
+    if (run.status === "unknown") return t(plainReasonKey(run.reason));
     if (run.status === "missed") return t("remindersLastRunMissed");
     return run.reason ? t("remindersLastRunFailedReason", { reason: t(plainReasonKey(run.reason)) }) : t("remindersLastRunFailed");
   };

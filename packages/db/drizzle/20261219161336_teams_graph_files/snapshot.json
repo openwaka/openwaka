@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ac2064eb-5ef5-412d-afbf-30b95cbc3d7a",
+  "prevIds": [
+    "a619a9c9-5ccf-4f21-b087-b16760176499"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "teams_connection",
+        "graphFilesAppId"
+      ],
+      "writes": [
+        "s|col|public.teams_connection.graphFilesAppId",
+        "n|col|public.teams_connection.graphFilesAppId",
+        "e|col|public.teams_connection.graphFilesAppId"
+      ],
+      "reads": [
+        "n|tbl|public.teams_connection",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "graphFilesAppId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

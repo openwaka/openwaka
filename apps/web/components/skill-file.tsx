@@ -214,7 +214,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
         </nav>
         {edit ? (
           <div className="ml-auto flex flex-none items-center gap-2">
-            <Button variant="ghost" disabled={saving} className="px-3.5 text-foreground/80" onClick={() => confirmLeave(closeEditor)}>
+            <Button variant="ghost" disabled={saving} className="text-foreground/80" onClick={() => confirmLeave(closeEditor)}>
               {t("cancel")}
             </Button>
             <Button disabled={!dirty || saving} onClick={() => void save()}>
@@ -225,7 +225,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
         ) : (
           <div className="relative ml-auto flex flex-none items-center gap-1">
             {!isAdmin ? (
-              <span className="mr-2 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+              <span className="mr-2 flex items-center gap-1.5 text-2sm text-muted-foreground">
                 <Lock className="size-3.5" aria-hidden />
                 {t("skillsReadOnly")}
               </span>
@@ -278,7 +278,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
                 ref={infoPopover}
                 name={skill.name}
                 fileCount={skill.files.length}
-                reads={readsLabel(skill.reads, locale)}
+                reads={isAdmin && skill.reads ? readsLabel(skill.reads, locale) : undefined}
                 copyPath={() => void copy(skillFolderPath(skill.name), "path")}
                 copiedPath={copied === "path"}
               />
@@ -288,7 +288,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
       </div>
 
       {!skill.enabled ? (
-        <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-muted px-4 py-2 text-[13px] text-foreground/80 md:pr-5 md:pl-8">
+        <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-muted px-4 py-2 text-2sm text-foreground/80 md:pr-5 md:pl-8">
           <PowerOff className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           <p className="min-w-0 flex-1">{t("skillsOffNotice")}</p>
           {isAdmin ? (
@@ -331,7 +331,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
           <Skeleton className="h-3 w-1/2" />
         </div>
       ) : content.status === "error" ? (
-        <p role="alert" className="px-4 py-5 text-[13px] text-destructive md:px-8">
+        <p role="alert" className="px-4 py-5 text-2sm text-destructive md:px-8">
           {t(errorCopyKey(content.error))}
         </p>
       ) : content.status === "binary" ? (
@@ -396,13 +396,13 @@ function Editor({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {path === SKILL_FILE ? (
-        <p id="skill-editor-help" className="border-b border-border bg-background px-4 py-3 text-[13px] leading-normal text-foreground/80 md:px-8">
+        <p id="skill-editor-help" className="border-b border-border bg-background px-4 py-3 text-2sm leading-normal text-foreground/80 md:px-8">
           {t("skillsEditHelp")}
         </p>
       ) : null}
       <div id="skill-editor-error" role="alert">
         {conflict ? (
-          <div className="space-y-3 border-b border-border bg-destructive/5 px-4 py-3 text-[13px] leading-6 text-destructive md:px-8">
+          <div className="space-y-3 border-b border-border bg-destructive/5 px-4 py-3 text-2sm leading-6 text-destructive md:px-8">
             <p>{t("skillsConflict")}</p>
             <div className="flex gap-2">
               <Button variant="outline" size="xs" onClick={onCopyDraft}>
@@ -415,7 +415,7 @@ function Editor({
             </div>
           </div>
         ) : error ? (
-          <p className="border-b border-border bg-destructive/5 px-4 py-3 text-[13px] leading-6 break-words text-destructive md:px-8">{error}</p>
+          <p className="border-b border-border bg-destructive/5 px-4 py-3 text-2sm leading-6 break-words text-destructive md:px-8">{error}</p>
         ) : null}
       </div>
       <label htmlFor="skill-editor" className="sr-only">
@@ -434,7 +434,7 @@ function Editor({
             onSave();
           }
         }}
-        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-7 pb-10 font-mono text-[13px] leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
+        className="min-h-80 w-full flex-1 resize-none rounded-none border-0 bg-card px-4 pt-6 pb-12 font-mono text-2sm leading-[1.75] text-foreground [tab-size:2] outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-8"
       />
     </div>
   );
@@ -452,7 +452,7 @@ function InfoPopover({
   ref: React.Ref<HTMLDivElement>;
   name: string;
   fileCount: number;
-  reads: string;
+  reads?: string;
   copyPath: () => void;
   copiedPath: boolean;
 }) {
@@ -462,20 +462,24 @@ function InfoPopover({
       ref={ref}
       role="dialog"
       aria-label={t("skillsInfoBtn")}
-      className="absolute top-[calc(100%+8px)] right-0 z-20 w-[380px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover px-5 py-[18px] text-popover-foreground shadow-overlay"
+      className="absolute top-[calc(100%+8px)] right-0 z-20 w-[380px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-5 text-popover-foreground shadow-overlay"
     >
       <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 text-sm leading-normal">
-        <dt className="text-muted-foreground">{t("skillsInfoReads")}</dt>
-        <dd data-testid="skill-reads">{reads}</dd>
+        {reads ? (
+          <>
+            <dt className="text-muted-foreground">{t("skillsInfoReads")}</dt>
+            <dd data-testid="skill-reads">{reads}</dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">{t("skillsInfoFiles")}</dt>
         <dd className="tabular-nums">{fileCount}</dd>
         <dt className="text-muted-foreground">{t("skillsInfoPath")}</dt>
         <dd>
-          <p className="font-mono text-[13px] leading-[21px] [overflow-wrap:anywhere]">{skillFolderPath(name)}</p>
+          <p className="font-mono text-2sm leading-[21px] [overflow-wrap:anywhere]">{skillFolderPath(name)}</p>
           <button
             type="button"
             onClick={copyPath}
-            className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="mt-2 inline-flex items-center gap-1.5 text-2sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {copiedPath ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
             {copiedPath ? t("skillsCopied") : t("skillsCopyPath")}

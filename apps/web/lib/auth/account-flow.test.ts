@@ -8,12 +8,13 @@ import { after, describe, it, mock } from "node:test";
 import { POST as joinLink } from "@/app/api/join/[token]/route";
 import { GET as billing } from "@/app/api/orgs/[orgId]/billing/route";
 import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
+import { previewStarterRewards } from "../api/starter-rewards";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { paymentAttribution } from "../analytics/attribution";
-import { GOOGLE_CLICK_COOKIE, consentedClick } from "../analytics/google-click";
+import { CLICK_COOKIES, consentedClick } from "../analytics/ad-click";
 import { createDubClient } from "../analytics/dub";
 import { validDubClick } from "../analytics/dub-click";
 import { continueAfterSignIn } from "./after-sign-in";
@@ -281,13 +282,18 @@ describe("email code sign-in", () => {
     assert.equal((await post("/sign-in/email", { email, password })).status, 200);
   });
 
-  it("registers new Google and AIsa accounts through the regular sign-in callback", async (t) => {
+  it("registers new Google, Slack and AIsa accounts through the regular sign-in callback", async (t) => {
     const issuer = "https://identity.example.test";
     const providerEnv = {
       DUB_API_KEY: "dub_test_oauth",
       WAKA_GOOGLE_ADS_ATTRIBUTION: "1",
+      NEXT_PUBLIC_META_PIXEL_ID: "123456789012345",
+      RESEND_API_KEY: "re_oauth",
+      RESEND_EMAIL_DOMAIN: "example.test",
       GOOGLE_CLIENT_ID: "test-google",
       GOOGLE_CLIENT_SECRET: "test-google-secret",
+      SLACK_CLIENT_ID: "test-slack",
+      SLACK_CLIENT_SECRET: "test-slack-secret",
       AISA_OAUTH_CLIENT_ID: "test-aisa",
       AISA_OAUTH_CLIENT_SECRET: "test-aisa-secret",
       AISA_OAUTH_ISSUER: issuer,
@@ -303,8 +309,13 @@ describe("email code sign-in", () => {
       resetAuthForTests();
     });
     const deferred: { clickId: string; customerExternalId: string; mode: string }[] = [];
+    const welcomed: string[] = [];
     t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = new Request(input, init);
+      if (req.url === "https://api.resend.com/emails") {
+        welcomed.push(...(await req.json()).to);
+        return Response.json({});
+      }
       if (req.url === "https://api.dub.co/track/lead") {
         const { clickId, customerExternalId, mode } = await req.json();
         deferred.push({ clickId, customerExternalId, mode });
@@ -319,14 +330,16 @@ describe("email code sign-in", () => {
     const product = captureProductEvents(t);
     const auth = await getAuth();
     const { socialProviders } = await auth.$context;
-    for (const [provider, destination] of [["google", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"]]) {
+    for (const [provider, destination] of [
+      ["google", "/login?done=1"], ["slack", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"], ["slack", "/join/private"],
+    ]) {
       const email = newEmail(provider);
       const social = socialProviders.find(({ id }) => id === provider);
       assert.ok(social);
       t.mock.method(social, "validateAuthorizationCode", async () => ({ accessToken: "test-token" }));
       t.mock.method(social, "getUserInfo", async () => ({
         user: { email, name: "OAuth User", emailVerified: true },
-        data: { sub: email, id: email },
+        data: { sub: email, id: email, "https://slack.com/user_id": email },
       }));
       const started = await post("/sign-in/social", { provider, callbackURL: destination, errorCallbackURL: "/login" });
       assert.equal(started.status, 200, await started.clone().text());
@@ -334,7 +347,7 @@ describe("email code sign-in", () => {
       const params = new URLSearchParams({ code: "test-code", state: redirect.searchParams.get("state")! });
       const click = consentedClick({ key: "gclid", id: `test-${provider}` }, Date.now() - 1000);
       const finished = await auth.handler(new Request(`${BASE}/api/auth/callback/${provider}?${params}`, {
-        headers: { cookie: `${cookieHeader(started)}; dub_id=click-${provider}; ${GOOGLE_CLICK_COOKIE}=${click}` },
+        headers: { cookie: `${cookieHeader(started)}; dub_id=click-${provider}; ${CLICK_COOKIES.google}=${click}` },
       }));
       assert.equal(finished.status, 302);
       const callback = new URL(finished.headers.get("location")!, BASE);
@@ -346,11 +359,18 @@ describe("email code sign-in", () => {
       const cookies = finished.headers.getSetCookie();
       assert.ok(cookies.some((line) => /^dub_id=;/.test(line) && /Path=\//.test(line)), provider);
       assert.ok(cookies.some((line) => line.startsWith("waka_dub_signup=1;")), provider);
-      assert.ok(cookies.some(line => line.startsWith(`${GOOGLE_CLICK_COOKIE}=;`) && line.includes("Path=/api/auth")));
+      assert.ok(cookies.some(line => line.startsWith(`${CLICK_COOKIES.google}=;`) && line.includes("Path=/api/auth")));
       const conversions = [await product.next(), await product.next()];
       const signup = conversions.find(e => e.event === "waka_signed_up")!;
       assert.equal(signup.properties.method, provider);
-      assert.equal(signup.properties.gclid, destination.startsWith("/join") ? undefined : `test-${provider}`);
+      // Slack accounts get no welcome email, ad attribution or analytics profile. The other providers keep all of them.
+      const publicSignup = !destination.startsWith("/join");
+      const fromSlack = provider === "slack";
+      assert.equal(signup.properties.gclid, publicSignup && !fromSlack ? `test-${provider}` : undefined);
+      assert.deepEqual(signup.properties.$set, fromSlack ? undefined : { email });
+      assert.deepEqual(welcomed.splice(0), fromSlack ? [] : [email]);
+      if (fromSlack) assert.ok(!JSON.stringify(conversions).includes(email));
+      assert.equal(cookies.some(line => line.startsWith("waka_meta_reg=1;")), !fromSlack);
       assert.equal(signup.distinct_id, user.id);
       assert.equal(signup.properties.event_id, signup.uuid);
       assert.equal(new Date(signup.timestamp!).getTime(), user.createdAt.getTime());
@@ -363,7 +383,7 @@ describe("email code sign-in", () => {
     t.mock.property(process, "env", { ...process.env, WAKA_GOOGLE_ADS_ATTRIBUTION: "1" });
     const product = captureProductEvents(t);
     const clicked = Date.now() - 5_000;
-    const cookie = `${GOOGLE_CLICK_COOKIE}=${consentedClick({ key: "gbraid", id: "qa-opt-in" }, clicked)}`;
+    const cookie = `${CLICK_COOKIES.google}=${consentedClick({ key: "gbraid", id: "qa-opt-in" }, clicked)}`;
     const email = newEmail("ads");
     const signIn = async (email: string, headers: Record<string, string>) => {
       const response = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) }, headers);
@@ -377,7 +397,7 @@ describe("email code sign-in", () => {
     assert.equal(signup.properties.gbraid, "qa-opt-in");
     assert.equal(signup.properties.click_time, new Date(clicked).toISOString());
     const returning = await signIn(email, { cookie: cookie.replace("qa-opt-in", "new-click") });
-    assert.ok(returning.headers.getSetCookie().some(line => line.startsWith(`${GOOGLE_CLICK_COOKIE}=;`)));
+    assert.ok(returning.headers.getSetCookie().some(line => line.startsWith(`${CLICK_COOKIES.google}=;`)));
     assert.equal((await product.next()).event, "waka_signed_in");
     assert.equal((await paymentAttribution(user.id, new Date()))?.gbraid, "qa-opt-in");
     await product.none();
@@ -394,6 +414,38 @@ describe("email code sign-in", () => {
     const created = [await product.next(), await product.next()].find(e => e.event === "waka_signed_up")!;
     assert.equal(created.properties.method, "password");
     assert.equal(created.properties.gbraid, "qa-opt-in");
+    await product.none();
+  });
+
+  it("keeps only the most recent consented landing and shares the Meta registration ID with Pixel", async (t) => {
+    t.mock.property(process, "env", {
+      ...process.env, WAKA_GOOGLE_ADS_ATTRIBUTION: "1", WAKA_META_ADS_ATTRIBUTION: "1", NEXT_PUBLIC_META_PIXEL_ID: "123456789012345",
+    });
+    const product = captureProductEvents(t);
+    const time = Date.now() - 10_000;
+    const meta = `${CLICK_COOKIES.meta}=${time}.fbclid.Meta_AbC`;
+    const both = (offset: number) => `${meta}; ${CLICK_COOKIES.google}=${time + offset}.gclid.Google-456`;
+    for (const [cookie, headers, expected] of [
+      [both(-1000), {}, "meta"], [both(0), {}, "google"], [both(1000), {}, "google"], [meta, {}, "meta"],
+      [meta, { dnt: "1" }, null], [meta, { "sec-gpc": "1" }, null], [meta, { referer: `${BASE}/join/private` }, null],
+      ["", {}, null],
+    ] as const) {
+      const email = newEmail("meta");
+      const response = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) }, { ...headers, cookie });
+      assert.equal(response.status, 200);
+      const signup = [await product.next(), await product.next()].find(e => e.event === "waka_signed_up")!;
+      assert.equal(signup.properties.fbc, expected === "meta" ? `fb.1.${time}.Meta_AbC` : undefined);
+      assert.equal(signup.properties.gclid, expected === "google" ? "Google-456" : undefined);
+      const set = response.headers.getSetCookie();
+      const marker = set.find(line => line.startsWith("waka_meta_reg="));
+      assert.equal(marker?.split(";")[0], expected === "meta" ? `waka_meta_reg=${signup.uuid}` : undefined);
+      for (const name of Object.values(CLICK_COOKIES)) {
+        if (cookie.includes(name)) assert.ok(set.some(line => line.startsWith(`${name}=;`) && line.includes("Path=/api/auth")));
+      }
+      const payment = await paymentAttribution(signup.distinct_id, new Date());
+      assert.equal(payment?.fbc, signup.properties.fbc);
+      assert.equal(payment?.gclid, signup.properties.gclid);
+    }
     await product.none();
   });
 
@@ -775,7 +827,15 @@ describe("hosted team creation", () => {
       return (await context.json()).canCreateTeam;
     };
     assert.equal(await contextAllowsCreation(), true);
+    // Before the first team, the create page can say what it brings. Reading that claims nothing.
+    assert.deepEqual(await previewStarterRewards(id), [
+      { stage: "signup", credits: 1_000, unlockedAt: null },
+      { stage: "slack", credits: 4_000, unlockedAt: null },
+      { stage: "chat_app", credits: 1_000, unlockedAt: null },
+      { stage: "team", credits: 4_000, unlockedAt: null },
+    ]);
     const first = await created(await create());
+    assert.equal(await previewStarterRewards(id), null);
     const second = await created(await create());
     // Read the second team's billing first. Only creation order determines eligibility.
     await checkBilling(cookie, second, "0");

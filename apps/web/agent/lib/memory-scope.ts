@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { db, effectiveContextMode, readS3IntegrationEnv, webThreadId, whatsappLinkedMemberOf } from "@waka/db";
+import { db, effectiveContextMode, ensureChat, readS3IntegrationEnv, webThreadId, whatsappLinkedMemberOf } from "@waka/db";
 import { sql } from "drizzle-orm";
 
 import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
-import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { isSlackPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { type SessionIdentity } from "./identity";
 import { currentImessageLink } from "./imessage-auth";
 import { slackThreadTarget } from "./slack-auth";
+import { recentTeamsRoom, verifyRoom } from "./teams-directory";
 import { type SlackAudience } from "./slack-channel-meta";
 import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
 
@@ -99,6 +100,38 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     columns: {}, with: { user: { columns: { email: true } } },
   });
   if (!member) return {};
+  const teamsOnly = isTeamsPlaceholderEmail(member.user.email);
+  if (principal.authenticator === "waka-teams") {
+    if (isSlackPlaceholderEmail(member.user.email)) return {};
+    if (scheduled) {
+      // requireMember already checked the claimed segment, destination and current audience.
+      const audience = attrs.teamsConversationType === "personal" ? "direct" : "group";
+      const grants = memoryGrants(identity, audience, true);
+      if (teamsOnly) delete grants.personal;
+      const task = await taskGrant(orgId, attrs, audience);
+      if (task) grants.task = task;
+      return grants;
+    }
+    if (!userId || attrs.scheduledSegmentId !== undefined) return {};
+    signal.throwIfAborted();
+    const verified = (await (fresh ? verifyRoom(orgId, userId, attrs, signal) : recentTeamsRoom(orgId, userId, attrs)).catch(() => undefined))?.destination;
+    signal.throwIfAborted();
+    if (!verified) return {};
+    if (verified.scope === "personal") {
+      const grants = memoryGrants(identity, "direct", false);
+      if (teamsOnly) delete grants.personal;
+      return grants;
+    }
+    // Keep the room discoverable for memory deletion even after disconnect.
+    const { tenant, room, installation } = verified;
+    await ensureChat({ organizationId: orgId, platform: "teams", chatType: "group",
+      channelId: JSON.stringify([tenant, room]), threadRootId: installation });
+    return {
+      organization: { scope: [orgId], writable: false },
+      channel: { scope: [orgId, "teams", tenant, room], writable: true },
+    };
+  }
+  if (teamsOnly) return {};
   const slackOnly = isSlackPlaceholderEmail(member.user.email);
   if (slackOnly && (principal.authenticator !== "waka-slack" || scheduled)) return {};
 

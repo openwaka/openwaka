@@ -60,3 +60,25 @@ const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
 export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
   return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
 }
+
+/** Lets a team start goals in Slack. Goals that already run continue while this is off. */
+export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
+}
+
+/** Lets members ask Waka in comments on their Google files. */
+export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("google-comments", false, { team: { id: organizationId } });
+}
+
+const CLOUD_BROWSER_FLAG = "cloud-browser";
+
+/** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */
+export function cloudBrowserInstalled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !["", "0", "false", "off"].includes(env.WAKA_FLAG_CLOUD_BROWSER?.trim() ?? "");
+}
+
+/** Lets Waka use websites in a cloud browser. Off by default; list team IDs in WAKA_FLAG_CLOUD_BROWSER. */
+export async function isCloudBrowserEnabled(organizationId: string): Promise<boolean> {
+  return cloudBrowserInstalled() && evaluateBooleanFlag(CLOUD_BROWSER_FLAG, false, { team: { id: organizationId } });
+}

@@ -1,6 +1,8 @@
 import { BUILTIN_SKILL_NAMES, isSkillName, listSkillFolders, ObjectFileSystem, type BlobStore } from "@waka/db";
 import type { MessageContent } from "eve/channels";
 
+import { sitesEnabled } from "../../lib/api/site-hosting";
+import { isOrgAdminRole } from "../../lib/api/org-role";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills, managedSkillNames } from "../../lib/api/managed-skills";
 
@@ -9,12 +11,18 @@ export async function availableSkills(orgId: string, blobs: BlobStore = workspac
   const [folders, disabled] = await Promise.all([includeTeam ? listSkillFolders(fs) : [], disabledManagedSkills(blobs.objects(), orgId)]);
   const team = folders.filter(folder => folder.valid && folder.enabled).map(folder => folder.name).sort();
   const managed = managedSkillNames.filter(name => !disabled.includes(name) && !team.includes(name)).sort();
-  return { builtin: [...BUILTIN_SKILL_NAMES], managed, team };
+  const builtin = BUILTIN_SKILL_NAMES.filter(name => name !== "site-with-login" || (includeTeam && sitesEnabled(orgId)));
+  return { builtin, managed, team };
 }
 
 export async function availableSkillNames(orgId: string, blobs?: BlobStore, includeTeam = true) {
   const { builtin, managed, team } = await availableSkills(orgId, blobs, includeTeam);
   return [...new Set([...builtin, ...managed, ...team])].sort();
+}
+
+export function webSkillCommands(names: string[], role?: string) {
+  const usage = isOrgAdminRole(role);
+  return { names: usage ? ["usage", ...names.filter(name => name !== "usage")] : names, usage };
 }
 
 // Eve includes verified bot identity, thread metadata and possibly earlier thread messages.
@@ -48,6 +56,7 @@ export async function applySkillCommand(
   orgId: unknown,
   platform: "web" | "whatsapp" | "telegram" | "slack" | "imessage",
   namesForOrg = availableSkillNames,
+  role?: string,
 ): Promise<MessageContent> {
   const first = typeof message === "string" ? { type: "text", text: message } as const : message[0];
   if (typeof orgId !== "string" || first?.type !== "text") return message;
@@ -55,9 +64,13 @@ export async function applySkillCommand(
   if (!parts) return message;
   const match = /^\/([^\s]+)(?:\s+|$)/.exec(parts.body);
   const name = match?.[1];
-  if (!name || !isSkillName(name) || !(await namesForOrg(orgId)).includes(name)) return message;
+  if (!name || !isSkillName(name)) return message;
+  const usage = platform === "web" && name === "usage" && isOrgAdminRole(role);
+  if (!usage && !(await namesForOrg(orgId)).includes(name)) return message;
   const request = parts.body.slice(match[0].length);
-  const instruction = loadInstruction(name);
+  const instruction = usage
+    ? "Call usage_balance first. Summarize the workspace credit balance and recent usage in credits only. Never convert credits to money. If unmetered or unavailable, say so. Use the following text only to focus this summary."
+    : loadInstruction(name);
   const text = parts.prefix + instruction + (request ? "\n\n" + request : "") + parts.suffix;
   return typeof message === "string" ? text : [{ type: "text", text }, ...message.slice(1)];
 }

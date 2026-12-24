@@ -24,7 +24,7 @@ Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/openwaka/openwa
 ## Por que escolher o OpenWaka?
 
 - **Uma funcionária de IA por equipe, não um bot por pessoa.** Habilidades, documentos, arquivos e apps conectados são configurados uma vez, e todas as conversas da equipe usam esses recursos.
-- **Conversas privadas.** Cada pessoa conversa com a Waka individualmente. O histórico não passa de uma pessoa para outra nem entre equipes, mesmo em uma conversa compartilhada no Slack.
+- **Conversas privadas e threads compartilhadas.** As conversas individuais são privadas. Por padrão, colegas podem complementar pedidos na mesma thread do Slack. Só quem fez o pedido pode aprovar a ação.
 - **Pede aprovação antes do que é difícil desfazer.** Envios, publicações, exclusões, pagamentos e tarefas recorrentes esperam a aprovação de alguém da equipe no chat ([o que precisa de aprovação](docs/security.md#actions-that-need-a-members-approval)).
 
 Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao console da equipe. Dá para adaptar a Waka à rotina da sua empresa e [hospedar sua própria versão](#como-publicar-na-vercel) na Vercel.
@@ -115,7 +115,7 @@ Quem administra a equipe pode [criar habilidades pelo chat](docs/skills.md#creat
 - **[Aprovações](docs/security.md#actions-that-need-a-members-approval)** — Ações de conectores que enviam algo para fora ou são destrutivas, ferramentas MCP que não são somente leitura, consultas pagas acima do orçamento, a maioria das novas tarefas agendadas e o limite de gasto da sessão esperam a aprovação de alguém da equipe. Uma execução agendada não pode aprovar nada, então essas ações são recusadas nela.
 - **[Habilidades incluídas](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint e PDF, além de pesquisas sobre bibliotecas de anúncios, categorias da Amazon, leads B2B, contato com influenciadores, sites da concorrência, palavras-chave, tendências nas redes, sinais de demanda, avaliações de clientes, acompanhamento de contas, conteúdo em redes sociais chinesas e visibilidade em buscas com IA.
 - **[Memória](docs/agent.md#conversation-memory)** — Memória da equipe, pessoal e de canal: o que uma pessoa ensina à Waka ajuda a equipe toda, sem expor informações privadas.
-- **[Modelos](docs/deploy/env.md)** — Qualquer modelo do Vercel AI Gateway, definido em `WAKA_MODEL`. O padrão é o Claude Sonnet 5.5.
+- **[Modelos](docs/deploy/env.md)** — Qualquer modelo do Vercel AI Gateway, definido em `WAKA_MODEL`. O padrão é o Claude Sonnet 5.6.
 - **[Equipe](docs/auth-and-teams.md)** — Administradores podem convidar pessoas, atribuir funções e conectar ferramentas internas por meio de [servidores MCP personalizados](docs/integrations.md#custom-mcp-servers). Escolha os [métodos de login](docs/auth-and-teams.md#sign-in-methods) ao configurar a instalação.
 - **[Créditos](docs/billing.md)** — Se a cobrança estiver ativa, consulte o saldo pré-pago da equipe e o consumo em **Cobrança**. Com a Stripe configurada, administradores também podem gerenciar as recargas.
 - **[Idioma do console](knowledge/locales/pt-BR/console-overview.md)** — Em **Perfil**, escolha português do Brasil, inglês, chinês simplificado ou alemão. A Waka responde no idioma da sua última mensagem.

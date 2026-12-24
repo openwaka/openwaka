@@ -31,7 +31,7 @@ test("Patch 1 (web_fetch): accepts http:// URLs while preserving SSRF guard and 
   );
 });
 
-test("Patch 2 (web stream): /eve/v1/web gets vercelFunction web-stream with maxDuration max", async () => {
+test("Patch 2 (web stream): web chat and the routes that run event scripts get maxDuration max", async () => {
   const { createHostRouteTable } = await import(eveModule("dist/src/internal/nitro/host/host-routes.js"));
   const { createEveVercelOptions } = await import(eveModule("dist/src/internal/nitro/host/vercel-build-output-config.js"));
 
@@ -44,6 +44,8 @@ test("Patch 2 (web stream): /eve/v1/web gets vercelFunction web-stream with maxD
       effective: [
         { method: "POST", urlPath: "/eve/v1/web", name: "web" },
         { method: "POST", urlPath: "/eve/v1/slack", name: "slack" },
+        { method: "POST", urlPath: "/eve/v1/events/:sourceId", name: "events" },
+        { method: "POST", urlPath: "/eve/v1/telegram", name: "telegram" },
       ],
       preflight: [],
     },
@@ -60,18 +62,19 @@ test("Patch 2 (web stream): /eve/v1/web gets vercelFunction web-stream with maxD
     },
   });
 
-  const webRoute = routeTable.routes.find((r) => r.method === "POST" && r.path === "/eve/v1/web");
-  assert.equal(webRoute?.vercelFunction, "web-stream");
+  const extended = ["/eve/v1/web", "/eve/v1/slack", "/eve/v1/events/:sourceId"];
+  assert.deepEqual(routeTable.routes.filter((r) => r.vercelFunction === "web-stream").map((r) => r.path), extended);
 
   const vercelOpts = createEveVercelOptions({
     enabled: true,
     agentName: "waka",
     routeTable,
   });
-  assert.deepEqual(vercelOpts.functionRules["/eve/v1/web"], { maxDuration: "max" });
+  for (const path of extended) assert.deepEqual(vercelOpts.functionRules[path], { maxDuration: "max" });
+  assert.equal(vercelOpts.functionRules["/eve/v1/telegram"], undefined);
 });
 
-test("Patch 3 (compaction): skips prompt measurement on provider-executed web_search and preserves it otherwise", async () => {
+test("Eve (compaction): skips prompt measurement on provider-executed web_search and preserves it otherwise", async () => {
   const { handleStepResult } = await import(eveModule("dist/src/execution/step/after-model.js"));
 
   const runAfterModel = async (toolCalls) => {
@@ -82,10 +85,9 @@ test("Patch 3 (compaction): skips prompt measurement on provider-executed web_se
     const env = {
       ctx: {},
       hostPorts: {
-        attachments: {
-          stageToolResultMedia: async (messages) => messages,
-        },
+        host: { attachments: { stageToolResultMedia: async (messages) => messages } },
       },
+      config: {},
     };
     const harness = {
       session: () => currentSession,
@@ -96,7 +98,7 @@ test("Patch 3 (compaction): skips prompt measurement on provider-executed web_se
         currentSession = next;
       },
       position: () => ({ index: 0, line: 0 }),
-      view: () => ({ facts: [], tables: { calls: {}, tasks: {}, turns: {}, interactions: {}, responses: {} }, position: { index: 0, line: 0 } }),
+      view: () => ({ facts: [], tables: { calls: {}, tasks: {}, turns: {}, interactions: {}, responses: {} }, position: { index: 0, line: 0 }, projection: { view: {} } }),
       apply: async () => undefined,
     };
 
@@ -138,7 +140,7 @@ test("Patch 3 (compaction): skips prompt measurement on provider-executed web_se
   assert.notEqual(regularToolRun.finalCompaction, regularToolRun.initialCompaction);
 });
 
-test("Eve 1.18.0 checkpoint migration upgrades v19 (1.6.1) history and suspended approval state to v20", async () => {
+test("Eve checkpoint migration upgrades v19 (1.6.1) history and suspended approval state to v20", async () => {
   const { migrateSessionCheckpoint } = await import(eveModule("dist/src/backcompat/checkpoints/checkpoint-migrations.js"));
   const { SESSION_CHECKPOINT_VERSION } = await import(eveModule("dist/src/execution/session/checkpoint.js"));
   const { SESSION_STATE_KEYS } = await import(eveModule("dist/src/kernel/session-state.js"));
@@ -209,7 +211,8 @@ async function fakeDocker(t) {
   await writeFile(docker, `#!/bin/sh
 if [ -e '${down}' ]; then echo "container is not running" >&2; exit 1; fi
 echo exec >> '${log}'
-shift 3
+while [ "$1" != test-container ]; do shift; done
+shift
 exec "$@"
 `, { mode: 0o755 });
   const previous = process.env.EVE_DOCKER_PATH;
@@ -256,6 +259,22 @@ test("Patch 6 (Docker sandbox): splits path lists that exceed one argument", lin
   for (const { path, content } of files) assert.equal(await readFile(path, "utf8"), content);
 });
 
+test("Patch 10 (Docker sandbox): folders removed together take one exec, and a failure reaches every caller", async (t) => {
+  const { dir, connection, stop, execCount } = await fakeDocker(t);
+  const folders = Array.from({ length: 16 }, (_, i) => join(dir, `skills/skill ${i}`));
+  for (const folder of folders) await mkdir(folder, { recursive: true });
+  await writeFile(join(dir, "kept.txt"), "kept");
+  const remove = (path) => connection.removePath({ path, recursive: true, force: true });
+  await Promise.all(folders.map(remove));
+  assert.equal(await execCount(), 1);
+  for (const folder of folders) await assert.rejects(stat(folder), { code: "ENOENT" });
+  assert.equal(await readFile(join(dir, "kept.txt"), "utf8"), "kept");
+
+  await stop();
+  const results = await Promise.allSettled(folders.slice(0, 2).map(remove));
+  assert.deepEqual(results.map(({ status }) => status), ["rejected", "rejected"]);
+});
+
 test("Patch 6 (Docker sandbox): overwrites in order and keeps file modes", linuxOnly, async (t) => {
   const { dir, connection } = await fakeDocker(t);
   const script = join(dir, "run.sh");
@@ -283,14 +302,13 @@ test("Patch 6 (Docker sandbox): a failed write rejects even with unread stdin", 
   await assert.rejects(() => connection.writeFiles({ files: [large] }), /container is not running/);
 });
 
-test("Patch 7 (32K length truncation): preserves truncated tool names, guides chunking across all 3 branches, and caps retries", async () => {
+test("Eve (length truncation): names the truncated tool, asks for smaller steps in every case, and caps retries", async () => {
   const { assertUsableResponse } = await import(eveModule("dist/src/execution/model-port/call/call.js"));
   const { EmptyModelResponseError, toModelCallError } = await import(eveModule("dist/src/execution/model-port/call/errors.js"));
-  const { defaultRecoveryLayers } = await import(eveModule("dist/src/execution/model-port/default-policies.js"));
-  const { defaultEveHarness } = await import(eveModule("dist/src/execution/core/default-harness.js"));
+  const { defaultRecoveryHarness } = await import(eveModule("dist/src/execution/model-port/default-policies.js"));
   const { toEntryStream } = await import(eveModule("dist/src/harness/execute-call.js"));
 
-  // 1. toEntryStream observes both direct tool names and eve__tool target names on truncated streams
+  // 1. toEntryStream reports the tool the model was calling on truncated streams
   const observed = [];
   const truncatedStream = (async function* () {
     yield { type: "tool-input-start", id: "c1", toolName: "write_file" };
@@ -302,7 +320,7 @@ test("Patch 7 (32K length truncation): preserves truncated tool names, guides ch
   for await (const _part of toEntryStream(truncatedStream, () => undefined, (name) => observed.push(name))) {
     // drain stream
   }
-  assert.deepEqual(observed, ["write_file", "publish_doc"]);
+  assert.deepEqual(observed, ["write_file", "eve__tool"]);
 
   // 2. assertUsableResponse carries truncatedToolNames and a clear length-limit error message
   assert.throws(
@@ -316,13 +334,13 @@ test("Patch 7 (32K length truncation): preserves truncated tool names, guides ch
       assert.ok(err instanceof EmptyModelResponseError);
       assert.equal(err.finishReason, "length");
       assert.deepEqual(err.truncatedToolNames, ["write_file"]);
-      assert.match(err.message, /single-step output limit/i);
+      assert.match(err.message, /output length limit while streaming write_file/);
       return true;
     },
   );
 
-  // 3. defaultRecoveryLayers empty-response layer: test all 3 length branches + retry caps
-  const emptyRecoveryLayer = defaultRecoveryLayers[0].layers[2];
+  // 3. defaultRecoveryHarness empty-response layer: test all 3 length branches + retry caps
+  const emptyRecoveryLayer = defaultRecoveryHarness.layers[2];
   const runRecovery = async (errorsToThrow) => {
     const overrides = [];
     let attempt = 0;
@@ -372,7 +390,7 @@ test("Patch 7 (32K length truncation): preserves truncated tool names, guides ch
   assert.equal(branchB.overrides[1].reasoning, "low");
   const nudgeB = branchB.overrides[1].messages.at(-1).content;
   assert.match(nudgeB, /Plan the Three\.js camera/);
-  assert.match(nudgeB, /smaller chunks/);
+  assert.match(nudgeB, /smaller steps/);
 
   // Branch C: hidden thinking (no tool name, no reasoningTail) still gets explicit length + chunking nudge
   const branchC = await runRecovery([
@@ -382,7 +400,7 @@ test("Patch 7 (32K length truncation): preserves truncated tool names, guides ch
   assert.equal(branchC.overrides[1].reasoning, "low");
   const nudgeC = branchC.overrides[1].messages.at(-1).content;
   assert.match(nudgeC, /single-step output length limit/);
-  assert.match(nudgeC, /skeleton|chunks/i);
+  assert.match(nudgeC, /smaller incremental steps/);
   assert.doesNotMatch(nudgeC, /Your previous reply was empty/);
 
   // Length retry cap: stops after 1 retry (2 total attempts) instead of 4 attempts
@@ -404,30 +422,123 @@ test("Patch 7 (32K length truncation): preserves truncated tool names, guides ch
   assert.equal(nonLength.attempts, 4);
   assert.equal(nonLength.overrides[1].reasoning, undefined);
   assert.match(nonLength.overrides[1].messages.at(-1).content, /Your previous reply was empty/);
+});
 
-  // 4. defaultEveHarness lengthContinuation (Path A: partial text + length) guides chunking and caps at 2
-  const lengthContinuation = defaultEveHarness.layers[0].use[2].layers[0].next;
-  const firstCont = await lengthContinuation(
-    { reason: "model", history: [{ role: "assistant", content: "Writing file..." }], lastStep: { finishReason: "length", endedTurn: false, deliveredFinalOutput: false } },
-    async () => ({ settle: { text: "Writing file..." } }),
-  );
-  assert.ok(firstCont.model?.message);
-  assert.match(firstCont.model.message, /compact skeleton|modular/i);
+async function compactionModules() {
+  const { nativeCompactionFor, prepareNativeCompactionRequest } = await import(eveModule("dist/src/execution/model-port/model-profile.js"));
+  const { fromAiSdkMessages, toAiSdkMessages } = await import(eveModule("dist/src/execution/model-port/message-codec.js"));
+  const profile = (modelId) => ({ gateway: true, nativeCompaction: nativeCompactionFor({ provider: "gateway", modelId }) });
+  return {
+    profile, fromAiSdkMessages, toAiSdkMessages,
+    prepare: (modelId, messages) => prepareNativeCompactionRequest(profile(modelId), { messages }),
+    compact: async (modelId, history, reply) => toAiSdkMessages(await profile(modelId).nativeCompaction.compact({
+      history: fromAiSdkMessages(history), model: { id: modelId, provider: "gateway" }, requested: true,
+      call: async () => ({ finishReason: "stop", messages: fromAiSdkMessages(reply) }),
+    }, 0.9)),
+  };
+}
 
-  const contMsg = firstCont.model.message;
-  const thirdCont = await lengthContinuation(
-    {
-      reason: "model",
-      history: [
-        { role: "assistant", content: "Part 1" },
-        { role: "user", content: contMsg },
-        { role: "assistant", content: "Part 2" },
-        { role: "user", content: contMsg },
-        { role: "assistant", content: "Part 3" },
-      ],
-      lastStep: { finishReason: "length", endedTurn: false, deliveredFinalOutput: false },
-    },
-    async () => ({ settle: { text: "Part 3" } }),
-  );
-  assert.deepEqual(thirdCont, { settle: { text: "Part 3" } });
+function signedSummary(text) {
+  return {
+    role: "assistant",
+    content: [{ type: "text", text, providerOptions: { anthropic: { type: "compaction", signature: "signed-" + text } } }],
+  };
+}
+
+const said = (role, content) => ({ role, content });
+const userSaid = (content) => ({ role: "user", kind: "user", content });
+
+test("Eve (Anthropic): context and recalled memory placed ahead of the signed block are sent after it", async () => {
+  const { prepare } = await compactionModules();
+  const { placeAnchored } = await import(eveModule("dist/src/definitions/messages.js"));
+  const summary = signedSummary("summary"), current = userSaid("Next step");
+  const memory = { role: "user", kind: "memory.load", content: "Remember this" };
+  const context = { role: "user", kind: "context.instruction", content: "Client context" };
+  // The turn that recalled the memory was summarized, so Eve places the memory at the start.
+  const placed = placeAnchored([summary, current], [{ message: memory, turnId: "summarized" }]);
+  assert.deepEqual(placed[0], memory);
+  for (const family of ["sonnet", "haiku", "opus"]) {
+    const { messages, providerOptions } = prepare(`anthropic/claude-${family}-5.5`, [context, ...placed]);
+    assert.deepEqual(messages, [summary, context, memory, current]);
+    assert.deepEqual(providerOptions.gateway.only, ["anthropic"]);
+  }
+});
+
+test("Patch 9 (Anthropic): the signed block stays first when its message holds other text", async () => {
+  const { prepare, compact } = await compactionModules();
+  const model = "anthropic/claude-sonnet-5.5";
+  const summary = signedSummary("latest"), tail = userSaid("Still needed");
+  const memory = { role: "user", kind: "memory.load", content: "Remember this" };
+  const text = (value) => ({ type: "text", text: value });
+  // Text written before the block in a compaction reply is dropped with everything the block replaces.
+  const compacted = await compact(model, [signedSummary("old"), userSaid("Summarized"), said("assistant", "Reply"), tail],
+    [said("assistant", [text("Earlier"), ...summary.content])]);
+  assert.deepEqual(compacted, [summary, tail]);
+  // A saved session can hold text after the block in the same message.
+  const mixed = said("assistant", [...summary.content, text("Later")]);
+  assert.deepEqual(prepare(model, [memory, mixed, tail]).messages, [mixed, memory, tail]);
+});
+
+test("Eve (Anthropic): a missing or unsigned compaction reply still fails validation", async () => {
+  const { compact } = await compactionModules();
+  const reply = said("assistant", "Plain text");
+  const model = "anthropic/claude-sonnet-5.5";
+  await assert.rejects(compact(model, [reply], [reply]), /without a compaction block/);
+  const unsigned = signedSummary("unsigned");
+  delete unsigned.content[0].providerOptions.anthropic.signature;
+  await assert.rejects(compact(model, [reply], [unsigned]), /unsigned compaction block/);
+});
+
+test("Eve (other providers): OpenAI records are sent first and foreign compaction parts are left out", async () => {
+  const { prepare, compact } = await compactionModules();
+  const prefix = userSaid("Keep");
+  const record = said("assistant", [{ type: "custom", kind: "openai.compaction" }]);
+  const text = { type: "text", text: "Reply" };
+  const messages = [prefix, record, signedSummary("old"), said("assistant", [...signedSummary("summary").content, text])];
+  assert.deepEqual(prepare("openai/gpt-5.4", messages), {
+    messages: [record, prefix, said("user", "Continue."), said("assistant", [text])],
+    providerOptions: { gateway: { only: ["openai"] } },
+  });
+  assert.deepEqual((await compact("openai/gpt-5.4", [prefix], [record])).at(-1), record);
+  assert.deepEqual(prepare("google/gemini-3-pro", messages).messages, [prefix, said("assistant", [text])]);
+});
+
+test("Patch 8 (interaction timing): interaction() exposes when a prompt opened and settled", async () => {
+  const { emptySessionView, foldEvents, interaction } = await import(eveModule("dist/src/public/events/index.js"));
+  const facts = [
+    { type: "turn.started", data: { turnId: "t", follows: null, cause: { deliveryId: "d" } } },
+    { type: "call.requested", data: { callId: "c", owner: { turnId: "t" }, capability: { kind: "tool", name: "send" } } },
+    { type: "interaction.opened", data: { interactionId: "i", subject: { callId: "c" }, request: { kind: "approval", prompt: "Send?" } } },
+    { type: "interaction.settled", data: { interactionId: "i", outcome: "accepted" } },
+  ];
+  const at = (n) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+  const fold = (count) => foldEvents(emptySessionView(), facts.slice(0, count).map((event, line) => ({
+    ...event, meta: { position: { line, index: 0 }, at: at(line), endOfLine: true },
+  })));
+  const open = interaction(fold(3), "i");
+  assert.equal(open.startedAt, at(2));
+  assert.equal(open.endedAt, undefined);
+  const settled = interaction(fold(4), "i");
+  assert.equal(settled.startedAt, at(2));
+  assert.equal(settled.endedAt, at(3));
+});
+
+test("Patch 11 (evals): only files that can match the requested ids are loaded", async (t) => {
+  const { discoverAndImportEvals } = await import(eveModule("dist/src/evals/runner/discover.js"));
+  const app = await mkdtemp(join(root, "apps/web/.eve-discover-"));
+  t.after(() => rm(app, { recursive: true, force: true }));
+  await mkdir(join(app, "evals/wanted"), { recursive: true });
+  await mkdir(join(app, "evals/other"));
+  await writeFile(join(app, "package.json"), '{"type":"module"}');
+  const one = 'import { defineEval } from "eve/evals";\nconst one = defineEval({ async test() {} });\n';
+  await writeFile(join(app, "evals/wanted/one.eval.ts"), one + "export default one;\n");
+  await writeFile(join(app, "evals/wanted/many.eval.ts"), one + "export default [one, one];\n");
+  await writeFile(join(app, "evals/other/broken.eval.ts"), 'throw new Error("loaded");\n');
+  const ids = async (...filter) => (await discoverAndImportEvals(app, filter)).map(({ id }) => id);
+
+  assert.deepEqual(await ids("wanted"), ["wanted/many/0000", "wanted/many/0001", "wanted/one"]);
+  assert.deepEqual(await ids("wanted/one"), ["wanted/one"]);
+  assert.deepEqual(await ids("wanted/many/0001"), ["wanted/many/0001"]);
+  assert.deepEqual(await ids("wante"), []);
+  await assert.rejects(ids(), /broken\.eval\.ts/, "with no filter, every file is still loaded");
 });

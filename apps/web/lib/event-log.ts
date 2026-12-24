@@ -9,6 +9,7 @@ import { WEB_SERVICE_NAME } from "./telemetry";
  */
 export type EventName =
   | "turn.completed" | "turn.failed" | "agent.report" | "channel.send_failed" | "webhook.failed" | "channel.health" | "http.failed"
+  | "slack.inbound" | "slack.history_read"
   | "billing.failed" | "email.send_failed" | "sandbox.failed" | "storage.failed" | "upstream.failed" | "model.failed";
 export type EventAttributes = Partial<Record<(typeof KEYS)[number], string | number | boolean | null | undefined>>;
 type Severity = "INFO" | "WARN" | "ERROR";
@@ -22,12 +23,13 @@ const KEYS = [
   "org_id", "platform", "trigger", "reason", "duration_ms",
   "ok", "channel_id", "status", "quality", "detail",
   "route_type", "route_path", "method", "provider",
+  "verify_ms", "cache_ms", "handoff_ms", "retry", "accepted", "kind", "source",
 ] as const;
 // Failure records accept only these operational codes and the dimensions selected below.
 const FAILURE_REASONS: Partial<Record<EventName, readonly string[]>> = {
   "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed"],
   "email.send_failed": ["network", "timeout"],
-  "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed"],
+  "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed", "live_view_failed", "sign_in_not_kept"],
   "storage.failed": ["read_failed", "write_failed"],
   "upstream.failed": ["auth", "quota", "rate_limit", "timeout", "network", "server_error"],
   "model.failed": ["rate_limit", "timeout", "server_error", "error"],
@@ -56,7 +58,7 @@ export function eventAttributes(name: EventName, attributes: EventAttributes): R
     if (name !== "email.send_failed" && typeof org_id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(org_id)) fields.org_id = org_id;
     if (name === "upstream.failed" && (provider === "oomol" || provider === "aisa")) fields.provider = provider;
     if (name === "model.failed") {
-      if (typeof platform === "string" && ["web", "whatsapp", "slack", "telegram", "imessage"].includes(platform)) fields.platform = platform;
+      if (typeof platform === "string" && ["web", "whatsapp", "slack", "telegram", "imessage", "teams"].includes(platform)) fields.platform = platform;
       if (trigger === "scheduled" || trigger === "message") fields.trigger = trigger;
     }
     return fields;

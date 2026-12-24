@@ -62,7 +62,8 @@ async function gmailAccountsFixture(user, team, page, teamStatus = "active") {
       accounts: teamStatus === "expired" ? accountCounts({ personal: 3, expired: 1 }) : gmail.accounts,
     },
     accounts: accounts.map((account) => ({
-      status: "active", canManage: true, ...account,
+      status: "active", canManage: true, ...account, accessScope: account.scope, isOwner: account.scope === "personal",
+      sharedWith: [], sharedBy: null, canShareToTeam: account.scope === "personal",
       addedBy: { id: user.userId, name: user.name, email: user.email, image: null }, addedAt: "2026-05-07T12:00:00Z",
     })),
   } }));
@@ -129,8 +130,8 @@ async function checkConnected(t, page, locale) {
   await search.fill("");
   await gmailCard.click();
   await page.waitForURL(/\/connector\/gmail$/);
-  const team = page.getByRole("region", { name: zh ? "团队" : "Team", exact: true });
-  const privateAccounts = page.getByRole("region", { name: zh ? "私有" : "Private", exact: true });
+  const team = page.getByRole("region", { name: zh ? "全团队" : "Team", exact: true });
+  const privateAccounts = page.getByRole("region", { name: zh ? "仅自己" : "Private", exact: true });
   await team.getByText("1", { exact: true }).waitFor();
   await privateAccounts.getByText("3", { exact: true }).waitFor();
   t.assert.deepEqual(await team.getByRole("link").allTextContents(), ["Customer support"]);
@@ -329,7 +330,8 @@ test("integrations pagination: visible results keep their scroll position", asyn
       await pager.getByText("Page 2 / 2").waitFor();
       await page.waitForURL(/page=2/);
       t.assert.equal(await page.evaluate(() => window.scrollY), scrollBefore, "next page preserves scrolling when results are visible");
-      t.assert.ok(Math.abs((await all.boundingBox()).y - before.y) < 1, "the results heading does not jump");
+      const after = await all.boundingBox();
+      t.assert.ok(Math.abs(after.y - before.y) < 1, `the results heading does not jump (${before.y} to ${after.y} at ${width}px)`);
       await t.screenshot(page, `pagination-${width}-${offset}-after`, { caption: `${width}px，滚动 ${offset}px：下一页已加载，列表标题和页面滚动位置保持不变。` });
       await pager.getByRole("button", { name: "Previous", exact: true }).click();
       await pager.getByText("Page 1 / 2").waitFor();
@@ -421,3 +423,31 @@ test("integrations categories: 14+ categories stay bounded with internal scroll 
   await t.screenshot(page, "categories-bounded-390", { caption: "390×844 移动端：分类卡片限高 320px 内部滚动，不拉长整页。", locator: filters });
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
+
+test("integrations header: a slow custom list does not move the results", async (t) => {
+  const user = await t.user("Pat");
+  const team = await t.team(user, "Slow custom list");
+  const page = await t.page(user);
+  await catalogFixture(t, user, team, page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const custom = new RegExp(`/api/orgs/${team.id}/(mcp-servers|custom-apis)$`);
+    await page.route(custom, async (route) => {
+      await held;
+      await route.continue().catch(() => {});
+    });
+    await page.goto("/connector?category=cross_border_ecommerce");
+    const all = page.locator('section[aria-labelledby="connector-all"]');
+    await all.getByText("Page 1 / 2").waitFor();
+    const before = await all.boundingBox();
+    release();
+    await page.getByRole("tab", { name: "Custom 0", exact: true }).waitFor();
+    const after = await all.boundingBox();
+    t.assert.equal(after.y, before.y, `the results stay in place at ${width}px (${before.y} to ${after.y})`);
+    t.assert.equal(await page.getByRole("button", { name: "Add Custom", exact: true }).count(), 1, "the add button is there");
+    await t.screenshot(page, `custom-list-loaded-${width}`, { caption: `${width}px：自定义集成较晚返回时，列表位置不变。` });
+    await page.unroute(custom);
+  }
+});

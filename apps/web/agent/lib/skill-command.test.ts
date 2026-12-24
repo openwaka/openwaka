@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryBlobStore } from "@waka/db/testing";
 
-import { applySkillCommand, availableSkillNames, hasSkillCommandInstruction } from "./skill-command";
+import { applySkillCommand, availableSkillNames, hasSkillCommandInstruction, webSkillCommands } from "./skill-command";
 
 const list = async () => ["report"];
 const instruction = 'First load the "report" skill with eve__skill and follow its instructions for this request.';
@@ -44,4 +44,32 @@ test("completion and dispatch use enabled skills from the addressed team", async
   assert.equal(await applySkillCommand("/report", "two", "web", names), "/report");
   await put("one/team/skills/report/.disabled", "");
   assert.equal(await applySkillCommand("/report", "one", "web", names), "/report");
+});
+
+test("the Site skill command is available only for enabled teams in internal chats", async t => {
+  const blobs = new MemoryBlobStore();
+  const list = (org: string, internal = true) => availableSkillNames(org, blobs, internal);
+  t.mock.property(process, "env", { ...process.env, WAKA_SITES_ORGS: "one", WAKA_SITES_VERCEL_TEAM_ID: "team",
+    WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake" });
+  assert.ok((await list("one")).includes("site-with-login"));
+  assert.ok(!(await list("one", false)).includes("site-with-login"));
+  assert.ok(!(await list("two")).includes("site-with-login"));
+  delete process.env.WAKA_SITES_NEON_API_KEY;
+  assert.ok(!(await list("one")).includes("site-with-login"));
+});
+
+test("only Web admins get the usage shortcut, including when a team skill owns that name", async () => {
+  const names = ["report", "usage"];
+  assert.deepEqual(webSkillCommands(names, "admin"), { names: ["usage", "report"], usage: true });
+  assert.deepEqual(webSkillCommands(names, "member"), { names, usage: false });
+  assert.deepEqual(webSkillCommands([], "member").names, []);
+  for (const request of ["/usage", "/usage last week"]) {
+    const text = String(await applySkillCommand(request, "org", "web", async () => names, "admin"));
+    assert.match(text, /^Call usage_balance first.*credits only/);
+    assert.doesNotMatch(text, /eve__skill|USD|\$/);
+    if (request.includes(" ")) assert.ok(text.endsWith("\n\nlast week"));
+    assert.match(String(await applySkillCommand(request, "org", "web", async () => names, "member")), /"usage" skill/);
+    assert.equal(await applySkillCommand(request, "org", "web", list, "member"), request);
+    assert.equal(await applySkillCommand(request, "org", "telegram", list, "admin"), request);
+  }
 });

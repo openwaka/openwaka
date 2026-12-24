@@ -7,12 +7,14 @@ import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 import { logEvent } from "../../lib/event-log";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { chatAudience, requireTeamAudience } from "./chat-audience";
+import { PERSONAL_CONTEXT_PATH } from "../../lib/api/personal-context";
+import { automatedTurn, chatAudience, requireTeamAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { requireMember } from "./tool-support";
 
 type SandboxRun = Pick<SandboxSession, "run">;
-type Mounts = ReturnType<typeof sandboxSpaceMounts> & Pick<SandboxSpace, "teamSkillsWritable">;
+type WorkspaceSpace = SandboxSpace & { automated?: boolean };
+type Mounts = ReturnType<typeof sandboxSpaceMounts> & Pick<WorkspaceSpace, "teamSkillsWritable" | "automated">;
 type Credentials = { accessKeyId: string; secretAccessKey: string; sessionToken?: string; expiration?: Date };
 type Auth = ToolContext["session"]["auth"];
 
@@ -40,18 +42,19 @@ function workspaceIdentity(auth: Auth) {
   return identity;
 }
 
-function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Awaited<ReturnType<typeof requireTeamAudience>>): SandboxSpace {
+function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Awaited<ReturnType<typeof requireTeamAudience>>): WorkspaceSpace {
   if (audience !== "direct" || !identity.userId) return { kind: "org", organizationId: identity.orgId };
   // The server can supply this claim after resolving a distinct linked workspace.
   // A WhatsApp binding already resolves to the member's own workspace.
   const linked = auth.current?.attributes.linkedUserId;
   return {
     kind: "user", organizationId: identity.orgId, userId: identity.userId,
+    automated: automatedTurn(auth),
     linkedUserId: typeof linked === "string" ? linked : null,
   };
 }
 
-export async function sandboxSpace(auth: Auth): Promise<SandboxSpace> {
+export async function sandboxSpace(auth: Auth): Promise<WorkspaceSpace> {
   return spaceForAudience(auth, workspaceIdentity(auth), await requireTeamAudience(auth));
 }
 
@@ -139,7 +142,7 @@ export async function ensureWorkspaceMounts(
   const env = {
     BASH_ENV: "", ENV: "",
     WAKA_TEAM: mounts.team, WAKA_MEMBER: mounts.member ?? "", WAKA_LINKED: mounts.linkedMember ?? "",
-    WAKA_SKILLS: mounts.teamSkillsWritable ? "rw" : "ro",
+    WAKA_SKILLS: (mounts.teamSkillsWritable ? "rw" : "ro") + (mounts.automated ? ":automated" : ""),
   };
   const check = await sandbox.run({ command: CHECK, env, signal });
   if (check.exitCode === 0) return;
@@ -165,12 +168,26 @@ export async function ensureWorkspaceMounts(
   if (result.exitCode !== 0) throw new Error("Could not mount the workspace.");
 }
 
-async function mountWorkspaceSpaces(sandbox: SandboxRun, space: SandboxSpace, signal?: AbortSignal) {
+/** Linked spaces and automated turns must never expose the member's personal context through the shell. */
+export function workspacePolicy(bucket: string, space: WorkspaceSpace) {
+  const base = sandboxSpacePolicy({ bucket, space });
+  const mounts = sandboxSpaceMounts(space);
+  const restricted = space.automated && mounts.member ? space.organizationId + "/member/*" : mounts.linkedMember;
+  if (!restricted) return base;
+  const policy = JSON.parse(base);
+  // The grants already scope the bucket. Omitting its name from this deny keeps the STS policy under 2,048 characters.
+  policy.Statement.push({
+    Effect: "Deny", Action: ["s3:*"], Resource: ["arn:aws:s3:::*/" + restricted + PERSONAL_CONTEXT_PATH],
+  });
+  return JSON.stringify(policy);
+}
+
+async function mountWorkspaceSpaces(sandbox: SandboxRun, space: WorkspaceSpace, signal?: AbortSignal) {
   const config = readS3BlobConfig(process.env);
   const roleArn = config?.roleArn;
   if (!config || config.endpoint || !roleArn) throw new Error("The sandbox requires an AWS S3 bucket and OIDC role. Check WAKA_S3_BUCKET_NAME, WAKA_AWS_REGION and WAKA_AWS_ROLE_ARN.");
   const blobs = workspaceBlobStore(process.env, space.organizationId);
-  const mounts = { ...sandboxSpaceMounts(space), teamSkillsWritable: space.teamSkillsWritable };
+  const mounts = { ...sandboxSpaceMounts(space), teamSkillsWritable: space.teamSkillsWritable, automated: space.automated };
   await ensureWorkspaceMounts(sandbox, mounts, config, async () => {
     // s3fs needs a prefix to exist before mounting it, including for a new organization or member.
     const folders = [mounts.team + "/workspace/"];
@@ -184,13 +201,13 @@ async function mountWorkspaceSpaces(sandbox: SandboxRun, space: SandboxSpace, si
       roleArn,
       roleSessionName: ("waka-sandbox-" + (space.kind === "user" ? space.userId : space.organizationId)).slice(0, 64),
       clientConfig: { region: config.region },
-      policy: sandboxSpacePolicy({ bucket: config.bucket, space }),
+      policy: workspacePolicy(config.bucket, space),
       durationSeconds: 900,
     })();
   }, signal);
 }
 
-export async function mountWorkspace(sandbox: SandboxRun, space: SandboxSpace, signal?: AbortSignal) {
+export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace, signal?: AbortSignal) {
   try {
     await mountWorkspaceSpaces(sandbox, space, signal);
   } catch (error) {
@@ -199,13 +216,22 @@ export async function mountWorkspace(sandbox: SandboxRun, space: SandboxSpace, s
   }
 }
 
+/** Files here belong to this session's sandbox only. They are never stored for the team or a member. */
+export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
+  const result = await sandbox.run({
+    command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
+  });
+  if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
+  return SCRATCH_WORKSPACE;
+}
+
 export async function workspaceDirectory(ctx: {
   session: { auth: Auth };
   getSandbox(): Promise<SandboxRun>;
   abortSignal?: AbortSignal;
 }): Promise<string> {
   const auth = ctx.session.auth;
-  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack") return "/workspace";
+  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
   const identity = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);
@@ -220,12 +246,7 @@ export async function workspaceDirectory(ctx: {
       });
       if (cleanup.exitCode !== 0) throw new Error("Could not clean up the team workspace.");
     }
-    const result = await sandbox.run({
-      command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`,
-      signal: ctx.abortSignal,
-    });
-    if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
-    return SCRATCH_WORKSPACE;
+    return scratchWorkspace(sandbox, ctx.abortSignal);
   }
   const space = spaceForAudience(auth, identity, audience);
   if (!process.env.VERCEL) {
@@ -262,6 +283,47 @@ export function workspacePath(path: string, directory: string): string {
   return absolute;
 }
 
+// Eve runs sibling tools concurrently in the same model step. Track only live writers.
+const workspaceWriters = new Map<string, Set<Promise<boolean>>>();
+
+function writerKey(ctx: ToolContext) {
+  return JSON.stringify([ctx.session.id, ctx.session.turn?.id]);
+}
+
+function startWriter(ctx: ToolContext) {
+  const key = writerKey(ctx);
+  const writers = workspaceWriters.get(key) ?? new Set<Promise<boolean>>();
+  workspaceWriters.set(key, writers);
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  writers.add(promise);
+  return (completed: boolean) => {
+    resolve(completed);
+    writers.delete(promise);
+    if (!writers.size) workspaceWriters.delete(key);
+  };
+}
+
+export async function waitForWorkspaceWriters(ctx: ToolContext) {
+  const key = writerKey(ctx);
+  for (;;) {
+    ctx.abortSignal.throwIfAborted();
+    const writers = workspaceWriters.get(key);
+    if (!writers) return;
+    if ((await Promise.all(writers)).includes(false)) {
+      throw new Error("Wait for the generating tool to finish successfully and verify the file before sending.");
+    }
+  }
+}
+
+/** Wait for writers running beside a reader. Returns false when none were running. */
+async function siblingWritersSettled(ctx: ToolContext) {
+  const writers = workspaceWriters.get(writerKey(ctx));
+  if (!writers) return false;
+  await Promise.all(writers);
+  ctx.abortSignal.throwIfAborted();
+  return true;
+}
+
 export function withWorkspace<Input, Output>(
   tool: ToolDefinition<Input, Output>,
   fromWorkspace: (input: Input, directory: string) => Input,
@@ -270,13 +332,29 @@ export function withWorkspace<Input, Output>(
   return defineTool({
     ...tool,
     async *execute(input, ctx) {
-      const directory = await workspaceDirectory(ctx);
-      const resolved = fromWorkspace(input, directory);
-      const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
-      if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(TEAM_SKILLS_REFUSAL);
-      const result = await tool.execute(resolved, ctx);
-      if (result && typeof result === "object" && Symbol.asyncIterator in result) yield* result;
-      else yield result as Output;
+      const finish = writtenPaths || ctx.toolName === "bash" ? startWriter(ctx) : undefined;
+      let completed = false;
+      try {
+        const directory = await workspaceDirectory(ctx);
+        const resolved = fromWorkspace(input, directory);
+        const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
+        if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(TEAM_SKILLS_REFUSAL);
+        const result = await Promise.resolve(tool.execute(resolved, ctx)).catch(async (error: unknown) => {
+          // The model may read a file in the same step as the command that creates it.
+          if (finish || !(await siblingWritersSettled(ctx))) throw error;
+          return tool.execute(resolved, ctx);
+        });
+        if (result && typeof result === "object" && Symbol.asyncIterator in result) {
+          yield* result;
+          completed = true;
+        } else {
+          completed = ctx.toolName !== "bash" || (result !== null && typeof result === "object" &&
+            "status" in result && result.status === "completed" && "exitCode" in result && result.exitCode === 0);
+          yield result as Output;
+        }
+      } finally {
+        finish?.(completed);
+      }
     },
   });
 }

@@ -1,7 +1,7 @@
 ---
 id: top-ups
 title: Top-ups and auto top-up
-summary: How team admins buy extra credits with a card or Pix, set up auto top-up or a Pix top-up reminder with a spending limit, and find invoices.
+summary: How team admins buy extra credits with a card or Pix, set up auto top-up or a Pix top-up reminder with a spending limit, get low-credit warnings, and find invoices.
 category: billing
 visibility: public
 status: shipped
@@ -39,7 +39,10 @@ There are three ways to add credits, all on the Billing page:
 
 - The threshold must be lower than the credits in the pack. Saving changed settings also buys one pack or sends one Pix invoice if the balance is already at or below the threshold. Further spending while the balance stays low does not repeat the purchase or reminder.
 - The billing-period limit must cover at least one pack. Card admins get an email at 80% of the limit. When the next pack would exceed the limit, they get a pause notice instead. Automatic purchases can resume in the next period or if an admin raises the limit.
-- Waka emails admins when spending crosses 70%, 90% or 100% of period credits. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.
+- Waka emails admins when the team has used 70% and 90% of the credits it had after the last top-up or renewal, and when credits run out. Adding credits starts the count over. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.
+- Waka also sends these usage and budget alerts to admins by Slack DM, even without email delivery. Waka selects up to five admins with verified email addresses, earliest members first. Your email must match an active full account in the team’s connected Slack workspace. Members and channels never get these alerts.
+- The DM shows credits and an estimated run-out date. At 90%, it lists up to three upcoming tasks Waka would skip at zero, soonest first. You see only team tasks and your own personal tasks. The buttons open Billing to add credits or manage auto top-up. Receiving the DM costs no credits.
+- If any selected admin misses the DM at 70%, 90% or when auto top-up pauses at its limit, the next reply to an admin in web chat or a direct message (WhatsApp, Telegram, iMessage or Slack) includes the balance and a Billing link once. Adding credits first cancels the warning.
 - The largest pack is not offered for auto top-up; buy it with Top up.
 - If a card charge needs extra confirmation, auto top-up turns off and the admins get the invoice by email to pay it.
 - Top-ups do not change the plan. Ending the Team plan keeps top-up credits, but new top-ups need an active plan.

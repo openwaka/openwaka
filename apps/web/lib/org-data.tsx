@@ -4,14 +4,20 @@ import * as React from "react";
 import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 
 import {
+  fetchBrowserSignIns,
   fetchOrgBilling,
   fetchOrgBillingBalance,
+  fetchOrgBillingUsage,
+  fetchOrgGoal,
+  fetchOrgGoals,
   fetchOrgReminder,
   reminderDetailUrl,
   fetchOrgSetup,
   fetchOrgSkill,
+  fetchOrgSkillCommands,
   fetchOrgSkills,
 } from "@/lib/api/real-client";
+import type { UsageRange } from "@/lib/billing-model";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
 
 /**
@@ -59,12 +65,23 @@ const base = (orgId: string) => `/api/orgs/${orgId}`;
 /** Read endpoints for each page, keyed by their API URLs. */
 export const orgResources = {
   billing: (orgId: string) => api(`${base(orgId)}/billing`, () => fetchOrgBilling(orgId)),
+  billingUsage: (orgId: string, range: UsageRange, admin: boolean) =>
+    api(`${base(orgId)}/billing/usage?range=${range}#${admin ? "team" : "self"}`, () => fetchOrgBillingUsage(orgId, range)),
+  /** The member's own usage, for their profile. */
+  ownUsage: (orgId: string, range: UsageRange) =>
+    api(`${base(orgId)}/billing/usage?range=${range}&scope=self`, () => fetchOrgBillingUsage(orgId, range, true)),
   /** The account menu's balance. */
   billingBalance: (orgId: string) => api(`${base(orgId)}/billing?view=balance`, () => fetchOrgBillingBalance(orgId)),
   /** The member's setup progress, for the sidebar's setup card. */
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
+  /** The websites the member stays signed in to, for their profile. */
+  browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
+  goals: (orgId: string) => api(`${base(orgId)}/goals`, () => fetchOrgGoals(orgId)),
+  goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
+  /** The slash commands of web chat. */
+  skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
 };
 
@@ -199,9 +216,11 @@ function orgResourcesForHref(href: string, orgId: string | null, role: string | 
   const path = href.split(/[?#]/)[0];
   if (path === "/members") return [membersResource(orgId, role === "admin")];
   if (path === "/skills") return [orgResources.skills(orgId)];
-  const detail = path.match(/^\/(reminders|skills)\/([^/]+)$/);
+  if (path === "/goals") return [orgResources.goals(orgId)];
+  const detail = path.match(/^\/(goals|reminders|skills)\/([^/]+)$/);
   if (detail) {
     const id = decodeURIComponent(detail[2]);
+    if (detail[1] === "goals") return [orgResources.goal(orgId, id)];
     if (detail[1] === "reminders") return [orgResources.reminder(orgId, id)];
     return [orgResources.skill(orgId, id)];
   }

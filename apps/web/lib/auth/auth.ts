@@ -1,5 +1,5 @@
 import { queueAfterTransactionHook } from "@better-auth/core/context";
-import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables, whereSql } from "@waka/db";
+import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables } from "@waka/db";
 
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -13,22 +13,28 @@ import { checkBotId } from "botid/server";
 import { aisaLoginEnabled, aisaOAuthConfig } from "./aisa";
 import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
+import { slackLoginEnabled } from "./slack";
+import { slackInstallerPlugin } from "./slack-installer-plugin";
+import { joinSlackWorkspaceTeam, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
+import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
 import { sendInvitationEmail } from "./invitation-email";
 import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
 import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
 import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-limit";
 import { isFreshAuthSession } from "./session-freshness";
 import { stripePlugins } from "./stripe";
+import { verifiedMemberPlugin } from "./verified-member-plugin";
 import {
   activeAuthAdapter,
   cancelPendingInvitations,
   claimStarterCreditsForNewTeam,
   currentAuthTransaction,
   lockOrganization,
+  membershipLimit,
   recordInvalidInvitationForCancellation,
   transactionalOrganization,
 } from "./team-limit";
-import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail, SLACK_EMAIL_DOMAIN } from "./placeholder-email";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "./placeholder-email";
 import { isOrgAdminRole } from "../api/org-role";
 import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
@@ -37,15 +43,13 @@ import { createDubClient, dubPlugin, qualifyDubLead } from "../analytics/dub";
 import { captureProductEvent } from "../analytics/product-server";
 import { captureConversion, conversionId } from "../analytics/server";
 import { signupAttribution } from "../analytics/attribution";
-import { GOOGLE_CLICK_COOKIE, GOOGLE_CLICK_PATH } from "../analytics/google-click";
+import { CLICK_COOKIES, CLICK_PATH } from "../analytics/ad-click";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
 import { isPublicDestination, isPublicRegistration } from "../analytics/private-links";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
-/** A team has at most this many members apart from Slack auto-members. */
-const MEMBERSHIP_LIMIT = 100;
 const INVITATION_EMAIL_LIMIT = 50;
 const INVITATION_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -59,7 +63,7 @@ function assertOrgRole(role: string) {
 const SIGN_IN_CODE_TTL_SECONDS = 600;
 
 /**
- * Validate team name, avatar, Waka name, reply language and time zone on creation and settings updates
+ * Validate team profile and Waka preferences on creation and settings updates
  * (lib/team-settings.ts).
  * Return 400 with the field's error code for invalid input. Otherwise write normalized values, trimming excess
  * whitespace and storing an empty Waka name as null.
@@ -124,6 +128,10 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
         && await ctx.context.internalAdapter.findUserByEmail(newEmail.toLowerCase())) {
       throw APIError.fromStatus("BAD_REQUEST", { message: "Email already in use" });
     }
+  }
+  if (ctx.path === "/sign-in/social" && ctx.body?.provider === "slack") {
+    const team = await slackWorkspaceForReturn(ctx.body.callbackURL);
+    if (team) return { context: { body: { ...ctx.body, additionalParams: { ...ctx.body.additionalParams, team } } } };
   }
   // Pin the session default so the endpoint and its transaction lock address the same team.
   if ((ctx.path === "/organization/remove-member" || ctx.path === "/organization/update-member-role") && !ctx.body?.organizationId) {
@@ -278,17 +286,18 @@ function buildAuth(passwordSignIn: boolean) {
   const aisa = aisaLoginEnabled(process.env) ? [aisaOAuthConfig(process.env)] : [];
   const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
-  const google = googleLoginEnabled({
-    GOOGLE_CLIENT_ID: googleClientId,
-    GOOGLE_CLIENT_SECRET: googleClientSecret,
-  })
-    ? {
-        google: {
-          clientId: googleClientId ?? "",
-          clientSecret: googleClientSecret ?? "",
-        },
-      }
-    : undefined;
+  const slackClientId = process.env.SLACK_CLIENT_ID?.trim();
+  const slackClientSecret = process.env.SLACK_CLIENT_SECRET?.trim();
+  const teams = teamsSignInSettings();
+  const socialProviders = {
+    ...(googleLoginEnabled(process.env)
+      ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
+      : {}),
+    ...(slackLoginEnabled(process.env)
+      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", mapProfileToUser: rememberSlackIdentity } }
+      : {}),
+    ...(teams ? { microsoft: teamsSignInProvider(teams) } : {}),
+  };
 
   return betterAuth({
     baseURL: authBaseURL(),
@@ -306,7 +315,7 @@ function buildAuth(passwordSignIn: boolean) {
       },
     },
     // Authenticated `/link-social` may link an account with a different email, and verified email-OTP accounts may
-    // unlink any provider. Google and AIsa keep Better Auth's default verified-email checks.
+    // unlink any provider. Every provider keeps Better Auth's default verified-email checks.
     account: {
       accountLinking: {
         enabled: true,
@@ -323,15 +332,23 @@ function buildAuth(passwordSignIn: boolean) {
             const headers = ctx?.headers ?? ctx?.request?.headers;
             const method = ctx?.path === "/sign-in/email-otp" ? "email_otp"
               : ctx?.path === "/sign-up/email" ? "password"
-              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" ? ctx.params.id : "other";
+              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" || ctx?.params?.id === "slack" || ctx?.params?.id === "microsoft" ? ctx.params.id
+              // Adding Waka from Slack signs up without a provider callback (slack-installer-plugin.ts).
+              : ctx?.body?.provider === "slack" ? "slack" : "other";
             const uuid = conversionId("waka_signed_up", user.id);
+            // An address that came from Slack is used for the account only: no welcome email, ad attribution or analytics profile.
+            if (method === "slack") {
+              captureConversion("waka_signed_up", user.id, undefined, { event_id: uuid, method }, { uuid, timestamp: user.createdAt });
+              return;
+            }
             // The provider's Referer cannot tell an invitation callback from a public sign-up.
-            const raw = ctx?.getCookie(GOOGLE_CLICK_COOKIE);
-            const oauth = raw && (method === "google" || method === "aisa") ? await getOAuthState() : null;
+            const google = ctx?.getCookie(CLICK_COOKIES.google);
+            const meta = ctx?.getCookie(CLICK_COOKIES.meta);
+            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "microsoft") ? await getOAuthState() : null;
             const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
             const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
               && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"
-              ? await signupAttribution(user.id, raw, user.createdAt) : undefined;
+              ? await signupAttribution(user.id, { google, meta }, user.createdAt) : undefined;
             captureConversion("waka_signed_up", user.id, user.email, {
               event_id: uuid, method, ...click,
             }, { uuid, timestamp: user.createdAt });
@@ -339,9 +356,9 @@ function buildAuth(passwordSignIn: boolean) {
             if (
               ctx
               && metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID)
-              && isPublicRegistration(ctx.headers ?? ctx.request?.headers)
+              && (process.env.WAKA_META_ADS_ATTRIBUTION === "1" ? click?.fbc : isPublicRegistration(headers))
             ) {
-              ctx.setCookie(META_PIXEL_REGISTRATION_COOKIE, "1", {
+              ctx.setCookie(META_PIXEL_REGISTRATION_COOKIE, click?.fbc ? uuid : "1", {
                 path: "/",
                 maxAge: 600,
                 sameSite: "lax",
@@ -354,15 +371,29 @@ function buildAuth(passwordSignIn: boolean) {
       },
       session: {
         create: {
+          // Signing in with Slack or Microsoft joins the team that workspace or organization is connected to and opens it.
+          // This is best effort: any failure leaves the sign-in as it is.
+          before: async (session, ctx) => {
+            const provider = ctx?.params?.id;
+            if (provider !== "slack" && provider !== "microsoft") return;
+            try {
+              const organizationId = await (provider === "slack" ? joinSlackWorkspaceTeam : joinTeamsOrganization)(session.userId);
+              if (organizationId && !session.activeOrganizationId) return { data: { activeOrganizationId: organizationId } };
+            } catch (error) {
+              console.error(JSON.stringify({ event: `waka.${provider === "slack" ? "slack" : "teams"}_sign_in_team.failed`, reason: error instanceof Error ? error.name : "unknown" }));
+            }
+          },
           after: async (session, ctx) => {
             // A returning account also consumes the click so it cannot follow a different person on this browser.
-            if (ctx?.getCookie(GOOGLE_CLICK_COOKIE)) ctx.setCookie(GOOGLE_CLICK_COOKIE, "", { path: GOOGLE_CLICK_PATH, maxAge: 0 });
+            for (const name of Object.values(CLICK_COOKIES)) {
+              if (ctx?.getCookie(name)) ctx.setCookie(name, "", { path: CLICK_PATH, maxAge: 0 });
+            }
             captureConversion("waka_signed_in", session.userId);
           },
         },
       },
     },
-    socialProviders: google,
+    socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
     emailAndPassword: { enabled: passwordSignIn, minPasswordLength: 12 },
     disabledPaths: passwordSignIn ? DISABLED_AUTH_PATHS : [...DISABLED_AUTH_PATHS, "/sign-up/email", "/sign-in/email"],
     hooks: {
@@ -450,20 +481,32 @@ function buildAuth(passwordSignIn: boolean) {
         // creatorRole extends the last-admin protection to leaving, removal and demotion.
         roles: { admin: ownerAc, member: memberAc },
         creatorRole: "admin",
-        membershipLimit: async (_user, organization) =>
-          MEMBERSHIP_LIMIT + await currentAuthTransaction().$count(tables.member, whereSql("member", { organizationId: organization.id, user: { email: { ilike: "%" + `@${SLACK_EMAIL_DOMAIN}` } } })),
+        membershipLimit: (_user, organization) => membershipLimit(currentAuthTransaction(), organization.id),
         // Without email delivery, the opaque invitation link and matching account email authorize acceptance.
         requireEmailVerificationOnInvitation: !passwordSignIn,
         // See schema.ts for the organization and member extension fields below.
         // Only /api/orgs/{orgId}/invite-link reads or writes inviteToken. Better Auth does not expose it.
         schema: {
+          member: {
+            additionalFields: {
+              defaultModel: { type: "string", required: false, input: false, returned: false },
+            },
+          },
           organization: {
             additionalFields: {
+              defaultModel: { type: "string", required: false, input: false, returned: false },
+              fastModel: { type: "string", required: false, input: false, returned: false },
+              deepModel: { type: "string", required: false, input: false, returned: false },
               starterCreditsEligible: { type: "boolean", required: false, input: false, returned: false },
               wakaName: { type: "string", required: false, input: true },
               replyLanguage: { type: "string", required: false, input: true },
+              personality: { type: "string", required: false, input: true },
+              workspaceInstructions: { type: "string", required: false, input: true },
               // IANA name, checked with isIanaTimeZone in teamPatchOrThrow (the organization routes skip field validators).
               timeZone: { type: "string", required: false, input: true },
+              // Written by PATCH /api/orgs/[orgId]/team and by the proactive routines.
+              coverOutOfOffice: { type: "boolean", required: false, input: false, returned: false },
+              lastHumanActivityAt: { type: "date", required: false, input: false, returned: false },
               inviteToken: { type: "string", required: false, input: false, returned: false },
               autoTopUpMode: { type: "string", required: false, input: false, returned: false },
               autoTopUpAmountMicros: { type: "number", bigint: true, required: false, input: false, returned: false },
@@ -513,8 +556,8 @@ function buildAuth(passwordSignIn: boolean) {
           },
           beforeUpdateMemberRole: async ({ newRole, user }) => {
             assertOrgRole(newRole);
-            if (newRole === "admin" && isSlackPlaceholderEmail(user.email)) {
-              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Slack members cannot become admins" });
+            if (newRole === "admin" && isTeamPlaceholderEmail(user.email)) {
+              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Channel-only members cannot become admins" });
             }
           },
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {
@@ -557,6 +600,8 @@ function buildAuth(passwordSignIn: boolean) {
       ...(dub ? [dubPlugin(dub)] : []),
       ...stripePlugins(dub),
       genericOAuth({ config: [...aisa] }),
+      slackInstallerPlugin(),
+      verifiedMemberPlugin(),
       // Email code sign-in registers an unknown address with emailVerified set to true.
       // Store only code hashes. Without Resend, log the code server-side outside production. In production, signInCodesOnly returns 503.
       // Log delivery failures. Better Auth does not propagate these errors to the endpoint, so the user can request a resend.

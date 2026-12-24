@@ -14,6 +14,11 @@ concurrency:
 
 jobs:
   e2e:
+    # One after another, the specs take longer than the time limit.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -67,13 +72,18 @@ jobs:
             next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             next-e2e-${{ runner.os }}-
 
-      - run: pnpm e2e
+      # Starting a sandbox container gives Docker's bridge and the container's interface an IPv6 address. Chromium then drops
+      # every request that is waiting for a connection (net::ERR_NETWORK_CHANGED), so a page loses a message or its account.
+      - name: Keep new containers from interrupting the browser
+        run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 net.ipv6.conf.docker0.disable_ipv6=1
+
+      - run: pnpm e2e --shard ${{ matrix.part }}/4
 
       - name: Upload e2e output
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-${{ github.run_id }}
+          name: e2e-${{ github.run_id }}-${{ matrix.part }}
           path: .e2e/
           include-hidden-files: true
           if-no-files-found: error

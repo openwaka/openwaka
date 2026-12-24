@@ -10,6 +10,10 @@ import { Loader2, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 
+import { AccountContext } from "@/components/account-context";
+import { AccountUsage } from "@/components/account-usage";
+import { BrowserSignIns } from "@/components/browser-sign-ins";
+import { MicrosoftAccount } from "@/components/microsoft-account";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -19,6 +23,7 @@ import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useBrowserTimeZone } from "@/hooks/use-browser-time-zone";
 import { useSwitchLocale } from "@/hooks/use-switch-locale";
+import { useTabParam } from "@/hooks/use-tab-param";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,8 +40,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authClient } from "@/lib/auth/client";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { billingCopy } from "@/lib/billing-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { isLocale, LOCALES, LOCALE_LABELS, type Locale } from "@/lib/locale";
 import { canonicalTimeZone, looksLikeIana, timeZoneOptions } from "@/lib/time-zone";
@@ -59,8 +66,13 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 const panel = settingsPanel;
 const Section = SettingsSection;
 
-/** emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email. */
-export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
+/**
+ * emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email.
+ * microsoft: this deployment offers sign-in with Microsoft Teams, so a Microsoft account can be connected.
+ * creditUsd: the value of a credit, null when billing is off and there is no usage to show.
+ */
+export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes: boolean; microsoft: boolean; creditUsd: string | null }) {
+  const [requestedTab, changeTab] = useTabParam("profile");
   const { locale, t } = useLocale();
   const switchLocale = useSwitchLocale();
   const router = useRouter();
@@ -196,17 +208,45 @@ export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
   const currentOrg = workbench.organizations.find((org) => org.id === workbench.orgId) ?? null;
   const nameValue = nameDraft ?? user.name;
 
-  return (
-    <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
-      <PageHeader
-        title={t("accountTitle")}
-        actions={
+  const usage = creditUsd !== null && workbench.orgId ? { creditUsd, orgId: workbench.orgId } : null;
+  const showContext = workbench.orgId && requestedTab === "context";
+  const showUsage = usage && requestedTab === "usage";
+  const header = (
+    <PageHeader
+      title={t("accountTitle")}
+      actions={
+        <>
+          {workbench.orgId ? (
+            <Tabs className="max-sm:[&_[role=tab]]:px-2" value={showUsage ? "usage" : showContext ? "context" : "profile"} onValueChange={changeTab}>
+              <TabsList aria-label={t("accountTitle")}>
+                <TabsTrigger value="profile">{t("accountTitle")}</TabsTrigger>
+                <TabsTrigger value="context">{t("accountContext")}</TabsTrigger>
+                {usage ? <TabsTrigger value="usage">{billingCopy(locale).usage}</TabsTrigger> : null}
+              </TabsList>
+            </Tabs>
+          ) : null}
           <Button type="button" variant="outline" disabled={signingOut} onClick={() => void onSignOut()}>
             <LogOut />
             {signingOut ? t("accountSigningOut") : t("accountSignOut")}
           </Button>
-        }
-      />
+        </>
+      }
+    />
+  );
+  if (showUsage || showContext) {
+    return (
+      <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+        {header}
+        {showUsage ? <AccountUsage key={usage.orgId} {...usage} /> : (
+          <AccountContext key={workbench.orgId} orgId={workbench.orgId!} userId={user.id} />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+      {header}
 
       <Section title={t("accountProfile")}>
         <div className={panel}>
@@ -253,6 +293,7 @@ export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
               </div>
             </SettingRow>
           ) : null}
+          {microsoft ? <MicrosoftAccount /> : null}
           <SettingRow label={t("membersRoleLabel")}>
             <span className="block text-sm text-foreground/80">{workbench.role ? t(roleKey(workbench.role)) : "—"}</span>
           </SettingRow>
@@ -287,6 +328,8 @@ export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
           </SettingRow>
         </div>
       </Section>
+
+      {workbench.orgId ? <BrowserSignIns key={workbench.orgId} orgId={workbench.orgId} /> : null}
 
       <Section title={t("accountOrganizations")}>
         {workbench.organizations.length === 0 ? (

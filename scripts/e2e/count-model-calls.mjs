@@ -34,7 +34,8 @@ if (log && original) {
           const memoryRoles = request.prompt.filter((message) => JSON.stringify(message.content).includes("# Persistent memories for personal")).map((m) => m.role);
           const memoryTools = (request.tools ?? []).map((item) => item.name).filter((name) => name?.endsWith("_memory"));
           const loadedSkill = tool?.toolName === "eve__skill" ? JSON.parse(tool.input).name : undefined;
-          appendFileSync(log, JSON.stringify({ at, pid: process.pid, status: response.status, loadedSkill, calledTools: tools.map(t => t.toolName), memoryRoles, memoryTools, costUsd: costs.at(-1) ?? null }) + "\n");
+          const modelId = fake ? new Headers(init.headers).get("ai-language-model-id") : undefined;
+          appendFileSync(log, JSON.stringify({ at, pid: process.pid, status: response.status, modelId, loadedSkill, calledTools: tools.map(t => t.toolName), memoryRoles, memoryTools, costUsd: costs.at(-1) ?? null }) + "\n");
         },
         () => appendFileSync(log, JSON.stringify({ at, pid: process.pid, status: response.status, costUsd: null }) + "\n"),
       );
@@ -45,7 +46,11 @@ if (log && original) {
 
 function fakeModelResponse({ prompt }) {
   const userIndex = prompt.findLastIndex((message) => message.role === "user");
-  const text = prompt[userIndex]?.content.filter((part) => part.type === "text").map((part) => part.text).join("\n") ?? "";
+  // Eve can coalesce consecutive deliveries as separate user messages in the same turn.
+  let first = userIndex;
+  while (prompt[first - 1]?.role === "user") first--;
+  const text = prompt.slice(first, userIndex + 1).flatMap(message => message.content)
+    .filter(part => part.type === "text").map(part => part.text).join("\n");
   const calls = prompt.slice(userIndex + 1).flatMap((message) => message.content)
     .filter((part) => part.type === "tool-call");
   const step = (type, extra) => ({ type, ...extra });
@@ -69,6 +74,12 @@ function fakeModelResponse({ prompt }) {
     ];
     reason = "tool-calls";
     inputTokens = 108_755; // Gateway reports usage across the in-generation search loop.
+  } else if (text.includes("#e2e app-trigger ") && !calls.length) {
+    const connectionId = text.match(/#e2e app-trigger ([\w-]+)/)?.[1];
+    const input = { kind: "app", connectionId, triggerId: "linear.on_issue_event", config: {},
+      title: "Support requests", instruction: "Summarize each new issue." };
+    chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
+    reason = "tool-calls";
   } else if (text.includes("#e2e delete-doc ") && !calls.length) {
     const docId = text.match(/#e2e delete-doc ([\da-f-]+)/)?.[1];
     chunks = [step("tool-call", { toolCallId: "delete-doc", toolName: "delete_doc", input: JSON.stringify({ docId }) })];

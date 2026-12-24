@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth/client";
 import { suggestAccountName, ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
 import { errorCopyKey } from "@/lib/error-copy";
+import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { WakaMark } from "@/components/waka-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +21,7 @@ import {
   saveConnectorCustom,
   startConnectorOAuth,
 } from "@/lib/api/real-client";
+import type { AdminApproval } from "@/lib/microsoft-approval";
 import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
@@ -52,16 +54,32 @@ export type CatalogCard = {
   accounts: { active: number; reconnecting: number; expired: number };
   usage?: number;
   oauthSetup?: { configurable: boolean; unavailable: boolean };
+  adminApproval?: AdminApproval | null;
 };
+
+export type AccountTeammate = { memberId: string; userId: string; name: string; email: string };
 
 export type AccountRow = {
   id: string;
+  /** Who owns it: a shared account is still its owner's personal account. */
   scope: ConnectionScope;
+  /** Who can use it. */
+  accessScope: ConnectionScope | "shared";
+  isOwner: boolean;
+  /** Filled in for the owner only. */
+  sharedWith: AccountTeammate[];
+  /** The owner, on an account a teammate shares with the current member. */
+  sharedBy: AccountTeammate | null;
+  canShareToTeam: boolean;
   allowExternalChannels?: boolean;
   canManage: boolean;
   label: string;
   /** reconnecting: a sign-in to reconnect it was started and is not finished. */
   status: "active" | "reconnecting" | "expired";
+  /** Like the card's, for the app a reconnect of this account signs in with. */
+  adminApproval?: AdminApproval | null;
+  /** Whether the owner can ask Waka in comments on their Google files. Null where it is not offered. */
+  commentRequests?: boolean | null;
   addedBy: { id: string; name: string; email: string; image: string | null } | null;
   addedAt: string;
 };
@@ -69,6 +87,7 @@ export type AccountRow = {
 export type ServiceAccountsBody = {
   canManage: boolean;
   externalPermissionsEnabled?: boolean;
+  appEventsAvailable?: boolean;
   service: CatalogCard;
   accounts: AccountRow[];
   oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;
@@ -223,7 +242,7 @@ export function ConnectDialog({
   card: CatalogCard | null;
   /** Names of the accounts this service already shows, so the proposed name for a new one is free. */
   takenNames?: readonly string[];
-  target?: { connectionId: string; label: string; scope: ConnectionScope } | null;
+  target?: { connectionId: string; label: string; scope: ConnectionScope; adminApproval?: AdminApproval | null } | null;
   canManage: boolean;
   onClose: () => void;
   onDone: (connectionId: string, scope: ConnectionScope) => void;
@@ -250,6 +269,8 @@ export function ConnectDialog({
   const [missingRequired, setMissingRequired] = React.useState(false);
   const [oauthPhase, setOauthPhase] = React.useState<"form" | "progress">("form");
   const [busy, setBusy] = React.useState(false);
+  /** The last sign-in window closed without connecting. Microsoft may have asked for an administrator there. */
+  const [incomplete, setIncomplete] = React.useState(false);
   /** Remember which row holds this OAuth attempt so the popup callback can confirm the same attempt. */
   const attemptRef = React.useRef<string | null>(target?.connectionId ?? null);
   const stopOauth = React.useRef<(() => void) | null>(null);
@@ -269,10 +290,10 @@ export function ConnectDialog({
     userName: user?.name,
     email: visibleEmail(user?.email),
     service: card.displayName,
-    teamName: t("connectorSuggestTeamName", { name: card.displayName }),
     taken: takenNames,
   });
   const accountName = (typedName ?? suggestedName).trim();
+  const adminApproval = target ? target.adminApproval : card.adminApproval;
   /** Only a new account is named here; a reconnect keeps its name. */
   const newName = target ? {} : { label: accountName };
   const connecting = oauthPhase === "progress";
@@ -318,6 +339,7 @@ export function ConnectDialog({
       return;
     }
     setOauthPhase("form");
+    setIncomplete(true);
     failed("oauth_incomplete");
   };
 
@@ -536,6 +558,9 @@ export function ConnectDialog({
             />
           ))}
         </form>
+      ) : null}
+      {incomplete && method === "oauth" && adminApproval ? (
+        <AdminApprovalLink approval={adminApproval} surface="console" organizationId={organizationId} />
       ) : null}
       {onConfigureOAuth ? <Button type="button" variant="link" onClick={onConfigureOAuth}>{t("connectorConnectionSettings")}</Button> : null}
       {missingRequired ? <p className="text-[13px] text-destructive">{t("connectorErrorRequired")}</p> : null}

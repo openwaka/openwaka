@@ -17,7 +17,8 @@ export default defineEval<typeof config>({
       const { chatAppTools } = await import("../../agent/tools/chat-apps");
       const { requireMember } = await import("../../agent/lib/tool-support");
       const removed = await f.member(), admin = await f.teammate(removed.orgId, "admin");
-      const team = await mailbox(f, admin, "Team inbox", true), own = await mailbox(f, admin, "Private");
+      const owner = await f.teammate(removed.orgId, "admin");
+      const team = await mailbox(f, owner, "Team inbox", true), own = await mailbox(f, admin, "Private");
       const read = (account: string, scope: string) => ({ actionId: "gmail.fetch_emails", account, scope, input: { query: "review" } });
       const input = read(team.account, "team"), web = await f.web(removed), gate = f.gate();
       f.script = async (_, i) => {

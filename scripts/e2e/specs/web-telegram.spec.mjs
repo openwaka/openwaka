@@ -24,7 +24,7 @@ test("Chat apps explains Telegram setup to admins and members when the token is 
     const card = page.getByRole("region", { name: "Not set up" }).getByRole("region", { name: "Telegram" });
     await card.getByText(guidance, { exact: true }).waitFor();
     t.assert.equal(await page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "Telegram" }).count(), 0);
-    t.assert.equal(await page.getByRole("button", { name: "Link Telegram", exact: true }).count(), 0);
+    t.assert.equal(await card.getByRole("button", { name: "Connect", exact: true }).count(), 0);
     // Only admins get the setup guide; the page never names environment variables.
     const guide = card.getByRole("link", { name: "Setup guide" });
     t.assert.equal(await guide.count(), person === admin ? 1 : 0);
@@ -59,7 +59,9 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       modelCalls.push(input);
       const prompt = JSON.stringify(input.prompt);
       const schedule = prompt.includes("Schedule Telegram test") && !prompt.includes("telegram-task") && !prompt.includes("Run the Telegram test");
-      const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes("telegram-zh-task");
+      // The typed yes withdraws the card, and the model asks for the same task again.
+      const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
+      const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
       const reply = prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
@@ -71,7 +73,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
         type: "tool-call", toolCallId: "telegram-task", toolName: "schedule_task",
         input: JSON.stringify({ title: "Telegram test", instruction: "Run the Telegram test", kind: "interval", everyMinutes: 30 }),
       }] : zhSchedule ? [{
-        type: "tool-call", toolCallId: "telegram-zh-task", toolName: "schedule_task",
+        type: "tool-call", toolCallId: zhTask, toolName: "schedule_task",
         input: JSON.stringify({ title: "喝水提醒", instruction: "提醒我喝水", kind: "interval", everyMinutes: 30 }),
       }] : [
         { type: "text-start", id: "reply" },
@@ -153,14 +155,16 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
 
     const adminPage = await t.page(admin);
     await adminPage.goto(web.url + "/channels");
-    // Once set up, Telegram is a personal chat app: each member links their own account.
-    await adminPage.getByRole("region", { name: "Personal chat apps" }).getByRole("button", { name: "Link Telegram", exact: true }).waitFor();
+    // Once set up, Telegram is a personal chat app: each member connects their own account.
+    const cardOn = (page) => page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "Telegram" });
+    await cardOn(adminPage).getByRole("button", { name: "Connect", exact: true }).waitFor();
     t.assert.deepEqual(botCalls.map(({ method }) => method), ["getMe", "setWebhook"]);
     t.assert.deepEqual(botCalls[1].input, { url: webhookUrl, secret_token: secret, allowed_updates: ["message", "callback_query"] });
 
     const page = await t.page(member);
     await page.goto(web.url + "/channels");
-    await page.getByRole("button", { name: "Link Telegram", exact: true }).click();
+    const telegramCard = cardOn(page);
+    await telegramCard.getByRole("button", { name: "Connect", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Telegram" });
     const open = dialog.getByRole("link", { name: "Open Telegram" });
     await open.waitFor();
@@ -178,16 +182,15 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal((await webhook(text(sender, start))).status, 200);
     await findReply(sender, "Linked to Waka for Telegram shop");
     await dialog.getByText("Message Waka in Telegram to start chatting.").waitFor();
-    t.assert.equal(await dialog.getByRole("link", { name: "Open chat", exact: true }).getAttribute("href"), "https://t.me/WakaE2eBot");
-    await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows the link is done." });
+    await dialog.getByText("Connected", { exact: true }).waitFor();
+    await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows Telegram as connected." });
     await page.keyboard.press("Escape");
-    const telegramCard = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "Telegram" });
-    const unlink = telegramCard.getByRole("button", { name: "Unlink", exact: true });
-    await unlink.waitFor();
+    await telegramCard.getByText(/^· [A-Z][a-z]{2} \d{1,2}, \d{4}$/).waitFor();
+    await telegramCard.getByRole("button", { name: "Manage", exact: true }).waitFor();
     const openChat = telegramCard.getByRole("link", { name: "Open chat", exact: true });
     await openChat.waitFor();
     t.assert.equal(await openChat.getAttribute("href"), "https://t.me/WakaE2eBot");
-    await t.screenshot(page, "linked", { caption: "Chat apps reflects the completed Telegram link with Open chat and Unlink." });
+    await t.screenshot(page, "linked", { caption: "Chat apps shows Telegram as connected, with Open chat and Manage." });
     t.assert.deepEqual(botCalls.filter(({ method }) => method === "getMe" || method === "setWebhook").map(({ method }) => method), ["getMe", "setWebhook"]);
 
     // A linked Telegram is a delivery target on Scheduled tasks. The task goes to the same private chat Waka replies in.
@@ -199,7 +202,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await taskDialog.getByLabel("What should Waka do?").fill("Remind me to check today's orders.");
     await taskDialog.getByRole("combobox", { name: "Send to" }).click();
     await tasks.getByRole("option", { name: "Telegram" }).click();
-    await t.screenshot(tasks, "telegram-task", { caption: "With Telegram linked, a new scheduled task can be sent to the member's Telegram chat." });
+    await t.screenshot(tasks, "telegram-task", { caption: "With Telegram connected, a new scheduled task can be sent to the member's Telegram chat." });
     await taskDialog.getByRole("button", { name: "Create task" }).click();
     await tasks.getByRole("button", { name: "Open Morning orders", exact: true }).waitFor({ timeout: 30_000 });
     const { items: scheduled } = await t.api(member, `/api/orgs/${team.id}/reminders`);
@@ -276,18 +279,18 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await findReply(sender, "Workspace file delivered.");
 
     // Chinese prompt on an English-locale account renders localized buttons (批准/拒绝),
-    // accepts typed "同意" directly (editing card to 已批准), and handles follow-up "你好" without re-prompting.
+    // lets the model read a typed yes and run the same task without a second card, and handles follow-up "你好" without re-prompting.
     t.assert.equal((await webhook(text(sender, "每30分钟提醒我一次喝水"))).status, 200);
     const zhApproval = await findReply(sender, "安排「喝水提醒」吗？");
     const zhButtons = zhApproval.input.reply_markup.inline_keyboard.flat();
     t.assert.deepEqual(zhButtons.map(({ text }) => text), ["批准", "拒绝"]);
-    t.assert.equal((await webhook(text(sender, "同意"))).status, 200);
+    t.assert.equal((await webhook(text(sender, "行，就这样"))).status, 200);
     await findReply(sender, "喝水提醒已保存。");
     await waitFor(
       () => botCalls.some(({ method, input }) =>
         method === "editMessageText" && Number(input.message_id) === zhApproval.id &&
-        typeof input.text === "string" && input.text.endsWith("\n\n已批准")),
-      { message: "localized Telegram approval status edit (已批准)" },
+        typeof input.text === "string" && input.text.endsWith("\n\n无需再确认")),
+      { message: "localized Telegram approval status edit (无需再确认)" },
     );
     t.assert.equal(
       (await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "喝水提醒"])).length,
@@ -303,8 +306,9 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["zh", member.userId]);
     const beforeBlocked = modelCalls.length;
-    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '1 minute',
-      "localStart" = date_trunc('minute', now()) - interval '1 minute' WHERE id = $1`, [task.id]);
+    // A task runs once per scheduled minute, so stay well clear of the minute the first run used.
+    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '10 minutes',
+      "localStart" = date_trunc('minute', now()) - interval '10 minutes' WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     await findReply(sender, "「Telegram test」未能运行，因为团队积分已用完。请联系管理员充值。");
     const notice = "你的团队积分已用完。请联系管理员充值。";
@@ -315,8 +319,15 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     }
     t.assert.equal(modelCalls.length, beforeBlocked);
 
-    await unlink.click();
-    await telegramCard.getByRole("button", { name: "Link Telegram", exact: true }).waitFor();
+    // The page was opened in English, before the member's language changed. Disconnect asks first.
+    await telegramCard.getByRole("button", { name: "Manage", exact: true }).click();
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Disconnect Telegram?" });
+    await confirm.getByText("your scheduled tasks no longer arrive there").waitFor();
+    await t.screenshot(page, "disconnect-confirm", { caption: "Disconnecting Telegram asks first and says what stops." });
+    await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await telegramCard.getByRole("button", { name: "Connect", exact: true }).waitFor();
+    await dialog.waitFor({ state: "detached" });
     t.assert.equal(await telegramCard.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
     t.assert.equal((await webhook(text(sender, "After unlink"))).status, 200);
     const relink = await findReply(sender, "link your Telegram account from Chat apps first");

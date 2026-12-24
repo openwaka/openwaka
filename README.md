@@ -24,7 +24,7 @@ If you find me useful, please [**give me a star ⭐**](https://github.com/openwa
 ## Why OpenWaka?
 
 - **One AI employee per team, not one bot per person.** Skills, Docs, files and connected apps are set up once, and every member's conversations use them.
-- **Private conversations.** Each member talks to Waka on their own. History never crosses members or teams, even in a shared Slack thread.
+- **Private chats and shared threads.** Direct chats stay private. By default, teammates can build on each other’s requests in the same Slack thread. Only the requester can approve an action.
 - **Asks before anything hard to undo.** Sending, posting, deleting, paying and recurring tasks wait for a member's approval in the chat ([what needs approval](docs/security.md#actions-that-need-a-members-approval)).
 
 From the agent to the team console, you can inspect the code, change how Waka works and [deploy your own copy](#deploy-on-vercel) on Vercel.
@@ -115,7 +115,7 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 - **[Approvals](docs/security.md#actions-that-need-a-members-approval)** — Outgoing and destructive connector actions, MCP tools that are not read-only, paid lookups over the budget, most new scheduled tasks and session spending wait for a member. A scheduled run cannot approve anything, so those actions are refused there.
 - **[Built-in skills](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint and PDF, plus research on ad libraries, Amazon categories, B2B leads, influencer outreach, competitor sites, keywords, social trends, demand signals, customer reviews, account tracking, Chinese social content and AI search visibility.
 - **[Memory](docs/agent.md#conversation-memory)** — Team, personal and channel memory, so what one member teaches Waka helps the team without exposing private facts.
-- **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.5. Optionally your own OpenAI-compatible endpoint, set with `WAKA_MODEL_BASE_URL`.
+- **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.6. Optionally your own OpenAI-compatible endpoint, set with `WAKA_MODEL_BASE_URL`.
 - **[Teams](docs/auth-and-teams.md)** — Admins can invite members, assign roles and connect internal tools via [custom MCP servers](docs/integrations.md#custom-mcp-servers). Choose [sign-in methods](docs/auth-and-teams.md#sign-in-methods) at deployment.
 - **[Credits](docs/billing.md)** — When billing is enabled, check the shared prepaid balance and usage in **Billing**. Admins can manage top-ups when Stripe is configured.
 - **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese, Brazilian Portuguese or German in **Profile**. Waka replies in the language of your latest message.

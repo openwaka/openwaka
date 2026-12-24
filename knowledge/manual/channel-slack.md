@@ -29,7 +29,7 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 
 ## How to use it
 
-Mention @Waka on new posts. In a channel or DM, admins can ask “Reply here without a mention” or “everywhere” and approve. In **Chat apps → Slack → Manage channels**, the top switch includes future internal channels. **Edit** sets lasting exceptions. Rooms with guests or outsiders need a mention. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads, not messages to others.
+Mention @Waka on new posts. Admins can ask “Reply here without a mention” or “everywhere” and approve. The **Manage channels** switch includes future internal channels. **Edit** sets lasting exceptions. Rooms with guests or outsiders need a mention. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads, not messages to others.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 
@@ -53,9 +53,9 @@ Disconnect by chat, in Chat apps or in Slack to stop replies and clear the cache
 - Ask for edits without @Waka while a card is open. To approve, click or address @Waka alone. Unmentioned replies never approve.
 - Slack-only members have team and channel memory. Sign in with Slack for console access, personal memory and eligibility for admin roles.
 - Guests need an admin’s invitation and a verified Slack email matching their team account.
-- Slack Connect admins can pause external rooms or allow team resources. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
-- Admins can end reviews by tapping **Post and stop asking here** or asking Waka in a direct chat. It survives channel renames. Other approvals still apply.
-- **+ External** enables automatic replies; external users use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).
+- Admins can pause or resume all Slack Connect channels. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
+- In any verified internal chat, admins can check or change who can ask and how Waka posts. **Post and stop asking here** also ends review for that channel. Other approvals still apply.
+- **+ External** lets outsiders ask, with public replies without review. They use team credits and enabled tools, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, login or personal accounts).
 - Access notices are private by default. With public notices, the first refusal in a thread is public, then private for 10 minutes.
 
 ## Common misconceptions

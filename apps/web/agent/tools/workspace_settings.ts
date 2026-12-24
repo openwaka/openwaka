@@ -23,18 +23,13 @@ import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
 import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
-import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { teamAdminRecipients } from "../../lib/notification-emails";
 import { ROUTINE_KINDS, setRoutinePaused } from "../../lib/proactive-updates";
-import { saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
-import { saveSlackTeamAccounts, slackConnectionForTeam } from "../../lib/slack-connection";
-import { slackReplyCopy } from "../../lib/slack-reply-copy";
 import { DEFAULT_WAKA_NAME, normalizeTeamPatch, TEAM_LOGO_MAX_CHARS, TEAM_NAME_MAX, WAKA_NAME_MAX } from "../../lib/team-settings";
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
-import { slackThreadTarget } from "../lib/slack-auth";
 import { parseToolInput } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
 import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
@@ -47,7 +42,6 @@ const FIELDS = {
   toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled", "closeExternalAccess", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "closeExternalAccess", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
-  update_this_slack_channel: ["defaultModel", "replyWithoutMention", "replyWithoutMentionInAllChannels"], toggle_slack_team_accounts: ["enabled"],
   get_teams_settings: [], set_teams_setting: ["teamsSetting", "enabled"], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
 } as const;
 type Action = keyof typeof FIELDS;
@@ -60,7 +54,7 @@ const inputSchema = z.object({
   logo: z.string().nullable().optional().describe("update_org: workspace path of the team picture. First make a 128x128 PNG, JPEG or WebP copy in the sandbox. Null removes it."),
   locale: z.enum(LOCALES).nullable().optional().describe("update_org: reply language. Null answers in the language of each message."),
   timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
-  defaultModel: z.string().nullable().optional().describe("update_org, update_this_slack_channel, set_teams_channel_model: a model id from get_settings. Null restores the default."),
+  defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage", "slack", "teams"]).optional(),
@@ -73,8 +67,6 @@ const inputSchema = z.object({
   allowExternalChannels: z.boolean().optional(),
   closeExternalAccess: z.boolean().optional(),
   permission: methodPermission.optional().describe("manage_custom_api: one method. null restores default."),
-  replyWithoutMention: z.boolean().optional().describe("update_this_slack_channel: answer new posts here without an @mention."),
-  replyWithoutMentionInAllChannels: z.boolean().optional().describe("update_this_slack_channel: the switch for every internal channel. Pass it alone."),
   emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member. resend_invitations, revoke_invitations: invited addresses. set_teams_access: the people to change."),
   channel: z.string().optional().describe("set_teams_channel_model: channel name."),
   teamsTeam: z.string().optional().describe("set_teams_channel_model: the channel's Teams team, when several have that channel."),
@@ -502,86 +494,6 @@ async function askForCredits(actor: Actor): Promise<Change> {
   };
 }
 
-/** Settings of the Slack channel this chat is in, or the reply switch for all of them. It never names other channels here. */
-async function changeSlackChannel(actor: Actor, input: Input, ctx: PlanContext): Promise<Change> {
-  const { slackThreadId, slackTeamId } = ctx.session.auth.current?.attributes ?? {};
-  const channelId = typeof slackThreadId === "string" ? slackThreadTarget(slackThreadId).channelId : "";
-  if (!/^[CG]/.test(channelId)) throw new Error("This action works inside an internal Slack channel. In a direct chat, use update_slack_channel_settings.");
-  requireAdmin(actor);
-  const { defaultModel, replyWithoutMention, replyWithoutMentionInAllChannels: replyAll } = input;
-  if ((defaultModel === undefined && replyWithoutMention === undefined) === (replyAll === undefined)) {
-    throw new Error("Pass defaultModel or replyWithoutMention for this channel, or only replyWithoutMentionInAllChannels.");
-  }
-  if (actor.groupDm && replyAll === undefined) throw new Error("A group direct message has no settings of its own and always needs an @mention. This works in channels only. Nothing changed.");
-  if (defaultModel !== undefined && usesModelEndpoint(process.env)) throw new Error("This deployment uses a single model.");
-  if (defaultModel && !isAllowedModelId(defaultModel, process.env)) throw new Error("That model is not available. Use an id from get_settings.");
-  const connection = await slackConnectionForTeam(typeof slackTeamId === "string" ? slackTeamId : undefined, true);
-  if (connection?.organizationId !== actor.organizationId) throw new Error("Slack is not connected for this team.");
-  const policies = await db.query.slackChannelPolicy.findMany({
-    where: { organizationId: actor.organizationId, slackTeamId: connection.slackTeamId }, columns: { slackChannelId: true, defaultModel: true, replyWithoutMention: true },
-  });
-  const all = connection.replyWithoutMention;
-  const own = policies.find(policy => policy.slackChannelId === channelId);
-  const model = resolveStoredModelId(own?.defaultModel, process.env);
-  const replies = replyAll === undefined ? own?.replyWithoutMention ?? all : all;
-  const next = replyAll ?? replyWithoutMention;
-  const patch = {
-    ...(defaultModel !== undefined && defaultModel !== model && { defaultModel }),
-    ...(next !== undefined && next !== replies && { replyWithoutMention: next }),
-  };
-  const ownReplies = own?.replyWithoutMention ?? null;
-  const keepsOwn = replyAll !== undefined && ownReplies !== null && ownReplies !== replyAll;
-  const stays = `This channel has its own setting, ${ownReplies ? "on" : "off"}, which stays. Say so and offer to change this channel too.`;
-  if (!Object.keys(patch).length) throw new Error("That is already the setting. Nothing changed." + (keepsOwn ? " " + stays : ""));
-  const exceptions = replyAll === undefined ? 0 : policies.filter(policy => policy.replyWithoutMention !== null && policy.replyWithoutMention !== replyAll).length;
-  return {
-    heading: replyAll === undefined ? "channel" : "team",
-    lines: (labels, locale) => {
-      const reply = slackReplyCopy[locale];
-      const shown = (id: string | null) => id ? modelDisplayName(id) : labels.inherit;
-      return [
-        ...(patch.defaultModel !== undefined ? [{ label: labels.defaultModel, from: shown(model), to: shown(patch.defaultModel) }] : []),
-        ...(patch.replyWithoutMention !== undefined ? [
-          { label: replyAll === undefined ? reply.thisChannel : reply.allTitle, from: replies ? labels.on : labels.off, to: next ? labels.on : labels.off },
-          ...(next ? [replyAll === undefined ? reply.cost : reply.allNote] : []),
-          ...(exceptions ? [{ label: reply.keepOwn, to: String(exceptions) }] : []),
-          ...(keepsOwn ? [{ label: reply.thisKeepsOwn, to: ownReplies ? reply.replies : reply.needsMention }] : []),
-        ] : []),
-      ];
-    },
-    pin: [connection.id, replyAll === undefined ? channelId : "all", model, replies, own?.replyWithoutMention ?? null, exceptions, patch],
-    async apply() {
-      const saved = await saveSlackChannelPolicies(actor.organizationId, actor.userId, {
-        slackTeamId: connection.slackTeamId, connectionId: connection.id, ...(replyAll === undefined ? { updates: [{ channelId, ...patch }] } : patch),
-      }, "agent");
-      if (!saved) throw new Error("Slack was disconnected. Nothing changed.");
-      return { scope: replyAll === undefined ? "this channel" : "all internal channels", ...patch, ...(keepsOwn && { note: stays }) };
-    },
-  };
-}
-
-async function toggleSlackTeamAccounts(actor: Actor, { enabled }: Input): Promise<Change> {
-  requireAdmin(actor);
-  if (enabled === undefined) throw new Error("Pass whether team accounts in Slack channels should be on.");
-  const connection = await db.query.slackConnection.findFirst({
-    where: { organizationId: actor.organizationId }, columns: { id: true, allowTeamAccountsInChannels: true },
-  });
-  if (!connection) throw new Error("Slack is not connected for this team.");
-  if (connection.allowTeamAccountsInChannels === enabled) throw new Error(`Team accounts in Slack channels are already ${enabled ? "on" : "off"}. Nothing changed.`);
-  return {
-    heading: "team",
-    lines: labels => {
-      const values = [labels.slackTeamAccountsOn, labels.slackPersonalAccounts] as const;
-      return [{ label: labels.slackTeamAccounts, from: values[enabled ? 1 : 0], to: values[enabled ? 0 : 1] }];
-    },
-    pin: [connection.id, enabled],
-    async apply() {
-      if (!await saveSlackTeamAccounts(actor, enabled)) throw new Error("Slack was disconnected. Nothing changed.");
-      return { teamAccountsInSlackChannels: enabled };
-    },
-  };
-}
-
 async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Change> {
   switch (input.action) {
     case "disconnect_chat_app": return (await import("../lib/disconnect-chat-app")).disconnectChatApp(actor, input, ctx.session.auth.current!);
@@ -593,8 +505,6 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
     case "invite_members": return inviteMembers(actor, input);
     case "resend_invitations": case "revoke_invitations": return changeInvitations(actor, input);
     case "turn_off_invite_link": return turnOffInviteLink(actor);
-    case "update_this_slack_channel": return changeSlackChannel(actor, input, ctx);
-    case "toggle_slack_team_accounts": return toggleSlackTeamAccounts(actor, input);
     case "set_teams_channel_model": requireAdmin(actor); return (await teamsChanges()).changeTeamsModel(actor, input);
     case "set_teams_setting": requireAdmin(actor); return (await teamsChanges()).changeTeamsSetting(actor, input);
     case "set_teams_access": requireAdmin(actor); return (await teamsChanges()).changeTeamsAccess(actor, input);
@@ -608,8 +518,8 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: disconnect_chat_app (own app in direct chat, Slack/Teams for admins), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
     "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
-    "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, update_this_slack_channel (inside a Slack channel: its default model, or answering new posts without an @mention here or in all internal channels), " +
-    "toggle_slack_team_accounts (whether Waka uses team accounts in Slack channels or only people's own), get_teams_settings, set_teams_setting (Teams switches with enabled, file reading off only), set_teams_channel_model, set_teams_access. " +
+    "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
+    "get_teams_settings, set_teams_setting (Teams switches with enabled, file reading off only), set_teams_channel_model, set_teams_access. " +
     "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,

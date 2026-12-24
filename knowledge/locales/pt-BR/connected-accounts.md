@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: d474d9aa4c54
+source: 1c8788e3cca6
 ---
 
 ## O que faz
@@ -21,7 +21,7 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 Em **Integrações**, **Todas** e **Conectadas** contam contas ativas por serviço e tipo. Abra o serviço para ver o status e quem adicionou ou compartilhou cada conta. Totais por grupo incluem **Reconectando** e **Sessão expirada**.
 
-Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas específicas**, ela vira sua e perde acesso externo. Com permissões externas, só admins podem ativar **Permitir em canais externos** em **Acesso** (padrão desligado, selo **External**). Desative ali ou pelo chat.
+Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas específicas**, ela vira sua e perde acesso externo. Com permissões externas, só admins podem ativar ou desativar **Permitir em canais externos** pelo chat ou em **Acesso** (padrão desligado, selo **External**).
 
 ## Como usar
 

@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Slack-Kanäle erstellen und Personen einladen
 summary: Bitten Sie Waka in Slack, einen öffentlichen oder privaten Kanal zu erstellen, Kollegen einzuladen oder selbst einem öffentlichen Kanal beizutreten. Admins können das auch in anderen Chats.
-source: f7e5d7310714
+source: 8794f237a6ef
 ---
 
 ## Überblick
@@ -14,7 +14,7 @@ Beim Erstellen fügt Waka Sie und alle genannten Personen hinzu. Der Kanal ist �
 ## Verfügbarkeit und Voraussetzungen
 
 - Fragen Sie in Ihrer Einzel-Direktnachricht mit Waka oder in einem Kanal oder Gruppenchat, in dem nur Ihr Team ist.
-- Team-Admins können Waka auch im Web-Chat, im privaten Teams-Chat oder im verknüpften WhatsApp, Telegram oder iMessage bitten, einem öffentlichen Kanal beizutreten. Dafür müssen sie kein Slack-Mitglied sein. Kanäle erstellen und Personen einladen geht nur in Slack.
+- Team-Admins können Waka auch im Web-Chat, im verifizierten internen Teams-Chat oder im verknüpften WhatsApp, Telegram oder iMessage bitten, einem öffentlichen Kanal beizutreten. Dafür müssen sie kein Slack-Mitglied sein. Kanäle erstellen und Personen einladen geht nur in Slack.
 - In Slack müssen Sie Vollmitglied des Workspaces sein. Gäste und Personen aus anderen Unternehmen können dies nicht nutzen.
 - Um einen Kanal zu erstellen, müssen Sie außerdem Admin oder Inhaber des Slack-Workspaces sein. Die Admin-Rolle in Waka reicht nicht aus. Andere Vollmitglieder können Waka weiterhin bitten, Personen einzuladen oder einem öffentlichen Kanal beizutreten.
 - Teams, die Slack vor dieser Funktion verbunden haben, brauchen einen Admin, der Slack unter „Chat-Apps“ einmal neu verbindet. Bis dahin meldet Waka die fehlende Berechtigung, alles andere funktioniert weiter.
@@ -35,6 +35,7 @@ Bei gleichen Namen fragt Waka nach, wen Sie meinen. Eine @Erwähnung ist eindeut
 - Für Einladungen in einen privaten Kanal müssen Sie und Waka darin sein. Fragen Sie in diesem Kanal oder in Ihrer Einzel-Direktnachricht mit Waka. Neue Mitglieder können frühere Nachrichten lesen.
 - Einem privaten Kanal kann Waka nicht selbst beitreten. Jemand aus dem Kanal muss /invite @Waka verwenden.
 - In Kanälen, die mit anderen Unternehmen geteilt sind, und in Gruppenchats funktioniert es nicht. Admins können Waka trotzdem über einen anderen Chat oder unter „Chat-Apps“ zu einem öffentlichen geteilten Kanal hinzufügen. Die Karte weist dann darauf hin, dass Personen außerhalb des Teams Wakas Beiträge sehen.
+- Admins können [Slack-Einstellungen](change-settings-in-chat.md) in jedem verifizierten internen Chat verwalten, auch in Gruppen-DMs. Gruppen sehen öffentliche Kanäle, den aktuellen Kanal und die Anzahl ausgelassener privater Kanäle. Nennen Sie einen anderen privaten Kanal, sehen alle im Chat seinen Namen auf der Karte.
 - Waka kann Kanäle nicht umbenennen, archivieren oder löschen und keine Personen entfernen.
 - Geplante Aufgaben können keine Kanäle erstellen, niemanden einladen und keinem Kanal beitreten.
 - Kanalnamen haben keine Leerzeichen und höchstens 80 Zeichen.

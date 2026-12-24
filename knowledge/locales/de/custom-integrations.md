@@ -2,7 +2,7 @@
 id: custom-integrations
 title: Eigene REST-APIs
 summary: Verbinden Sie einen Teamdienst über seine öffentliche HTTPS-Adresse, geben Sie Zugangsdaten vertraulich ein und legen Sie fest, welche Anfragen eine Freigabe brauchen.
-source: 0cd43a1f5e0f
+source: 60ae372ffd0b
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Ein Admin kann einen Dienst außerhalb des Katalogs anbinden, etwa die Bestellve
 1. Wählen Sie **Eigene hinzufügen → API**. Geben Sie einen eindeutigen Namen und die Basisadresse ohne Parameter oder Fragment an. Wählen Sie mindestens eine Methode und geben Sie ein Bearer-Token oder einen API-Schlüssel samt Header-Namen ein. Ein Link zur Dokumentation ist optional.
 2. Alternativ können Sie Waka in einem internen Chat bitten, die API hinzuzufügen. So sind auch Benutzername und Passwort, Schlüssel als URL-Parameter oder HMAC-Signaturen möglich. Öffnen Sie den Einmallink innerhalb von 24 Stunden. Melden Sie sich an und prüfen Sie Adresse und Methoden vor der Eingabe. Nur die erstellende Person mit aktueller Mitgliedschaft oder ein Teamadmin darf den Vorgang abschließen. Nach Ablauf kann ein Admin die Daten unter **Einstellungen → API bearbeiten** eintragen.
 3. Unter **Tools** läuft GET standardmäßig automatisch. POST, PUT, PATCH und DELETE verlangen eine Freigabe. Ausgeschaltete Methoden sind überall gesperrt. Das Zurücksetzen entfernt alle Ausnahmen.
-4. Lassen Sie die Zugangsdaten in den Einstellungen leer, um sie zu behalten. Bei geändertem Ziel oder anderer Anmeldung sind neue Daten erforderlich. Deaktivieren behält die Einstellungen. Admins können eine API auch [im Chat](change-settings-in-chat.md) umbenennen, ein- oder ausschalten oder ihre Nutzung in externen Kanälen beenden. Löschen entfernt Konfiguration, Zugangsdaten und Rechte endgültig.
+4. Lassen Sie die Zugangsdaten in den Einstellungen leer, um sie zu behalten. Bei geändertem Ziel oder anderer Anmeldung sind neue Daten erforderlich. Deaktivieren behält die Einstellungen. Admins können eine API auch [im Chat](change-settings-in-chat.md) umbenennen, ein- oder ausschalten. Löschen entfernt Konfiguration, Zugangsdaten und Rechte endgültig.
 
 Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Verbindung, da Externe Ergebnisse sehen könnten. Für jede Methode stehen Nachfragen, Automatisch, Aus und Standard zur Wahl.
 

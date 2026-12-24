@@ -150,8 +150,8 @@ test("file changes distinguish creates, overwrites and deletes and preserve rout
   const card = batchRows(batchPrompt({ ...site, items }))!;
   assert.deepEqual(card.rows, [
     "0.html — Create — Branch: main — Commit message: Add pages",
-    "other.html — Overwrite — Branch: preview — Commit message: Add pages — SHA: abc",
-    "old.html — Delete — repository default — Commit message: Remove page — SHA: def",
+    "other.html — Overwrite — Branch: preview — Commit message: Add pages",
+    "old.html — Delete — repository default — Commit message: Remove page",
   ]);
   for (const language of ["en", "zh", "de", "pt-BR"] as const) {
     const heading = batchRows(batchPrompt({ ...site, items, language }))!.heading;

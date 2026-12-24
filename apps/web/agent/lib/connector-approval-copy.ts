@@ -298,7 +298,7 @@ function fileReview(items: ConnectorBatch["items"], locale: Locale, web: boolean
     const operation = actionId === "github.delete_file" ? labels.delete : sha ? labels.overwrite : labels.create;
     const commit = typeof message === "string" && /[\r\n]/.test(message) ? JSON.stringify(message) : message;
     return { path: target(path), operation, branch: branch ? labels.branch + ": " + target(branch) : labels.default,
-      message: labels.commit + ": " + target(commit), sha: sha ? "SHA: " + target(sha) : "" };
+      message: labels.commit + ": " + target(commit) };
   });
   return { heading, rows, hidden: labels.hidden };
 }

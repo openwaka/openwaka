@@ -99,7 +99,7 @@ export type ChatPlace = {
   onHistory?: (history: { goalId?: string }) => void;
   onSend?: (kind: "message" | "answer") => void;
   /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
-  onRefused: () => Promise<unknown>;
+  onRefused: (click?: boolean) => Promise<unknown>;
   /** An approval is open, so a message asks for a change to it. */
   placeholder: (approval: boolean) => string;
   /** Someone else approves here. This member can write and answer what is asked of everyone. */
@@ -304,7 +304,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
 
   /** The place takes no click or message now. It goes back once the page knows why, so a card does not open again in between. */
   function refuse(user: UIMessage, priorId?: string, emptyReplyId?: string) {
-    void place!.onRefused().finally(() => {
+    void place!.onRefused(isAnswer(user)).finally(() => {
       takeBack(user, priorId, emptyReplyId);
       if (!isAnswer(user)) keepUnsent(user);
     });

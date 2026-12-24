@@ -165,6 +165,13 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
     const response = await fetch(historyUrl(conversation), { cache: "no-store" }).catch(() => null);
     const history = response?.ok ? await response.json() : null;
     if (history && here.current) heard(history);
+    return history?.goalId;
+  }
+  const refresh = () => Promise.all([goalId ? reload().catch(() => undefined) : look(), reloadList().catch(() => undefined)]);
+  async function refused(click?: boolean) {
+    const [found] = await refresh();
+    // The talk was dropped in another tab, and nothing in it says why its plan takes no answer.
+    if (click && !goalId && !found && here.current) toast.error(t("errorConflict"));
   }
   function heard(history: { goalId?: string; messages?: unknown[] }) {
     const messages = history.messages?.length ?? 0;
@@ -173,8 +180,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
   }
 
   const page: GoalPageValue = {
-    goal, busy, change, visit, inline, sendingRef, startOver: goalId ? undefined : onStartOver,
-    refresh: () => Promise.all([goalId ? reload().catch(() => undefined) : look(), reloadList().catch(() => undefined)]),
+    goal, busy, change, visit, inline, sendingRef, startOver: goalId ? undefined : onStartOver, refresh,
   };
   const place: ChatPlace | null = conversation ? {
     conversation,
@@ -183,7 +189,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
     placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
-    onRefused: page.refresh,
+    onRefused: refused,
     guest,
     colleague,
     closed: !guest ? null : goalEnded(goal) ? t("goalsClosedEnded") : goal.state === "paused" ? t("goalsClosedPaused", { name: goal.owner.name }) : null,
@@ -245,12 +251,15 @@ function SharedGoal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; 
   const { lead, rest, long } = headline(goal.progress ?? "", locale);
   const name = goal.owner.name;
   const next = goal.state === "active" ? <span className="tabular-nums">{when(goal)}</span>
-    : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickOwner" : "goalsTickPaused", { name });
+    : t(capped || goal.state === "waiting" ? "goalsTickOwner" : "goalsTickPaused", { name });
   return (
     <div className={cn("@container/pane", GOAL_NOW[capped ? "waiting" : goal.state])}>
-      <GoalHeader title={goal.title} badge={<GoalBadge state={goal.state} theirs capped={capped} />} scrolled={false} />
+      <GoalHeader title={goal.title} badge={<GoalBadge state={goal.state} theirs capped={capped} className="@max-[900px]/pane:hidden" />} scrolled={false} />
       <div className="mx-auto w-full max-w-[752px] px-8 pt-5 pb-16 text-sm @max-[640px]/pane:px-4">
-        <p className="flex items-center gap-2 text-muted-foreground"><PersonAvatar id={name} label={name} className="size-6 text-xs" />{t("goalsOwner", { name })}</p>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <PersonAvatar id={name} label={name} className="size-6 text-xs" />{t("goalsOwner", { name })}
+          <GoalBadge state={goal.state} theirs capped={capped} className="ml-auto @min-[900px]/pane:hidden" />
+        </div>
         {ended ? <GoalResult goal={goal} plain /> : lead ? (
           <div className="pt-6">
             <h2 className={cn("font-semibold break-words text-balance", long ? "text-lg leading-[26px]" : "text-2.5xl leading-[34px] tracking-[-0.01em]")}><Clauses text={lead} /></h2>

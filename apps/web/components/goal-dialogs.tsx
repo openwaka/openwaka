@@ -66,7 +66,7 @@ export function GoalPeopleRemoveDialog({ people, onRemove, ...props }: { open: b
 
 /** Who can open the conversation, besides the owner. */
 export function GoalPeopleDialog({ open, onClose, ...props }: {
-  open: boolean; people: People; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null>;
+  open: boolean; people: People; ended: boolean; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null>;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -80,7 +80,7 @@ export function GoalPeopleDialog({ open, onClose, ...props }: {
 /** The API accepts at most this many people for one goal. */
 const MAX_PEOPLE = 20;
 
-function PeopleForm({ people, busy, onClose, onSave }: { people: People; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null> }) {
+function PeopleForm({ people, ended, busy, onClose, onSave }: { people: People; ended: boolean; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null> }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [saved] = React.useState(() => people.map(({ memberId }) => memberId));
@@ -102,7 +102,7 @@ function PeopleForm({ people, busy, onClose, onSave }: { people: People; busy: b
       <DialogHeader className="pr-8">
         <DialogTitle>{t("goalsPeopleTitle")}</DialogTitle>
       </DialogHeader>
-      <TeammatePicker organizationId={orgId} saved={saved} selected={selected} disabled={busy} max={MAX_PEOPLE} hint="goalsPeopleNote" autoFocus
+      <TeammatePicker organizationId={orgId} saved={saved} selected={selected} disabled={busy} max={MAX_PEOPLE} hint={ended ? "goalsPeopleNoteEnded" : "goalsPeopleNote"} autoFocus
         onChange={(memberIds) => {
           setSelected(memberIds);
           setError(null);

@@ -161,6 +161,7 @@ test("goals: from the first sentence to the result", async (t) => {
       }
       if (said.startsWith("Compare")) return planCard("later", { ...PLAN, title: said });
       if (said.startsWith("[waka:answer:later]")) {
+        if (talk.dropped) return null;
         talk.goalId = await seed(ada, {
           title: talk.messages[0].parts[0].text, conversation, cap: Number(metadata.goalCap), next: hours(20),
           board: { doneWhen: PLAN.doneWhen, plan: PLAN.steps.map((step) => ({ step, done: false })) },
@@ -187,6 +188,31 @@ test("goals: from the first sentence to the result", async (t) => {
       await page.waitForURL(`**/goals/${id}`);
       await facts.getByText("Pick 30 cafés").waitFor({ timeout: 30_000 });
       t.assert.equal(await ask.count(), 0, "the goal, not the question for a new one");
+    };
+    /** A message of many lines moves the end of the conversation up and does not cover it, also below a card taller than the page. */
+    const writesLong = async (what) => {
+      const message = page.locator("textarea[name=message]"), before = page.viewportSize();
+      const atEnd = () => page.evaluate(() => scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
+      await page.setViewportSize({ width: 1440, height: 400 });
+      await message.fill("One line");
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await t.waitFor(atEnd, { message: `the end of ${what}` });
+      for (const lines of [2, 3, 8]) {
+        await message.fill("One line\n".repeat(lines));
+        await page.waitForTimeout(150);
+        t.assert.ok(await atEnd(), `${what}: ${lines} lines cover its end`);
+      }
+      // The same on a page with a little room to spare, which the message uses up.
+      await message.fill("One line");
+      await page.setViewportSize({ width: 1440, height: await page.evaluate(() => document.documentElement.scrollHeight) + 36 });
+      await t.waitFor(() => page.evaluate(() => document.documentElement.scrollHeight === innerHeight), { message: `${what} to fit the page` });
+      for (const lines of [2, 3, 8]) {
+        await message.fill("One line\n".repeat(lines));
+        await page.waitForTimeout(150);
+        t.assert.ok(await page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 1), `${what}: ${lines} lines cover its end once the page is full`);
+      }
+      await message.fill("");
+      await page.setViewportSize(before);
     };
     const event = (name, match = {}) => t.waitFor(() => t.posthog.events.find((item) => item.event === name && Object.entries(match).every(([key, value]) => item.properties[key] === value)), { message: name });
 
@@ -311,6 +337,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByText("robin@harbor.example").waitFor();
     await main.getByRole("textbox", { name: "Message Waka" }).or(page.getByPlaceholder("Say what to change")).first().waitFor();
     await t.screenshot(page, "approval", { caption: "The email as it will go out." });
+    await writesLong("an open card");
 
     // While the goal is paused the card can be read, not answered. It is the same card once the goal goes on.
     const choices = main.getByRole("button", { name: /^(Approve|Deny)$/ });
@@ -323,8 +350,14 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(await main.getByText("No longer open").count(), 0, "the card is not closed");
     t.assert.equal(await page.getByPlaceholder("Say what to change").count(), 0);
     await t.screenshot(page, "approval-paused", { caption: "A paused goal keeps its card readable and takes no decision." });
+    // On a small window it opens at its first line, although its text stood there before.
+    const window = page.viewportSize();
+    await page.setViewportSize({ width: 1440, height: 400 });
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await resume.click();
     await lead.filter({ hasText: "Send this email?" }).waitFor();
+    await t.waitFor(() => lead.evaluate((element) => { const { top } = element.getBoundingClientRect(); return top > 50 && top < 300; }), { message: "the first line of the card" });
+    await page.setViewportSize(window);
     t.assert.equal(await choices.count(), 2);
 
     // Paused elsewhere, the click is refused. The page finds out why instead of showing an error, and the card is not used up,
@@ -379,17 +412,7 @@ test("goals: from the first sentence to the result", async (t) => {
 
     await main.getByRole("button", { name: "cafés_2027_final.pdf" }).waitFor();
 
-    // A message of many lines moves the conversation up and does not cover its end.
-    const atEnd = () => page.evaluate(() => scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
-    const message = main.getByRole("textbox", { name: "Message Waka" });
-    await page.setViewportSize({ width: 1440, height: 400 });
-    await message.fill("One line");
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    await t.waitFor(atEnd, { message: "the end of the page" });
-    await message.fill("One line\n".repeat(8));
-    await t.waitFor(atEnd, { message: "the end above a long message" });
-    await message.fill("");
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await writesLong("the conversation");
 
     // Pause and resume keep the focus on the page. Stop asks first, and Escape closes the question.
     const leads = () => lead.evaluate((element) => element === document.activeElement);
@@ -429,7 +452,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await other.getByRole("heading", { name: "6 of 10 interviews booked" }).waitFor();
     t.assert.equal(await other.getByRole("link", { name: "cafés" }).getAttribute("href"), "https://paperkite.example/caf%C3%A9s");
     await other.getByText("Continues when Ada decides").waitFor();
-    await other.getByText("Waiting for an answer", { exact: true }).waitFor();
+    await other.getByText("Waiting for an answer", { exact: true }).filter({ visible: true }).waitFor();
     for (const secret of ["Is 40 minutes fine?", PLAN.doneWhen, "Weekdays are better", "Interview 5 booked"]) t.assert.equal(await other.getByText(secret).count(), 0, secret);
     t.assert.equal(await other.getByRole("textbox").count(), 0);
     t.assert.deepEqual(await other.getByRole("button").allInnerTexts(), [], "a member controls nothing on it");
@@ -535,6 +558,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await page.reload();
     await said.waitFor({ timeout: 30_000 });
     await t.screenshot(page, "done-asked", { caption: "A question about a goal that is done, below its result." });
+    await writesLong("a goal that is done");
 
     // A new goal is another talk. Starting over drops it, unless it is taken back.
     await page.goto(web.url + "/goals");
@@ -563,6 +587,13 @@ test("goals: from the first sentence to the result", async (t) => {
     await ask.fill("Compare office suppliers");
     await create.click();
     await card.getByRole("heading", { name: "Compare office suppliers" }).waitFor({ timeout: 30_000 });
+    // In a talk that was dropped in another tab, the plan takes no answer and says so.
+    const suppliers = [...conversations.all.values()].at(-1);
+    suppliers.dropped = true;
+    await card.getByRole("button", { name: "Approve and start" }).click();
+    await page.getByText("This just changed. Refresh the page and try again.").waitFor();
+    await card.getByRole("button", { name: "Approve and start" }).waitFor();
+    delete suppliers.dropped;
     await cap.fill("1200");
     await page.locator("textarea[name=message]").fill("Approve");
     await page.keyboard.press("Enter");
@@ -580,6 +611,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const read = (request) => request.method() === "GET" && request.url().includes("/eve/v1/web?conversation=");
     await card.getByRole("heading", { name: "Compare phone plans" }).waitFor({ timeout: 30_000 });
     const [asked] = await Promise.all([page.waitForRequest(read), card.getByRole("button", { name: "Approve and start" }).click()]);
+    t.assert.equal(await startOver.count(), 0, "an approved goal cannot be dropped as a talk");
     await nav(page).filter({ hasText: /^Chat$/ }).click();
     await page.waitForURL("**/chat");
     await box.waitFor({ timeout: 30_000 });
@@ -902,9 +934,15 @@ test("goals: people the owner chose", async (t) => {
     t.assert.deepEqual(changes, []);
     t.assert.equal((await people()).length, 2);
     await see(/^Only me/).click();
+    let answered;
+    hold = new Promise((resolve) => { answered = resolve; });
     await team_.getByRole("button", { name: "Remove access" }).click();
+    await owner.box.click();
+    answered();
     await t.waitFor(() => changes.length === 1, { message: "the first request" });
     await owner.facts.locator("fieldset:not([aria-disabled])").waitFor();
+    t.assert.equal(await focused(owner.box), true, "whoever went on to write keeps the focus");
+    hold = undefined;
     t.assert.deepEqual([changes, await visibility(), (await people()).length], [[{ action: "people", memberIds: [] }], "org", 2], "a refused change is the last one");
     [fail, changes.length] = ["visibility", 0];
     await see(/^Only me/).click();
@@ -976,6 +1014,7 @@ test("goals: people the owner chose", async (t) => {
     t.assert.deepEqual([await visibility(), await dialog.count()], ["org", 0], "a second choice does not count while the first is on its way");
     t.assert.equal(await focused(see(/^Whole team/)), true, "the focus stays on the choice");
     await see(/^People I choose/).click();
+    await dialog.getByText("They get an email with a link. They can read the whole conversation, including anything Waka read from your accounts and files.", { exact: true }).waitFor();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();
     await share.click();
     await owner.facts.getByText(/^Bob\s*Change$/).waitFor();
@@ -1184,6 +1223,17 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await page.keyboard.press("Enter");
     await main.getByText("215 / 900").waitFor();
     await shot(page, "team-goal", "What a teammate shares, for an admin.");
+    // Out of credits, a higher cap from an admin is not enough: the goal goes on when its owner says so.
+    const credits = (status, cap) => t.query('UPDATE reminder SET status=$2, "capMicros"=$3 WHERE id=$1', [website, status, cap * CREDIT]);
+    await credits("paused", 215);
+    const size = page.viewportSize();
+    await page.setViewportSize(PHONE);
+    await page.reload();
+    await main.getByText("Continues when Bob decides").waitFor({ timeout: 30_000 });
+    await main.getByText("Out of credits").filter({ visible: true }).waitFor();
+    await shot(page, "team-goal-capped", "A teammate’s goal that used up its credits, on a phone.");
+    await page.setViewportSize(size);
+    await credits("active", 900);
 
     // With billing off the API leaves credits out, and so does the page.
     await page.route("**/goals/" + interviews, async (route) => {

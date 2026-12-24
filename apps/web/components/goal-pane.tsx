@@ -66,32 +66,44 @@ function newest(content: HTMLElement | null) {
 /** The page's own header with its line of facts, which stays above the conversation. */
 const HEADER = 112;
 
-/** Keeps the newest line in view while the person is at it. A goal that ended opens at its top. */
-function useNewest(follow: boolean, content: React.RefObject<HTMLElement | null>) {
+/** Keeps the newest line in view while the person is at it. A goal that ended opens at its top. Only a card that just opened moves the page back up. */
+function useNewest(follow: boolean, shown: boolean, content: React.RefObject<HTMLElement | null>) {
   const following = React.useRef(follow);
   const toEnd = React.useCallback(() => {
     following.current = true;
     window.scrollTo({ top: newest(content.current), behavior: "instant" });
   }, [content]);
   React.useEffect(() => {
-    if (!follow || !content.current) return;
+    const stream = content.current;
+    const box = stream?.nextElementSibling as HTMLElement | null | undefined;
+    if (!shown || !stream || !box) return;
     // The router scrolls a new page to its top first, so scrolling counts only once the content has its size.
-    let ready = false;
+    let ready = false, open = false, sizes = [0, 0], height = 0;
+    const page = document.documentElement;
     const observer = new ResizeObserver(() => {
-      if (following.current) toEnd();
+      const before = sizes, waited = open, atEnd = window.scrollY + window.innerHeight > height - 2;
+      sizes = [stream.offsetHeight, box.offsetHeight];
+      open = !!stream.querySelector("[data-open]");
+      // The message box grows with what the person writes. It pushes the end up instead of covering it, and moves nobody who reads above.
+      if (ready && sizes[1] > before[1] && sizes[0] <= before[0]) {
+        if (atEnd) window.scrollTo({ top: page.scrollHeight, behavior: "instant" });
+      } else if (follow && following.current) {
+        window.scrollTo({ top: open && !waited ? newest(stream) : Math.max(window.scrollY, newest(stream)), behavior: "instant" });
+      }
       ready = true;
+      height = page.scrollHeight;
     });
     const onScroll = () => {
-      if (ready) following.current = window.scrollY > newest(content.current) - 80;
+      if (ready) following.current = window.scrollY > newest(stream) - 80;
     };
-    // With the message box below it, which grows with what the person writes.
-    observer.observe(content.current.parentElement!);
+    observer.observe(stream);
+    observer.observe(box);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();
       window.removeEventListener("scroll", onScroll);
     };
-  }, [follow, content, toEnd]);
+  }, [follow, shown, content]);
   const stay = React.useCallback(() => { following.current = false; }, []);
   return { toEnd, stay };
 }
@@ -374,7 +386,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const web = goal ? goal.app === "web" : true;
   /** Whom everything here waits for, on the page of someone they chose. */
   const owner = goal?.access === "participant" ? goal.owner.name : null;
-  const { toEnd, stay } = useNewest((!ended || back) && !!(goal || chat?.messages.length), stream);
+  const { toEnd, stay } = useNewest(!ended || back, !!(goal || chat?.messages.length), stream);
   const toggle = (key: string) => {
     stay();
     setOpen((current) => ({ ...current, [key]: !current[key] }));
@@ -723,7 +735,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const plan = goal?.plan ?? [];
   const step = plan.findIndex(({ done }) => !done);
   const tick = goal && !ended ? goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
-    : goal.state === "waiting" && owner ? mayAnswer ? t("goalsTickAnswer") : t("goalsTickOwner", { name: owner })
+    : owner && (capped || goal.state === "waiting") ? mayAnswer && !capped ? t("goalsTickAnswer") : t("goalsTickOwner", { name: owner })
     : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickWaiting" : "goalsTickPaused") : null;
   const [reached, ...terms] = (goal?.doneWhen ?? "").split(/\n+/);
   const side = goal ? (
@@ -745,7 +757,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           title={goal ? goal.title : t("goalsNewTitle")}
           badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} capped={capped} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(capped ? "goalsCapped" : owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
           scrolled={scrolled}
-          actions={!goal ? page.startOver && talking ? (
+          // While Waka starts the approved goal there is no talk left to drop.
+          actions={!goal ? page.startOver && talking && !starting ? (
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={page.startOver}>{t("goalsStartOver")}</Button>
           ) : null : owner ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground @min-[900px]/pane:mr-3">
@@ -821,13 +834,15 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       {goal ? (
         <>
           <GoalStopDialog open={dialog === "stop"} title={goal.title} onClose={() => setDialog(null)} onStop={() => { setDialog(null); void act({ action: "stop" }); }} />
-          <GoalPeopleDialog open={dialog === "people"} people={goal.people ?? []} busy={busy} onClose={() => setDialog(null)} onSave={share} />
+          <GoalPeopleDialog open={dialog === "people"} ended={ended} people={goal.people ?? []} busy={busy} onClose={() => setDialog(null)} onSave={share} />
           <GoalPeopleRemoveDialog open={dialog === "alone" || dialog === "remove"} people={goal.people ?? []} onClose={() => setDialog(null)} onRemove={() => {
             setDialog(null);
             // People first, so that whatever fails after it leaves nobody in the conversation.
             void act({ action: "people", memberIds: [] }, ...(dialog === "alone" && goal.visibility === "org" ? [{ action: "visibility", visibility: "personal" } as const] : []))
-              // The button that opened this is gone. The panel is there twice, and the hidden one takes no focus.
-              .then(() => root.current?.querySelectorAll<HTMLElement>("input[type=radio]:checked").forEach((radio) => radio.focus()));
+              // The button that opened this is gone. Whoever went on to write keeps the focus. The panel is there twice, and the hidden one takes none.
+              .then(() => {
+                if (document.activeElement?.matches("body, input[type=radio]")) root.current?.querySelectorAll<HTMLElement>("input[type=radio]:checked").forEach((radio) => radio.focus());
+              });
           }} />
           <GoalShareDialog open={dialog === "share"} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
           {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "cap", capCredits })} /> : null}

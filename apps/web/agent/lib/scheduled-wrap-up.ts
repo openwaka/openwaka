@@ -39,6 +39,8 @@ const SAVE = "This run is near its time limit. Save finished work now in the req
 
 /** Only private destinations with a way to answer this particular run can pause. */
 export function canAskToContinue(channel: string, attrs: Readonly<Record<string, unknown>>) {
+  // Whoever asked in a comment is in the file. A card in web chat would leave the comment at "Working on it…".
+  if (attrs.googleCommentFileId) return false;
   if (attrs.goalId || !attrs.scheduledRecipientMemberId || !attrs.scheduledSegmentId) return false;
   if (channel === "waka-slack") return typeof attrs.threadId === "string" && attrs.threadId.startsWith("D");
   if (channel === "waka-teams") return attrs.teamsConversationType === "personal";

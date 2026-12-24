@@ -1319,6 +1319,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
             sharedWith: [],
             sharedBy: null,
             canShareToTeam: false,
+            commentRequests: null,
             allowExternalChannels: false,
             canManage: false,
             status: "active",

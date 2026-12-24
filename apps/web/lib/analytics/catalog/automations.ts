@@ -11,6 +11,12 @@ export const events = {
     delivery_channel: ["web", "slack_dm", "chat"],
   },
   waka_event_run_finished: { status: ["completed", "failed", "skipped", "dry_run"], handler_type: handlerType },
+  waka_comment_requests_changed: { enabled: "boolean", surface: ["console", "chat"] },
+  waka_comment_request_finished: {
+    outcome: ["answered", "sent_private", "failed", "unknown"], audience: ["private", "internal", "external", "unverified"],
+    file_type: ["document", "spreadsheet", "presentation"], duration_ms: "duration",
+  },
+  waka_comment_draft_decided: { decision: ["posted", "discarded"], outcome: ["ok", "unavailable", "unknown"] },
   waka_event_script_previewed: { outcome: ["output", "silent", "error", "timeout", "unavailable"] },
   waka_event_handlers_opened: { view: ["list", "calendar"] },
   waka_scheduled_task_created: {

@@ -4,6 +4,7 @@ import {
   parseServiceId,
   renameServiceAccount,
   shareServiceAccount,
+  updateCommentRequests,
   updateServiceAccountExternalAccess,
   updateServiceAccountScope,
 } from "@/lib/api/catalog-connection";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ orgId: string; service: string; id: string }> };
 
 /** One change per request. */
-const CHANGES = ["label", "scope", "sharedMemberIds", "leaveShared", "allowExternalChannels"];
+const CHANGES = ["label", "scope", "sharedMemberIds", "leaveShared", "allowExternalChannels", "commentRequests"];
 
 /**
  * Account managers can rename the account and choose who can use it: only them, specific teammates or the team. The
@@ -57,6 +58,11 @@ export async function PATCH(request: Request, { params }: Params) {
     const result = await updateServiceAccountExternalAccess(ctx.actor, parsedService, id, fields.allowExternalChannels);
     if (!result.ok) return json({ error: result.error }, result.status);
     return json({ allowExternalChannels: result.allowExternalChannels });
+  }
+  if ("commentRequests" in fields) {
+    const result = await updateCommentRequests(ctx.actor, parsedService, id, fields.commentRequests);
+    if (!result.ok) return json({ error: result.error }, result.status);
+    return json({ commentRequests: result.commentRequests });
   }
   const result = await renameServiceAccount(ctx.actor, parsedService, id, fields.label);
   if (!result.ok) return json({ error: result.error }, result.status);

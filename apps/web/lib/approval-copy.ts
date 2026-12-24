@@ -21,6 +21,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     channel: "Change settings for this channel?", api: "Change this custom API for the whole team?",
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
     disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
+    commentRequests: "Change answers in file comments?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
@@ -32,6 +33,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     channel: "更改本频道的设置？", api: "为整个团队更改这个自定义 API？",
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
     disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
+    commentRequests: "更改文件评论里的回答设置？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
@@ -43,6 +45,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     channel: "Alterar as configurações deste canal?", api: "Alterar esta API personalizada para toda a equipe?",
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
     disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
+    commentRequests: "Alterar as respostas nos comentários dos arquivos?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
@@ -54,6 +57,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     channel: "Einstellungen für diesen Kanal ändern?", api: "Diese eigene API für das ganze Team ändern?",
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
     disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
+    commentRequests: "Antworten in Dateikommentaren ändern?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

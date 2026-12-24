@@ -1,4 +1,5 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
+import { approvalWaits } from "../lib/waiting-approvals";
 import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -357,6 +358,7 @@ type InteractionContext = {
   state: ChannelState;
   session?: { id: string; auth: { current?: import("eve/context").SessionAuthContext | null } };
   telegram: TelegramHandle;
+  view?: unknown;
 };
 type InteractionHandler = (event: InteractionEvent, ctx: InteractionContext) => Promise<void>;
 const handlers = adapter as unknown as Record<"interaction.opened" | "interaction.settled", InteractionHandler | undefined>;
@@ -396,6 +398,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
         messageId = sent.id;
         approvalShown(ctx.state, ctx.session, interactionId, locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
+        await approvalWaits(ctx.session, { interactionId, channel: "telegram", title: rendered.text }, ctx.view);
         if (batch) {
           const key = JSON.stringify([ctx.telegram.chatId, messageId]);
           await db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)

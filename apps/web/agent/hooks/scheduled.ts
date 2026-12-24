@@ -62,6 +62,11 @@ export default defineHook({
       // The posted approval completes the scheduler receipt. Eve keeps the call and the turn open.
       if (isSlackGoalWake(auth) && data.awaiting.length &&
           data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) return;
+      const segment = auth.attributes.scheduledSegmentId;
+      if (typeof segment === "string" && data.awaiting.some(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) {
+        await db.update(tables.message).set({ error: "approval_required" })
+          .where(whereSql("message", { id: segment, status: "unknown", error: { isNull: true } }));
+      }
       const channel = reminderChannelName(auth.authenticator);
       ctx.cancel(`This scheduled run requires input. Ask for it in the ${channel} chat.`);
     },

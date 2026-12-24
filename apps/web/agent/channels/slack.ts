@@ -1,4 +1,5 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
+import { approvalWaits, slackCardPlace } from "../lib/waiting-approvals";
 import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { localizeApprovalOutcome } from "../../lib/approval-copy";
@@ -734,8 +735,9 @@ const slack = slackChannel({
           fallback,
         );
         await renderingApprovals.run(state.wakaPendingApprovals, next);
-        const cards = (ctx.channel.state as { interactionCards?: { ts: string; requests: { interactionId: string }[] }[] }).interactionCards;
-        if ((request.kind === "approval" || request.kind === "budget") && cards?.some(card => card.ts && card.requests.some(item => item.interactionId === event.data.interactionId))) {
+        const cards = (ctx.channel.state as { interactionCards?: { channelId: string; ts: string; requests: { interactionId: string }[] }[] }).interactionCards;
+        const card = cards?.find(card => card.ts && card.requests.some(item => item.interactionId === event.data.interactionId));
+        if ((request.kind === "approval" || request.kind === "budget") && card) {
           approvalShown(state, ctx.session, event.data.interactionId, fallback);
           approvalPresentation(attrs, "slack", event.data.interactionId);
           // Only a card actually posted to the thread hands control to the creator. The event
@@ -744,6 +746,11 @@ const slack = slackChannel({
             await recordScheduledOutcome(attrs.scheduledSegmentId);
             await finishScheduledRun(attrs.scheduledSegmentId, null);
           }
+          await approvalWaits(ctx.session, {
+            interactionId: event.data.interactionId, channel: "slack",
+            title: state.wakaPendingApprovals?.[event.data.interactionId]?.prompt ?? request.prompt,
+            ...await slackCardPlace(typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId, state.channelId ?? card.channelId, card),
+          }, ctx.view);
         }
       },
       "response.admitted"(_event, ctx, next) {

@@ -1,5 +1,6 @@
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { answering, approvalShown, installApprovalSteering } from "../lib/approval-steer";
+import { approvalWaits } from "../lib/waiting-approvals";
 import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -19,7 +20,7 @@ import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { isLocale, type Locale } from "../../lib/locale";
@@ -180,12 +181,16 @@ export async function retireWebTurn(threadId: string, sessionId: string, turnId:
 }
 
 async function showPrompt(channelState: object, session: Parameters<typeof approvalShown>[1],
-  prompt: { interactionId: string; request: InteractionRequest }, locale: Locale) {
+  prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, view: unknown) {
   const attrs = session?.auth.current?.attributes;
   if (!session || typeof attrs?.webThreadId !== "string") return;
   await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
     promptText(prompt.request, locale, session.id + "." + prompt.interactionId));
   approvalShown(channelState, session, prompt.interactionId, locale);
+  if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
+    await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
+      title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt }, view);
+  }
 }
 
 const bridge = chatSdkChannel({
@@ -229,7 +234,7 @@ const bridge = chatSdkChannel({
       if (prompt && prompt.interactionId !== answering(ctx.channel.state)?.interactionId) {
         const trackedLocale = (ctx.channel.state as ApprovalUxState).wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
-        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback);
+        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, ctx.view);
       }
     },
     "call.requested": quiet,
@@ -262,7 +267,7 @@ const bridge = chatSdkChannel({
       const locale = await interactionLocale(data.request, attrs);
       // On recovery a second pause is not guaranteed. Persist the card on this commit.
       if (answering(ctx.channel.state)?.interactionId === data.interactionId) {
-        await showPrompt(ctx.channel.state, ctx.session, data, locale);
+        await showPrompt(ctx.channel.state, ctx.session, data, locale, ctx.view);
       }
       trackOpenedInteraction(
         ctx.channel.state as ApprovalUxState,

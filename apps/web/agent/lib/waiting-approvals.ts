@@ -1,0 +1,66 @@
+import type { SessionAuthContext } from "eve/context";
+import { callSlackApi } from "eve/channels/slack";
+import { sessions } from "eve/server";
+
+import type { ActivityChannel } from "../../lib/activity";
+import { resolveSlackBotToken, slackConnectionForTeam, slackOpenUrl } from "../../lib/slack-connection";
+import { saveWaitingApproval, sweepWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
+import { isSlackGoalWake } from "./slack-auth";
+import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi } from "./slack-channel-meta";
+import { memberScope } from "./tool-support";
+
+type Session = { id: string; auth: { current?: SessionAuthContext | null } };
+type Card = Pick<WaitingApproval, "interactionId" | "title"> & { channel: ActivityChannel; direct?: boolean; room?: string | null; url?: string | null };
+
+/** The first line says what Waka will do. The rest of the card can hold message text, which the console does not repeat. */
+export function approvalTitle(prompt: string) {
+  const line = prompt.trim().split("\n")[0]!.replace(/\*\*|`/g, "").trim();
+  return line.length <= 200 ? line : line.slice(0, 199).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
+
+/** Eve's projection numbers a request by its line in the stream. Without it the sweep reads from the start. */
+function lineOf(view: unknown, interactionId: string) {
+  const rows = (view as { interactions?: Record<string, { introducedAt?: number }> } | undefined)?.interactions;
+  return rows?.[interactionId]?.introducedAt ?? 0;
+}
+
+/**
+ * Call only after the chat app accepted the card, so Activity never lists one the person cannot find. A scheduled run
+ * cannot wait for an approval, except a goal's. Never throws: the card is already there.
+ */
+export async function approvalWaits(session: Session | undefined, card: Card, view?: unknown) {
+  const auth = session?.auth.current;
+  if (!session || !auth || (auth.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth))) return;
+  const scope = memberScope({ current: auth });
+  if (!scope?.userId) return;
+  await saveWaitingApproval({
+    orgId: scope.orgId, userId: scope.userId, sessionId: session.id, interactionId: card.interactionId,
+    channel: card.channel, title: approvalTitle(card.title), at: new Date().toISOString(),
+    direct: card.direct ?? true, room: card.room ?? null, url: card.url ?? null, line: lineOf(view, card.interactionId),
+  }).catch(() => console.warn("A waiting approval could not be saved"));
+}
+
+/** Where a Slack card is: a link to that message, and the channel the request came from. */
+export async function slackCardPlace(teamId: string | null | undefined, conversationId: string, card: { channelId: string; ts: string }) {
+  const direct = conversationId.startsWith("D");
+  const connection = teamId ? await slackConnectionForTeam(teamId).catch(() => null) : null;
+  const botToken = teamId ? await resolveSlackBotToken({ teamId }).catch(() => null) : null;
+  if (!botToken) return { direct, room: null, url: slackOpenUrl(connection) };
+  const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const [room, link] = await Promise.all([
+    direct ? null : readSlackRoom(botToken, conversationId, signal).catch(() => null),
+    callSlackApi({ botToken, api: verificationApi(signal), operation: "chat.getPermalink", body: { channel: card.channelId, message_ts: card.ts } }).catch(() => null),
+  ]);
+  return { direct, room: room?.channelName ?? null, url: link?.ok && typeof link.permalink === "string" ? link.permalink : slackOpenUrl(connection) };
+}
+
+/** Reads only what the session recorded after the card. */
+async function stillOpen({ sessionId, interactionId, line }: WaitingApproval) {
+  for await (const event of sessions.attach(sessionId).stream({ startIndex: line, follow: false, signal: AbortSignal.timeout(10_000) })) {
+    if (event.type === "session.ended" || event.type === "turn.settled" ||
+        (event.type === "interaction.settled" && event.data.interactionId === interactionId)) return false;
+  }
+  return true;
+}
+
+export const checkWaitingApprovals = () => sweepWaitingApprovals(stillOpen);

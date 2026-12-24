@@ -28,6 +28,8 @@ export const events = {
     action: ["update", "pause", "resume", "cancel"], change_group: ["content", "timing", "audience", "budget", "status", "multiple"], frequency_band, channel,
   },
   waka_goal_changed: { action: ["pause", "resume", "stop", "cap"] },
+  waka_activity_opened: { approval_count: "count", goal_count: "count", run_count: "count" },
+  waka_activity_action: { action: ["open", "dismiss", "undo"], item: ["approval", "goal", "run"] },
   waka_scheduled_run_requested: { trigger, channel, context_mode: ["task", "conversation"] },
   waka_scheduled_problem_reported: { problem_class: ["missing_tool", "account_expired", "source_unavailable", "instruction_unclear", "other"], channel, trigger },
   waka_scheduled_delivery_changed: {

@@ -26,8 +26,10 @@ import {
   type ScheduledTaskOutcome,
   webThreadId,
 } from "@waka/db";
+import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
+import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
@@ -364,6 +366,58 @@ export async function listRemindersForOrg(actor: OrgActor) {
     aisaTurnLimitMicros: aisaTurnLimitMicros(),
     minIntervalMinutes: minIntervalMinutesForEnv(),
   };
+}
+
+/** How long a run that needs a look stays on the Activity page. */
+const RUN_PROBLEM_DAYS = 7;
+
+/**
+ * The member's own tasks whose latest run failed, was missed, was blocked or asks whether to continue. A newer run
+ * replaces the older one, so a task that works again leaves the list by itself.
+ */
+export async function listRunProblems(actor: OrgActor): Promise<ActivityRun[]> {
+  const recent = await db.execute<{ id: string }>(sql`
+    SELECT r.id FROM reminder r WHERE r."organizationId" = ${actor.organizationId} AND r."createdByUserId" = ${actor.userId}
+      AND r."capMicros" IS NULL AND r."executionMode" = 'turn' AND r.status <> 'cancelled'
+      AND EXISTS (SELECT 1 FROM reminder_occurrence o WHERE o."reminderId" = r.id
+        AND COALESCE(o."executedAt", o."scheduledAt") > now() - ${RUN_PROBLEM_DAYS} * interval '1 day'
+        AND NOT EXISTS (SELECT 1 FROM chat_state_cache c WHERE c.key_prefix = ${DISMISSED_RUN} AND c.cache_key = ${actor.userId + "/"} || o.id))
+  `, "objects");
+  if (!recent.length) return [];
+  const rows = await db.query.reminder.findMany({
+    where: { organizationId: actor.organizationId, id: { in: recent.map((row) => row.id) } }, columns: { id: true, title: true, chatId: true }, with: { chat: { columns: destinationSelect } },
+  });
+  const [{ runs }, dismissed] = await Promise.all([loadReminderRuns(rows, 1), db.query.chatStateCache.findMany({
+    where: { keyPrefix: DISMISSED_RUN, cacheKey: { like: actor.userId + "/%" } }, columns: { cacheKey: true },
+  })]);
+  const hidden = new Set(dismissed.map((row) => row.cacheKey));
+  const since = Date.now() - RUN_PROBLEM_DAYS * 86_400_000;
+  return rows.flatMap((row) => {
+    const run = runs.get(row.id)?.[0];
+    if (!run || Date.parse(run.runAt) < since || hidden.has(actor.userId + "/" + run.id)) return [];
+    if (!runNotSent(run.status) && run.status !== "awaiting_continuation" && run.taskOutcome !== "blocked") return [];
+    return [{ id: run.id, taskId: row.id, title: row.title, at: run.runAt, status: run.status, taskOutcome: run.taskOutcome ?? null, reason: run.reason }];
+  }).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+const DISMISSED_RUN = "openwaka:activity-dismissed";
+
+/** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */
+export async function dismissRun(actor: OrgActor, runId: string, dismissed: boolean): Promise<boolean> {
+  const run = await db.query.reminderOccurrence.findFirst({
+    where: { id: runId, reminder: { organizationId: actor.organizationId, createdByUserId: actor.userId } }, columns: { id: true },
+  });
+  if (!run) return false;
+  const cacheKey = actor.userId + "/" + run.id;
+  if (!dismissed) await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND cache_key = ${cacheKey}`);
+  else {
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND expires_at <= now()`);
+    // The run leaves the page after RUN_PROBLEM_DAYS anyway, so the choice is not needed longer.
+    await db.insert(tables.chatStateCache).values({
+      keyPrefix: DISMISSED_RUN, cacheKey, value: "", expiresAt: new Date(Date.now() + (RUN_PROBLEM_DAYS + 1) * 86_400_000),
+    }).onConflictDoNothing();
+  }
+  return true;
 }
 
 /** Number of recent runs included in each detail response. */

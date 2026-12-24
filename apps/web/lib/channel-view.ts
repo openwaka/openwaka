@@ -20,6 +20,7 @@ export type ChannelView = {
 
 const REASON_KEYS = {
   channel_not_connected: "remindersReasonChannelNotConnected",
+  approval_required: "remindersReasonApprovalRequired",
   execute_failed: "remindersReasonExecuteFailed",
   model_failed: "remindersReasonModelFailed",
   credits_exhausted: "remindersReasonCreditsExhausted",

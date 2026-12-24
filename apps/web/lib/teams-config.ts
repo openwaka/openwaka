@@ -16,6 +16,12 @@ export function teamsChatUrl(appId: string) {
   return "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent("28:" + appId);
 }
 
+/** Opens one message of a private or group chat. */
+export function teamsMessageUrl(chatId: string, messageId: string) {
+  return "https://teams.microsoft.com/l/message/" + encodeURIComponent(chatId) + "/" + encodeURIComponent(messageId) +
+    "?context=" + encodeURIComponent(JSON.stringify({ contextType: "chat" }));
+}
+
 /** Set once Waka is listed in the Teams Store: setup then opens the listing instead of offering the ZIP package. */
 export function teamsStoreUrl(env: NodeJS.ProcessEnv = process.env) {
   const id = z.uuid().safeParse(env.TEAMS_STORE_APP_ID?.trim().toLowerCase()).data;

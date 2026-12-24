@@ -7,6 +7,7 @@ import { after, afterEach, before, test, type TestContext } from "node:test";
 
 import { placeholderEmail } from "../../agent/lib/slack-member";
 import { GET as readDoc } from "../../app/api/docs/[docId]/route";
+import { GET as readSlackWorkspace } from "../../app/api/docs/[docId]/slack-workspace/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { invalidateSlackConnections } from "../slack-connection";
 import { getAuth, resetAuthForTests } from "./auth";
@@ -78,7 +79,7 @@ function slackApi(t: TestContext, email: string, { openid, user, usersInfo }: Sl
         email, email_verified: true, name: "Mia Member", ...openid,
       });
     }
-    assert.equal(url.pathname, "/api/users.info");
+    assert.ok(["/api/users.info", "/api/users.lookupByEmail"].includes(url.pathname), url.pathname);
     assert.equal(request.headers.get("authorization"), "Bearer xoxb-team");
     lookups.push(await request.text());
     return usersInfo ? usersInfo() : Response.json({ ok: true, user: {
@@ -109,6 +110,16 @@ async function signInWithSlack(email: string) {
   assert.equal(session?.user.email, email);
   const teams = await db.query.member.findMany({ where: { userId: session.user.id }, columns: { organizationId: true, role: true } });
   return { cookie, userId: session.user.id, activeTeam: session.session.activeOrganizationId ?? null, teams };
+}
+
+/** The workspace Slack is asked to open for a sign-in that returns to `callbackURL`. */
+async function requestedWorkspace(callbackURL: string, provider = "slack") {
+  const started = await (await getAuth()).handler(new Request(`${base}/api/auth/sign-in/social`, {
+    method: "POST", headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({ provider, callbackURL, errorCallbackURL: "/login" }),
+  }));
+  assert.equal(started.status, 200, await started.clone().text());
+  return new URL((await started.json()).url).searchParams.get("team");
 }
 
 async function assertStaysOut(email: string, message = "joins no team") {
@@ -190,6 +201,74 @@ test("a returning Slack account joins once its workspace is connected, and keeps
   const { activeTeam, teams } = await signInWithSlack(email);
   assert.equal(activeTeam, team.id);
   assert.deepEqual(new Map(teams.map(({ organizationId, role }) => [organizationId, role])), new Map([[own.id, "admin"], [team.id, "member"]]));
+});
+
+test("a sign-in that returns to a Doc opens the Slack workspace of the Doc's team", async () => {
+  const team = await addTeam();
+  const unconnected = await addTeam({ connected: false });
+  const doc = async (organizationId: string) => {
+    const id = randomUUID();
+    await db.insert(tables.doc).values({ id, organizationId, title: "Plan" });
+    return id;
+  };
+  const id = await doc(team.id);
+  for (const path of [`/p/${id}`, `/p/${id}?version=2`]) {
+    assert.equal(await requestedWorkspace(path), slackTeamId, path);
+    assert.equal(await requestedWorkspace(`/login?next=${encodeURIComponent(path)}`), slackTeamId, path);
+  }
+  for (const path of ["/login", "/login?next=%2Fchat", `/p/${await doc(unconnected.id)}`, `/p/${randomUUID()}`, "/p/"]) {
+    assert.equal(await requestedWorkspace(path), null, path);
+  }
+});
+
+test("only someone Slack confirms as a full member is told which workspace opens a Doc", async (t) => {
+  const team = await addTeam();
+  const email = newEmail("reader");
+  let answer: SlackAnswers = {};
+  const user = { id: slackUserId, team_id: slackTeamId, deleted: false, is_bot: false, is_app_user: false, is_restricted: false, is_ultra_restricted: false, is_email_confirmed: true, profile: { email } };
+  const lookups = slackApi(t, email, { openid: { "https://slack.com/team_id": "TOTHER" }, usersInfo: () => answer.usersInfo?.() ?? Response.json({ ok: true, user: { ...user, ...answer.user } }) });
+  // Slack signed them in to another workspace that no team is connected to, as happens with one email in two workspaces.
+  const { cookie, userId, teams } = await signInWithSlack(email);
+  assert.deepEqual(teams, []);
+  const doc = async (visibility: "team" | "specific" = "team") => {
+    const id = randomUUID();
+    await db.insert(tables.doc).values({ id, organizationId: team.id, title: "Plan", visibility });
+    return id;
+  };
+  const workspace = async (docId: string, headers: HeadersInit = { cookie }) => {
+    const response = await readSlackWorkspace(new Request(`${base}/api/docs/${docId}/slack-workspace`, { headers }), { params: Promise.resolve({ docId }) });
+    assert.equal(response.status, 200);
+    return (await response.json()).name;
+  };
+  const id = await doc();
+  assert.equal(await workspace(id), "Acme");
+  assert.equal(new URLSearchParams(lookups.at(-1)).get("email"), email);
+
+  const asked = lookups.length;
+  assert.equal(await workspace(id, {}), null, "signed out");
+  assert.equal(await workspace(randomUUID()), null, "no such Doc");
+  assert.equal(await workspace(await doc("specific")), null, "a Doc shared with specific people");
+  assert.equal(lookups.length, asked, "Slack is not asked");
+
+  for (const [label, next] of Object.entries<SlackAnswers>({
+    guest: { user: { is_restricted: true } },
+    "unconfirmed email": { user: { is_email_confirmed: false } },
+    "another workspace": { user: { team_id: "TOTHER" } },
+    "not in Slack": { usersInfo: () => Response.json({ ok: false, error: "users_not_found" }) },
+    "Slack error": { usersInfo: () => Response.json({ ok: false, error: "internal_error" }) },
+  })) {
+    answer = next;
+    assert.equal(await workspace(id), null, label);
+  }
+  answer = {};
+
+  const blocked = { organizationId: team.id, email: placeholderEmail(slackTeamId, slackUserId) };
+  await db.insert(tables.slackAutoJoinBlock).values(blocked);
+  assert.equal(await workspace(id), null, "removed from the team");
+  await db.delete(tables.slackAutoJoinBlock).where(eq(tables.slackAutoJoinBlock.organizationId, team.id));
+  assert.equal(await workspace(id), "Acme");
+  await addMember(team.id, userId);
+  assert.equal(await workspace(id), null, "already on the team");
 });
 
 test("an existing admin keeps the admin role", async (t) => {

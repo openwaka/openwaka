@@ -3,7 +3,6 @@ import { billingEnabled, db } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 
 import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
-import { claimUsageAlert } from "../billing/low-credit-notice";
 import { scheduleCreditDms, type CreditAlert } from "../billing/slack-credit-alert";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, isBillingCurrency, stripeRequest } from "../billing/stripe";
 import { configuredAutoTopUp, tryAutoTopUp } from "../billing/top-ups";
@@ -43,17 +42,16 @@ async function hasAutoTopUpPack(organizationId: string) {
 }
 
 async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert, topUp?: Promise<unknown>) {
-  // The charge transaction already claims the positive-to-empty crossing, including after a refill.
+  // The charge transaction claims every level, including an empty balance again after a refill.
   if (alert.level === 100) return notifyAdmins(organizationId, alert, topUp);
   if (await hasAutoTopUpPack(organizationId).catch(() => false)) return;
-  if (!await claimUsageAlert(organizationId, alert)) return;
   const { runOutAt } = await readRunway(db, organizationId, BigInt(alert.remainingMicros), new Date());
   await notifyAdmins(organizationId, { ...alert, runOutAt });
 }
 
 /**
  * What to do after a team's credit balance changed: notify administrators when usage crossed an alert level (a
- * team with an auto top-up pack is only told at 100%, and 70% and 90% are sent once per billing period) and top up automatically when the settings call for it.
+ * team with an auto top-up pack is only told at 100%, and 70% and 90% come once each until credits are added) and top up automatically when the settings call for it.
  * alertOnly sends the alert without topping up. Returns false when a step failed.
  */
 export async function notifyCreditBalance(input: { organizationId: string; alert?: CreditUsageAlert; alertOnly?: boolean }): Promise<boolean> {

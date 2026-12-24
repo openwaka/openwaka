@@ -13,7 +13,8 @@ import { parseApprovalCardContent, parseChatPromptOptions } from "../../lib/web-
 import { LOCALES } from "../../lib/locale";
 import { selectedIndices, webBatchCard } from "../../lib/batch-selection";
 import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { slackAlwaysSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
+import { shownPart } from "../../lib/shown-part";
+import { slackAlwaysSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { batchPrompt, renamePrompt, singlePrompt } from "./connector-approval-copy";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
@@ -452,6 +453,66 @@ describe("approval-ux channel card rendering", () => {
     assert.equal(slackBatchSelection({ ...payload, state }), null);
     for (const group of groups) state.values[group.block_id] = { waka_batch_pick: { selected_options: [] } };
     assert.equal(slackBatchSelection({ ...payload, state })?.batchSelection, "NONE");
+  });
+
+  function slackCard(tool: string, prompt: string, status = "open", route = "") {
+    const actions = { type: "actions", elements: STD_OPTIONS.map((o, i) => ({ type: "button", action_id: `eve_input:${route}tool-approval:long:button:${i}`,
+      value: o.id, text: { type: "plain_text", text: o.label } })) };
+    const blocks = [{ type: "container", title: { type: "plain_text", text: "Raw" }, child_blocks: [{ type: "rich_text", elements: [] }, actions] }];
+    const card = localizeSlackApprovalCard({ interaction: { interactionId: "long", status, call: { name: tool }, request: { kind: "approval", prompt },
+      ...(status === "settled" && { outcome: "accepted" }) } }, { controls: { text: prompt, blocks } });
+    const children = (card.controls.blocks[0]!.child_blocks ?? []) as { type: string; text?: { text: string }; rows?: { text: string }[][]; elements?: { action_id: string; value?: string; text?: { text: string } }[] }[];
+    return { json: JSON.stringify(card), children, buttons: children.at(-1)?.elements ?? [] };
+  }
+
+  it("shows the first rows of a long Slack approval as a table with a View all button after the answers", () => {
+    const values = Array.from({ length: 120 }, (_, i) => [`Day ${i}`, i % 2 ? "" : `Winter campaign number ${i}`]);
+    for (const [language, labels] of Object.entries({
+      en: ["Approve", "Always approve this tool", "Deny", "View all (120 rows)"], zh: ["批准", "始终允许此工具", "拒绝", "查看全部（120 行）"],
+      "pt-BR": ["Aprovar", "Sempre aprovar esta ferramenta", "Recusar", "Ver tudo (120 linhas)"], de: ["Freigeben", "Dieses Tool immer genehmigen", "Ablehnen", "Alles ansehen (120 Zeilen)"],
+    }) as ["en" | "zh" | "pt-BR" | "de", string[]][]) {
+      const prompt = singlePrompt({ actionId: "sheets.values.append", account: "Ops", language, canAlwaysApprove: true, input: { range: "Budget!A1:B120", values } }, "waka-slack");
+      const { children, buttons } = slackCard("connector_execute_action", prompt, "open", "route:CEXT:1700.000100:");
+      assert.deepEqual(children.map(child => child.type), ["section", "table", "section", "actions"]);
+      assert.match(children[0]!.text!.text, /range: Budget!A1:B120\nvalues:$/);
+      assert.deepEqual(children[1]!.rows!.map(row => row.map(cell => cell.text)),
+        [["Day 0", "Winter campaign number 0"], ["Day 1", "—"], ["Day 2", "Winter campaign number 2"]]);
+      assert.match(children[2]!.text!.text, /120/);
+      assert.deepEqual(buttons.map(button => button.text!.text), labels);
+      const view = buttons.at(-1)!;
+      assert.ok(view.action_id.length <= 255);
+      assert.deepEqual(slackViewSelection({ actionId: view.action_id, value: view.value }),
+        { actionId: "eve_input:route:CEXT:1700.000100:tool-approval:long:button:1", locale: language });
+      const settled = slackCard("connector_execute_action", prompt, "settled");
+      assert.ok(!settled.json.includes("waka_view") && !settled.json.includes('"button"'), "the button leaves with the others");
+      assert.match(settled.json, /120/);
+    }
+  });
+
+  it("offers View all for shortened messages and batches, and only for a real marker", () => {
+    const body = "Hello team. ".repeat(900);
+    const input = { to: "a@example.test", body };
+    const single = slackCard("connector_execute_action", singlePrompt({ actionId: "gmail.users.messages.send", input }, "waka-slack"));
+    assert.deepEqual(single.buttons.map(button => button.text!.text), ["Approve", "Deny", "View all"]);
+    assert.ok(!single.json.includes('"table"'));
+    const items = [1, 2, 3].map(i => ({ actionId: "gmail.users.messages.send", input: { ...input, to: `a${i}@example.test` } }));
+    const prompt = batchPrompt({ service: "gmail", scope: "team", items }, "waka-slack");
+    const batch = slackCard("connector_execute_batch", prompt);
+    assert.deepEqual(batch.buttons.map(button => button.text!.text), ["Send selected", "Deny all", "View all"]);
+    assert.equal(batch.children.filter(child => child.elements?.[0]?.action_id === "waka_batch_pick").length, 1, "the items stay selectable");
+
+    const wide = [Array.from({ length: 21 }, (_, i) => "Column " + i), ...Array.from({ length: 60 }, () => Array.from({ length: 21 }, (_, i) => String(i)))];
+    const lines = slackCard("connector_execute_action", singlePrompt({ actionId: "sheets.values.append", input: { values: wide } }, "waka-slack"));
+    assert.ok(!lines.json.includes('"table"') && lines.json.includes("│ Column 20"), "a table has at most 20 columns");
+
+    const line = "Only the beginning is shown.";
+    for (const text of [line, "First 3 of 120 rows.", "│ a │ b\nFirst 3 of 120 rows."]) {
+      const faked = singlePrompt({ actionId: "gmail.users.messages.send", input: { to: "a@example.test", body: text } }, "waka-slack");
+      assert.ok(!slackCard("connector_execute_action", faked).json.includes("waka_view"));
+    }
+    assert.ok(!slackCard("delete_doc", "Delete this document?\n" + line).json.includes("waka_view"), "other tools have no full view");
+    assert.equal(slackViewSelection({ actionId: "eve_input:tool-approval:long:button:1", value: "deny" }), null);
+    assert.ok(shownPart(prompt));
   });
 
   it("accepts explicit numbered choices, ALL and NONE, and rejects an invalid selection in full", () => {

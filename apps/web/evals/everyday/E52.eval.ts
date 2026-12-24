@@ -56,6 +56,22 @@ export default defineEval<typeof config>({
       const reopened = await review(admin, account({ action: "open_external_access", account: "Sales inbox" }), "Open team account", {
         shows: ["Sales inbox", "Off → On", "People outside"], untouched: async () => !await isOpen() });
       f.check(reopened.status === "completed" && await isOpen(), "the admin allowed external use");
+
+      f.setup.connector.addActions([{ actionId: "googledrive.files.list", service: "googledrive", operationType: "read", description: "List files.",
+        inputSchema: { type: "object", properties: {}, required: [] } }]);
+      const drive = await mailbox(f, owner, "Work files", false, "googledrive");
+      const answers = async () => (await f.sql(`SELECT id FROM event_source WHERE "connectionId"=$1 AND "appTriggerId"='waka.google_comments'`, drive.row)).length;
+      const comments = (enabled: boolean) => ({ toolName: "connector_manage_account",
+        input: { service: "googledrive", action: "comment_requests", account: "Work files", enabled, language: "en" } });
+      const foreignComments = await direct(admin, comments(true), "Admin turns on comments for another member's account");
+      f.check(foreignComments.status !== "completed" && !await answers(), "only the owner turns on answers in file comments");
+      const on = { shows: ["Work files", "Answer in file comments", "Off → On", "replies from your Google account"], untouched: async () => !await answers() };
+      const refused = await review(web, comments(true), "Declined comments", { ...on, answer: "Deny" });
+      f.check(refused.status === "rejected" && !await answers(), "a declined card leaves file comments alone");
+      const answering = await review(web, comments(true), "Turn on comments", on);
+      f.check(answering.status === "completed" && await answers(), "answers in file comments are on after approval", 1);
+      const silent = await review(web, comments(false), "Turn off comments", { shows: ["Work files", "On → Off"], untouched: async () => await answers() === 1 });
+      f.check(silent.status === "completed" && await answers(), "answers in file comments are off after approval", 0);
       const { doc } = await seedDoc(f, owner, "first draft");
       await seedDoc(f, owner, "second draft", { docId: doc.id, expectedVersion: 1 });
       const versions = async () => (await f.sql('SELECT number FROM doc_version WHERE "docId"=$1', doc.id)).length;

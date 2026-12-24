@@ -20,6 +20,8 @@ export type ChatApprovalChoicesProps = {
 export type ChatApprovalCardProps = ChatApprovalChoicesProps & {
   heading: string;
   details: readonly string[];
+  /** Still open, with its buttons off until the current reply ends. */
+  paused?: boolean;
 };
 
 const BASE_BUTTON =
@@ -96,6 +98,7 @@ export function ChatApprovalCard({
   details,
   options,
   disabled,
+  paused = false,
   selectedLabel = null,
   groupLabel,
   onSelect,
@@ -105,18 +108,19 @@ export function ChatApprovalCard({
 
   const text = [heading, ...details].join("\n");
   const { outcome, label: settledText } = settledApproval(options, selectedLabel, text);
+  const settled = disabled && !paused;
   const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
 
   return (
     <div
       data-slot="chat-approval-card"
-      data-state={disabled ? "settled" : "open"}
-      data-outcome={disabled ? outcome : undefined}
+      data-state={settled ? "settled" : "open"}
+      data-outcome={settled ? outcome : undefined}
       className={cn("mt-1 max-w-[520px] rounded-xl border border-border bg-card", className)}
     >
       <div className="px-4 py-3">
         <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
-        {!disabled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{APPROVAL_COPY[approvalCardLocale(options, text)].waitingStatus}</p> : null}
+        {!settled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{APPROVAL_COPY[approvalCardLocale(options, text)].waitingStatus}</p> : null}
       </div>
       <div className="border-t border-border px-4 py-3.5">
         {details.length > 0 ? (
@@ -136,7 +140,7 @@ export function ChatApprovalCard({
             ))}
           </div>
         ) : null}
-        {disabled ? (
+        {settled ? (
           <div
             data-slot="chat-approval-status"
             data-outcome={outcome}
@@ -159,7 +163,7 @@ export function ChatApprovalCard({
         ) : (
           <ChatApprovalChoices
             options={options}
-            disabled={false}
+            disabled={disabled}
             selectedLabel={null}
             groupLabel={groupLabel}
             onSelect={onSelect}
@@ -176,7 +180,8 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
   disabled: boolean;
   onSelect: (option: ChatPromptOption) => void;
 }) {
-  const copy = batchCopy[inferApprovalLocale(card.heading)];
+  const unescape = (row: string) => row.replace(/\\([\\`*_\[\]<>~|])/g, "$1");
+  const copy = batchCopy(card.heading, inferApprovalLocale(card.heading));
   const [checked, setChecked] = useState(() => card.rows.map(() => true));
   const selected = checked.flatMap((on, i) => on ? [i + 1] : []);
   function submit(deny: boolean) {
@@ -187,13 +192,13 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
   }
   return (
     <fieldset disabled={disabled} className="mt-3 min-w-0" data-slot="chat-batch-approval">
-      <legend className="font-medium">{card.heading}</legend>
+      <legend className="whitespace-pre-line font-medium">{unescape(card.heading)}</legend>
       <div className="mt-2 divide-y divide-border">
         {card.rows.map((row, i) => (
           <label key={i} className="flex items-start gap-3 py-2 leading-6">
             <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
               onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
-            <span className="min-w-0 wrap-anywhere">{i + 1}. {row.replace(/\\([\\`*_\[\]<>~|])/g, "$1")}</span>
+            <span className="min-w-0 wrap-anywhere">{i + 1}. {unescape(row)}</span>
           </label>
         ))}
       </div>

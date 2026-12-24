@@ -25,7 +25,7 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 - Needs Slack install rights. Only admins connect or disconnect.
 - One team per workspace and vice versa. Disconnect to switch.
 - Verified emails match accounts. Other full members join on first DM, mention, form reply or eligible post.
-- Older apps may need reconnecting.
+- Reconnect older apps in **Manage**.
 
 ## How to use it
 

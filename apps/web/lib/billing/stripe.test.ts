@@ -16,6 +16,7 @@ import { consentedClick } from "../analytics/ad-click";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { mintSignInCode } from "../auth/sign-in-code";
 import { authorizeStripeReference } from "../auth/stripe";
+import { readCreditBaseline } from "./low-credit-notice";
 import { getStripeConnection, packsFromPrices, plansFromPrices, requestCurrency, resetStripeForTests } from "./stripe";
 import { validateBillingSettings } from "./settings";
 import { capturePayment, paymentKind } from "./payment-event";
@@ -648,6 +649,9 @@ describe("subscription invoice credits", () => {
     // 1. Partial refund ($10) + partial dispute ($20) on $50 top_up -> remaining clamped to $20, expiresAt stays NULL!
     await handleRefundedCharge(stripe, activeCharge as Stripe.Charge);
     assert.equal((await readGrant(topUpInvoiceId))?.remainingMicros, BigInt(40_000_000));
+    // Taken back is not spent: the 70% and 90% alerts start over from the balance that is left.
+    const left = await readCreditBaseline(teamId, BigInt(40_000_000));
+    assert.deepEqual([left.micros, left.level], [BigInt(40_000_000), 0]);
 
     const dPartial = { id: "dp_1", charge: "ch_topup", amount: 2_000, currency: "usd", status: "needs_response" } as Stripe.Dispute;
     listedDisputes = [dPartial];

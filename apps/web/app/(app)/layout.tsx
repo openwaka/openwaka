@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { AnalyticsIdentity } from "@/components/analytics-identity";
 import { ROOT_METADATA } from "@/components/html-document";
 import { RootDocument } from "@/components/root-document";
+import { ACTIVITY_NAV_COOKIE } from "@/lib/activity";
 import { GOALS_NAV_COOKIE } from "@/lib/goals";
 import { htmlLanguage } from "@/lib/locale";
 import { billingEnabled, readCreditUsd } from "@waka/db/credits";
@@ -25,14 +26,14 @@ export default async function AppLayout({
   children: React.ReactNode;
 }>) {
   const locale = await resolveRequestLocale();
-  const goalsHint = (await cookies()).has(GOALS_NAV_COOKIE);
+  const cookieStore = await cookies();
 
   return (
     <RootDocument lang={htmlLanguage(locale)} metaPixel="script">
       <LocaleProvider initialLocale={locale}>
         <AnalyticsIdentity />
         <TooltipProvider>
-          <Shell billing={billingEnabled() ? { creditUsd: readCreditUsd() } : null} goalsHint={goalsHint}>{children}</Shell>
+          <Shell billing={billingEnabled() ? { creditUsd: readCreditUsd() } : null} goalsHint={cookieStore.has(GOALS_NAV_COOKIE)} activityHint={cookieStore.has(ACTIVITY_NAV_COOKIE)}>{children}</Shell>
           {/* Auth, team and workbench pages share one toast outlet. */}
           <Toaster />
         </TooltipProvider>

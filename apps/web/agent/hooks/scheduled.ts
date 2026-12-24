@@ -3,10 +3,11 @@ import { interaction } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
-import { finishScheduledRun, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
+import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
 import { isSlackGoalWake } from "../lib/slack-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
+import { APPROVAL_UNATTENDED, commentRun } from "../lib/tool-support";
 import { currentTurnMark } from "../lib/turn-limits";
 
 export default defineHook({
@@ -15,6 +16,12 @@ export default defineHook({
       await keepEventRunLive(ctx.session.auth.current?.attributes.eventRunId);
       const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
       if (typeof segmentId === "string" && currentTurnMark()?.wrapUpSinceMs !== undefined) await recordScheduledWrapUp(segmentId);
+    },
+    async "call.settled"({ data }, ctx) {
+      const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
+      // A policy refuses most of these before the tool starts ("rejected"). Some tools check once they run ("failed").
+      if (typeof segmentId !== "string" || (data.outcome !== "rejected" && data.outcome !== "failed")) return;
+      if (JSON.stringify([data.output, data.error])?.includes(APPROVAL_UNATTENDED)) await recordApprovalRefused(segmentId);
     },
     async "turn.settled"(event, ctx) {
       const auth = ctx.session.auth.current;
@@ -60,8 +67,16 @@ export default defineHook({
         return;
       }
       // The posted approval completes the scheduler receipt. Eve keeps the call and the turn open.
-      if (isSlackGoalWake(auth) && data.awaiting.length &&
-          data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) return;
+      const onlyApprovals = data.awaiting.length > 0 &&
+        data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval");
+      if (isSlackGoalWake(auth) && onlyApprovals) return;
+      // Web chat shows the card, and the comment says so.
+      if (commentRun(ctx.session.auth) && onlyApprovals) return;
+      const segment = auth.attributes.scheduledSegmentId;
+      if (typeof segment === "string" && data.awaiting.some(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) {
+        await db.update(tables.message).set({ error: "approval_required" })
+          .where(whereSql("message", { id: segment, status: "unknown", error: { isNull: true } }));
+      }
       const channel = reminderChannelName(auth.authenticator);
       ctx.cancel(`This scheduled run requires input. Ask for it in the ${channel} chat.`);
     },

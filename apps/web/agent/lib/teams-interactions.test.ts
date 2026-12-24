@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
+import { sessions } from "eve/server";
 import { emptySessionView, foldEvents, type InteractionRequest } from "eve/events";
 import { teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
@@ -16,6 +17,8 @@ import { approvalCard, settledCard } from "./teams-approval-card";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { teamsInteractionEvents } from "./teams-interactions";
 import { teamsMessaging } from "./teams-messaging";
+import { checkWaitingApprovals } from "./waiting-approvals";
+import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
 
 after(async () => { await db.$client.end(); });
 
@@ -390,6 +393,27 @@ test("a later group chat message with its own reply anchor keeps its card on rec
   assert.equal(f.state.wakaShown?.interactionId, "later");
   assert.deepEqual(Object.keys(f.state.wakaPendingApprovals ?? {}), ["later"]);
   assert.equal(f.state.replyToActivityId, "root", "the saved anchor stays with the first message");
+});
+
+test("a Teams card in a conversation with earlier turns stays on Activity until it is answered", async t => {
+  const f = await fixture(t);
+  t.after(() => clearWaitingApprovals({ orgId: f.id.orgId }));
+  const attach = sessions.attach;
+  t.mock.method(sessions, "attach", (id: string) => id !== f.session.id ? attach(id) : { id, async *stream() {
+    yield* [{ type: "turn.started" }, { type: "turn.settled" }, { type: "turn.started" }];
+    yield* f.session.stream();
+  } } as never);
+  const listed = async () => (await listWaitingApprovals(f.id.orgId, f.id.userId)).map(card => [card.channel, card.interactionId]);
+  await f.open("waiting", { kind: "approval", prompt: "Send it?", options } as never);
+  assert.deepEqual(await listed(), [["teams", "waiting"]]);
+  // Teams opens the chat by its own id, not by the one bots use.
+  const [card] = await listWaitingApprovals(f.id.orgId, f.id.userId);
+  const chat = decodeURIComponent(new URL(card!.url!).pathname.split("/")[3]!);
+  assert.equal(chat, `19:${f.from.aadObjectId}_${f.botId}@unq.gbl.spaces`);
+  await db.update(tables.chatStateCache).set({ updatedAt: new Date(-86_400_000) })
+    .where(eq(tables.chatStateCache.cacheKey, f.session.id + "/waiting"));
+  await checkWaitingApprovals();
+  assert.deepEqual(await listed(), [["teams", "waiting"]]);
 });
 
 test("Teams opens the browser page with a button, not with a bare address", async t => {

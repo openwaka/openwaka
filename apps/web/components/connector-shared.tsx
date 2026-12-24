@@ -78,6 +78,8 @@ export type AccountRow = {
   status: "active" | "reconnecting" | "expired";
   /** Like the card's, for the app a reconnect of this account signs in with. */
   adminApproval?: AdminApproval | null;
+  /** Whether the owner can ask Waka in comments on their Google files. Null where it is not offered. */
+  commentRequests?: boolean | null;
   addedBy: { id: string; name: string; email: string; image: string | null } | null;
   addedAt: string;
 };

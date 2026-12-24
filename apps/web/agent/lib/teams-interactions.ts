@@ -7,12 +7,13 @@ import { interaction, type InteractionRequest } from "eve/events";
 import { z } from "zod";
 
 import { offeredBudget } from "../../lib/aisa-choices";
-import { inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
 import { appBaseURL } from "../../lib/auth/origin";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { readTeamsSettings, teamsChatUrl, teamsEnabled } from "../../lib/teams-config";
+import { readTeamsSettings, teamsChatUrl, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
+import { saveWaitingApproval } from "../../lib/waiting-approvals";
 import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
@@ -25,6 +26,8 @@ import { answerScheduledBudget, showScheduledBudget } from "./scheduled-budget";
 import { scheduledDecision } from "./turn-limits";
 import { teamsRun } from "./teams-scheduled";
 import { currentTeamsSender } from "./teams-member";
+import { teamsChannelRooms } from "./teams-rooms";
+import { approvalTitle } from "./waiting-approvals";
 
 const copy = {
   en: ["Open a private chat with Waka and send a message to receive your pending card.", "Open private chat", "Connect account", "Account connected", "Sign-in ended", "I sent a card to your private chat with me. Please answer it there."],
@@ -139,7 +142,20 @@ async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRe
   const [saved] = await db.update(cache).set({ value: sealChannelSecret(JSON.stringify(sent)) })
     .where(and(recordKey(item), gt(cache.expiresAt, new Date()))).returning({ key: cache.cacheKey });
   if (!saved) await retire(target, sent, "expired");
+  else if (!item.login) await waitsInTeams(sent, request);
   return true;
+}
+
+async function waitsInTeams({ owner: person, botId, sessionId, interactionId, locale, messageId }: Ticket, request: InteractionRequest) {
+  const room = person.teamsConversationType === "channel" && !person.teamsExternalFingerprint
+    ? (await teamsChannelRooms(person.orgId, AbortSignal.timeout(5_000)).catch(() => []))
+      .find(channel => channel.id === person.teamsConversationId.split(";")[0])?.name : undefined;
+  await saveWaitingApproval({
+    orgId: person.orgId, userId: person.userId, sessionId, interactionId, channel: "teams", at: new Date().toISOString(),
+    title: approvalTitle(request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : request.prompt),
+    direct: person.teamsConversationType === "personal", room: room ?? null,
+    url: teamsPrivateMessageUrl(person.teamsAadObjectId, botId, messageId!),
+  }, new Date(Date.now() + 24 * 60 * 60_000)).catch(() => console.warn("A waiting approval could not be saved"));
 }
 
 async function retire(target: TeamsHandle, item: Ticket, status: string, settled?: { prompt?: string; always: boolean }) {

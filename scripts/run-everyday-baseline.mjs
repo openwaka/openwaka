@@ -6,7 +6,7 @@ export { childIssues, freshRun } from "./eval-baseline-runner.mjs";
 const { main, plan, inference, checkResults } = baselineRunner({
   suite: "everyday", baseline, flag: "WAKA_EVERYDAY_EVALS", example: "--live E05 E19 E08",
   // E51 changes who may use Waka in Teams. No Teams app is configured, so nothing can reach Microsoft.
-  serverEnv: { WAKA_FLAG_TEAMS_CHANNEL: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1" },
+  serverEnv: { WAKA_FLAG_TEAMS_CHANNEL: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1", WAKA_FLAG_GOOGLE_COMMENTS: "1" },
 });
 export { plan, inference, checkResults };
 if (import.meta.main) await main();

@@ -144,6 +144,27 @@ test("old installs reconnect and empty results need no model", async t => {
   assert.equal(f.prompts.length, 0);
 });
 
+test("an app that is not in the Marketplace yet explains why Slack refuses the search", async t => {
+  const f = await setup(t);
+  await f.save();
+  const warned = t.mock.method(console, "warn", () => {});
+  const { WAKA_MULTI_TEAM, SLACK_MARKETPLACE_APPROVED } = process.env;
+  t.after(() => {
+    for (const [name, value] of Object.entries({ WAKA_MULTI_TEAM, SLACK_MARKETPLACE_APPROVED })) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
+  Object.assign(process.env, { WAKA_MULTI_TEAM: "1", SLACK_MARKETPLACE_APPROVED: "" });
+  f.state.error = "access_denied";
+  await assert.rejects(f.search(), /listed in its Marketplace.*read_slack_channel_history/);
+  assert.deepEqual(warned.mock.calls.map(call => call.arguments), [["Slack search refused (access_denied)"]]);
+  f.state.error = "internal_error";
+  await assert.rejects(f.search(), /^Error: Slack search is unavailable/);
+  process.env.SLACK_MARKETPLACE_APPROVED = "1";
+  f.state.error = "access_denied";
+  await assert.rejects(f.search(), /^Error: Slack search is unavailable/);
+});
+
 test("search is interactive, internal, Slack-only and unavailable in subagents", async t => {
   const f = await setup(t);
   const evaluate = dynamicEvaluate(tools);

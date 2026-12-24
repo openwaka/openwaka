@@ -15,6 +15,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { resolveSlackChannelPolicy, saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { saveWaitingApproval, SLACK_REVIEW_SESSION } from "../../lib/waiting-approvals";
 import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { slackDeliveryTarget } from "./slack-auth";
@@ -24,6 +25,7 @@ import { teamAdminsForOrg } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { fetchSlack, slackWebhookContext } from "./slack-webhook";
 import { memberScope, record, type MemberAuth } from "./tool-support";
+import { slackCardPlace } from "./waiting-approvals";
 
 export const SLACK_EXT_REVIEW_POST_ACTION_ID = "waka_ext_review_post";
 export const SLACK_EXT_REVIEW_REJECT_ACTION_ID = "waka_ext_review_reject";
@@ -492,6 +494,11 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
     await saveReview(id, review);
     try {
       await updateSlackMessage({ ...api, channel: message.channel, ts: message.id, blocks, text: warning });
+      const place = await slackCardPlace(review.teamId, review.channelId, { channelId: message.channel, ts: message.id });
+      await saveWaitingApproval({
+        orgId: review.orgId, userId: review.userId, sessionId: SLACK_REVIEW_SESSION, interactionId: id, channel: "slack",
+        title: labels.post(place.room ?? undefined), at: new Date().toISOString(), ...place,
+      }, new Date(expires())).catch(() => console.warn("A waiting approval could not be saved"));
       if (permissions || (upgraded && !separatePost)) captureProductEvent("waka_feature_exposed", { orgId: review.orgId, userId: review.userId, source: "slack", key: id }, {
         experiment_code: permissions ? "slack_external_permissions" : "slack_external_ux", variant: "enabled", surface: "slack_review",
       });

@@ -3,6 +3,7 @@ import { generateText, Output } from "ai";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { slackHistoryLimits } from "../../lib/slack-config";
 import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
 import { modelSelection } from "./model-selection";
 import { RECONNECT, requireScopes } from "./slack-channel-manage";
@@ -13,6 +14,10 @@ import { costMicros, recordTurnCharge } from "./turn-credits";
 const EXPIRED = "Ask the requester to send a new Slack message mentioning Waka or a new DM to run this search.";
 const WAIT = "Slack is limiting searches. Wait a minute before trying again.";
 const UNAVAILABLE = "Slack search is unavailable. No answer was confirmed.";
+// https://docs.slack.dev/apis/web-api/real-time-search-api#overview
+const UNLISTED = "Slack only lets apps listed in its Marketplace search a workspace, so search does not work here yet. " +
+  "Tell the user this, and read the likely channel with read_slack_channel_history instead.";
+const TRANSIENT = new Set(["assistant_search_context_disabled", "fatal_error", "internal_error", "request_timeout", "service_unavailable"]);
 const SCOPES = ["search:read.public", "search:read.files", "search:read.users"];
 
 // The principal of a steered turn stays fixed. Only a later message from that same
@@ -112,7 +117,11 @@ export async function searchSlack(input: Input, { session, abortSignal, callId }
     limited = data?.error === "ratelimited";
     if (limited) break;
     const results = record(data?.results);
-    if (!response?.ok || data?.ok !== true || !results) throw new Error(UNAVAILABLE);
+    if (!response?.ok || data?.ok !== true || !results) {
+      const code = typeof data?.error === "string" && /^[a-z_]{1,60}$/.test(data.error) ? data.error : null;
+      console.warn(`Slack search refused (${code ?? response?.status ?? "no response"})`);
+      throw new Error(code && !TRANSIENT.has(code) && slackHistoryLimits().unlisted ? UNLISTED : UNAVAILABLE);
+    }
     for (const group of [results.messages, results.files]) {
       if (!Array.isArray(group)) continue;
       for (const raw of group.slice(0, 20)) {

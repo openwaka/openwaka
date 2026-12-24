@@ -12,9 +12,8 @@ export const billingMessages = {
   en: {
     subjects: { 70: "Waka credits: 70% used", 90: "Waka credits: 90% used", 100: "Your Waka team is out of credits" },
     remaining: (team: string, amount: string) => `${team} has ${amount} Waka credits remaining.`,
-    used: (team: string, used: string, allowance: string) => `${team} has used ${used} of its ${allowance} included credits.`,
+    used: (team: string, used: string, total: string) => `${team} has used ${used} of the ${total} credits it had after the last top-up.`,
     runOut: (date: string) => `At the last 7 days' pace, the balance runs out around ${date}.`,
-    reset: (date: string) => `The billing period ends on ${date}.`,
     billing: "View billing",
     limitSubjects: { 80: "80% of your automatic top-up budget used", 100: "Automatic top-up has reached its billing-period limit" },
     limitBodies: {
@@ -35,9 +34,8 @@ export const billingMessages = {
   zh: {
     subjects: { 70: "Waka 积分已使用 70%", 90: "Waka 积分已使用 90%", 100: "你的团队已用完 Waka 积分" },
     remaining: (team: string, amount: string) => `${team} 的 Waka 积分还剩 ${amount}。`,
-    used: (team: string, used: string, allowance: string) => `${team} 已使用 ${used} 积分，套餐内共 ${allowance} 积分。`,
+    used: (team: string, used: string, total: string) => `${team} 上次充值后共有 ${total} 积分，已用 ${used} 积分。`,
     runOut: (date: string) => `按最近 7 天的用量，余额预计在 ${date}前后用完。`,
-    reset: (date: string) => `本账单周期于 ${date}结束。`,
     billing: "查看积分",
     limitSubjects: { 80: "自动充值预算已用到 80%", 100: "自动充值已达本账单周期上限" },
     limitBodies: {
@@ -58,9 +56,8 @@ export const billingMessages = {
   "pt-BR": {
     subjects: { 70: "Créditos Waka: 70% usados", 90: "Créditos Waka: 90% usados", 100: "Sua equipe está sem créditos Waka" },
     remaining: (team: string, amount: string) => `${team} tem ${amount} créditos Waka restantes.`,
-    used: (team: string, used: string, allowance: string) => `${team} já usou ${used} dos ${allowance} créditos incluídos.`,
+    used: (team: string, used: string, total: string) => `${team} já usou ${used} dos ${total} créditos que tinha após a última recarga.`,
     runOut: (date: string) => `No ritmo dos últimos 7 dias, o saldo acaba por volta de ${date}.`,
-    reset: (date: string) => `O período de cobrança termina em ${date}.`,
     billing: "Ver cobrança",
     limitSubjects: { 80: "80% do orçamento de recargas automáticas utilizado", 100: "Limite de recargas automáticas atingido neste período" },
     limitBodies: {
@@ -81,9 +78,8 @@ export const billingMessages = {
   de: {
     subjects: { 70: "Waka-Guthaben: 70 % verbraucht", 90: "Waka-Guthaben: 90 % verbraucht", 100: "Ihrem Waka-Team ist das Guthaben ausgegangen" },
     remaining: (team: string, amount: string) => `${team} hat noch ${amount} Waka-Credits.`,
-    used: (team: string, used: string, allowance: string) => `${team} hat ${used} der ${allowance} enthaltenen Credits verbraucht.`,
+    used: (team: string, used: string, total: string) => `${team} hat ${used} der ${total} Credits verbraucht, die nach dem letzten Aufladen verfügbar waren.`,
     runOut: (date: string) => `Beim Verbrauch der letzten 7 Tage ist das Guthaben etwa am ${date} aufgebraucht.`,
-    reset: (date: string) => `Der Abrechnungszeitraum endet am ${date}.`,
     billing: "Abrechnung ansehen",
     limitSubjects: { 80: "80 % des Budgets für automatisches Aufladen verbraucht", 100: "Automatisches Aufladen hat das Limit des Abrechnungszeitraums erreicht" },
     limitBodies: {
@@ -112,19 +108,18 @@ const billingAdminRecipients = teamAdminRecipients;
 
 type UsageNotice = CreditUsageAlert & { runOutAt?: string | null };
 
-/** Credits used and left, then when they run out (if before the period ends) and when the period ends. Credits only, never money. */
+/** Credits used and left, then when they run out at the current pace. Credits only, never money. */
 function usageLine(team: string, notice: UsageNotice, locale: Locale) {
   const copy = billingMessages[locale];
   const credits = (micros: string, rounding?: "nearest") => formatCredits(micros, locale, readCreditUsd(), { rounding });
   const remaining = copy.remaining(team, credits(notice.remainingMicros));
   if (notice.level === 100) return remaining;
   const date = (value: string) => new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "long", timeZone: "UTC" }).format(new Date(value));
-  const { runOutAt, periodEndsAt } = notice;
+  const { runOutAt } = notice;
   return [
-    copy.used(team, credits(notice.usedMicros, "nearest"), credits(notice.allowanceMicros)),
+    copy.used(team, credits(notice.usedMicros, "nearest"), credits(notice.baselineMicros)),
     remaining,
-    runOutAt && (!periodEndsAt || Date.parse(runOutAt) < Date.parse(periodEndsAt)) && copy.runOut(date(runOutAt)),
-    periodEndsAt && copy.reset(date(periodEndsAt)),
+    runOutAt && copy.runOut(date(runOutAt)),
   ].filter(Boolean).join(locale === "zh" ? "" : " ");
 }
 

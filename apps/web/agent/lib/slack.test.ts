@@ -1,5 +1,6 @@
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { db, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
+import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
 import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -2212,6 +2213,116 @@ test("signed Slack DM approvals, denials, budgets and batch selections answer th
       attributes: { orgId, userId, memberId, slackTeamId: teamId, slackUserId: "USENDER", slackThreadId: thread, ...extra },
     }]);
   }
+});
+
+test("a signed View all press opens the pending input to its requester only, and never answers the request", async t => {
+  const colleagueId = randomUUID();
+  const colleagueEmail = colleagueId + "@example.test";
+  const f = await slackWorkspace(t, { UCOLLEAGUE: colleagueEmail });
+  await db.insert(tables.user).values({ id: colleagueId, name: "Colleague", email: colleagueEmail, emailVerified: true });
+  t.after(() => dropTestUsers([colleagueId]));
+  await makeTestMember(f.orgId, colleagueId);
+  const { teamId } = f.makeContext("CROOM").channel.metadata;
+  const connection = await db.query.slackConnection.findFirst({ where: { slackTeamId: teamId } });
+  assert.ok(connection);
+  const thread = "CROOM:1700.000100";
+  const owner = f.makeContext("CROOM").session.auth.current;
+  owner.issuer = `slack:${connection.id}:${f.memberId}:USENDER`;
+
+  type View = { title: { text: string }; submit?: object; close: { text: string }; blocks: { text: { text: string } }[] };
+  const calls: { operation: string; view?: View; viewId?: string | null; user?: string | null; text?: string | null; channel?: string | null }[] = [];
+  let openError: string | undefined;
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const operation = String(input instanceof Request ? input.url : input).split("/").at(-1)!;
+    if (!/^(?:views\.\w+|chat\.postEphemeral)$/.test(operation)) return fetch(input, init);
+    const body = new URLSearchParams(String(init?.body));
+    calls.push({ operation, ...(body.has("view") && { view: JSON.parse(body.get("view")!) as View }), viewId: body.get("view_id"),
+      user: body.get("user"), text: body.get("text"), channel: body.get("channel") });
+    return Response.json(openError && operation === "views.open" ? { ok: false, error: openError } : { ok: true, view: { id: "V1" } });
+  });
+
+  const values = Array.from({ length: 120 }, (_, i) => [`Day ${i + 1}`, `Winter ${i + 1}`]);
+  const call = (interactionId: string, input: object) => [
+    { type: "call.requested", scope: { turnId: "t1" }, data: { callId: "call-" + interactionId, input } },
+    { type: "interaction.opened", scope: { turnId: "t1" }, data: { interactionId, subject: { callId: "call-" + interactionId } } },
+  ];
+  const events: object[] = [...slackStart(owner, "t1"),
+    ...call("rows", { actionId: "sheets.values.append", input: { range: "Budget!A1:B120", values } }),
+    ...call("batch", { service: "gmail", items: [1, 2].map(i => ({ actionId: "gmail.send", input: { to: `a${i}@example.test`, body: "Hello ".repeat(900) } })) }),
+    { type: "interaction.opened", scope: { turnId: "t1" }, data: { interactionId: "empty", subject: { callId: "unknown" } } },
+  ];
+  let slow = 0;
+  const addresses: string[] = [];
+  const routes = (pending: Promise<unknown>[]) => ({
+    from: () => ({ respond: never, send: never, cancel: never }),
+    resolveSession: async (address: string) => {
+      addresses.push(address);
+      return { async *stream() { if (slow) await new Promise(resolve => setTimeout(resolve, slow)); yield* events; } };
+    },
+    waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+  }) as unknown as RouteHandlerArgs<SlackChannelState>;
+  async function press(id: string, { user = "USENDER", locale = "en", dm = false, app = "AAPP" } = {}) {
+    calls.length = 0;
+    const channel = dm ? "DDM" : "CROOM";
+    const payload = { type: "block_actions", api_app_id: app, trigger_id: "trigger", team: { id: teamId }, user: { id: user }, channel: { id: channel },
+      container: { type: "message", channel_id: channel, message_ts: "1800.1", ...(!dm && { thread_ts: "1700.000100" }) },
+      message: { ts: "1800.1", ...(!dm && { thread_ts: "1700.000100" }), blocks: [] },
+      actions: [{ type: "button", action_id: `waka_view:eve_input:${dm ? `route:${thread}:` : ""}tool-approval:${id}:button:1`, value: locale, action_ts: "1800.2" }] };
+    const pending: Promise<unknown>[] = [];
+    const request = slackRequest(new URLSearchParams({ payload: JSON.stringify(payload) }).toString(), { signedWith: secret, contentType: "application/x-www-form-urlencoded" });
+    assert.equal((await slackPostRoute.handler(request, routes(pending))).status, 200);
+    await Promise.all(pending);
+    return { calls: [...calls] };
+  }
+  const lines = (view?: View) => view!.blocks.map(block => block.text.text).join("\n");
+  const note = "Only the person who requested this can respond to an open request.";
+
+  for (const dm of [false, true]) for (const [locale, title, close] of [["en", "Full content", "Close"], ["zh", "完整内容", "关闭"],
+    ["pt-BR", "Conteúdo completo", "Fechar"], ["de", "Vollständiger Inhalt", "Schließen"]] as const) {
+    const { calls: [opened, ...rest] } = await press("rows", { locale, dm });
+    assert.equal(opened?.operation, "views.open");
+    assert.deepEqual([opened.view!.title.text, opened.view!.close.text, opened.view!.submit], [title, close, undefined]);
+    assert.match(lines(opened.view), /^range: Budget!A1:B120\nvalues:\n {2}1\. Day 1 \| Winter 1\n/);
+    assert.match(lines(opened.view), /\n {2}120\. Day 120 \| Winter 120$/);
+    assert.equal(rest.length, 0);
+    assert.equal(addresses.at(-1), JSON.stringify([thread, "team", connection.id]), "a card in a direct message reads the channel's session");
+  }
+  const { calls: [batch] } = await press("batch");
+  assert.match(lines(batch!.view), /^1\.\n {2}to: a1@example\.test\n {2}body: Hello [^]*\n2\.\n {2}to: a2@example\.test\n/);
+
+  for (const [id, user] of [["rows", "UCOLLEAGUE"], ["gone", "USENDER"]] as const) {
+    assert.deepEqual((await press(id, { user })).calls.map(({ operation, user, text }) => ({ operation, user, text })),
+      [{ operation: "chat.postEphemeral", user, text: note }]);
+  }
+  assert.deepEqual((await press("rows", { user: "USTRANGER" })).calls, [], "someone without an account sees nothing");
+  const reads = addresses.length;
+  assert.deepEqual((await press("rows", { app: "AOTHER" })).calls, []);
+  assert.equal(addresses.length, reads, "a press from another connection reads no session");
+  const warnings = t.mock.method(console, "warn", () => {});
+  assert.deepEqual((await press("empty", { locale: "de" })).calls.map(call => call.text), ["Der vollständige Inhalt konnte nicht geöffnet werden. Versuchen Sie es erneut."]);
+  openError = "expired_trigger_id";
+  assert.deepEqual((await press("rows")).calls.map(call => call.operation), ["views.open", "chat.postEphemeral"]);
+  openError = undefined;
+  assert.equal(warnings.mock.callCount(), 2);
+
+  slow = 1_200;
+  const [loaded, refused, failed] = [await press("rows"), await press("rows", { user: "UCOLLEAGUE" }), await press("empty")];
+  for (const { calls } of [loaded, refused, failed]) {
+    const views = calls.filter(call => call.view);
+    assert.deepEqual(views.map(({ operation, viewId }) => [operation, viewId]), [["views.open", null], ["views.update", "V1"]]);
+    assert.equal(lines(views[0]!.view), "Loading…");
+  }
+  assert.match(lines(loaded.calls.at(-1)!.view), /120\. Day 120/);
+  assert.equal(lines(refused.calls.at(-1)!.view), note);
+  assert.equal(lines(failed.calls.at(-1)!.view), "The full content could not be opened. Try again.");
+
+  slow = 0;
+  events.push({ type: "interaction.settled", data: { interactionId: "rows" } });
+  assert.deepEqual((await press("rows")).calls.map(call => call.text), [note], "an answered request opens nothing");
+  assert.equal((await press("batch")).calls[0]?.operation, "views.open");
+  events.push({ type: "turn.settled", data: { turnId: "t1" } });
+  assert.deepEqual((await press("batch")).calls.map(call => call.text), [note], "a withdrawn request opens nothing");
 });
 
 test("Slack help is exact, localized and links to this installation", () => {

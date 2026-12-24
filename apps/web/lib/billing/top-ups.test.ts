@@ -185,10 +185,10 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
   return { stripe, invoiceAt, calls, paid, open };
 }
 
-/** An alert as recordTurnCharge builds it, for a period with an allowance of 10,000 micros. */
+/** An alert as recordTurnCharge builds it, for a team that had 10,000 micros after its last top-up. */
 function usageAlert(level: 70 | 90 | 100): CreditUsageAlert {
   if (level === 100) return { level, remainingMicros: "0" };
-  return { level, remainingMicros: "1000", usedMicros: String(level * 100), allowanceMicros: "10000", periodKey: "period", periodEndsAt: null };
+  return { level, remainingMicros: "1000", usedMicros: String(level * 100), baselineMicros: "10000" };
 }
 
 async function notify(organizationId: string, extra: { alert?: CreditUsageAlert; alertOnly?: boolean } = {}) {

@@ -40,10 +40,10 @@ export function markedUpMicros(cost: number, markup = readCreditMarkup()): bigin
   return roundRatio(BigInt(cost) * numerator, denominator);
 }
 
-/** `remainingMicros` is the whole balance. At 70% and 90%, the rest describes the current period's allowance. */
+/** `remainingMicros` is the whole balance. At 70% and 90%, `baselineMicros` is what it was after credits were last added. */
 export type CreditUsageAlert = { remainingMicros: string } & (
   | { level: 100 }
-  | { level: 70 | 90; usedMicros: string; allowanceMicros: string; periodKey: string; periodEndsAt: string | null }
+  | { level: 70 | 90; usedMicros: string; baselineMicros: string }
 );
 
 /**

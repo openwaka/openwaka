@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: bdc3cdd12b94
+source: b550e0a7c282
 ---
 
 ## O que faz
@@ -52,8 +52,9 @@ No [piloto do Teams](channel-teams.md), login e aprovações, até para [outros 
 
 - Tarefas agendadas param se exigirem login e recusam ações que exigem aprovação. Peça no chat. Consultas pagas da AIsa dentro do orçamento aprovado são permitidas.
 - Sem aprovação, a tarefa pessoal pode se cancelar ou, se avulsa, se adiar até 3 vezes em 7 dias sem orçamento AIsa próprio.
-- A Waka recusa mensagens brutas codificadas, cabeçalhos e credenciais nas prévias. Informe destinatários e conteúdo separadamente.
-- Confira destinatários e assuntos. Se só houver trecho, peça o texto completo. Para 2–20 ações na mesma conta, selecione na web, Slack ou piloto do Teams, toque nos números no Telegram ou envie números, ALL ou NONE no WhatsApp ou iMessage. Só os itens escolhidos são executados. A Waka relata falhas e omissões. Se o acesso expirar, o envio para. Mudanças exigem nova aprovação.
+- Sem mensagens brutas codificadas, cabeçalhos ou credenciais. Informe destinatários e texto. Confira endereços e assuntos. Se faltar texto, use **Ver tudo** no Slack ou peça a íntegra.
+- Para 2–20 itens por conta, selecione na web, Slack ou Teams, toque nos números no Telegram ou envie números, ALL ou NONE no WhatsApp ou iMessage. A Waka relata falhas e itens pulados. Acesso vencido interrompe a execução. Mudanças exigem nova aprovação.
+- Por repositório GitHub, confira caminhos, branch, mensagem, substituições e exclusões. Conteúdo oculto. Um commit por arquivo escolhido.
 - Aprovar não dá novos acessos.
 - [Verificações e respostas de cobertura](proactive-updates.md) no Slack dispensam aprovação.
 

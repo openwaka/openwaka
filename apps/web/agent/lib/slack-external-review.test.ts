@@ -198,8 +198,9 @@ test("untargeted Slack reviews keep the original notice and button without desti
   const [dm] = f.all("chat.postMessage");
   assert.equal(dm.text, "The thread in <#CROOM> may include external people. Review before posting.");
   assert.equal(f.buttons()[0].text.text, "Post here");
-  assert.equal(f.all("conversations.info").length, initialLookups);
-  assert.deepEqual(f.all("chat.getPermalink"), []);
+  // Activity names the channel and links to the card. The card itself uses neither.
+  assert.equal(f.all("conversations.info").length, initialLookups + 1);
+  assert.deepEqual(f.all("chat.getPermalink").map(call => call.channel), ["DPREVIEW"]);
   await (await f.click(post)).finished;
   assert.equal(f.writes()[0].fields.thread_ts, "123.456");
 });
@@ -214,7 +215,7 @@ test("a non-matching team keeps the original public Doc warning and review contr
   const [dm] = f.all("chat.postMessage");
   assert.equal(dm.text, "Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#CROOM>.");
   assert.equal(f.buttons()[0].text.text, "Post here");
-  assert.deepEqual(f.all("chat.getPermalink"), []);
+  assert.deepEqual(f.all("chat.getPermalink").map(call => call.channel), ["DPREVIEW"]);
   await (await f.click(reject)).finished;
   await draft.removed();
 });
@@ -234,7 +235,7 @@ test("external Slack reviews show the entire draft and both previews, acknowledg
   f.privateOnly();
   const messages = f.all("chat.postMessage");
   assert.ok(messages.length >= 3 && messages.every(m => m.channel === "USENDER" && !m.thread_ts));
-  assert.deepEqual(f.all("chat.getPermalink"), [{ channel: "CROOM", message_ts: "123.456" }]);
+  assert.deepEqual(f.all("chat.getPermalink").filter(call => call.channel !== "DPREVIEW"), [{ channel: "CROOM", message_ts: "123.456" }]);
   assert.equal(messages[0].text, `Posts in <#CROOM> as a reply in <${permalink}|this thread> once you approve.`);
   assert.deepEqual(f.blocks().filter(b => b.type === "context").map(b => JSON.stringify(b)),
     [JSON.stringify({ type: "context", elements: [{ type: "mrkdwn", text: "External channels need a review by default, so internal info isn't shared by mistake." }] })]);

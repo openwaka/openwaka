@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
+import type { ActivityGoal } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
@@ -77,6 +78,22 @@ export async function listGoalsForMember(actor: OrgActor): Promise<{ goals: Goal
   const names = await channelNames(slack, channels.values());
   const goals = rows.map((row) => summaryOf(row, channels.get(row.chatId!)!, names));
   return { goals: [...goals.filter((goal) => !goal.endedAt), ...goals.filter((goal) => goal.endedAt)], slackUrl: slack.openUrl };
+}
+
+/** The member's goals that wait for an answer in Slack. One that waits on a card is listed with the approvals. */
+export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]> {
+  const creator = await creatorOf(actor);
+  const rows = creator ? (await listOwnGoals(creator)).filter((row) => row.status === "active" && row.board?.waitingFor && !row.board.approval) : [];
+  if (!rows.length) return [];
+  const [slack, chats] = await Promise.all([slackOf(actor.organizationId), db.query.chat.findMany({
+    where: { organizationId: actor.organizationId, id: { in: rows.flatMap((row) => row.chatId ?? []) } }, columns: { id: true, channelId: true },
+  })]);
+  const channels = new Map(chats.map((chat) => [chat.id, slackThreadTarget(chat.channelId).channelId]));
+  const names = await channelNames(slack, channels.values());
+  return rows.map((row) => {
+    const channelId = channels.get(row.chatId!)!;
+    return { id: row.id, title: row.title, question: row.board!.waitingFor!, direct: channelId.startsWith("D"), room: names.get(channelId) ?? null };
+  });
 }
 
 /** What wakes the goal before its next check. Match values are provider IDs, so only their field names are used. */

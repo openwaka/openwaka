@@ -128,7 +128,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. A [request that waits in a member's private chat](channels.md#native-client) is under `open-request:{memberId}`: the encrypted session, request and sender identity, without the prompt. It goes when the request settles, after 30 days, or with the member or team. The session behind [a member's private chat](channels.md#continuing-from-another-chat-app) is under `private-chat:{memberId}`: the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. A [request that waits in a member's private chat](channels.md#native-client) is under `open-request:{memberId}`: the encrypted session, request and sender identity, without the prompt. It goes when the request settles, after 30 days, or with the member or team. The session behind [a member's private chat](channels.md#continuing-from-another-chat-app) is under `private-chat:{memberId}`: the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 
@@ -203,6 +203,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | Route | Page |
 | --- | --- |
 | `/chat` | Web chat with Waka. |
+| `/activity` | What waits for the member: [approvals, goal questions and task runs](channels.md#activity-page). |
 | `/goals`, `/goals/{id}` | The member’s own [Slack goals](scheduled-tasks.md#slack-goals). |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |

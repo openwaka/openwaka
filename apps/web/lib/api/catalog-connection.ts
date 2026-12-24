@@ -8,12 +8,15 @@ import {
   connectionAccessScope,
   connectionAccountStatus,
   db,
+  GOOGLE_COMMENTS_SERVICE,
+  googleCommentAccounts,
   hasDatabaseError,
   managedConnectionWhere,
   normalizeAccountLabel,
   nullable,
   orgConnectionExternalName,
   requireRow,
+  setGoogleComments,
   tables,
   type ConnectionAccessScope,
   type ConnectionAccountStatus,
@@ -72,6 +75,7 @@ import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { microsoftAdminApproval, type AdminApproval } from "../microsoft-approval";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
+import { isGoogleCommentsEnabled } from "../feature-flags";
 import { externalChannelsOffered } from "../teams-config";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
@@ -182,6 +186,8 @@ type ConnectionAccountView = {
   status: ConnectionAccountStatus;
   /** Like the service's adminApproval, for the app a reconnect of this account signs in with. */
   adminApproval: AdminApproval | null;
+  /** Whether the owner can ask Waka in comments on their Google files. Null where it is not offered. */
+  commentRequests: boolean | null;
   /** User who added this account, or null after the user is deleted. */
   addedBy: { id: string; name: string; email: string; image: string | null } | null;
   addedAt: string;
@@ -764,9 +770,10 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       },
     });
     const now = new Date();
-    const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
+    const [{ configs, unavailable }, externalPermissionsEnabled, commentAccounts] = await Promise.all([
       readOAuthApplications(actor.organizationId),
       externalChannelsOffered(actor.organizationId),
+      service === GOOGLE_COMMENTS_SERVICE && await isGoogleCommentsEnabled(actor.organizationId) ? googleCommentAccounts(rows.map(row => row.id)) : null,
     ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
     return {
@@ -791,6 +798,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
           canManage: canManageAccount(actor, row),
           status: connectionAccountStatus(row, now),
           adminApproval: adminApproval(detail, configs, actor.organizationId, row),
+          commentRequests: commentAccounts && isOwner ? commentAccounts.has(row.id) : null,
           addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: row.connectedBy.image } : null,
           addedAt: row.createdAt.toISOString(),
         };
@@ -996,6 +1004,22 @@ export async function updateServiceAccountExternalAccess(
     kind: "catalog", scope: "team", external_access: allowExternalChannels,
   });
   return updated.count === 1 ? { ok: true, allowExternalChannels } : { ok: false, status: 409, error: "connection_changed" };
+}
+
+/**
+ * Whether the owner of a Google Drive account can ask Waka in comments on their files. `connectedAccountId` is the sign-in
+ * a chat approval showed.
+ */
+export async function updateCommentRequests(
+  actor: OrgActor, service: string, id: string, enabled: unknown, connectedAccountId?: string | null,
+): Promise<{ ok: true; commentRequests: boolean } | Failure> {
+  if (typeof enabled !== "boolean") return { ok: false, status: 400, error: "invalid_input" };
+  if (service !== GOOGLE_COMMENTS_SERVICE || (enabled && !await isGoogleCommentsEnabled(actor.organizationId))) return { ok: false, status: 404, error: "not_found" };
+  const saved = await setGoogleComments({ organizationId: actor.organizationId, userId: actor.userId, connectionId: id, enabled, connectedAccountId });
+  if (!saved) return CHANGED;
+  if (saved.changed) captureProductEvent("waka_comment_requests_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source },
+    { enabled, surface: actor.source === "agent" ? "chat" : "console" });
+  return { ok: true, commentRequests: enabled };
 }
 
 /**

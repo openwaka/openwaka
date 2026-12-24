@@ -828,6 +828,7 @@
   "remindersReasonExecuteFailed": "Mehrfach vor dem Start fehlgeschlagen. Weitere Versuche wurden eingestellt.",
   "remindersReasonGeneric": "Dieser Lauf war nicht erfolgreich.",
   "remindersRunStatusFailed": "Fehlgeschlagen",
+  "remindersRunStatusAwaitingContinuation": "Wartet auf Entscheidung des Erstellers",
   "remindersRunStatusAwaitingReply": "Wartet auf WhatsApp-Antwort",
   "remindersRunStatusDelivered": "Gesendet",
   "remindersRunStatusCompleted": "Abgeschlossen",

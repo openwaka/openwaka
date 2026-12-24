@@ -33,7 +33,7 @@ export const failureCopy = {
   },
 };
 
-/** A run that wraps up at its limit finished only part of the task, unless it has already reported something else. */
+/** A run that wraps up at its limit finished only part of the task. */
 export async function recordScheduledWrapUp(segmentId: string) {
   await db.execute(sql`
     UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb('partial'::text))
@@ -41,7 +41,7 @@ export async function recordScheduledWrapUp(segmentId: string) {
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
       AND (trigger.parts->0->'data'->>'executionMode') IS DISTINCT FROM 'memory'
-      AND NOT ((trigger.parts->0->'data') ? 'taskOutcome')
+      AND (trigger.parts->0->'data'->>'taskOutcome') IS DISTINCT FROM 'partial'
   `);
 }
 

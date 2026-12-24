@@ -6,6 +6,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { batchRows } from "../../lib/batch-selection";
 import { agentActor, agentDimensions } from "../lib/product-events";
+import { scheduledDecision } from "../lib/turn-limits";
 import { turnTiming } from "../lib/turn-timing";
 
 // Interaction timing is optional when a decision reaches a different worker.
@@ -78,8 +79,10 @@ export default defineHook({
       const count = rows && data.outcome === "accepted" && callId && actor.orgId && actor.userId
         ? await approvedBatchCount(actor.orgId, actor.userId, ctx.session.id, callId, rows).catch(() => undefined)
         : undefined;
+      const choice = request.kind === "budget" && caller?.attributes.scheduledOccurrenceId && data.response?.text;
+      const decision = choice ? scheduledDecision(choice) : data.outcome;
       captureProductEvent("waka_approval_resolved", actor, {
-        ...agentDimensions(caller), decision: data.outcome, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
+        ...agentDimensions(caller), decision, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
         selected_count: rows && data.outcome === "declined" ? 0 : count,
         replaced: data.outcome === "withdrawn" ? data.reason === "superseded-by-message" : undefined,
       });

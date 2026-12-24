@@ -557,9 +557,9 @@ function hasResearchInCurrentTurn(turnCalls: readonly Pick<CallObservation, "nam
 function groundingReminder(todayIso: string): string {
   return [
     `Grounding check for this research turn (today is ${todayIso}):`,
-    "1. Use only numbers (prices, seat/contact limits, counts, dates) that appear in tool results from this session. If a requested item, plan tier, or limit is missing from the results, run targeted searches or open its page — otherwise write \"not found\" or \"contact sales\" instead of guessing from memory.",
+    "1. Use only exact numbers and billing units (per user vs per account/plan, monthly vs annual vs one-time) that appear in tool results from this session. Never calculate unshown tiers from discount percentages or assume a missing figure: if a requested item, plan tier, or limit is missing or its page failed to load, run a targeted search or open another source — otherwise write \"not found\" or \"contact sales\".",
     "2. Copy external URLs character-for-character from tool results or omit the link. Never invent, shorten, or rewrite a URL.",
-    "3. For pricing comparisons, include source links and state that prices were checked today.",
+    "3. For pricing comparisons, include source links, state each product's actual billing unit instead of applying a blanket \"per user\" label to per-account or one-time plans, and state that prices were checked today.",
   ].join("\n");
 }
 

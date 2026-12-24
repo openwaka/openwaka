@@ -139,6 +139,14 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 
 Only `workflows-baseline` installs Firefox and its Linux dependencies with the locked Playwright Core CLI. The `ci-pass` gate requires all five jobs and the test matrix to succeed on code changes and skip on docs-only changes. [The script test](../scripts/ci-baselines.test.mjs) exercises both paths and checks each suite against its manifest.
 
+### Native client
+
+`apps/client` is a TSX app on [Native Shell](https://github.com/longbridge/nsh), pinned to v0.10.1.
+
+From `apps/client`, `nsh check` type-checks and `nsh test` runs headless. `nsh test App.test.tsx --target ios` (or `macos`, `windows`, `android`) runs on that platform. `headless.test.tsx` is headless only, because the platform test hosts take no links and cannot leave the app. `voice.test.tsx` records only with `--target ios`, from the simulator's own test microphone. The shared Android test host lacks a permission recording needs; use `nsh run --target android` or a package there.
+
+`nsh run --target ios` (or `macos`, `windows`, `android`) opens the client against the local web app at `http://localhost:3000`, so start `pnpm dev` first. An Android device or emulator reaches that address after `adb reverse tcp:3000 tcp:3000`. The browser's link back to the client needs an installed package: `nsh package . --target ios-simulator --run`, or `macos`, `windows`, `android`. A Windows package builds only on Windows. Simulators and emulators play no haptics; on Android, `adb shell dumpsys vibrator_manager` lists the ones the client asked for.
+
 ### Slack evals
 
 The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S57. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.

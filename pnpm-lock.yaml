@@ -209,6 +209,8 @@ importers:
         specifier: 1.64.0
         version: 1.64.0
 
+  apps/client: {}
+
   apps/web:
     dependencies:
       '@ai-sdk/openai-compatible':

@@ -1,0 +1,694 @@
+_version: 2
+
+signin.hello:
+  en: "I'm Waka,\nyour team's new colleague"
+  zh: "我是 Waka，\n你们团队的新同事"
+  pt-BR: "Sou a Waka,\na nova colega da sua equipe"
+  de: "Ich bin Waka,\nneu in Ihrem Team"
+signin.promise:
+  en: Tell me what needs doing. I ask you before I send anything or change data.
+  zh: 有活就跟我说。发送或改数据之前，我会先问你。
+  pt-BR: Diga o que precisa ser feito. Pergunto antes de enviar algo ou alterar dados.
+  de: Sagen Sie mir, was zu tun ist. Bevor ich etwas sende oder Daten ändere, frage ich Sie.
+signin.action:
+  en: Sign in with your browser
+  zh: 在浏览器里登录
+  pt-BR: Entrar pelo navegador
+  de: Im Browser anmelden
+signin.failed:
+  en: Couldn't sign in. Try again.
+  zh: 没登录成功，再试一次。
+  pt-BR: Não foi possível entrar. Tente de novo.
+  de: Anmeldung fehlgeschlagen. Versuchen Sie es erneut.
+
+team.none:
+  en: "You're not in a team yet"
+  zh: "你还没有加入团队"
+  pt-BR: "Você ainda não está em uma equipe"
+  de: "Sie sind noch in keinem Team"
+team.none_about:
+  en: "Create one, or ask a colleague to invite you."
+  zh: "新建一个，或者请同事邀请你。"
+  pt-BR: "Crie uma ou peça a um colega que convide você."
+  de: "Erstellen Sie eines, oder lassen Sie sich aus einem Team einladen."
+team.create:
+  en: "Create a team in your browser"
+  zh: "在浏览器里新建团队"
+  pt-BR: "Criar equipe no navegador"
+  de: "Team im Browser erstellen"
+
+face.asks:
+  en: "1 thing needs your OK"
+  zh: 有 1 件事等你点头
+  pt-BR: "1 item espera seu OK"
+  de: "1 Sache braucht Ihr OK"
+face.asks_many:
+  en: "%{count} things need your OK"
+  zh: 有 %{count} 件事等你点头
+  pt-BR: "%{count} itens esperam seu OK"
+  de: "%{count} Sachen brauchen Ihr OK"
+face.question:
+  en: "I have a question"
+  zh: 有个问题要问你
+  pt-BR: "Tenho uma pergunta"
+  de: "Ich habe eine Frage"
+face.greeting:
+  en: One moment
+  zh: 稍等一下
+  pt-BR: Um momento
+  de: Einen Moment
+face.working:
+  en: On it
+  zh: 正在做
+  pt-BR: Estou fazendo
+  de: Bin dran
+face.working_minutes:
+  en: On it · %{minutes} min
+  zh: 正在做 · %{minutes} 分钟
+  pt-BR: Estou fazendo · %{minutes} min
+  de: Bin dran · %{minutes} Min.
+face.stopped:
+  en: "Stopped. What next?"
+  zh: 停下了，等你说
+  pt-BR: "Parei. E agora?"
+  de: "Angehalten. Und jetzt?"
+face.idle:
+  en: "What needs doing?"
+  zh: 有活就跟我说
+  pt-BR: "O que vamos fazer?"
+  de: "Was steht an?"
+face.failed:
+  en: "Not sent"
+  zh: "没发出去"
+  pt-BR: "Não foi enviado"
+  de: "Nicht gesendet"
+face.offline:
+  en: "Offline. Try again"
+  zh: 连不上，点这里重试
+  pt-BR: "Sem conexão. Tentar de novo"
+  de: "Offline. Erneut versuchen"
+
+face.listening:
+  en: "I'm listening"
+  zh: 在听
+  pt-BR: Estou ouvindo
+  de: Ich höre zu
+
+face.away_done:
+  en: "Reply is in %{app}"
+  zh: "结果在 %{app} 里"
+  pt-BR: "Resposta no %{app}"
+  de: "Antwort in %{app}"
+face.answered:
+  en: "Already answered"
+  zh: 已经处理过了
+  pt-BR: "Já respondido"
+  de: "Schon beantwortet"
+
+voice.start:
+  en: Speak
+  zh: 说话
+  pt-BR: Falar
+  de: Sprechen
+voice.cancel:
+  en: Discard recording
+  zh: 不要这段录音
+  pt-BR: Descartar gravação
+  de: Aufnahme verwerfen
+voice.done:
+  en: Done
+  zh: 说完了
+  pt-BR: Pronto
+  de: Fertig
+voice.listening:
+  en: Recording time
+  zh: 录音时长
+  pt-BR: Tempo de gravação
+  de: Aufnahmedauer
+voice.writing:
+  en: Writing it down…
+  zh: 正在写成文字…
+  pt-BR: Transcrevendo…
+  de: Wird aufgeschrieben …
+voice.again:
+  en: Speak again
+  zh: 再说一次
+  pt-BR: Falar de novo
+  de: Noch einmal
+voice.settings:
+  en: Settings
+  zh: 去设置
+  pt-BR: Ajustes
+  de: Einstellungen
+voice.denied:
+  en: Waka can't use the microphone. Allow it in system settings.
+  zh: 用不了麦克风。请在系统设置里允许 Waka 使用。
+  pt-BR: A Waka não pode usar o microfone. Permita nos ajustes do sistema.
+  de: Waka darf das Mikrofon nicht nutzen. Erlauben Sie es in den Systemeinstellungen.
+voice.no_microphone:
+  en: No microphone found
+  zh: 没找到麦克风
+  pt-BR: Nenhum microfone encontrado
+  de: Kein Mikrofon gefunden
+voice.microphone:
+  en: Couldn't record
+  zh: 没录上
+  pt-BR: Não foi possível gravar
+  de: Aufnahme fehlgeschlagen
+voice.silent:
+  en: I didn't catch any words
+  zh: 没听到说话
+  pt-BR: Não ouvi nenhuma palavra
+  de: Ich habe nichts gehört
+voice.failed:
+  en: Couldn't write it down. Your recording is still here.
+  zh: 没写成文字，录音还在。
+  pt-BR: Não foi possível transcrever. Sua gravação foi mantida.
+  de: Aufschreiben fehlgeschlagen. Ihre Aufnahme ist noch da.
+
+chat.title:
+  en: Chat
+  zh: 对话
+  pt-BR: Conversa
+  de: Chat
+chat.placeholder:
+  en: Message Waka
+  zh: 跟 Waka 说
+  pt-BR: Fale com a Waka
+  de: Nachricht an Waka
+chat.send:
+  en: Send
+  zh: 发送
+  pt-BR: Enviar
+  de: Senden
+chat.stop:
+  en: Stop
+  zh: 停下
+  pt-BR: Parar
+  de: Stopp
+chat.failed:
+  en: That didn't go through. Check your connection and try again.
+  zh: 没发出去。看看网络，再试一次。
+  pt-BR: Não foi enviado. Verifique a conexão e tente de novo.
+  de: Das wurde nicht gesendet. Prüfen Sie die Verbindung und versuchen Sie es erneut.
+chat.stop_failed:
+  en: Couldn't stop. Try again.
+  zh: 没停下来，再试一次。
+  pt-BR: Não foi possível parar. Tente de novo.
+  de: Konnte nicht gestoppt werden. Versuchen Sie es erneut.
+chat.file:
+  en: File
+  zh: 文件
+  pt-BR: Arquivo
+  de: Datei
+chat.connect:
+  en: Connect %{service}
+  zh: 连接 %{service}
+  pt-BR: Conectar %{service}
+  de: "%{service} verbinden"
+chat.connected:
+  en: Connected
+  zh: 已连接
+  pt-BR: Conectado
+  de: Verbunden
+chat.not_connected:
+  en: Not connected
+  zh: 没有连接
+  pt-BR: Não conectado
+  de: Nicht verbunden
+
+decision.revise:
+  en: Change it
+  zh: 改一改
+  pt-BR: Ajustar
+  de: Ändern
+decision.from:
+  en: "From %{app}"
+  zh: "来自 %{app}"
+  pt-BR: "Do %{app}"
+  de: "Aus %{app}"
+decision.later:
+  en: Later
+  zh: 稍后
+  pt-BR: Depois
+  de: Später
+decision.elsewhere:
+  en: "Choose the items in %{app}."
+  zh: "请到 %{app} 里勾选。"
+  pt-BR: "Escolha os itens no %{app}."
+  de: "Wählen Sie die Einträge in %{app} aus."
+decision.failed:
+  en: "That didn't go through. Try again, or answer in %{app}."
+  zh: "没处理成。再试一次，或到 %{app} 里处理。"
+  pt-BR: "Não deu certo. Tente de novo ou responda no %{app}."
+  de: "Das hat nicht geklappt. Versuchen Sie es erneut oder antworten Sie in %{app}."
+decision.revise_placeholder:
+  en: What should I change?
+  zh: 想怎么改？
+  pt-BR: O que devo mudar?
+  de: Was soll ich ändern?
+
+schedule.title:
+  en: Scheduled
+  zh: 定时任务
+  pt-BR: Agendadas
+  de: Geplant
+schedule.empty:
+  en: Nothing scheduled yet
+  zh: 还没有定时任务
+  pt-BR: Nada agendado ainda
+  de: Noch nichts geplant
+schedule.pause:
+  en: Pause
+  zh: 暂停
+  pt-BR: Pausar
+  de: Pausieren
+schedule.pause_title:
+  en: "Pause “%{title}”?"
+  zh: "暂停「%{title}」？"
+  pt-BR: "Pausar “%{title}”?"
+  de: "„%{title}“ pausieren?"
+schedule.pause_body:
+  en: "Only its creator or a team admin can turn it on again."
+  zh: "暂停后，只有创建人或团队管理员能重新打开。"
+  pt-BR: "Só quem criou ou um administrador da equipe pode reativar."
+  de: "Nur wer sie erstellt hat oder ein Team-Admin kann sie wieder einschalten."
+schedule.ask:
+  en: Tell me what to schedule
+  zh: 说一句，我来安排
+  pt-BR: Diga o que agendar
+  de: Sagen Sie mir, was ich einplanen soll
+schedule.once:
+  en: Once, %{at}
+  zh: "%{at}，只跑一次"
+  pt-BR: Uma vez, %{at}
+  de: Einmalig, %{at}
+schedule.monthly:
+  en: Day %{day} of each month, %{time}
+  zh: 每月 %{day} 日 %{time}
+  pt-BR: Todo dia %{day}, %{time}
+  de: Monatlich am %{day}., %{time}
+schedule.hours:
+  en: Every %{count} h
+  zh: 每 %{count} 小时
+  pt-BR: A cada %{count} h
+  de: Alle %{count} Std.
+schedule.minutes:
+  en: Every %{count} min
+  zh: 每 %{count} 分钟
+  pt-BR: A cada %{count} min
+  de: Alle %{count} Min.
+
+docs.title:
+  en: Docs
+  zh: 文档
+  pt-BR: Docs
+  de: Docs
+docs.empty:
+  en: No docs yet
+  zh: 还没有文档
+  pt-BR: Nenhum doc ainda
+  de: Noch keine Docs
+docs.ask:
+  en: Ask about this doc
+  zh: 问问这份文档
+  pt-BR: Perguntar sobre este doc
+  de: Zu diesem Doc fragen
+docs.about:
+  en: "About “%{title}”: "
+  zh: 关于「%{title}」：
+  pt-BR: "Sobre “%{title}”: "
+  de: "Zu „%{title}“: "
+
+apps.title:
+  en: "Chat apps"
+  zh: "聊天应用"
+  pt-BR: "Apps de mensagens"
+  de: "Chat-Apps"
+apps.none:
+  en: "No chat apps are set up yet"
+  zh: "还没有开通聊天应用"
+  pt-BR: "Nenhum app de mensagens disponível ainda"
+  de: "Noch keine Chat-Apps eingerichtet"
+apps.connect:
+  en: "Connect"
+  zh: "连接"
+  pt-BR: "Conectar"
+  de: "Verbinden"
+apps.connected:
+  en: "Connected"
+  zh: "已连接"
+  pt-BR: "Conectado"
+  de: "Verbunden"
+apps.connected_to:
+  en: "Connected to %{workspace}"
+  zh: "已连到 %{workspace}"
+  pt-BR: "Conectado a %{workspace}"
+  de: "Verbunden mit %{workspace}"
+apps.open:
+  en: "Open"
+  zh: "打开"
+  pt-BR: "Abrir"
+  de: "Öffnen"
+apps.unlink:
+  en: "Disconnect"
+  zh: "断开"
+  pt-BR: "Desconectar"
+  de: "Trennen"
+apps.unlink_title:
+  en: "Disconnect %{app}?"
+  zh: "断开 %{app}？"
+  pt-BR: "Desconectar o %{app}?"
+  de: "%{app} trennen?"
+apps.unlink_body:
+  en: "You can't talk to Waka there until you connect again."
+  zh: "断开后就不能在那里跟 Waka 说话了，想用时可以再连。"
+  pt-BR: "Você não poderá falar com a Waka por lá até conectar de novo."
+  de: "Sie können dort erst nach erneutem Verbinden wieder mit Waka sprechen."
+apps.unlink_imessage:
+  en: "You can't talk to Waka there until you connect again. That chat's history with Waka is deleted too."
+  zh: "断开后就不能在那里跟 Waka 说话了，那个对话的聊天记录也会一并删除。"
+  pt-BR: "Você não poderá falar com a Waka por lá até conectar de novo. O histórico dessa conversa também será apagado."
+  de: "Sie können dort erst nach erneutem Verbinden wieder mit Waka sprechen. Der Verlauf dieses Chats wird ebenfalls gelöscht."
+apps.personal_about:
+  en: "Talk to Waka in your own %{app}"
+  zh: "在你自己的 %{app} 里跟 Waka 说话"
+  pt-BR: "Fale com a Waka no seu %{app}"
+  de: "Mit Waka in Ihrem %{app} sprechen"
+apps.open_app:
+  en: "Open %{app}"
+  zh: "打开 %{app}"
+  pt-BR: "Abrir o %{app}"
+  de: "%{app} öffnen"
+apps.failed:
+  en: "Couldn't connect %{app}. Try again."
+  zh: "%{app} 没连上，再试一次。"
+  pt-BR: "Não foi possível conectar o %{app}. Tente de novo."
+  de: "%{app} konnte nicht verbunden werden. Versuchen Sie es erneut."
+apps.telegram_send:
+  en: "Tap Start in Telegram, then come back"
+  zh: "在 Telegram 里点「开始」，再回到这里"
+  pt-BR: "Toque em Iniciar no Telegram e volte aqui"
+  de: "Tippen Sie in Telegram auf Starten und kommen Sie zurück"
+apps.telegram_scan:
+  en: "Scan with your phone, then tap Start"
+  zh: "用手机扫码，再点「开始」"
+  pt-BR: "Escaneie com o celular e toque em Iniciar"
+  de: "Mit dem Handy scannen, dann auf Starten tippen"
+apps.whatsapp_send:
+  en: "Send the message that is ready in WhatsApp, then come back"
+  zh: "在 WhatsApp 里发出那条写好的消息，再回到这里"
+  pt-BR: "Envie a mensagem pronta no WhatsApp e volte aqui"
+  de: "Senden Sie die vorbereitete Nachricht in WhatsApp und kommen Sie zurück"
+apps.whatsapp_scan:
+  en: "Scan with your phone, then send the message"
+  zh: "用手机扫码，再发出那条消息"
+  pt-BR: "Escaneie com o celular e envie a mensagem"
+  de: "Mit dem Handy scannen, dann die Nachricht senden"
+apps.whatsapp_blocked:
+  en: "WhatsApp doesn't allow AI chat with this number. Use another chat app."
+  zh: "WhatsApp 不允许这个号码跟 AI 对话，请换一个聊天应用。"
+  pt-BR: "O WhatsApp não permite conversar com IA neste número. Use outro app de mensagens."
+  de: "WhatsApp erlaubt mit dieser Nummer keinen KI-Chat. Nutzen Sie eine andere Chat-App."
+apps.imessage_send:
+  en: "Send the code, then reply YES when Waka asks"
+  zh: "发出关联码，Waka 问你时回复 YES"
+  pt-BR: "Envie o código e responda YES quando a Waka perguntar"
+  de: "Senden Sie den Code und antworten Sie mit YES, wenn Waka fragt"
+apps.imessage_scan:
+  en: "Scan with your iPhone, send the code, then reply YES"
+  zh: "用 iPhone 扫码并发出关联码，再回复 YES"
+  pt-BR: "Escaneie com o iPhone, envie o código e responda YES"
+  de: "Mit dem iPhone scannen, den Code senden, dann mit YES antworten"
+apps.imessage_code:
+  en: "Send this code to the number your admin gave you, then reply YES"
+  zh: "把这个关联码发到管理员给你的号码，再回复 YES"
+  pt-BR: "Envie este código ao número que o administrador passou e responda YES"
+  de: "Senden Sie diesen Code an die Nummer von Ihrem Admin, dann antworten Sie mit YES"
+apps.copy_code:
+  en: "Copy code"
+  zh: "复制关联码"
+  pt-BR: "Copiar código"
+  de: "Code kopieren"
+apps.verify_email:
+  en: "Verify your email on the web first."
+  zh: "先在网页上验证你的邮箱。"
+  pt-BR: "Verifique seu e-mail na web primeiro."
+  de: "Bestätigen Sie zuerst Ihre E-Mail im Web."
+apps.expired:
+  en: "That link expired. Connect again."
+  zh: "链接过期了，重新连接一次。"
+  pt-BR: "O link expirou. Conecte de novo."
+  de: "Der Link ist abgelaufen. Verbinden Sie erneut."
+apps.slack_about:
+  en: "Bring Waka into your team's Slack"
+  zh: "让 Waka 进到团队的 Slack"
+  pt-BR: "Leve a Waka para o Slack da equipe"
+  de: "Waka in das Slack Ihres Teams holen"
+apps.in_browser:
+  en: "Finish in your browser, then come back"
+  zh: "在浏览器里完成，再回到这里"
+  pt-BR: "Conclua no navegador e volte aqui"
+  de: "Im Browser abschließen und zurückkommen"
+apps.ask_admin:
+  en: "Ask %{names} to connect it"
+  zh: "请管理员来连接：%{names}"
+  pt-BR: "Peça a %{names} para conectar"
+  de: "Bitten Sie %{names}, es zu verbinden"
+apps.ask_any:
+  en: "Ask a team admin to connect it"
+  zh: "请团队管理员来连接"
+  pt-BR: "Peça a um administrador para conectar"
+  de: "Bitten Sie einen Team-Admin, es zu verbinden"
+apps.teams_about:
+  en: "Bring Waka into Microsoft Teams. You need a Microsoft Global Administrator account."
+  zh: "让 Waka 进到 Microsoft Teams，需要用微软全局管理员账号登录"
+  pt-BR: "Leve a Waka para o Microsoft Teams. É preciso uma conta de Administrador Global da Microsoft."
+  de: "Waka in Microsoft Teams holen. Dafür brauchen Sie ein Konto als globaler Microsoft-Administrator."
+apps.teams_install:
+  en: "Microsoft is connected. Now install Waka in Teams."
+  zh: "微软账号已连接，还要在 Teams 里装上 Waka"
+  pt-BR: "A Microsoft está conectada. Agora instale a Waka no Teams."
+  de: "Microsoft ist verbunden. Installieren Sie jetzt Waka in Teams."
+apps.teams_continue:
+  en: "Continue setup"
+  zh: "继续设置"
+  pt-BR: "Continuar configuração"
+  de: "Einrichtung fortsetzen"
+apps.or:
+  en: " or "
+  zh: "、"
+  pt-BR: " ou "
+  de: " oder "
+apps.channels:
+  en: "Slack channels"
+  zh: "选频道"
+  pt-BR: "Canais do Slack"
+  de: "Slack-Kanäle"
+apps.channels_empty:
+  en: "No public channels yet"
+  zh: "还没有公开频道"
+  pt-BR: "Nenhum canal público ainda"
+  de: "Noch keine öffentlichen Kanäle"
+apps.channels_private:
+  en: "For a private channel, send /invite @Waka in it."
+  zh: "私密频道：在频道里发送 /invite @Waka。"
+  pt-BR: "Em um canal privado, envie /invite @Waka nele."
+  de: "In einem privaten Kanal senden Sie dort /invite @Waka."
+apps.channels_failed:
+  en: "Slack didn't accept every channel. Try again."
+  zh: "有频道没加成，再试一次。"
+  pt-BR: "O Slack não aceitou todos os canais. Tente de novo."
+  de: "Slack hat nicht alle Kanäle angenommen. Versuchen Sie es erneut."
+apps.joined:
+  en: "Added"
+  zh: "已加入"
+  pt-BR: "Adicionado"
+  de: "Hinzugefügt"
+apps.join:
+  en: "Add Waka (%{count})"
+  zh: "让 Waka 加入（%{count}）"
+  pt-BR: "Adicionar a Waka (%{count})"
+  de: "Waka hinzufügen (%{count})"
+apps.join_none:
+  en: "Choose channels"
+  zh: "先选频道"
+  pt-BR: "Escolha canais"
+  de: "Kanäle auswählen"
+
+connectors.title:
+  en: "Integrations"
+  zh: "集成"
+  pt-BR: "Integrações"
+  de: "Integrationen"
+connectors.search:
+  en: "Search integrations"
+  zh: "搜索集成"
+  pt-BR: "Buscar integrações"
+  de: "Integrationen suchen"
+connectors.no_match:
+  en: "No integrations match"
+  zh: "没有匹配的集成"
+  pt-BR: "Nenhuma integração encontrada"
+  de: "Keine passenden Integrationen"
+connectors.none:
+  en: "Integrations aren't set up yet"
+  zh: "还没有开通集成"
+  pt-BR: "As integrações ainda não estão disponíveis"
+  de: "Integrationen sind noch nicht eingerichtet"
+connectors.more:
+  en: "Custom APIs and MCP on the web"
+  zh: "在网页上添加自定义 API 和 MCP"
+  pt-BR: "APIs próprias e MCP na web"
+  de: "Eigene APIs und MCP im Web"
+connectors.expired:
+  en: "Sign-in expired"
+  zh: "登录已过期"
+  pt-BR: "Login expirado"
+  de: "Anmeldung abgelaufen"
+connectors.reconnecting:
+  en: "Reconnecting"
+  zh: "正在重新连接"
+  pt-BR: "Reconectando"
+  de: "Wird neu verbunden"
+connectors.reconnect:
+  en: "Reconnect"
+  zh: "重新连接"
+  pt-BR: "Reconectar"
+  de: "Neu verbinden"
+connectors.unlink_body:
+  en: "Waka can no longer use this account. To use it again, add it again."
+  zh: "断开后 Waka 就用不了这个账号，要用得重新添加。"
+  pt-BR: "A Waka não poderá mais usar esta conta. Para usar de novo, adicione-a outra vez."
+  de: "Waka kann dieses Konto nicht mehr nutzen. Um es wieder zu nutzen, fügen Sie es erneut hinzu."
+connectors.add:
+  en: "Add another account"
+  zh: "再加一个账号"
+  pt-BR: "Adicionar outra conta"
+  de: "Weiteres Konto hinzufügen"
+connectors.continue:
+  en: "Continue to %{name}"
+  zh: "前往 %{name} 授权"
+  pt-BR: "Continuar para %{name}"
+  de: "Weiter zu %{name}"
+connectors.scope:
+  en: "Who can use it"
+  zh: "谁可以用"
+  pt-BR: "Quem pode usar"
+  de: "Wer es nutzen kann"
+connectors.personal:
+  en: "Only me"
+  zh: "仅自己"
+  pt-BR: "Só eu"
+  de: "Nur ich"
+connectors.team:
+  en: "Whole team"
+  zh: "全团队"
+  pt-BR: "Toda a equipe"
+  de: "Ganzes Team"
+connectors.shared:
+  en: "Shared with teammates"
+  zh: "与部分同事共享"
+  pt-BR: "Compartilhada com colegas"
+  de: "Mit Teammitgliedern geteilt"
+connectors.shared_by:
+  en: "Shared by %{name}"
+  zh: "由 %{name} 共享"
+  pt-BR: "Compartilhada por %{name}"
+  de: "Geteilt von %{name}"
+connectors.method:
+  en: "How to connect"
+  zh: "连接方式"
+  pt-BR: "Como conectar"
+  de: "Art der Verbindung"
+connectors.oauth:
+  en: "Sign in"
+  zh: "登录授权"
+  pt-BR: "Fazer login"
+  de: "Anmelden"
+connectors.api_key:
+  en: "API key"
+  zh: "API 密钥"
+  pt-BR: "Chave de API"
+  de: "API-Schlüssel"
+connectors.custom:
+  en: "Credentials"
+  zh: "凭证"
+  pt-BR: "Credenciais"
+  de: "Zugangsdaten"
+connectors.setup_admin:
+  en: "This service needs your own OAuth app. Set it up in the web console first."
+  zh: "这个服务要用你们自己的 OAuth 应用，先在网页控制台里配置。"
+  pt-BR: "Este serviço precisa do seu próprio app OAuth. Configure-o primeiro no console web."
+  de: "Dieser Dienst braucht Ihre eigene OAuth-App. Richten Sie sie zuerst in der Web-Konsole ein."
+connectors.setup_member:
+  en: "A team admin needs to set up this service first."
+  zh: "需要团队管理员先配置这个服务。"
+  pt-BR: "Um administrador da equipe precisa configurar este serviço primeiro."
+  de: "Ein Team-Admin muss diesen Dienst zuerst einrichten."
+connectors.console:
+  en: "Open the web console"
+  zh: "打开网页控制台"
+  pt-BR: "Abrir o console web"
+  de: "Web-Konsole öffnen"
+connectors.unsupported:
+  en: "Waka can't connect this service yet."
+  zh: "Waka 暂时还不能连接这个服务。"
+  pt-BR: "A Waka ainda não consegue conectar este serviço."
+  de: "Waka kann diesen Dienst noch nicht verbinden."
+connectors.fault_failed:
+  en: "That didn't work. Try again."
+  zh: "没有成功，再试一次。"
+  pt-BR: "Não deu certo. Tente de novo."
+  de: "Das hat nicht geklappt. Versuchen Sie es erneut."
+connectors.fault_rejected:
+  en: "The service didn't accept this. Check it and try again."
+  zh: "对方没有接受，检查后再试一次。"
+  pt-BR: "O serviço não aceitou. Confira e tente de novo."
+  de: "Der Dienst hat das nicht akzeptiert. Prüfen Sie die Angaben und versuchen Sie es erneut."
+connectors.fault_expired:
+  en: "The sign-in ran out of time. Try again."
+  zh: "授权超时了，再试一次。"
+  pt-BR: "O tempo do login acabou. Tente de novo."
+  de: "Die Anmeldung ist abgelaufen. Versuchen Sie es erneut."
+
+common.back:
+  en: Back
+  zh: 返回
+  pt-BR: Voltar
+  de: Zurück
+common.menu:
+  en: Menu
+  zh: 菜单
+  pt-BR: Menu
+  de: Menü
+common.cancel:
+  en: Cancel
+  zh: 取消
+  pt-BR: Cancelar
+  de: Abbrechen
+common.close:
+  en: Close
+  zh: 关闭
+  pt-BR: Fechar
+  de: Schließen
+common.sign_out:
+  en: Sign out
+  zh: 退出登录
+  pt-BR: Sair
+  de: Abmelden
+common.load_failed:
+  en: Couldn't load this
+  zh: 没加载出来
+  pt-BR: Não foi possível carregar
+  de: Konnte nicht geladen werden
+common.retry:
+  en: Try again
+  zh: 重试
+  pt-BR: Tentar de novo
+  de: Erneut versuchen
+common.save_failed:
+  en: Couldn't save the change
+  zh: 没改成，再试一次
+  pt-BR: Não foi possível salvar
+  de: Änderung nicht gespeichert

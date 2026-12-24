@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**113 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,172 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**113 direct third-party packages** and **2 local packages** across 5 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,172 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,22 +13,23 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-23 12:58 UTC · Stale after 2026-12-24 12:58 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-24 01:33 UTC · Stale after 2026-12-25 01:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (900) | All (1,302) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
-| 🟡 Moderate | 7 | 11 |
+| 🟡 Moderate | 8 | 12 |
 | 🔵 Low | 4 | 4 |
-| **Total advisories** | **11** | **15** |
+| **Total advisories** | **12** | **16** |
 
-The full scan includes development dependencies. It matched **10 package versions**, including **8 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
+The full scan includes development dependencies. It matched **11 package versions**, including **9 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
 
 | Package | Scope | Severity | Advisory | Patched range |
 | --- | --- | --- | --- | --- |
 | @hono/node-server@2.1.4 | Production | 🟡 Moderate | [GHSA-jpvv-r467-5p4w](https://github.com/advisories/GHSA-jpvv-r467-5p4w) | ≥2.1.6 |
 | @hono/node-server@2.1.4 | Production | 🟡 Moderate | [GHSA-qv5m-9pm6-hqp3](https://github.com/advisories/GHSA-qv5m-9pm6-hqp3) | ≥2.1.6 |
+| axios@1.21.1 | Production | 🟡 Moderate | [GHSA-26pv-57r2-4g6r](https://github.com/advisories/GHSA-26pv-57r2-4g6r) | ≥1.22.0 |
 | fast-uri@3.1.8 | Production | 🟡 Moderate | [GHSA-w74x-v6f9-j3xg](https://github.com/advisories/GHSA-w74x-v6f9-j3xg) | ≥3.1.9 |
 | fast-uri@3.1.8 | Production | 🟡 Moderate | [GHSA-wjr9-j795-jxcr](https://github.com/advisories/GHSA-wjr9-j795-jxcr) | ≥3.1.9 |
 | ip-address@10.7.3 | Production | 🟡 Moderate | [GHSA-rxp7-6hxx-x8q5](https://github.com/advisories/GHSA-rxp7-6hxx-x8q5) | ≥10.7.4 |
@@ -48,7 +49,7 @@ The [pnpm audit](https://pnpm.io/cli/audit) compares upstream npm releases with 
 
 Package names link to releases. Severity links open individual advisories. **History** covers all releases. **Version** opens [GitHub’s version lookup](https://docs.github.com/en/rest/security-advisories/global-advisories#list-global-security-advisories) as JSON where provided. Independent reports identify the version reviewed.
 
-Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json)
+Manifests · [Root](../package.json) · [apps/client](../apps/client/package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json)
 
 ## Web and interface
 
@@ -965,7 +966,7 @@ Each package and version appears once, even when different peer combinations use
 | [asynckit](https://www.npmjs.com/package/asynckit/v/0.4.0) | 0.4.0 | Minimal async jobs utility library, with streams support | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:asynckit+sort:updated-desc) | — |
 | [available-typed-arrays](https://www.npmjs.com/package/available-typed-arrays/v/1.0.7) | 1.0.7 | Returns an array of Typed Array names that are available in the current environment | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:available-typed-arrays+sort:updated-desc) | — |
 | [axe-core](https://www.npmjs.com/package/axe-core/v/4.14.0) | 4.14.0 | Accessibility engine for automated Web UI testing | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:axe-core+sort:updated-desc) | — |
-| [axios](https://www.npmjs.com/package/axios/v/1.21.1) | 1.21.1 | Promise based HTTP client for the browser and node.js | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:axios+sort:updated-desc) | — |
+| [axios](https://www.npmjs.com/package/axios/v/1.21.1) | 1.21.1 | Promise based HTTP client for the browser and node.js | [🟡 Moderate](https://github.com/advisories/GHSA-26pv-57r2-4g6r)<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:axios+sort:updated-desc) | ≥1.22.0 |
 | [axobject-query](https://www.npmjs.com/package/axobject-query/v/4.1.0) | 4.1.0 | Programmatic access to information about the AXObject Model | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:axobject-query+sort:updated-desc) | — |
 
 [Back to transitive index](#transitive-dependencies)

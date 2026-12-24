@@ -93,6 +93,8 @@ Values live in the variables of [`globals.css`](apps/web/app/globals.css). Compo
 
 Charts use `--chart-1` to `--chart-5`; the billing credit bar uses `--credit-1` to `--credit-4`. A dark set of every token is defined under `.dark`; nothing in the app sets that class.
 
+The [native client](apps/client/nsh.json) keeps its own light and dark set in the same greys. Its accent marks Waka itself and what the person can act on: the main button, a switch or a tick that is on, a link. The person's messages, sidebar, sheets and schedule days stay grey.
+
 ### Spacing
 
 Padding, margins and gaps use these steps and nothing between them: 0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64 and 80px (Tailwind `0`, `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10`, `12`, `16`, `20`), the steps of [Atlassian's spacing scale](https://atlassian.design/foundations/spacing/). The closer two things belong, the smaller the step between them ([Carbon](https://carbondesignsystem.com/building-blocks/foundations/spacing/overview) and [Fluent](https://fluent2.microsoft.design/layout) rest on the same idea), so a gap inside a group is always smaller than the gap around it. The same role takes the same step on every page:

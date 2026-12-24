@@ -35,7 +35,7 @@ Só quem criou a automação pode escolher **Continuar** por mais um período co
 
 Só quem pediu decide. Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
 
-- Na web, os botões sob a resposta travam após a escolha ou nova mensagem e voltam ao reconectar se pendentes.
+- Na web, os botões sob a resposta travam após a escolha ou nova mensagem e voltam ao reconectar se pendentes. Cartões de [comentários do Google](google-comments.md) continuam abertos.
 - O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista.
 - No Telegram, os botões só valem no chat privado da conta vinculada e para o pedido original.
 - Slack: inclusive para externos autorizados. Dirija a resposta só à Waka. Sem envio automático, o [Slack Connect](channel-slack.md) manda respostas e posts por DM para revisão. Só o destinatário decide em 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
@@ -61,6 +61,5 @@ No [piloto do Teams](channel-teams.md), login e aprovações, até para [outros 
 ## Equívocos comuns
 
 - Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
-- Só quem fez o pedido pode aprová-lo.
 - **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou chat privado do Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.
 - "Minha automação aguarda aprovação." Peça de novo após a execução.

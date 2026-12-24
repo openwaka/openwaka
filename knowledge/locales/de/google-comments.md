@@ -2,7 +2,7 @@
 id: google-comments
 title: Waka in Kommentaren zu Google-Dateien fragen
 summary: Schreiben Sie @Waka in einen Kommentar in Google Docs, Tabellen oder Präsentationen und erhalten Sie die Antwort im selben Thread. Einschalten, Freigaben und extern geteilte Dateien.
-source: 4fc6af00c11c
+source: 9bd9de401577
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Schreiben Sie @Waka in einen Kommentar zu einer Datei in Google Docs, Tabellen o
 
 ## Verfügbarkeit und Voraussetzungen
 
-Sie brauchen ein eigenes Google-Drive-Konto, das unter „Integrationen“ verbunden ist und lesen und kommentieren darf. Die Funktion ist aus, bis Sie sie einschalten. Teamkonten und Konten, die andere mit Ihnen geteilt haben, eignen sich dafür nicht. Jede Person schaltet sie für sich selbst ein.
+Sie brauchen ein eigenes Google-Drive-Konto, das unter „Integrationen“ verbunden ist und lesen und kommentieren darf. Die Funktion ist aus, bis Sie sie einschalten. Teamkonten und Konten, die andere mit Ihnen geteilt haben, eignen sich dafür nicht. Jede Person schaltet sie für sich selbst ein. Fehlt der Schalter, bietet Ihre Installation die Funktion noch nicht an.
 
 Um eine Datei zu ändern, braucht Waka außerdem das passende Konto, zum Beispiel Google Docs oder Google Tabellen.
 

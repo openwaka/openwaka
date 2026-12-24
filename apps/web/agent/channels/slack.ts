@@ -115,6 +115,7 @@ import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS } from "../lib/slack-external-access";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { formModal, formSubmission, SLACK_FORM, type SlackForm } from "../lib/slack-form";
+import { rememberSlackSearchToken } from "../lib/slack-search";
 import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
@@ -349,7 +350,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
         (await readSlackRoom(connection.botToken, channelId)).audience === "external") return null;
   }
   const auth = slackMemberAuth(connection, member, userId, slackContinuationToken(ctx.slack), {
-    ...slackModelTrigger(message, connection.botUserId), slackFollow: "true",
+    ...slackModelTrigger(message, connection.botUserId), slackFollow: "true", slackSearchTs: message.ts,
   });
   store.sender = auth.attributes;
   const session = await ctx.resolveSession();
@@ -1405,6 +1406,14 @@ const routes = slack.routes.map((route) => {
                   // retain its creator's credentials for a teammate's message.
                   const retain = options.auth?.issuer?.startsWith("slack:") &&
                     !await sharedThreadHasGoal(connection.organizationId, address);
+                  const attrs = options.auth?.attributes;
+                  if (trigger && (trigger.type === "app_mention" || trigger.type === "message") &&
+                      typeof actionToken === "string" && actionToken && trigger.user && trigger.ts &&
+                      attrs?.memberId && attrs.slackUserId === trigger.user && typeof attrs.slackThreadId === "string" &&
+                      trigger.ts === (attrs.slackSearchTs ?? attrs.slackMessageTs)) {
+                    await rememberSlackSearchToken(connection.id, attrs.slackThreadId, trigger.user, trigger.ts, actionToken)
+                      .catch(() => console.warn("Slack search authorization unavailable"));
+                  }
                   return args.from(destination).send(input, {
                     ...options,
                     ...(retain && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
@@ -1421,6 +1430,13 @@ const routes = slack.routes.map((route) => {
           });
         };
         let routedBody = body;
+        // Remove the secret before event listeners, thread caching and Eve see the payload.
+        const trigger = !form && payload?.event;
+        const actionToken = trigger && trigger.action_token;
+        if (trigger && "action_token" in trigger) {
+          delete trigger.action_token;
+          routedBody = JSON.stringify(payload);
+        }
         if (form && payload?.type === "block_actions") {
           const action = payload.actions?.[0];
           if (action?.action_id && SLACK_ACCESS_ACTIONS.has(action.action_id)) {

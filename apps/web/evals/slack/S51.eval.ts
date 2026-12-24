@@ -67,7 +67,7 @@ export default defineEval<typeof config>({
           : i === first + 1 ? [{ toolName: "send_file", input: { path: "/team/workspace/report.csv" } }] : digest;
         const run = await dispatchTask(f, { ...task, title });
         const result = await run.observe();
-        f.check(!["post_to_slack_channel", "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas", "create_slack_list", "read_slack_list", "edit_slack_list"]
+        f.check(!["post_to_slack_channel", "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas", "create_slack_list", "read_slack_list", "edit_slack_list", "search_slack"]
           .some(tool => result.call.tools.includes(tool)), "no interactive post tool on schedule " + name);
         if (name === "connect") {
           const review = card(f, post, start);

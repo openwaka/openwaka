@@ -92,6 +92,7 @@ test("a shared room keeps the same system prompt and tools when another member s
       second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId },
         { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
       const before = await promptPrefix(first);
+      assert.ok(before["slack_search.ts:search_slack"]);
       for (const action of ["create", "read", "edit"]) assert.ok(before[`slack_canvas.ts:${action}_slack_canvas`]);
       assert.ok(before["slack_form.ts:send_slack_form"]);
       assert.ok(before["slack_chart.ts:send_slack_chart"]);

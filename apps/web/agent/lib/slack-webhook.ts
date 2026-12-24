@@ -45,7 +45,7 @@ type Payload = {
   user?: { id?: string };
   authorizations?: { is_bot?: boolean; team_id?: string }[];
   event_time?: number;
-  event?: { type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
+  event?: { action_token?: string; ts?: string; type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
 };
 
 export function slackWebhookPayload(body: string, contentType: string | null) {
@@ -180,17 +180,18 @@ async function recordDeliveredPost(connectionId: string, operation: string, fiel
   }
 }
 
-type HistoryRead = { source: SlackHistorySource; orgId?: string; limited?: boolean };
+type HistoryRead = { fresh?: boolean; source: SlackHistorySource; orgId?: string; limited?: boolean };
 
-export const fetchSlack: typeof fetch = async (input, init) => {
+export async function fetchSlack(input: Parameters<typeof fetch>[0], init?: RequestInit, onCachedThread?: () => void) {
   const operation = new URL(input instanceof Request ? input.url : input).pathname;
   const kind = operation === "/api/conversations.history" ? "channel" : operation === "/api/conversations.replies" ? "thread" : null;
-  const read: HistoryRead = { source: "slack" };
+  const read: HistoryRead = { source: "slack", fresh: !!onCachedThread };
   if (!kind) return fetchSlackApi(input, init, read);
   const started = performance.now();
   try {
     const response = await fetchSlackApi(input, init, read);
     const result = await response.clone().json().catch(() => null) as { ok?: unknown; error?: unknown } | null;
+    if (read.limited && result?.ok === true) onCachedThread?.();
     const error = response.status === 429 ? "ratelimited" : result?.ok === true ? undefined : String(result?.error ?? "failed");
     logSlackHistoryRead({ ...read, kind, started, error });
     return response;
@@ -198,7 +199,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
     logSlackHistoryRead({ ...read, kind, started, error: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "failed" });
     throw error;
   }
-};
+}
 
 async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestInit | undefined, read: HistoryRead): Promise<Response> {
   const url = new URL(input instanceof Request ? input.url : input);
@@ -221,7 +222,8 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
     ? await readSlackThreadCache(connection!.id, trackFields!.channel, trackFields!.ts).catch(() => null)
     : null;
 
-  if (cacheableReplies && cachedThread && (cachedThread.rootSeen || cachedThread.hydrated)) {
+  // The event cache contains no reaction updates. Keep cooldowns, coalescing and fallback for live reads.
+  if (!read.fresh && cacheableReplies && cachedThread && (cachedThread.rootSeen || cachedThread.hydrated)) {
     read.source = "cache";
     return cachedRepliesResponse(cachedThread, trackFields!);
   }
@@ -329,7 +331,7 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
 }
 
 export async function requestSlack(
-  source: { botToken: string; request?: typeof callSlackApi; signal?: AbortSignal }, operation: string, body: Record<string, unknown>,
+  source: { botToken: string; request?: typeof callSlackApi; signal?: AbortSignal; onCachedThread?: () => void }, operation: string, body: Record<string, unknown>,
 ) {
   const timeout = AbortSignal.timeout(operation === "users.info" ? 700 : 3_000);
   return (source.request ?? callSlackApi)({
@@ -340,7 +342,7 @@ export async function requestSlack(
         if (source.signal) signals.push(source.signal);
         if (init?.signal) signals.push(init.signal);
         const signal = AbortSignal.any(signals);
-        const response = await fetchSlack(input, { ...init, signal });
+        const response = await fetchSlack(input, { ...init, signal }, source.onCachedThread);
         // Eve otherwise waits for Retry-After and retries, delaying the reply.
         if (response.status !== 429) return response;
         await response.body?.cancel();

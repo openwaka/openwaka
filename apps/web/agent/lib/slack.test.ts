@@ -1547,7 +1547,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
     const start = sends.length;
     const body = eventBody({
       type: mention ? "app_mention" : "message", channel, channel_type: "channel", user: sender, text,
-      ...(mention && !start ? { ts: root } : { ts: slackTs(Date.now(), ++sequence), thread_ts: root }),
+      ...(mention && !start ? { ts: root, action_token: "secret-search-token" } : { ts: slackTs(Date.now(), ++sequence), thread_ts: root }),
     }, { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
     assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret }), routes)).status, 200);
     await Promise.all(pending.splice(0));
@@ -1557,6 +1557,9 @@ test("signed Slack follow-ups can revise open requests without approving them or
   assert.equal(sends.length, 1);
   assert.equal(sends[0].auth.attributes.slackModelCommand, "fast");
   assert.equal(sends[0].auth.attributes.slackMessageTs, root);
+  const cached = await db.query.chatStateCache.findFirst({ where: { cacheKey: [connection.id, channel, root, user].join(":") } });
+  assert.ok(cached?.expiresAt);
+  assert.doesNotMatch(JSON.stringify([sends, cached, await readSlackThreadCache(connection.id, channel, root)]), /secret-search-token/);
   assert.equal(await followsSlackThread(connection, channel, root), false);
   await deliver("No session");
   assert.equal(sends.length, 1, "a cached mention alone does not authorize delivery");

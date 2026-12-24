@@ -129,7 +129,7 @@ export const eventToolSpecs = {
   },
   create_event_trigger: {
     availableInSubagents: false, inputSchema: newHandler,
-    description: "After checking for duplicates, create a handler for a connected app, team webhook or personal Slack or Microsoft Teams channel listener. For app, use list_app_triggers first, then pass connectionId, triggerId and config or reuse sourceId. App events contain service, triggerId, createdAt and payload. A scheduled task is cheaper if speed is unimportant. Default to the current chat. For a Slack channel, only the source account can supply personal details, through read actions. Use a private chat for Slack and Teams listeners. " +
+    description: "After checking for duplicates, create a handler for a connected app, team webhook or personal Slack or Microsoft Teams channel listener. For app, use list_app_triggers first, then pass connectionId, triggerId and config or reuse sourceId. App events contain service, triggerId, createdAt and payload. A scheduled task is cheaper if speed is unimportant. Default to the current chat, or to the person's main web chat from a goal's conversation. For a Slack channel, only the source account can supply personal details, through read actions. Use a private chat for Slack and Teams listeners. " +
       "Use handlerType script for frequent events that need only filtering, formatting or a fixed notification. " +
       "The script runs alone in a sandbox for up to 10 minutes per event, without team files, connected accounts or a model. " +
       "It reads the event body from the file at sys.argv[1] or WAKA_EVENT_PAYLOAD_FILE, or from sys.stdin. Webhook bodies are usually JSON. " +
@@ -335,7 +335,7 @@ export default defineDynamic(async ctx => {
       toModelOutput: output => {
         if (!("setupUrl" in output)) return { type: "json", value: output };
         const { setupUrl, ...result } = output;
-        return { type: "json", value: { ...result, sentToPrivateWebChat: !!setupUrl } };
+        return { type: "json", value: { ...result, sentToMainWebChat: !!setupUrl } };
       },
     }),
     test_event_trigger: defineTool({
@@ -441,7 +441,7 @@ export default defineDynamic(async ctx => {
       toModelOutput: output => {
         if (!("setupUrl" in output)) return { type: "json", value: output };
         const { setupUrl, ...result } = output;
-        return { type: "json", value: { ...result, sentToPrivateWebChat: !!setupUrl } };
+        return { type: "json", value: { ...result, sentToMainWebChat: !!setupUrl } };
       },
     }),
   };

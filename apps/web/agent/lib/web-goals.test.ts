@@ -376,7 +376,7 @@ test("only owner presence silences notices, questions and Stop stay with their r
   await f.people(joined);
   f.emails.length = 0;
   await setGoalApproval(actor, "How many?", "question");
-  await save("prompt:", { id: "ask", question: true });
+  await save("prompt:", { id: "ask", check: { sessionId: f.sessionId, turnId: "ask", question: true, request: { interactionId: "ask" } } });
   f.as(guest);
   await get();
   const id = randomUUID();

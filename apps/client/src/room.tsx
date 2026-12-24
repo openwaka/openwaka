@@ -156,6 +156,12 @@ const BAR = 47;
 /** How far the messages keep from the top of the window. */
 const barSpace = () => topSpace() + BAR + 14;
 
+/** How wide the sidebar of a desktop window is. */
+export const SIDEBAR = 288;
+
+/** How far a conversation keeps from the sides, and at least `least`. Its bar, messages and composer share one column, whose lines are still easy to read. */
+const side = (least: number) => Math.max(least, (windowSize().width - (wide() ? SIDEBAR : 0) - 680) / 2);
+
 /** News of the conversation: a hop when it needs the person, a nod otherwise. */
 const HOP: MotionSpec = {
   duration: 640, easing: "easeInOut", keyframes: {
@@ -188,7 +194,7 @@ export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element;
   return (
     <View class="absolute inset-x-0 top-0 z-10" style={{ height: barSpace(), pointerEvents: "box-none" }}>
       <View class="pointer-events-none absolute inset-0 bg-linear-to-b from-card from-80% to-card/0" />
-      <View class={`w-full flex-row items-center gap-2.5 ${wide() ? "max-w-[760px] justify-between self-center" : "px-4"}`} style={{ marginTop: topSpace(), height: BAR, pointerEvents: "box-none" }}>
+      <View class="w-full flex-row items-center justify-between gap-2.5" style={{ marginTop: topSpace(), height: BAR, paddingHorizontal: side(16), pointerEvents: "box-none" }}>
         <If when={props.onBack}>{(back) => <RoundBack onPress={() => back()()} />}</If>
         <Button
           testID="bar"
@@ -239,7 +245,7 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
   };
   const visit = (url: string) => void props.room.visit(url);
   return (
-    <View class={mine() ? "max-w-[78%] items-end gap-2 self-end" : "w-full max-w-[640px] gap-3.5 self-start"}>
+    <View class={mine() ? "max-w-[78%] items-end gap-2 self-end" : "w-full gap-3.5"}>
       <If when={scheduled()}>
         <Text class="text-[13px] leading-5 text-muted-foreground">{scheduled()?.heading}</Text>
       </If>
@@ -312,7 +318,6 @@ export function Stream(props: { room: Room; foot?: JSX.Element }) {
   const { chat, card } = props.room;
   /** The request to decide on, under the message that asks. One from another app waits for a running reply, which comes above it. */
   const asked = () => chat.sending() ? null : card();
-  const sides = () => wide() ? Math.max(24, (windowSize().width - SIDEBAR - 760) / 2) : 20;
   const report = computed(() => props.foot ? chat.shown().findLast(isReport)?.id ?? null : null);
   return (
     // A conversation starts under the bar, and a long one opens at what was said last. The list finds that end when it is made, so it waits for the messages.
@@ -329,7 +334,7 @@ export function Stream(props: { room: Room; foot?: JSX.Element }) {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         class="flex-1"
-        contentStyle={{ gap: 18, paddingTop: barSpace(), paddingBottom: 16, paddingHorizontal: sides() }}
+        contentStyle={{ gap: 18, paddingTop: barSpace(), paddingBottom: 16, paddingHorizontal: side(20) }}
         // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
         footer={
           <If when={asked()} else={<If when={!chat.sending() && !report()}>{props.foot}</If>}>
@@ -342,9 +347,6 @@ export function Stream(props: { room: Room; foot?: JSX.Element }) {
     </If>
   );
 }
-
-/** How wide the sidebar of a desktop window is. */
-export const SIDEBAR = 288;
 
 /** How long a card from another app takes no press after it appears. */
 const ARRIVAL_MS = 700;
@@ -397,7 +399,7 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest }) {
   }
 
   return (
-    <View testID="approval" class="w-full max-w-[640px] gap-3 self-start">
+    <View testID="approval" class="w-full gap-3">
       <View>
         <If when={away() ? t("decision.from", { app: away()!.from }) : props.open.about}>{(source) => <Text class="pb-1 text-[13px] leading-5 text-muted-foreground">{source()}</Text>}</If>
         <Text role="header" class="text-[17px] font-semibold leading-6 text-foreground">{props.open.card?.heading}</Text>
@@ -456,7 +458,7 @@ function Composer(props: { room: Room }) {
   };
   const ready = () => Boolean(draft().trim()) && !chat.greeting();
   return (
-    <View class={`mx-3 min-h-[58px] flex-row items-end rounded-[29px] border border-border bg-card p-[5px] shadow-lg shadow-black/5 ${voice.phase() ? "" : "pl-5"}`}>
+    <View class={`min-h-[58px] flex-row items-end rounded-[29px] border border-border bg-card p-[5px] shadow-lg shadow-black/5 ${voice.phase() ? "" : "pl-5"}`}>
       <If when={!voice.phase()} else={<VoiceBar voice={voice} />}>
         <Input
           ref={props.room.bind}
@@ -488,10 +490,10 @@ export function Dock(props: { room: Room; ideas?: string[] }) {
   const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : Math.max(safeArea().bottom, 14);
   const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && t("chat.failed");
   return (
-    <View class="w-full max-w-[784px] gap-2.5 self-center pt-1" style={{ paddingBottom: rest() }}>
-      <If when={trouble()}>{(text) => <Text role="alert" class="px-6 text-sm leading-5 text-destructive">{text()}</Text>}</If>
+    <View class="w-full gap-2.5 pt-1" style={{ paddingBottom: rest(), paddingHorizontal: side(12) }}>
+      <If when={trouble()}>{(text) => <Text role="alert" class="px-3 text-sm leading-5 text-destructive">{text()}</Text>}</If>
       <If when={props.ideas?.length}>
-        <View class="flex-row flex-wrap gap-2 px-3">
+        <View class="flex-row flex-wrap gap-2">
           <Each of={props.ideas}>
             {(idea) => (
               <Button onPress={() => send(idea())} class="min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">

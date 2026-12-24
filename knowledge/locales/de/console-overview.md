@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: dd23f6123142
+source: 76d057f8021c
 ---
 
 ## Überblick

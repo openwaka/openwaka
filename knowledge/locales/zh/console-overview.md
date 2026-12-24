@@ -2,7 +2,7 @@
 id: console-overview
 title: Waka 控制台
 summary: 带你看一遍 Waka 网页控制台：侧边栏和「设置」里的每个页面、Waka 用什么语言回复，以及哪些设置只有团队管理员能改。
-source: dd23f6123142
+source: 76d057f8021c
 ---
 
 ## 功能说明

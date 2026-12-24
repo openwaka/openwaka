@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Use the sidebar for work and the gear beside your name for Settings..
+Use the sidebar for work and the gear beside your name for Settings.
 
 Main pages:
 

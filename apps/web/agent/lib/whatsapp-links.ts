@@ -7,6 +7,11 @@ const plain = (node: Content): string => "value" in node ? node.value : "childre
 function withPlainLinks(node: Content): Content[] {
   // Tables become fixed-width text.
   if (!("children" in node) || node.type === "table") return [node];
+  // The adapter makes a heading bold only later, which would put the closing mark after an address again.
+  if (node.type === "heading") {
+    const children = node.children.flatMap(child => child.type === "strong" ? child.children : [child]);
+    return withPlainLinks({ type: "paragraph", children: [{ type: "strong", children }] });
+  }
   const children = (node.children as Content[]).flatMap(withPlainLinks);
   if (node.type === "link") {
     const url = node.url.replace(/^mailto:/i, "");
@@ -18,6 +23,13 @@ function withPlainLinks(node: Content): Content[] {
   // WhatsApp would read the closing mark as a part of the address.
   const ending = ["strong", "emphasis", "delete"].includes(node.type) && children.at(-1)?.type === "html"
     ? children.splice(children.at(-2) === SEPARATOR ? -2 : -1) : [];
+  // A space before the closing mark would turn it into plain text.
+  const last = ending.length ? children.at(-1) : undefined;
+  if (last?.type === "text" && last.value !== last.value.trimEnd()) {
+    const value = last.value.trimEnd();
+    children.splice(-1, 1, ...(value ? [{ ...last, value }] : []));
+    ending.unshift({ type: "text", value: last.value.slice(value.length) });
+  }
   return [...(children.length || !ending.length ? [{ ...node, children } as Content] : []), ...ending];
 }
 

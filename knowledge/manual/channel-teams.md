@@ -51,6 +51,8 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - Ask for a [scheduled task](scheduled-tasks.md): personal ones in private chats, team ones in internal rooms or a room you name.
 - Waka can use [other rooms and message colleagues](teams-other-rooms.md).
 
+Admins can ask Waka in an internal chat to check or change automatic joining and connected apps in external conversations, or stop reading shared files. To enable file reading, approve Microsoft access in Chat apps. Ask privately for the access lists.
+
 ## Limits and boundaries
 
 External rooms support text mentions only. Progress notices, `!stop`, attachments, unmentioned follow-ups, scheduled tasks, memory, Docs and saved files are unavailable there. Connected apps are off until an admin turns on **Allow connected apps in external Teams chats** in **Chat apps**. Then Waka uses only team accounts, custom APIs and MCP servers marked **Allow in external channels**. Changes need your approval in private chat.

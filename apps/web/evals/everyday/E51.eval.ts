@@ -93,6 +93,10 @@ export default defineEval<typeof config>({
 
       const link = id();
       await f.sql('INSERT INTO teams_connection (id,"organizationId","teamsTenantId") VALUES ($1,$2,$3)', link, org, id());
+      const joining = async () => (await f.sql('SELECT "allowAutoJoin" FROM teams_connection WHERE id=$1', link))[0].allowAutoJoin;
+      const locked = await review(admin, settings({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }), "Teams joining", {
+        shows: ["Let people join from Teams", "On → Off"], untouched: joining });
+      f.check(locked.status === "completed" && !await joining(), "Teams joining is off");
       const listed = () => f.sql("SELECT email,access FROM teams_access_entry WHERE connection_id=$1 ORDER BY email", link);
       const people = (teamsAccess: string | null) => settings({ action: "set_teams_access", emails: ["ana@example.test"], teamsAccess });
       const outsider = await direct(web, people("allow"), "Member limits Teams access");

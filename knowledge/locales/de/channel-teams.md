@@ -46,6 +46,8 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka dort nicht und informiert Sie privat. Eine gerade freigegebene Aktion wurde dann möglicherweise nicht ausgeführt. Prüfen Sie das Ergebnis.
 - Waka kann auch [andere Kanäle und Gruppenchats lesen, dort posten und Kollegen schreiben](teams-other-rooms.md).
 
+Admins können intern den automatischen Beitritt und verbundene Apps in externen Unterhaltungen prüfen oder ändern sowie das Lesen geteilter Dateien abschalten. Zum Einschalten ist die Microsoft-Zustimmung unter Chat-Apps nötig. Zugriffslisten gibt es im Einzelchat.
+
 ## Grenzen
 
 In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestellt werden. Fortschrittsmeldungen, `!stop`, Anhänge, Rückfragen ohne Erwähnung, geplante Aufgaben, Gedächtnis, Docs und gespeicherte Dateien stehen dort nicht zur Verfügung. Verbundene Apps sind gesperrt, bis ein Admin unter **Chat-Apps** die Option **Verbundene Apps in externen Teams-Chats erlauben** einschaltet. Dann nutzt Waka nur Teamkonten, eigene APIs und MCP-Server, für die **In externen Kanälen erlauben** aktiviert ist. Änderungen geben Sie im privaten Chat frei.

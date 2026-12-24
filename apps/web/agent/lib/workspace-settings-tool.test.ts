@@ -634,10 +634,11 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   const before = await org();
   const room = f.makeContext("CROOM");
   assert.ok(await evaluate(room));
-  await assert.rejects(tool.execute({ action: "get_teams_settings" }, room), /private chat/);
+  await assert.rejects(tool.execute({ action: "get_teams_settings" }, room), /not connected/);
   assert.match(await card({ action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, room).denial(), /private chat/);
   const inputs = [
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
+    { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false }, { action: "update_this_slack_channel", defaultModel: null }, { action: "toggle_slack_team_accounts", enabled: false },
   ];

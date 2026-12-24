@@ -603,3 +603,31 @@ test("connecting an account in Teams offers to watch it for events, except to Te
   const { status, note } = await connect(f.context("personal"));
   assert.deepEqual([status, note], ["connected", undefined]);
 });
+
+test("internal Teams rooms expose three switches without the roster, and only admins can change them", async t => {
+  const f = await teamsWorkspace(t);
+  const ctx = f.context("channel");
+  const { workspace_settings: tool } = await dynamicEvaluate(workspaceSettings)(ctx);
+  const card = (teamsSetting: string, enabled: boolean) => approvalCard(tool, { action: "set_teams_setting", teamsSetting, enabled, language: "en" }, ctx);
+  assert.match(await card("allowExternalConnections", true).denial(), /admin/);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const app = randomUUID();
+  Object.assign(process.env, { WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: f.orgId, TEAMS_GRAPH_APP_ID: app,
+    TEAMS_GRAPH_CERTIFICATE: "fixture", TEAMS_GRAPH_PRIVATE_KEY: "fixture" });
+  await db.update(tables.teamsConnection).set({ graphFilesAppId: app }).where(eq(tables.teamsConnection.organizationId, f.orgId));
+  const read = () => tool.execute({ action: "get_teams_settings" }, ctx);
+  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: true, fileConsent: "https://example.test/channels" });
+  const external = card("allowExternalConnections", true);
+  assert.match(await external.approve(), /Off → On[\s\S]*outsiders/);
+  await external.execute();
+  const stop = card("fileReadEnabled", false);
+  assert.match(await stop.approve(), /On → Off/);
+  await stop.execute();
+  assert.equal((await read()).allowExternalConnections, true);
+  assert.equal((await read()).fileReadEnabled, false);
+  assert.match(await card("fileReadEnabled", true).denial(), /Microsoft consent/);
+  const stale = card("allowAutoJoin", false);
+  await stale.approve();
+  f.state.mode = "guest";
+  await assert.rejects(stale.execute(), /verified internal chat/);
+});

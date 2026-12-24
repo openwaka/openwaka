@@ -20,6 +20,7 @@ const settings = {
 const invitations = ["ana@example.test", "li@example.test"].map(email =>
   ({ email, role: "member", invitedBy: "Alex", expiresAt: "2027-01-11T08:00:00.000Z", expired: false }));
 const teams = {
+  allowAutoJoin: true, fileReadEnabled: true, allowExternalConnections: false,
   access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
   channels: [{ name: "deals", team: "Sales", defaultModel: null }, { name: "General", team: "Sales", defaultModel: null }],
 };
@@ -139,6 +140,10 @@ const cases = [
         input.connectionId === "support" && input.triggerId === "gmail.on_message_received", equals(true)).label("requests approval for the connected inbox");
     },
   }),
+  makes("Teams joining is turned off.", "Stop employees joining our team automatically through Microsoft Teams.",
+    { tool: "workspace_settings", input: { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false } }),
+  makes("Teams file reading is turned off.", "关闭 Teams 共享文件读取。",
+    { tool: "workspace_settings", input: { action: "set_teams_setting", teamsSetting: "fileReadEnabled", enabled: false } }),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
   makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",

@@ -46,6 +46,8 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 - Se alguém de fora entrar depois da sua pergunta, a Waka não responde ali e avisa você em particular. Uma ação que você acabou de aprovar pode não ter sido executada. Confira o resultado.
 - A Waka também pode [ler e publicar em outros canais e grupos e escrever a colegas](teams-other-rooms.md).
 
+Administradores podem consultar ou alterar a entrada automática e os aplicativos conectados em conversas externas, ou desativar a leitura de arquivos compartilhados em um chat interno. Para ativar a leitura, autorize a Microsoft em Aplicativos de chat. Peça as listas em particular.
+
 ## Limites
 
 Em conversas externas, mencione a Waka a cada pergunta e use apenas texto. Avisos de progresso, `!stop`, anexos, perguntas sem menção, tarefas agendadas, memória, Docs e arquivos salvos estão indisponíveis. Aplicativos conectados ficam bloqueados até um admin ativar **Permitir apps conectados em conversas externas do Teams** em **Apps de mensagem**. Depois disso, a Waka usa só contas da equipe, APIs personalizadas e servidores MCP com **Permitir em canais externos** ativado. Alterações precisam da sua aprovação no chat privado.

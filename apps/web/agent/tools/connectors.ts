@@ -32,7 +32,7 @@ import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGran
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, sharePrompt, singlePrompt } from "../lib/connector-approval-copy";
-import { connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
+import { connectorFingerprint, connectorActionId as actionId, connectorBatch, repositoryBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
@@ -799,6 +799,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       throw new Error("Select an active account by exact name and scope. Connect or reconnect it before requesting the batch.");
     }
     const consent = roomConsent(ctx.session.auth, audience, account);
+    const files = repositoryBatch(input);
     const actions = new Map<string, Record<string, unknown>>();
     for (const [index, item] of input.items.entries()) {
       let action = actions.get(item.actionId);
@@ -810,9 +811,10 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       }
       const problem = connectorInputProblem(action, item.input);
       if (problem) throw new Error(`Item ${index + 1}: ${problem}`);
-      if (!outgoingConnectorAction(action, item.actionId, item.input)) {
-        throw new Error("Only outgoing connector writes can be sent together.");
-      }
+      const eligible = files
+        ? canonicalId(action, item.actionId) === item.actionId && (action.operationType === "write" || action.operationType === "destructive")
+        : outgoingConnectorAction(action, item.actionId, item.input);
+      if (!eligible) throw new Error("Only outgoing actions or file changes in one repository can be batched.");
     }
     const overrides = await listConnectionToolPolicies(account.id);
     for (const [rawId, action] of actions) {
@@ -1026,9 +1028,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_batch: defineTool({
-      description: "Request one native approval for 2–20 outgoing connector actions on the same connected service, account and scope. " +
-        "Pass the final actionId and actual provider input for every item, including recipients and content. " +
-        "The member selects items on the approval card. Report sent, declined and failed items separately. Never resend declined items. Call this directly when the batch is ready; use connector_execute_action for one item.",
+      description: "Call once for 2–20 outgoing actions or file changes in one repository using the same connected service, account and scope. " +
+        "Pass one item per file or message with its final actionId and full provider input, including content. " +
+        "The member selects items on one approval card. Report each success, decline or failure. Never repeat completed or declined items. Use connector_execute_action for one item.",
       inputSchema: connectorBatch,
       toModelOutput: externalOutput<{ ok: boolean; results: { index: number; ok: boolean; error?: string; status?: string }[] }>({
         session, folder: "connectors",

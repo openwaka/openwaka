@@ -1,9 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
 import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { connectorToolName, sendsDraft } from "./connector-approval";
 import { whatsappBatchText } from "../../lib/batch-selection";
 import type { Locale } from "../../lib/locale";
-import type { ConnectorBatch } from "./connector-batch";
+import { repositoryBatch, type ConnectorBatch } from "./connector-batch";
 
 type Item = { actionId: string; input?: Record<string, unknown> };
 type CatalogAction = Record<string, unknown>;
@@ -108,7 +109,7 @@ function cardLines(value: string) {
   return [...lines.slice(0, MAX_CARD_LINES - 1), lines.slice(MAX_CARD_LINES - 1).filter(Boolean).join(" ")].join("\n").trim();
 }
 
-function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
+function fields(item: Pick<Item, "input">, locale: Locale, excerpt: number, web: boolean, card = false) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [];
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
@@ -261,6 +262,47 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
   }, "The full approval details exceed this chat’s limit. Ask the member to review in web chat.");
 }
 
+const fileLabels = {
+  en: { create: "Create", overwrite: "Overwrite", delete: "Delete", branch: "Branch", default: "repository default", commit: "Commit message", hidden: "File contents hidden" },
+  zh: { create: "新建", overwrite: "覆盖", delete: "删除", branch: "分支", default: "仓库默认分支", commit: "提交说明", hidden: "未显示文件内容" },
+  "pt-BR": { create: "Criar", overwrite: "Sobrescrever", delete: "Excluir", branch: "Branch", default: "padrão do repositório", commit: "Mensagem do commit", hidden: "Conteúdo dos arquivos oculto" },
+  de: { create: "Erstellen", overwrite: "Überschreiben", delete: "Löschen", branch: "Branch", default: "Standard des Repositorys", commit: "Commit-Nachricht", hidden: "Dateiinhalte ausgeblendet" },
+};
+
+function fileReview(items: ConnectorBatch["items"], locale: Locale, web: boolean) {
+  const labels = fileLabels[locale];
+  const { owner, repo } = items[0]!.input;
+  const target = (value: unknown) => {
+    if (typeof value !== "string" || !value || cardText(value, "") !== value) {
+      throw new Error("Provide explicit repository, path and commit details without ambiguous whitespace or direction marks.");
+    }
+    return displayText(value, web);
+  };
+  const repository = target(owner) + "/" + target(repo);
+  const changes = items.some(item => item.actionId === "github.delete_file");
+  const count = items.length;
+  const heading = {
+    en: changes ? `Change ${count} files in ${repository}` : `Write ${count} files to ${repository}`,
+    zh: changes ? `更改 ${repository} 中的 ${count} 个文件` : `向 ${repository} 写入 ${count} 个文件`,
+    "pt-BR": `${changes ? "Alterar" : "Gravar"} ${count} arquivos em ${repository}`,
+    de: `${count} Dateien in ${repository} ${changes ? "ändern" : "schreiben"}`,
+  }[locale];
+  const rows = items.map(({ actionId, input }) => {
+    if (input.owner !== owner || input.repo !== repo) throw new Error("Review each repository in a separate batch.");
+    const { path, message, branch, sha } = input;
+    // Only omit known file payloads. Refuse new fields until the card can describe their effects.
+    if (Object.entries(input).some(([key, value]) => typeof value !== "string" ||
+      !["owner", "repo", "path", "branch", "message", "sha", "content", "contentBase64"].includes(key))) {
+      throw new Error("Use only the documented repository file fields without headers or credentials.");
+    }
+    const operation = actionId === "github.delete_file" ? labels.delete : sha ? labels.overwrite : labels.create;
+    const commit = typeof message === "string" && /[\r\n]/.test(message) ? JSON.stringify(message) : message;
+    return { path: target(path), operation, branch: branch ? labels.branch + ": " + target(branch) : labels.default,
+      message: labels.commit + ": " + target(commit), sha: sha ? "SHA: " + target(sha) : "" };
+  });
+  return { heading, rows, hidden: labels.hidden };
+}
+
 export function batchPrompt(input: ConnectorBatch & { channelService?: string; sharedBy?: string | null }, channel = "waka-whatsapp", catalog?: Map<string, CatalogAction>) {
   const locale = input.language ?? "en";
   const count = input.items.length;
@@ -268,24 +310,38 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
   const emails = kinds.every(kind => kind === "email");
   const web = channel === "waka-web";
   const source = fromAccount(displayText(input.channelService ? "" : input.account ?? "", web), emails ? "mail" : "account", locale);
+  const files = repositoryBatch(input) ? fileReview(input.items, locale, web) : null;
   const heading: Words = emails
     ? { en: `Send ${count} emails`, zh: `发送 ${count} 封邮件`, "pt-BR": `Enviar ${count} e-mails`, de: `${count} E-Mails senden` }
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
   const numbered = channel === "waka-whatsapp" || channel === "waka-imessage";
+  const title = withAccount(files?.heading ?? heading[locale], source, locale);
+  const notice = input.channelService && channelNotice(input.channelService, input.sharedBy, locale);
+  const values: Record<string, unknown>[] = files?.rows ?? input.items.map(item => item.input);
+  const messages = kinds.some(kind => ["email", "message", "draft", "reply", "forward", "comment", "publish"].includes(kind));
+  // Never compare excerpts. Keep paths on the rows even when a file appears twice.
+  const common = Object.fromEntries(Object.entries(values[0]!).filter(([key, value]) =>
+    !messages && (!files || key !== "path") && values.every(row => isDeepStrictEqual(row[key], value))));
+  const individual = values.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !Object.hasOwn(common, key))));
   return fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
+    function details(data: Record<string, unknown>) {
+      if (files) return Object.values(data).filter(Boolean);
+      const { to, subject, body, extra } = fields({ input: data }, locale, excerpt, web);
+      return [to, subject, body, ...extra].filter(Boolean);
+    }
+    const shared = [...details(common), files?.hidden].filter(Boolean).join(" · ").replace(/^([-*•] )/, "· $1");
+    const header = [title, notice, shared].filter(Boolean).join("\n");
     const rows = input.items.map((item, i) => {
-      const { to, subject, body, extra } = fields(item, locale, excerpt, web);
-      const details = [to, subject, body, ...extra].filter(Boolean);
-      if (!details.length) throw new Error("Each batch item needs a visible destination or content.");
-      if (!emails) details.unshift(input.channelService && kinds[i] === "change"
+      const parts = details(individual[i]!);
+      if (!parts.length && !shared) throw new Error("Each batch item needs a visible destination or content.");
+      if (!emails && !files) parts.unshift(input.channelService && kinds[i] === "change"
         ? displayText(connectorToolName(catalog?.get(item.actionId), item.actionId), web)
         : actions[kinds[i]!][locale]);
-      return (web ? "- " : "• ") + details.join(" — ");
+      return (web ? "- " : "• ") + parts.join(" — ");
     });
-    const notice = input.channelService ? "\n" + channelNotice(input.channelService, input.sharedBy, locale) : "";
-    const prompt = withAccount(heading[locale], source, locale) + notice + (web ? "\n\n" : "\n") + rows.join("\n");
+    const prompt = header + (web ? "\n\n" : "\n") + rows.join("\n");
     const displayed = numbered
-      ? whatsappBatchText(withAccount(heading[locale], source, locale), rows.map(row => row.slice(2)), locale)
+      ? whatsappBatchText(header, rows.map(row => row.slice(2)), locale)
       : channelText(prompt, channel);
     return { prompt, displayed };
   }, "The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.");

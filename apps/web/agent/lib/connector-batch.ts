@@ -16,6 +16,12 @@ export const connectorBatch = z.object({
 
 export type ConnectorBatch = z.infer<typeof connectorBatch>;
 
+// Only these catalog operations have the reviewed one-path, one-commit contract.
+export function repositoryBatch({ service, items }: ConnectorBatch) {
+  return service === "github" && items.every(({ actionId }) =>
+    actionId === "github.create_or_update_file" || actionId === "github.delete_file");
+}
+
 export function connectorFingerprint(input: unknown, account: ConnectionAccount) {
   // JSON object keys can be reordered across a durable resume. Array order, full text and account identity matter.
   const full = JSON.stringify([input, account.id, account.subjectId, account.providerConfigId, account.connectedAccountId],

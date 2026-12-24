@@ -25,6 +25,7 @@ import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun, type MemberAuth } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
+import { copyToConversation } from "../../lib/api/chat-file";
 import { authBaseURL } from "../../lib/auth/origin";
 import { chatFileLink } from "../../lib/chat-media";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
@@ -434,7 +435,7 @@ const bridge = chatSdkChannel({
       const files = calls(ctx.view, { turnId: data.turnId }).flatMap(call => {
         if (call.state !== "completed" || (call.name !== "send_file" && call.name !== "export_doc_pdf")) return [];
         const file = downloadFile.safeParse(call.output);
-        return file.success ? [{ callId: call.callId, filename: file.data.filename, link: downloadLink(file.data) }] : [];
+        return file.success ? [{ callId: call.callId, filename: file.data.filename, url: file.data.url, link: downloadLink(file.data) }] : [];
       });
       const words = reply(ctx.view, data.turnId)
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
@@ -449,6 +450,9 @@ const bridge = chatSdkChannel({
             if (!body.trim()) return;
             await verifyWebScheduledRun(sessionIdentity({ current: auth }), id, String(webThreadId));
             await appendReply(String(webThreadId), messageId, body);
+            // After the reply, so nobody who joins in between is missed.
+            if (files.length && !auth.attributes.webAudience) await shareFiles(auth, String(webThreadId), files)
+              .catch(() => console.warn("Could not copy the files of a check for the people of its goal"));
           };
           if (error) {
             await failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
@@ -626,6 +630,12 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   };
   const sent = (!room && typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null) ?? await send();
   return { ...sent, member };
+}
+
+/** A check that began before anyone was added sends its files to the owner's folder. Whoever joined while it ran opens a copy. */
+async function shareFiles(auth: NonNullable<MemberAuth["current"]>, threadId: string, files: { url: string }[]) {
+  const owner = sessionIdentity({ current: auth }), room = await webGoalRoom(owner, threadId);
+  if (room) await Promise.all(files.map(({ url }) => copyToConversation(owner.orgId, owner.userId!, room.chatId, url)));
 }
 
 /** What a goal conversation waits on, until the first answer. Eve can take a moment longer to record that answer. */

@@ -178,16 +178,14 @@ test("waiting starts once per question or approval, recent presence suppresses m
   }
 });
 
-test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
-  const { orgId, history, start, web } = await fixture(t);
-  const row = await start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
-  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-  const adapter = Reflect.get(web.channel, "adapter");
-  const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
-  /** One check that sends a file, then ends as `end` says. Its last event arrives twice. */
-  const check = async (name: string, end: (ctx: ToolContext) => unknown, last: object) => {
-    const seen = (await history()).length;
-    await dispatchDueReminders(async job => { jobs.push(job); }, (await saved())!.nextRunAt!, { reminderIds: [row.id] });
+type ChatFile = { filename: string; url: string };
+
+/** Runs one check that sends a file, then ends as `end` says. Its last event arrives twice. Returns what the conversation shows of it. */
+function checks({ web, history }: Awaited<ReturnType<typeof fixture>>, goalId: string) {
+  const adapter = Reflect.get(web.channel, "adapter"), jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  return async (file: ChatFile, end: (ctx: ToolContext) => unknown, last: object) => {
+    const seen = (await history()).length, row = await db.query.reminder.findFirst({ where: { id: goalId } });
+    await dispatchDueReminders(async job => { jobs.push(job); }, row!.nextRunAt!, { reminderIds: [goalId] });
     const current = jobs.at(-1)!.auth, turnId = randomUUID(), callId = randomUUID(), view = emptySessionView();
     const segment = (current.attributes as Record<string, string>).scheduledSegmentId;
     const session = { id: "wake", sessionId: "wake", auth: { current }, turn: { id: turnId } };
@@ -201,20 +199,26 @@ test("a file from the check that finishes its goal still reaches the conversatio
     fold("turn.started", { turnId, cause: { deliveryId: turnId } });
     fold("model.requested", { runId: turnId, owner: { turnId } });
     fold("call.requested", { callId, owner: { runId: turnId }, capability: { kind: "tool", name: "send_file" } });
-    fold("call.settled", { callId, outcome: "completed", output: file(name) });
+    fold("call.settled", { callId, outcome: "completed", output: file });
     await end({ session } as unknown as ToolContext);
     const settled = fold("turn.settled", { turnId, ...last });
     for (let i = 0; i < 2; i++) await contextStorage.run(context, () => adapter["turn.settled"](settled, { view, state: {}, session, channel: { state: {} }, waitUntil() {} }));
     return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]).slice(seen);
   };
+}
+const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
+const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
+
+test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
+  const f = await fixture(t), row = await f.start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
+  const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${f.orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
+  const run = checks(f, row.id), check = (name: string, ...rest: [(ctx: ToolContext) => unknown, object]) => run(file(name), ...rest);
   const link = (name: string) => `[${name}](${file(name).url})`;
-  const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
   assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
   const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
   assert.match(failed[0][1], /hit an error/);
   assert.deepEqual([failed.length, failed[1]], [2, ["check:files", link("half.csv")]]);
   // Waka cancels the turn after the goal ends, unless its last step also ended the turn.
-  const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
   for (const [outcome, id] of [["cancelled", "check:files"], ["completed", "check"]]) {
     assert.deepEqual(await check("final.csv", finish, { outcome }), [["check:result", "Ten orders"], [id, link("final.csv")]]);
     assert.equal((await saved())?.board?.result, "Ten orders");
@@ -516,10 +520,6 @@ test("only owner presence silences notices, a colleague can answer a check's que
   assert.equal(f.cancelled.length, 2);
 });
 
-test("a participant cannot open an interaction, even for sign-in or a budget", async t => {
-  const f = await sharing(t);
-  await f.people(f.joined);
-  f.as(f.guest);
 test("a question from before anyone was added takes the owner's answer, while a colleague's words end its check", async t => {
   const f = await sharing(t);
   await f.people(f.joined);
@@ -539,6 +539,10 @@ test("a question from before anyone was added takes the owner's answer, while a 
   assert.deepEqual(last(), ["Five", undefined, 1]);
 });
 
+test("a participant cannot open an interaction, even for sign-in or a budget", async t => {
+  const f = await sharing(t);
+  await f.people(f.joined);
+  f.as(f.guest);
   const adapter = Reflect.get(f.web.channel, "adapter");
   for (const kind of ["approval", "sign-in", "budget", "question"]) {
     await f.post("Try " + kind);
@@ -897,6 +901,35 @@ test("a shared goal updates any Doc its speaker could update elsewhere, and late
     assert.equal((await open(all.docId, third)).currentVersion, 1);
     await assert.rejects(open(all.docId, guest), /not_found/);
   });
+});
+
+test("whoever joins while a check runs opens the files that check sent, however it ends", async t => {
+  const f = await sharing(t), { orgId, userId, guest, joined } = f, run = checks(f, f.row.id);
+  const warn = t.mock.method(console, "warn", () => {});
+  const open = (url: string) => {
+    const [hash, filename] = new URL(url).pathname.split("/").slice(-2);
+    return download(new Request(url + "?chat=" + f.row.chatId), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  };
+  const share = (name: string) => shareChatFile(orgId, userId, { filename: name, data: Buffer.from(name) });
+  const lost = { filename: "lost.txt", url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/lost.txt` };
+  const stored = await share("the list (1).txt"), unsent = await share("unsent.txt");
+  for (const [file, last, end] of [[stored, { outcome: "completed" }, again(1)], [lost, { outcome: "completed" }, again(2)],
+    [await share("half.txt"), { outcome: "failed", error: { code: "server_error" } }, again(3)], [await share("final.txt"), { outcome: "cancelled" }, finish]] as const) {
+    f.as(userId);
+    await f.people();
+    const shown = await run(file, async ctx => {
+      await f.people(joined);
+      // The database's clock, which says when the colleague joined, can run a little behind this one.
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await end(ctx);
+    }, last);
+    // Markdown escapes the parentheses of a name.
+    assert.ok(JSON.stringify(shown).replaceAll("\\", "").includes(new URL(file.url).pathname));
+    f.as(guest);
+    assert.equal((await open(file.url)).status, file === lost ? 404 : 200, last.outcome);
+    assert.equal((await open(unsent.url)).status, 404);
+  }
+  assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).startsWith("Could not copy")).length, 2);
 });
 
 test("a goal's people open every file its history shows, also from before they joined, and no other file of the owner", async t => {

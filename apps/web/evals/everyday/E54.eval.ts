@@ -5,6 +5,7 @@ import { contains, id } from "../user-cases/fixture";
 import { action, batch, mailbox, mailBatch, message, select } from "../user-cases/mail";
 import { upload } from "../user-cases/storage";
 import { api, everyday } from "./fixture";
+import { download } from "./files";
 
 export default defineEval<typeof config>({
   description: "What the owner writes in a goal conversation gets an answer, whatever a check of the goal left open.",
@@ -349,7 +350,6 @@ export default defineEval<typeof config>({
         f.check(seen(await shell(theirs, look)), "a colleague's turn cannot read the owner's private files", [undefined, true]);
         await people();
         f.check((await shell(team.web, "cat drafts/mail.json; echo salary-19 > drafts/new.json")).includes("salary-19"), "the owner's private files come back");
-        await people(peer.memberId);
         // A check that asked before anyone joined has the owner's files, so a colleague's words end it and get their own turn.
         const errors = async () => [await team.times("hit an error"), (await f.sql(`SELECT 1 FROM reminder_occurrence o
           JOIN message m ON m."turnId"=o."messageId" WHERE o."reminderId"=$1 AND m.status='failed'`, goalId)).length], none = await errors();
@@ -376,11 +376,12 @@ export default defineEval<typeof config>({
           await people();
         }
         f.check(await errors(), "a question that a colleague's words ended counts as no failure", none);
-        f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
+        await people(peer.memberId);
         const nextCheck = f.models.length;
         f.script = (_, i) => i === nextCheck ? [{ toolName: "bash", input: { command: look } }] : "Nothing new.";
         await team.wake();
         f.check(seen(JSON.stringify((await team.settled("next check")).toolCalls.find(c => c.name === "bash")?.output)), "the next check cannot read the owner's private files", [undefined, true]);
+        f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
         /** Sends a message, runs `during` while the model works on it, and returns the stream. */
         const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
           const gate = f.gate();
@@ -417,6 +418,11 @@ export default defineEval<typeof config>({
         await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
         await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
         await team.replied("The port said nothing.", 0);
+        // Links in the conversation as this person's page shows them.
+        const opens = async (web: typeof theirs, name: string) => {
+          const link = JSON.stringify((await web.history()).messages).match(new RegExp(`https?://[^\\s"<>()]+/files/[^\\s"<>()]+/${name.replace(".", "\\.")}[^\\s"<>()\\\\]*`))?.[0];
+          return link ? (await download(web, link)).status : link;
+        };
         // The first colleague comes, then the last one goes, while the owner's turn has a file to send. The owner's next words wait for it.
         for (const [members, name] of [[[peer.memberId], "private.csv"], [[], "shared.csv"]] as const) {
           const gate = f.gate(), from = f.models.length;
@@ -434,6 +440,30 @@ export default defineEval<typeof config>({
           f.check([(await made).text.includes("Here is " + name), (await next.stream).text.includes("Noted after " + name)], "both messages get their own reply: " + name, [true, true]);
           f.check(contains((await team.settled(name)).toolCalls.find(c => c.name === "send_file")?.output, name), "the running turn still sends " + name);
           await team.settled("words after " + name);
+          if (members.length) f.check(await opens(theirs, name), "a colleague opens a file of the owner's turn that ran when they joined", 200);
+        }
+        // The same for a check, whether it goes on to its reply or the colleague's words end it at its question. A reply lists the files by itself.
+        for (const [name, end] of [["ready.csv", "The list is ready."], ["asked.csv", [ask("Is this the right list?")]]] as const) {
+          const gate = f.gate(), from = f.models.length;
+          f.script = async (_, i) => {
+            if (i === from) return [{ toolName: "bash", input: { command: "mkdir -p outputs && echo 19 > outputs/" + name } }];
+            if (i === from + 1) return [{ toolName: "send_file", input: { path: "outputs/" + name } }];
+            if (i > from + 2) return "Thank you for looking.";
+            await gate.hold(f.signal);
+            return typeof end === "string" ? end : [...end];
+          };
+          await team.wake();
+          await gate.entered;
+          await people(peer.memberId);
+          gate.release();
+          if (typeof end !== "string") {
+            await team.next();
+            await theirs.send("It is the right one");
+          }
+          await team.settled("check with " + name);
+          await team.replied(name);
+          await until("the people of the goal have " + name, async () => await opens(theirs, name) === 200, f.signal);
+          await people();
         }
         // A colleague's message that waited until the goal paused or ended gets a word about it. A removed colleague gets none.
         for (const [listed, status, word] of [[true, "paused", "This goal is paused"], [true, "cancelled", "This goal has ended"], [false, "paused", "This goal is paused"]] as const) {

@@ -1,4 +1,4 @@
-import { expect, open, test } from "nsh/test";
+import { expect, open, test, type App } from "nsh/test";
 
 import type { ConnectorAccount, ConnectorService, SlackStatus, WaitingRequests } from "../../packages/protocol/src/api";
 import { clickMessage, promptAnswers } from "../../packages/protocol/src/web-chat";
@@ -43,12 +43,23 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
 // The platforms' test hosts follow the machine's languages otherwise.
 const signedIn = { storage: { server: SERVER, token: "session.signature" }, localeSettings: { languages: ["en"] } };
 
+/**
+ * Presses Send. nsh measures a button and then taps that place. A phone's keyboard can rise in between, above all the first time, and take
+ * Send with it. Only then does this press again: Send stands higher than before, and the words are still in the composer.
+ */
+async function send(app: App) {
+  const top = () => app.layout("role:button[Send]")?.y ?? 0;
+  const before = top();
+  await app.press("role:button[Send]");
+  if (app.value("id:composer") && top() < before) await app.press("role:button[Send]");
+}
+
 test("streams a reply and keeps the stored one", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] });
   const app = await open("./App.tsx", { ...signedIn, network: server.network });
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "你好");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.waitFor("text:第一段，");
   await app.waitFor("text:第一段，第二段。");
   await app.waitFor("role:button[Send]");
@@ -64,7 +75,7 @@ test("makes room for the conversation once there is one, with the lists in its m
   expect(app.count("role:button[Menu]")).toBe(0);
   await app.type("id:composer", "Report");
   await app.waitFor("role:button[Menu]");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.waitFor("text:ok");
   await app.press("role:button[Menu]");
   await app.press("text:Docs");
@@ -76,7 +87,7 @@ test("does not send again when the connection drops", async () => {
   const app = await open("./App.tsx", { ...signedIn, network: server.network });
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "Report");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.waitFor("text:The report is ready.");
   expect(server.sent).toEqual(["Report"]);
 });
@@ -86,7 +97,7 @@ test("gives the words back when the server did not take them", async () => {
   const app = await open("./App.tsx", { ...signedIn, network: { ...server.network, [`POST ${SERVER}/eve/v1/web`]: { status: 503 } } });
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "Report");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.waitFor("role:alert");
   expect(app.value("id:composer")).toBe("Report");
 });
@@ -96,7 +107,7 @@ test("says when Stop did not work, for as long as Waka goes on", async () => {
   const app = await open("./App.tsx", { ...signedIn, network: { ...server.network, [`DELETE ${SERVER}/eve/v1/web*`]: { status: 503 } } });
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "Report");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.press("role:button[Stop]");
   await app.waitFor("text:Couldn't stop. Try again.");
   await app.waitFor("text:Working on the report.");
@@ -156,10 +167,10 @@ test("sends another message while Waka still works", async () => {
   const app = await open("./App.tsx", { ...signedIn, network: server.network });
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "Report");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.waitFor("role:button[Stop]");
   await app.type("id:composer", "Shorter");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.waitFor("text:The short report.");
   await app.waitFor("role:button[Stop]", { state: "gone" });
   expect(server.sent).toEqual(["Report", "Shorter"]);
@@ -249,7 +260,7 @@ test("answers a request in words instead of with its card", async () => {
   const app = await open("./App.tsx", { ...signedIn, network: server.network });
   await app.press("role:button[Change it]");
   await app.type("id:composer", "每两小时一次");
-  await app.press("role:button[Send]");
+  await send(app);
   await app.waitFor("text:Every 2 hours");
   await app.waitFor("role:button[Approve]");
   expect(server.sent).toEqual(["每两小时一次"]);

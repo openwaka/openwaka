@@ -24,8 +24,6 @@ export type WaitingApproval = {
   orgId: string; userId: string; sessionId: string; interactionId: string;
   channel: ActivityChannel; title: string; at: string;
   direct: boolean; room: string | null; url: string | null;
-  /** The card's line in the session's stream. */
-  line: number;
 };
 
 export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Date) {

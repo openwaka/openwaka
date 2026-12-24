@@ -35,7 +35,7 @@ async function workspace(t: TestContext) {
   }
   const dismiss = async (body: unknown) => (await PATCH(new Request("http://localhost", { method: "PATCH", body: JSON.stringify(body) }), params)).status;
   const card = (over: Partial<WaitingApproval> = {}) => saveWaitingApproval({ orgId, userId: ada, sessionId: randomUUID(), interactionId: randomUUID(),
-    channel: "slack", title: "Send this email?", at: new Date().toISOString(), direct: false, room: "sales", url: "https://x.slack.com/archives/C1/p1", line: 0, ...over });
+    channel: "slack", title: "Send this email?", at: new Date().toISOString(), direct: false, room: "sales", url: "https://x.slack.com/archives/C1/p1", ...over });
 
   /** A task whose runs are given oldest first, as minutes ago. */
   type Run = { ago: number; status?: "missed" | "skipped" | "pending"; turn?: { status: "done" | "failed" | "unknown"; error?: string; outcome?: ScheduledTaskOutcome } };

@@ -160,7 +160,7 @@ export function installTypedApprovals(input: {
         const pending = ctx.state.wakaPendingApprovals?.[id];
         if (pending) approvalShown(ctx.state, ctx.session, id, pending.locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id);
-        if (pending) await approvalWaits(ctx.session, { interactionId: id, channel: label === "WhatsApp" ? "whatsapp" : "imessage", title: pending.prompt }, ctx.view);
+        if (pending) await approvalWaits(ctx.session, { interactionId: id, channel: label === "WhatsApp" ? "whatsapp" : "imessage", title: pending.prompt });
       },
     );
     adapter["committed"] = async (event: unknown, ctx: EventCtx) => {

@@ -398,7 +398,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
         messageId = sent.id;
         approvalShown(ctx.state, ctx.session, interactionId, locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
-        await approvalWaits(ctx.session, { interactionId, channel: "telegram", title: rendered.text }, ctx.view);
+        await approvalWaits(ctx.session, { interactionId, channel: "telegram", title: rendered.text });
         if (batch) {
           const key = JSON.stringify([ctx.telegram.chatId, messageId]);
           await db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)

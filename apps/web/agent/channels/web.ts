@@ -181,7 +181,7 @@ export async function retireWebTurn(threadId: string, sessionId: string, turnId:
 }
 
 async function showPrompt(channelState: object, session: Parameters<typeof approvalShown>[1],
-  prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, view: unknown) {
+  prompt: { interactionId: string; request: InteractionRequest }, locale: Locale) {
   const attrs = session?.auth.current?.attributes;
   if (!session || typeof attrs?.webThreadId !== "string") return;
   await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
@@ -189,7 +189,7 @@ async function showPrompt(channelState: object, session: Parameters<typeof appro
   approvalShown(channelState, session, prompt.interactionId, locale);
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
-      title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt }, view);
+      title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }
 
@@ -234,7 +234,7 @@ const bridge = chatSdkChannel({
       if (prompt && prompt.interactionId !== answering(ctx.channel.state)?.interactionId) {
         const trackedLocale = (ctx.channel.state as ApprovalUxState).wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
-        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, ctx.view);
+        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback);
       }
     },
     "call.requested": quiet,
@@ -267,7 +267,7 @@ const bridge = chatSdkChannel({
       const locale = await interactionLocale(data.request, attrs);
       // On recovery a second pause is not guaranteed. Persist the card on this commit.
       if (answering(ctx.channel.state)?.interactionId === data.interactionId) {
-        await showPrompt(ctx.channel.state, ctx.session, data, locale, ctx.view);
+        await showPrompt(ctx.channel.state, ctx.session, data, locale);
       }
       trackOpenedInteraction(
         ctx.channel.state as ApprovalUxState,

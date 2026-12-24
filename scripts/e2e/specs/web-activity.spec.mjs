@@ -85,7 +85,7 @@ test("activity: an approval left in Slack, a goal question and task runs link to
     return { task, occurrence };
   }
   const card = (over) => {
-    const value = { orgId: team.id, userId: ada.userId, sessionId: randomUUID(), interactionId: randomUUID(), direct: true, room: null, url: null, line: 0, ...over };
+    const value = { orgId: team.id, userId: ada.userId, sessionId: randomUUID(), interactionId: randomUUID(), direct: true, room: null, url: null, ...over };
     return t.query("INSERT INTO chat_state_cache (key_prefix,cache_key,value) VALUES ('openwaka:waiting-approval',$1,$2)",
       [`${value.sessionId}/${value.interactionId}`, JSON.stringify(value)]);
   };

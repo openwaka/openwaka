@@ -155,7 +155,7 @@ async function waitsInTeams({ owner: person, sessionId, interactionId, locale, d
     ? (await teamsChannelRooms(person.orgId, AbortSignal.timeout(5_000)).catch(() => []))
       .find(channel => channel.id === person.teamsConversationId.split(";")[0])?.name : undefined;
   await saveWaitingApproval({
-    orgId: person.orgId, userId: person.userId, sessionId, interactionId, channel: "teams", at: new Date().toISOString(), line: 0,
+    orgId: person.orgId, userId: person.userId, sessionId, interactionId, channel: "teams", at: new Date().toISOString(),
     title: approvalTitle(request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : request.prompt),
     direct: person.teamsConversationType === "personal", room: room ?? null, url: teamsMessageUrl(dm!, messageId!),
   }, new Date(Date.now() + 24 * 60 * 60_000)).catch(() => console.warn("A waiting approval could not be saved"));

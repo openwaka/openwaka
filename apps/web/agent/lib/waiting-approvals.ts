@@ -18,17 +18,11 @@ export function approvalTitle(prompt: string) {
   return line.length <= 200 ? line : line.slice(0, 199).replace(/[\uD800-\uDBFF]$/, "") + "…";
 }
 
-/** Eve's projection numbers a request by its line in the stream. Without it the sweep reads from the start. */
-function lineOf(view: unknown, interactionId: string) {
-  const rows = (view as { interactions?: Record<string, { introducedAt?: number }> } | undefined)?.interactions;
-  return rows?.[interactionId]?.introducedAt ?? 0;
-}
-
 /**
  * Call only after the chat app accepted the card, so Activity never lists one the person cannot find. A scheduled run
  * cannot wait for an approval, except a goal's. Never throws: the card is already there.
  */
-export async function approvalWaits(session: Session | undefined, card: Card, view?: unknown) {
+export async function approvalWaits(session: Session | undefined, card: Card) {
   const auth = session?.auth.current;
   if (!session || !auth || (auth.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth))) return;
   const scope = memberScope({ current: auth });
@@ -36,7 +30,7 @@ export async function approvalWaits(session: Session | undefined, card: Card, vi
   await saveWaitingApproval({
     orgId: scope.orgId, userId: scope.userId, sessionId: session.id, interactionId: card.interactionId,
     channel: card.channel, title: approvalTitle(card.title), at: new Date().toISOString(),
-    direct: card.direct ?? true, room: card.room ?? null, url: card.url ?? null, line: lineOf(view, card.interactionId),
+    direct: card.direct ?? true, room: card.room ?? null, url: card.url ?? null,
   }).catch(() => console.warn("A waiting approval could not be saved"));
 }
 
@@ -54,11 +48,13 @@ export async function slackCardPlace(teamId: string | null | undefined, conversa
   return { direct, room: room?.channelName ?? null, url: link?.ok && typeof link.permalink === "string" ? link.permalink : slackOpenUrl(connection) };
 }
 
-/** Reads only what the session recorded after the card. */
-async function stillOpen({ sessionId, interactionId, line }: WaitingApproval) {
-  for await (const event of sessions.attach(sessionId).stream({ startIndex: line, follow: false, signal: AbortSignal.timeout(10_000) })) {
-    if (event.type === "session.ended" || event.type === "turn.settled" ||
-        (event.type === "interaction.settled" && event.data.interactionId === interactionId)) return false;
+/** The turns before the card have ended too, so nothing counts until the card's own request opened. */
+async function stillOpen({ sessionId, interactionId }: WaitingApproval) {
+  let opened = false;
+  for await (const event of sessions.attach(sessionId).stream({ follow: false, signal: AbortSignal.timeout(10_000) })) {
+    if (event.type === "interaction.opened" && event.data.interactionId === interactionId) opened = true;
+    else if (opened && (event.type === "session.ended" || event.type === "turn.settled" ||
+        (event.type === "interaction.settled" && event.data.interactionId === interactionId))) return false;
   }
   return true;
 }

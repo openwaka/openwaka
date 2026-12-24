@@ -764,7 +764,7 @@ const slack = slackChannel({
             interactionId: event.data.interactionId, channel: "slack",
             title: state.wakaPendingApprovals?.[event.data.interactionId]?.prompt ?? request.prompt,
             ...await slackCardPlace(typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId, state.channelId ?? card.channelId, card),
-          }, ctx.view);
+          });
         }
       },
       "response.admitted"(_event, ctx, next) {

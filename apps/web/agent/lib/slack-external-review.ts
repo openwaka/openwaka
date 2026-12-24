@@ -497,7 +497,7 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
       const place = await slackCardPlace(review.teamId, review.channelId, { channelId: message.channel, ts: message.id });
       await saveWaitingApproval({
         orgId: review.orgId, userId: review.userId, sessionId: SLACK_REVIEW_SESSION, interactionId: id, channel: "slack",
-        title: labels.post(place.room ?? undefined), at: new Date().toISOString(), line: 0, ...place,
+        title: labels.post(place.room ?? undefined), at: new Date().toISOString(), ...place,
       }, new Date(expires())).catch(() => console.warn("A waiting approval could not be saved"));
       if (permissions || (upgraded && !separatePost)) captureProductEvent("waka_feature_exposed", { orgId: review.orgId, userId: review.userId, source: "slack", key: id }, {
         experiment_code: permissions ? "slack_external_permissions" : "slack_external_ux", variant: "enabled", surface: "slack_review",

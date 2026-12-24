@@ -13,19 +13,22 @@ import { approvalTitle, approvalWaits, checkWaitingApprovals, slackCardPlace } f
 after(() => db.$client.end());
 
 const cache = tables.chatStateCache;
+/** A finished turn with its own answered card, as in a conversation that has gone on for a while. */
+const earlier = [{ type: "turn.started" }, { type: "interaction.opened", data: { interactionId: "before" } },
+  { type: "interaction.settled", data: { interactionId: "before" } }, { type: "turn.settled" }, { type: "turn.started" }];
 
 async function fixture(t: TestContext) {
   const f = await slackWorkspace(t);
   t.after(() => clearWaitingApprovals({ orgId: f.orgId }));
   const ctx = f.makeContext("CPUBLIC");
-  const wait = (interactionId: string, view?: unknown, session = ctx.session) =>
-    approvalWaits(session, { interactionId, channel: "slack", title: "Send this email?\nTo: jo@example.test", room: "sales", direct: false }, view);
+  const wait = (interactionId: string, session = ctx.session) =>
+    approvalWaits(session, { interactionId, channel: "slack", title: "Send this email?\nTo: jo@example.test", room: "sales", direct: false });
   const listed = async (userId = f.userId) => (await listWaitingApprovals(f.orgId, userId)).map(card => card.interactionId);
   /** The stream eve recorded after a card, by session. */
   const streams = new Map<string, { type: string; data?: object }[] | Error>();
-  const read: { id: string; startIndex?: number }[] = [];
-  t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream(options: { startIndex?: number }) {
-    read.push({ id, startIndex: options.startIndex });
+  const read: string[] = [];
+  t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream() {
+    read.push(id);
     const events = streams.get(id) ?? [];
     if (events instanceof Error) throw events;
     yield* events;
@@ -35,16 +38,15 @@ async function fixture(t: TestContext) {
 
 test("a card that can still be answered stays, however old it is", async t => {
   const f = await fixture(t);
-  await f.wait("open", { interactions: { open: { introducedAt: 42 } } });
+  await f.wait("open");
   // Before every new card, so cards other test files left behind cannot fill the batch.
   const long = new Date(-86_400_000);
   await db.update(cache).set({ updatedAt: long }).where(eq(cache.cacheKey, f.ctx.session.id + "/open"));
-  f.streams.set(f.ctx.session.id, [{ type: "interaction.opened", data: { interactionId: "open" } }, { type: "interaction.settled", data: { interactionId: "another" } }]);
+  f.streams.set(f.ctx.session.id, [...earlier, { type: "interaction.opened", data: { interactionId: "open" } }, { type: "interaction.settled", data: { interactionId: "another" } }]);
   await checkWaitingApprovals();
   assert.deepEqual(await f.listed(), ["open"]);
-  assert.deepEqual(f.read.filter(item => item.id === f.ctx.session.id), [{ id: f.ctx.session.id, startIndex: 42 }], "reads only from the card on");
   await checkWaitingApprovals();
-  assert.equal(f.read.filter(item => item.id === f.ctx.session.id).length, 1, "a checked card is left alone for a while");
+  assert.equal(f.read.filter(id => id === f.ctx.session.id).length, 1, "a checked card is left alone for a while");
 
   await db.update(cache).set({ updatedAt: long }).where(eq(cache.cacheKey, f.ctx.session.id + "/open"));
   f.streams.set(f.ctx.session.id, new Error("store unavailable"));
@@ -66,12 +68,12 @@ test("an answered, withdrawn or expired card is not counted", async t => {
   // The hook missed it: the next check finds the answer in the session.
   for (const ending of [{ type: "interaction.settled", data: { interactionId: "missed" } }, { type: "turn.settled" }, { type: "session.ended" }]) {
     await f.wait("missed");
-    f.streams.set(f.ctx.session.id, [ending]);
+    f.streams.set(f.ctx.session.id, [...earlier, { type: "interaction.opened", data: { interactionId: "missed" } }, ending]);
     await checkWaitingApprovals();
     assert.deepEqual(await f.listed(), [], ending.type);
   }
 
-  const card = { orgId: f.orgId, userId: f.userId, sessionId: randomUUID(), channel: "teams" as const, title: "Post", at: new Date().toISOString(), direct: true, room: null, url: null, line: 0 };
+  const card = { orgId: f.orgId, userId: f.userId, sessionId: randomUUID(), channel: "teams" as const, title: "Post", at: new Date().toISOString(), direct: true, room: null, url: null };
   await saveWaitingApproval({ ...card, interactionId: "expired" }, new Date(Date.now() - 1));
   await saveWaitingApproval({ ...card, interactionId: "valid" }, new Date(Date.now() + 60_000));
   assert.deepEqual(await f.listed(), ["valid"], "hidden before any cleanup runs");
@@ -83,7 +85,7 @@ test("the preview for an external channel waits exactly as long as its draft", a
   const f = await fixture(t);
   const id = randomUUID(), keyPrefix = "openwaka:slack-review:" + f.orgId, later = new Date(Date.now() + 60_000);
   await saveWaitingApproval({ orgId: f.orgId, userId: f.userId, sessionId: SLACK_REVIEW_SESSION, interactionId: id, channel: "slack",
-    title: "Post to #partners", at: new Date().toISOString(), direct: false, room: "partners", url: null, line: 0 }, later);
+    title: "Post to #partners", at: new Date().toISOString(), direct: false, room: "partners", url: null }, later);
   t.after(() => db.delete(cache).where(eq(cache.keyPrefix, keyPrefix)));
   assert.deepEqual(await f.listed(), [], "no draft");
   await db.insert(cache).values({ keyPrefix, cacheKey: id, value: "{}", expiresAt: later });
@@ -100,7 +102,7 @@ test("only the person who asked sees a card, and a scheduled run's card is left 
   assert.deepEqual(await f.listed(randomUUID()), []);
   assert.deepEqual(await listWaitingApprovals(randomUUID(), f.userId), []);
   const { current } = f.ctx.session.auth;
-  await f.wait("scheduled", undefined, { ...f.ctx.session, auth: { ...f.ctx.session.auth, current: { ...current, attributes: { ...current.attributes, ...{ scheduledOccurrenceId: "run" } } } } });
+  await f.wait("scheduled", { ...f.ctx.session, auth: { ...f.ctx.session.auth, current: { ...current, attributes: { ...current.attributes, ...{ scheduledOccurrenceId: "run" } } } } });
   await approvalWaits(undefined, { interactionId: "none", channel: "slack", title: "Post" });
   const [card, ...rest] = await listWaitingApprovals(f.orgId, f.userId);
   assert.deepEqual(rest, []);

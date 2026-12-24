@@ -192,14 +192,30 @@ test("goals: from the first sentence to the result", async (t) => {
 
     // The empty list is where the first goal begins. An example fills the box.
     await page.goto(web.url + "/goals");
-    const ask = page.getByRole("textbox", { name: "What result do you want?" });
     await ask.waitFor({ timeout: 90_000 });
-    t.assert.equal(await page.getByRole("button", { name: "Create" }).isDisabled(), true);
+    t.assert.equal(await create.isDisabled(), true);
     await t.screenshot(page, "new-goal", { caption: "The first goal begins with one question." });
     await page.getByRole("button", { name: /^Collect 3 overdue invoices/ }).click();
     t.assert.match(await ask.inputValue(), /^Collect 3 overdue invoices/);
     t.assert.equal(await ask.evaluate((element) => element === document.activeElement), true);
     await ask.fill("Book ten café interviews by January 15");
+
+    // A file dropped on the question is shown there. One that cannot be sent holds the goal back until it is removed.
+    const files = main.getByRole("list", { name: "Attached files" });
+    for (const file of [["big.pdf", 26 * 1024 * 1024], ["cafés.pdf", 2_000]]) {
+      const dataTransfer = await page.evaluateHandle(([name, size]) => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(size)], name, { type: "application/pdf" }));
+        return data;
+      }, file);
+      await ask.dispatchEvent("drop", { dataTransfer });
+    }
+    await files.getByText("Over 25 MB, can’t be sent").waitFor();
+    await files.locator("[data-status=ready]").filter({ hasText: "cafés.pdf" }).waitFor();
+    t.assert.equal(await create.isDisabled(), true);
+    await t.screenshot(page, "new-goal-files", { caption: "Files for a new goal are shown, also one that is too large." });
+    await files.getByRole("button", { name: "Remove big.pdf" }).click();
+    t.assert.equal(await create.isDisabled(), false);
     await ask.press("Enter");
 
     // The talk has an address of its own, and comes back after a reload.
@@ -207,6 +223,7 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(new URL(page.url()).pathname, "/goals/new");
     const [conversation] = [...conversations.all.keys()].filter((id) => id !== "chat");
     t.assert.match(conversation, /^goal-[A-Za-z0-9_-]{24,}$/);
+    t.assert.deepEqual(conversations.of(conversation).messages[0].parts.flatMap((part) => part.filename ?? []), ["cafés.pdf"]);
     await page.reload();
     await main.getByText("Which customers should I ask?").waitFor({ timeout: 30_000 });
     await main.getByText("Book ten café interviews by January 15").waitFor();

@@ -131,6 +131,9 @@ export type ChatParts = {
   drop: Pick<React.ComponentProps<"div">, "onDragEnter" | "onDragOver" | "onDragLeave" | "onDrop">;
   dropping: React.ReactNode;
   composer: React.ReactNode;
+  /** The files of the message that is being written, and whether one of them holds it back. */
+  attached: React.ReactNode;
+  blocked: boolean;
   draft: string;
   setDraft: (text: string) => void;
   send: () => void;
@@ -745,6 +748,18 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const closed = place?.closed;
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
+  const attached = (
+    <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
+      onInline={(id, paste) => {
+        attachments.remove(id);
+        const result = restorePaste(draft, paste, input.current?.selectionStart ?? draft.length);
+        setDraft(result.value);
+        input.current?.focus();
+        requestAnimationFrame(() => input.current?.setSelectionRange(result.caret, result.caret));
+        trackProductEvent("waka_composer_action", { org_id: orgId, action: "keep_inline" });
+      }}
+      onRemove={attachments.remove} onRetry={attachments.retry} />
+  );
   const composer = closed ? (
     <>
       {/* Words that were not sent stay readable. An unfinished draft is back in the box once it opens again. */}
@@ -780,16 +795,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
         }}
       >
         {runId ? <ContinuedRun key={runId} orgId={orgId} runId={runId} onRemove={() => { setRunId(null); input.current?.focus(); }} /> : null}
-        <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
-          onInline={(id, paste) => {
-            attachments.remove(id);
-            const result = restorePaste(draft, paste, input.current?.selectionStart ?? draft.length);
-            setDraft(result.value);
-            input.current?.focus();
-            requestAnimationFrame(() => input.current?.setSelectionRange(result.caret, result.caret));
-            trackProductEvent("waka_composer_action", { org_id: orgId, action: "keep_inline" });
-          }}
-          onRemove={attachments.remove} onRetry={attachments.retry} />
+        {attached}
         {matches.length > 0 && (
           <ul id="skill-suggestions" role="listbox" aria-label={t(prefix ? "modelCommands" : "navSkills")}
             className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-48 overflow-y-auto rounded-lg border bg-popover p-1 shadow-overlay">
@@ -952,7 +958,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   if (place) {
     return (
       <place.Layout messages={visible} prompts={resolvedPrompts} aside={(index) => visibleItems[index]!.aside} waiting={waiting} pending={!!pending} streaming={streaming} failed={sendFailed}
-        browser={browser} drop={closed ? {} : drop} dropping={dropping} composer={composer} draft={draft} setDraft={setDraft} send={send}
+        browser={browser} drop={closed ? {} : drop} dropping={dropping} composer={composer} attached={attached} blocked={attachments.blocked} draft={draft} setDraft={setDraft} send={send}
         choose={selectPromptOption} track={track} reply={reply} bubble={bubble} />
     );
   }

@@ -917,9 +917,9 @@ export function GoalResult({ goal, plain: report = false }: { goal: GoalDetail; 
 }
 
 /** Where a new goal begins: one question, one message box. */
-function GoalAsk({ chat }: { chat: Pick<ChatParts, "draft" | "setDraft" | "send" | "failed"> }) {
+function GoalAsk({ chat }: { chat: Pick<ChatParts, "draft" | "setDraft" | "send" | "failed" | "attached" | "blocked"> }) {
   const { t } = useLocale();
-  const { draft, setDraft, send, failed } = chat;
+  const { draft, setDraft, send, failed, attached, blocked } = chat;
   const field = React.useRef<HTMLTextAreaElement>(null);
   const id = React.useId();
   return (
@@ -946,9 +946,10 @@ function GoalAsk({ chat }: { chat: Pick<ChatParts, "draft" | "setDraft" | "send"
           placeholder={t("goalsAskPlaceholder")}
           className="field-sizing-content block max-h-[50svh] min-h-[78px] w-full resize-none bg-transparent px-1 text-md leading-[26px] outline-none placeholder:text-subtle-foreground max-md:[font-size:1rem]"
         />
+        <div className="-mx-2">{attached}</div>
         <div className="mt-3 flex items-center justify-between gap-3 pl-1 text-2sm text-muted-foreground">
           <span>{t("goalsAskFoot")}</span>
-          <Button type="submit" disabled={!draft.trim()}>{t("goalsCreate")}</Button>
+          <Button type="submit" disabled={!draft.trim() || blocked}>{t("goalsCreate")}</Button>
         </div>
       </form>
       {failed ? <p role="alert" className="mt-2 text-sm text-destructive">{t("chatSendError")}</p> : null}

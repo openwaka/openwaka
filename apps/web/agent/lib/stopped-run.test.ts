@@ -116,6 +116,25 @@ test("a run refused an approval delivers its reply with the link and can be cont
   assert.doesNotMatch(text!, /(FINISHED|UNCONFIRMED|ERROR): (send_email|call_api)/);
 });
 
+test("a result posted in a chat app is said to be there, without its text", async () => {
+  for (const [platform, name] of [["slack", "Slack"], ["teams", "Microsoft Teams"]] as const) {
+    const run = await dueRun("org");
+    await run.report("partial");
+    await run.inside(() => settleWebScheduledRun(run.auth, null, "Sales rose 4%.", async () => {}));
+    await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
+    const chat = await ensureChat({ platform, channelId: randomUUID(), threadRootId: "", organizationId: orgId, chatType: "group" });
+    await db.update(tables.reminder).set({ chatId: chat.id }).where(eq(tables.reminder.id, run.taskId));
+    const occurrence = await db.query.reminderOccurrence.findFirst({ where: { id: run.runId } });
+    await db.update(tables.message).set({ chatId: chat.id }).where(eq(tables.message.turnId, occurrence!.messageId!));
+    const text = await continueRun(ada, run.runId, "m1");
+    assert.match(text!, new RegExp(`already posted a message in this task's ${name} chat.*Do not post it there again\\.`));
+    assert.doesNotMatch(text!, /Sales rose/);
+
+    await db.update(tables.message).set({ status: "unknown", error: "teams_delivery_unknown", finishedAt: null }).where(and(eq(tables.message.turnId, occurrence!.messageId!), eq(tables.message.role, "assistant")));
+    assert.match((await continueRun(ada, run.runId, "m1"))!, platform === "teams" ? /may have posted its result in this task's Microsoft Teams chat/ : /(may have|already) posted/);
+  }
+});
+
 test("a cancelled run keeps its steps and marks the ones nothing confirmed", async () => {
   const run = await dueRun();
   await run.call("a", "send_email", { to: "one@example.test" }, { outcome: "completed", output: { id: "sent" } });

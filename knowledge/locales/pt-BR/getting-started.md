@@ -32,7 +32,7 @@ Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove
 ## Limites
 
 - O WhatsApp, o Telegram, o iMessage e o Slack só aparecem depois de configurados para a sua instalação.
-- Se os códigos por e-mail estiverem ativados e o envio estiver indisponível, tente novamente quando o serviço voltar. Para vincular um provedor de login ou adicionar um e-mail, é preciso ter entrado nos últimos 15 minutos. Na primeira verificação de e-mail de uma conta existente, vincule novamente o WhatsApp, o Telegram e o iMessage em Apps de chat.
+- Se os códigos por e-mail estiverem ativados e o envio estiver indisponível, tente novamente quando o serviço voltar. Para vincular um provedor de login ou adicionar um e-mail, é preciso ter entrado nos últimos 15 minutos. Na primeira verificação de e-mail de uma conta existente, vincule novamente o WhatsApp, o Telegram e o iMessage em Apps de mensagens.
 - No login com senha não há como redefinir a senha, então guarde-a bem.
 - Um link de entrada na equipe sempre faz de você membro; só um convite pode fazer de você admin. Um convite só funciona para o endereço de e-mail para o qual foi enviado.
 - Em uma instalação com uma só equipe, se o login não adicionar você à equipe, aparecerá "Peça um convite". Fale com um admin ou use o link de entrada da equipe.

@@ -27,7 +27,7 @@ A service can have several accounts, for example two shops. Each has a name of 1
 
 Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**.
 
-You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can turn on **Allow in external channels** (off by default) on a team account's **Access** tab. Turn it off there or in chat. Such accounts show an **External** badge.
+You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can switch **Allow in external channels** on or off in chat or on the team account's **Access** tab. It starts off. Such accounts show an **External** badge.
 
 ## How to use it
 
@@ -41,6 +41,8 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 Check the service name in Integrations. Reconnect accounts you manage there or in chat. Waka names the manager for other accounts. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour.
 
 Waka may request missing details, such as a project ID. If a permission is missing, choose an authorized account or ask its manager to reconnect it in Integrations. For a custom sign-in app, an admin must enable the permission in the service settings first.
+
+In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. Check who can act with your sign-in before approving.
 
 ## Limits and boundaries
 

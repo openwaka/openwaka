@@ -16,6 +16,7 @@ import {
   type SkillFolder,
 } from "@waka/db";
 
+import { captureProductEvent } from "../analytics/product-server";
 import { SkillImportTooLarge } from "./skill-import-body";
 import { isOrgAdminRole } from "./org-role";
 import type { OrgActor } from "./org-context";
@@ -159,7 +160,7 @@ export async function deleteSkillForOrg(actor: OrgActor, name: string, blobs: Bl
 export async function setSkillEnabledForOrg(
   actor: OrgActor, name: string, enabled: boolean, blobs: BlobStore,
 ): Promise<{ ok: true; enabled: boolean; changed: boolean } | SkillFailure> {
-  return withSkillWrite(actor, name, async () => {
+  const result = await withSkillWrite(actor, name, async () => {
     const fs = teamSpace(actor, blobs);
     const previous = await findSkill(fs, name);
     if (!previous) return failure(404, "not_found");
@@ -175,6 +176,10 @@ export async function setSkillEnabledForOrg(
     }
     return { ok: true as const, enabled, changed: previous.enabled !== enabled };
   });
+  if (result.ok && result.changed) captureProductEvent("waka_skill_state_changed",
+    { userId: actor.userId, orgId: actor.organizationId, source: actor.source },
+    { action: enabled ? "enable" : "disable", source_kind: "team" });
+  return result;
 }
 
 /** The errors of the file system that mean the team's space is full, as a 413. Anything else is not ours to name. */

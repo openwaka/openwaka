@@ -96,6 +96,7 @@ test("a shared room keeps the same system prompt and tools when another member s
       assert.ok(before["slack_chart.ts:send_slack_chart"]);
       assert.ok(before["sites.ts:publish_site"] && before["sites.ts:site_data"]);
       assert.ok(before["reminders.ts"] && before["user_settings.ts:user_settings"]);
+      assert.ok(before["workspace_settings.ts:workspace_settings"] && before["docs.ts:manage_doc"] && before["connectors.ts:connector_manage_account"]);
       assert.deepEqual(await promptPrefix(second), before, `${who} in ${channel}`);
     }
   }

@@ -426,7 +426,7 @@ test("a teammate leaves a shared account from chat, and nobody else loses it", a
   }
 });
 
-test("an admin closes a team account to external channels from chat, and only its page opens it", async (t) => {
+test("an admin changes external access to a team account from chat", async (t) => {
   const { f, mate, admin, chat, tools, connect } = await setup(t);
   await withCatalog(t);
   const team = await connect(null, "Team account", mate.userId);
@@ -463,6 +463,11 @@ test("an admin closes a team account to external channels from chat, and only it
   const { source, external_access } = ownProperties(await events.next());
   assert.deepEqual([source, external_access], ["agent", false]);
 
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const reopen = manage(admin, { action: "open_external_access" });
+  assert.match(await reopen.approve(), /Off → On.*\nPeople outside/);
+  await reopen.execute();
+  assert.equal(await open(), true);
   // An admin can do it in an internal channel too. An external one gets nothing.
   await setOpen(team);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
@@ -834,4 +839,34 @@ test("access changes send one event each with only categories and counts", async
   assert.deepEqual(await next(), ["catalog", "team", "shared", 0, undefined]);
   await patch(owner, { scope: "personal", expectedScope: "team" });
   assert.deepEqual(await next(), ["catalog", "personal", "team", 0, undefined]);
+});
+
+test("account ownership and revocation recheck direct chat, manager and unchanged grants", async t => {
+  const { f, owner, mate, peer, share, grants, chat, tools, row } = await setup(t);
+  await withCatalog(t);
+  const card = (action: string, ctx: unknown = chat(owner)) => approvalCard(tools.connector_manage_account!,
+    { action, service, account: label, language: "en", ...(action === "remove_teammate" && { teammates: ["Peer"] }) }, ctx);
+  await share(peer, mate);
+  assert.match(await card("share_team", chat(peer)).denial(), /manager/);
+  assert.match(await card("share_team", f.makeContext("CROOM")).denial(), /direct chat/);
+  const ambiguous = approvalCard(tools.connector_manage_account!, { action: "share_team", service, account: label, teammates: ["Peer"] }, chat(owner));
+  assert.match(await ambiguous.denial(), /named teammates/);
+  const stale = card("share_team");
+  await stale.approve();
+  const remove = card("remove_teammate");
+  assert.match(await remove.approve(), /^Change who can use this account\?\n[^]*On → Off/);
+  await remove.execute();
+  assert.deepEqual((await grants()).map(g => g.memberId), [mate.memberId]);
+  await assert.rejects(stale.execute(), /fresh approval/);
+  assert.match(await card("remove_teammate").denial(), /already/);
+  const publish = card("share_team");
+  assert.match(await publish.approve(), /^Change who can use this account\?\n[^]*All team members/);
+  await publish.execute();
+  assert.equal((await row()).ownerMemberId, null);
+  assert.match(await card("share_team").denial(), /already/);
+  assert.match(await card("make_personal", chat(peer)).denial(), /manager/);
+  const take = card("make_personal");
+  assert.match(await take.approve(), /^Change who can use this account\?\n/);
+  await take.execute();
+  assert.equal((await row()).ownerMemberId, owner.memberId);
 });

@@ -42,7 +42,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 7. Ask “Summarize #sales daily.” Waka lists and reads private and shared channels only there or in your DM. Tasks follow the same rule and need a verified creator for other channels. Read DM history only in that DM. Tasks never read DMs or group DMs.
 8. Ask “DM Alice the summary.” Review it first. Use handles for matching names. DMs to full members name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no channel search or teammate DMs. Only interactive chats there can read local history.
 
-Disconnect in **Chat apps → Slack → Manage → Connection** or uninstall in Slack to stop replies and clear cached messages (kept up to 30 days). Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. Connecting another workspace does this to the old one, except chats of members with console access.
+Admins can disconnect in verified internal chat or **Chat apps → Slack → Manage → Connection**. Like uninstalling in Slack, this stops replies and clears the 30-day cache. Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. Switching workspaces does the same, except for chats of members with console access.
 
 ## Limits and boundaries
 
@@ -56,7 +56,7 @@ Disconnect in **Chat apps → Slack → Manage → Connection** or uninstall in 
 - Admins can pause or resume all Slack Connect channels. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
 - Admins can check or change access and posting rules in verified internal chats. **Post and stop asking here** ends review even after renames. Other approvals apply.
 - **+ External** lets outsiders ask and get automatic replies, use team credits and enabled tools, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, login or personal accounts).
-- If outsiders ask in a channel closed to them, Waka may mention up to three admins there (once per channel in 24 hours) to choose **Turn on** or **Not now**, or else DM the admins. Other notices are mostly private.
+- If outsiders ask in a channel closed to them, Waka may mention up to three admins there (once per channel in 24 hours) to choose **Turn on** or **Not now**, or DM admins. Other notices are mostly private.
 
 ## Common misconceptions
 

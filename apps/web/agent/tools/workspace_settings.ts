@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, normalizeMcpServerName, tables } from "@waka/db";
+import { customApiOverrides, db, normalizeMcpServerName, tables } from "@waka/db";
 import { billingEnabled } from "@waka/db/credits";
 import { eq } from "drizzle-orm";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
@@ -9,10 +9,15 @@ import { localizedMemberTemplates } from "../../lib/api/automation-templates-api
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { creditRequestCoolingDown, requestCredits } from "../../lib/api/credit-request";
 import { draftSchema, editCustomApi } from "../../lib/api/custom-api-config";
+import { changeMethods, methodPermission } from "../../lib/api/custom-api-permissions";
+import { defaultApiMode } from "../../lib/custom-api";
+import { externalChannelsOffered } from "../../lib/teams-config";
+import { agentDimensions } from "../lib/product-events";
 import { disabledManagedSkills, managedSkillNames, toggleManagedSkill } from "../../lib/api/managed-skills";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
+import { listSkillsForOrg, setSkillEnabledForOrg } from "../../lib/api/skills-api";
 import { setCoverOutOfOffice } from "../../lib/api/team-settings";
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
@@ -32,12 +37,12 @@ import { workspaceDirectory } from "../lib/workspace";
 
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
-  get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
-  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"],
+  disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
+  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
-  manage_mcp_server: ["server", "newName", "enabled", "closeExternalAccess"], manage_custom_api: ["api", "newName", "enabled", "closeExternalAccess"],
+  manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
-  get_teams_settings: [], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
+  get_teams_settings: [], set_teams_setting: ["teamsSetting", "enabled"], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
 } as const;
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "get_teams_settings"]);
@@ -52,12 +57,15 @@ const inputSchema = z.object({
   defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
-  skill: z.string().optional().describe("toggle_managed_skill: exact name from get_settings."),
+  app: z.enum(["whatsapp", "telegram", "imessage", "slack", "teams"]).optional(),
+  teamsSetting: z.enum(["allowAutoJoin", "allowExternalConnections", "fileReadEnabled"]).optional(),
+  skill: z.string().optional().describe("Exact skill name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   api: z.string().optional().describe("manage_custom_api: exact current name."),
   newName: z.string().optional().describe("manage_mcp_server, manage_custom_api: rename it."),
   enabled: z.boolean().optional().describe("toggle_ and manage_ actions: on or off."),
-  closeExternalAccess: z.boolean().optional().describe("manage_mcp_server, manage_custom_api: true stops its use in external channels."),
+  allowExternalChannels: z.boolean().optional(),
+  permission: methodPermission.optional().describe("manage_custom_api: one method. null restores default."),
   emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member. resend_invitations, revoke_invitations: invited addresses. set_teams_access: the people to change."),
   channel: z.string().optional().describe("set_teams_channel_model: channel name."),
   teamsTeam: z.string().optional().describe("set_teams_channel_model: the channel's Teams team, when several have that channel."),
@@ -102,7 +110,7 @@ async function findServer(actor: Actor, name: string | undefined) {
 }
 
 const customApis = async ({ organizationId }: Actor) => (await db.query.customApi.findMany({
-  where: { organizationId }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true }, orderBy: { name: "asc" },
+  where: { organizationId }, columns: { id: true, name: true, enabled: true, allowExternalChannels: true, credentialsSealed: true, updatedAt: true, allowedMethods: true }, orderBy: { name: "asc" },
 })).map(({ credentialsSealed, ...api }) => ({ ...api, connected: !!credentialsSealed }));
 
 /** `logo` is a digest of the picture, which is up to 200 KB. */
@@ -116,10 +124,10 @@ async function team(actor: Actor) {
 }
 
 async function readSettings(actor: Actor) {
-  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis] = await Promise.all([
+  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
-    routinesView(actor, "en"), customApis(actor),
+    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()),
   ]);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
@@ -129,6 +137,7 @@ async function readSettings(actor: Actor) {
       defaultModel: model.workspaceDefaultModel, deploymentDefaultModel: model.deployment.workspace,
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
     } : { modelChoiceAvailable: false }),
+    teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
     managedSkills: managedSkillNames.map(skill => ({ name: skill, enabled: !disabled.includes(skill) })),
     // Pick fields by name. A server's URL, header names and icon addresses can reveal credentials.
     mcpServers: servers.map(server => ({
@@ -244,10 +253,26 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
   };
 }
 
-async function toggleSkill(actor: Actor, { skill, enabled }: Input): Promise<Change> {
+async function toggleSkill(actor: Actor, { action, skill, enabled }: Input): Promise<Change> {
   requireAdmin(actor);
   if (!skill || enabled === undefined) throw new Error("Pass the skill's exact name and whether it should be on.");
-  if (!managedSkillNames.includes(skill)) throw new Error(`"${skill}" is not a built-in managed skill. Team skills are changed on the Skills page.`);
+  if (action === "toggle_team_skill") {
+    const blobs = workspaceBlobStore();
+    const current = (await listSkillsForOrg(actor, blobs)).find(item => item.name === skill);
+    if (!current) throw new Error("No team skill by that name. Check get_settings.");
+    if (current.enabled === enabled) throw new Error("This team skill is already in that state.");
+    return {
+      heading: enabled ? "skillOn" : "skillOff",
+      lines: labels => [{ to: skill }, { label: labels.status, from: enabled ? labels.off : labels.on, to: enabled ? labels.on : labels.off }],
+      pin: [skill, current.updatedAt, current.enabled, enabled],
+      async apply() {
+        const result = await setSkillEnabledForOrg(actor, skill, enabled, blobs);
+        if (!result.ok || !result.changed) throw new Error("Team skill not changed. Check its current state and available storage.");
+        return { skill, enabled };
+      },
+    };
+  }
+  if (!managedSkillNames.includes(skill)) throw new Error(`"${skill}" is not a built-in managed skill. For team skills use toggle_team_skill.`);
   const objects = workspaceBlobStore().objects();
   const isOn = !(await disabledManagedSkills(objects, actor.organizationId)).includes(skill);
   if (isOn === enabled) throw new Error(`"${skill}" is already ${enabled ? "on" : "off"}. Nothing changed.`);
@@ -278,35 +303,37 @@ async function toggleRoutine(actor: Actor, { routine, enabled }: Input): Promise
 }
 
 type Integration = { id: string; name: string; enabled: boolean; allowExternalChannels: boolean };
-type IntegrationPatch = { name?: string; enabled?: boolean; allowExternalChannels?: false };
+type IntegrationPatch = { name?: string; enabled?: boolean; allowExternalChannels?: boolean };
 
-/** Rename an MCP server or custom API, turn it on or off, or close it to external channels. Opening it stays on its page. */
-function changeIntegration(
+/** Rename an MCP server or custom API, turn it on or off, or change its external access. */
+async function changeIntegration(
+  actor: Actor, revision: number,
   heading: "mcp" | "api", item: Integration, all: Integration[], name: string | null | undefined,
   input: Input, save: (patch: IntegrationPatch) => Promise<string | null>,
-): Change {
+): Promise<Change> {
   if (!name) throw new Error(`The new name must be 1–${heading === "mcp" ? 40 : 60} characters without control characters.`);
   const enabled = input.enabled ?? item.enabled;
-  const closes = item.allowExternalChannels && input.closeExternalAccess === true;
-  if (name === item.name && enabled === item.enabled && !closes) throw new Error("Pass a new name, a different on/off state or external access to close. Nothing changed.");
+  const external = input.allowExternalChannels ?? item.allowExternalChannels;
+  const changed = external !== item.allowExternalChannels;
+  if (changed && external && !await externalChannelsOffered(actor.organizationId)) throw new Error("External channels are unavailable.");
+  if (name === item.name && enabled === item.enabled && !changed) throw new Error("This is already the setting. Nothing changed.");
   // Custom API names are unique regardless of case.
   const key = (value: string) => heading === "api" ? value.toLowerCase() : value;
   if (all.some(other => other.id !== item.id && key(other.name) === key(name))) throw new Error(`The name "${name}" is already taken.`);
-  if (enabled && !item.enabled && item.allowExternalChannels && !closes) {
-    throw new Error("It is also open to external Slack channels, so turning it on is done on its page in Integrations.");
-  }
+
   return {
     heading,
     lines: labels => [
       name === item.name ? { label: labels.name, to: name } : { label: labels.name, from: item.name, to: name },
       ...(enabled === item.enabled ? [] : [{ label: labels.status, from: item.enabled ? labels.on : labels.off, to: enabled ? labels.on : labels.off }]),
-      ...(closes ? [{ label: labels.externalChannels, from: labels.on, to: labels.off }] : []),
+      ...(changed ? [{ label: labels.externalChannels, from: external ? labels.off : labels.on, to: external ? labels.on : labels.off }] : []),
+      ...(external && (changed || enabled && !item.enabled) ? [labels.externalWarning] : []),
     ],
-    pin: [item.id, item.name, item.enabled, item.allowExternalChannels, name, enabled, closes],
+    pin: [item.id, item.name, item.enabled, item.allowExternalChannels, name, enabled, external, revision],
     async apply() {
-      const error = await save({ ...(name !== item.name && { name }), ...(enabled !== item.enabled && { enabled }), ...(closes && { allowExternalChannels: false }) });
+      const error = await save({ ...(name !== item.name && { name }), ...(enabled !== item.enabled && { enabled }), ...(changed && { allowExternalChannels: external }) });
       if (error) throw new Error(`${heading === "mcp" ? "The MCP server" : "The custom API"} was not changed (${error}).`);
-      return { [heading === "mcp" ? "server" : "api"]: name, enabled, ...(closes && { openToExternalChannels: false }) };
+      return { [heading === "mcp" ? "server" : "api"]: name, enabled, ...(changed && { openToExternalChannels: external }) };
     },
   };
 }
@@ -315,20 +342,50 @@ async function changeServer(actor: Actor, input: Input): Promise<Change> {
   requireAdmin(actor);
   const { server, servers } = await findServer(actor, input.server);
   const name = input.newName === undefined ? server.name : normalizeMcpServerName(input.newName);
-  return changeIntegration("mcp", server, servers, name, input, async patch => {
+  const row = await db.query.mcpServer.findFirst({ where: { id: server.id, organizationId: actor.organizationId }, columns: { updatedAt: true } });
+  if (!row) throw new Error("MCP server no longer available.");
+  return changeIntegration(actor, row.updatedAt.getTime(), "mcp", server, servers, name, input, async patch => {
     const saved = await (await mcpServers()).editMcpServer(actor, server.id, patch);
     return saved.ok ? null : saved.error;
   });
 }
 
-async function changeApi(actor: Actor, input: Input): Promise<Change> {
+async function changeApi(actor: Actor, input: Input, ctx: PlanContext): Promise<Change> {
   requireAdmin(actor);
   const apis = await customApis(actor);
   const api = apis.find(item => item.name === input.api);
   if (!api) throw new Error(input.api ? `No custom API named "${input.api}". Check get_settings for the exact name.` : "Name the custom API.");
   if (input.newName !== undefined && !api.connected) throw new Error("Its key is not entered yet, so it is renamed on its page in Integrations.");
   const name = input.newName === undefined ? api.name : draftSchema.shape.name.safeParse(input.newName).data;
-  return changeIntegration("api", api, apis, name, input, async patch => {
+  if (input.permission) {
+    if ([input.enabled, input.newName, input.allowExternalChannels].some(v => v !== undefined)) throw new Error("Change method permissions separately.");
+    const { actionId, mode } = input.permission;
+    if (!api.allowedMethods.includes(actionId)) throw new Error("This API permits only " + api.allowedMethods.join(", "));
+    const from = (await customApiOverrides(api.id))[actionId] ?? null;
+    if (from === mode) throw new Error("This is already the permission. Nothing changed.");
+    const revision = api.updatedAt.getTime();
+    return {
+      heading: "api",
+      lines: (labels, locale) => {
+        const text = {
+          en: { auto: "Auto", ask: "Ask", off: "Off", default: "Default" },
+          zh: { auto: "自动", ask: "询问", off: "关闭", default: "默认" },
+          de: { auto: "Automatisch", ask: "Nachfragen", off: "Aus", default: "Standard" },
+          "pt-BR": { auto: "Automático", ask: "Perguntar", off: "Desativado", default: "Padrão" },
+        }[locale];
+        const show = (value: typeof mode) => value ? text[value] : text.default + " (" + text[defaultApiMode(actionId)] + ")";
+        return [{ label: labels.name, to: name }, { label: actionId, from: show(from), to: show(mode) },
+          ...(api.allowExternalChannels && (mode ?? defaultApiMode(actionId)) !== "off" ? [labels.externalWarning] : [])];
+      },
+      pin: [api.id, revision, name, actionId, from, mode],
+      async apply() {
+        const result = await changeMethods(actor, api.id, { actionId, mode }, agentDimensions(ctx.session.auth.current), { revision, from });
+        if (!result.ok) throw new Error("The API changed. Request fresh approval.");
+        return { api: name, actionId, mode };
+      },
+    };
+  }
+  return changeIntegration(actor, api.updatedAt.getTime(), "api", api, apis, name, input, async patch => {
     const saved = await editCustomApi(actor, api.id, patch);
     return "error" in saved ? saved.error : null;
   });
@@ -437,15 +494,17 @@ async function askForCredits(actor: Actor): Promise<Change> {
 
 async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Change> {
   switch (input.action) {
+    case "disconnect_chat_app": return (await import("../lib/disconnect-chat-app")).disconnectChatApp(actor, input, ctx.session.auth.current!);
     case "update_org": return updateOrg(actor, input, ctx);
-    case "toggle_managed_skill": return toggleSkill(actor, input);
+    case "toggle_team_skill": case "toggle_managed_skill": return toggleSkill(actor, input);
     case "toggle_system_routine": return toggleRoutine(actor, input);
     case "manage_mcp_server": return changeServer(actor, input);
-    case "manage_custom_api": return changeApi(actor, input);
+    case "manage_custom_api": return changeApi(actor, input, ctx);
     case "invite_members": return inviteMembers(actor, input);
     case "resend_invitations": case "revoke_invitations": return changeInvitations(actor, input);
     case "turn_off_invite_link": return turnOffInviteLink(actor);
     case "set_teams_channel_model": requireAdmin(actor); return (await teamsChanges()).changeTeamsModel(actor, input);
+    case "set_teams_setting": requireAdmin(actor); return (await teamsChanges()).changeTeamsSetting(actor, input);
     case "set_teams_access": requireAdmin(actor); return (await teamsChanges()).changeTeamsAccess(actor, input);
     case "request_credits": return askForCredits(actor);
     default: throw new Error("This action changes nothing.");
@@ -455,15 +514,16 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
 export const workspaceSettings = defineTool({
-  description: "Read or change the team's settings. Anyone: get_settings (names, language, time zone, default model, member count, managed skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
-    "Admins: update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename an existing one, turn it on or off, close it to external channels), " +
+  description: "Read or change the team's settings. Anyone: disconnect_chat_app (own app in direct chat, Slack/Teams for admins), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
+    "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
-    "get_teams_settings (Microsoft Teams channels, their models, who may use Waka there), set_teams_channel_model, set_teams_access. " +
-    "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, opening integrations to external channels, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
+    "get_teams_settings, set_teams_setting (Teams switches with enabled, file reading off only), set_teams_channel_model, set_teams_access. " +
+    "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
   approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx) => {
     const { session } = ctx;
+    if (session.schedule) throw new Error("Settings can only be used in a verified internal chat.");
     const input = parse(toolInput);
     if (READS.has(input.action)) return null;
     const actor = await settingsActor(session.auth);
@@ -472,6 +532,7 @@ export const workspaceSettings = defineTool({
     return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale), locale, session.auth.current!.authenticator) };
   }),
   async execute(value, ctx) {
+    if (ctx.session.schedule) throw new Error("Settings can only be used in a verified internal chat.");
     const input = parse(value);
     const actor = await settingsActor(ctx.session.auth);
     if (input.action === "get_settings") return readSettings(actor);
@@ -494,6 +555,7 @@ export const workspaceSettings = defineTool({
 });
 
 export default defineDynamic(async ctx => {
+  if (ctx.session.schedule) return null;
   const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
   return chat ? { workspace_settings: workspaceSettings } : null;
 });

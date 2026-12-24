@@ -1,7 +1,8 @@
 import { afterResponse } from "../after-response";
 import { captureAnonymousConnection, captureProductEvent } from "../analytics/product-server";
 import { db, hasDatabaseError, isIanaTimeZone, openChannelSecret, requireRow, sealChannelSecret, tables } from "@waka/db";
-import { eq, sql } from "drizzle-orm";
+import type { OrgActor } from "./org-context";
+import { and, eq, sql } from "drizzle-orm";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
@@ -509,4 +510,22 @@ export async function completeSlackOAuth(request: Request) {
   // Setup shows the step done and what it brought. Chat apps explains anything that went wrong.
   const path = `${result === "connected" && pending?.fromSetup ? "/setup" : "/channels"}?slack=${result}`;
   return redirect(new URL(path, base).href, clearCookie);
+}
+
+/** A final in-channel confirmation must go out before the bot token is revoked. */
+export async function disconnectSlack(actor: OrgActor, id?: string, notify?: (sealedToken: string) => Promise<void>) {
+  const removed = await db.transaction(async tx => {
+    const [row] = await tx.delete(tables.slackConnection)
+      .where(and(eq(tables.slackConnection.organizationId, actor.organizationId), id ? eq(tables.slackConnection.id, id) : undefined)).returning();
+    if (row) await forgetSlackWorkspace(row, tx);
+    return row;
+  });
+  invalidateSlackConnections();
+  if (removed) {
+    await clearOrgSlackReviews(removed.organizationId).catch(() => {});
+    captureConversion("waka_channel_disconnected", actor.userId, undefined, { source: actor.source ?? "web", org_id: actor.organizationId, channel: "slack" });
+    if (notify) await notify(removed.botTokenSealed).catch(() => {});
+    await uninstallSlack(removed.botTokenSealed);
+  }
+  return Boolean(removed);
 }

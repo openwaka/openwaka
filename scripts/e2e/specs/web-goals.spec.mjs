@@ -506,13 +506,15 @@ test("goals: from the first sentence to the result", async (t) => {
     await said.waitFor({ timeout: 30_000 });
     await t.screenshot(page, "done-asked", { caption: "A question about a goal that is done, below its result." });
 
-    // A new goal is another talk. Starting over drops it.
+    // A new goal is another talk. Starting over drops it, unless it is taken back.
     await page.goto(web.url + "/goals");
     await main.getByRole("link", { name: "New goal" }).click();
     await ask.fill("Hire a support person");
-    await page.getByRole("button", { name: "Create" }).click();
-    await main.getByText("Noted: Hire a support person").waitFor();
-    await main.getByRole("button", { name: "Start over" }).click();
+    await create.click();
+    const noted = main.getByText("Noted: Hire a support person"), startOver = main.getByRole("button", { name: "Start over" });
+    await noted.waitFor();
+    const hiring = [...conversations.all.values()].at(-1);
+    await startOver.click();
     await ask.waitFor();
     t.assert.equal(await ask.inputValue(), "");
     t.assert.equal(await noted.count(), 0);
@@ -629,7 +631,7 @@ test("goals: people the owner chose", async (t) => {
     await see(/^Only me/).focus();
     await owner.page.keyboard.press("ArrowDown");
     const dialog = owner.page.getByRole("dialog", { name: "Choose who can read everything" });
-    await dialog.getByText("They can read the whole conversation, including anything Waka read from your accounts and files. Automatic checks keep using the accounts you approved for this goal, and they see those results too.").waitFor();
+    await dialog.getByText("They get an email with a link. They can read the whole conversation, including anything Waka read from your accounts and files. Automatic checks keep using the accounts you approved for this goal, and they see those results too.").waitFor();
     t.assert.equal(await owner.page.locator("aside input[value=personal]").isChecked(), true, "nothing changes before Share");
     const search = dialog.getByRole("searchbox", { name: "Search teammates" });
     const share = dialog.getByRole("button", { name: "Share" });

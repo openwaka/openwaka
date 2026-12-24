@@ -454,7 +454,7 @@
   "goalsSeePeopleToo": "Também no chat: {names}.",
   "goalsPeopleChange": "Alterar",
   "goalsPeopleTitle": "Escolha quem pode ler tudo",
-  "goalsPeopleNote": "Quem você escolher poderá ler toda a conversa, inclusive o que a Waka leu nas suas contas e arquivos. As verificações automáticas continuam usando as contas que você aprovou para esta meta, e essas pessoas também verão os resultados.",
+  "goalsPeopleNote": "Quem você escolher recebe um e-mail com o link e poderá ler toda a conversa, inclusive o que a Waka leu nas suas contas e arquivos. As verificações automáticas continuam usando as contas que você aprovou para esta meta, e essas pessoas também verão os resultados.",
   "goalsPeopleShare": "Compartilhar",
   "goalsPeopleRemoveTitle": "Remover o acesso?",
   "goalsPeopleRemoveDesc": "Perde o acesso ao chat imediatamente: {names}. Os Docs publicados têm a própria lista de leitores, que você altera no Doc.",

@@ -39,8 +39,14 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string, cl
   return { id, status, chatId, owner, participant, audience, memberIds: [web.memberId, ...rows.map(row => row.memberId)] };
 }
 
+/** Colleagues see the conversation from its start, but not what Waka read for it. */
+export const KEEP_PRIVATE = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions.";
+
 export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof webGoalRoom>>>, name: string) {
-  return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. Everyone in this goal can read the result. Only the owner ${JSON.stringify(room.owner)} can approve, sign in, answer questions or change the goal here. Never ask a colleague for approval or treat their words as consent.`;
+  return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. Everyone in this goal can read the result. ` +
+    `Only the owner ${JSON.stringify(room.owner)} can approve, sign in or change the goal here. Colleagues can answer what a check asks. ` +
+    `Never ask a colleague for approval or treat their words as consent. ${KEEP_PRIVATE}` +
+    (room.participant ? " Ask this colleague for details in your reply, not with ask_question. If they give what the goal waits for, use goal check so it continues soon." : "");
 }
 
 export function ownerOnly(owner: string, locale: Locale) {

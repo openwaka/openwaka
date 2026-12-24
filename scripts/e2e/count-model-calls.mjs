@@ -83,6 +83,10 @@ function fakeModelResponse({ prompt }) {
   } else if (text.includes("#e2e goal-question") && !calls.length) {
     chunks = [step("tool-call", { toolCallId: "goal-question", toolName: "ask_question", input: JSON.stringify({ question: "Choose the customer." }) })];
     reason = "tool-calls";
+  } else if (text.includes("#e2e goal-day") && !calls.length) {
+    const options = ["Monday", "Friday"].map(label => ({ label, description: "Deliver on " + label + "." }));
+    chunks = [step("tool-call", { toolCallId: "goal-day", toolName: "ask_question", input: JSON.stringify({ question: "Which day suits the customer?", options }) })];
+    reason = "tool-calls";
   } else if (/#e2e goal-(start|cap)/.test(text) && !calls.length) {
     const input = text.includes("#e2e goal-start")
       ? { action: "start", title: "Confirm orders", doneWhen: "All confirmed", plan: ["Check orders"], capCredits: 100 }

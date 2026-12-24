@@ -66,6 +66,25 @@ test("web goal: a colleague's message waits for the owner's approval and removal
     t.assert.notEqual((await read()).capMicros, before.capMicros);
     t.assert.ok(!(await read()).board.approval);
     await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Read Robin"), { message: "reply on reload" });
+
+    // The owner is away while a check asks. The colleague answers in words, and the check goes on.
+    await t.query(`UPDATE reminder SET board=board||$2,"nextRunAt"=date_trunc('minute',now())-interval '1 minute',"localStart"=date_trunc('minute',now())-interval '1 minute' WHERE id=$1`,
+      [goalId, JSON.stringify({ progress: "#e2e goal-day PONG-DAY" })]);
+    t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+    const question = await waitFor(async () => (await history(peer)).messages.findLast(message => message.parts[0].text.includes("Which day suits the customer?")), { message: "the check's question" });
+    t.assert.match(question.id, /^reply::/);
+    t.assert.ok((await read()).board.waitingFor);
+    const [open] = JSON.parse(decodeURIComponent(/<!--waka-answers:(.*?)-->/.exec(question.parts[0].text)[1]));
+    await send(peer, "Friday", { open });
+    const after = await waitFor(async () => {
+      const { messages } = await history(owner);
+      const at = messages.findIndex(message => message.role === "user" && message.parts[0].text === "Friday");
+      return messages[at + 1] && messages.slice(at);
+    }, { message: "the check to go on" });
+    t.assert.equal(after[0].metadata.author.name, "Robin");
+    t.assert.match(after[1].parts[0].text, /PONG-DAY/);
+    t.assert.ok(!(await read()).board.waitingFor);
+
     t.assert.match(await send(peer, "#e2e goal-question"), /Only Sam can approve this here/);
     const afterQuestion = (await history(owner)).messages.at(-1).parts[0].text;
     t.assert.equal(afterQuestion, "Only Sam can approve this here.");

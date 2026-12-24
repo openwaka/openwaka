@@ -294,15 +294,22 @@ export async function goalFailures(id: string, segmentId: string) {
   return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
 }
 
+/** Give an active goal without a next check one. `sooner` also brings a later check forward. No check moves back. */
+export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true) {
+  const next = slot(at);
+  const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
+    .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
+      eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt)))
+    .returning({ id: reminder.id });
+  return !!changed;
+}
+
 /**
  * Give a goal without a next check one: in an hour, or later after each failure in a row, up to a day.
  * `missed`: a wake never ran, perhaps for an event that will not come again, so a later check moves up too.
  */
 export async function ensureGoalCheck(organizationId: string, id: string, failures = 0, missed = false) {
   const hours = Math.min(2 ** failures, 24);
-  const next = slot(new Date(Date.now() + hours * 3600_000));
-  const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
-    .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
-      eq(reminder.status, "active"), missed ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt))).returning({ id: reminder.id });
+  const changed = await scheduleGoalCheck(organizationId, id, new Date(Date.now() + hours * 3600_000), missed);
   if (changed) console.warn(`Goal ${missed ? "missed a wake" : "had no next check"}. Scheduled one in ${hours} h.`);
 }

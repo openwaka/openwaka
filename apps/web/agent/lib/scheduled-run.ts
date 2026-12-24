@@ -103,7 +103,7 @@ export function scheduledTriggerText(job: ScheduledRunJob): string {
   const common = `Your reply goes to this ${channel} conversation. For a periodic check, review current data first. Use no_reply only after a successful check establishes that no notification is needed. Report any unresolved checks with report_problem and explain them in your reply.${budgetNote} If an action needs human approval, ask the owner to request it in chat and skip it on this run.`;
   if (job.contextMode === "conversation") {
     return [
-      `[Scheduled task “${job.title}” is due at ${when}. Continue the original ${channel} conversation. For a follow-up, begin even the final handoff with a short localized follow-up label. ${common}]`,
+      `[Scheduled task “${job.title}” is due at ${when}. Continue the original ${channel} conversation. For a follow-up, begin even the final handoff with a short localized follow-up label. ${common} Answer any question the person adds while you work in your final reply, and if their request needs approval, ask them to send it again after this run ends.]`,
       `Instruction: ${job.instruction}`,
     ].join("\n");
   }

@@ -41,7 +41,7 @@ export function ChatSkeleton() {
 /** The Chat apps page: its title and one card per chat app. */
 function ChatAppsSkeleton() {
   return (
-    <div aria-hidden className="mx-auto w-full max-w-[896px] space-y-9">
+    <div aria-hidden className="mx-auto w-full max-w-[896px] space-y-8">
       <Skeleton className="h-8 w-40" />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {Array.from({ length: 3 }, (_, index) => <ChannelCardSkeleton key={index} />)}
@@ -50,10 +50,10 @@ function ChatAppsSkeleton() {
   );
 }
 
-export function ChannelCardSkeleton() {
+function ChannelCardSkeleton() {
   return (
-    <div className="flex min-h-[76px] items-center gap-3.5 px-4 py-3.5">
-      <Skeleton className="size-10 shrink-0" />
+    <div className="flex min-h-19 items-center gap-4 px-4 py-3">
+      <Skeleton className="size-10 shrink-0 rounded-md" />
       <div className="flex-1 space-y-2">
         <Skeleton className="h-4 w-24" />
         <Skeleton className="h-3 w-48 max-w-full" />

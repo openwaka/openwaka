@@ -274,7 +274,7 @@ export function slackChannelSettingsTools(canJoin = true) {
             "including channels Waka joins later. A channel whose replyWithoutMention differs is an exception. Posting modes apply only to external channels. In other channels Waka posts directly once it has verified everyone " +
             "is on the team. Channels with guests or unverified members always require review and skip unmentioned new posts. " +
             "Email, scheduled tasks and paid lookups still need the requester's approval in every mode. " +
-            "Whether outside people may ask Waka directly can only be changed in Chat apps on the web.",
+            "Admins manage outside questions in Chat apps on the web. They can also turn them on from Waka's Slack access request DM.",
         };
       },
     }),

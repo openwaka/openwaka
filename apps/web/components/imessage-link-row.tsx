@@ -1,25 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
 
-import { ChannelLogo } from "@/components/brand-icons";
-import { ChannelCard, ChannelConnected, ChannelOpenLink } from "@/components/channel-card";
-import { CopyField, LinkWaiting } from "@/components/chat-link-parts";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Skeleton } from "@/components/ui/skeleton";
-import { readImessageLink, startImessageLink, unbindOrgChannel } from "@/lib/api/real-client";
+import { ChannelConnectButton, ChannelRow, type ChannelState } from "@/components/channel-card";
+import { ChatAppDialog } from "@/components/chat-app-dialog";
+import { CopyField, LinkOpen, LinkPreparing, LinkWaiting } from "@/components/chat-link-parts";
+import { Button } from "@/components/ui/button";
+import { readImessageLink, startImessageLink } from "@/lib/api/real-client";
 import { qrCountdown } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
 import { parseImessageLinkCode, parseImessageStatus, type ImessageLinkCode, type ImessageLinkStatus } from "@/lib/imessage-link-view";
@@ -28,12 +15,11 @@ import { useLocale } from "@/lib/i18n";
 const POLL_MS = 2_500;
 
 /**
- * The iMessage card on Chat apps, for a deployment with iMessage set up: the member links, opens or unlinks their own
- * chat. It reads its own status; the dialog issues the code and polls until Waka confirms the link. `openOnLoad` opens
- * the dialog at once (Chat apps with `?connect=imessage`).
+ * iMessage on Chat apps, for a deployment with iMessage set up: the member connects, opens or manages their own chat.
+ * It reads its own status; the dialog issues the code and polls until Waka confirms the link. `openOnLoad` opens the
+ * dialog at once (Chat apps with `?connect=imessage`).
  */
 export function ImessageLinkRow({ orgId, openOnLoad = false, onStart }: { orgId: string; openOnLoad?: boolean; onStart?(): void }) {
-  const { t } = useLocale();
   const [status, setStatus] = React.useState<ImessageLinkStatus>();
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = React.useState(openOnLoad);
@@ -53,52 +39,20 @@ export function ImessageLinkRow({ orgId, openOnLoad = false, onStart }: { orgId:
     return () => { cancelled = true; };
   }, [orgId, attempt]);
 
-  const retry = () => {
-    setLoadError(null);
-    setAttempt((value) => value + 1);
-  };
-
-  const action = status?.linked ? (
-    <>
-      {status.openUrl ? <ChannelOpenLink href={status.openUrl} /> : null}
-      <UnlinkButton orgId={orgId} size="sm" variant="outline" onUnlinked={() => setStatus((previous) => previous && unlinkedStatus(previous))} />
-    </>
-  ) : status ? (
-    <Button type="button" variant="outline" size="sm" onClick={() => { onStart?.(); setDialogOpen(true); }}>{t("imessageLink")}</Button>
-  ) : loadError ? (
-    <Button type="button" variant="outline" size="sm" onClick={retry}>{t("retry")}</Button>
-  ) : null;
+  const state: ChannelState = status?.linked
+    ? { is: "connected", detail: status.handle ?? undefined, openUrl: status.openUrl, manage: () => setDialogOpen(true) }
+    : status
+      ? { is: "disconnected", connect: <ChannelConnectButton onClick={() => { onStart?.(); setDialogOpen(true); }} /> }
+      : loadError
+        ? { is: "error", error: errorCopyKey(loadError), onRetry: () => { setLoadError(null); setAttempt((value) => value + 1); } }
+        : { is: "loading" };
 
   return (
     <>
-      <ChannelCard
-        id="imessage"
-        action={action}
-        status={
-          !status && !loadError ? (
-            <Skeleton className="h-3 w-24" />
-          ) : status?.linked ? (
-            <ChannelConnected label={t("imessageLinked")} detail={status.handle ?? undefined} />
-          ) : status ? (
-            <p>{t("botsPhaseNotBound")}</p>
-          ) : (
-            <p role="alert">{t(errorCopyKey(loadError ?? "imessage_unavailable"))}</p>
-          )
-        }
-      />
-      {dialogOpen ? (
-        <ImessageLinkDialog
-          orgId={orgId}
-          onStatus={setStatus}
-          onClose={() => setDialogOpen(false)}
-        />
-      ) : null}
+      <ChannelRow id="imessage" state={state} />
+      {dialogOpen ? <ImessageLinkDialog orgId={orgId} known={status} onStatus={setStatus} onClose={() => setDialogOpen(false)} /> : null}
     </>
   );
-}
-
-function unlinkedStatus(status: ImessageLinkStatus): ImessageLinkStatus {
-  return { ...status, linked: false, handle: null, openUrl: null };
 }
 
 /**
@@ -106,9 +60,15 @@ function unlinkedStatus(status: ImessageLinkStatus): ImessageLinkStatus {
  * the link lands. The code is shown three ways: an sms: button, a QR code for a phone, and the code and line to type.
  * Without a number (the admin hands it out) only the code is shown.
  */
-function ImessageLinkDialog({ orgId, onStatus, onClose }: { orgId: string; onStatus(status: ImessageLinkStatus): void; onClose(): void }) {
+function ImessageLinkDialog({ orgId, known, onStatus, onClose }: {
+  orgId: string;
+  /** What the row already read, so a connected chat shows at once. */
+  known?: ImessageLinkStatus;
+  onStatus(status: ImessageLinkStatus): void;
+  onClose(): void;
+}) {
   const { t } = useLocale();
-  const [status, setStatus] = React.useState<ImessageLinkStatus | null>(null);
+  const [status, setStatus] = React.useState(known);
   const [prepared, setPrepared] = React.useState<ImessageLinkCode | null>(null);
   const [issueError, setIssueError] = React.useState<string | null>(null);
   const [readError, setReadError] = React.useState<string | null>(null);
@@ -204,176 +164,54 @@ function ImessageLinkDialog({ orgId, onStatus, onClose }: { orgId: string; onSta
   const preparing = !prepared && !activeError && !unavailable;
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-3">
-            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center border border-border bg-card">
-              <ChannelLogo id="imessage" className="size-6" />
-            </span>
-            iMessage
-          </DialogTitle>
-        </DialogHeader>
-
-        {!unavailable && activeError ? (
-          <div role="alert" className="border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive">
-            {t(errorCopyKey(activeError))}
-          </div>
-        ) : null}
-
-        {unavailable ? (
-          <p className="text-sm">{t("imessageUnavailable")}</p>
-        ) : status?.linked ? (
-          <div className="space-y-3">
-            <ChannelConnected label={t("imessageLinked")} detail={status.handle ?? undefined} />
-            <p className="text-sm text-muted-foreground">{t("imessageLinkedHint")}</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {preparing ? (
-              <div className="flex flex-col items-center justify-center gap-2.5 border border-border bg-muted/40 px-4 py-8 text-sm text-muted-foreground">
-                <Loader2 className="size-5 animate-spin text-foreground/70" aria-hidden />
-                <span>{t("imessagePreparing")}</span>
-              </div>
-            ) : prepared && !expired && !("link" in prepared) ? (
-              <>
-                <ManualCode code={prepared.code} hint={t("imessageAdminNumberHint")} />
-                <WaitingForText countdown={countdown} />
-                <p className="text-sm text-muted-foreground">{t("imessageConfirmHint")}</p>
-              </>
-            ) : prepared && !expired && "link" in prepared ? (
-              <>
-                <p className="text-sm text-muted-foreground">{t("imessageLinkHint")}</p>
-                {/* An sms: link: the system opens Messages (or the SMS app) with the code typed in. */}
-                <a className={buttonVariants({ size: "lg", className: "w-full" })} href={prepared.link}>
-                  {t("imessageOpen")}
-                  <ExternalLink className="size-4" aria-hidden />
-                </a>
-                <div className="flex flex-col items-center gap-2.5 border border-border bg-muted/30 px-4 py-4">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={prepared.qrImage}
-                    width={184}
-                    height={184}
-                    alt={t("imessageQrAlt")}
-                    className="border border-border bg-white p-2.5"
-                  />
-                  <WaitingForText countdown={countdown} />
-                </div>
-                <ManualCode code={prepared.code} hint={t("imessageManualHint", { number: prepared.phoneNumber })} />
-                <p className="text-sm text-muted-foreground">{t("imessageConfirmHint")}</p>
-              </>
-            ) : prepared && expired ? (
-              <>
-                <p className="text-sm text-muted-foreground">{t("imessageCodeExpired")}</p>
-                <Button type="button" size="lg" className="w-full" onClick={retry}>
-                  {t("imessageNewCode")}
-                </Button>
-              </>
-            ) : (
-              <Button type="button" variant="outline" className="w-full" onClick={retry}>
-                {t("retry")}
-              </Button>
-            )}
-          </div>
-        )}
-
-        <DialogFooter>
-          {status?.linked && status.openUrl ? <ChannelOpenLink href={status.openUrl} /> : null}
-          {status?.linked ? (
-            <UnlinkButton
-              orgId={orgId}
-              variant="destructive"
-              onUnlinked={() => {
-                onStatus(unlinkedStatus(status));
-                onClose();
-              }}
-              onError={setIssueError}
-            />
-          ) : null}
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t("close")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ChatAppDialog
+      id="imessage"
+      orgId={orgId}
+      error={unavailable ? null : activeError}
+      connected={status?.linked ? { detail: status.handle ?? undefined, hint: t("imessageLinkedHint") } : null}
+      disconnectHint={t("imessageUnlinkHint")}
+      onDisconnected={() => {
+        if (status) onStatus({ ...status, linked: false, handle: null, openUrl: null });
+        onClose();
+      }}
+      onClose={onClose}
+    >
+      {unavailable ? (
+        <p className="text-sm">{t("imessageUnavailable")}</p>
+      ) : preparing ? (
+        <LinkPreparing label={t("imessagePreparing")} />
+      ) : prepared && !expired ? (
+        <div className="space-y-4">
+          {"link" in prepared ? (
+            <>
+              <p className="text-sm text-muted-foreground">{t("imessageLinkHint")}</p>
+              {/* An sms: link: the system opens Messages (or the SMS app) with the code typed in. */}
+              <LinkOpen href={prepared.link} label={t("imessageOpen")} newTab={false} qrImage={prepared.qrImage} qrAlt={t("imessageQrAlt")}
+                waiting={t("imessageWaiting")} countdown={countdown} />
+              <ManualCode code={prepared.code} hint={t("imessageManualHint", { number: prepared.phoneNumber })} />
+            </>
+          ) : (
+            <>
+              <ManualCode code={prepared.code} hint={t("imessageAdminNumberHint")} />
+              <LinkWaiting label={t("imessageWaiting")} countdown={countdown} />
+            </>
+          )}
+          <p className="text-sm text-muted-foreground">{t("imessageConfirmHint")}</p>
+        </div>
+      ) : prepared ? (
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">{t("imessageCodeExpired")}</p>
+          <Button type="button" size="lg" className="w-full" onClick={retry}>{t("imessageNewCode")}</Button>
+        </div>
+      ) : (
+        <Button type="button" variant="outline" className="w-full" onClick={retry}>{t("retry")}</Button>
+      )}
+    </ChatAppDialog>
   );
-}
-
-/** "Waiting for your text", with how long the code has left. */
-function WaitingForText({ countdown }: { countdown: string | null }) {
-  const { t } = useLocale();
-  return <LinkWaiting label={t("imessageWaiting")} countdown={countdown} />;
 }
 
 /** The code in a box with a copy button, under where to text it, for people who type it by hand. */
 function ManualCode({ code, hint }: { code: string; hint: string }) {
   const { t } = useLocale();
   return <CopyField value={code} hint={hint} copyLabel={t("imessageCopyCode")} copiedLabel={t("imessageCodeCopied")} failedLabel={t("imessageCopyFailed")} />;
-}
-
-/** Unlink behind a confirmation that says the chat's history with Waka goes too. */
-function UnlinkButton({
-  orgId,
-  variant,
-  size,
-  onUnlinked,
-  onError,
-}: {
-  orgId: string;
-  variant: "outline" | "destructive";
-  size?: "sm";
-  onUnlinked(): void;
-  onError?(code: string): void;
-}) {
-  const { t } = useLocale();
-  const [confirm, setConfirm] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const mounted = React.useRef(false);
-
-  React.useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  async function unlink() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const result = await unbindOrgChannel(orgId, "imessage");
-    if (!mounted.current) return;
-    setBusy(false);
-    setConfirm(false);
-    if (result.status === 200) {
-      onUnlinked();
-    } else {
-      const code = typeof result.body.error === "string" ? result.body.error : "imessage_unavailable";
-      if (onError) onError(code);
-      else setError(code);
-    }
-  }
-
-  return (
-    <>
-      <Button type="button" variant={variant} size={size} disabled={busy} onClick={() => setConfirm(true)}>
-        {t("imessageUnlink")}
-      </Button>
-      {error ? <p role="alert" className="basis-full text-[13px] text-destructive">{t(errorCopyKey(error))}</p> : null}
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("imessageUnlinkTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("imessageUnlinkHint")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={() => void unlink()}>
-              {t("imessageUnlink")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
-  );
 }

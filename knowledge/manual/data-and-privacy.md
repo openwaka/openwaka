@@ -44,7 +44,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Use private files, personal memory or a private account on Integrations.
 - Share files, memory, Docs or an account.
 - “Forget my report format” removes that memory everywhere.
-- Cancel scheduled tasks, delete Docs you created, including site data (admins can delete any), disconnect your accounts on Integrations or from chat (after you confirm), and unlink WhatsApp, Telegram or iMessage on Chat apps.
+- Cancel scheduled tasks, delete Docs you created, including site data (admins can delete any), disconnect your accounts on Integrations or from chat (after you confirm), and disconnect WhatsApp, Telegram or iMessage on Chat apps.
 - Leave a team on Profile. An admin can remove you on Members. Both remove your WhatsApp, Telegram and iMessage links for it.
 - To delete a team, an admin chooses Delete team on Team, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
 - On Profile, choose Delete account, review the impact and verify. Kept teams erase your private chats, files, memory, tasks, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain, anonymized. Teams where you are the only console member are deleted.
@@ -60,8 +60,8 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Scheduled team tasks run as the team, never with personal files or accounts.
 - [System routines](proactive-updates.md) read only team tasks, team Docs and joined public Slack channels. Cover also reads the private channel it answers in.
 - Internal chats read team memory. Keep private details out.
-- Unlinking or moving a WhatsApp account or iMessage number deletes its chat history. Disconnecting Slack deletes access now and [its data](channel-slack.md) within 14 business days.
-- [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Unlinking or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.
+- Disconnecting or moving WhatsApp or iMessage deletes its chat history. Disconnecting Slack deletes access now and [its data](channel-slack.md) within 14 business days.
+- [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Disconnecting or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.
 - Sole admins with other console members must promote another admin or delete the team first.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (even cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, retry later. Confirmed deletion cancels open checkouts and unpaid top-up invoices.
 - Waka can’t erase messages sent to Slack, WhatsApp, Telegram or iMessage, or external telemetry.

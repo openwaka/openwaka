@@ -31,10 +31,10 @@ const labels = {
 function scheduledCard(locale: Locale, title: string, { steps, progress }: Progress) {
   const [yes, no] = labels[locale];
   const [fallback, question] = ({
-    en: [`Steps completed: ${steps}. The final result is still pending.`, "Time is up. Continue? If you stop or don't answer within 24 hours, I'll send what I have."],
-    zh: [`已完成 ${steps} 步，最终结果还没整理完。`, "本轮时间已到，要继续吗？选择到此为止或 24 小时内未回复，我会交付已完成的部分。"],
-    "pt-BR": [`Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "O tempo acabou. Continuar? Se você parar ou não responder em 24 horas, enviarei o que já está pronto."],
-    de: [`Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Die Zeit ist um. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
+    en: [`Steps completed: ${steps}. The final result is still pending.`, "This task reached the time limit for one run. Continue? If you stop here or don't answer within 24 hours, I'll send what's done."],
+    zh: [`已完成 ${steps} 步，最终结果还没整理完。`, "这个任务到了单次运行的时间上限，要继续吗？选「到此为止」或 24 小时内没回复，我就先交付已完成的部分。"],
+    "pt-BR": [`Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "Esta tarefa chegou ao limite de tempo de uma execução. Continuar? Se você parar aqui ou não responder em 24 horas, enviarei o que já está pronto."],
+    de: [`Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Diese Aufgabe hat das Zeitlimit für einen Durchlauf erreicht. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
   } as const)[locale];
   const plain = (value: string) => value.replace(/\s+/g, " ").replaceAll("<!--", "< !--").trim();
   return {
@@ -97,8 +97,14 @@ function resume({ sessionId, interactionId, auth }: Route, text: "continue" | "s
   return sessions.respond(sessionId, [{ interactionId, optionId: "approve", text }], { auth });
 }
 
+export async function hasScheduledBudget(interactionId: string) {
+  return !!await db.query.chatStateCache.findFirst({
+    where: { keyPrefix: prefix, cacheKey: scheduledBudgetId(interactionId) }, columns: { cacheKey: true },
+  });
+}
+
 export async function waitForScheduledBudget(route: Route) {
-  if (!await db.query.chatStateCache.findFirst({ where: { keyPrefix: prefix, cacheKey: scheduledBudgetId(route.interactionId) } })) {
+  if (!await hasScheduledBudget(route.interactionId)) {
     await resume(route, "unavailable");
   }
 }
@@ -127,7 +133,7 @@ function typedChoice(text: string | null | undefined) {
 
 /**
  * Eve holds every message in a session that waits for an answer, so an open card would silence the creator's chat for a day.
- * A typed label answers the card and returns its receipt. Any other message returns nothing and ends the wait: the run hands
+ * A typed label answers the card and returns its receipt. Any other message returns null and ends the wait: the run hands
  * over what it has, and the message then runs as its own turn. A run in its own session leaves the chat free, where the same
  * words may answer something else, so only the buttons answer its card.
  */
@@ -146,10 +152,17 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
     if (!card) return;
     const choice = typedChoice(text);
     const receipt = await answerScheduledBudget(card.cacheKey, choice ?? "stop-here", sender);
-    if (choice) return receipt;
+    return choice ? receipt : null;
   } catch {
     console.warn("Could not settle a scheduled continuation from a message");
   }
+}
+
+/** Web, WhatsApp and Telegram key private sessions by member. Only their incoming messages
+ * can join a run. A message that stopped a paused run must wait for its handoff instead. */
+export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null) {
+  const answer = await messageScheduledBudget(auth, text);
+  return { answer, turnPolicy: answer === null ? "steer" as const : { mode: "steer", principal: "retain" } as const };
 }
 
 export async function closeScheduledBudget(interactionId: string) {

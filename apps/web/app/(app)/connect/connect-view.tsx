@@ -371,6 +371,12 @@ const DONE: Record<string, { title: TranslationKey; body: TranslationKey; tone: 
   error: { title: "connectDoneBlockedTitle", body: "connectError", tone: "error" },
 };
 
+/** Failures that a new link alone cannot fix: say what to do first. */
+const FAILED_BODY: Record<string, TranslationKey> = {
+  wrong_workspace: "connectWrongWorkspace",
+  workspace_taken: "slackResultWorkspaceTaken",
+};
+
 type Tone = "success" | "waiting" | "error" | "muted";
 
 const TONE_CLASS: Record<Tone, string> = {
@@ -437,7 +443,7 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
       icon={icon}
       pairing={pairing}
       title={t(done.title, { service })}
-      body={t(done.body, { service, code })}
+      body={t((state === "failed" && Object.hasOwn(FAILED_BODY, code) && FAILED_BODY[code]) || done.body, { service, code })}
       footer={processing ? null : t("connectCloseHint")}
     >
       {ended ? <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{t("connectChatEnded")}</p> : null}

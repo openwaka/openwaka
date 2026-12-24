@@ -1108,6 +1108,7 @@
   "connectChatEnded": "Der Chat wartet nicht mehr darauf. Kehren Sie zurück und fragen Sie erneut.",
   "connectProcessing": "Das Ergebnis der Verbindung wird geprüft…",
   "connectFailed": "Die Anmeldung wurde abgebrochen oder nicht abgeschlossen. Fordern Sie im Chat einen neuen Link an.",
+  "connectWrongWorkspace": "Ihr Team ist bereits mit einem anderen Slack-Workspace verbunden, daher wurde nichts geändert. Trennen Sie zum Wechseln zuerst Slack unter Chat-Apps und fordern Sie dann im Chat einen neuen Link an.",
   "connectExpired": "Dieser Link ist abgelaufen oder wurde bereits verwendet. Fordern Sie im Chat einen neuen Link an.",
   "connectUnavailable": "Dieser Dienst lässt sich nicht über einen Chat-Link verbinden (er braucht zum Beispiel einen API-Schlüssel). Verbinden Sie ihn auf der Seite „Integrationen“ und fragen Sie dann erneut im Chat.",
   "connectUnsupported": "Waka unterstützt das Verbinden dieses Dienstes noch nicht.",

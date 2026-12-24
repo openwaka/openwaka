@@ -423,7 +423,7 @@ function Message(props: { message: ChatMessage; room: Room }) {
       </If>
       <If when={prompt()?.prompt.kind === "choice" && open() && !open()?.batch}>
         <View class="overflow-hidden rounded-[20px] bg-muted">
-          <Each of={prompt()?.prompt.options ?? []}>
+          <Each of={prompt()?.prompt.options ?? []} key="index">
             {(option, index) => <Row class={index() ? "border-t border-border" : ""} title={option().label} onPress={() => props.room.answer(option())} />}
           </Each>
         </View>
@@ -550,7 +550,7 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest; class?: s
       <If when={away() && !options().length}><Text class="mt-3 px-2 text-[15px] leading-[23px] text-foreground">{t("decision.elsewhere", { app: away()?.from ?? "" })}</Text></If>
       <If when={requests.failed() === props.open.id}><Text role="alert" class="mt-3 px-2 text-sm leading-5 text-destructive">{t("decision.failed", { app: away()?.from ?? "" })}</Text></If>
       <View class="mt-4 gap-2">
-        <Each of={batch() ? [] : options().slice(1, -1)}>
+        <Each of={batch() ? [] : options().slice(1, -1)} key="index">
           {(option) => <Cta look="quiet" class={wide() ? "self-end" : ""} label={option().label} disabled={busy()} onPress={() => answer(option())} />}
         </Each>
         <View class={`flex-row flex-wrap gap-2 ${wide() ? "justify-end" : ""}`}>

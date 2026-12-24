@@ -12,7 +12,7 @@ type Entry = { id: string; role: "user" | "assistant"; text: string; files?: { u
 const assistant = (id: string, text: string): Entry => ({ id, role: "assistant", text });
 const frame = (delta: string) => `data: ${JSON.stringify({ type: "text-delta", id: "r", delta })}\n\n`;
 
-/** The web chat endpoint with a scripted reply: `POST` streams it in `parts` and history then holds it. */
+/** The web chat endpoint with a scripted reply: `POST` streams it in `parts` and history then holds it. A key starts with a capital, because an iPhone's English keyboard types one. */
 function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop = false } = {}) {
   const sent: string[] = [];
   const metadata: unknown[] = [];
@@ -61,7 +61,7 @@ test("makes room for the conversation once there is one, with the lists in its m
   // A wide window has them in its sidebar.
   if (app.texts().includes("Chat")) return;
   expect(app.count("role:button[Menu]")).toBe(0);
-  await app.type("id:composer", "report");
+  await app.type("id:composer", "Report");
   await app.waitFor("role:button[Menu]");
   await app.press("role:button[Send]");
   await app.waitFor("text:ok");
@@ -71,30 +71,30 @@ test("makes room for the conversation once there is one, with the lists in its m
 });
 
 test("does not send again when the connection drops", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { report: ["The report is ready."] }, { drop: true });
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["The report is ready."] }, { drop: true });
   const app = await open("./App.tsx", { ...signedIn, network: server.network });
   await app.waitFor("text:Hi, I'm Waka.");
-  await app.type("id:composer", "report");
+  await app.type("id:composer", "Report");
   await app.press("role:button[Send]");
   await app.waitFor("text:The report is ready.");
-  expect(server.sent).toEqual(["report"]);
+  expect(server.sent).toEqual(["Report"]);
 });
 
 test("gives the words back when the server did not take them", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")]);
   const app = await open("./App.tsx", { ...signedIn, network: { ...server.network, [`POST ${SERVER}/eve/v1/web`]: { status: 503 } } });
   await app.waitFor("text:Hi, I'm Waka.");
-  await app.type("id:composer", "report");
+  await app.type("id:composer", "Report");
   await app.press("role:button[Send]");
   await app.waitFor("role:alert");
-  expect(app.value("id:composer")).toBe("report");
+  expect(app.value("id:composer")).toBe("Report");
 });
 
 test("says when Stop did not work, for as long as Waka goes on", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { report: ["Working on ", "the report."] });
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working on ", "the report."] });
   const app = await open("./App.tsx", { ...signedIn, network: { ...server.network, [`DELETE ${SERVER}/eve/v1/web*`]: { status: 503 } } });
   await app.waitFor("text:Hi, I'm Waka.");
-  await app.type("id:composer", "report");
+  await app.type("id:composer", "Report");
   await app.press("role:button[Send]");
   await app.press("role:button[Stop]");
   await app.waitFor("text:Couldn't stop. Try again.");
@@ -151,17 +151,17 @@ test("opens a linked doc in the app, and a site in the browser", async () => {
 });
 
 test("sends another message while Waka still works", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { report: ["Working on ", "the report."], shorter: ["The short report."] });
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working on ", "the report."], Shorter: ["The short report."] });
   const app = await open("./App.tsx", { ...signedIn, network: server.network });
   await app.waitFor("text:Hi, I'm Waka.");
-  await app.type("id:composer", "report");
+  await app.type("id:composer", "Report");
   await app.press("role:button[Send]");
   await app.waitFor("role:button[Stop]");
-  await app.type("id:composer", "shorter");
+  await app.type("id:composer", "Shorter");
   await app.press("role:button[Send]");
   await app.waitFor("text:The short report.");
   await app.waitFor("role:button[Stop]", { state: "gone" });
-  expect(server.sent).toEqual(["report", "shorter"]);
+  expect(server.sent).toEqual(["Report", "Shorter"]);
 });
 
 test("answers the request on the card by its ID and shows the decision there", async () => {
@@ -423,6 +423,8 @@ test("connects Telegram once the server says so, and disconnects it after asking
   app.onDialog(() => "Cancel");
   await app.press("role:button[Disconnect Telegram]");
   expect(linked).toBe(true);
+  // The button takes no press until the question has left the screen.
+  await app.waitUntil(() => app.enabled("role:button[Disconnect Telegram]"));
   app.onDialog(() => "Disconnect");
   await app.press("role:button[Disconnect Telegram]");
   await app.waitFor("role:button[Connect Telegram]");

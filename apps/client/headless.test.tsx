@@ -1,6 +1,9 @@
 import { createHash } from "crypto";
 import { expect, open, test } from "nsh/test";
 
+import { alwaysOffer } from "../web/lib/connector-always-approve";
+import { promptAnswers } from "../web/lib/web-chat";
+
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";
 const TOKEN = "session.signature";
@@ -86,4 +89,30 @@ test("reads the conversation again as soon as the person comes back or the compu
   text = "While asleep.";
   await app.wake();
   await app.waitFor("text:While asleep.", { timeout: 2000 });
+});
+
+test("counts a press when the conversation is read again before the finger lifts", async () => {
+  const prompts = {
+    "Stock": `Which report?\n\n1. Sales\n2. Stock\n\n${promptAnswers("ask", ["sales", "stock"])}`,
+    "Always approve this tool": `<!--waka-always:session.ask-->  \nUpdate the price?  \n${alwaysOffer.en}\n\n1. Approve\n2. Always approve this tool\n3. Deny\n\n${promptAnswers("ask", ["approve", "always", "deny"])}`,
+  };
+  const pressed: string[] = [];
+  for (const [option, text] of Object.entries(prompts)) {
+    const app = await open("./App.tsx", {
+      storage: { token: TOKEN },
+      network: {
+        [`GET ${SERVER}/eve/v1/web`]: () => hello(text),
+        [`POST ${SERVER}/eve/v1/web`]: (request: { body?: string | null }) => {
+          pressed.push(JSON.parse(request.body!).messages[0].metadata.answer.optionId);
+          return { status: 503 };
+        },
+      },
+    });
+    // A click on a window in the background does the same: it brings the app to the front, which reads the conversation.
+    await app.dragAndHold(`role:button[${option}]`, { x: 0, y: 0 });
+    await app.wake();
+    await app.drop();
+    await app.wait(100);
+  }
+  expect(pressed).toEqual(["stock", "always"]);
 });

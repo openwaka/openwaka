@@ -379,6 +379,18 @@ test("goals: from the first sentence to the result", async (t) => {
 
     await main.getByRole("button", { name: "cafés_2027_final.pdf" }).waitFor();
 
+    // A message of many lines moves the conversation up and does not cover its end.
+    const atEnd = () => page.evaluate(() => scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
+    const message = main.getByRole("textbox", { name: "Message Waka" });
+    await page.setViewportSize({ width: 1440, height: 400 });
+    await message.fill("One line");
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await t.waitFor(atEnd, { message: "the end of the page" });
+    await message.fill("One line\n".repeat(8));
+    await t.waitFor(atEnd, { message: "the end above a long message" });
+    await message.fill("");
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // Pause and resume keep the focus on the page. Stop asks first, and Escape closes the question.
     const leads = () => lead.evaluate((element) => element === document.activeElement);
     await pause.click();

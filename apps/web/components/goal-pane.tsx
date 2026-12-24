@@ -84,7 +84,8 @@ function useNewest(follow: boolean, content: React.RefObject<HTMLElement | null>
     const onScroll = () => {
       if (ready) following.current = window.scrollY > newest(content.current) - 80;
     };
-    observer.observe(content.current);
+    // With the message box below it, which grows with what the person writes.
+    observer.observe(content.current.parentElement!);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       observer.disconnect();

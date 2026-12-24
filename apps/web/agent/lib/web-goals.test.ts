@@ -290,7 +290,7 @@ async function sharing(t: TestContext) {
     setSessionResolverForTests(async () => id);
     setActiveOrgResolverForTests(async () => id === outside ? other : orgId);
   };
-  const inbox: Input[] = [], lost = { answers: false };
+  const inbox: Input[] = [], lost: { answers: boolean; cancel?: () => Promise<unknown> } = { answers: false };
   const sessionId = randomUUID();
   const cancelled: string[] = [];
   const call = async (method: string, body?: object, query = "") => {
@@ -310,7 +310,7 @@ async function sharing(t: TestContext) {
         },
       };
     };
-    return await handler(request, { from, waitUntil() {}, attachSession: () => ({ cancel: ({ turnId }: { turnId: string }) => cancelled.push(turnId) }) } as never) as Response;
+    return await handler(request, { from, waitUntil() {}, attachSession: () => ({ cancel: async ({ turnId }: { turnId: string }) => { cancelled.push(turnId); await lost.cancel?.(); } }) } as never) as Response;
   };
   const post = async (text: string, metadata = {}, id = randomUUID(), files: object[] = []) => {
     const response = await call("POST", { id: place, messages: [{ role: "user", id, metadata, parts: [{ type: "text", text }, ...files] }] });
@@ -321,9 +321,9 @@ async function sharing(t: TestContext) {
   const get = async (query = "") => (await call("GET", undefined, query)).json();
   const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
     VALUES ('web', ${key + threadId}, ${JSON.stringify(value)}) ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = excluded.value`);
-  /** A check of the goal waits on this request. */
-  const asks = async (interactionId: string, question = true) => {
-    await save("prompt:", { id: interactionId, check: { sessionId, turnId: "ask", question, request: { interactionId } } });
+  /** A check of the goal waits on this request. A record from before checks knew about colleagues has no `shared`. */
+  const asks = async (interactionId: string, question = true, shared = true) => {
+    await save("prompt:", { id: interactionId, check: { sessionId, turnId: "ask", question, ...(shared && { shared }), request: { interactionId } } });
     return { interactionId };
   };
   return { ...f, asks, row, people, joined, guest, third, outside, as, inbox, post, call, get, sessionId, save, cancelled, lost };
@@ -520,6 +520,25 @@ test("a participant cannot open an interaction, even for sign-in or a budget", a
   const f = await sharing(t);
   await f.people(f.joined);
   f.as(f.guest);
+test("a question from before anyone was added takes the owner's answer, while a colleague's words end its check", async t => {
+  const f = await sharing(t);
+  await f.people(f.joined);
+  const last = () => { const { message, answers } = f.inbox.at(-1)!; return [message, answers, f.cancelled.length]; };
+  await f.asks("mine", true, false);
+  await f.post("Three");
+  assert.deepEqual(last(), [undefined, [{ interactionId: "mine", text: "Three" }], 0]);
+  f.as(f.guest);
+  await f.asks("old", true, false);
+  // Another such question opens while this message is on its way.
+  f.lost.cancel = () => f.asks("crossing", true, false);
+  await f.post("Four");
+  assert.deepEqual(last(), ["Four", undefined, 1]);
+  assert.deepEqual([f.cancelled[0], f.inbox.at(-1)!.auth.principalId], ["ask", f.guest]);
+  await f.asks("card", false, false);
+  await f.post("Five");
+  assert.deepEqual(last(), ["Five", undefined, 1]);
+});
+
   const adapter = Reflect.get(f.web.channel, "adapter");
   for (const kind of ["approval", "sign-in", "budget", "question"]) {
     await f.post("Try " + kind);
@@ -928,7 +947,7 @@ test("a goal's people open every file its history shows, also from before they j
     assert.match(JSON.stringify(sent[2].answers), /report\.txt/);
     // The session that asked is gone, so Eve starts another with the files. That one already has the words too.
     const lost = "lost-" + sender, count = f.inbox.length;
-    await f.save("prompt:", { id: lost, check: { sessionId: randomUUID(), turnId: "ask", question: true, request: { interactionId: lost } } });
+    await f.save("prompt:", { id: lost, check: { sessionId: randomUUID(), turnId: "ask", question: true, shared: true, request: { interactionId: lost } } });
     await f.post("Use this", {}, randomUUID(), [{ type: "file", ...upload }]);
     assert.deepEqual(f.inbox.slice(count).map(item => item.answers), [undefined]);
   }

@@ -350,7 +350,37 @@ export default defineEval<typeof config>({
         await people();
         f.check((await shell(team.web, "cat drafts/mail.json; echo salary-19 > drafts/new.json")).includes("salary-19"), "the owner's private files come back");
         await people(peer.memberId);
+        // A check that asked before anyone joined has the owner's files, so a colleague's words end it and get their own turn.
+        const errors = async () => [await team.times("hit an error"), (await f.sql(`SELECT 1 FROM reminder_occurrence o
+          JOIN message m ON m."turnId"=o."messageId" WHERE o."reminderId"=$1 AND m.status='failed'`, goalId)).length], none = await errors();
+        for (const words of ["The port sent this one", "Anna has the rest"]) {
+          const old = await team.check(ask("Which file has the orders?"), "Unused."), reply = "Thank you: " + words, from = f.models.length;
+          await people(peer.memberId);
+          f.check(contains((await team.row()).board, "Which file has the orders?"), "the goal waits on its question: " + words);
+          const files = words.includes("this one") ? [await file(theirs)] : [];
+          const steps = [
+            ...files.map(() => (prompt: string) => ({ toolName: "read_file", input: { path: prompt.match(/\/workspace\/\.eve\/attachments\/[^"\\\s]+\.csv/g)?.at(-1) } })),
+            () => ({ toolName: "bash", input: { command: look } }),
+            () => ({ toolName: "goal", input: { action: "check", at: new Date(Date.now() + 60_000).toISOString() } }),
+          ];
+          f.script = (prompt, i) => steps[i - from] ? [steps[i - from](prompt)] : reply;
+          const answer = await theirs.send(words, { open: old.interactionId }, files);
+          f.check(answer.text.includes(reply), "a colleague gets a reply although an old question is open: " + words);
+          const { toolCalls } = await team.settled(words), output = (name: string) => JSON.stringify(toolCalls.find(c => c.name === name)?.output);
+          f.check([f.models[from]?.includes(words), !files.length || contains(output("read_file"), "Port,19"), seen(output("bash"))],
+            "Waka reads the colleague's words and file, and nothing private: " + words, [true, true, [undefined, true]]);
+          await team.replied(reply);
+          await team.handled(answer.messageId, words);
+          await until("the old question ends its wait", async () => !contains((await team.row()).board, "waitingSince"), f.signal);
+          f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after: " + words);
+          await people();
+        }
+        f.check(await errors(), "a question that a colleague's words ended counts as no failure", none);
         f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
+        const nextCheck = f.models.length;
+        f.script = (_, i) => i === nextCheck ? [{ toolName: "bash", input: { command: look } }] : "Nothing new.";
+        await team.wake();
+        f.check(seen(JSON.stringify((await team.settled("next check")).toolCalls.find(c => c.name === "bash")?.output)), "the next check cannot read the owner's private files", [undefined, true]);
         /** Sends a message, runs `during` while the model works on it, and returns the stream. */
         const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
           const gate = f.gate();

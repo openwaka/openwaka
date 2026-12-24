@@ -90,7 +90,8 @@ const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; memberId?: string; messageId?: string; since?: number; shared?: boolean };
 /** What a goal conversation waits on. A check has its own issuer, so Eve holds the owner's messages back while a request of a check is open. */
 type GoalPrompt = { id: string; check?: GoalCheck };
-type GoalCheck = { sessionId: string; turnId: string; question: boolean; request: PendingApprovalRecord };
+/** `shared`: the goal had colleagues when the check started, so it works without the owner's private files. */
+type GoalCheck = { sessionId: string; turnId: string; question: boolean; shared?: boolean; request: PendingApprovalRecord };
 const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 
 type TrackedWebSignIn = {
@@ -244,7 +245,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
     await state.set(`prompt:${attrs.webThreadId}`, {
       id: prompt.interactionId,
       ...(isGoalWake(session.auth.current) && { check: {
-        sessionId: session.id, turnId: session.turn.id, question: prompt.request.kind === "question",
+        sessionId: session.id, turnId: session.turn.id, question: prompt.request.kind === "question", shared: Boolean(attrs.webAudience),
         request: { interactionId: prompt.interactionId, locale, prompt: prompt.request.prompt, options: prompt.request.options?.map(option => ({ ...option })) },
       } }),
     } satisfies GoalPrompt, goalId ? undefined : WEB_HISTORY_TTL_MS);
@@ -509,8 +510,8 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   // A click on a card answers that card by its ID. Its words never reach Eve as a message.
   const click = clickedAnswer.safeParse((message.raw as { metadata?: { answer?: unknown } }).metadata?.answer).data;
   const prompt = click ? null : await openPrompt(thread.id);
-  // A colleague's words answer a question, never a card.
-  const answers = prompt?.check && (prompt.check.question || parseWebThreadId(thread.id)?.memberId === message.author.userId);
+  // A colleague's words answer a question of a shared check, never a card.
+  const answers = prompt?.check && ((prompt.check.question && prompt.check.shared) || parseWebThreadId(thread.id)?.memberId === message.author.userId);
   // Taken before the files load, so a shorter message that follows cannot answer in between.
   const open = answers && await claimAnswer(thread.id, prompt.id) ? prompt : null;
   // Eve did not get the answer, so the request can be answered again.
@@ -1163,11 +1164,11 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   }
   await state.connect();
   const goal = parseWebThreadId(threadId)?.conversation;
-  // Only what the owner writes answers a card or closes a check. What a colleague writes waits behind it.
-  const open = room ? null : await openPrompt(threadId);
+  // What a colleague writes waits behind a card. It ends a check that asked before anyone was added, and gets its own turn.
+  const prompt = await openPrompt(threadId), open = room ? null : prompt;
   // A paused or ended goal does nothing with an answer to its check. Its card keeps for Resume, until the owner writes.
   const active = !open?.check || (await webGoal(threadId))?.status === "active";
-  if (open && !active && !click) await closeCheck(threadId, open, args);
+  if (prompt && !click && (room ? prompt.check?.question && !prompt.check.shared : !active)) await closeCheck(threadId, prompt, args);
   let held: HeldAttributes | null = null;
   if (click) {
     // Eve would hold an answer to a settled request until the running turn ends.

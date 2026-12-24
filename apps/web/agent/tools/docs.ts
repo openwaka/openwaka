@@ -58,6 +58,7 @@ import { settingsActor } from "../lib/verified-chat";
 import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocDataNames, resolveDocData } from "../lib/doc-live-data";
+import { isGoalWake } from "../lib/goal-auth";
 import { webGoalRoom } from "../lib/web-conversation";
 import { reminderChatOf } from "../lib/identity";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
@@ -402,7 +403,9 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   }
   // What a shared goal publishes is for named people, so its creator can update that there too.
   const named = attrs?.webAudience && (action === "create" || action === "update");
-  if (userId && (named || attrs?.scheduledVisibility !== "org")) return { organizationId: orgId, userId, teamOnly: audience !== "direct" && !named };
+  // A web goal's Docs are its owner's, also in checks after the goal opened to the team.
+  const goalCheck = current?.authenticator === "waka-web" && isGoalWake(current);
+  if (userId && (named || goalCheck || attrs?.scheduledVisibility !== "org")) return { organizationId: orgId, userId, teamOnly: audience !== "direct" && !named };
   if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
   if (!scheduled || !attrs) throw new Error("A current workspace member is required.");
   if (action === "create") return teamDocPublisher(orgId);

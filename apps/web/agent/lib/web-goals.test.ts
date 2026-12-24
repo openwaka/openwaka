@@ -18,7 +18,7 @@ import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]
 import { shareChatFile } from "../../lib/api/chat-file";
 import { chatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { approvalCard } from "./approval-fixture";
-import { publishDocTool, readDocTool } from "../tools/docs";
+import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
 import { memoryGrant } from "./memory-scope";
 import { externalOutput } from "./external-output";
@@ -776,6 +776,35 @@ test("web goal Docs use the current people for both speakers and checks, regardl
     }
     await f.people();
     assert.equal((await publish(await speaker(userId), report)).visibility, "team");
+  });
+});
+
+test("a check keeps updating its own Doc after its goal opens to the whole team", async t => {
+  const { actor, row, publish, report, open, ctx, userId, third, people, joined } = await goalPublisher(t);
+  const check = async (hours: number) => {
+    const { nextRunAt } = await changeGoal(actor, row.id, { action: "check", at: new Date(Date.now() + hours * 3600_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, nextRunAt!, { reminderIds: [row.id] });
+    return ctx(jobs[0].auth);
+  };
+  const listed = async (wake: ToolContext) => {
+    const result = await listDocsTool("https://example.test").execute({}, wake);
+    assert.ok("items" in result);
+    return result.items.map(item => item.docId);
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const { docId } = await publish(await check(1), report);
+    await assert.rejects(open(docId, third), /not_found/);
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+    const next = await check(2);
+    assert.deepEqual(await listed(next), [docId]);
+    assert.equal((await publish(next, { docId, expectedVersion: 1, markdown: "Orders sent" })).version, 2);
+    await assert.rejects(open(docId, third), /not_found/);
+    // A new Doc follows the goal, and belongs to its owner.
+    const { doc } = await open((await publish(next, report)).docId, third);
+    assert.deepEqual([doc.visibility, doc.createdByUserId], ["team", userId]);
+    await people(joined);
+    assert.deepEqual(await listed(await check(3)), [doc.id]);
   });
 });
 

@@ -1,25 +1,15 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
-import { z } from "zod";
 
-import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
 import { slackThreadTarget } from "./slack-auth";
-import { RECONNECT, requireScopes, UNCONFIRMED } from "./slack-channel-manage";
-import { readSlackRoom, sanitizedSlackError, slackChannelHasMember, SLACK_VERIFICATION_MS, verificationApi } from "./slack-channel-meta";
+import { RECONNECT, UNCONFIRMED } from "./slack-channel-manage";
+import { sanitizedSlackError, verificationApi } from "./slack-channel-meta";
+import { accessibleFile, unavailableFile, verifiedFileChat, type Chat } from "./slack-file-access";
 import { record, type MemberAuth } from "./tool-support";
 
-const UNAVAILABLE = "This Slack canvas is unavailable here. Check the link and your permissions, share the canvas in this channel or ask in a DM.";
+const UNAVAILABLE = unavailableFile("canvas");
 const READ_LIMIT = 30_000;
-const share = z.object({ access: z.string().optional(), team_id: z.string().optional() });
-const shares = z.record(z.string(), z.array(share));
-const canvasFile = z.object({
-  id: z.string().optional(), filetype: z.string().optional(), mimetype: z.string().optional(),
-  title: z.string(), permalink: z.string().min(1), user: z.string().optional(),
-  org_or_workspace_access: z.string().optional(), teams_shared_with: z.array(z.string()).optional(),
-  dm_mpdm_users_with_file_access: z.array(share.extend({ user_id: z.string() })).optional(),
-  shares: z.object({ public: shares.optional(), private: shares.optional() }).optional(),
-});
 
 function canvasId(value: string | undefined, current?: string) {
   if (value === undefined) {
@@ -31,16 +21,6 @@ function canvasId(value: string | undefined, current?: string) {
   if (!id) throw new Error(UNAVAILABLE);
   return id;
 }
-
-async function verifiedChat(auth: MemberAuth, write: boolean, signal: AbortSignal) {
-  const chat = !automatedTurn(auth) && !auth.current?.attributes.eventRunId && await liveInternalSlackChat(auth).catch(() => null);
-  if (!chat) throw new Error("Slack canvases require a verified member in an internal Slack chat.");
-  const scopes = write ? ["canvases:read", "canvases:write"] : ["canvases:read"];
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(SLACK_VERIFICATION_MS)]);
-  if (!await requireScopes(chat.connection.botToken, scopes, deadline)) throw new Error(UNAVAILABLE);
-  return chat;
-}
-type Chat = Awaited<ReturnType<typeof verifiedChat>>;
 
 async function request(chat: Chat, operation: string, body: object, signal: AbortSignal) {
   const writing = ["canvases.create", "canvases.access.set", "canvases.delete", "canvases.edit"].includes(operation);
@@ -67,7 +47,7 @@ async function request(chat: Chat, operation: string, body: object, signal: Abor
 const content = (markdown: string) => ({ type: "markdown", markdown });
 
 export async function createCanvas(auth: MemberAuth, title: string, markdown: string, signal: AbortSignal) {
-  const chat = await verifiedChat(auth, true, signal);
+  const chat = await verifiedFileChat(auth, "canvas", true, signal);
   const { canvas_id } = await request(chat, "canvases.create", { title, document_content: content(markdown) }, signal);
   if (typeof canvas_id !== "string" || !/^F[A-Z0-9]+$/.test(canvas_id)) throw new Error(UNCONFIRMED);
   const recipients = chat.audience === "direct" || chat.canvas ? { user_ids: [chat.slackUserId] } : { channel_ids: [chat.channelId] };
@@ -86,62 +66,14 @@ export async function createCanvas(auth: MemberAuth, title: string, markdown: st
   return { ok: true, canvas, title };
 }
 
-// Check the person and the audience separately. Bot access alone proves neither.
 async function accessibleCanvas(chat: Chat, id: string, signal: AbortSignal) {
   const info = await request(chat, "files.info", { file: id }, signal);
-  const file = canvasFile.safeParse(info.file).data;
-  if (!file || (file.id && file.id !== id) || (file.filetype !== "quip" && file.mimetype !== "application/vnd.slack-docs")) {
-    throw new Error(UNAVAILABLE);
-  }
-  const { slackUserId, channelId, teamId, connection: { botToken } } = chat;
-  const level = (value?: string) => value === "write" ? 2 : value === "none" ? 0 : 1;
-  const workspace = file.org_or_workspace_access === "write" ? 2 : file.org_or_workspace_access === "read" ? 1 : 0;
-  let visible = chat.audience === "direct" || chat.canvas?.id === id || workspace > 0;
-  let access = file.user === slackUserId ? 2 : workspace;
-  for (const user of file.dm_mpdm_users_with_file_access ?? []) {
-    if (user.user_id === slackUserId) access = Math.max(access, level(user.access));
-  }
-  const channels = new Set<string>();
-  const privateChannels = new Map<string, number>();
-  let foreign = !!file.teams_shared_with?.some(team => team !== teamId);
-  for (const kind of ["public", "private"] as const) {
-    for (const [channel, entries] of Object.entries(file.shares?.[kind] ?? {})) {
-      for (const entry of entries) {
-        channels.add(channel);
-        if (entry.team_id && entry.team_id !== teamId) foreign = true;
-        if (entry.access === "none") continue;
-        if (channel === channelId) visible = true;
-        if (kind === "public" && entry.team_id === teamId) {
-          visible = true;
-          access = Math.max(access, level(entry.access));
-        } else if (kind === "private" && /^[CG][A-Z0-9]+$/.test(channel)) {
-          privateChannels.set(channel, Math.max(privateChannels.get(channel) ?? 0, level(entry.access)));
-        }
-      }
-    }
-  }
-  if (!visible) throw new Error(UNAVAILABLE);
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(SLACK_VERIFICATION_MS)]);
-  // Check this room first, then at most five other private channels or group DMs.
-  const others = [...privateChannels.keys()].filter(channel => channel !== channelId).slice(0, 5);
-  for (const channel of [channelId, ...others]) {
-    const grant = privateChannels.get(channel);
-    if (grant && grant > access && await slackChannelHasMember(botToken, channel, slackUserId, deadline)) access = grant;
-  }
-  if (!access) throw new Error(UNAVAILABLE);
-  // A local team_id doesn't rule out Slack Connect. Unknown rooms cannot authorize a write.
-  let canEdit = access === 2 && !foreign;
-  channels.delete(channelId);
-  for (const channel of channels) {
-    if (!canEdit) break;
-    const { audience } = await readSlackRoom(botToken, channel, deadline);
-    canEdit = audience !== "external" && audience !== "unknown";
-  }
-  return { title: file.title, canvas: file.permalink, canEdit };
+  const { title, permalink, canEdit } = await accessibleFile(chat, "canvas", id, info.file, signal);
+  return { title, canvas: permalink, canEdit };
 }
 
 export async function readCanvas(auth: MemberAuth, canvas: string | undefined, signal: AbortSignal) {
-  const chat = await verifiedChat(auth, false, signal);
+  const chat = await verifiedFileChat(auth, "canvas", false, signal);
   const canvas_id = canvasId(canvas, chat.canvas?.id);
   const file = await accessibleCanvas(chat, canvas_id, signal);
   const { content: markdown } = await request(chat, "canvases.getContent", { canvas_id }, signal);
@@ -173,7 +105,7 @@ type Edit = { canvas?: string; operation: "replace" | "insert_after" | "insert_b
 
 export async function editCanvas(auth: MemberAuth, { canvas, operation, find, markdown }: Edit, signal: AbortSignal) {
   if (operation !== "delete" && !markdown?.trim()) throw new Error("Pass markdown for the new text or title.");
-  const chat = await verifiedChat(auth, true, signal);
+  const chat = await verifiedFileChat(auth, "canvas", true, signal);
   const canvas_id = canvasId(canvas, chat.canvas?.id);
   // Across simultaneous tool calls and server instances, resolve the section only after the preceding edit.
   return db.transaction(async tx => {

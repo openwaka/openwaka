@@ -82,6 +82,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | [`read_slack_channel_file`](../apps/web/agent/tools/slack_channel_history.ts) | Checks a file's share in the selected channel before downloading it to the sandbox for `read_file` or `bash`. | Same as channel history. |
 | [`search_slack`](../apps/web/agent/tools/slack_search.ts) | [Answer a question from public messages and files](channels.md#thread-behavior) with source links. | Members in interactive internal Slack chats only. Never in subagents. |
 | [`create_slack_canvas`](../apps/web/agent/tools/slack_canvas.ts), `read_slack_canvas`, `edit_slack_canvas` | [Create and share a canvas, read it or change one section](channels.md#thread-behavior) on request without an approval card. | Members in interactive internal Slack chats only. Never in subagents. |
+| [`create_slack_list`](../apps/web/agent/tools/slack_list.ts), `read_slack_list`, `edit_slack_list` | [Create and share a Slack List, read it or change rows](channels.md#thread-behavior) on request without an approval card. | Members in interactive internal Slack chats only. Never in subagents. |
 | [`create_slack_channel`](../apps/web/agent/tools/slack_channel_manage.ts), `invite_to_slack_channel`, `join_slack_channel`, `set_slack_channel_topic`, `remove_from_slack_channel`, `archive_slack_channel`, `leave_slack_channel` | Request approval to [create, join, leave or archive a channel, change its topic, invite or remove full members](channels.md#thread-behavior). | Full members in verified internal Slack chats including DMs. Creation requires a Slack workspace admin or owner. Removal and archiving also allow the creator. Topic, removal, archive and leave require channel membership. |
 | `check_teammate_availability` | Read a full teammate’s Slack presence, local time, current status and huddle flag without approval. | Same internal Slack chats. Neither tool group is available in Slack Connect, scheduled runs or subagents. |
 | [`send_slack_form`](../apps/web/agent/tools/slack_form.ts) | Collect [structured answers](channels.md#slack-forms) in the current thread. | Interactive internal Slack conversations only. |
@@ -189,6 +190,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `send_slack_dm` | Slack with approval | — | — | — |
 | `search_slack` | Slack | — | — | — |
 | `create_slack_canvas`, `read_slack_canvas`, `edit_slack_canvas` | Slack | — | — | — |
+| `create_slack_list`, `read_slack_list`, `edit_slack_list` | Slack | — | — | — |
 | `create_slack_channel`, `invite_to_slack_channel`, `join_slack_channel`, `set_slack_channel_topic`, `remove_from_slack_channel`, `archive_slack_channel`, `leave_slack_channel` | Slack with approval | — | — | — |
 | `check_teammate_availability` | Slack | — | — | — |
 | `slack_channel_settings`, `update_slack_channel_settings` | Admin in a verified internal chat | — | — | — |

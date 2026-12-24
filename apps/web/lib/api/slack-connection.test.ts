@@ -181,6 +181,7 @@ test("Slack install redirects with the manifest scopes and a sealed, callback-on
   const scopes = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g);
   assert.ok(scopes?.includes("channels:join"));
   assert.ok(scopes?.includes("canvases:read") && scopes.includes("canvases:write"));
+  assert.ok(scopes?.includes("lists:read") && scopes.includes("lists:write"));
   assert.deepEqual(url.searchParams.get("scope")!.split(","), scopes);
   assert.match(setCookie, /; Path=\/api\/slack\/oauth\/callback; Max-Age=1800; HttpOnly; SameSite=Lax; Secure$/);
   assert.ok(state);

@@ -6,7 +6,7 @@ import { plan, freshRun, childIssues, inference, checkResults } from "./run-ever
 import { checkCeiling } from "./e2e/fake-everyday.mjs";
 
 const floors = Object.fromEntries(baseline.scenarios.filter(s => s.mode === "protocol").map(s => [s.id, s.deterministic]));
-const core = "E01 E02 E03 E04 E09 E10 E11 E16 E17 E18 E23 E24 E25 E29 E30 E31 E35 E36 E37 E41 E44 E46 E47 E51 E52 E53".split(" ");
+const core = "E01 E02 E03 E04 E09 E10 E11 E16 E17 E18 E23 E24 E25 E29 E30 E31 E35 E36 E37 E41 E44 E46 E47 E51 E52 E53 E54".split(" ");
 const credit = ["E12", "E42", "E43"];
 const offline = () => [JSON.stringify({ everyday: { external: 0, liveModels: 0, transcriptions: 0 } })];
 

@@ -20,6 +20,8 @@ export default defineEval<typeof config>({
         const { session, request } = await web.park([goal({ action: "start", title: "Check orders",
           doneWhen: "Report the confirmed quantity", plan: ["Read the count"], capCredits: 500, connectionIds: [mail.row] })], "Start order review");
         f.check(request.prompt.includes("Read the count"), "plan on the start card");
+        const draft = (prompt = "") => prompt.split("opened this conversation to start one goal").length - 1;
+        f.check(draft(f.models.at(-1)), "Waka knows that the conversation is for a new goal", 1);
         f.check((await web.history()).goalId, "no goal before approval", null);
         await web.send("Approve", { answer: { interactionId: request.interactionId, optionId: "approve" } });
         await bounded(session.nextTurn(), "approved start", f.signal);
@@ -64,7 +66,9 @@ export default defineEval<typeof config>({
         }
         const second = await f.web(actor, "goal-" + id());
         for (const other of [main, second]) {
+          const from = f.models.length;
           f.check(contains((await other.send("Independent chat " + f.key)).text, "Separate reply."), other.conversation + " stays available");
+          f.check(draft(f.models[from]), other.conversation + " purpose", other === second ? 1 : 0);
         }
         const before = (await main.history()).messages;
         // A second wake must queue behind the card, without consuming its answer.
@@ -85,6 +89,7 @@ export default defineEval<typeof config>({
         f.check((await web.send("Approve", answer)).status, "reject duplicate approval", 409);
         f.check(mail.attempts().length, "one approved send", 1);
         f.check(f.models[start]?.includes("Start order review"), "check sees earlier conversation");
+        f.check(draft(f.models.at(-1)), "a running goal is no draft", 1);
         f.check(waiting.interactions.some(i => i.status === "open"), "question stays open");
         f.check(contains((await web.history()).messages, "How many orders?"), "web history has the question");
         f.check(contains((await row()).board, "waitingFor"), "question appears in Activity");

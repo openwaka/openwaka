@@ -13,11 +13,12 @@ import { z } from "zod";
 import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
-import type { Delivery } from "eve/sessions";
+import { SessionNotActiveError, type Delivery } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continueRun } from "../lib/continued-run";
 import { isGoalWake } from "../lib/goal-auth";
+import { GOAL_DRAFT } from "../lib/goals";
 import { failScheduledRun, finishScheduledRun, type RunLink } from "../lib/scheduled-result";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun } from "../lib/tool-support";
@@ -58,6 +59,7 @@ import {
   trackOpenedInteraction,
   trackSettledInteraction,
   type ApprovalUxState,
+  type PendingApprovalRecord,
 } from "../lib/approval-ux";
 import type { SignInScope } from "../lib/connector-sign-in";
 import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
@@ -83,6 +85,8 @@ const RECEIPT_TTL = 24 * 60 * 60 * 1000;
 const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** The turn that took in this person's latest message, kept until it settles. `since` is when it took that message in. */
 type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; memberId?: string; messageId?: string; since?: number };
+/** What a goal conversation waits on. A check has its own issuer, so Eve holds the owner's messages back while a request of a check is open. */
+type GoalPrompt = { id: string; check?: { sessionId: string; turnId: string; card?: PendingApprovalRecord } };
 const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 
 type TrackedWebSignIn = {
@@ -178,11 +182,14 @@ const state = createPostgresState({
   keyPrefix: "web",
 });
 
+/** A goal conversation holds one goal, from the approved start on. */
+const webGoal = (threadId: string) => db.query.reminder.findFirst({
+  where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } }, columns: { id: true, status: true },
+});
+
 async function openWebGoal(threadId: string) {
-  return db.query.reminder.findFirst({
-    where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true }, status: { in: ["active", "paused"] } },
-    columns: { id: true },
-  });
+  const goal = await webGoal(threadId);
+  return goal && ["active", "paused"].includes(goal.status) ? goal : undefined;
 }
 
 // Uploads, sign-in results and answered cards must survive the same idle gaps as the conversation.
@@ -219,23 +226,24 @@ export async function retireWebTurn(threadId: string, sessionId: string, turnId:
       AND value::jsonb ->> 'turnId' = ${turnId}`);
 }
 
-async function showPrompt(channelState: object, session: Parameters<typeof approvalShown>[1],
+async function showPrompt(channelState: object, session: NonNullable<Parameters<typeof approvalShown>[1]> & { turn: { id: string } },
   prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, comment?: { heading: string; note: string }) {
-  const attrs = session?.auth.current?.attributes;
-  if (!session || typeof attrs?.webThreadId !== "string") return;
+  const attrs = session.auth.current?.attributes;
+  if (typeof attrs?.webThreadId !== "string") return;
   if (!await webTurnAllowed(session.auth.current)) return;
   await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
   approvalShown(channelState, session, prompt.interactionId, locale);
   const webGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
-  // A wake has its own issuer. Eve queues ordinary messages behind it while paused,
-  // so address a typed answer to the question that was actually shown.
   const goalId = webGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
   if (webGoal && prompt.request.kind !== "sign-in") {
     await state.set(`prompt:${attrs.webThreadId}`, {
-      id: prompt.interactionId, question: prompt.request.kind === "question" && isGoalWake(session.auth.current),
-    }, goalId ? undefined : WEB_HISTORY_TTL_MS);
+      id: prompt.interactionId,
+      ...(isGoalWake(session.auth.current) && { check: {
+        sessionId: session.id, turnId: session.turn.id, card: (channelState as ApprovalUxState).wakaPendingApprovals?.[prompt.interactionId],
+      } }),
+    } satisfies GoalPrompt, goalId ? undefined : WEB_HISTORY_TTL_MS);
   }
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
@@ -542,9 +550,17 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     return;
   }
   if (click) return { delivery: await bridge.respond([click], options), member, run: Boolean(held) };
-  if (!uploads.length && !meta?.run && parseWebThreadId(thread.id)?.conversation) {
-    const prompt = await state.get<{ id: string; question: boolean }>(`prompt:${thread.id}`);
-    if (prompt?.question) return { delivery: await bridge.respond([{ interactionId: prompt.id, text: message.text }], options), member };
+  // `chat` already closed a check that these words do not answer.
+  const open = await openPrompt(thread.id);
+  const words = typeof content === "string" ? content : content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n\n");
+  const answer = open && answerToCheck(open, words);
+  // Marked before Eve has it, as a click is. The owner's next message must not close a check that is already answered.
+  if (answer && await state.setIfNotExists(answeredKey(thread.id, answer.interactionId), true, await webHistoryTtl(thread.id))) {
+    const delivery = await bridge.respond([answer], options).catch(async (error: unknown) => {
+      await state.delete(answeredKey(thread.id, answer.interactionId));
+      throw error;
+    });
+    return { delivery, member };
   }
   if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
@@ -552,13 +568,28 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // A message about a run answers nothing that is still open: not a time-limit card, whose buttons can be typed, and not a
     // request in this chat. Eve can match that one before it calls `deliver` below.
     const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
+    const draft = parseWebThreadId(thread.id)?.conversation && !await webGoal(thread.id);
     return { run: Boolean(answer), delivery: answer ?? await bridge.send(input, {
-      ...options, turnPolicy,
+      ...options, turnPolicy, ...(draft && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     }) };
   };
   const sent = (!room && typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null) ?? await send();
   return { ...sent, member };
+}
+
+/** What a goal conversation waits on, until the first answer. Eve can take a moment longer to record that answer. */
+async function openPrompt(threadId: string) {
+  const prompt = parseWebThreadId(threadId)?.conversation ? await state.get<GoalPrompt>(`prompt:${threadId}`) : null;
+  return prompt && !await state.get(answeredKey(threadId, prompt.id)) ? prompt : null;
+}
+
+/** How the owner's words answer what a goal's check asked: a question takes any words, a card only those of an option. */
+function answerToCheck({ id, check }: GoalPrompt, words: string) {
+  if (!check) return null;
+  if (!check.card) return { interactionId: id, text: words };
+  const typed = resolveTypedApprovalInput({ wakaPendingApprovals: { [id]: check.card } }, words);
+  return typed.kind === "answer" ? typed.answer : null;
 }
 
 /** The open request a click answers, and the option it picks. */
@@ -988,7 +1019,7 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   if (!route || route.transport === "websocket") return new Response("Not found", { status: 404 });
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
-  const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: { role?: string; metadata?: Record<string, unknown>; parts?: { text?: string }[] }[] } | null;
+  const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: { role?: string; metadata?: Record<string, unknown>; parts?: { type?: string; text?: string }[] }[] } | null;
   const last = Array.isArray(body?.messages) ? body.messages.at(-1) : null;
   const meta = last?.metadata;
   const click = clickedAnswer.safeParse(meta?.answer).data;
@@ -1006,12 +1037,26 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
     // Reserve drafts too, before the first model charge or goal start.
     await ensureChat({ organizationId: member.orgId, platform: "web", channelId: threadId, threadRootId: member.memberId, chatType: "p2p" });
   }
+  await state.connect();
+  // Only the owner's words can answer or close a check. A colleague's wait behind it.
+  const open = room?.participant ? null : await openPrompt(threadId);
+  // A paused or ended goal does nothing with an answer to its check.
+  const active = !open?.check || (await webGoal(threadId))?.status === "active";
+  if (open?.check && !click) {
+    const parts = Array.isArray(last?.parts) ? last.parts : [];
+    const files = parts.some(part => part?.type === "file");
+    const words = parts.map(part => typeof part?.text === "string" ? part.text : "").join("");
+    if ((files || words.trim()) && (!active || (files && open.check.card) || !answerToCheck(open, words))) {
+      // Close the check, as a message in the main chat withdraws what is open there. The message then starts its own turn.
+      await args.attachSession(open.check.sessionId).cancel({ turnId: open.check.turnId })
+        .catch((error: unknown) => { if (!(error instanceof SessionNotActiveError)) throw error; });
+      await state.delete(`prompt:${threadId}`);
+    }
+  }
   let held: HeldAttributes | null = null;
   if (click) {
     // Eve would hold an answer to a settled request until the running turn ends.
-    await state.connect();
-    if (parseWebThreadId(threadId)?.conversation && !click.interactionId.startsWith("run-") &&
-        (await state.get<{ id: string }>(`prompt:${threadId}`))?.id !== click.interactionId) {
+    if (parseWebThreadId(threadId)?.conversation && !click.interactionId.startsWith("run-") && (open?.id !== click.interactionId || !active)) {
       return new Response(null, { status: 409 });
     }
     if (!await state.setIfNotExists(answeredKey(threadId, click.interactionId), true, await webHistoryTtl(threadId))) {

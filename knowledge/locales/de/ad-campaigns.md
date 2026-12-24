@@ -2,7 +2,7 @@
 id: ad-campaigns
 title: Werbekampagnen
 summary: Team-Admins verbinden Werbekonten bei Meta, Google, TikTok und mehr im Chat; Mitglieder erhalten Berichte und erstellen Kampagnen, pausiert angelegt, mit Freigabe vor jeder Änderung.
-source: 944d1a5dbd38
+source: 457b5dd85fc1
 ---
 
 ## Überblick
@@ -30,7 +30,7 @@ Ein Team-Admin verbindet jedes Werbekonto einmal, in einem direkten Chat mit Wak
 
 - Jede Änderung fragt die Person, die sie angefordert hat, und nur diese Person kann sie freigeben. Änderungen, die Geld kosten können, etwa eine neue Kampagne, ein höheres Budget oder das Aktivieren der Auslieferung, fragen immer, auch wenn sie klein sind.
 - Budgets sind ganze Einheiten der Währung des Werbekontos: 50 bedeutet 50,00 in dieser Währung, nicht Cent. Datumsangaben ohne Zeitzone gelten in der Zeitzone des Werbekontos.
-- Geplante Aufgaben können Werbedaten lesen und Berichte senden, aber keine Änderungen vornehmen. Bitten Sie im Chat um Änderungen.
+- Automatisierungen können Werbedaten lesen und Berichte senden, aber keine Änderungen vornehmen. Bitten Sie im Chat um Änderungen.
 - Nur Team-Admins verbinden oder trennen Werbekonten, und nur in einem direkten Chat, weil der Anmeldelink privat ist. In einem Gruppenchat bittet Waka den Admin, ihm direkt zu schreiben. Dasselbe gilt für Änderungen daran, wer ein Werbekonto oder eine Seite nutzen oder verwalten darf, etwa eine Person einladen oder ein Google-Verwaltungskonto verknüpfen, sowie für das Anlegen eines Werbekontos und Änderungen an seinen Einstellungen, seinem Ausgabenlimit, seiner Abrechnung oder seinen Standard-Conversion-Zielen. Kampagnen, Anzeigengruppen, Anzeigen, Creatives und Zielgruppen können Mitglieder weiterhin ändern, jeweils mit eigener Freigabe.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Werbung, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal. In Microsoft Teams ist Werbung nicht verfügbar.
 - Eine Freigabe muss in eine Chatnachricht passen. Waka lässt keine Details weg: Hat eine Änderung zu viele für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.

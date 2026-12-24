@@ -2,7 +2,7 @@
 id: slack-forms
 title: Antworten in Slack sammeln
 summary: Bitten Sie Waka um ein Formular für sich oder Ihr Team. Alle im Thread sehen, wer welche Antworten gesendet hat.
-source: 6d776a8843c8
+source: 4f03e4a77592
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Waka kann mehrere Angaben auf einmal oder dieselben Informationen von mehreren P
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nutzen Sie eine Direktnachricht oder einen von Waka als intern bestätigten Kanal oder Gruppenchat. Nur Vollmitglieder des Arbeitsbereichs im Gespräch können antworten. In geplanten Aufgaben und Gesprächen mit Gästen oder anderen Organisationen sind Formulare nicht verfügbar.
+Nutzen Sie eine Direktnachricht oder einen von Waka als intern bestätigten Kanal oder Gruppenchat. Nur Vollmitglieder des Arbeitsbereichs im Gespräch können antworten. In Automatisierungen und Gesprächen mit Gästen oder anderen Organisationen sind Formulare nicht verfügbar.
 
 ## Verwendung
 

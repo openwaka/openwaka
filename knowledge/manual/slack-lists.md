@@ -28,7 +28,7 @@ Ask in an internal [Slack](channel-slack.md) chat with verified full members. Li
 ## Limits and boundaries
 
 - You and Waka both need access. In channels and group DMs, the list must also be visible there. Waka can edit only if you can and the list has no external or unverified shares.
-- Lists are unavailable in Slack Connect, chats with guests and scheduled tasks.
+- Lists are unavailable in Slack Connect, chats with guests and automations.
 - Waka adds up to 50 rows at a time. It can write text, numbers, dates, checkboxes, choices, full workspace members and links. Other columns are read-only. Long values may be cut short.
 
 ## Common misconceptions

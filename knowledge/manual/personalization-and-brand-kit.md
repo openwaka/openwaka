@@ -30,7 +30,7 @@ In the [Microsoft Teams pilot](channel-teams.md), private chats and verified int
 
 ## Limits and boundaries
 
-The tone applies across chats. Waka uses standing instructions and automatically checks the brand kit for styled work in verified internal chats and team tasks. Personal scheduled tasks and Slack or Teams rooms with external, guest or unverified participants skip these defaults. A Slack Connect channel with team file access may still reach shared brand files. Keep secrets out of both.
+The tone applies across chats. Waka uses standing instructions and automatically checks the brand kit for styled work in verified internal chats and team automations. Personal automations and Slack or Teams rooms with external, guest or unverified participants skip these defaults. A Slack Connect channel with team file access may still reach shared brand files. Keep secrets out of both.
 
 ## Common misconceptions
 

@@ -15,10 +15,10 @@ ownerDoc: docs/agent.md
 
 Waka can work with two sets of saved files:
 
-- Team files are available in direct chats, verified internal Slack and [Teams](channel-teams.md) rooms, enabled [Slack Connect channels](channel-slack.md) and team tasks in those chats.
-- Your private files belong to you. Only your own chats and your personal scheduled tasks can open them.
+- Team files are available in direct chats, verified internal Slack and [Teams](channel-teams.md) rooms, enabled [Slack Connect channels](channel-slack.md) and team automations in those chats.
+- Your private files belong to you. Only your own chats and your personal automations on a schedule can open them.
 
-Waka works in your private files by default (in the team files for an internal Slack or Teams room or a team task), and keeps drafts apart from finished work.
+Waka works in your private files by default (in the team files for an internal Slack or Teams room or a team automation), and keeps drafts apart from finished work.
 
 In Slack Connect rooms without team access, external Teams rooms, rooms with guests and rooms Waka cannot verify, team and private files are unavailable. In Slack, Waka can still run scripts and create files in a temporary folder there. For long reports, ask for a new Doc or a PDF. Review them in your Slack DM before sharing. Approving a Doc makes it public to anyone with the link.
 

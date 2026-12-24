@@ -2,14 +2,14 @@
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
 summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: a2355bdd22c1
+source: f4e823549363
 ---
 
 ## O que faz
 
 Estas três funções são independentes das [respostas sem @menção](channel-slack.md). A cobertura de ausências tem prioridade.
 
-- **Heartbeat** procura trabalho parado: uma tarefa da equipe que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. A Waka diz o que está parado e oferece um próximo passo.
+- **Heartbeat** procura trabalho parado: uma automação da equipe que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. A Waka diz o que está parado e oferece um próximo passo.
 - **Descoberta de rotinas** (Workflow Discovery) procura trabalho que as pessoas repetem à mão, como um relatório que alguém escreve toda sexta-feira. A Waka conta a essa pessoa o que notou e se oferece para assumir.
 - **Cobertura de ausências** responde a uma pergunta factual na thread quando o colega mencionado está ausente. Fica desativada até um admin ativá-la.
 
@@ -21,13 +21,13 @@ As três precisam de um [workspace do Slack conectado](channel-slack.md) e usam 
 
 Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, ficam desativadas até um admin ativar cada uma. Conectar o Slack não as inicia. Toda a equipe pode vê-las. Só admins podem ativá-las, pausá-las, retomá-las ou ativar a cobertura.
 
-A Waka lê as tarefas da equipe, os Docs da equipe e os canais públicos em que entrou. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
+A Waka lê as automações da equipe, os Docs da equipe e os canais públicos em que entrou. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
 
 ## Como usar
 
-1. Ver as rotinas: abra "Tarefas agendadas" e escolha "Rotinas do sistema". Cada linha mostra a próxima verificação ou por que a rotina não está rodando.
+1. Ver as rotinas: abra "Automações" e escolha "Rotinas do sistema". Cada linha mostra a próxima verificação ou por que a rotina não está rodando.
 2. Admins podem ativar, pausar ou retomar uma rotina na linha correspondente. A pausa impede novos envios mesmo durante uma verificação. Só um admin pode desfazer uma pausa manual.
-3. Aceitar uma oferta: responda na mesma thread ou DM, por exemplo “Sim, pode configurar.” A Waka pergunta o que não estiver claro, como o horário ou o canal, e mostra a tarefa para você aprovar. Nada é criado antes disso. Veja [Tarefas agendadas](scheduled-tasks.md).
+3. Aceitar uma oferta: responda na mesma thread ou DM, por exemplo “Sim, pode configurar.” A Waka pergunta o que não estiver claro, como o horário ou o canal, e mostra a automação para você aprovar. Nada é criado antes disso. Veja [Automações](scheduled-tasks.md).
 4. Ativar a cobertura (admins): em "Configurações → Membros", abra a aba "Configurações" e ative "Cobrir colegas ausentes". Admins também podem mudar as duas configurações [pelo chat](change-settings-in-chat.md).
 5. Ter cobertura: use um status do Slack que mostre sua ausência, como “Férias”, “Fora do escritório” ou 🌴. Quando um colega mencionar você em um canal, a Waka pode responder na thread. A resposta diz que é em seu lugar, traz o link da fonte e avisa que a Waka não pode aprovar nem decidir nada por você.
 6. Voltar: remova o status. Depois da sua próxima mensagem em um canal em que a Waka está, ela envia uma DM com links de até cinco threads que respondeu nos últimos 30 dias.
@@ -46,8 +46,8 @@ Quando a equipe fica sem atividade:
 ## Limites
 
 - Uma verificação envia no máximo uma mensagem em canal e cinco DMs. Cada DM trata só do trabalho da própria pessoa.
-- As Rotinas do sistema nunca leem canais privados, DMs, canais compartilhados com outras empresas, tarefas pessoais, arquivos privados ou memória pessoal.
-- A Waka não cria tarefas, não edita Docs nem altera outros apps durante uma verificação ou resposta de cobertura. Se o trabalho termina em algo sensível, como e-mails a clientes ou pagamentos, ela oferece um rascunho para uma pessoa revisar.
+- As Rotinas do sistema nunca leem canais privados, DMs, canais compartilhados com outras empresas, automações pessoais, arquivos privados ou memória pessoal.
+- A Waka não cria automações, não edita Docs nem altera outros apps durante uma verificação ou resposta de cobertura. Se o trabalho termina em algo sensível, como e-mails a clientes ou pagamentos, ela oferece um rascunho para uma pessoa revisar.
 - A cobertura só responde com fatos encontrados em Docs da equipe ou mensagens de canais. Ela fica em silêncio diante de aprovações, decisões, opiniões, promessas e assuntos confidenciais, e quando não encontra uma fonte.
 - A cobertura responde uma vez por thread, e só se a mensagem mencionar um colega ausente e mais ninguém. Não funciona em DMs, DMs em grupo nem em canais com convidados ou outras empresas. Se o colega ausente já respondeu, a Waka não interfere.
 - Se uma verificação for interrompida, a Waka não a repete. Ela continua na próxima.
@@ -55,6 +55,6 @@ Quando a equipe fica sem atividade:
 ## Equívocos comuns
 
 - “A Waka está quieta, então deve estar com defeito.” O silêncio é o resultado normal. "Rotinas do sistema" mostra a próxima verificação.
-- “As Rotinas do sistema são minhas tarefas agendadas.” Não. Você não pode mudar o horário nem as instruções delas. Para um relatório fixo, crie uma [tarefa agendada](scheduled-tasks.md).
+- “As Rotinas do sistema são minhas automações.” Não. Você não pode mudar o horário nem as instruções delas. Para um relatório fixo, crie uma [automação](scheduled-tasks.md).
 - “A Waka pode aprovar algo enquanto um gestor está fora.” Não. Ela só repete o que a equipe já registrou.
 - “Pausar as rotinas também desativa a cobertura.” Não. A cobertura tem um controle próprio em "Membros".

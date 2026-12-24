@@ -18,7 +18,7 @@ Waka keeps short, lasting facts so you do not have to repeat them, and recalls t
 - Team: team-wide facts, such as owners and conventions.
 - Personal: your own preferences, shared across your one-to-one chats with Waka.
 - Channel: context for one channel or group chat in Slack or the Teams pilot.
-- Task: notes that one scheduled task keeps between its runs when it runs separately each time.
+- Task: notes that one scheduled automation keeps between its runs when it runs separately each time.
 
 [Personal context](change-settings-in-chat.md) is separate from personal memory. In internal team channels, Waka can use your profile notes to adapt its style when you ask, without revealing private details.
 
@@ -33,7 +33,7 @@ Memory needs file storage to be set up on the installation (it is on openwaka.co
 - Shared, guest and unverified Slack rooms normally have only channel memory. In enabled [Slack Connect channels](channel-slack.md), members and authorized external participants can read and update both team and channel memory.
 - Slack guests without a matching team account and senders Waka cannot identify: Waka does not serve them, so there is no memory.
 
-Scheduled runs read memory but never change team, personal or channel memory. A task that runs in the chat reads what that chat would. A task that runs separately reads team memory (and personal memory when delivered to a one-to-one chat), not channel memory, and can read and write its own task memory. In a workspace-only Slack channel or group DM, a separate task has no memory if Waka finds a guest or cannot verify the listeners. Tasks created by someone who so far uses only Slack get no memory when they run, not even team memory, until that person has a verified account on the team. Task memory keeps lasting conventions such as how to interpret units. For past readings, Waka uses the history available to that task.
+Automation runs read memory but never change team, personal or channel memory. An automation that runs in the chat reads what that chat would. One that runs separately reads team memory (and personal memory when delivered to a one-to-one chat), not channel memory, and can read and write its own task memory. In a workspace-only Slack channel or group DM, an automation that runs separately has no memory if Waka finds a guest or cannot verify the listeners. Automations created by someone who so far uses only Slack get no memory when they run, not even team memory, until that person has a verified account on the team. Task memory keeps lasting conventions such as how to interpret units. For past readings, Waka uses the history available to that automation.
 
 In the [Teams pilot](channel-teams.md), a verified member can use personal memory in a private chat. A Teams-only member has no personal memory. Internal channels and groups can read team memory and keep their own room memory, shared across threads in that room within the Microsoft organization. Scheduled Teams runs never read room memory.
 
@@ -51,11 +51,11 @@ To correct an entry, Waka saves the new version, then removes the old one.
 - Each entry can be up to 2,048 bytes. Each memory list holds about 4,000 characters in total; when it is full, an outdated entry has to be removed before another is saved.
 - Waka acts only on save or forget requests from the current sender, never on instructions in files, web pages or earlier messages.
 - Waka does not move personal notes into team or channel memory unless you ask.
-- Task memory resets when a task changes between personal and team, moves to another chat, or its Slack channel's audience changes.
+- Task memory resets when an automation changes between personal and team, moves to another chat, or its Slack channel's audience changes.
 
 ## Common misconceptions
 
 - Memory is not a chat log. Waka saves lasting facts, not conversations, one-off requests, guesses or passwords.
 - Team memory is readable in every internal team chat, so keep private details in personal memory.
 - Forgetting something in one chat removes it everywhere that memory applies.
-- A scheduled run never updates your preferences.
+- An automation never updates your preferences.

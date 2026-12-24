@@ -15,7 +15,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 These three features are separate from [replies without an @mention](channel-slack.md). Away cover takes priority if both apply.
 
-- **Heartbeat** looks for stuck work: a team task that keeps failing, a question nobody answered, or a Doc that recent messages show is out of date. Waka says what is stuck and offers one next step.
+- **Heartbeat** looks for stuck work: a team automation that keeps failing, a question nobody answered, or a Doc that recent messages show is out of date. Waka says what is stuck and offers one next step.
 - **Workflow Discovery** looks for work people repeat by hand, such as a report someone writes every Friday. Waka tells that person what it noticed and offers to take it over.
 - **Out-of-office cover** answers a factual question in a thread when the teammate you mentioned is away. It is off until an admin turns it on.
 
@@ -27,13 +27,13 @@ All three need a [connected Slack workspace](channel-slack.md) and use the team'
 
 Heartbeat and Workflow Discovery, together called System routines, are off until an admin turns each one on. Connecting Slack does not start them. Everyone on the team can see them. Only admins can turn them on, pause or resume them, or turn cover on.
 
-Waka reads team tasks, team Docs and the public channels it has joined. Out-of-office cover can also read the private channel where the question was asked.
+Waka reads team automations, team Docs and the public channels it has joined. Out-of-office cover can also read the private channel where the question was asked.
 
 ## How to use it
 
-1. See the routines: open **Scheduled tasks** and choose **System routines**. Each row shows the next check, or why the routine is not running.
+1. See the routines: open **Automations** and filter by **System routines**. Each row shows the next check, or why the routine is not running.
 2. Admins can turn on, pause or resume a routine on its row. Pausing stops further messages even during a check. Only an admin can lift a manual pause.
-3. Accept an offer: reply in the same thread or DM, for example “Yes, please set that up.” Waka asks about anything unclear, such as the time or the channel, and shows you the task to approve. Nothing is set up before that. See [Scheduled tasks](scheduled-tasks.md).
+3. Accept an offer: reply in the same thread or DM, for example “Yes, please set that up.” Waka asks about anything unclear, such as the time or the channel, and shows you the automation to approve. Nothing is set up before that. See [Automations](scheduled-tasks.md).
 4. Turn on cover (admins): in **Settings → Members**, open the **Settings** tab and switch on **Cover for out-of-office teammates**. Admins can also change both settings [in chat](change-settings-in-chat.md).
 5. Be covered: set a Slack status that shows you are away, such as “Vacation”, “Out of office” or 🌴. When a colleague mentions you in a channel, Waka can answer in the thread. The reply names you, links its source and says that Waka cannot approve or decide anything for you.
 6. Come back: clear the status. After your next message in a channel Waka has joined, Waka sends you one DM with links to up to five threads it answered in the last 30 days.
@@ -52,8 +52,8 @@ When a team goes quiet:
 ## Limits and boundaries
 
 - One check sends at most one channel post and five DMs. Each DM is only about that person's own work.
-- System routines never read private channels, DMs, channels shared with other companies, personal tasks, private files or personal memory.
-- Waka does not create tasks, edit Docs or change other apps during a check or a cover answer. For work that ends in something sensitive, such as customer emails or payments, it offers a draft for a person to review.
+- System routines never read private channels, DMs, channels shared with other companies, personal automations, private files or personal memory.
+- Waka does not create automations, edit Docs or change other apps during a check or a cover answer. For work that ends in something sensitive, such as customer emails or payments, it offers a draft for a person to review.
 - Cover answers only facts found in team Docs or channel messages. It stays silent on approvals, decisions, opinions, promises and confidential topics, and when it finds no source.
 - Cover answers once per thread, and only if the message mentions one absent teammate and nobody else. It does not work in DMs, group DMs, or channels with guests or other companies. It stays out if the absent teammate has already replied.
 - If a check is interrupted, Waka does not repeat it. It continues at the next check.
@@ -61,6 +61,6 @@ When a team goes quiet:
 ## Common misconceptions
 
 - “Waka is quiet, so it must be broken.” Silence is the normal result. **System routines** shows the next check.
-- “System routines are my scheduled tasks.” No. You cannot edit their time or instructions. For a fixed report, create a [scheduled task](scheduled-tasks.md).
+- “System routines are my automations.” No. You cannot edit their time or instructions. For a fixed report, create an [automation](scheduled-tasks.md).
 - “Waka can approve something while a manager is away.” No. It only repeats what the team has written down.
 - “Pausing the routines also stops cover.” No. Cover has its own switch in Members.

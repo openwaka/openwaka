@@ -2,14 +2,14 @@
 id: aisa-web-data
 title: Dados da web em tempo real e chamadas pagas da AIsa
 summary: A Waka busca na web por conta própria e usa chamadas pagas da AIsa para dados em tempo real (empresas, preços, redes sociais, finanças) e para gerar imagens ou vídeos, informando o preço antes.
-source: ffa237f78429
+source: 9cb46538dbf3
 ---
 
 ## O que faz
 
 A Waka pode buscar na web pública e ler páginas públicas por conta própria. Para informações mais aprofundadas ou estruturadas, ela usa a AIsa, um catálogo integrado de serviços pagos de dados em tempo real: notícias, clima, produtos, preços e marketplaces, empresas e pessoas, SEO, finanças e ações, e redes sociais. A AIsa também oferece serviços pagos de geração, como imagens e vídeos curtos. A Waka cita as fontes com exatidão e diz o que não conseguiu verificar.
 
-Ao fazer várias consultas, o Waka informa o que encontrou em cada uma e quais resultados não conseguiu verificar. Um resultado vazio significa que o serviço concluiu a consulta sem encontrar correspondências. Se algumas consultas falharem, você ainda recebe os outros resultados. O Waka indica quais consultas podem ser repetidas depois de corrigir os dados, recuperar o acesso, adicionar saldo ou aguardar o fim do limite temporário de solicitações. Se o serviço enviar respostas conflitantes para uma consulta ou omitir seu estado, o valor cotado conta para o orçamento enquanto a cobrança real permanece sem confirmação. O Waka bloqueia uma nova tentativa paga na mesma conversa ou na mesma execução agendada com orçamento.
+Ao fazer várias consultas, o Waka informa o que encontrou em cada uma e quais resultados não conseguiu verificar. Um resultado vazio significa que o serviço concluiu a consulta sem encontrar correspondências. Se algumas consultas falharem, você ainda recebe os outros resultados. O Waka indica quais consultas podem ser repetidas depois de corrigir os dados, recuperar o acesso, adicionar saldo ou aguardar o fim do limite temporário de solicitações. Se o serviço enviar respostas conflitantes para uma consulta ou omitir seu estado, o valor cotado conta para o orçamento enquanto a cobrança real permanece sem confirmação. O Waka bloqueia uma nova tentativa paga na mesma conversa ou na mesma automação com orçamento.
 
 ## Disponibilidade e pré-requisitos
 
@@ -25,7 +25,7 @@ Consultas pequenas rodam sem interromper você. A Waka pede sua aprovação ante
 
 Escolha **Aprovar** para liberar só este lote, **Aprovar até US$1** (ou o valor indicado) para definir um orçamento total ou **Recusar**. Também dá para pedir um valor específico de até US$ 100, por exemplo “Use US$ 3 para esta pesquisa”. Confirme o valor no cartão.
 
-O orçamento vale só para você nesta conversa ou thread do Slack por sete dias. Inclui gastos anteriores e consultas em andamento. Dentro desse orçamento, os limites padrão deixam de valer. Se o próximo lote passar do saldo, a Waka mostra quanto já foi usado e pede nova aprovação. Alterar o orçamento mantém os gastos anteriores. Tarefas agendadas têm orçamentos separados.
+O orçamento vale só para você nesta conversa ou thread do Slack por sete dias. Inclui gastos anteriores e consultas em andamento. Dentro desse orçamento, os limites padrão deixam de valer. Se o próximo lote passar do saldo, a Waka mostra quanto já foi usado e pede nova aprovação. Alterar o orçamento mantém os gastos anteriores. Automações têm orçamentos separados.
 
 ## Limites
 
@@ -33,9 +33,9 @@ O orçamento vale só para você nesta conversa ou thread do Slack por sete dias
 - Um lote tem no máximo 20 chamadas.
 - A geração de vídeo e outras tarefas demoradas terminam depois que a Waka responde e são cobradas quando terminam, não quando começam. A Waka reserva o valor cotado no início; ele conta uma única vez no seu orçamento, e consultar o andamento é gratuito. A equipe paga o custo final, que pode ser menor ou maior que o valor reservado. Uma tarefa que falha ou é cancelada não é cobrada. Créditos reservados não podem ser gastos e não acionam a recarga automática. Se eles cobrirem todos os créditos restantes, novos pedidos ficam pausados até as tarefas terminarem ou até que créditos sejam adicionados. A página Cobrança mostra o saldo antes dos valores reservados.
 - Se alguma consulta não tiver preço máximo, o cartão de aprovação avisa que o custo real pode ser maior, mesmo quando a estimativa é zero.
-- Tarefas agendadas não podem responder a aprovações na hora. Por padrão, consultas que levariam a execução acima de US$ 0,30 são recusadas em execuções agendadas, a menos que você pré-aprove um orçamento de dados AIsa por execução ao criar ou editar a tarefa. Definir o orçamento da tarefa como US$ 0,00 bloqueia consultas pagas ou sem teto garantido.
+- Automações não podem responder a aprovações na hora. Por padrão, consultas que levariam a execução acima de US$ 0,30 são recusadas em automações, a menos que você pré-aprove um orçamento de dados AIsa por execução ao criar ou editar a automação. Definir o orçamento da automação como US$ 0,00 bloqueia consultas pagas ou sem teto garantido.
 - Com a cobrança ativada, a Waka recusa uma consulta cujo orçamento passa dos créditos que restam à equipe e avisa que a equipe não tem créditos suficientes. Quando o saldo chega a zero, a Waka não aceita pedidos até que créditos sejam adicionados. Admins recebem um link para a página "Cobrança"; os outros membros são orientados a falar com um admin.
-- Se uma chamada paga passar do tempo limite, ela pode ter rodado e sido cobrada mesmo assim. No chat e em execuções agendadas com orçamento, a Waka bloqueia repetir a mesma chamada que atingiu o tempo limite e interrompe novas chamadas pagas após dois lotes sem teto com tempo limite excedido na mesma execução.
+- Se uma chamada paga passar do tempo limite, ela pode ter rodado e sido cobrada mesmo assim. No chat e em automações com orçamento, a Waka bloqueia repetir a mesma chamada que atingiu o tempo limite e interrompe novas chamadas pagas após dois lotes sem teto com tempo limite excedido na mesma execução.
 - Se você parar a Waka enquanto uma consulta paga está em andamento, a consulta ainda pode terminar e é cobrada pelo custo real. A Waka bloqueia a mesma consulta até a primeira terminar, por até cerca de quatro minutos. Rodá-la de novo depois disso gera uma nova cobrança.
 - Se um serviço recusar uma consulta ou um pedido de preço, a Waka pode explicar o motivo quando o serviço fornecer uma explicação que possa ser compartilhada. Caso contrário, a Waka informa o que não conseguiu verificar.
 

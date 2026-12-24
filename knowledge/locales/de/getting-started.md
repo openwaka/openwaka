@@ -2,7 +2,7 @@
 id: getting-started
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
-source: 0c73f3279882
+source: 5e2b3d64e289
 ---
 
 ## Überblick
@@ -21,7 +21,7 @@ In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slac
 
 1. Mit E-Mail und Passwort (beim ersten Mal Konto erstellen, mindestens 12 Zeichen) oder, falls verfügbar, sechsstelliger E-Mail-PIN anmelden. Eventuell stehen Google, Slack, Microsoft Teams und AIsa bereit. Slack und Teams fügen Vollmitglieder verbundener Workspaces oder Organisationen dem Team hinzu.
 2. Einladung oder Teamlink zuerst öffnen und dort anmelden. Sonst als Admin Team benennen und ohne Slack WhatsApp, Telegram, iMessage oder Webchat wählen. Bei Einstieg über einen Waka-Link, etwa aus Telegram ohne Verknüpfung, erstellt Waka das Team Default und öffnet den Link. Wo mehrere Teams erlaubt sind (etwa openwaka.com), später im Teammenü der Seitenleiste Team erstellen wählen. Eigene Installationen erlauben meist ein Team. Das erste Konto erstellt es, andere treten per Einladung, Link oder berechtigter Slack- oder Teams-Anmeldung bei.
-3. Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst gewählte Chat-App verknüpfen), Tool verbinden, Kollegen einladen. Es zählen aktive zugängliche Konten, aktive MCP-Server oder aktive eigene APIs mit gespeicherten Zugangsdaten. Abgelaufene oder offene Anmeldungen zählen nicht. Teils sind Schritt 1 und 2 für neue Admins Pflicht vor Chat, geplanten Aufgaben, Docs, Skills, Mitgliedern und persönlichen Chat-Apps. Andere Mitglieder warten nicht. Sonst alles optional. Waka machen lassen sendet eine Einzelaufgabe mit Ergebnis in der verknüpften App oder im Webchat.
+3. Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst gewählte Chat-App verknüpfen), Tool verbinden, Kollegen einladen. Es zählen aktive zugängliche Konten, aktive MCP-Server oder aktive eigene APIs mit gespeicherten Zugangsdaten. Abgelaufene oder offene Anmeldungen zählen nicht. Teils sind Schritt 1 und 2 für neue Admins Pflicht vor Chat, Automatisierungen, Docs, Skills, Mitgliedern und persönlichen Chat-Apps. Andere Mitglieder warten nicht. Sonst alles optional. Waka machen lassen sendet eine einmalige Automatisierung mit Ergebnis in der verknüpften App oder im Webchat.
 4. Admins laden unter Mitglieder per E-Mail oder Teamlink ein.
 5. Nach Einrichtung und Anmeldung öffnet sich Chat. Neue Gespräche starten mit Vorstellung und Beispielen.
 6. Wählen Sie unter Chat-Apps neben WhatsApp, Telegram oder iMessage **Verbinden** für Ihr eigenes Konto. Admins verbinden den Workspace des Teams über **Zu Slack hinzufügen**.

@@ -26,7 +26,7 @@ Vincular o iMessage dá a você um chat privado e individual com a Waka da sua e
 - Aprovações e perguntas chegam como opções numeradas, porque o iMessage não tem botões. Digite o número ou o texto da opção. Para uma ação, você também pode responder com suas palavras. Para uma lista de itens, responda com números como 1,3, ou com ALL ou NONE.
 - Mande fotos e arquivos como qualquer outra mensagem. A Waka lê tudo na mesma conversa.
 - Os arquivos que a Waka manda, e os PDFs de Docs publicados, chegam como anexo.
-- Peça para a Waka agendar uma tarefa nesta conversa, e os resultados voltam para cá.
+- Peça para a Waka agendar uma automação nesta conversa, e os resultados voltam para cá.
 - Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de iMessage, depois "Desconectar", e confirme. Isso apaga o histórico desta conversa com a Waka.
 
 Peça à Waka em um chat privado na web ou no Slack para iniciar a conexão. Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
@@ -36,7 +36,7 @@ Peça à Waka em um chat privado na web ou no Slack para iniciar a conexão. Em 
 - Só conversas individuais. A Waka ignora conversas em grupo.
 - Um número pertence a um membro de cada vez. Vinculá-lo para outra equipe leva o número para lá depois que você responde SIM, e o histórico de conversa antigo não vai junto.
 - Um número não vinculado recebe no máximo uma resposta curta por dia indicando "Apps de mensagens", e nenhum pedido é executado. Quando o administrador passa o número, um número que ele não adicionou não recebe resposta nenhuma.
-- Se a sua instalação trocar o número da Waka ou a configuração do iMessage, "Apps de mensagens" mostra o iMessage como não conectado até você mandar mensagem para a Waka pela nova configuração. Essa mensagem reconecta você sem um código novo. As tarefas agendadas na conversa antiga param; peça de novo.
+- Se a sua instalação trocar o número da Waka ou a configuração do iMessage, "Apps de mensagens" mostra o iMessage como não conectado até você mandar mensagem para a Waka pela nova configuração. Essa mensagem reconecta você sem um código novo. As automações na conversa antiga param; peça de novo.
 - Depois de cinco códigos errados em uma hora, a Waka para de aceitar códigos desse número por uma hora.
 - Os anexos que você manda não são salvos nos seus arquivos privados, e áudios não são transcritos.
 - Não dá para conectar uma conta, como e-mail ou um CRM, pela conversa do iMessage. Conecte na página "Integrações" e peça de novo.

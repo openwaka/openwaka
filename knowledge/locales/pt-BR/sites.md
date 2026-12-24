@@ -2,7 +2,7 @@
 id: sites
 title: Sites com dados ao vivo
 summary: Peça um site ou painel com dados ao vivo de uma conta conectada, escolha os campos visíveis, compartilhe e saiba quando os dados são atualizados ou param.
-source: 8fbe8dc19cf1
+source: a76c6ed1600f
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 
 - Em qualquer conversa interna verificada, um site pode usar as contas da equipe. Em uma conversa direta, também pode usar as suas. Uma conta que um colega compartilhou com você não pode aparecer em um site.
 - Um site novo com dados da sua própria conta começa visível só para você e os admins da equipe. Depois você pode compartilhar.
-- Salas externas ou com convidados no Slack e tarefas agendadas não podem adicionar nem mudar dados ao vivo. Uma tarefa agendada pode atualizar o resto da página.
+- Salas externas ou com convidados no Slack e automações não podem adicionar nem mudar dados ao vivo. Uma automação pode atualizar o resto da página.
 
 ## Como usar
 

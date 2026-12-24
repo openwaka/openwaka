@@ -22,7 +22,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { repliesWithoutMention, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
-import { updateStopNotice } from "../../lib/stopped-runs";
+import { readStopNotice, updateStopNotice } from "../../lib/stopped-runs";
 import { skipChannelPost } from "../lib/slack-channel-filter";
 import { closedChatTurn } from "../lib/slack-channel-manage";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "../lib/slack-channel-meta";
@@ -71,9 +71,9 @@ import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
-import { sendReply } from "../lib/continued-run";
+import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued-run";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine } from "../lib/scheduled-result";
-import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
+import { answerScheduledBudget, hasOpenCard, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalIssuerPrefix, isSlackGoalWake, sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
@@ -256,12 +256,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     const session = await ctx.resolveSession();
     if (session && (await slackSessionState(session, auth)).blocked) {
       // Don't leave a bystander's "yes" queued as a new request after the owner responds.
-      if (!ctx.edit) await ctx.thread.postEphemeral(userId, { text: {
-        en: "Someone else has an open request in this thread. Please try again after they respond.",
-        zh: "这个话题里有人在等回复。请等对方处理完再试。",
-        "pt-BR": "Outra pessoa tem uma solicitação em aberto nesta conversa. Tente novamente depois que ela responder.",
-        de: "Eine andere Person hat hier eine offene Anfrage. Bitte versuche es nach ihrer Antwort erneut.",
-      }[await slackTeamLocale(orgId)] });
+      if (!ctx.edit) await ctx.thread.postEphemeral(userId, { text: COLLEAGUE_WAITING[await slackTeamLocale(orgId)] });
       return null;
     }
   }
@@ -369,7 +364,12 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
   store.sender = auth.attributes;
   const session = await ctx.resolveSession();
   const state = session && await slackSessionState(session, auth);
-  if (state?.blocked) return null;
+  if (state?.blocked) {
+    // The notice of a stopped run asks its creator to reply here, so they learn why this reply did nothing.
+    const notice = !ctx.edit && await readStopNotice({ orgId: member.orgId, userId: member.userId }, noticeThread(slackContinuationToken(ctx.slack)));
+    if (notice && !notice.messageId) await ctx.thread.postEphemeral(userId, { text: COLLEAGUE_WAITING[await slackTeamLocale(member.orgId)] });
+    return null;
+  }
   // Evaluate the original mrkdwn before Eve wraps the text in thread context and guidance.
   store.keepInteractionOpen = shouldKeepSlackInteractionOpen(message.text, connection.botUserId);
   if (state?.interactions.size && store.keepInteractionOpen) return null;
@@ -470,6 +470,12 @@ async function postScheduledFailure(ctx: ChannelEventContext<SlackEventContext>,
 
 const noticeThread = (address: string) => "slack:" + address;
 
+/** In a muted thread a reply without a mention gets no answer, so a notice there names the run page instead. */
+async function threadMuted({ channel: { slack: { channelId, threadTs }, state } }: ChannelEventContext<SlackEventContext>) {
+  const connection = threadTs && await db.query.slackConnection.findFirst({ where: { slackTeamId: state.installationTeamId ?? "" } });
+  return !!connection && await slackThreadActivity(connection, channelId, threadTs) === "muted";
+}
+
 /** A new post has its thread only after it was sent. */
 async function updateThreadNotice(ctx: ChannelEventContext<SlackEventContext>, stopped: boolean) {
   const { channelId, threadTs } = ctx.channel.slack;
@@ -480,7 +486,7 @@ async function updateThreadNotice(ctx: ChannelEventContext<SlackEventContext>, s
  * A reply without a mention may not be meant for Waka, so a turn that fails stays silent. The first reply to a stopped run's
  * notice is told: the notice asked for it.
  */
-const quietFollow = (attrs: Record<string, unknown> | undefined) => attrs?.slackFollow === "true" && attrs.slackResume !== "true";
+const quietFollow = (attrs: Record<string, unknown> | undefined) => attrs?.slackFollow === "true" && !attrs[CONTINUED_RUN];
 
 // Once a turn requires review, a subsequent directory lookup cannot make its output public.
 async function checkReplyAudience(ctx: ChannelEventContext<SlackEventContext>, turnId?: string) {
@@ -547,6 +553,12 @@ function senderProfile(key: string, lookup: () => Promise<SlackUserInfo>) {
 // pending locales to each render, including answer previews and settlement after a replay.
 const renderingApprovals = new AsyncLocalStorage<ApprovalUxState["wakaPendingApprovals"]>();
 
+const COLLEAGUE_WAITING: Record<Locale, string> = {
+  en: "Someone else has an open request in this thread. Please try again after they respond.",
+  zh: "这个话题里有人在等回复。请等对方处理完再试。",
+  "pt-BR": "Outra pessoa tem uma solicitação em aberto nesta conversa. Tente novamente depois que ela responder.",
+  de: "Eine andere Person hat hier eine offene Anfrage. Bitte versuche es nach ihrer Antwort erneut.",
+};
 const REQUESTER_ONLY: Record<Locale, string> = {
   en: "Only the person who requested this can respond to an open request.",
   zh: "只有发起人能回复这项待处理的请求。",
@@ -652,6 +664,8 @@ const slack = slackChannel({
   botName: "Waka",
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
+  // Eve's default plus the run a reply continues, so that a second message during the turn keeps it.
+  preserveAuthAttributes: ["action_token", CONTINUED_RUN],
   // Names only: a member's email address stays on the server, where resolveSlackSender matches it to an account.
   messageContext: { users: {
     name: true,
@@ -1150,7 +1164,7 @@ const slack = slackChannel({
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
-            const runLine = eventHeading ? "" : await unfinishedRunLine(segmentId, true, "thread");
+            const runLine = eventHeading ? "" : await unfinishedRunLine(segmentId, true, await threadMuted(ctx) ? undefined : "thread");
             const { text, table } = await slackReplyMarkdown(ctx,
               eventHeading ? eventHeading + "\n\n" + data.value : data.value + runLine, internal);
             await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text),
@@ -1209,10 +1223,12 @@ const slack = slackChannel({
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
             await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (_text, { markdown, stopped }) => {
               if (await postScheduledFailure(ctx, segmentId, markdown)) await updateThreadNotice(ctx, stopped);
-            }, "thread");
+            }, await threadMuted(ctx) ? undefined : "thread");
             return;
           }
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);
+          const { channelId, threadTs } = ctx.channel.slack;
+          if (threadTs) await giveBackContinuedRun(ctx, data.turnId, noticeThread(slackContinuationToken({ channelId, threadTs })));
           if ((await checkReplyAudience(ctx)).review || isExternalSlackSender({ current: auth })) {
             if (!quietFollow(auth?.attributes)) {
               const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view, sessionId: ctx.session.id }) ??
@@ -1522,24 +1538,21 @@ const routes = slack.routes.map((route) => {
                     await rememberSlackSearchToken(connection.id, attrs.slackThreadId, trigger.user, trigger.ts, actionToken)
                       .catch(() => console.warn("Slack search authorization unavailable"));
                   }
-                  const send = (stopped?: string) => args.from(destination).send(input, {
-                    ...options,
-                    ...(stopped && {
-                      context: [...options.context ?? [], stopped],
-                      auth: { ...options.auth!, attributes: { ...attrs, slackResume: "true" } },
-                    }),
+                  const send = (chosen: typeof options) => args.from(destination).send(input, {
+                    ...chosen,
                     // A run is continued as its creator, never inside a turn that a colleague started.
-                    ...(retain && !stopped && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
+                    ...(retain && !chosen.auth?.attributes[CONTINUED_RUN] && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
                     ...(inputState && { state: { ...options.state, ...inputState } }),
                   });
                   return trigger && (trigger.type === "app_mention" || trigger.type === "message") && options.auth && attrs &&
                     trigger.ts && trigger.user === attrs.slackUserId && trigger.ts === (attrs.slackSearchTs ?? attrs.slackMessageTs)
-                    ? await sendReply(options.auth, {
+                    ? await sendReply(options, {
                       channel: "slack", thread: noticeThread(address), messageId: address + ":" + trigger.ts, shared: !address.startsWith("D"), person: `<@${trigger.user}>`,
                     }, async () => {
+                      if (await hasOpenCard(options.auth, address)) return true;
                       const session = await args.resolveSession(destination);
                       return !!session && (await slackSessionState(session, options.auth!)).interactions.size > 0;
-                    }, send) : await send();
+                    }, send) : await send(options);
                 }) as typeof source.send,
                 respond: (answers, options) => args.from(sessionAddress(options.auth?.attributes)).respond(answers, options),
                 async cancel(options) {

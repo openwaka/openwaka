@@ -1,9 +1,12 @@
+import type { ChannelEventContext } from "eve/channels";
+import type { SessionAuthContext } from "eve/context";
+import { runs } from "eve/events";
+
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continuableRun, type ContinuableRun } from "../../lib/api/continue-run";
 import { ownRun } from "../../lib/api/reminders-api";
 import { claimStopNotice, continuableRuns, markContinued, passStopNotice, readStopNotice, readStoppedRun, releaseStopNotice, unmarkContinued, type RunStep } from "../../lib/stopped-runs";
-import { hasScheduledCard } from "./scheduled-budget";
-import type { MemberAuth } from "./tool-support";
+import { hasOpenCard } from "./scheduled-budget";
 
 const OUTCOME: Record<RunStep["outcome"], string> = {
   done: "FINISHED", failed: "ERROR", unsure: "UNCONFIRMED", not_run: "NOT DONE", needs_approval: "NOT DONE, NEEDED APPROVAL",
@@ -80,7 +83,7 @@ export async function continueRun<T>(member: { orgId: string; userId: string }, 
 export async function continueRunInThread<T>(
   member: { orgId: string; userId: string }, thread: string, messageId: string,
   reply: { channel: ChatApp; shared: boolean; person: string; sentAt?: number }, busy: () => Promise<boolean>,
-  send: (context: string) => Promise<T>,
+  send: (context: string, runId: string) => Promise<T>,
 ): Promise<T | null> {
   const notice = await readStopNotice(member, thread, reply.sentAt);
   if (!notice || notice.passed === messageId || (notice.messageId && notice.messageId !== messageId)) return null;
@@ -94,35 +97,57 @@ export async function continueRunInThread<T>(
   if (!await claimStopNotice(member, thread, run.id, messageId)) return null;
   try {
     const open = await continuableRuns(member, notice.earlier ?? []);
-    const titles = await Promise.all([...open].map(async (id) => (await ownRun(actor, id))?.reminder.title));
+    const titles = await Promise.all([...open].map(async (id) => (await ownRun(actor, id))?.title));
     const others = [...new Set(titles)].filter((title) => title !== undefined && title !== run.title) as string[];
-    return await continueRun(member, run.id, messageId, send, { ...reply, others });
+    return await continueRun(member, run.id, messageId, (context) => send(context, run.id), { ...reply, others });
   } catch (error) {
     await releaseStopNotice(member, thread, messageId).catch(() => console.warn("Could not give back a stopped run's notice"));
     throw error;
   }
 }
 
+/** The auth attribute with the run that a reply continues. Channels keep it when a second message joins the turn. */
+export const CONTINUED_RUN = "continuedRun";
+
+type SendOptions = { auth: SessionAuthContext | null; context?: readonly string[] };
+
 /**
  * Sends a chat app's message once: with the stopped run's context when it is the creator's reply to a notice there, and
  * otherwise as it is. `thread` is where notices are saved.
  */
-export async function sendReply<T>(
-  auth: MemberAuth["current"], { thread, messageId, person = "the task's creator", ...reply }: { channel: ChatApp; thread: string; messageId: string; shared: boolean; person?: string; sentAt?: number },
-  busy: () => Promise<boolean>, send: (context?: string) => Promise<T>,
+export async function sendReply<O extends SendOptions, T>(
+  options: O, { thread, messageId, person = "the task's creator", ...reply }: { channel: ChatApp; thread: string; messageId: string; shared: boolean; person?: string; sentAt?: number },
+  busy: () => Promise<boolean>, send: (options: O) => Promise<T>,
 ): Promise<T> {
+  const { auth } = options;
   const { orgId, userId, memberId } = auth?.attributes ?? {};
-  if (typeof orgId !== "string" || typeof userId !== "string" || !memberId) return send();
+  if (!auth || typeof orgId !== "string" || typeof userId !== "string" || !memberId) return send(options);
   let sending = false;
-  const continued = await continueRunInThread({ orgId, userId }, thread, messageId, { ...reply, person }, busy, (context) => {
+  const continued = await continueRunInThread({ orgId, userId }, thread, messageId, { ...reply, person }, busy, (context, runId) => {
     sending = true;
-    return send(context);
+    return send({ ...options, context: [...options.context ?? [], context], auth: { ...auth, attributes: { ...auth.attributes, [CONTINUED_RUN]: runId } } });
   }).catch((error: unknown) => {
     if (sending) throw error; // It may have arrived, so it must not go out again as an ordinary message.
     console.warn("Could not read the stopped run a reply is about");
     return null;
   });
-  return continued ?? send();
+  return continued ?? send(options);
+}
+
+/** After a turn that did not complete. If the model never answered in it, for example without credits, the next reply gets the run instead. */
+export async function giveBackContinuedRun({ session, view }: Pick<ChannelEventContext<unknown>, "session" | "view">, turnId: string, thread: string) {
+  const { orgId, userId, [CONTINUED_RUN]: runId } = session.auth.current?.attributes ?? {};
+  if (typeof runId !== "string" || typeof orgId !== "string" || typeof userId !== "string" ||
+      runs(view, { turnId }).some(({ outcome }) => outcome === "completed")) return;
+  const member = { orgId, userId };
+  try {
+    const notice = await readStopNotice(member, thread);
+    if (notice?.runId !== runId || !notice.messageId) return;
+    await unmarkContinued(member, runId, notice.messageId);
+    await releaseStopNotice(member, thread, notice.messageId);
+  } catch {
+    console.warn("Could not give back a stopped run's notice");
+  }
 }
 
 type Session = { stream(options: { follow: false }): AsyncIterable<{ type: string; data: object }> };
@@ -139,6 +164,6 @@ export async function hasOpenRequest(session: Session | undefined) {
 }
 
 /** The same for a one-to-one chat, which also shows the time-limit cards of runs in sessions of their own. */
-export async function privateChatBusy(auth: Parameters<typeof hasScheduledCard>[0], session: () => Promise<Session | undefined>) {
-  return await hasScheduledCard(auth) || hasOpenRequest(await session());
+export async function privateChatBusy(auth: SessionAuthContext | null, session: () => Promise<Session | undefined>) {
+  return await hasOpenCard(auth) || hasOpenRequest(await session());
 }

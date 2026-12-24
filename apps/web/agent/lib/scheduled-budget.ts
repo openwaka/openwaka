@@ -131,17 +131,20 @@ function typedChoice(text: string | null | undefined) {
   return index === undefined ? undefined : index === 0 ? "continue" : "stop-here";
 }
 
-/** This person's open cards in one chat app, newest first. */
-async function openCards({ authenticator, attributes: { orgId, userId } }: SessionAuthContext) {
+async function openCards({ channel, orgId, userId }: { channel: string; orgId: string; userId: string }, threadId?: string) {
   const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
     sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
-  return rows.map(({ cacheKey, value }) => ({ cacheKey, auth: (JSON.parse(value) as Pending).auth }))
-    .filter(({ auth }) => auth.authenticator === authenticator && auth.attributes.orgId === orgId)
-    .map(({ cacheKey, auth }) => ({ cacheKey, attributes: auth.attributes }));
+  return rows.filter(row => {
+    const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
+    return authenticator === channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId);
+  });
 }
 
-export async function hasScheduledCard(auth: SessionAuthContext | null | undefined) {
-  return !!auth && (await openCards(auth)).length > 0;
+/** Whether this person has an open card in the thread or, without one, anywhere in the app, also one of a run in its own session. */
+export async function hasOpenCard(auth: SessionAuthContext | null, threadId?: string) {
+  const { orgId, userId } = auth?.attributes ?? {};
+  return !!auth && typeof orgId === "string" && typeof userId === "string" &&
+    (await openCards({ channel: auth.authenticator, orgId, userId }, threadId)).length > 0;
 }
 
 /**
@@ -155,8 +158,10 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
   if (!auth || typeof orgId !== "string" || typeof userId !== "string" || typeof memberId !== "string") return;
   try {
     const sender = { channel: auth.authenticator, orgId, userId, memberId };
-    const card = (await openCards(auth)).find(({ attributes }) => (!threadId || attributes.threadId === threadId) &&
-      attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true");
+    const card = (await openCards(sender, threadId)).find(row => {
+      const { attributes } = (JSON.parse(row.value) as Pending).auth;
+      return attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
+    });
     if (!card) return;
     const choice = typedChoice(text);
     const receipt = await answerScheduledBudget(card.cacheKey, choice ?? "stop-here", sender);

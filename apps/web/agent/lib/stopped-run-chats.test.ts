@@ -21,7 +21,7 @@ import { turnMark } from "./turn-limits";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { SessionKey } = requireEve("#context/keys.js");
-const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 
 const PHONE = "10000009", LINE = "+14155550109", SECRET = Buffer.from("stopped-run-secret");
 const orgId = randomUUID(), tenant = randomUUID(), connectionId = randomUUID();
@@ -211,6 +211,25 @@ function conversation(name: keyof typeof APPS, room?: Room) {
     return sent;
   }
   const say = (from: Person, text: string, said: Said = {}) => deliver(app.request(from, text, { id: String(++seq), at: Date.now() + 2_000, ...said }));
+  async function play(current: SessionAuthContext, type: keyof Adapter, data: object, view = emptySessionView()) {
+    const { adapter, ctx } = await app.adapter();
+    const session = { id: randomUUID(), auth: { current, initiator: current }, turn: { id: "turn" } };
+    const context = new ContextContainer();
+    context.set(SessionKey, session);
+    const start = posts.length;
+    await contextStorage.run(context, () => adapter[type]({ type, data, scope: { turnId: "turn" } }, { session, view, ...ctx }));
+    return posts.slice(start).map(({ text }) => text).join("\n");
+  }
+  /** The turn of a message fails, before or after the model answered. */
+  function failTurn([sent]: Options[], answered = false) {
+    const view = emptySessionView();
+    if (answered) foldLine(view, { facts: [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "model.requested", data: { runId: "r", owner: { turnId: "turn" } } },
+      { type: "model.settled", data: { runId: "r", outcome: "completed" } },
+    ] }, view.position, { retention: "operational" });
+    return play(sent!.auth, "turn.settled", { turnId: "turn", outcome: "failed", error: { code: "server_error" } }, view);
+  }
   /** A real due run of Ana's. */
   async function run(visibility: "personal" | "org" = room ? "org" : "personal", reminderId?: string) {
     const chat = await ensureChat({ organizationId: orgId, platform: name, threadRootId: ana.memberId, ...app.chat() });
@@ -223,24 +242,17 @@ function conversation(name: keyof typeof APPS, room?: Room) {
     const runId = String(current.attributes.scheduledOccurrenceId), segmentId = String(current.attributes.scheduledSegmentId);
     if (reminderId) Object.assign(current.attributes, { scheduledReminderId: reminderId });
     if (reminderId) await db.update(tables.reminderOccurrence).set({ reminderId, scheduledAt: new Date(Date.now() - randomInt(1e9)) }).where(eq(tables.reminderOccurrence.id, runId));
-    const play = async (type: keyof Adapter, data: object) => {
-      const { adapter, ctx } = await app.adapter();
-      const session = { id: randomUUID(), auth: { current, initiator: current }, turn: { id: "turn" } };
-      const context = new ContextContainer();
-      context.set(SessionKey, session);
-      const start = posts.length;
-      await contextStorage.run(context, () => adapter[type]({ type, data, scope: { turnId: "turn" } }, { session, view: emptySessionView(), ...ctx }));
-      return posts.slice(start).map(({ text }) => text).join("\n");
-    };
     return { taskId: task.id, runId, segmentId, current,
-      fail: (code = "server_error") => play("turn.settled", { turnId: "turn", outcome: "failed", error: { code } }),
+      fail: (code = "server_error") => play(current, "turn.settled", { turnId: "turn", outcome: "failed", error: { code } }),
       async report(text: string, outcome?: "partial") {
         if (outcome) await recordScheduledOutcome(segmentId, outcome);
-        return play("content.completed", { partId: "p", kind: "text", phase: "reply", value: text });
+        return play(current, "content.completed", { partId: "p", kind: "text", phase: "reply", value: text });
       } };
   }
-  return { say, deliver, run, state };
+  return { say, deliver, run, failTurn, state };
 }
+const app = async (name: keyof typeof APPS) => name === "telegram" ? telegram : name === "teams" ? teams
+  : name === "whatsapp" ? (await import("../channels/whatsapp")).default : (await import("../channels/imessage")).default;
 const background = (sent: Options[]) => {
   assert.equal(sent.length, 1);
   return sent[0]!.context?.find((text) => text.includes("their own scheduled task stopped part-way"));
@@ -248,7 +260,7 @@ const background = (sent: Options[]) => {
 
 for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
   test(`${name}: the creator's next message in a one-to-one chat continues the stopped run, with its full background`, async (t) => {
-    const { say, run, state } = conversation(name);
+    const { say, run, failTurn, state } = conversation(name);
     const plain = await say(ana, "Hello");
     assert.equal(background(plain), undefined);
 
@@ -281,6 +293,15 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     // Chat SDK drops a second delivery itself.
     if (name === "telegram" || name === "teams") assert.equal(background(await say(ana, "continue", reply)), background(continued));
     assert.equal(background(await say(ana, "and add last week")), undefined, "the conversation has the background now");
+    // Without credits the turn ends before the model reads the background, so the next reply brings it again.
+    await failTurn(continued, true);
+    assert.equal(background(await say(ana, "continue")), undefined);
+    await failTurn(continued);
+    const retried = background(await say(ana, "continue"))!;
+    assert.match(retried, /Task: "Digest"/);
+    assert.doesNotMatch(retried, /already continued/);
+    // A second message that joins the turn keeps the run in its attributes.
+    assert.deepEqual(Reflect.get(await app(name), "adapter").preserveAuthAttributes, ["continuedRun"]);
   });
 
   test(`${name}: a later finished result settles the task's notice, an unfinished one offers a reply, and the flag controls it`, async () => {
@@ -320,8 +341,9 @@ for (const type of ["groupChat", "channel"] as const) {
     const at = { orgId, connectionId, room: room.id };
     await rememberTeamsRoom(connectionId, room.id, { channelData: { team: { id: room.id } } }, type);
     if (type === "channel") await teamsChannelHost(at, { channelData: { team: { aadGroupId: orgId } } });
-    const { say, run, state } = conversation("teams", room);
-    assert.match(await (await run()).fail(), /The person who created the task can continue it by replying to this message and mentioning @Waka\./);
+    const { say, run, failTurn, state } = conversation("teams", room);
+    const stopped = await run();
+    assert.match(await stopped.fail(), /The person who created the task can continue it by replying to this message and mentioning @Waka\./);
     assert.deepEqual(await say(ana, "continue", { mention: false }), [], "a notice does not make Waka read messages without a mention");
     assert.equal(background(await say(bob, "continue")), undefined);
     assert.equal(background(await say(ana, "continue", { room: null })), undefined, "her private chat");
@@ -329,6 +351,8 @@ for (const type of ["groupChat", "channel"] as const) {
     state.events.push({ type: "interaction.opened", data: { interactionId: "i" } });
     assert.equal(background(await say(ana, "Make it shorter")), undefined);
     state.events.length = 0;
+    await db.update(tables.reminder).set({ title: "My raise" }).where(eq(tables.reminder.id, stopped.taskId));
+    await failTurn(await say(ana, "continue"));
     const text = background(await say(ana, "continue"))!;
     assert.match(text, /Other people can read this conversation[\s\S]*Task: "Digest"\nWhy it stopped: server_error/);
     assert.doesNotMatch(text, /Update the sales report/);

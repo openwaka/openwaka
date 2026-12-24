@@ -11,7 +11,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
-import { privateChatBusy, sendReply } from "../lib/continued-run";
+import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
@@ -112,6 +112,7 @@ async function createBridge(settings: ImessageSettings) {
           }, "chat");
           return;
         }
+        await giveBackContinuedRun({ session, view }, data.turnId, thread.id);
         if (!await currentImessageLink(auth)) return;
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
         if (notice) await deliverImessage(channel.thread.id, { markdown: notice });
@@ -243,12 +244,12 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
         ...args.from(threadId),
         async send(message, options) {
           const address = memberAddress(options.auth?.attributes.memberId);
-          const send = (stopped?: string) => args.from(address).send(message, stopped ? { ...options, context: [...options.context ?? [], stopped] } : options);
+          const send = (chosen: typeof options) => args.from(address).send(message, chosen);
           const incoming = options.state?.thread?.currentMessage;
           // Intake admits only one-to-one chats.
-          return incoming ? sendReply(options.auth, {
+          return incoming ? sendReply(options, {
             channel: "imessage", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
-          }, () => privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send();
+          }, () => privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
         },
         respond: (answers, options) => args.from(memberAddress(options.auth?.attributes.memberId)).respond(answers, options),
       };
@@ -274,7 +275,7 @@ function runtimeAdapter() {
       return handler(payload, { ...context, ...adapter.createAdapterContext(context) });
     }];
   }));
-  return adapter;
+  return { ...adapter, preserveAuthAttributes: [CONTINUED_RUN] };
 }
 
 export const channel: ImessageChannel = {

@@ -146,7 +146,7 @@ export async function finishScheduledRun(id: string, error: string | null, parts
 export type RunLink = { label: string; path: string; hint?: string };
 
 /** How the creator can continue the run from the message about it. `mention`: a room where only a mention surely reaches Waka. */
-export type ReplyWay = "thread" | "chat" | "mention";
+type ReplyWay = "thread" | "chat" | "mention";
 
 function resumeHint(copy: (typeof failureCopy)["en"], shared: boolean, way?: ReplyWay) {
   if (way === "mention") return copy.replyMention;

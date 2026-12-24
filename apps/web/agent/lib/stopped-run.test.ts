@@ -126,6 +126,11 @@ test("a run refused an approval delivers its reply with the link and can be cont
   assert.match(text!, /- NOT DONE, NEEDED APPROVAL: send_email \{"to":"team@example\.test"\}/);
   assert.match(text!, /It already sent: "The report is ready but not sent\."/);
   assert.doesNotMatch(text!, /(FINISHED|UNCONFIRMED|ERROR): (send_email|call_api)/);
+  // In a room others can read, what the run sent stays out.
+  await saveStopNotice(run.runId, "slack:C1:" + run.runId);
+  const shared = await continueRunInThread(ada, "slack:C1:" + run.runId, "m2", SHARED, idle);
+  assert.match(shared!, /- FINISHED: read_file\n/);
+  assert.doesNotMatch(shared!, /not sent|It already sent/);
 });
 
 test("a refused run that then resolves every gap is finished", async () => {
@@ -512,6 +517,20 @@ test("the latest notice in a thread wins and names the creator's other stopped t
   assert.doesNotMatch(next, /Other tasks|Payroll/);
   for (let i = 0; i < 8; i++) await stop("Task " + i);
   assert.equal((await readStopNotice(ada, thread))?.earlier?.length, 5);
+});
+
+test("a shared room gets the title the task had when it ran, not a later one", async () => {
+  const thread = "slack:C1:" + randomUUID();
+  for (const title of ["Invoices", "Payroll"]) {
+    const run = await dueRun("org", title);
+    await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+    await saveStopNotice(run.runId, thread);
+    await db.update(tables.reminder).set({ title: "My raise", visibility: "personal" }).where(eq(tables.reminder.id, run.taskId));
+  }
+  const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
+  assert.match(text, /Task: "Payroll"/);
+  assert.match(text, /Other tasks of theirs also stopped in this conversation: "Invoices"/);
+  assert.doesNotMatch(text, /My raise/);
 });
 
 test("a finished run settles only its own task's unanswered notices in that thread", async () => {

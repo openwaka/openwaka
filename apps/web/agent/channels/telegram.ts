@@ -33,7 +33,7 @@ import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, tel
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
-import { privateChatBusy, sendReply } from "../lib/continued-run";
+import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "../lib/scheduled-result";
 import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
@@ -184,7 +184,10 @@ const bridge = telegramChannel({
           await channel.telegram.post(text);
           await updateStopNotice(auth.attributes.scheduledOccurrenceId, noticeThread(telegramContinuationToken({ chatId })), stopped);
         }, "chat");
-      } else if (await currentTelegramLink(auth, chatId)) {
+        return;
+      }
+      await giveBackContinuedRun({ session, view }, data.turnId, noticeThread(telegramContinuationToken({ chatId })));
+      if (await currentTelegramLink(auth, chatId)) {
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id }) ??
           await turnFailureNotice(data);
         if (notice) await channel.telegram.post(notice);
@@ -241,15 +244,14 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
           const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
           if (answer) return answer;
           const destination = linkAddress(address, options.auth);
-          const send = (stopped?: string) => args.from(destination).send(input, {
-            ...options, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
-            ...(stopped && { context: [...options.context ?? [], stopped] }),
+          const send = (chosen: typeof options) => args.from(destination).send(input, {
+            ...chosen, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
           });
           const { message_id: messageId, date } = record(update?.message) ?? {};
-          return typeof messageId === "number" && typeof date === "number" ? sendReply(options.auth, {
+          return typeof messageId === "number" && typeof date === "number" ? sendReply(options, {
             // Intake admits only the person's own private chat.
             channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt: date * 1_000,
-          }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(destination)), send) : send();
+          }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(destination)), send) : send(options);
         },
         respond(answers, options) {
           if (!callbackAuth) throw new Error("Telegram callback requires a linked member");
@@ -518,6 +520,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
 };
 
 installApprovalSteering(adapter);
+Object.assign(adapter, { preserveAuthAttributes: [CONTINUED_RUN] });
 
 export default {
   ...bridge,

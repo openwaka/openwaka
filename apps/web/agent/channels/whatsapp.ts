@@ -12,7 +12,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, extractPlainMessageText, type ApprovalUxState } from "../lib/approval-ux";
 import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
-import { privateChatBusy, sendReply } from "../lib/continued-run";
+import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
@@ -116,6 +116,7 @@ function createBridge(settings: WhatsappSettings) {
             (text, authorize) => deliverWhatsapp(threadId, text, authorize), scheduledDelivery);
           return;
         }
+        await giveBackContinuedRun({ session, view }, data.turnId, threadId);
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
         const message = notice ? { markdown: notice } : await turnFailureNotice(data);
         if (message) await interactiveDelivery(auth, threadId).post(message);
@@ -263,14 +264,12 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
             const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
             if (answer) return answer;
             const address = memberAddress(options.auth?.attributes.memberId);
-            const send = (stopped?: string) => args.from(address).send(message, {
-              ...options, turnPolicy, ...(stopped && { context: [...options.context ?? [], stopped] }),
-            });
+            const send = (chosen: typeof options) => args.from(address).send(message, { ...chosen, turnPolicy });
             const incoming = options.state?.thread?.currentMessage;
             // A message that releases a held notice was sent before it, so it is no reply to it.
-            return incoming ? sendReply(options.auth, {
+            return incoming ? sendReply(options, {
               channel: "whatsapp", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
-            }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send();
+            }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
           },
           async respond(answers, options) {
             const [answer] = answers as readonly { interactionId: string; optionId?: string }[];
@@ -313,7 +312,7 @@ function runtimeAdapter() {
       return handler(payload, { ...context, ...adapter.createAdapterContext(context) });
     }];
   }));
-  return adapter;
+  return { ...adapter, preserveAuthAttributes: [CONTINUED_RUN] };
 }
 
 export const channel: WhatsappChannel = {

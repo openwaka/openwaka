@@ -141,7 +141,7 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
       const opened = await requestSlack({ botToken, signal }, "conversations.open", { users });
       if (opened.error === "missing_scope") return { ok: false, error: "missing_scope", message: RECONNECT };
       const id = record(opened.channel)?.id;
-      if (!opened.ok || typeof id !== "string" || !/^G[A-Z0-9]+$/.test(id)) throw new Error("slack_dm_unavailable");
+      if (!opened.ok || typeof id !== "string" || !/^[CG][A-Z0-9]+$/.test(id)) throw new Error("slack_dm_unavailable");
       channel = id;
     }
     const ts = await deliverFinalReply("slack",

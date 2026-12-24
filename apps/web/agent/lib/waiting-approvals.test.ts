@@ -107,6 +107,9 @@ test("only the person who asked sees a card, and a scheduled run's card is left 
   const [card, ...rest] = await listWaitingApprovals(f.orgId, f.userId);
   assert.deepEqual(rest, []);
   assert.equal(card.title, "Send this email?", "recipients and message text stay on the card");
+  await clearWaitingApprovals({ orgId: "" });
+  await clearWaitingApprovals({ orgId: f.orgId, userId: "" });
+  assert.deepEqual(await f.listed(), ["mine"], "an empty ID matches nobody");
   await clearWaitingApprovals({ userId: f.userId });
   assert.deepEqual(await f.listed(), []);
 });

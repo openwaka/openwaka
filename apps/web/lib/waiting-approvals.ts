@@ -46,8 +46,8 @@ export async function clearWaitingApprovals(
   { orgId, userId, channel }: { orgId: string; userId?: string; channel?: ActivityChannel } | { orgId?: undefined; userId: string; channel?: undefined },
   database: Pick<Database, "delete"> = db,
 ) {
-  await database.delete(cache).where(and(waiting, orgId ? eq(field("orgId"), orgId) : undefined,
-    userId ? eq(field("userId"), userId) : undefined, channel ? eq(field("channel"), channel) : undefined));
+  await database.delete(cache).where(and(waiting, orgId === undefined ? undefined : eq(field("orgId"), orgId),
+    userId === undefined ? undefined : eq(field("userId"), userId), channel === undefined ? undefined : eq(field("channel"), channel)));
 }
 
 /** The member's own open cards, newest first. */

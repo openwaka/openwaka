@@ -16,7 +16,7 @@ ownerDoc: docs/channels.md
 Decline to cancel. Waka asks before:
 
 - Every Slack DM, including replies and self-messages. Check recipient and preview.
-- [Creating or joining a Slack channel, or inviting people to one](slack-channel-management.md).
+- [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Renaming, disconnecting or changing access to accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
@@ -44,7 +44,7 @@ Approve [event handler](event-triggers.md) creation, edits, resuming, live tests
 
 ## Availability and prerequisites
 
-Only the requester can decide. Use the button, its exact label or the number shown. With several requests, choose the right card.
+Only the requester can decide. Use the button, its exact label or the number shown. With several, choose the right card.
 
 - Web chat shows buttons under the reply. They lock when you choose or move on and return after a lost connection.
 - WhatsApp shows buttons or a numbered list.

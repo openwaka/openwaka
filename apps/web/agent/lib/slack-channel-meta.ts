@@ -44,7 +44,7 @@ export function verificationApi(signal?: AbortSignal): SlackTransportOptions | u
   } };
 }
 
-export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string; isMember?: boolean; archived?: boolean; isGroupDm?: boolean }> {
+export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string; isMember?: boolean; archived?: boolean; creator?: string; isGeneral?: boolean; isGroupDm?: boolean }> {
   let reason = "invalid_response";
   try {
     const response = await callSlackApi({ botToken, api: verificationApi(signal), operation: "conversations.info", body: { channel: channelId } });
@@ -56,6 +56,8 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
         audience: slackAudience(info, channelId),
         isMember: info.id === channelId && info.is_member === true && info.is_im !== true,
         archived: info.is_archived === true,
+        creator: typeof info.creator === "string" ? info.creator : undefined,
+        isGeneral: info.is_general === true,
         isGroupDm: info.is_mpim === true,
         peer: typeof info.user === "string" ? info.user : undefined,
         ...(channelName ? { channelName } : {}),

@@ -24,4 +24,4 @@ export function isGoalWake(auth: MemberAuth["current"]) {
 }
 
 /** Answers a request of a check when a message crossed it. The message gets its own reply, so the check may end silently. */
-export const MESSAGE_FIRST = "A new message arrived. You read it next. End this check now, without a reply and without asking again.";
+export const MESSAGE_FIRST = "A new message arrived. You read it next. The next check is already set. End this check now, without a reply and without asking again.";

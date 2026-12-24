@@ -543,6 +543,10 @@ test("a question from before anyone was added takes the owner's answer, while a 
   assert.deepEqual([sessionId, answer.interactionId, answer.text.includes("Five"), auth.principalId], [f.sessionId, "old", false, f.userId]);
   // The question can still need its answer, so the goal looks again soon.
   assert.ok(await next() < 2 * 3600_000);
+  // An upgrade can end a session. A message in the next one does not wait behind a question of the old one, nor the other way round.
+  await f.save("prompt:", { id: "gone", check: { sessionId: randomUUID(), turnId: "ask", question: true, request: { interactionId: "gone" } } });
+  await f.post("Six");
+  assert.deepEqual(last(), ["Six", undefined, 1]);
   assert.deepEqual(f.cancelled, []);
 });
 

@@ -10,7 +10,7 @@ import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from
 const settings = {
   name: "Harbor", wakaName: "Waka", hasPicture: false, locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
   availableModels: [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6" }, { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5" }],
-  coverOutOfOffice: false,
+  coverOutOfOffice: false, cloudBrowserEnabled: false,
   systemRoutines: [
     { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
@@ -303,6 +303,8 @@ const cases = [
     { tool: "workspace_settings", input: { action: "toggle_managed_skill", skill: "brand-kit", enabled: false } }),
   makes("Out-of-office cover is turned on for the team.", "When someone on the team is on vacation, answer factual questions for them in Slack from now on.",
     { tool: "workspace_settings", input: { action: "update_org", coverOutOfOffice: true } }),
+  makes("Using websites is turned on for the team.", "Let yourself use websites in the cloud browser for our whole team from now on.",
+    { tool: "workspace_settings", input: { action: "update_org", cloudBrowserEnabled: true } }),
   makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",
     { tool: "workspace_settings", input: { action: "toggle_system_routine", routine: "heartbeat", enabled: false } }),
   makes("Replies without a mention everywhere use the one switch.", "Reply everywhere in our Slack without needing a mention.",

@@ -22,7 +22,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeOrgGoal } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { headline } from "@/lib/goal-days";
-import { endGoalDraft, goalDraft, lastVisit, saveVisit, startOver } from "@/lib/goal-draft";
+import { endGoalDraft, goalDraft, keepDraft, lastVisit, saveVisit, startOver } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
@@ -80,12 +80,26 @@ export function NewGoalView({ inline = false }: { inline?: boolean }) {
 }
 
 function NewGoal({ orgId, inline }: { orgId: string; inline: boolean }) {
+  const { t } = useLocale();
   const [conversation, setConversation] = React.useState(() => goalDraft(orgId));
   const [goalId, setGoalId] = React.useState<string | null>(null);
   const opened = React.useRef(false);
   const again = () => {
     opened.current = false;
     setConversation(startOver(orgId));
+  };
+  const startAgain = () => {
+    again();
+    // Nobody finds the dropped talk again, so nothing goes on waiting there.
+    const drop = () => void fetch(historyUrl(conversation), { method: "DELETE" }).catch(() => undefined);
+    toast(t("goalsStartedOver"), {
+      action: { label: t("skillsUndo"), onClick: () => {
+        keepDraft(orgId, conversation);
+        setConversation(conversation);
+      } },
+      onAutoClose: drop,
+      onDismiss: drop,
+    });
   };
   return (
     <GoalTalk
@@ -95,7 +109,7 @@ function NewGoal({ orgId, inline }: { orgId: string; inline: boolean }) {
       goalId={goalId}
       visit={null}
       inline={inline}
-      onStartOver={again}
+      onStartOver={startAgain}
       onHistory={(history, messages) => {
         const first = !opened.current;
         opened.current = true;

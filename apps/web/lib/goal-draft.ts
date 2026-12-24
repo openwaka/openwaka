@@ -34,9 +34,10 @@ export function goalDraft(orgId: string): string {
 
 export function startOver(orgId: string): string {
   const next = newGoalConversation();
-  write(draftKey(orgId), next);
+  keepDraft(orgId, next);
   return next;
 }
+export const keepDraft = (orgId: string, conversation: string) => write(draftKey(orgId), conversation);
 
 /** The goal has started, so the next new goal is another talk. Another tab can already have begun one. */
 export function endGoalDraft(orgId: string, conversation: string) {

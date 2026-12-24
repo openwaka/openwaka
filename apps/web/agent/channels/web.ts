@@ -1176,19 +1176,22 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-/** Bind Stop to this member's specific send, even if another tab or a schedule now owns the turn. */
+/**
+ * Bind Stop to this member's specific send, even if another tab or a schedule now owns the turn. Without a message it drops
+ * a talk about a goal that has not started, with the card it waits on.
+ */
 async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
-  const messageId = new URL(request.url).searchParams.get("messageId");
-  if (!messageId) return new Response(null, { status: 400 });
+  const { searchParams } = new URL(request.url), messageId = searchParams.get("messageId"), conversation = searchParams.get("conversation");
+  if (!messageId && !conversation) return new Response(null, { status: 400 });
   await state.connect();
-  const place = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
+  const place = await resolveWebConversation(member, conversation);
   if (!place) return new Response(null, { status: 404 });
   const { threadId, room } = place;
   const target = await state.get<ActiveTurn>(`active:${threadId}`);
   if (room && target?.memberId !== member.memberId) return new Response(null, { status: 403 });
-  if (!target || !await worksOn(target, threadId, messageId)) {
+  if (!target || !(messageId ? await worksOn(target, threadId, messageId) : parseWebThreadId(threadId)?.conversation && !await webGoal(threadId))) {
     return new Response(null, { status: 409 });
   }
   await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });

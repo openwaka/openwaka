@@ -95,7 +95,7 @@ test("grants expire after one day even when a first wake was missed", async t =>
 });
 
 test("Stop cancels only a matching receipt in the signed-in member's goal conversation", async t => {
-  const { web, threadId, conversation } = await fixture(t);
+  const { web, memberId, threadId, conversation, start } = await fixture(t);
   const receipt = "session:delivery";
   await db.insert(tables.chatStateCache).values([
     { keyPrefix: "web", cacheKey: `receipt:${threadId}:msg`, value: JSON.stringify(receipt) },
@@ -110,6 +110,18 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   }
   assert.equal(cancel.mock.callCount(), 1);
   assert.deepEqual(cancel.mock.calls[0].arguments, [{ turnId: "turn" }]);
+
+  // Start over drops the whole talk, also when its turn only waits with a plan card. That ends once the goal has started.
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `settled:${receipt}`, value: '"awaiting-input"' });
+  const drop = async (query: string) => (await remove(new Request("http://localhost/eve/v1/web" + query, { method: "DELETE" }), { attachSession } as never)).status;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `active:${webThreadId(memberId)}`, value: JSON.stringify({ sessionId: "session", turnId: "main", receipts: [] }) });
+  assert.deepEqual([await drop(""), await drop("?conversation=chat"), await drop(`?messageId=msg&conversation=${conversation}`)], [400, 409, 409]);
+  assert.equal(cancel.mock.callCount(), 1);
+  assert.equal(await drop(`?conversation=${conversation}`), 202);
+  assert.deepEqual(cancel.mock.calls[1].arguments, [{ turnId: "turn" }]);
+  await start();
+  assert.equal(await drop(`?conversation=${conversation}`), 409);
+  assert.equal(cancel.mock.callCount(), 2);
 });
 
 test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires", async t => {

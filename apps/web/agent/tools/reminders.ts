@@ -37,7 +37,7 @@ import { runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
-import { chatAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, teamRefusal, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
@@ -437,8 +437,9 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
       timeZone: resolveTimeZone(null, installation.organization.timeZone), chatId: chat.id, installationId: installation.id };
   }
   if (!scope.userId || !scope.memberId) throw new Error("A linked member's chat is required to manage reminders.");
-  const { audience, teamAllowed } = await chatAudience(auth);
-  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
+  const room = await chatAudience(auth);
+  const { audience } = room;
+  if (!room.teamAllowed) throw new Error(teamRefusal(room));
   if (audience !== "direct" && visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
   switch (destination.platform) {
     case "telegram":
@@ -789,8 +790,9 @@ export async function reminderTools(ctx: DynamicContext) {
         async request({ toolInput, session, callId }) {
           let task;
           try {
-            const { audience: liveAudience, teamAllowed, policy } = await chatAudience(session.auth);
-            if (!teamAllowed) return { type: "denied", reason: "Team resources are unavailable in this chat." };
+            const liveRoom = await chatAudience(session.auth);
+            const { audience: liveAudience, policy } = liveRoom;
+            if (!liveRoom.teamAllowed) return { type: "denied", reason: teamRefusal(liveRoom) };
             const parsedInput = parseToolInput(newTask, toolInput);
             const requested = postTarget(parsedInput);
             if ((liveAudience !== "direct" || requested !== undefined) && parsedInput.visibility === "personal") {

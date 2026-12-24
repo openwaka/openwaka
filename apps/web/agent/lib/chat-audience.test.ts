@@ -622,6 +622,45 @@ test("verifiedSlackAudience logs sanitized warnings when Slack rate-limits users
   assert.ok(warnings.every(w => !w.includes("xoxb-secret") && !w.includes("C1")));
 });
 
+test("a rate-limited member directory keeps recently confirmed members, refuses everyone else, and says so", async t => {
+  t.mock.method(console, "warn", () => {});
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { makeContext, room } = await slackWorkspace(t);
+  const { auth } = makeContext("CPUBLIC").session;
+  let limited = false;
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    return limited && url.pathname === "/api/users.list" ? new Response(null, { status: 429, headers: { "Retry-After": "30" } }) : baseFetch(input, init);
+  });
+  const temporary = /Slack did not answer the check.*Access has not changed/;
+
+  // Nobody is confirmed yet.
+  limited = true;
+  await assert.rejects(requireTeamAudience(auth), temporary);
+  limited = false;
+  assert.equal(await requireTeamAudience(auth), "public");
+
+  // Many calls in a row, as a report task makes.
+  limited = true;
+  for (let i = 0; i < 25; i++) assert.equal(await requireTeamAudience(auth), "public");
+
+  // Someone who joined after the last answer is not covered.
+  room.members = ["UBOT", "ULISTENER", "UNEW"];
+  await assert.rejects(requireTeamAudience(auth), temporary);
+  room.members = ["UBOT", "ULISTENER"];
+
+  // A confirmation ends after five minutes, or as soon as Slack reports a guest.
+  t.mock.timers.tick(5 * 60_000 + 1);
+  await assert.rejects(requireTeamAudience(auth), temporary);
+  limited = false;
+  assert.equal(await requireTeamAudience(auth), "public");
+  room.guest = true;
+  await assert.rejects(requireTeamAudience(auth), /Team resources are unavailable in this chat/);
+  limited = true;
+  await assert.rejects(requireTeamAudience(auth), temporary);
+});
+
 test("Slack memory slots share one lookup per step, avoid Slack calls in provider.tools() on step 2+, and keep writes fail-closed", async t => {
   const { makeContext, room, orgId, memberId } = await slackWorkspace(t);
   t.after(async () => {

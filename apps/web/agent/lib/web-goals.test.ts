@@ -24,10 +24,14 @@ import { approvalCard } from "./approval-fixture";
 import { publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
 import { memoryGrant } from "./memory-scope";
+import { externalOutput } from "./external-output";
 import { sandboxSpace, workspaceDirectory } from "./workspace";
 import { browserRoom, chatAudience } from "./chat-audience";
 import { requireMember } from "./tool-support";
+import { runtimeCapabilities } from "./runtime-capabilities";
+import localTime from "../instructions/local-time";
 import { goalMayRun, notifyWebGoal } from "./goals";
+import { webGoalRoom } from "./web-conversation";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
 import { userSettings } from "../tools/user_settings";
@@ -55,7 +59,8 @@ async function fixture(t: TestContext) {
   const threadId = webConversationThreadId(memberId, conversation);
   const actor = { app: "web" as const, organizationId: orgId, userId, memberId, threadId };
   t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
-    RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test" });
+    RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+    BETTER_AUTH_SECRET: "local-test-secret-at-least-32-chars" });
   const emails: { subject: string; text: string; html: string }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     assert.equal(String(url), "https://api.resend.com/emails");
@@ -229,6 +234,45 @@ test("the page reads the plan card of the main chat in every language, and the g
   }
 });
 
+test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
+  const { orgId, history, start, web } = await fixture(t);
+  const row = await start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  const adapter = Reflect.get(web.channel, "adapter");
+  const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
+  /** One check that sends a file, then ends as `end` says. Its last event arrives twice. */
+  const check = async (name: string, end: (ctx: ToolContext) => unknown, last: object) => {
+    await dispatchDueReminders(async job => { jobs.push(job); }, (await saved())!.nextRunAt!, { reminderIds: [row.id] });
+    const current = jobs.at(-1)!.auth, turnId = randomUUID(), callId = randomUUID(), view = emptySessionView();
+    const segment = (current.attributes as Record<string, string>).scheduledSegmentId;
+    const session = { id: "wake", sessionId: "wake", auth: { current }, turn: { id: turnId } };
+    const context = new ContextContainer();
+    context.set(SessionKey, session);
+    const fold = (type: string, data: object) => {
+      const fact = { type, scope: { turnId }, data };
+      foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+      return fact;
+    };
+    fold("turn.started", { turnId, cause: { deliveryId: turnId } });
+    fold("model.requested", { runId: turnId, owner: { turnId } });
+    fold("call.requested", { callId, owner: { runId: turnId }, capability: { kind: "tool", name: "send_file" } });
+    fold("call.settled", { callId, outcome: "completed", output: file(name) });
+    await end({ session } as unknown as ToolContext);
+    const settled = fold("turn.settled", { turnId, ...last });
+    for (let i = 0; i < 2; i++) await contextStorage.run(context, () => adapter["turn.settled"](settled, { view, state: {}, session, channel: { state: {} }, waitUntil() {} }));
+    return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]);
+  };
+  const link = (name: string) => `[${name}](${file(name).url})`;
+  const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
+  assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
+  const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
+  assert.match(failed[1][1], /hit an error/);
+  assert.deepEqual([failed.length, failed[2]], [3, ["check:files", link("half.csv")]]);
+  const all = await check("final.csv", ctx => goal.execute({ action: "finish", result: "Ten orders" }, ctx), { outcome: "cancelled" });
+  assert.deepEqual(all.slice(3), [["check", "Ten orders"], ["check:files", link("final.csv")]]);
+  assert.equal((await saved())?.board?.result, "Ten orders");
+});
+
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {
   test("one pause in the goal conversation for " + reason, async t => {
     const { orgId, memberId, threadId, history, emails, start } = await fixture(t);
@@ -301,7 +345,8 @@ async function sharing(t: TestContext) {
   const cancelled: string[] = [];
   const call = async (method: string, body?: object, query = "") => {
     const handler = Reflect.get(web.channel.routes.find(route => route.method === method)!, "handler");
-    const request = new Request(`https://waka.example.test/eve/v1/web${method === "POST" ? "" : `?conversation=${place}${query}`}`, { method, body: body && JSON.stringify(body) });
+    // Self-hosted servers see an internal address here, never the public one.
+    const request = new Request(`http://127.0.0.1:4274/eve/v1/web${method === "POST" ? "" : `?conversation=${place}${query}`}`, { method, body: body && JSON.stringify(body) });
     const from = (address: string) => {
       const accept = (input: Input) => {
         inbox.push(input);
@@ -460,7 +505,7 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   assert.equal(inbox.at(-1)?.address, threadId);
 });
 
-test("only owner presence silences notices, questions and Stop stay with their respective speakers", async t => {
+test("only owner presence silences notices, a colleague can answer a check's question, and Stop stays with its speaker", async t => {
   const f = await sharing(t);
   const { row, actor, guest, joined, post, save, call, get } = f;
   await f.people(joined);
@@ -538,7 +583,7 @@ test("a participant cannot open an interaction, even for sign-in or a budget", a
     context.set(SessionKey, { ...session, sessionId: f.sessionId });
     await contextStorage.run(context, () => adapter["interaction.opened"](event, { state: {}, session, view: emptySessionView() }));
     const history = await f.get();
-    assert.match(history.messages.at(-1).parts[0].text, /只有 Ada/);
+    assert.match(history.messages.at(-1).parts[0].text, /只有 Ada 能做这件事，请 Ada 在这段对话里提出来/);
     assert.doesNotMatch(JSON.stringify(history), /Hidden|private.example|waka-answers/);
   }
 });
@@ -569,8 +614,12 @@ test("the same goal session loses private memory and mounts for every speaker an
   await dispatchDueReminders(async job => { jobs.push(job); }, f.row.nextRunAt!, { reminderIds: [f.row.id] });
   const wake = jobs[0].auth;
   assert.ok(await goalMayRun({ current: wake }));
+  const { dynamicEvaluate } = eve("#dynamic/definition.js");
   for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
     const auth = { current, initiator };
+    const time = await dynamicEvaluate(localTime)({ session: { auth }, turn: { id: "turn" }, now: new Date(), memo: async (_: unknown, run: () => unknown) => run() });
+    if (current !== wake) assert.match(time?.content ?? "", /current local time is/);
+    assert.partialDeepStrictEqual(await runtimeCapabilities(auth, new AbortController().signal), { channel: "web", audience: "private" });
     const queries = t.mock.method(db.$client, "query");
     assert.equal((await chatAudience(auth)).audience, "private");
     assert.equal(queries.mock.callCount(), 0);
@@ -579,8 +628,15 @@ test("the same goal session loses private memory and mounts for every speaker an
     assert.equal(await memoryGrant("personal", auth, new AbortController().signal), undefined);
     assert.ok(await memoryGrant("organization", auth, new AbortController().signal));
     assert.deepEqual(await sandboxSpace(auth as never), { kind: "org", organizationId: orgId });
-    assert.equal(await contextStorage.run(new ContextContainer(), () => workspaceDirectory({ session: { auth },
-      getSandbox: async () => ({ run: async () => ({ exitCode: 0 }) }) } as never)), "/team/workspace");
+    // A large result of the owner's account stays with this goal's session, never in the team's stored files.
+    for (const VERCEL of ["", "1"]) {
+      Object.assign(process.env, { VERCEL, WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_REGION: "us-east-1", WAKA_AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/test" });
+      const written: string[] = [];
+      const getSandbox = async () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }), writeTextFile: async ({ path }: { path: string }) => { written.push(path); } });
+      assert.equal(await workspaceDirectory({ session: { auth }, getSandbox } as never), "/tmp/waka-scratch");
+      await externalOutput({ session: { auth } as never, folder: "connectors" })({ mail: "x".repeat(9_000) }, { getSandbox } as never);
+      assert.match(written.join(), /^\/tmp\/waka-scratch\/drafts\/connectors\/[\da-f-]+\.json$/);
+    }
   }
   const other = memberAuth("waka-web", { orgId, userId: f.third, memberId: `m-${orgId}-${f.third}` }, { webThreadId: threadId });
   await assert.rejects(requireMember({ current: other }), /changed/);
@@ -601,6 +657,23 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.deepEqual(await chatAudience({ current: after.auth }), { audience: "direct", teamAllowed: true });
   assert.deepEqual(await sandboxSpace({ current: after.auth, initiator } as never), original);
   assert.ok(await personal(after.auth));
+});
+
+test("a colleague still reads a goal whose owner left the team, and can no longer write there", async t => {
+  const f = await sharing(t);
+  await f.post("The list is ready");
+  await f.people(f.joined);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  f.as(f.guest);
+  assert.match(JSON.stringify(await f.get()), /The list is ready/);
+  const room = await webGoalRoom({ orgId: f.orgId, userId: f.guest, memberId: f.joined }, f.threadId);
+  assert.deepEqual([room?.owner, room?.memberIds], ["Ada", [f.joined]]);
+  assert.deepEqual([await f.post("Anyone?"), f.inbox.length], [{ status: 409, body: '{"error":"goal_paused"}' }, 1]);
+  await dispatchDueReminders(async () => assert.fail("no check runs"), f.row.nextRunAt!, { reminderIds: [f.row.id] });
+  assert.equal((await db.query.reminder.findFirst({ where: { id: f.row.id } }))?.status, "paused");
+  assert.equal((await f.get()).messages.length, 2);
+  f.as(f.third);
+  assert.equal((await f.call("GET")).status, 404);
 });
 
 test("a reply stops streaming to a colleague within a second of their removal, and the owner's needs no lookup", async t => {
@@ -704,9 +777,13 @@ test("web goal Docs use the current people for both speakers and checks, regardl
   const { userId, guest, third, joined, speaker, report, open, publish } = f;
   await contextStorage.run(new ContextContainer(), async () => {
     const before = await speaker(userId);
-    const team = await publish(before, report);
+    // Only the owner sees this goal, so a new Doc starts the same way. Naming the team opens it to the team.
+    const own = await publish(before, report);
+    assert.ok(!("sharing" in own));
+    assert.equal((await open(own.docId, userId)).doc.createdByUserId, userId);
+    await assert.rejects(open(own.docId, third), /not_found/);
+    const team = await publish(before, { ...report, visibility: "team" });
     assert.equal(team.visibility, "team");
-    assert.ok(!("sharing" in team));
     assert.equal((await open(team.docId, third)).doc.createdByUserId, userId);
     const privateDoc = await publish(before, { ...report, visibility: "private" });
     await assert.rejects(open(privateDoc.docId, guest), /not_found/);
@@ -799,6 +876,8 @@ test("a goal's people open every file its history shows, also from before they j
   await f.post("Check this", {}, asked, [{ type: "file", ...attached }]);
   const link = (file: { filename: string; url: string }) => `[${file.filename}](<${file.url}>)`;
   await f.web.appendReply(threadId, "early", link(old));
+  // The database's clock, which says when the colleague joined, can run a little behind this one.
+  await new Promise(resolve => setTimeout(resolve, 50));
   await f.people(joined);
   // The owner's turn that already ran when the colleague joined. Later, a colleague can make Waka repeat a link.
   await f.web.appendReply(threadId, webReplyPrefix(asked) + "turn", link(late));
@@ -827,19 +906,26 @@ test("a goal's people open every file its history shows, also from before they j
     assert.match(JSON.stringify(sent[1].message), /report\.txt/);
     assert.partialDeepStrictEqual(sent[2].answers, [{ interactionId }]);
     assert.match(JSON.stringify(sent[2].answers), /report\.txt/);
+    // The session that asked is gone, so Eve starts another with the files. That one already has the words too.
+    const lost = "lost-" + sender, count = f.inbox.length;
+    await f.save("prompt:", { id: lost, check: { sessionId: randomUUID(), turnId: "ask", question: true, request: { interactionId: lost } } });
+    await f.post("Use this", {}, randomUUID(), [{ type: "file", ...upload }]);
+    assert.deepEqual(f.inbox.slice(count).map(item => item.answers), [undefined]);
   }
   const current = f.inbox.at(-1)!.auth;
   const ctx = {
     session: { auth: { current } }, channel: { metadata: { threadId } }, abortSignal: new AbortController().signal,
     getSandbox: async () => ({
-      run: async () => ({ exitCode: 0, stdout: "/team/workspace/outputs/summary.txt", stderr: "" }),
+      run: async () => ({ exitCode: 0, stdout: "/tmp/waka-scratch/outputs/summary.md", stderr: "" }),
       readFile: async () => new Response("summary").body,
     }),
   } as unknown as ToolContext;
-  const send = async () => contextStorage.run(new ContextContainer(), () => fileSender().execute({ path: "outputs/summary.txt" }, ctx));
+  const send = async () => contextStorage.run(new ContextContainer(), () => fileSender().execute({ path: "outputs/summary.md" }, ctx));
   const sent = await send();
   assert.ok("url" in sent && sent.url);
   urls.push(sent.url);
+  const doc = await publishDocTool(() => new MemoryBlobStore(), "https://example.test").execute({ title: "Summary", markdownPath: "outputs/summary.md" }, ctx);
+  assert.ok("docId" in doc);
   assert.ok(f.row.chatId);
   // Markdown escapes the parentheses of a name.
   const links = async () => JSON.stringify(await f.get()).replaceAll("\\", ""), here = "?chat=" + f.row.chatId, history = await links();

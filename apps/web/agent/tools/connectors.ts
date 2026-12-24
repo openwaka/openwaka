@@ -236,8 +236,8 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
     if (scope === "personal") throw new Error("Personal connections require a direct chat.");
     return "external-team";
   }
-  const webOwner = auth.current?.authenticator === "waka-web" && auth.current.attributes.webAudience &&
-    !auth.current.attributes.webParticipant && !auth.current.attributes.scheduledOccurrenceId;
+  const attrs = auth.current?.attributes;
+  const webOwner = attrs?.webAudience && !attrs.webParticipant;
   if (interactiveSlackRoom(auth, room) || webOwner || isGoalWake(auth.current)) {
     if (!personalAccountsOnly) return "mixed";
     if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");

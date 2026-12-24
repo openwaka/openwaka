@@ -1,8 +1,7 @@
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
-import { randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { posix } from "node:path";
-import { db, parseWebThreadId, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
-import { defineState } from "eve/context";
+import { databaseSecret, db, parseWebThreadId, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
 import type { SandboxSession } from "eve/sandbox";
 import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 
@@ -46,8 +45,8 @@ function workspaceIdentity(auth: Auth) {
   const identity = sessionIdentity(current ? { current } : undefined);
   if (auth.initiator) {
     const owner = sessionIdentity({ current: auth.initiator });
-    // A shared web session keeps its first speaker as initiator. The live audience
-    // check below still gates every mount, including the return to a private chat.
+    // A shared web session keeps its first speaker as initiator. The audience of
+    // this turn still decides every mount, including the return to a private chat.
     const web = current?.authenticator === "waka-web" && auth.initiator.authenticator === "waka-web" &&
       current.attributes.webThreadId === auth.initiator.attributes.webThreadId && parseWebThreadId(current.attributes.webThreadId);
     const sameGoal = web && web.conversation && (current?.attributes.webAudience || web.memberId === identity.memberId);
@@ -232,7 +231,7 @@ export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace,
   }
 }
 
-/** Files here belong to this session's sandbox only. They are never stored for the team or a member. */
+/** Files here belong to this session's sandbox only. They are never stored for the team or a member. A goal with colleagues works here. */
 export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
   const result = await sandbox.run({
     command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
@@ -243,9 +242,9 @@ export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal
 
 /**
  * Docker keeps one /workspace for the whole session, and the model can use sudo there. While colleagues are in a goal, the
- * owner's files wait outside it in one encrypted archive. Its key stays in Eve's session, which the model cannot read.
+ * owner's files wait outside it in one encrypted archive. The key is derived here: the model never sees it, and a copy of
+ * the agent, which starts without session state, gets the same one.
  */
-const privateFilesKey = defineState("waka.goal.private-files", () => "");
 const PRIVATE_FILES = ["set -euo pipefail", "install -d -m 700 /var/lib/waka-private", "cd /var/lib/waka-private", "exec 9>lock", "flock 9"];
 const CIPHER = "-aes-256-cbc -pbkdf2 -pass env:WAKA_FILES_KEY";
 const SEAL = [...PRIVATE_FILES,
@@ -263,14 +262,14 @@ const UNSEAL = [...PRIVATE_FILES,
   "rm sealed",
 ].join("\n");
 
-async function keepPrivateFiles(sandbox: SandboxRun, sealed: boolean, signal?: AbortSignal) {
-  if (sealed) privateFilesKey.update(key => key || randomBytes(32).toString("hex"));
+async function keepPrivateFiles(sandbox: SandboxRun, sealed: boolean, threadId: string, signal?: AbortSignal) {
+  const secret = process.env.BETTER_AUTH_SECRET?.trim() || databaseSecret("goal-files");
+  if (!secret) throw new Error("Set BETTER_AUTH_SECRET to keep a goal's private files.");
   const result = await sandbox.run({
     command: "exec sudo -n -E bash --noprofile --norc -c " + shellQuote(sealed ? SEAL : UNSEAL),
-    env: { BASH_ENV: "", ENV: "", WAKA_FILES_KEY: privateFilesKey.get() }, signal,
+    env: { BASH_ENV: "", ENV: "", WAKA_FILES_KEY: createHmac("sha256", secret).update("waka:goal-files:").update(threadId).digest("hex") }, signal,
   });
   if (result.exitCode !== 0) throw new Error("Could not prepare the goal's private files.");
-  if (!sealed) privateFilesKey.update(() => "");
 }
 
 export async function workspaceDirectory(ctx: {
@@ -299,18 +298,17 @@ export async function workspaceDirectory(ctx: {
   }
   const space = spaceForAudience(auth, identity, audience);
   if (!process.env.VERCEL) {
-    if (space.kind === "user") {
-      if (goal && privateFilesKey.get()) await keepPrivateFiles(await ctx.getSandbox(), false, ctx.abortSignal);
-      return "/workspace";
-    }
+    if (goal) await keepPrivateFiles(await ctx.getSandbox(), space.kind === "org", String(auth.current!.attributes.webThreadId), ctx.abortSignal);
+    if (space.kind === "user") return "/workspace";
     const sandbox = await ctx.getSandbox();
-    if (goal) await keepPrivateFiles(sandbox, true, ctx.abortSignal);
     const result = await sandbox.run({ command: 'test -d /team/workspace || sudo -n install -d -o "$(id -u)" -g "$(id -g)" /team/workspace', signal: ctx.abortSignal });
     if (result.exitCode !== 0) throw new Error("Could not prepare the team workspace.");
-    return "/team/workspace";
+  } else {
+    space.teamSkillsWritable = await canChangeTeamSkills(auth);
+    await mountWorkspace(await ctx.getSandbox(), space, ctx.abortSignal);
   }
-  space.teamSkillsWritable = await canChangeTeamSkills(auth);
-  await mountWorkspace(await ctx.getSandbox(), space, ctx.abortSignal);
+  // Only the people in a goal may read its files. /team is open to the whole team.
+  if (auth.current?.attributes.webAudience) return scratchWorkspace(await ctx.getSandbox(), ctx.abortSignal);
   return space.kind === "user" ? "/member/workspace" : "/team/workspace";
 }
 
@@ -318,7 +316,8 @@ function isTeamSkillsPath(path: string) {
   return path === TEAM_SKILLS_PATH || path.startsWith(TEAM_SKILLS_PATH + "/");
 }
 
-export function workspacePath(path: string, directory: string): string {
+/** `team`: /team is open although the turn works in the scratch folder, as in a goal with colleagues. */
+export function workspacePath(path: string, directory: string, team = false): string {
   // Eve expands these roots inside the sandbox, after this check.
   if (path.startsWith("~/") || path.startsWith("$HOME/") || (directory === SCRATCH_WORKSPACE && path.startsWith("$EVE_SKILLS_DIR/"))) {
     if (path.split("/").includes("..")) {
@@ -329,8 +328,8 @@ export function workspacePath(path: string, directory: string): string {
     return path;
   }
   const absolute = posix.resolve(directory, path);
-  if ((directory === SCRATCH_WORKSPACE && /^\/(?:team|member|linked-member)(?:\/|$)/.test(absolute)) ||
-      (directory === "/team/workspace" && /^\/(?:member|linked-member)(?:\/|$)/.test(absolute))) {
+  if ((directory === SCRATCH_WORKSPACE && !team && /^\/team(?:\/|$)/.test(absolute)) ||
+      ([SCRATCH_WORKSPACE, "/team/workspace"].includes(directory) && /^\/(?:member|linked-member)(?:\/|$)/.test(absolute))) {
     throw new Error("That workspace is unavailable in this session.");
   }
   return absolute;
@@ -379,7 +378,7 @@ async function siblingWritersSettled(ctx: ToolContext) {
 
 export function withWorkspace<Input, Output>(
   tool: ToolDefinition<Input, Output>,
-  fromWorkspace: (input: Input, directory: string) => Input,
+  fromWorkspace: (input: Input, directory: string, team: boolean) => Input,
   writtenPaths?: (input: Input) => string[],
 ) {
   return defineTool({
@@ -389,7 +388,7 @@ export function withWorkspace<Input, Output>(
       let completed = false;
       try {
         const directory = await workspaceDirectory(ctx);
-        const resolved = fromWorkspace(input, directory);
+        const resolved = fromWorkspace(input, directory, !!ctx.session.auth.current?.attributes.webAudience);
         const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
         if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(await teamSkillsRefusal(ctx.session.auth));
         const result = await Promise.resolve(tool.execute(resolved, ctx)).catch(async (error: unknown) => {

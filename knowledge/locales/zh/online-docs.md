@@ -2,7 +2,7 @@
 id: online-docs
 title: 在线文档
 summary: 发布报告、看板和站点，指定可阅读的同事，定时刷新同一个链接，下载附件、恢复版本或删除文档。
-source: b2b1f14c8841
+source: 551da6a5d48c
 ---
 
 ## 功能说明

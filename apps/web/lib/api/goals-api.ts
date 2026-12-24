@@ -63,9 +63,8 @@ async function threadUrl({ openUrl, botToken, signal }: Slack, { channelId, thre
 
 type Visible = Awaited<ReturnType<typeof visibleGoals>>[number];
 
-async function peopleOf(rows: Visible[], actor: { userId: string; memberId: string }) {
-  const ids = rows.flatMap(({ row, memberId, platform, participant }) =>
-    platform === "web" && (participant || (actor.userId === row.createdByUserId && actor.memberId === memberId)) && row.chatId ? [row.chatId] : []);
+async function peopleOf(rows: Visible[]) {
+  const ids = rows.flatMap(({ row, platform }) => platform === "web" && row.chatId ? [row.chatId] : []);
   const people = new Map<string, NonNullable<GoalSummary["people"]>>();
   if (ids.length) {
     const { chatParticipant: grant, member, user } = tables;
@@ -103,7 +102,7 @@ export async function listGoalsForMember(actor: OrgActor) {
   const [rows, slack, webGoals] = await Promise.all([
     creator ? visibleGoals(creator) : [], connectionOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId),
   ]);
-  const people = await peopleOf(rows, creator!);
+  const people = await peopleOf(rows);
   return { goals: rows.map(item => summaryOf(item, creator!, people)), slackUrl: slackOpenUrl(slack), webGoals };
 }
 
@@ -146,7 +145,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   const { board } = row;
   const creditUsd = readCreditUsd();
   const shared = {
-    ...summaryOf(item, creator!, await peopleOf([item], creator!)), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
+    ...summaryOf(item, creator!, await peopleOf([item])), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
     ...(billingEnabled() ? { credits: {
       used: wholeCredits(await goalSpend(actor.organizationId, id), creditUsd), cap: wholeCredits(row.capMicros!, creditUsd),
     } } : {}),
@@ -185,8 +184,7 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
     return { ok: true };
   } catch (error) {
     const [item] = await visibleGoals(creator, id);
-    if (!item || ((item.row.createdByUserId !== actor.userId || item.memberId !== creator.memberId) && !(actor.role === "admin" && change.action === "cap" &&
-        item.row.visibility === "org" && !await db.query.chatParticipant.findFirst({ where: { chatId: item.row.chatId! } })))) return { ok: false, error: "not_found" };
+    if (!item || ((item.row.createdByUserId !== actor.userId || item.memberId !== creator.memberId) && !(actor.role === "admin" && change.action === "cap" && item.row.visibility === "org"))) return { ok: false, error: "not_found" };
     if (change.action === "visibility" && item.platform !== "web") return { ok: false, error: "invalid_input" };
     const goal = item.row;
     if (goal.status !== "active" && goal.status !== "paused") return { ok: false, error: "conflict" };

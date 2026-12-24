@@ -49,13 +49,13 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   // Recheck the Teams roster on every call. A guest may have joined since the turn started.
   const room = await chatAudience(auth, teams ? undefined : signal);
   let { audience } = room;
-  if (!chat) audience = "unknown";
+  if (!chat && !attrs?.webAudience) audience = "unknown";
   if (chat?.platform === "whatsapp") {
     const waUserId = auth.current?.attributes.waUserId;
     const linked = typeof waUserId === "string" && await whatsappLinkedMemberOf(waUserId).catch(() => null);
     if (!linked || linked.memberId !== scope.memberId || linked.organizationId !== orgId || linked.userId !== userId) audience = "unknown";
   }
-  const channel = chat?.platform ?? "unknown";
+  const channel = chat?.platform ?? (attrs?.webAudience ? "web" : "unknown");
   if (audience === "unknown" || audience === "external") {
     const hidden = { status: "hidden" as const, reason: audience === "external" ? "external_room" : "audience_unverified" };
     return {

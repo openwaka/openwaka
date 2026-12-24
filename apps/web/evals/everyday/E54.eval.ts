@@ -333,12 +333,21 @@ export default defineEval<typeof config>({
         await team.replied("Sent the eleventh.");
         f.check(sent().at(-1), "that card sends", "Review 11");
         // What the owner's turns left in the private workspace is out of reach while a colleague is in the goal, and comes back after.
-        const look = "sudo grep -rl salary-19 /workspace /team /var/lib/waka-private /tmp; ls /workspace; echo looked";
-        f.check([/salary-19|drafts|mail\.json/.exec((await shell(theirs, look)).replace(look, ""))?.[0], (await shell(team.web, look)).includes("looked")],
-          "a colleague's turn cannot read the owner's private files", [undefined, true]);
+        const look = "sudo grep -rl salary-19 /workspace /team /var/lib/waka-private /tmp; ls /workspace; pwd", printed = /\/tmp\/waka-scratch\\+n/;
+        const seen = (output = "") => [/salary-19|drafts|mail\.json/.exec(output.replaceAll(look, ""))?.[0], printed.test(output)];
+        // A copy of the agent shares the sandbox, not the session state. It is the first here to touch the files.
+        const fromCopy = f.models.length, copied = (prompt: string) => !prompt.includes("Let a copy look");
+        f.script = prompt => copied(prompt) ? printed.test(prompt) ? "The copy looked." : [{ toolName: "bash", input: { command: look } }]
+          : prompt.includes("Find the total") ? "Looked." : [{ toolName: "agent", input: { message: "Find the total " + f.key } }];
+        await theirs.send("Let a copy look");
+        await team.settled("copy");
+        await until("the copy looked", () => f.models.slice(fromCopy).some(p => copied(p) && printed.test(p)), f.signal);
+        f.check(seen(f.models.slice(fromCopy).filter(copied).at(-1)?.split('"tool-result"').at(-1)), "a copy of the agent cannot read the owner's private files", [undefined, true]);
+        f.check(seen(await shell(theirs, look)), "a colleague's turn cannot read the owner's private files", [undefined, true]);
         await people();
-        f.check((await shell(team.web, "cat drafts/mail.json")).includes("salary-19"), "the owner's private files come back");
+        f.check((await shell(team.web, "cat drafts/mail.json; echo salary-19 > drafts/new.json")).includes("salary-19"), "the owner's private files come back");
         await people(peer.memberId);
+        f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
         /** Sends a message, runs `during` while the model works on it, and returns the stream. */
         const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
           const gate = f.gate();
@@ -405,6 +414,16 @@ export default defineEval<typeof config>({
           await team.handled(brought.messageId, words);
           f.check(f.models.length, "no other turn after: " + words, from + 2);
         }
+        // Words that approve a card do not count while their file is unread. The card goes, and the owner's own turn reads both.
+        const mailsBefore = sent().length, card13 = await team.check(send(13), "Unused.");
+        // The withdrawn check still ends with a reply of its own.
+        const brings = (prompt = "") => prompt.lastIndexOf("sample.csv") > prompt.lastIndexOf('"tool-result"');
+        f.script = prompt => brings(prompt) ? "I read the new list." : "I stopped here.";
+        const revised = await team.web.send("Approve", { open: card13.interactionId }, [await file(team.web)]);
+        f.check(revised.text.includes("I read the new list."), "a file with an approval gets its own reply");
+        await team.replied("I read the new list.");
+        await team.handled(revised.messageId, "an approval with a file");
+        f.check([sent().length, brings(f.models.at(-1))], "nothing is sent before Waka reads the file", [mailsBefore, true]);
         // The card that follows a colleague's answer is the owner's. The colleague's words and clicks leave it open.
         const chosen = await team.check(choice, "Unused."), step = f.models.length, mails = sent().length;
         f.script = (_, i) => i === step ? [send(12)] : i === step + 1 ? "Sent the twelfth." : "Noted.";
@@ -423,6 +442,24 @@ export default defineEval<typeof config>({
         await theirs.send("The last total is 19");
         await team.settled("colleague's material");
         f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after a colleague's material");
+
+        // A colleague's turn waits for nobody: a question returns to the model, a card names the owner. What follows gets its reply.
+        await f.sql('UPDATE connection SET "ownerMemberId"=NULL WHERE "organizationId"=$1', actor.orgId);
+        for (const [call, words] of [[ask("Which port?"), "Here again."], [send(15), "Only "]] as const) {
+          const first = f.models.length;
+          f.script = (_, i) => i === first ? [call] : "Here again.";
+          f.check((await theirs.send("Go on")).text.includes(words), "a colleague's turn that needs a person ends: " + call.toolName);
+          f.check((await bounded(team.web.send("Still there?"), "message after it", f.signal)).text.includes("Here again."), "the next message gets a reply after: " + call.toolName);
+          for (const turn of ["colleague's turn", "next message"]) await bounded(team.session.nextTurn(), turn, f.signal);
+        }
+
+        // The owner ends the goal on its page while a check waits on a card. The colleague's page reads the history every few seconds.
+        await team.check(send(14), "Unused.");
+        const behind = await queue(theirs, "Is Friday fine?");
+        f.check((await api(team.web, "goals/[goalId]", "PATCH", { action: "stop" }, { goalId })).status, "the goal ends on its page", 200);
+        await theirs.history();
+        f.check((await behind.stream).text.includes("This goal has ended"), "a message behind a waiting card says that the goal ended");
+        for (const turn of ["closed check", "message behind it"]) await bounded(team.session.nextTurn(), turn, f.signal);
 
         // Other tasks made here report where the owner finds them after the goal.
         const at = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00", ask1 = f.models.length;

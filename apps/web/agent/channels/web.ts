@@ -447,11 +447,17 @@ const bridge = chatSdkChannel({
           const id = String(scheduledSegmentId);
           // Stopped by a person, so there is nothing to report. A stop by Waka stored its reason before.
           if (data.outcome === "cancelled") await finishScheduledRun(id, null);
-          if (error) return failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
-          if (text.trim()) {
+          const post = async (messageId: string, body: string) => {
+            if (!body.trim()) return;
             await verifyWebScheduledRun(sessionIdentity({ current: auth }), id, String(webThreadId));
-            await appendReply(String(webThreadId), id, text);
+            await appendReply(String(webThreadId), messageId, body);
+          };
+          if (error) {
+            await failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
+            // A check that finishes its goal is cancelled right after. The result is there already, its files are not.
+            return post(id + ":files", files.map(file => file.link).join("\n\n"));
           }
+          await post(id, text);
           await finishScheduledRun(id, null);
           return;
         }
@@ -573,6 +579,11 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (click) return { delivery: await bridge.respond([click], options), member, run: Boolean(held) };
   if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
+  if (open && !open.question && room && uploads.length) {
+    // The check would act on the card before it read the files. The message gets its own turn, which withdraws the card.
+    await state.delete(answeredKey(thread.id, open.request.interactionId));
+    open = undefined;
+  }
   if (open) {
     const { interactionId } = open.request;
     const words = (typeof input === "string" ? input : input.flatMap(part => part.type === "text" ? [part.text] : []).join("\n\n")) ||
@@ -581,7 +592,8 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     const files = room && uploads.length
       ? await bridge.send(input, { ...posted, turnPolicy: { mode: "steer", principal: "retain" }, answerText: "" }) : null;
     const answer = answerToCheck(open, words, meta?.open === interactionId, room?.participant ? member.name : undefined);
-    const delivery = await bridge.respond([answer], options).catch(async (error: unknown) => {
+    // Another session means the one that asked is gone. The new one already works on the message.
+    const delivery = files && files.sessionId !== open.sessionId ? files : await bridge.respond([answer], options).catch(async (error: unknown) => {
       if (!files) throw error;
       // The message is with Eve. The request can be answered again.
       await state.delete(answeredKey(thread.id, interactionId));
@@ -1021,13 +1033,16 @@ async function runningTurn(threadId: string, memberId?: string) {
 }
 
 /** The thread's recent messages as AI SDK UI messages, so the chat page shows them again after a reload. */
-async function history(request: Request) {
+async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const member = await webMemberOf(request);
   if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
   await bridge.bot.initialize();
   const place = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
   if (!place) return Response.json({ error: "not_found" }, { status: 404 });
   const { threadId, room } = place;
+  // The goal ended on its page. What a colleague wrote behind a waiting check gets its word only once that check is closed.
+  const ended = room && !["active", "paused"].includes(room.status) && await openPrompt(threadId);
+  if (ended) await closeCheck(threadId, ended, args).catch(() => console.warn("Could not close the check of an ended goal"));
   const watching = new Set(new URL(request.url).searchParams.getAll("watch"));
   // Read settlement before history so a just-finished delivery cannot hide a concurrently appended reply.
   const pending: string[] = [];
@@ -1069,7 +1084,7 @@ async function history(request: Request) {
       const item = uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, parseWebThreadId(threadId)?.conversation ? member.memberId : undefined);
       if (room && message.author.isMe) {
         for (const part of item.parts) {
-          if (part.type === "text" && parseChatSignIn(part.text, new URL(request.url).origin)) part.text = ownerOnly(room.owner, member.locale);
+          if (part.type === "text" && parseChatSignIn(part.text, new URL(authBaseURL()).origin)) part.text = ownerOnly(room.owner, member.locale);
         }
       }
       messages.push(item);
@@ -1118,6 +1133,16 @@ function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: W
 
 type ChannelState = (typeof bridge.channel.routes)[number] extends import("eve/channels").RouteDefinition<infer State> ? State : never;
 
+/** Ends the check that waits on this request, so what is queued behind it can go on. */
+async function closeCheck(threadId: string, { id, check }: GoalPrompt, args: RouteHandlerArgs<ChannelState>) {
+  if (!check || !await claimAnswer(threadId, id)) return;
+  await args.attachSession(check.sessionId).cancel({ turnId: check.turnId }).catch(async (error: unknown) => {
+    if (error instanceof SessionNotActiveError) return;
+    await state.delete(answeredKey(threadId, id));
+    throw error;
+  });
+}
+
 /** The adapter's chat endpoint, marked so proxies that compress responses (such as `next dev`'s) don't buffer the stream. */
 async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const route = bridge.channel.routes.find((candidate) => candidate.method === "POST");
@@ -1141,18 +1166,11 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   }
   await state.connect();
   const goal = parseWebThreadId(threadId)?.conversation;
-  // Only the owner's words answer or close a check. A colleague's wait behind it.
+  // Only what the owner writes answers a card or closes a check. What a colleague writes waits behind it.
   const open = room ? null : await openPrompt(threadId);
   // A paused or ended goal does nothing with an answer to its check. Its card keeps for Resume, until the owner writes.
   const active = !open?.check || (await webGoal(threadId))?.status === "active";
-  if (open?.check && !active && !click && await claimAnswer(threadId, open.id)) {
-    await args.attachSession(open.check.sessionId).cancel({ turnId: open.check.turnId })
-      .catch(async (error: unknown) => {
-        if (error instanceof SessionNotActiveError) return;
-        await state.delete(answeredKey(threadId, open.id));
-        throw error;
-      });
-  }
+  if (open && !active && !click) await closeCheck(threadId, open, args);
   let held: HeldAttributes | null = null;
   if (click) {
     // Eve would hold an answer to a settled request until the running turn ends.

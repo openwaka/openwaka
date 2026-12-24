@@ -90,7 +90,7 @@ const PUBLISH_DOC_DESCRIPTION =
   "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique names, no symlinks), pass them in attachments so readers of the Doc page or shared link can download them directly. Readers see each attachment's name at the top of the page: write it in the Doc's language and say what the file holds, unless the user attached the file or wrote its name. If the Doc mentions the file, use the same name there. " +
   "If the result includes requesterCannotOpenTeamDoc: true, also deliver companion workbooks and data files in chat with send_file() for readers without web console access. " +
   "On update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list, keeping the names read_doc returned for unchanged files. " +
-  "Create: pass title (no docId or expectedVersion); default visibility is team. Use private for creator and admins, or specific with sharedWith (exact teammate names, emails or IDs). Only create accepts sharing options. " +
+  "Create: pass title (no docId or expectedVersion); default visibility is team, or private in a goal that only its owner can see. Use private for creator and admins, or specific with sharedWith (exact teammate names, emails or IDs). Only create accepts sharing options. " +
   "Update: pass docId and expectedVersion (from read_doc, no title); keeps URL and sharing. Updating a publicly shared Doc waits for the requester's approval. " +
   "Unchanged source, images, and attachments adds no new version. Returns the reader URL, metadata, and any rendering warnings; link to the returned URL in the reply using a standard Markdown link (e.g. [Title](url)).";
 
@@ -318,9 +318,10 @@ async function resolveStrictWorkspaceFile(
   sandbox: Pick<SandboxSession, "run">,
   rawPath: string,
   directory: string,
+  team: boolean,
   signal?: AbortSignal,
 ): Promise<string> {
-  const resolved = sandboxFilePath(rawPath, directory);
+  const resolved = sandboxFilePath(rawPath, directory, team);
   const check = await sandbox.run({
     command: `test ! -L ${shellQuote(resolved)} && test -f ${shellQuote(resolved)} && realpath -e -- ${shellQuote(resolved)}`,
     signal,
@@ -332,7 +333,7 @@ async function resolveStrictWorkspaceFile(
   if (real !== resolved) {
     throw new DocError("invalid_doc");
   }
-  return sandboxFilePath(real, directory);
+  return sandboxFilePath(real, directory, team);
 }
 
 export async function readBoundedWorkspaceFile(
@@ -371,6 +372,18 @@ async function goalReaders(auth: MemberAuth) {
   const room = await webGoalRoom(identity, String(webThreadId));
   return room?.memberIds.filter(id => id !== identity.memberId) ?? [];
 }
+
+/** A goal only its owner can see keeps a new Doc that way too, unless the call says who may open it. */
+async function newDocVisibility({ docId, visibility }: PublishArgs, auth: MemberAuth) {
+  const { webThreadId, webAudience } = auth.current?.attributes ?? {};
+  if (docId !== undefined || visibility || webAudience || !parseWebThreadId(webThreadId)?.conversation) return visibility;
+  const goal = await db.query.reminder.findFirst({
+    where: { chat: { platform: "web", channelId: String(webThreadId) }, capMicros: { isNotNull: true } }, columns: { visibility: true },
+  });
+  return goal?.visibility === "personal" ? "private" : undefined;
+}
+
+const limited = (visibility: PublishArgs["visibility"]) => visibility === "specific" || visibility === "private";
 
 async function docActor(session: ToolContext["session"], action: "read" | "create" | "update" | "export" = "read") {
   const current = session.auth.current;
@@ -523,7 +536,7 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
 
   const manager = await managingActor(session, "Changing live data");
   const readers = found ? undefined : await goalReaders(session.auth);
-  const visibility: DocVisibility = found?.doc.visibility ?? (readers || args.visibility === "specific" || args.visibility === "private" ? "specific" : "team");
+  const visibility: DocVisibility = found?.doc.visibility ?? (readers || limited(await newDocVisibility(args, session.auth)) ? "specific" : "team");
   const memberIds = (found ? (await listDocAccessMembers({ ...manager, teamOnly: actor.teamOnly }, found.doc.id)).map(row => row.memberId)
     : readers ?? await resolveDocReaders(manager.organizationId, args.sharedWith ?? [])).sort();
   const added = sources.filter(source => !current.some(row => docDataFingerprint([row]) === docDataFingerprint([source])));
@@ -668,7 +681,7 @@ export function publishDocTool(
       const live = args.data && await planDocData(args, ctx.session).catch(error => { throw mapDocError(error) ?? error; });
       if (live?.review) (await claimReview("doc-data-target", live.review.actor, ctx))(live.review.pin);
 
-      const restricted = !!readers || args.visibility === "specific" || args.visibility === "private";
+      const restricted = !!readers || limited(await newDocVisibility(args, auth));
       if (restricted && (!userId || review || (room && (!room.teamAllowed || !teamAudience(room.audience))))) {
         throw new Error("Specific Docs require an internal member chat.");
       }
@@ -676,7 +689,7 @@ export function publishDocTool(
       const publicOrigin = docsPublicOrigin();
       const store = blobs();
 
-      let cachedWorkspace: { directory: string; sandbox: SandboxSession } | undefined;
+      let cachedWorkspace: { directory: string; team: boolean; sandbox: SandboxSession } | undefined;
       const getWorkspace = async () => {
         if (!cachedWorkspace) {
           if (typeof ctx.getSandbox !== "function") {
@@ -684,7 +697,7 @@ export function publishDocTool(
           }
           const directory = await workspaceDirectory(ctx);
           const sandbox = await ctx.getSandbox();
-          cachedWorkspace = { directory, sandbox };
+          cachedWorkspace = { directory, team: !!ctx.session.auth.current?.attributes.webAudience, sandbox };
         }
         return cachedWorkspace;
       };
@@ -704,8 +717,8 @@ export function publishDocTool(
         let assetBaseDir: string | undefined;
         const path = args.markdownPath ?? args.htmlPath;
         if (path !== undefined) {
-          const { directory, sandbox } = await getWorkspace();
-          const resolvedSource = await resolveStrictWorkspaceFile(sandbox, path, directory, ctx.abortSignal);
+          const { directory, team, sandbox } = await getWorkspace();
+          const resolvedSource = await resolveStrictWorkspaceFile(sandbox, path, directory, team, ctx.abortSignal);
           const rawSource = await readBoundedWorkspaceFile(sandbox, resolvedSource, DOC_SOURCE_MAX_BYTES, ctx.abortSignal);
           try {
             source = new TextDecoder("utf-8", { fatal: true }).decode(rawSource);
@@ -722,12 +735,12 @@ export function publishDocTool(
 
         if (args.attachments !== undefined) {
           if (args.attachments.length > 0) {
-            const { directory, sandbox } = await getWorkspace();
+            const { directory, team, sandbox } = await getWorkspace();
             const seenNames = new Set<string>();
             let remaining = DOC_ATTACHMENT_MAX_BYTES;
             for (const attachment of args.attachments) {
               ctx.abortSignal?.throwIfAborted();
-              const resolved = await resolveStrictWorkspaceFile(sandbox, attachment.path, directory, ctx.abortSignal);
+              const resolved = await resolveStrictWorkspaceFile(sandbox, attachment.path, directory, team, ctx.abortSignal);
               const name = docAttachmentName(attachment.name, resolved);
               const nameKey = name.toLowerCase();
               if (!isValidDocAttachmentName(name)) throw new Error("Give each attachment a file name of up to 120 characters that does not start or end with a dot.");
@@ -820,9 +833,9 @@ export function publishDocTool(
             docId: targetDocId,
             attachments: attachmentDigests,
             readAsset: async (assetPath, remainingBytes) => {
-              const { directory, sandbox } = await getWorkspace();
+              const { directory, team, sandbox } = await getWorkspace();
               const baseDir = assetBaseDir ?? directory;
-              const resolvedAsset = await resolveStrictWorkspaceFile(sandbox, posix.join(baseDir, assetPath), directory, ctx.abortSignal);
+              const resolvedAsset = await resolveStrictWorkspaceFile(sandbox, posix.join(baseDir, assetPath), directory, team, ctx.abortSignal);
               return readBoundedWorkspaceFile(sandbox, resolvedAsset, remainingBytes, ctx.abortSignal);
             },
           });
@@ -1286,7 +1299,6 @@ export default defineDynamic(async (ctx) => {
   const room = await turnChatAudience(ctx);
   if (teamRun && (!teamAudience(room.audience) || !await requireMember(ctx.session.auth).catch(() => null))) return null;
   const sessionCalls = safeSessionCalls(ctx.view);
-  if (auth?.attributes.webAudience) return room.teamAllowed ? docTools(false, sessionCalls) : null;
   if (room.teamAllowed && room.audience === "external") {
     return {
       list_docs: listDocsTool(), read_doc: readDocTool(),
@@ -1296,7 +1308,7 @@ export default defineDynamic(async (ctx) => {
   }
   if (external) return null;
   if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
-    const interactive = !ctx.session.schedule && !auth?.attributes.eventRunId && !auth?.attributes.scheduledSegmentId && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
+    const interactive = !ctx.session.schedule && !auth?.attributes.webAudience && !auth?.attributes.eventRunId && !auth?.attributes.scheduledSegmentId && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
     return docTools(allowManage, sessionCalls);

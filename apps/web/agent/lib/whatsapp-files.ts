@@ -20,9 +20,10 @@ function fileRecovery(directory: string) {
   return `Save an authorized deliverable under outputs/ relative to the active workspace (${directory}) and send that path. Keep paths private.`;
 }
 
-export function sandboxFilePath(path: string, directory = "/workspace"): string {
+/** `team`: see `workspacePath`. */
+export function sandboxFilePath(path: string, directory = "/workspace", team = false): string {
   const absolute = posix.resolve(directory, path);
-  const roots = directory === SCRATCH_WORKSPACE ? [`${SCRATCH_WORKSPACE}/`]
+  const roots = directory === SCRATCH_WORKSPACE ? [`${SCRATCH_WORKSPACE}/`, ...(team ? ["/workspace/", "/team/"] : [])]
     : directory === "/workspace" ? ["/workspace/"]
     : directory === "/team/workspace" ? ["/workspace/", "/team/"] : ["/workspace/", "/team/", "/member/", "/linked-member/"];
   if (path.includes("\0") || !roots.some((root) => absolute.startsWith(root))) {
@@ -31,13 +32,13 @@ export function sandboxFilePath(path: string, directory = "/workspace"): string 
   return absolute;
 }
 
-export async function resolveChatFile(sandbox: Pick<SandboxSession, "run">, path: string, directory: string, signal?: AbortSignal) {
-  const file = sandboxFilePath(path, directory);
+export async function resolveChatFile(sandbox: Pick<SandboxSession, "run">, path: string, directory: string, signal?: AbortSignal, team = false) {
+  const file = sandboxFilePath(path, directory, team);
   const result = await sandbox.run({
     command: "test -f " + shellQuote(file) + " && realpath -e -- " + shellQuote(file), signal,
   });
   if (result.exitCode !== 0) throw new Error("Choose an existing file within the session workspace. " + fileRecovery(directory));
-  return sandboxFilePath(result.stdout.replace(/\n$/, ""), directory);
+  return sandboxFilePath(result.stdout.replace(/\n$/, ""), directory, team);
 }
 
 export function requireWhatsappFileThread(current: Parameters<typeof reminderChatOf>[0], thread: unknown): string {

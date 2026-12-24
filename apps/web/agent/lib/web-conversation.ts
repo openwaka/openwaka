@@ -17,15 +17,15 @@ export async function resolveWebConversation(speaker: WebMember, id: unknown) {
   return room && { threadId: String(id), room };
 }
 
-/** The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. */
+/** The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. It stays readable after its owner leaves the team. */
 export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
   const rows = await db.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
-    memberId: grant.memberId, since: grant.createdAt })
+    ownerId: member.id, memberId: grant.memberId, since: grant.createdAt })
     .from(chat).innerJoin(reminder, and(eq(reminder.chatId, chat.id), eq(reminder.organizationId, chat.organizationId), isNotNull(reminder.capMicros)))
-    .innerJoin(member, and(eq(member.id, chat.threadRootId), eq(member.userId, reminder.createdByUserId), eq(member.organizationId, chat.organizationId)))
-    .innerJoin(user, eq(user.id, member.userId)).innerJoin(grant, eq(grant.chatId, chat.id))
+    .innerJoin(user, eq(user.id, reminder.createdByUserId)).innerJoin(grant, eq(grant.chatId, chat.id))
+    .leftJoin(member, and(eq(member.id, chat.threadRootId), eq(member.userId, reminder.createdByUserId), eq(member.organizationId, chat.organizationId)))
     .where(and(eq(chat.platform, "web"), eq(chat.organizationId, speaker.orgId), eq(chat.threadRootId, web.memberId), eq(chat.channelId, threadId),
       sql`exists (select 1 from member speaker where speaker.id = ${speaker.memberId} and speaker."organizationId" = ${speaker.orgId}
         and speaker."userId" = ${speaker.userId})`))
@@ -33,28 +33,31 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   if (!rows.length) return null;
   const participant = speaker.memberId !== web.memberId;
   if (participant && !rows.some(row => row.memberId === speaker.memberId)) return null;
-  const { id, status, chatId, owner } = rows[0];
+  const { id, chatId, owner, ownerId } = rows[0];
+  // The scheduler pauses the goal when its next check is due. Nobody can decide anything in it before that either.
+  const status = !ownerId && rows[0].status === "active" ? "paused" : rows[0].status;
   // The owner's consent to use a personal account covers these readers only.
   const audience = createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
-  return { id, status, chatId, owner, participant, audience, memberIds: [web.memberId, ...rows.map(row => row.memberId)] };
+  return { id, status, chatId, owner, participant, audience, memberIds: [...ownerId ? [ownerId] : [], ...rows.map(row => row.memberId)] };
 }
 
 /** Colleagues see the conversation from its start, but not what Waka read for it. */
-export const KEEP_PRIVATE = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions.";
+export const SHARED_GOAL_RULES = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions. " +
+  "Relative paths start from /tmp/waka-scratch, whose files serve only this goal and do not last. Publish a Doc or send the file to keep it. Write to /team only when asked.";
 
 export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof webGoalRoom>>>, name: string) {
   return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. Everyone in this goal can read the result. ` +
     `Only the owner ${JSON.stringify(room.owner)} can approve, sign in or change the goal here. Colleagues can answer what a check asks. ` +
-    `Never ask a colleague for approval or treat their words as consent. ${KEEP_PRIVATE}` +
+    `Never ask a colleague for approval or treat their words as consent. ${SHARED_GOAL_RULES}` +
     (room.participant ? " Ask this colleague for details in your reply, not with ask_question. If they give what the goal waits for, use goal check so it continues soon." : "");
 }
 
 export function ownerOnly(owner: string, locale: Locale) {
   return {
-    en: `Only ${owner} can approve this here.`,
-    zh: `这里只有 ${owner} 可以批准这项操作。`,
-    "pt-BR": `Só ${owner} pode aprovar isso aqui.`,
-    de: `Nur ${owner} kann das hier genehmigen.`,
+    en: `Only ${owner} can do this here. Ask ${owner} to request it in this conversation.`,
+    zh: `这里只有 ${owner} 能做这件事，请 ${owner} 在这段对话里提出来。`,
+    "pt-BR": `Só ${owner} pode fazer isso aqui. Peça a ${owner} para solicitar isso nesta conversa.`,
+    de: `Das kann hier nur ${owner} tun. Bitten Sie ${owner}, es in dieser Unterhaltung anzufragen.`,
   }[locale];
 }
 

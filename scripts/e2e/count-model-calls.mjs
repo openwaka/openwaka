@@ -90,6 +90,9 @@ function fakeModelResponse({ prompt }) {
   } else if (text.includes("#e2e goal-question") && !calls.length) {
     chunks = [step("tool-call", { toolCallId: "goal-question", toolName: "ask_question", input: JSON.stringify({ question: "Choose the customer." }) })];
     reason = "tool-calls";
+  } else if (text.includes("#e2e goal-doc") && !calls.length) {
+    chunks = [step("tool-call", { toolCallId: "goal-doc", toolName: "publish_doc", input: JSON.stringify({ title: "Order plan", markdown: "Confirm Port first." }) })];
+    reason = "tool-calls";
   } else if (/#e2e goal-(start|cap)/.test(text) && !calls.length) {
     const input = text.includes("#e2e goal-start")
       ? { action: "start", title: "Confirm orders", doneWhen: "All confirmed", plan: ["Check orders"], capCredits: 100 }

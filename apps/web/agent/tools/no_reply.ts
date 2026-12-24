@@ -3,6 +3,7 @@ import { noReply } from "eve/tools/no_reply";
 import { defineDynamic } from "eve/tools";
 
 import { sharedTeamsChat } from "../lib/chat-audience";
+import { isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { isExternalSlackSender, type MemberAuth } from "../lib/tool-support";
 
 /** Slack and Teams conversations where Waka also hears messages that do not mention it. */
@@ -44,6 +45,6 @@ export default defineDynamic((ctx) => {
     const input = report.input;
     if (!input || typeof input !== "object" || !("outcome" in input) || input.outcome !== "completed") return null;
   }
-  // Eve does not count an answer to a request as a message in `steeredBy`.
-  return scheduled(Boolean(ctx.turn && ctx.view && interactions(ctx.view).some(item => item.turnId === ctx.turn!.id && item.answer)));
+  // In a web goal conversation words answer a request, which Eve does not count as a message in `steeredBy`.
+  return scheduled(Boolean(attrs.webThreadId && isGoalWake(ctx.session.auth.current) && ctx.turn && ctx.view && interactions(ctx.view).some(item => item.turnId === ctx.turn!.id && item.answer && item.answer.text !== MESSAGE_FIRST)));
 });

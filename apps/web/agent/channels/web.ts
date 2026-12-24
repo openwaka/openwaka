@@ -18,11 +18,11 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continueRun } from "../lib/continued-run";
-import { isGoalWake } from "../lib/goal-auth";
+import { isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { GOAL_DRAFT } from "../lib/goals";
 import { failScheduledRun, finishScheduledRun, type RunLink } from "../lib/scheduled-result";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
-import { commentRun } from "../lib/tool-support";
+import { commentRun, type MemberAuth } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
@@ -89,10 +89,6 @@ type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; membe
 /** What a goal conversation waits on. A check has its own issuer, so Eve holds the owner's messages back while a request of a check is open. */
 type GoalPrompt = { id: string; check?: GoalCheck };
 type GoalCheck = { sessionId: string; turnId: string; question: boolean; request: PendingApprovalRecord };
-/** Long enough for Eve to take an answer in. From then on the answer keeps its request closed. */
-const ANSWER_CLAIM_TTL = 2 * 60 * 1000;
-/** Longer than a turn runs, in case Eve never reads a message. */
-const UNREAD_TTL = 30 * 60 * 1000;
 const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 
 type TrackedWebSignIn = {
@@ -276,11 +272,6 @@ const bridge = chatSdkChannel({
       // A check that takes in the owner's message keeps its own identity, without the ID of that message.
       if (!messageId && !isGoalWake(ctx.session.auth.current)) return;
       await state.connect();
-      // The owner's own turn takes in everything they write. A check or a colleague's turn does so only while it runs.
-      const unread = await state.get<string>(unreadKey(attrs.webThreadId));
-      if (unread && ((!isGoalWake(ctx.session.auth.current) && !attrs.webParticipant) || ctx.session.auth.steeredBy?.some(auth => auth.attributes.webMessageId === unread))) {
-        await state.delete(unreadKey(attrs.webThreadId));
-      }
       await state.set(`active:${attrs.webThreadId}`, {
         sessionId: ctx.session.id, turnId: data.turnId,
         receipts: deliveries(ctx.view, { turnId: data.turnId })
@@ -301,6 +292,7 @@ const bridge = chatSdkChannel({
         await state.set(`receipt:${attrs.webThreadId}:${attrs.webMessageId}`, `${ctx.session.id}:${answer.deliveryId}`, RECEIPT_TTL);
       }
       await state.set(`settled:${ctx.session.id}:${data.deliveryId}`, data.outcome, RECEIPT_TTL);
+      if (data.outcome === "ignored") await reopenPrompt(ctx);
       // state-pg otherwise removes an expired key only when that exact key is read again.
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND expires_at <= now()
         AND (cache_key LIKE 'receipt:%' OR cache_key LIKE 'settled:%' OR cache_key LIKE 'goal-grants:%' OR cache_key LIKE 'present:%')`);
@@ -325,17 +317,14 @@ const bridge = chatSdkChannel({
       if (goal && prompt?.request.kind === "budget") return; // The scheduled budget has its own card and answer route.
       if (prompt && prompt.interactionId !== answering(ctx.channel.state)?.interactionId) {
         const ux = ctx.channel.state as ApprovalUxState;
-        // One request shows at a time. The words and choices that follow are for this one, also when an answered one of the same step is still open.
-        if (ux.wakaPromptOrder) ux.wakaPromptOrder = [prompt.interactionId, ...ux.wakaPromptOrder.filter(id => id !== prompt.interactionId)];
+        // A choice on this card counts also while an answered request of the same step is still open.
+        if (goal && ux.wakaPromptOrder) ux.wakaPromptOrder = [prompt.interactionId, ...ux.wakaPromptOrder.filter(id => id !== prompt.interactionId)];
         const trackedLocale = ux.wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
         await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about ?? undefined);
         // The card is durable. Eve keeps the interaction open independently of the scheduler receipt.
         if (goal) await finishScheduledRun(String(attrs.scheduledSegmentId), null);
-        const owner = goal && await webMemberById(String(attrs.memberId));
-        if (owner) await yieldToMessage(attrs.webThreadId, memberAuth("waka-web", owner, {
-          webThreadId: attrs.webThreadId, ...(typeof attrs.webAudience === "string" && { webAudience: attrs.webAudience }),
-        }));
+        if (goal) await yieldToMessage(attrs.webThreadId);
       }
     },
     "call.requested": quiet,
@@ -427,14 +416,8 @@ const bridge = chatSdkChannel({
         await state.set(answeredKey(threadId, id), scheduled || true, await webHistoryTtl(threadId));
       }
     },
-    // An answer that a tool's policy refuses never gets here. Its request can be answered again once the claim ends.
-    async "response.admitted"(_event, ctx) {
-      const threadId = ctx.session.auth.current?.attributes.webThreadId;
-      if (typeof threadId !== "string" || !parseWebThreadId(threadId)?.conversation) return;
-      await state.connect();
-      for (const { interactionId, answer } of openInteractions(ctx.view)) {
-        if (answer) await state.set(answeredKey(threadId, interactionId), true, await webHistoryTtl(threadId));
-      }
+    async "response.settled"({ data }, ctx) {
+      if (data.outcome === "refused" || data.outcome === "failed") await reopenPrompt(ctx);
     },
     committed: quiet,
     async "turn.settled"({ data }, ctx) {
@@ -598,14 +581,17 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // A message about a run answers nothing that is still open: not a time-limit card, whose buttons can be typed, and not a
     // request in this chat. Eve can match that one before it calls `deliver` below.
     const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
-    const conversation = parseWebThreadId(thread.id)?.conversation, draft = conversation && !await webGoal(thread.id);
-    // Set before Eve gets the message, and checked again after, so a request that opens in between always sees it.
-    if (conversation && !answer) await state.set(unreadKey(thread.id), message.id, UNREAD_TTL);
+    const conversation = parseWebThreadId(thread.id)?.conversation, goal = conversation ? await webGoal(thread.id) : undefined;
     const delivery = answer ?? await bridge.send(input, {
-      ...options, turnPolicy, ...(draft && { context: [GOAL_DRAFT] }),
+      // A check of a paused or ended goal stops at its next step. The message waits for that instead of going down with it.
+      ...options, turnPolicy: goal && goal.status !== "active" ? "steer" : turnPolicy,
+      ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     });
-    if (conversation && !answer) await yieldToMessage(thread.id, options.auth);
+    if (goal && !answer) {
+      await state.set(`sent:${thread.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+      await yieldToMessage(thread.id);
+    }
     return { run: Boolean(answer), delivery };
   };
   const sent = (!room && typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null) ?? await send();
@@ -618,25 +604,41 @@ async function openPrompt(threadId: string) {
   return prompt && !await state.get(answeredKey(threadId, prompt.id)) ? prompt : null;
 }
 
-/** The owner's latest message in a goal conversation, until Waka reads it. */
-const unreadKey = (threadId: string) => `unread:${threadId}`;
+/** Eve did not take the last answer, such as an outdated choice, so the request can be answered again. */
+async function reopenPrompt({ view, session }: { view: Parameters<typeof openInteractions>[0]; session: { auth: MemberAuth } }) {
+  const threadId = session.auth.current?.attributes.webThreadId;
+  if (typeof threadId !== "string" || !parseWebThreadId(threadId)?.conversation) return;
+  await state.connect();
+  const prompt = await state.get<GoalPrompt>(`prompt:${threadId}`);
+  if (!openInteractions(view).some(item => item.interactionId === prompt?.id && !item.answer)) return;
+  await state.delete(answeredKey(threadId, prompt!.id));
+  await yieldToMessage(threadId);
+}
 
 /**
  * The owner wrote while a check of the goal prepared its request, before there was anything to answer. Eve holds that
- * message until the check ends, so the check does not wait: Waka reads the message first.
+ * message until the check ends, so the check does not wait: Waka reads the message first. Runs after the message went to
+ * Eve and after a request shows, so whichever comes second sees the other.
  */
-async function yieldToMessage(threadId: string, auth: ReturnType<typeof memberAuth>) {
-  const open = await state.get(unreadKey(threadId)) ? (await openPrompt(threadId))?.check : undefined;
-  if (!open || !await claimAnswer(threadId, open.request.interactionId)) return;
+async function yieldToMessage(threadId: string) {
+  const open = (await openPrompt(threadId))?.check, sent = open && await state.get<string>(`sent:${threadId}`);
+  if (!sent || await state.get(`settled:${sent}`) || (await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent)) return;
+  const owner = await webMemberById(parseWebThreadId(threadId)!.memberId), { interactionId } = open.request;
+  if (!owner || !await claimAnswer(threadId, interactionId)) return;
+  const room = await webGoalRoom(owner, threadId);
   await sessions.respond(open.sessionId, [{
-    interactionId: open.request.interactionId, ...(!open.question && { optionId: "deny" }),
-    text: "I sent you a message while you prepared this. You read it next, so finish here and do not ask again yet.",
-  }], { auth });
+    interactionId, ...(!open.question && { optionId: "deny" }),
+    text: MESSAGE_FIRST,
+  }], { auth: memberAuth("waka-web", owner, { webThreadId: threadId, ...(room && { webAudience: room.audience }) }) }).catch(async () => {
+    // The message is with Eve and the card still works.
+    await state.delete(answeredKey(threadId, interactionId));
+    console.warn("Could not withdraw a goal request");
+  });
 }
 
 /** True for the one message or click that settles a request. */
-const claimAnswer = (threadId: string, interactionId: string) =>
-  state.setIfNotExists(answeredKey(threadId, interactionId), true, ANSWER_CLAIM_TTL);
+const claimAnswer = async (threadId: string, interactionId: string) =>
+  state.setIfNotExists(answeredKey(threadId, interactionId), true, await webHistoryTtl(threadId));
 
 /**
  * What the owner writes while a check of the goal waits is their answer, so the check reads it and replies. Words choose an
@@ -1004,8 +1006,7 @@ async function history(request: Request) {
   const settledSignIns = await loadWebSignInSettled(threadId).catch(() => new Map<string, ChatSignInSettled>());
   const uploads = await loadWebUploads(threadId).catch(() => new Map<string, WebUpload[]>());
   const answered = await db.execute<{ cache_key: string; value: string }>(sql`SELECT cache_key, value FROM chat_state_cache
-    WHERE key_prefix = 'web' AND cache_key LIKE 'answered:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}
-      AND (expires_at IS NULL OR expires_at > now())`, "objects");
+    WHERE key_prefix = 'web' AND cache_key LIKE 'answered:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`, "objects");
   const held = await db.execute<{ cache_key: string }>(sql`SELECT cache_key FROM chat_state_cache
     WHERE key_prefix = 'web' AND cache_key LIKE 'held:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId} AND expires_at > now()`, "objects");
   const waiting = (interactionId: string) => held.some(row => row.cache_key === heldKey(threadId, interactionId)) &&
@@ -1105,17 +1106,17 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const active = !open?.check || (await webGoal(threadId))?.status === "active";
   if (open?.check && !active && !click && await claimAnswer(threadId, open.id)) {
     await args.attachSession(open.check.sessionId).cancel({ turnId: open.check.turnId })
-      .catch((error: unknown) => { if (!(error instanceof SessionNotActiveError)) throw error; });
+      .catch(async (error: unknown) => {
+        if (error instanceof SessionNotActiveError) return;
+        await state.delete(answeredKey(threadId, open.id));
+        throw error;
+      });
   }
   let held: HeldAttributes | null = null;
   if (click) {
     // Eve would hold an answer to a settled request until the running turn ends.
-    const check = goal && !click.interactionId.startsWith("run-");
-    if (check && (open?.id !== click.interactionId || !active)) return new Response(null, { status: 409 });
-    if (!await (check ? claimAnswer(threadId, click.interactionId)
-      : state.setIfNotExists(answeredKey(threadId, click.interactionId), true, await webHistoryTtl(threadId)))) {
-      return new Response(null, { status: 409 });
-    }
+    if (goal && !click.interactionId.startsWith("run-") && (open?.id !== click.interactionId || !active)) return new Response(null, { status: 409 });
+    if (!await claimAnswer(threadId, click.interactionId)) return new Response(null, { status: 409 });
     held = await state.get<HeldAttributes>(heldKey(threadId, click.interactionId));
   }
   const response = await incoming.run({ member, threadId }, () => route.handler(request, held ? { ...args, from: address => args.from(scheduledSessionAddress("web", address, { principalType: "user", attributes: held! })) } : args));

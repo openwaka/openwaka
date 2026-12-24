@@ -22,3 +22,6 @@ export function isGoalWake(auth: MemberAuth["current"]) {
     attrs.scheduledContextMode === "conversation" && !!attrs.scheduledSegmentId && !!attrs.scheduledOccurrenceId &&
     auth.issuer === prefix + attrs.scheduledOccurrenceId;
 }
+
+/** Answers a request of a check when the owner's message crossed it. The message gets its own reply, so the check may end silently. */
+export const MESSAGE_FIRST = "I sent you a message while you prepared this. You read it next. End this check now, without a reply and without asking again.";

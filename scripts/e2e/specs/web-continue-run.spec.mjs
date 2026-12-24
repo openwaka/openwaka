@@ -91,7 +91,7 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
     await t.screenshot(page, "message", { caption: "The result says that the creator can continue, and links to the run." });
     const runUrl = `/reminders/${task}?tab=runs&run=${run.id}`;
     await page.goto(web.url + runUrl, { timeout: LOAD });
-    await page.getByText("Stopped because a step needed approval").first().waitFor({ timeout: LOAD });
+    await page.getByText("A step needed approval and was not done").first().waitFor({ timeout: LOAD });
     const button = page.getByRole("main").getByRole("link", { name: "Continue", exact: true }).or(page.getByRole("main").getByRole("button", { name: "Continue", exact: true }));
     await button.waitFor();
     await t.screenshot(page, "run", { caption: "The run says that a step needed approval and offers Continue." });
@@ -99,7 +99,7 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
     // The other instance shares the database and has the flag off.
     const off = await t.page(ada);
     await off.goto(t.base + runUrl, { timeout: LOAD });
-    await off.getByText("Stopped because a step needed approval").first().waitFor({ timeout: LOAD });
+    await off.getByText("A step needed approval and was not done").first().waitFor({ timeout: LOAD });
     t.assert.equal(await off.locator('a[href^="/chat?run="]').count(), 0, "no Continue while the flag is off");
 
     // An admin who did not create the task learns nothing about the run.

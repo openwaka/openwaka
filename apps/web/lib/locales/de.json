@@ -825,6 +825,7 @@
   "remindersReasonTeamsRecipientUnavailable": "Waka hat den Versand gestoppt, weil unklar war, wer die Nachricht empfangen konnte. Prüfen Sie die Mitglieder und Zugriffsrechte in der ursprünglichen Teams-Unterhaltung.",
   "remindersReasonChannelNotConnected": "Dieser Kanal ist nicht verbunden, daher wurde die Aufgabe nicht ausgeführt.",
   "remindersReasonApprovalRequired": "Angehalten, weil ein Schritt eine Freigabe brauchte.",
+  "remindersReasonApprovalSkipped": "Ein Schritt brauchte eine Freigabe und wurde nicht ausgeführt.",
   "remindersReasonExecuteFailed": "Mehrfach vor dem Start fehlgeschlagen. Weitere Versuche wurden eingestellt.",
   "remindersReasonGeneric": "Dieser Lauf war nicht erfolgreich.",
   "remindersRunStatusFailed": "Fehlgeschlagen",

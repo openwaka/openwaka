@@ -76,15 +76,11 @@ export async function recordScheduledWrapUp(segmentId: string) {
   `);
 }
 
-/**
- * An action that needs approval was refused. Kept on the trigger, because the run goes on. It leaves the task unfinished
- * even if the run reports nothing, until report_problem says that every gap was resolved.
- */
+/** An action that needs approval was refused. Kept on the trigger, because the run goes on. A refusal after `completed` is a new gap. */
 export async function recordApprovalRefused(segmentId: string) {
   await db.execute(sql`
-    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data}', trigger.parts->0->'data' || '{"approvalRefused":true}'::jsonb ||
-      CASE WHEN trigger.parts->0->'data'->>'executionMode' = 'memory' OR trigger.parts->0->'data'->>'taskOutcome' = 'blocked'
-        THEN '{}'::jsonb ELSE '{"taskOutcome":"partial"}'::jsonb END)
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data}', '{"approvalRefused":true}'::jsonb || CASE
+      WHEN trigger.parts->0->'data'->>'taskOutcome' = 'completed' THEN (trigger.parts->0->'data') - 'taskOutcome' ELSE trigger.parts->0->'data' END)
     FROM message AS segment
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
@@ -94,11 +90,14 @@ export async function recordApprovalRefused(segmentId: string) {
 /**
  * Store the assessment on the trigger, separate from delivery receipts on the assistant segment.
  * Settlement fills an unassessed run; only an explicit new assessment can replace a reported gap.
+ * An unassessed run that was refused an approval is unfinished if it `replied`. One that ends silently found nothing to
+ * tell after a successful check, so it got there another way.
  * jsonb_set also preserves an audience snapshot concurrently written by memory recall.
  */
-export async function recordScheduledOutcome(segmentId: string, assessment?: ScheduledTaskOutcome) {
+export async function recordScheduledOutcome(segmentId: string, assessment?: ScheduledTaskOutcome, replied = false) {
   await db.execute(sql`
-    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb(${assessment ?? "completed"}::text))
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb(${assessment ?? (replied
+      ? sql`CASE WHEN (trigger.parts->0->'data') ? 'approvalRefused' THEN 'partial' ELSE 'completed' END` : "completed")}::text))
     FROM message AS segment
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
@@ -149,6 +148,7 @@ function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
  */
 export async function unfinishedRunLink(segmentId: string, inThread = false): Promise<RunLink | null> {
   try {
+    await recordScheduledOutcome(segmentId, undefined, true);
     const run = await db.query.message.findFirst({
       where: { id: segmentId, role: "assistant" }, columns: {},
       with: { turn: { columns: { parts: true }, with: {

@@ -133,6 +133,20 @@ test("a refused run that then resolves every gap is finished", async () => {
   assert.equal(scheduledTriggerOf(readParts(segment!.turn.parts))?.taskOutcome, "blocked");
 });
 
+test("a run refused once that gets there another way and ends silently is finished, and nobody hears of it", async () => {
+  const run = await dueRun();
+  const refusal = needsUserApproval({ current: run.auth } as never);
+  assert.ok(typeof refusal === "object");
+  assert.match(refusal.reason, /call report_problem with outcome completed/);
+  await run.call("send", "call_api", { method: "POST", path: "/search" }, { outcome: "rejected", cause: { policy: "approval" }, output: { message: refusal.reason } });
+  await run.call("read", "read_file", { path: "sales.csv" }, { outcome: "completed", output: { text: "…" } });
+  await run.inside(() => settleWebScheduledRun(run.auth, null, "", async () => assert.fail("a silent run sends nothing")));
+  await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
+  const [history] = (await getReminderDetailForOrg({ organizationId: orgId, userId, role: "member" }, run.taskId))!.runs;
+  assert.deepEqual([history!.taskOutcome, history!.reason ?? null, history!.continuable ?? false], ["completed", null, false]);
+  assert.equal(await run.record(), null);
+});
+
 test("a result posted in a chat app is said to be there, without its text", async () => {
   for (const [platform, name] of [["slack", "Slack"], ["teams", "Microsoft Teams"]] as const) {
     const run = await dueRun("org");

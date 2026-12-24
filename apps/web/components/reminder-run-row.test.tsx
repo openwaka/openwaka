@@ -17,8 +17,13 @@ const html = (over: Partial<SimulationRecord>) =>
 
 test("a delivered run that was refused an approval says so next to Continue", () => {
   const refused = html({ taskOutcome: "partial", reason: "approval_required", continuable: true });
-  assert.match(refused, /Stopped because a step needed approval/);
+  assert.match(refused, /A step needed approval and was not done/);
+  assert.doesNotMatch(refused, /Stopped/);
   assert.match(refused, /href="\/chat\?run=run%2F1"/);
+});
+
+test("a run that a needed approval ended still says it stopped", () => {
+  assert.match(html({ status: "failed", reason: "approval_required" }), /Stopped because a step needed approval/);
 });
 
 test("other delivered runs keep hiding their reason, and only a kept run offers Continue", () => {

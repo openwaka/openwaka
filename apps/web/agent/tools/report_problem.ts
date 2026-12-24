@@ -15,7 +15,7 @@ const reportProblem = defineTool({
     "the run. Report the whole task after reasonable retries. Name checked and unchecked items in your reply.",
   inputSchema: z.object({
     problem: z.enum(PROBLEMS),
-    outcome: z.enum(["partial", "blocked", "completed"]).describe("Whole task: partial if some required work was verified; blocked if none was. Use completed only when all previously reported gaps have been resolved."),
+    outcome: z.enum(["partial", "blocked", "completed"]).describe("Whole task: partial if some required work was verified; blocked if none was. Use completed only when all previously reported gaps have been resolved, or when an action was refused for approval but you got everything the task needs another way."),
     what: z.string().trim().min(1).max(200).describe("What is broken, in a few words. Never include secrets or file contents."),
   }),
   async execute({ problem, outcome }, ctx) {

@@ -22,6 +22,11 @@ export function teamsStoreUrl(env: NodeJS.ProcessEnv = process.env) {
   return id ? "https://teams.microsoft.com/l/app/" + id : null;
 }
 
+/** The ID of the app package in Teams catalogs. Null when it is the bot's application ID, as by default. */
+export function teamsPackageId(env: NodeJS.ProcessEnv = process.env) {
+  return z.uuid().safeParse(env.TEAMS_PACKAGE_ID?.trim().toLowerCase()).data ?? null;
+}
+
 export function teamsAppOrigin() {
   const url = URL.parse(appBaseURL() ?? "");
   return url?.protocol === "https:" && !url.username && !url.password ? url.origin : null;

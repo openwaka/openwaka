@@ -6,6 +6,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
+import { toast } from "sonner";
 import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
@@ -115,6 +116,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const [draft, setDraft] = React.useState(() =>
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
   );
+  const [runId, setRunId] = React.useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("run") : null,
+  );
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
   const submittingOptionRef = React.useRef(false);
@@ -191,6 +195,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     // Reserve the composer synchronously when several interrupted sends settle together.
     canRestore.current = false;
     setDraft(textOf(user));
+    setRunId((user.metadata as { run?: string } | undefined)?.run ?? null);
     attachments.restore(fileParts(user));
     setRejected(current => current.filter(item => item.id !== user.id));
   }
@@ -331,12 +336,13 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     trackProductEvent("waka_intro_rendered", { org_id: orgId, surface: "chat" });
   }, [introReply, visible, orgId]);
 
-  // Clean `?prompt=` from the URL and focus the composer after arriving from /skills.
+  // Clean `?prompt=` and `?run=` from the URL and focus the composer after arriving from /skills or a stopped run.
   React.useEffect(() => {
     const url = new URL(window.location.href);
     reportReturnSurface(url.pathname + url.search, orgId);
-    if (!url.searchParams.has("prompt")) return;
+    if (!url.searchParams.has("prompt") && !url.searchParams.has("run")) return;
     url.searchParams.delete("prompt");
+    url.searchParams.delete("run");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     input.current?.focus();
   }, [orgId]);
@@ -468,8 +474,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     setDraft("");
     attachments.clear();
+    if (!activePromptId) setRunId(null);
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
-    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now() };
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(runId && !activePromptId && { run: runId }) };
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -478,7 +485,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       return;
     }
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
-    submit({ ...queuedUser(item), metadata: choice?.budget ?? choice?.always });
+    submit({ ...queuedUser(item), ...(choice && { metadata: choice.budget ?? choice.always }) });
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -670,6 +677,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           send();
         }}
       >
+        {runId ? <ContinuedRun key={runId} orgId={orgId} runId={runId} onRemove={() => setRunId(null)} /> : null}
         <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
           onInline={(id, paste) => {
             attachments.remove(id);
@@ -836,6 +844,40 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           )}
         </div>
       </form>
+    </div>
+  );
+}
+
+/** The stopped run the next message continues. The server checks again on send that this member may continue it. */
+function ContinuedRun({ orgId, runId, onRemove }: { orgId: string | null; runId: string; onRemove: () => void }) {
+  const { t, locale } = useLocale();
+  const [run, setRun] = React.useState<{ title: string; continuedAt: string | null } | null>(null);
+  const refused = React.useEffectEvent(() => {
+    toast.error(t("chatContinueRunGone"));
+    onRemove();
+  });
+  React.useEffect(() => {
+    if (!orgId) return;
+    const controller = new AbortController();
+    fetch(`/api/orgs/${encodeURIComponent(orgId)}/runs/${encodeURIComponent(runId)}`, { cache: "no-store", signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then(setRun)
+      .catch(() => { if (!controller.signal.aborted) refused(); });
+    return () => controller.abort();
+  }, [orgId, runId]);
+  if (!run) return null;
+  return (
+    <div className="flex items-start gap-2 border-b border-border px-3.5 py-2 text-[13px]">
+      <CalendarClock aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.7} />
+      <p className="min-w-0 flex-1 break-words">
+        {t("chatContinueRun", { title: run.title })}
+        {run.continuedAt ? <span className="text-muted-foreground"> {t("chatContinuedBefore", {
+          time: new Date(run.continuedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}</span> : null}
+      </p>
+      <button type="button" onClick={onRemove} aria-label={t("chatContinueRunRemove")} title={t("chatContinueRunRemove")}
+        className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:text-foreground">
+        <X aria-hidden className="size-3.5" />
+      </button>
     </div>
   );
 }

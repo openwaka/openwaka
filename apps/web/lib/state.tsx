@@ -49,6 +49,8 @@ export interface SimulationRecord {
   messages: string[];
   /** Names of files confirmed sent during the turn. */
   files: string[];
+  /** The viewer created the task and can continue this stopped run in Web chat. */
+  continuable?: boolean;
   channelUsed: string;
   reminderId?: string;
   reminderTitle?: string;

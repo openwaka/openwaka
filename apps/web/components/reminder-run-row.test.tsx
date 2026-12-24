@@ -15,11 +15,13 @@ const html = (over: Partial<SimulationRecord>) =>
     <RunRow organizationId="org" run={{ ...run, ...over }} timeZone="UTC" formatAt={(at) => at ?? ""} />
   </LocaleProvider>);
 
-test("a delivered run that was refused an approval says so", () => {
-  const refused = html({ taskOutcome: "partial", reason: "approval_required" });
+test("a delivered run that was refused an approval says so next to Continue", () => {
+  const refused = html({ taskOutcome: "partial", reason: "approval_required", continuable: true });
   assert.match(refused, /Stopped because a step needed approval/);
+  assert.match(refused, /href="\/chat\?run=run%2F1"/);
 });
 
-test("other delivered runs keep hiding their reason", () => {
+test("other delivered runs keep hiding their reason, and only a kept run offers Continue", () => {
   assert.doesNotMatch(html({ reason: "some_other_reason" }), /did not succeed|some_other_reason/);
+  assert.doesNotMatch(html({ taskOutcome: "partial", reason: "approval_required" }), /\/chat\?run=/);
 });

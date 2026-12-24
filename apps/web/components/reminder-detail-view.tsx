@@ -443,6 +443,11 @@ export function RunRow({ organizationId, run, timeZone, formatAt, selected = fal
             {t("remindersOpenWebChat")}
           </Link>
         ) : null}
+        {run.continuable ? (
+          <Button variant="outline" size="sm" className="mt-2 mr-2" nativeButton={false} render={<Link href={`/chat?run=${encodeURIComponent(run.id)}`} />}>
+            {t("remindersContinueRun")}
+          </Button>
+        ) : null}
         {bad && isChannelProblem(run.reason) ? (
           <Button variant="outline" size="sm" className="mt-2" nativeButton={false} render={<Link href="/channels" />}>
             {t("remindersReconnect")}

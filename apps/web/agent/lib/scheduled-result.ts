@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale } from "../../lib/locale";
 import { runPath } from "../../lib/run-link";
+import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
   en: {
@@ -13,6 +14,8 @@ export const failureCopy = {
     lowBalanceBusy: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later or add credits.`,
     other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the task.`,
     delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
+    resume: "You can continue it from the run page.",
+    resumeShared: "The person who created the task can continue it from the run page.",
     viewRun: "View this run",
   },
   zh: {
@@ -23,6 +26,8 @@ export const failureCopy = {
     lowBalanceBusy: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试或补充积分。`,
     other: (title: string) => `「${title}」运行时出错，未能完成。请重试或查看任务。`,
     delivery: (title: string) => `Waka 未能发送「${title}」的结果。请重试或查看任务。`,
+    resume: "你可以在运行页面继续。",
+    resumeShared: "创建这个任务的人可以在运行页面继续。",
     viewRun: "查看这次运行",
   },
   "pt-BR": {
@@ -33,6 +38,8 @@ export const failureCopy = {
     lowBalanceBusy: (title: string) => `A tarefa “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
     other: (title: string) => `A tarefa “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a tarefa.`,
     delivery: (title: string) => `A Waka não conseguiu enviar o resultado da tarefa “${title}”. Tente novamente ou verifique a tarefa.`,
+    resume: "Você pode continuá-la na página da execução.",
+    resumeShared: "Quem criou a tarefa pode continuá-la na página da execução.",
     viewRun: "Ver esta execução",
   },
   de: {
@@ -43,6 +50,8 @@ export const failureCopy = {
     lowBalanceBusy: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut oder laden Sie Guthaben auf.`,
     other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
     delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
+    resume: "Auf der Seite des Durchlaufs können Sie die Aufgabe fortsetzen.",
+    resumeShared: "Wer die Aufgabe erstellt hat, kann sie auf der Seite des Durchlaufs fortsetzen.",
     viewRun: "Diesen Durchlauf ansehen",
   },
 };
@@ -125,14 +134,15 @@ export async function unfinishedRunLink(segmentId: string): Promise<RunLink | nu
       where: { id: segmentId, role: "assistant" }, columns: {},
       with: { turn: { columns: { parts: true }, with: {
         createdBy: { columns: { locale: true } },
-        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true } } } },
+        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
       } } },
     });
     const outcome = run && scheduledTriggerOf(readParts(run.turn.parts))?.taskOutcome;
     const occurrence = run?.turn.occurrence;
     if (!occurrence || occurrence.reminder.capMicros != null || (outcome !== "partial" && outcome !== "blocked")) return null;
     const copy = failureCopy[emailLocale(run.turn.createdBy?.locale)];
-    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id) };
+    const resumable = await keepStoppedRun(segmentId, null);
+    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume }) };
   } catch {
     // The result matters more than its link.
     return null;
@@ -181,8 +191,10 @@ export async function failScheduledRun(
     : reason === "approval_required" ? run.turn.occurrence?.reminder.visibility === "org" ? copy.approvalShared : copy.approval
     : undelivered ? copy.delivery : copy.other;
   const occurrence = run.turn.occurrence;
+  // Without credits a new message cannot run either.
+  const resumable = !undelivered && await keepStoppedRun(id, reason) && reason !== "credits_exhausted" && reason !== "low_balance_busy";
   const link = occurrence && occurrence.reminder.capMicros == null
-    ? { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id) } : null;
+    ? { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume }) } : null;
   const message = format(title);
   try {
     await deliver(message + (link ? linkLine(link, false) : ""), { markdown: message + (link ? linkLine(link, true) : ""), message, link });

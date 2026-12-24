@@ -37,6 +37,7 @@ export const events = {
   waka_activity_opened: { approval_count: "count", goal_count: "count", run_count: "count" },
   waka_activity_action: { action: ["open", "dismiss", "undo"], item: ["approval", "goal", "run"] },
   waka_scheduled_run_requested: { trigger, channel, context_mode: ["task", "conversation"] },
+  waka_scheduled_run_continued: { stop_reason: ["approval", "limit", "credits", "unfinished", "error"], channel, repeated: "boolean" },
   waka_scheduled_problem_reported: { problem_class: ["missing_tool", "account_expired", "source_unavailable", "instruction_unclear", "other"], channel, trigger },
   waka_scheduled_delivery_changed: {
     from_state: ["sending", "accepted", "awaiting_reply"], to_state: ["awaiting_reply", "failed", "expired", "resent", "unknown"],

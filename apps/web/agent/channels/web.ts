@@ -15,6 +15,7 @@ import { calls, deliveries, openInteractions, reply, type InteractionRequest } f
 import type { Delivery } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { continueRun } from "../lib/continued-run";
 import { finishScheduledRun, type RunLink } from "../lib/scheduled-result";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun } from "../lib/tool-support";
@@ -417,7 +418,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && !await claimIntroduction(thread.id)) return;
-  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown } };
+  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; run?: unknown } };
   const meta = raw.metadata;
   const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];
   const always = alwaysId.length === 2 ? { alwaysSession: alwaysId[0]!, alwaysApprove: alwaysId[1]! } : null;
@@ -450,7 +451,8 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
   const { answer, turnPolicy } = await privateChatInput(options.auth, uploads.length ? null : message.text);
   if (answer) return { delivery: answer, member, run: true };
-  return { delivery: await bridge.send(input, { ...options, turnPolicy }), member };
+  const stopped = typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id) : null;
+  return { delivery: await bridge.send(input, { ...options, turnPolicy, ...(stopped && { context: [stopped] }) }), member };
 }
 
 /** The open request a click answers, and the option it picks. */

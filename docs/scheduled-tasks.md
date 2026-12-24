@@ -160,6 +160,16 @@ The web channel reads the final Eve reply when the turn settles and adds a title
 
 **WhatsApp 24-hour window.** Meta allows free-form messages only within 24 hours of the person's last message. If Meta rejects the send with error 131047, either in the API response or in a later delivery status, a configured [utility template](deploy/self-host-on-vercel.md#scheduled-task-notices) asks the member to reply. The run waits with reason `whatsapp_awaiting_reply`. The member's next message to the same business number releases their pending results oldest first, each headed by its task title, before Waka handles the new message. Results expire seven days after the run started. Without a template, if the notice fails, or when the result expires, the run is recorded as failed with `whatsapp_window_closed`. Model costs still apply to the run. Failure notices follow the same 24-hour rule and can use the same template. OpenWaka keeps the original failure reason while the notice is pending, after it is delivered, or if it cannot be delivered.
 
+### Continuing a stopped run
+
+The [`resume-runs` flag](observability.md#feature-flags) lets the creator of a task pick up a run that failed, was cancelled or reported unfinished work. The run is not held open or restarted. Continuing is an ordinary message in the creator's web chat, with their normal permissions, approvals and cost.
+
+- **Record.** The [scheduled hook](../apps/web/agent/hooks/scheduled.ts) collects the run's tool calls as they are requested and settle ([`run-steps.ts`](../apps/web/agent/lib/run-steps.ts)). When the run stops, [`keepStoppedRun`](../apps/web/agent/lib/stopped-run.ts) saves the reason, the open question and up to 100 latest steps, each with its tool name, the first 300 characters of its input and its outcome. Results are not saved. The record is encrypted in `chat_state_cache` under `openwaka:stopped-run`, expires after 7 days and is removed with the account or the team. Goals, memory runs and event handlers have no record.
+- **Outcomes.** A step is finished, failed, not done, or not done because it needed approval. A call that started without a confirmed result, such as one cut off by a cancellation, is unconfirmed. Work inside a subagent appears as one call.
+- **Who.** Only the task's creator, in the task's team, sees **Continue** on the run and can use `/chat?run=<id>`. `GET /api/orgs/{orgId}/runs/{runId}` returns the title, or the same 404 for an unknown or expired run, another member (admins included), another team and a disabled flag. The [web channel](../apps/web/agent/channels/web.ts) checks again when the message arrives and otherwise treats it as an ordinary message.
+- **What Waka gets.** [`continuedRunGuidance`](../apps/web/agent/lib/continued-run.ts) adds the task, the reason, what the run already sent and the steps before the person's message. It tells Waka never to repeat a finished step that changed something, and to check or ask before repeating an unconfirmed or failed one. From the second message that continues the same run, the composer and Waka are warned that more may already be done.
+- **Notices.** While a run can be continued, its notice says so. Notices about used-up credits do not, because a new message could not run either.
+
 ## States
 
 Task status (`Reminder.status`):

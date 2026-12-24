@@ -97,7 +97,7 @@ export async function channelNotice(actor: GoalActor, locale: Locale) {
   return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
 }
 
-/** The language of an approval card: the one its buttons take from the goal's own text, or else the member's. */
+/** The language of an approval card or a notice in the goal: the one buttons take from the goal's own text, or else the member's. */
 export async function goalCardLocale(userId: string, ...text: string[]) {
   // Buttons see this text below a heading, so rules for the start of a prompt must not match here.
   return inferApprovalLocale(["", ...text].join("\n"), await memberLocale(userId));
@@ -182,12 +182,12 @@ export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "t
 /** Say in the goal's thread why it is paused. */
 export async function postGoalPaused(id: string, reason: keyof typeof pauseNotice) {
   try {
-    const goal = await db.query.reminder.findFirst({ where: { id }, columns: { organizationId: true, createdByUserId: true, scheduleVersion: true },
+    const goal = await db.query.reminder.findFirst({ where: { id }, columns: { organizationId: true, createdByUserId: true, title: true, scheduleVersion: true },
       with: { chat: { columns: { channelId: true, platform: true } } } });
     if (!goal?.chat) return;
     const { organizationId } = goal;
     const threadId = goal.chat.channelId;
-    const locale = goal.createdByUserId ? await memberLocale(goal.createdByUserId) : "en";
+    const locale = goal.createdByUserId ? await goalCardLocale(goal.createdByUserId, goal.title) : "en";
     const messageId = `pause:${id}:${goal.scheduleVersion}`;
     if (goal.chat.platform === "web") {
       await postGoalReply({ app: "web", organizationId, threadId }, pauseNotice[reason][locale], messageId);

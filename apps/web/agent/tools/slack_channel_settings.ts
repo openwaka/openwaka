@@ -349,7 +349,7 @@ export function slackChannelSettingsTools(canJoin = true) {
             }),
           })),
           otherChannels: all.filter(room => !room.isExternal).map(({ id, name, policy }) => ({ id, name, defaultModel: policy.defaultModel, replyWithoutMention: policy.replyWithoutMention ?? connection.replyWithoutMention })),
-          note: "Use only listed models. Replies without an @mention require a verified internal channel. replyWithoutMentionInAllChannels is the switch for all of them, " +
+          note: "omittedPrivateChannels are not listed and may include external channels, so give their number and never conclude that no channel is external or open. Use only listed models. Replies without an @mention require a verified internal channel. replyWithoutMentionInAllChannels is the switch for all of them, " +
             "including channels Waka joins later. A channel whose replyWithoutMention differs is an exception. Posting modes apply only to external channels. In other channels Waka posts directly once it has verified everyone " +
             "is on the team. Channels with guests or unverified members always require review and skip unmentioned new posts. " +
             "Email, scheduled tasks and paid lookups still need the requester's approval in every mode. " +

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { test, waitFor } from "../harness.mjs";
 
 // Real HTTP, Better Auth, channel, Eve admission and goal tool. Only the model and external services are fixtures.
-test("web goal: a colleague's message waits for the owner's approval and removal ends access", async t => {
+test("web goal: a colleague opens the owner's file, brings the one a check asks for, and never approves", async t => {
   const owner = await t.user("Sam");
   const team = await t.team(owner, "Orders");
   const peer = await t.member(owner, team, "Robin");
@@ -21,9 +21,20 @@ test("web goal: a colleague's message waits for the owner's approval and removal
   // The owner's browser has a short ID. A colleague gets the full address from the goal.
   let shared;
   const place = user => user === owner ? id : shared;
-  const send = async (user, text, metadata, status = 200) => {
+  const upload = async (user, total) => {
+    const query = new URLSearchParams({ upload: randomUUID(), part: "0", parts: "1", name: "list.csv", type: "text/csv" });
+    const res = await fetch(t.stack.webUrl + "/api/orgs/" + team.id + "/uploads?" + query, { method: "POST",
+      headers: { cookie: user.cookie, origin: t.stack.webUrl, "content-type": "application/octet-stream" }, body: "site,total\nPort," + total });
+    t.assert.equal(res.status, 200);
+    return { type: "file", ...await res.json() };
+  };
+  const download = async (user, link) => {
+    const res = await fetch(new URL(link, t.stack.webUrl), { headers: { cookie: user.cookie } });
+    return res.ok ? res.text() : res.status;
+  };
+  const send = async (user, text, metadata, status = 200, files = []) => {
     const res = await fetch(url, { method: "POST", headers: { cookie: user.cookie, "content-type": "application/json" },
-      body: JSON.stringify({ id: place(user), messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text }], metadata }] }),
+      body: JSON.stringify({ id: place(user), messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text }, ...files], metadata }] }),
       signal: AbortSignal.timeout(90_000) });
     const body = await res.text();
     t.assert.equal(res.status, status, body.slice(0, 300));
@@ -44,7 +55,8 @@ test("web goal: a colleague's message waits for the owner's approval and removal
     return (user, status) => send(user, "[waka:answer:" + encodeURIComponent(interactionId) + "] Approve", { answer: { interactionId, optionId } }, status);
   };
   try {
-    await send(owner, "#e2e goal-start");
+    const contract = await upload(owner, 11);
+    await send(owner, "#e2e goal-start", undefined, 200, [contract]);
     await (await card())(owner);
     const { goalId } = await history(owner);
     t.assert.ok(goalId);
@@ -53,6 +65,19 @@ test("web goal: a colleague's message waits for the owner's approval and removal
     const read = async () => (await t.query('SELECT "capMicros", board FROM reminder WHERE id=$1', [goalId]))[0];
     await people([member.id]);
     shared = (await t.api(peer, path)).goal.conversation;
+    // The owner is away. The colleague opens the earlier file under their own account and brings what the check asks for.
+    const { url: link } = (await history(peer)).messages.flatMap(message => message.parts).find(part => part.type === "file");
+    t.assert.equal(await download(peer, link), "site,total\nPort,11");
+    t.assert.equal(await download(peer, contract.url), 404);
+    await t.query(`UPDATE reminder SET "nextRunAt"=date_trunc('minute', now()), "localStart"=date_trunc('minute', now()) WHERE id=$1`, [goalId]);
+    t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+    await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Where is the missing list?"), { message: "question of the check" });
+    const brought = await send(peer, "#e2e missing list", undefined, 200, [await upload(peer, 19)]);
+    t.assert.ok(brought.includes("The list says Port,19, from a colleague"), brought);
+    await waitFor(async () => (await history(owner)).messages.at(-1)?.parts[0].text === "The list says Port,19, from a colleague", { message: "reply of the check" });
+    const theirs = (await history(owner)).messages.at(-2);
+    t.assert.equal(theirs.metadata.author.name, "Robin");
+    t.assert.equal(await download(owner, theirs.parts[0].url), "site,total\nPort,19");
     await send(owner, "#e2e goal-cap");
     const approve = await card();
     const before = await read();
@@ -66,35 +91,18 @@ test("web goal: a colleague's message waits for the owner's approval and removal
     t.assert.notEqual((await read()).capMicros, before.capMicros);
     t.assert.ok(!(await read()).board.approval);
     await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Read Robin"), { message: "reply on reload" });
-
-    // The owner is away while a check asks. The colleague answers in words, and the check goes on.
-    await t.query(`UPDATE reminder SET board=board||$2,"nextRunAt"=date_trunc('minute',now())-interval '1 minute',"localStart"=date_trunc('minute',now())-interval '1 minute' WHERE id=$1`,
-      [goalId, JSON.stringify({ progress: "#e2e goal-day PONG-DAY" })]);
-    t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
-    const question = await waitFor(async () => (await history(peer)).messages.findLast(message => message.parts[0].text.includes("Which day suits the customer?")), { message: "the check's question" });
-    t.assert.match(question.id, /^reply::/);
-    t.assert.ok((await read()).board.waitingFor);
-    const [open] = JSON.parse(decodeURIComponent(/<!--waka-answers:(.*?)-->/.exec(question.parts[0].text)[1]));
-    await send(peer, "Friday", { open });
-    const after = await waitFor(async () => {
-      const { messages } = await history(owner);
-      const at = messages.findIndex(message => message.role === "user" && message.parts[0].text === "Friday");
-      return messages[at + 1] && messages.slice(at);
-    }, { message: "the check to go on" });
-    t.assert.equal(after[0].metadata.author.name, "Robin");
-    t.assert.match(after[1].parts[0].text, /PONG-DAY/);
-    t.assert.ok(!(await read()).board.waitingFor);
-
     t.assert.match(await send(peer, "#e2e goal-question"), /Only Sam can approve this here/);
     const afterQuestion = (await history(owner)).messages.at(-1).parts[0].text;
     t.assert.equal(afterQuestion, "Only Sam can approve this here.");
     t.assert.ok(!(await read()).board.waitingFor);
     await people([]);
     await history(peer, 404);
+    t.assert.equal(await download(peer, link), 404);
     await send(peer, "Let me in", undefined, 404);
     t.assert.equal((await t.request(path, { cookie: peer.cookie })).status, 404);
     await people([member.id]);
     t.assert.ok((await history(peer)).messages.length);
+    t.assert.equal(await download(peer, link), "site,total\nPort,11");
   } finally {
     await eve.stop();
   }

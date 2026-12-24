@@ -317,6 +317,14 @@ export default defineEval<typeof config>({
         const team = await start("Team"), peer = await f.teammate(actor.orgId), goalId = String((await team.web.history()).goalId);
         const people = async (...memberIds: string[]) =>
           f.check((await api(team.web, "goals/[goalId]", "PATCH", { action: "people", memberIds }, { goalId })).status, "people saved", 200);
+        /** Runs one command in a turn of its own and returns what it printed. */
+        const shell = async (web: typeof team.web, command: string) => {
+          const from = f.models.length;
+          f.script = (_, i) => i === from ? [{ toolName: "bash", input: { command } }] : "Looked.";
+          await web.send("Look at the files");
+          return JSON.stringify((await team.settled("files")).toolCalls.find(c => c.name === "bash")?.output);
+        };
+        await shell(team.web, "mkdir -p drafts && echo salary-19 > drafts/mail.json");
         const waiting = await team.check(send(11), "Sent the eleventh.");
         await people(peer.memberId);
         const theirs = await f.web(peer, (await (await api(await f.web(peer), "goals/[goalId]", "GET", undefined, { goalId })).json()).goal.conversation);
@@ -324,6 +332,13 @@ export default defineEval<typeof config>({
         await team.settled("eleventh mail");
         await team.replied("Sent the eleventh.");
         f.check(sent().at(-1), "that card sends", "Review 11");
+        // What the owner's turns left in the private workspace is out of reach while a colleague is in the goal, and comes back after.
+        const look = "sudo grep -rl salary-19 /workspace /team /var/lib/waka-private /tmp; ls /workspace; echo looked";
+        f.check([/salary-19|drafts|mail\.json/.exec((await shell(theirs, look)).replace(look, ""))?.[0], (await shell(team.web, look)).includes("looked")],
+          "a colleague's turn cannot read the owner's private files", [undefined, true]);
+        await people();
+        f.check((await shell(team.web, "cat drafts/mail.json")).includes("salary-19"), "the owner's private files come back");
+        await people(peer.memberId);
         /** Sends a message, runs `during` while the model works on it, and returns the stream. */
         const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
           const gate = f.gate();

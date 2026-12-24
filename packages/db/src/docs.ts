@@ -53,7 +53,7 @@ export function teamDocPublisher(organizationId: string, run?: ScheduledEdit) {
 type Publisher = DocActor | ReturnType<typeof teamDocPublisher>;
 
 export class DocError extends Error {
-  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "audience_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry", message?: string) { super(message ?? code); }
+  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
 }
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -348,8 +348,6 @@ export async function reserveSiteDoc(actor: DocActor, title: string) {
 }
 
 type PublicationInput = {
-  /** Recheck a restricted destination under the same lock as Doc sharing changes. */
-  checkReaders?: (tx: Database, doc: Doc) => Promise<void>;
   deploySite?: (doc: Doc, tx: Database) => Promise<void>;
   actor: Publisher; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
@@ -425,7 +423,6 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
           })
           .returning()
           .then(([row]) => requireRow(row));
-      await input.checkReaders?.(tx, doc);
       if (!updating) {
         await authority(input.actor, tx);
         if (input.sharedMemberIds) await syncDocAccess(tx, doc, input.sharedMemberIds, input.actor.userId!);

@@ -80,12 +80,15 @@ function fakeModelResponse({ prompt }) {
       title: "Support requests", instruction: "Summarize each new issue." };
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];
     reason = "tool-calls";
+  } else if (text.includes("[Shared goal check") && !calls.length) {
+    chunks = [step("tool-call", { toolCallId: "goal-check", toolName: "ask_question", input: JSON.stringify({ question: "Where is the missing list?" }) })];
+    reason = "tool-calls";
+  } else if (text.includes("#e2e missing list") && !calls.length) {
+    const path = text.match(/\/workspace\/\.eve\/attachments\/\S+\.csv/)?.[0];
+    chunks = [step("tool-call", { toolCallId: "read-list", toolName: "read_file", input: JSON.stringify({ path }) })];
+    reason = "tool-calls";
   } else if (text.includes("#e2e goal-question") && !calls.length) {
     chunks = [step("tool-call", { toolCallId: "goal-question", toolName: "ask_question", input: JSON.stringify({ question: "Choose the customer." }) })];
-    reason = "tool-calls";
-  } else if (text.includes("#e2e goal-day") && !calls.length) {
-    const options = ["Monday", "Friday"].map(label => ({ label, description: "Deliver on " + label + "." }));
-    chunks = [step("tool-call", { toolCallId: "goal-day", toolName: "ask_question", input: JSON.stringify({ question: "Which day suits the customer?", options }) })];
     reason = "tool-calls";
   } else if (/#e2e goal-(start|cap)/.test(text) && !calls.length) {
     const input = text.includes("#e2e goal-start")
@@ -109,6 +112,10 @@ function fakeModelResponse({ prompt }) {
     let reply = text.match(/PONG-[A-Z]+/g)?.join("\n") ?? "File sent.";
     if (text.includes("yes, approve it") && text.includes("added colleague") && text.includes("Robin")) reply = "Read Robin’s message.";
     if (text.includes("The test email is ")) reply = "Got it.";
+    if (text.includes("#e2e missing list")) {
+      reply = "The list says " + JSON.stringify(prompt.slice(userIndex + 1)).match(/Port,\d+/)?.[0];
+      if (JSON.stringify(prompt.slice(0, first)).includes("an added colleague, not the owner")) reply += ", from a colleague";
+    }
     if (text.includes("what was that email just now?")) {
       const earlierUserText = prompt.slice(0, userIndex).filter(message => message.role === "user")
         .flatMap(message => message.content).map(part => part.text ?? "").join("\n");

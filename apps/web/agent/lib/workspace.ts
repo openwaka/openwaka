@@ -1,6 +1,8 @@
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
+import { randomBytes } from "node:crypto";
 import { posix } from "node:path";
 import { db, parseWebThreadId, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
+import { defineState } from "eve/context";
 import type { SandboxSession } from "eve/sandbox";
 import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 
@@ -239,6 +241,38 @@ export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal
   return SCRATCH_WORKSPACE;
 }
 
+/**
+ * Docker keeps one /workspace for the whole session, and the model can use sudo there. While colleagues are in a goal, the
+ * owner's files wait outside it in one encrypted archive. Its key stays in Eve's session, which the model cannot read.
+ */
+const privateFilesKey = defineState("waka.goal.private-files", () => "");
+const PRIVATE_FILES = ["set -euo pipefail", "install -d -m 700 /var/lib/waka-private", "cd /var/lib/waka-private", "exec 9>lock", "flock 9"];
+const CIPHER = "-aes-256-cbc -pbkdf2 -pass env:WAKA_FILES_KEY";
+const SEAL = [...PRIVATE_FILES,
+  "if test ! -e sealed; then",
+  "  mkdir -p open",
+  "  find /workspace -mindepth 1 -maxdepth 1 ! -name .eve -exec mv -t open {} +",
+  `  tar c -C open . | openssl enc ${CIPHER} -out new`,
+  "  mv new sealed",
+  "fi",
+  "rm -rf open",
+].join("\n");
+const UNSEAL = [...PRIVATE_FILES,
+  "test -e sealed || exit 0",
+  `openssl enc -d ${CIPHER} -in sealed | tar xp --no-overwrite-dir -C /workspace`,
+  "rm sealed",
+].join("\n");
+
+async function keepPrivateFiles(sandbox: SandboxRun, sealed: boolean, signal?: AbortSignal) {
+  if (sealed) privateFilesKey.update(key => key || randomBytes(32).toString("hex"));
+  const result = await sandbox.run({
+    command: "exec sudo -n -E bash --noprofile --norc -c " + shellQuote(sealed ? SEAL : UNSEAL),
+    env: { BASH_ENV: "", ENV: "", WAKA_FILES_KEY: privateFilesKey.get() }, signal,
+  });
+  if (result.exitCode !== 0) throw new Error("Could not prepare the goal's private files.");
+  if (!sealed) privateFilesKey.update(() => "");
+}
+
 export async function workspaceDirectory(ctx: {
   session: { auth: Auth };
   getSandbox(): Promise<SandboxRun>;
@@ -265,8 +299,12 @@ export async function workspaceDirectory(ctx: {
   }
   const space = spaceForAudience(auth, identity, audience);
   if (!process.env.VERCEL) {
-    if (space.kind === "user") return "/workspace";
+    if (space.kind === "user") {
+      if (goal && privateFilesKey.get()) await keepPrivateFiles(await ctx.getSandbox(), false, ctx.abortSignal);
+      return "/workspace";
+    }
     const sandbox = await ctx.getSandbox();
+    if (goal) await keepPrivateFiles(sandbox, true, ctx.abortSignal);
     const result = await sandbox.run({ command: 'test -d /team/workspace || sudo -n install -d -o "$(id -u)" -g "$(id -g)" /team/workspace', signal: ctx.abortSignal });
     if (result.exitCode !== 0) throw new Error("Could not prepare the team workspace.");
     return "/team/workspace";

@@ -25,17 +25,14 @@ import {
   readDocCarryForwardAttachments,
   readDocSource,
   sha256Hex,
-  tables,
   teamDocPublisher,
   updateDoc,
   validateDocAttachmentBytes,
   type BlobStore,
-  type Database,
   type DocAttachment,
   type DocDataSource,
   type DocVisibility,
 } from "@waka/db";
-import { eq } from "drizzle-orm";
 import { defineState } from "eve/context";
 import type { CallObservation } from "eve/events";
 import type { SandboxSession } from "eve/sandbox";
@@ -62,7 +59,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocDataNames, resolveDocData } from "../lib/doc-live-data";
 import { webGoalRoom } from "../lib/web-conversation";
-import { reminderChatOf, type SessionIdentity } from "../lib/identity";
+import { reminderChatOf } from "../lib/identity";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
@@ -366,50 +363,16 @@ export async function readBoundedWorkspaceFile(
 
 class StoredSourceVerificationError extends Error {}
 
-// Each web goal has its own Eve session. The operational call history can drop older
-// publications, so retain only their IDs here. This never grants read or edit access.
-const goalDocs = defineState<string[]>("waka.goal.docs", () => []);
-
-async function goalPublication(identity: SessionIdentity, threadId: string, audience: unknown, docId?: string) {
-  const room = await webGoalRoom(identity, threadId);
-  if (!room || room.audience !== audience || !identity.userId) throw new Error("This goal conversation has changed.");
-  const actor = { organizationId: identity.orgId, userId: identity.userId };
-  // The creator already has implicit access and is omitted from the grants and live-data approval.
-  const { memberIds } = room;
-  const grants = memberIds.filter(id => id !== identity.memberId);
-  async function checkDoc(client: Database, doc: typeof tables.doc.$inferSelect) {
-    if (doc.visibility !== "specific") {
-      throw new DocError("audience_conflict", "This goal cannot update a team or public Doc. Create a new Doc here instead.");
-    }
-    const readers = await client.query.docMemberAccess.findMany({ where: { docId: doc.id }, columns: { memberId: true } });
-    const members = await client.query.member.findMany({
-      where: { organizationId: identity.orgId, id: { in: memberIds } }, columns: { id: true, userId: true, role: true },
-    });
-    // A named grant or the implicit creator can keep access after leaving the goal.
-    // Admin access is intrinsic to every specific Doc and does not add a named grant.
-    if (members.length !== memberIds.length || readers.some(r => !memberIds.includes(r.memberId)) ||
-        (doc.createdByUserId && !members.some(m => m.userId === doc.createdByUserId))) {
-      throw new DocError("audience_conflict", "Someone outside this goal can read this Doc. Create a new Doc here instead.");
-    }
-    if (members.some(m => m.role !== "admin" && m.userId !== doc.createdByUserId && !readers.some(r => r.memberId === m.id)) &&
-        !goalDocs.get().includes(doc.id)) {
-      throw new DocError("audience_conflict", "Everyone in this goal must already have access to a Doc created elsewhere.");
-    }
-  }
-  if (docId) await checkDoc(db, (await readDoc({ ...actor, docId })).doc);
-  const checkReaders = async (tx: Database, doc: typeof tables.doc.$inferSelect) => {
-    // setGoalPeople locks the same row. Re-read after acquiring it, including after a slow blob upload.
-    await tx.select({ id: tables.reminder.id }).from(tables.reminder).where(eq(tables.reminder.id, room.id)).for("share");
-    const current = await webGoalRoom(identity, threadId, tx);
-    if (!current || current.audience !== audience || current.id !== room.id || (current.participant && current.status !== "active")) {
-      throw new DocError("audience_conflict", "The people in this goal changed. Nothing was published.");
-    }
-    if (docId) await checkDoc(tx, doc);
-  };
-  return { ...actor, goal: { grants, checkReaders } };
+/** Who can open a new Doc from a shared goal: its people now. The creator needs no grant. Undefined in every other chat. */
+async function goalReaders(auth: MemberAuth) {
+  const { webAudience, webThreadId } = auth.current?.attributes ?? {};
+  if (!webAudience) return;
+  const identity = await requireMember(auth);
+  const room = await webGoalRoom(identity, String(webThreadId));
+  return room?.memberIds.filter(id => id !== identity.memberId) ?? [];
 }
 
-async function docActor(session: ToolContext["session"], action: "read" | "create" | "update" | "export" = "read", docId?: string) {
+async function docActor(session: ToolContext["session"], action: "read" | "create" | "update" | "export" = "read") {
   const current = session.auth.current;
   const attrs = current?.attributes;
   const scheduled = !!attrs?.scheduledOccurrenceId;
@@ -419,16 +382,14 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
     return userId ? { organizationId: orgId, userId } : teamDocPublisher(orgId);
   }
   const audience = await requireTeamAudience(session.auth);
-  const identity = await requireMember(session.auth);
-  const { orgId, userId } = identity;
+  const { orgId, userId } = await requireMember(session.auth);
   if ((scheduled && !teamAudience(audience)) ||
       ((audience !== "external" || action !== "read") && await hasSlackReview(session, session.turn?.id))) {
     throw new Error("Team resources are unavailable in this chat.");
   }
-  if (attrs?.webAudience && (action === "create" || action === "update")) {
-    return goalPublication(identity, String(attrs.webThreadId), attrs.webAudience, docId);
-  }
-  if (userId && attrs?.scheduledVisibility !== "org") return { organizationId: orgId, userId, teamOnly: audience !== "direct" };
+  // What a shared goal publishes is for named people, so its creator can update that there too.
+  const named = attrs?.webAudience && (action === "create" || action === "update");
+  if (userId && (named || attrs?.scheduledVisibility !== "org")) return { organizationId: orgId, userId, teamOnly: audience !== "direct" && !named };
   if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
   if (!scheduled || !attrs) throw new Error("A current workspace member is required.");
   if (action === "create") return teamDocPublisher(orgId);
@@ -549,7 +510,7 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
  */
 async function planDocData(input: unknown, session: ToolContext["session"]) {
   const args = parseToolInput(publishInputSchema, input);
-  const actor = await docActor(session, args.docId ? "update" : "create", args.docId);
+  const actor = await docActor(session, args.docId ? "update" : "create");
   const found = args.docId ? await readDoc({ ...actor, docId: args.docId }) : null;
   if (found && !found.canManage) throw new DocError("forbidden");
   if (found && found.currentVersion !== args.expectedVersion) throw new DocError("version_conflict");
@@ -561,10 +522,10 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
   if (!changed && found?.doc.visibility !== "public") return { sources, review: null };
 
   const manager = await managingActor(session, "Changing live data");
-  const goal = "goal" in actor ? actor.goal : undefined;
-  const visibility: DocVisibility = found?.doc.visibility ?? (goal || args.visibility === "specific" || args.visibility === "private" ? "specific" : "team");
-  const memberIds = (found ? (await listDocAccessMembers({ ...manager, teamOnly: !goal && manager.teamOnly }, found.doc.id)).map(row => row.memberId)
-    : goal?.grants ?? await resolveDocReaders(manager.organizationId, args.sharedWith ?? [])).sort();
+  const readers = found ? undefined : await goalReaders(session.auth);
+  const visibility: DocVisibility = found?.doc.visibility ?? (readers || args.visibility === "specific" || args.visibility === "private" ? "specific" : "team");
+  const memberIds = (found ? (await listDocAccessMembers({ ...manager, teamOnly: actor.teamOnly }, found.doc.id)).map(row => row.memberId)
+    : readers ?? await resolveDocReaders(manager.organizationId, args.sharedWith ?? [])).sort();
   const added = sources.filter(source => !current.some(row => docDataFingerprint([row]) === docDataFingerprint([source])));
   const onlyMine = visibility === "specific" && !memberIds.length && (!found || found.doc.createdByUserId === manager.userId);
   if (!onlyMine && (await docDataInput(added)).some(({ source }) => source.scope === "personal")) {
@@ -632,7 +593,7 @@ export function publishDocTool(
           return "not-applicable";
         }
         try {
-          const actor = await docActor(session, "update", args.docId);
+          const actor = await docActor(session, "update");
           const { doc, canManage, currentVersion, sourceFormat } = await readDoc({ ...actor, docId: args.docId });
           if (sourceFormat === "app") return { type: "denied", reason: "Use publish_site for Sites with sign-in." };
           if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId && !commentRun(session.auth)) {
@@ -690,8 +651,8 @@ export function publishDocTool(
       const scheduled = !!current?.attributes.scheduledOccurrenceId;
       const interactiveSlack = current?.authenticator === "waka-slack" && !scheduled;
 
-      const actor = await docActor(ctx.session, updating ? "update" : "create", args.docId);
-      const goal = "goal" in actor ? actor.goal : undefined;
+      const actor = await docActor(ctx.session, updating ? "update" : "create");
+      const readers = updating ? undefined : await goalReaders(auth);
       const { organizationId: orgId, userId } = actor;
 
       const room = !updating && interactiveSlack ? await chatAudience(auth) : undefined;
@@ -701,17 +662,17 @@ export function publishDocTool(
         throw new Error("Slack turn is unavailable.");
       }
 
-      const validationError = validatePublishArgs(args, !!goal);
+      const validationError = validatePublishArgs(args, !!readers);
       if (validationError) throw new Error(validationError);
 
       const live = args.data && await planDocData(args, ctx.session).catch(error => { throw mapDocError(error) ?? error; });
       if (live?.review) (await claimReview("doc-data-target", live.review.actor, ctx))(live.review.pin);
 
-      const restricted = !updating && (!!goal || args.visibility === "specific" || args.visibility === "private");
+      const restricted = !!readers || args.visibility === "specific" || args.visibility === "private";
       if (restricted && (!userId || review || (room && (!room.teamAllowed || !teamAudience(room.audience))))) {
         throw new Error("Specific Docs require an internal member chat.");
       }
-      const sharedMemberIds = restricted ? goal?.grants ?? await resolveDocReaders(orgId, args.sharedWith ?? []) : undefined;
+      const sharedMemberIds = restricted ? readers ?? await resolveDocReaders(orgId, args.sharedWith ?? []) : undefined;
       const publicOrigin = docsPublicOrigin();
       const store = blobs();
 
@@ -888,7 +849,6 @@ export function publishDocTool(
           expectedVisibility,
           visibility: restricted ? "specific" : undefined,
           sharedMemberIds,
-          checkReaders: goal?.checkReaders,
           sourceFormat,
           data: live?.sources,
           confirmData: live?.review?.confirmData,
@@ -912,9 +872,6 @@ export function publishDocTool(
           }
         }
         if (!review && !updating && result.changed && result.version.number === 1) {
-          if (current?.authenticator === "waka-web" && parseWebThreadId(current.attributes.webThreadId)?.conversation) {
-            goalDocs.update(ids => [...ids, result.doc.id]);
-          }
           captureProductEvent("waka_artifact_created", { userId, orgId, source: "agent", key: result.doc.id, at: result.version.createdAt }, { kind: "doc", visibility: result.doc.visibility, source_format: result.version.sourceFormat });
         }
         await captureDocDataChange(result, actor, "chat");
@@ -929,7 +886,7 @@ export function publishDocTool(
           changed: result.changed,
           format: result.version.sourceFormat,
           visibility: result.doc.visibility,
-          ...(goal && !updating && { sharing: "Shared with the people currently in this goal and workspace admins." +
+          ...(readers && { sharing: "Shared with the people currently in this goal and workspace admins." +
             (args.visibility === "team" ? " To share with the whole team, the Doc creator or an admin can ask Waka in a direct chat to share this Doc with the team and approve the change." : "") }),
           ...(result.doc.visibility === "team" && needsChatFiles ? { requesterCannotOpenTeamDoc: true } : {}),
           attachments: attachments.map((item) => ({ name: posix.basename(item.path), size: item.bytes.byteLength })),

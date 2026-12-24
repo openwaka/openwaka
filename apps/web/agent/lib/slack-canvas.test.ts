@@ -281,6 +281,12 @@ test("a comment thread is as open as the canvas, not as its list of commenters",
   assert.equal(await audience(shared("COTHERTEAM")), undefined);
   assert.equal(await audience({ private_channels_with_file_access_count: 1 }), undefined);
   assert.equal(await audience({ dm_mpdm_users_with_file_access: [{ user_id: "UGUEST" }] }), undefined);
+  assert.equal(await audience({ user: "UOTHER" }), "private");
+  assert.equal(await audience({ user: "ULISTENER" }), "private");
+  f.room.guest = true;
+  assert.equal(await audience({ user: "ULISTENER" }), undefined);
+  f.room.guest = false;
+  assert.equal(await audience({ user: "UFOREIGN" }), undefined);
   f.room.guest = true;
   assert.equal(await audience(shared("CROOM")), undefined);
   f.room.guest = false;

@@ -13,6 +13,7 @@ import {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  formerTeamGoalChats,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   tables,
@@ -1116,6 +1117,7 @@ export async function deleteAccountForUser(input: {
           ...keptSnapshots.map((s) => s.waUserId).filter((id): id is string => Boolean(id)),
         ]),
       ];
+      const formerGoals = await formerTeamGoalChats(user.id);
       await deleteUserDatabaseRecords({
         userId: user.id,
         email: user.email,
@@ -1152,6 +1154,11 @@ export async function deleteAccountForUser(input: {
           }
           await deletePrefixObjects(objects, memberUploadPartsPrefix(snap.organizationId, user.id)).catch(() => {
             console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_uploads_prefix_final", orgId: snap.organizationId, userId: user.id }));
+          });
+        }
+        for (const { organizationId: orgId, chatId } of formerGoals) {
+          await deletePrefixObjects(objects, conversationFilePrefix(orgId, chatId)).catch(() => {
+            console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "chat_files", orgId }));
           });
         }
       }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
@@ -612,6 +612,16 @@ async function deleteMemberOrgDatabaseRecords(
   `);
 }
 
+/** Chats of the web goals this user started in teams they have since left, each with the member ID it still carries. */
+export async function formerTeamGoalChats(userId: string, db: Database = database) {
+  return db.select({ organizationId: tables.chat.organizationId, memberId: tables.chat.threadRootId, chatId: tables.chat.id })
+    .from(tables.reminder)
+    .innerJoin(tables.chat, eq(tables.chat.id, tables.reminder.chatId))
+    .leftJoin(tables.member, eq(tables.member.id, tables.chat.threadRootId))
+    .where(and(eq(tables.reminder.createdByUserId, userId), isNotNull(tables.reminder.capMicros),
+      eq(tables.chat.platform, "web"), isNull(tables.member.id)));
+}
+
 /**
  * Delete a user's personal data in kept teams, non-FK temporary auth records (`verification`, `whatsapp_login`),
  * and finally the `user` row itself (cascading `session`, `account`, `member`, `invitation`, channel bindings, and
@@ -642,6 +652,10 @@ export async function deleteUserDatabaseRecords(input: {
         userId: input.userId,
         waUserId: membership.waUserId,
       });
+    }
+    const former = new Map((await formerTeamGoalChats(input.userId, tx)).map((goal) => [goal.memberId, goal]));
+    for (const { organizationId, memberId } of former.values()) {
+      await deleteMemberOrgDatabaseRecords(tx, { organizationId, memberId, userId: input.userId, waUserId: null });
     }
     const keptOrgIds = [...new Set(input.keptMemberships.map((m) => m.organizationId))];
     if (keptOrgIds.length > 0) {

@@ -90,9 +90,20 @@ export type SlackStatus = {
 };
 /** `GET /api/orgs/{orgId}/channels/slack/join`: the workspace's public channels. */
 export type SlackChannels = { channels: SlackChannel[]; missingScope: boolean };
-export type SlackChannel = { id: string; name: string; isMember: boolean; isExternal: boolean };
+export type SlackChannel = { id: string; name: string; isMember: boolean; isExternal: boolean; people: number | null };
 /** `POST /api/orgs/{orgId}/channels/slack/join`: what came of each channel, by its ID. */
 export type SlackJoin = { joined: string[]; alreadyIn: string[]; failed: { id: string }[]; missingScope: boolean };
+
+/** `GET /api/orgs/{orgId}/channels/slack/people`: the workspace's full members other than the admin who asks. */
+export type SlackPeople = {
+  people: SlackPerson[];
+  /** What Waka would write to the first of them who is new. Null when nobody is. */
+  message: string | null;
+};
+/** `invited` got a message from Waka and has not joined the team yet. */
+export type SlackPerson = { id: string; name: string; image: string | null; state: "joined" | "invited" | "new" };
+/** `POST /api/orgs/{orgId}/channels/slack/people` with `{ "ids": [...] }`: who got a message now, and who did not. */
+export type SlackInvitations = { sent: string[]; failed: string[] };
 
 /** `GET /api/orgs/{orgId}/channels/teams`: the team's Microsoft Teams connection. */
 export type TeamsStatus = {

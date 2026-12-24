@@ -309,6 +309,8 @@ export function collectMemberMemoryKeys(
 export const SLACK_PURGE_PREFIX = "openwaka:slack-purge";
 /** `chat_state_cache` prefix of the credit usage alerts already sent, keyed by `organizationId:` and what the alert is about. */
 export const USAGE_ALERT_PREFIX = "openwaka:usage-alert";
+/** `chat_state_cache` prefix of the people Waka invited by Slack DM, keyed by `organizationId:slackTeamId:slackUserId`. */
+export const SLACK_INVITATION_PREFIX = "openwaka:slack-invitation";
 export type SlackPurgeJob = {
   organizationId: string;
   slackTeamId: string;
@@ -495,7 +497,7 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${orgId}:%`}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-script-org' AND cache_key = ${orgId}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_PURGE_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
-    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${USAGE_ALERT_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${USAGE_ALERT_PREFIX}, ${SLACK_INVITATION_PREFIX}) AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (SELECT 'openwaka:skill-card:' || id FROM skill_submission WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx

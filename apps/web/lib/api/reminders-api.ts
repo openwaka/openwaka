@@ -32,7 +32,7 @@ import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
-import type { ActivityRun } from "../activity";
+import type { ActivityChannel, ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { isResumeRunsEnabled } from "../feature-flags";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
@@ -40,6 +40,7 @@ import { aisaTurnLimitMicros } from "../aisa-limit";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
+import { channelTaskVisibility, prepareSlackChannelMove, slackTaskChannel, type SlackChannelChoice } from "./reminder-slack-channel";
 import {
   asScheduleInput, assertLockedReminderUpdateAllowed, asVisibility, canManageReminder, contextModeFor, destinationSelect,
   INSTRUCTION_MAX, isOwnedBy, isPrivateChatTask, LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate,
@@ -305,7 +306,7 @@ export async function loadReminderRuns(
   return { runs: result, totals };
 }
 
-function reminderChannel(platform: string | undefined) {
+function reminderChannel(platform: string | undefined): ActivityChannel {
   return platform === "teams" || platform === "slack" || platform === "telegram" || platform === "imessage" || platform === "web" ? platform : "whatsapp";
 }
 
@@ -490,12 +491,13 @@ export function defaultVisibility(chatId: string | null): "org" | "personal" {
 }
 
 /**
- * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation.
+ * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation, or with
+ * `platform: "slack"` and `channelId` a Slack channel.
  * The creator's time zone (theirs, else the team's, else UTC) is captured on the task.
  */
 export async function createReminderForOrg(
   actor: OrgActor,
-  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
+  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; channelId?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
   now = new Date(),
 ) {
   const title = textField(body.title, TITLE_MAX);
@@ -516,11 +518,12 @@ export async function createReminderForOrg(
   });
   if (!parsed.ok) return { ok: false as const, error: parsed.error };
   const target = resolveTargetChat(body.chatId);
-  const platforms: unknown[] = ["web", "whatsapp", "telegram", "imessage"];
+  const platforms: unknown[] = ["web", "whatsapp", "telegram", "imessage", "slack"];
   if (!target.ok || (body.platform !== undefined && !platforms.includes(body.platform))) {
     return { ok: false as const, error: "target_invalid" as const };
   }
-  const visibility = body.visibility === undefined ? defaultVisibility(target.chatId) : asVisibility(body.visibility);
+  const visibility = body.platform === "slack" ? channelTaskVisibility(body.visibility)
+    : body.visibility === undefined ? defaultVisibility(target.chatId) : asVisibility(body.visibility);
   if (!visibility) return { ok: false as const, error: "visibility_invalid" as const };
   const contextMode = contextModeFor(body.contextMode, visibility);
   if (!contextMode.ok) return { ok: false as const, error: "context_mode_invalid" as const };
@@ -542,6 +545,10 @@ export async function createReminderForOrg(
       organizationId: actor.organizationId, platform: body.platform, channelId, threadRootId: own.memberId, chatType: "p2p",
     });
     chatId = chat.id;
+  } else if (body.platform === "slack") {
+    const channel = await slackTaskChannel(actor, body.channelId);
+    if (!channel.ok) return channel;
+    chatId = channel.chatId;
   } else {
     const channelError = await reminderChannelError({
       organizationId: actor.organizationId, creatorUserId: actor.userId, chatId,
@@ -584,6 +591,7 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
 /**
  * Update title, instruction, schedule, target (chatId, or null for the creator's own private chat), visibility or
  * pause status. Interpret the schedule in the task's existing time zone.
+ * `platform: "slack"` with `channelId` moves the creator's own task to a Slack channel, which makes it a team task.
  * A workspace member may pause a team task. Other edits require its creator or an admin.
  * Only the creator can change visibility. Even admins cannot make someone else's task personal or public.
  * Private chat tasks allow their creator to edit the instruction, while rejecting instruction edits by non-creators
@@ -592,15 +600,16 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
 export async function updateReminderForOrg(
   actor: OrgActor,
   reminderId: string,
-  body: ReminderUpdate,
+  body: ReminderUpdate & SlackChannelChoice,
   now = new Date(),
 ) {
   const existing = await getReminderForOrg(actor, reminderId);
-  const prepared = await prepareReminderUpdate(actor, existing, body, now);
+  const move = body.platform === "slack";
+  const prepared = await (move ? prepareSlackChannelMove : prepareReminderUpdate)(actor, existing, body, now);
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
   let updated;
   try {
-    updated = await editTrackedReminder(actor, "web", reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
+    updated = await editTrackedReminder(actor, "web", move ? "slack" : reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
       (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, prepared.patch));
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) {

@@ -13,7 +13,7 @@ export async function GET(request: Request, { params }: Params) {
   return json(await listRemindersForOrg(ctx.actor) satisfies TaskList);
 }
 
-/** Create a task for the caller's own web chat or linked WhatsApp conversation. */
+/** Create a task for the caller's own web chat, their linked chat app (`platform`) or a Slack channel (`platform: "slack"`, `channelId`). */
 export async function POST(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);

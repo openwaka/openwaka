@@ -59,8 +59,25 @@ The [form](../apps/web/components/reminder-form-dialog.tsx) previews the same sc
 Eve remembers the review clock for the turn. A recurring task approved after the displayed slot starts at the next future slot. The tool result asks Waka to tell the person the new local date, time and zone. A past one-off has no later slot and cannot be created. Intervals without a start count from approval, so the card shows the delay and zone. A follow-up saved without a card returns its local time, zone and private destination.
 
 - **Created in chat.** The task belongs to the member's private web, WhatsApp, Telegram or iMessage chat, the Teams thread or chat, or the Slack thread or DM where it was requested. In Slack, `schedule_task` also accepts `slackChannel` for a new top-level post each run. Use `current` from a channel or pass a joined channel name, mention or ID. The [same destination checks as immediate posts](channels.md#thread-behavior) run before approval and again at creation. The card names the channel. Eve retains its ID and installation for approval, so a renamed channel cannot redirect delivery. Channel posts always require approval and use team visibility and task mode.
-- **Changing a Slack team destination.** In interactive Slack chats the creator can use `update_scheduled_task` with `slackChannel` to switch future runs to top-level posts. Only a verified external requester managing an unowned task in its original channel can use the team-owned path, with `current` and automatic new posts. The requester approves the named destination. The [tool](../apps/web/agent/tools/reminders.ts) pins the channel ID and installation per call, then rechecks ownership and the live destination under the reminder lock. [Chat creation](../packages/db/src/chat.ts) and the destination update share one transaction. The chat root identifies the creator’s membership or the original installation for an unowned task. Rejection or failed checks leave delivery unchanged. The task ID and run history stay intact. [Task memory and recalled outcomes](#how-a-run-executes) stay scoped to the original audience. Personal tasks, DM targets, cross-platform moves and console retargeting of Slack tasks are excluded.
+- **Changing a Slack team destination.** In interactive Slack chats the creator can use `update_scheduled_task` with `slackChannel` to switch future runs to top-level posts. Only a verified external requester managing an unowned task in its original channel can use the team-owned path, with `current` and automatic new posts. The requester approves the named destination. The [tool](../apps/web/agent/tools/reminders.ts) pins the channel ID and installation per call, then rechecks ownership and the live destination under the reminder lock. [Chat creation](../packages/db/src/chat.ts) and the destination update share one transaction. The chat root identifies the creator’s membership or the original installation for an unowned task. Rejection or failed checks leave delivery unchanged. The task ID and run history stay intact. [Task memory and recalled outcomes](#how-a-run-executes) stay scoped to the original audience. The tool excludes personal tasks, DM targets and cross-platform moves.
 - **Created through the console API.** Send `{ title, instruction, schedule, visibility?, platform: "web" }` to `POST /api/orgs/{orgId}/reminders` to use the caller's web chat. The server creates the chat row on demand and returns `201 { reminder }`. The reminder has `channel: "web"`, `chatId` and `chatType: "p2p"`. Omitting `platform` or passing `"whatsapp"` uses the caller's linked WhatsApp chat. `"telegram"` and `"imessage"` use the caller's private chat with Waka in that app, the same chat row the chat tools record when the task is made there, and return `channel_not_connected` unless the app is set up and the caller's account is linked (for iMessage, through the current line). Such a task is a private-chat task (see below). Every choice defaults to personal visibility. The list response is `{ items, empty, hasMore, targets, aisaEnabled, minIntervalMinutes }`, where `targets` includes `{ platform: "web" }` and also `{ platform: "whatsapp" }`, `{ platform: "telegram" }` or `{ platform: "imessage" }` for each of those the caller can use as above, and `minIntervalMinutes` is the active deployment's minimum interval spacing (10 or 30). Runs report their destination in `channel`.
+- **A Slack channel through the API.** With `platform: "slack"` and `channelId`, the channel's Slack ID, every run starts a new post in that channel. `POST` creates such a task. `PATCH /api/orgs/{orgId}/reminders/{reminderId}` moves an existing one there from any destination, together with the other changes in the request, and keeps its ID and run history. The result is always a team task in `task` mode. Only the creator can move a task. An admin gets `forbidden`, because the task posts with its creator's access to the channel. [`slackTaskChannel`](../apps/web/lib/api/reminder-slack-channel.ts) uses the checks of the chat tools and accepts internal channels only. If an admin picks a public internal channel that Waka is not in, Waka [joins it](channels.md#slack) first.
+
+The API answers 400 and saves nothing when it refuses a Slack channel:
+
+| Code | Reason |
+| --- | --- |
+| `target_invalid` | `channelId` is missing or not a channel ID, or the request also has a `chatId` |
+| `visibility_invalid`, `context_mode_invalid` | The request asks for a personal task or for `conversation` mode |
+| `slack_not_connected` | The team has no connected workspace |
+| `slack_member_unavailable` | The caller's verified email does not belong to a full member of the workspace |
+| `slack_channel_not_found` | The workspace has no such channel, it is a group DM, or it is private and the caller or Waka is not in it. The answer is the same for all of these, so it does not reveal private channels |
+| `slack_channel_not_joined` | Waka is not in this public channel and the caller is not an admin |
+| `slack_channel_join_failed`, `slack_missing_scope` | Waka could not join for an admin. With the second code the installation lacks `channels:join`, and an admin has to reconnect Slack |
+| `slack_channel_external` | The channel is shared with another organization |
+| `slack_channel_guests` | Someone in the channel is not a full member, or Waka could not [check everyone in it](channels.md#chats) |
+| `slack_channel_archived` | The channel is archived |
+| `slack_unavailable` | Slack did not answer in time, which says nothing about the channel |
 
 ### Schedule types
 
@@ -210,7 +227,7 @@ Common failure reasons include `channel_not_connected`, `web_member_unavailable`
 
 ## Ownership and permissions
 
-Rules live in [`packages/db/src/reminder-management.ts`](../packages/db/src/reminder-management.ts) and apply in the console and chat, with the Slack-only destination change [described above](#destination).
+Rules live in [`packages/db/src/reminder-management.ts`](../packages/db/src/reminder-management.ts) and apply in the console and chat, with the Slack destination changes [described above](#destination).
 
 | Task | Visible to | Pause | Edit, resume, cancel, run now |
 | --- | --- | --- | --- |
@@ -219,7 +236,7 @@ Rules live in [`packages/db/src/reminder-management.ts`](../packages/db/src/remi
 | Personal, creator deleted | Admins | Admins | Admins |
 
 - A task you cannot see returns 404. One you can see but cannot change returns 403. Edits and cancellations lock the task, recheck the member’s current role and permissions, and hold that role through the write. Cancellation also requires the reviewed visibility to match. Console edits and cancellations check visibility again before returning the task, so an admin loses access when the creator makes it personal.
-- Only the creator can change visibility.
+- Only the creator can change visibility. A task that delivers to a shared Slack or Teams conversation cannot become personal (`visibility_invalid`).
 - **Send again** is available to the creator or, for team tasks, an admin. A paused, completed or chat-only task can still deliver a saved result. Cancelled tasks cannot. Chat requests require the same confirmation as **Run now**.
 - **Run now** works from the console and, after a confirmation card, [in chat](agent.md#settings-from-chat) with the same rules. The result goes to the task's own chat and the schedule stays as it was.
 - **Web file history.** [Web settlement](../apps/web/agent/channels/web.ts) collects links from completed file sends and PDF exports. Only after the reply is appended does [the Web handler](../apps/web/agent/lib/web-scheduled.ts) record the post and each confirmed call ID and display filename together in the bounded result. [Run details](../apps/web/lib/api/reminders-api.ts) read these parts without another send. Failed appends record no files.

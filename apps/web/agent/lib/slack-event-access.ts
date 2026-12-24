@@ -2,12 +2,14 @@ import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience } from "./slack-channel-meta";
 import { scheduledSlackMember } from "./slack-member";
 import { record } from "./tool-support";
 
 export const SLACK_EVENT_ACCESS_CACHE_PREFIX = "event-slack-access";
 const SLACK_EVENT_ACCESS_TTL_MS = 5 * 60_000;
+/** A lookup that Slack did not answer says nothing about access, so it is soon made again. */
+const SLACK_UNANSWERED_TTL_MS = 30_000;
 
 export type SlackSourceAccess = { slackTeamId: string; slackChannelId: string | null; name: string };
 type CachedSlackSourceAccess = { ok: true; value: SlackSourceAccess } | { ok: false };
@@ -51,8 +53,8 @@ async function readCachedSlackAccess(cacheKey: string): Promise<CachedSlackSourc
   return null;
 }
 
-async function writeCachedSlackAccess(cacheKey: string, entry: CachedSlackSourceAccess): Promise<void> {
-  const expiresAt = new Date(Date.now() + SLACK_EVENT_ACCESS_TTL_MS);
+async function writeCachedSlackAccess(cacheKey: string, entry: CachedSlackSourceAccess, ttlMs: number): Promise<void> {
+  const expiresAt = new Date(Date.now() + ttlMs);
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES (${SLACK_EVENT_ACCESS_CACHE_PREFIX}, ${cacheKey}, ${JSON.stringify(entry)}, ${expiresAt})
@@ -83,9 +85,9 @@ export async function readableSlackSource(
     if (cached) return cached.ok ? cached.value : null;
   }
 
-  const finish = async (result: SlackSourceAccess | null) => {
+  const finish = async (result: SlackSourceAccess | null, ttlMs = SLACK_EVENT_ACCESS_TTL_MS) => {
     if (cacheKey) {
-      await writeCachedSlackAccess(cacheKey, result ? { ok: true, value: result } : { ok: false }).catch(() => {});
+      await writeCachedSlackAccess(cacheKey, result ? { ok: true, value: result } : { ok: false }, ttlMs).catch(() => {});
     }
     return result;
   };
@@ -98,16 +100,17 @@ export async function readableSlackSource(
   if (connection?.organizationId !== organizationId) return finish(null);
   const { botToken, botUserId } = connection;
   const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const refuse = () => finish(null, slackUnanswered(signal) ? SLACK_UNANSWERED_TTL_MS : undefined);
   const owner = await scheduledSlackMember(botToken, team, organizationId, member.user.email, undefined, signal);
-  if (owner?.id !== memberId) return finish(null);
+  if (owner?.id !== memberId) return refuse();
   if (channel === null) return { slackTeamId: team, slackChannelId: null, name: "Slack" };
   const id = /^[CG][A-Z0-9]+$/.test(channel) ? channel :
     (await joinedSlackChannels(botToken, signal, true)).find(c => c.name.toLowerCase() === channel.replace(/^#/, "").toLowerCase())?.id;
-  if (!id) return finish(null);
+  if (!id) return refuse();
   const room = await readSlackRoom(botToken, id, signal);
-  if (!room.isMember || room.archived || room.isGroupDm || (room.audience !== "public" && room.audience !== "private")) return finish(null);
-  if (room.audience === "private" && !await slackChannelHasMember(botToken, id, owner.slackUserId, signal)) return finish(null);
+  if (!room.isMember || room.archived || room.isGroupDm || (room.audience !== "public" && room.audience !== "private")) return refuse();
+  if (room.audience === "private" && !await slackChannelHasMember(botToken, id, owner.slackUserId, signal)) return refuse();
   const audience = await verifiedSlackAudience(room.audience, botToken, team, id, [botUserId, owner.slackUserId], signal);
-  if (audience !== room.audience) return finish(null);
+  if (audience !== room.audience) return refuse();
   return finish({ slackTeamId: team, slackChannelId: id, name: "#" + (room.channelName ?? id) });
 }

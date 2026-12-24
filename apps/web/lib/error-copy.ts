@@ -66,6 +66,9 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   import_failed: "errorServer",
   // Scheduled tasks
   private_chat_task: "errorPrivateChatTask",
+  target_invalid: "errorInvalidInput",
+  visibility_invalid: "errorInvalidInput",
+  context_mode_invalid: "errorInvalidInput",
   not_runnable: "errorNotRunnable",
   aisa_budget_invalid: "remindersErrorAisaBudgetInvalid",
   whatsapp_unavailable: "whatsappUnavailable",
@@ -76,6 +79,18 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   channel_not_connected: "remindersRunRejectedChannel",
   conflict: "errorConflict",
   goal_cap_too_low: "goalsErrorCap",
+  // Tasks for a Slack channel, and invitations by Slack DM
+  slack_channel_not_found: "errorSlackChannelNotFound",
+  slack_channel_not_joined: "errorSlackChannelNotJoined",
+  slack_channel_join_failed: "errorSlackChannelJoin",
+  slack_channel_external: "errorSlackChannelExternal",
+  slack_channel_guests: "errorSlackChannelGuests",
+  slack_channel_archived: "errorSlackChannelArchived",
+  slack_member_unavailable: "errorSlackMember",
+  slack_missing_scope: "errorSlackPermission",
+  slack_not_connected: "slackAskAdmin",
+  slack_unavailable: "errorUpstream",
+  invalid_people: "errorInvalidInput",
   // Team settings
   TEAM_NAME_INVALID: "errorTeamName",
   WAKA_NAME_INVALID: "errorWakaName",

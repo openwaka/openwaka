@@ -1,12 +1,15 @@
+import { db } from "@waka/db";
+
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { chatAudience, slackReadAccess, teamAudience } from "./chat-audience";
 import { slackAttribution, slackSenderDetails } from "./slack-attribution";
-import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
+import { checkSlackScheduledMember, slackThreadTarget } from "./slack-auth";
+import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verificationDeadline, verifiedSlackAudience } from "./slack-channel-meta";
 import { postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
 import { linkifySlackMarkdown } from "./slack-markdown";
+import { scheduledSlackMember } from "./slack-member";
 import { slackMentionLookup } from "./team-directory";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
@@ -72,6 +75,21 @@ export async function resolveSlackChannelTarget(auth: MemberAuth, action: "read"
   }, signal);
 }
 
+/** The member as the connected workspace knows them now. For whoever chooses a destination outside Slack. */
+export async function slackActor({ organizationId, userId }: { organizationId: string; userId: string }, signal?: AbortSignal) {
+  const member = await db.query.member.findFirst({
+    where: { organizationId, userId }, columns: { id: true }, with: { user: { columns: { email: true } } },
+  });
+  if (!member) throw new Error("slack_member_unavailable");
+  const team = await checkSlackScheduledMember(organizationId, userId, member.id);
+  const connection = await slackConnectionForTeam(team, true);
+  if (connection?.organizationId !== organizationId) throw new Error("slack_not_configured");
+  signal ??= AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const linked = await scheduledSlackMember(connection.botToken, team, organizationId, member.user.email, undefined, signal);
+  if (linked?.id !== member.id) throw new Error("slack_member_unavailable");
+  return { connection, slackUserId: linked.slackUserId, signal, memberId: member.id };
+}
+
 /** A verified member can also choose a destination from the console or another internal chat. */
 export async function resolveJoinedChannel(
   connection: NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>>, slackUserId: string, requested: string,
@@ -80,8 +98,7 @@ export async function resolveJoinedChannel(
   }, signal?: AbortSignal,
 ) {
   const { botToken, botUserId, slackTeamId: teamId } = connection;
-  const timeout = AbortSignal.timeout(SLACK_VERIFICATION_MS);
-  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const deadline = verificationDeadline(signal);
   const reference = requested.match(/^<#([CDG][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? requested;
   if (/^D[A-Z0-9]+$/.test(reference)) return action === "read" ? readChannelsOnly : channelsOnly;
   let channelId = reference;

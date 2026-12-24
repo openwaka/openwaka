@@ -717,7 +717,7 @@ test("Slack onboarding checks admins, filters public rooms and reports joins, st
       assert.equal(fields.get("exclude_archived"), "true");
       return Response.json(fields.get("cursor") ? { ok: true, channels: [
         { ...room, id: "CEXT1", name: "partners", is_ext_shared: true },
-        { ...room, id: "COLD1", name: "old", is_member: true },
+        { ...room, id: "COLD1", name: "old", is_member: true, num_members: undefined },
         { ...room, id: "CFAIL" },
       ] } : { ok: true, response_metadata: { next_cursor: "more" }, channels: [
         { ...room, id: "CNEW1" }, { ...room, id: "CPRIV", is_private: true }, { ...room, id: "CARCH", is_archived: true },
@@ -742,8 +742,9 @@ test("Slack onboarding checks admins, filters public rooms and reports joins, st
   assert.equal(body.workspaceName, fixture.team.name);
   assert.deepEqual(body.channels.map((item: { id: string }) => item.id).sort(), ["CEXT1", "CFAIL", "CNEW1", "COLD1"]);
   assert.deepEqual(body.channels.find((item: { id: string }) => item.id === "CEXT1"), {
-    name: "partners", topic: "Orders", id: "CEXT1", isExternal: true, isMember: false, numMembers: 13,
+    name: "partners", topic: "Orders", id: "CEXT1", isExternal: true, isMember: false, numMembers: 13, people: 13,
   });
+  assert.equal(body.channels.find((item: { id: string }) => item.id === "COLD1").people, null, "an unknown size is not zero people");
   for (const ids of [[], ["GPRIV"], ["C12"], ["CNEW1", "CNEW1"], Array.from({ length: 51 }, (_, i) => "C1000" + i)]) {
     assert.equal((await join(ids)).status, 400);
   }

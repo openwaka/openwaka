@@ -22,7 +22,21 @@ export const MAX_VERIFICATION_PAGES = 20;
 
 // Slack could not answer, which says nothing about access. Keyed by the signal of the verification that asked.
 const unanswered = new WeakSet<AbortSignal>();
+const callers = new WeakMap<AbortSignal, AbortSignal>();
 const RETRYABLE_ERRORS = new Set(["ratelimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout"]);
+
+function markUnanswered(signal: AbortSignal | undefined) {
+  for (; signal; signal = callers.get(signal)) unanswered.add(signal);
+}
+
+/** A verification's own deadline within its caller's signal, which `slackUnanswered` then understands too. */
+export function verificationDeadline(signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  if (!signal) return timeout;
+  const deadline = AbortSignal.any([signal, timeout]);
+  callers.set(deadline, signal);
+  return deadline;
+}
 
 /** Whether a restricted result came from a failed lookup instead of an answer from Slack. */
 export function slackUnanswered(signal: AbortSignal) {
@@ -34,9 +48,9 @@ export function verificationApi(signal?: AbortSignal): SlackTransportOptions | u
   return { async fetch(input, init) {
     signal.throwIfAborted();
     const response = await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal })
-      .catch(error => { unanswered.add(signal); throw error; });
+      .catch(error => { markUnanswered(signal); throw error; });
     const error = response.ok ? record(await response.clone().json().catch(() => ({ error: "internal_error" })))?.error : "service_unavailable";
-    if (typeof error === "string" && RETRYABLE_ERRORS.has(error)) unanswered.add(signal);
+    if (typeof error === "string" && RETRYABLE_ERRORS.has(error)) markUnanswered(signal);
     // Eve otherwise sleeps for Retry-After, beyond the lifetime of this check.
     if (response.status !== 429) return response;
     await response.body?.cancel();
@@ -209,6 +223,6 @@ export async function verifiedSlackAudience(
     return false;
   });
   signal.throwIfAborted();
-  if (slackUnanswered(deadline)) unanswered.add(signal);
+  if (slackUnanswered(deadline)) markUnanswered(signal);
   return internal && !deadline.aborted ? audience : "unknown";
 }

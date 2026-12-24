@@ -16,6 +16,7 @@ import {
   eveMemoryObjectKey,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  SLACK_INVITATION_PREFIX,
   USAGE_ALERT_PREFIX,
   withDeletionLock,
 } from "./deletion";
@@ -52,7 +53,9 @@ describe("packages/db deletion primitives", () => {
     const putText = (key: string, text: string) => objects.put(key, Buffer.from(text), { contentType: "text/plain" });
 
     try {
-      await db.insert(tables.chatStateCache).values([orgA, orgB].map(org => ({ keyPrefix: USAGE_ALERT_PREFIX, cacheKey: org + ":period:70", value: "1" })));
+      await db.insert(tables.chatStateCache).values([orgA, orgB].flatMap(org => [
+        { keyPrefix: USAGE_ALERT_PREFIX, cacheKey: org + ":period:70", value: "1" }, { keyPrefix: SLACK_INVITATION_PREFIX, cacheKey: org + ":T1:U1", value: "1" },
+      ]));
       await db.insert(tables.workspaceUsageReport).values({ organizationId: orgA, status: "ready", reportMarkdown: "Summary" });
       await db.insert(tables.proactiveRoutineState).values([orgA, orgB].map(organizationId => ({ organizationId, kind: "heartbeat" as const })));
       await db.insert(tables.slackConnection).values({
@@ -171,8 +174,10 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await db.$count(tables.workspaceUsageReport, eq(tables.workspaceUsageReport.organizationId, orgA)), 0);
       const routines = await db.query.proactiveRoutineState.findMany({ where: { organizationId: { in: [orgA, orgB] } }, columns: { organizationId: true } });
       assert.deepEqual(routines, [{ organizationId: orgB }]);
-      const alerts = await db.query.chatStateCache.findMany({ where: { keyPrefix: USAGE_ALERT_PREFIX }, columns: { cacheKey: true } });
-      assert.deepEqual(alerts, [{ cacheKey: orgB + ":period:70" }]);
+      const sent = await db.query.chatStateCache.findMany({
+        where: { keyPrefix: { in: [USAGE_ALERT_PREFIX, SLACK_INVITATION_PREFIX] } }, columns: { cacheKey: true }, orderBy: { keyPrefix: "asc" },
+      });
+      assert.deepEqual(sent, [{ cacheKey: orgB + ":T1:U1" }, { cacheKey: orgB + ":period:70" }]);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, exclusiveSlackUser)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);

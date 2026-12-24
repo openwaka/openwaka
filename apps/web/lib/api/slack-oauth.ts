@@ -59,6 +59,7 @@ const directPendingSchema = z.object({
   mode: z.literal("direct_install"),
   userId: z.string().nullable(),
   locale: z.enum(LOCALES).nullable(),
+  fromApp: z.literal(true).optional(),
   state: z.string(),
   expiresAt: z.number(),
 });
@@ -239,14 +240,15 @@ function directResultUrl(base: string, result: DirectResult, signedIn: boolean) 
 /**
  * The public install address, for Slack's own "Add to Slack" and the public Slack page. An admin whose active team has no
  * Slack yet gets the console's install for that team. Anyone else approves first; the callback then finds or creates their
- * account and team from the identity Slack confirms.
+ * account and team from the identity Slack confirms. The native client opens it with `?from=app` for a member without a team.
  */
 export async function startSlackDirectInstall(request: Request) {
   const base = authBaseURL();
+  const fromApp = new URL(request.url).searchParams.get("from") === "app";
   let userId: string | null = null;
   const fail = (result: "not_configured" | "exchange_failed") => {
     captureSlackFailure(result, { userId, entry: "direct_install" });
-    return redirect(directResultUrl(base, result, Boolean(userId)));
+    return redirect(fromApp ? appResultUrl(base, result) : directResultUrl(base, result, Boolean(userId)));
   };
   try {
     userId = await resolveRequestUserId(request);
@@ -255,10 +257,10 @@ export async function startSlackDirectInstall(request: Request) {
     const activeOrgId = userId && await resolveActiveOrganizationId(request);
     if (userId && activeOrgId && await isTeamAdmin(userId, activeOrgId) &&
         !await db.query.slackConnection.findFirst({ where: { organizationId: activeOrgId }, columns: { id: true } })) {
-      return await startSlackOAuth(request, activeOrgId, { directInstall: true });
+      return await startSlackOAuth(request, activeOrgId, { directInstall: true, fromApp });
     }
     return redirectToSlack(config, base, {
-      mode: "direct_install", userId, locale: requestLocale(request.headers),
+      mode: "direct_install", userId, locale: requestLocale(request.headers), ...(fromApp ? { fromApp } : {}),
     });
   } catch {
     return fail("exchange_failed");
@@ -468,7 +470,7 @@ async function completeDirectInstall(request: Request, base: string, pending: Di
     captureSlackFailure(result, { userId: pending.userId, entry: "direct_install" }, { pending, at });
   }
   const signedIn = result !== "connected" && Boolean(await resolveRequestUserId(request));
-  const response = redirect(directResultUrl(base, result, signedIn), pendingCookie("", base, 0));
+  const response = redirect(pending.fromApp ? appResultUrl(base, result) : directResultUrl(base, result, signedIn), pendingCookie("", base, 0));
   for (const cookie of cookies) response.headers.append("set-cookie", cookie);
   return response;
 }

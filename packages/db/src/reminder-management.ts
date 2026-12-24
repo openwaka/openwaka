@@ -211,7 +211,7 @@ export async function prepareReminderUpdate(
       // Switching a team task back to personal runs under the creator's private principal; require the creator to
       // explicitly supply and confirm the instruction and always write it atomically under editReminder's lock.
       if (existing.visibility === "org" && value === "personal") {
-        if (existing.chat?.platform === "teams" && existing.chat.chatType !== "p2p") {
+        if ((existing.chat?.platform === "teams" || existing.chat?.platform === "slack") && existing.chat.chatType !== "p2p") {
           return { ok: false as const, error: "visibility_invalid" as const };
         }
         if (validatedInstruction === undefined) return { ok: false as const, error: "instruction_required" as const };

@@ -448,3 +448,259 @@ test("a site with sign-in opens at its own address, keeps its data on restore an
   t.assert.deepEqual(changes.slice(2).map(({ method }) => method), ["DELETE", "DELETE"]);
   t.assert.deepEqual(page.errors.filter((text) => !/^HTTP 503 .*(\/restore|\/docs\/portal-)/.test(text)), []);
 }, { timeout: 240_000 });
+
+test("specific-people Docs gate body, attachments, PDF, chat lookup and original upload, and block immediately after revoke", async (t) => {
+  const admin = await t.user("ACL admin");
+  const team = await t.team(admin, "Docs ACL team");
+  const creator = await t.member(admin, team, "Maya Lin");
+  const reader = await t.member(admin, team, "Noah Park");
+  const outsider = await t.member(admin, team, "Erin Cho");
+  const model = "anthropic/claude-sonnet-5.6";
+  const floorCsv = "sku,floor_price_usd\nSKU-01,420\nSKU-02,195\n";
+  let publishedDocId = null;
+  let uploadedInboxPath = null;
+  const chatLookups = [];
+
+  const gateway = createServer(async (req, res) => {
+    if (req.url === "/v1/models/catalog") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
+        providerAliases: {},
+      }));
+      return;
+    }
+    if (!req.url?.endsWith("/language-model")) {
+      res.writeHead(404).end();
+      return;
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
+    const history = JSON.stringify(prompt);
+    const inboxMatch = history.match(/inbox\/[a-f0-9]{24}\/floor-prices\.csv/);
+    if (inboxMatch) uploadedInboxPath = inboxMatch[0];
+
+    // Record tool results returned during chat lookup turns so the test verifies real tool-level ACL enforcement.
+    const lookupTag = history.match(/#e2e lookup ([a-z-]+)/g)?.at(-1);
+    const lookupKey = lookupTag ? lookupTag.replace(/^#e2e lookup /, "") : null;
+    const listCallId = lookupKey ? `acl_list_${lookupKey}` : null;
+    const readCallId = lookupKey ? `acl_read_${lookupKey}` : null;
+    if (lookupTag && listCallId && (history.includes(listCallId) || history.includes(readCallId))) {
+      chatLookups.push({ tag: lookupTag, history });
+    }
+
+    const writeAttach = history.includes("#e2e publish specific") && !history.includes("write-floor-csv");
+    const publish = history.includes("#e2e publish specific") && history.includes("write-floor-csv") && !history.includes("publish-specific-call");
+    const wantList = Boolean(listCallId && !history.includes(listCallId));
+    const wantRead = Boolean(listCallId && readCallId && history.includes(listCallId) && !history.includes(readCallId));
+    const url = history.match(/http:\/\/localhost:\d+\/p\/[a-z0-9-]+/)?.[0];
+
+    const parts = writeAttach ? [{
+      type: "tool-call",
+      toolCallId: "write-floor-csv",
+      toolName: "write_file",
+      input: JSON.stringify({ filePath: "floor-prices.csv", content: floorCsv }),
+    }] : publish ? [{
+      type: "tool-call",
+      toolCallId: "publish-specific-call",
+      toolName: "publish_doc",
+      input: JSON.stringify({
+        title: "Internal floor price review",
+        markdown: "# Internal floor price review\n\nConfidential cost breakdown attached.",
+        visibility: "specific",
+        sharedWith: [reader.email],
+        attachments: [{ path: "floor-prices.csv", name: "floor-prices.csv" }],
+      }),
+    }] : wantList ? [{
+      type: "tool-call",
+      toolCallId: listCallId,
+      toolName: "list_docs",
+      input: JSON.stringify({ query: "floor price" }),
+    }] : wantRead && publishedDocId ? [{
+      type: "tool-call",
+      toolCallId: readCallId,
+      toolName: "read_doc",
+      input: JSON.stringify({ docId: publishedDocId }),
+    }] : [
+      { type: "text-start", id: "r" },
+      { type: "text-delta", id: "r", delta: lookupTag ? `Checked ${lookupTag}.` : url ? `Published [Internal floor price review](${url}).` : "Hi from Waka." },
+      { type: "text-end", id: "r" },
+    ];
+    parts.push({
+      type: "finish",
+      finishReason: { unified: writeAttach || publish || wantList || (wantRead && publishedDocId) ? "tool-calls" : "stop" },
+      usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
+    });
+    res.writeHead(200, { "content-type": "text/event-stream" }).end(parts.map((part) => `data: ${JSON.stringify(part)}\n\n`).join(""));
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+
+  let web;
+  try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+    web = await t.stack.startWeb("web-docs", {
+      ...stackEnv,
+      CHROME_PATH: process.env.CHROME_PATH ?? "",
+      WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
+      WAKA_MODEL: model,
+      AI_GATEWAY_API_KEY: "test-gateway-key",
+    }, { cleanEnv: true });
+
+    // 1. Creator (regular member) uploads the bottom-price source file via the real member upload API and publishes a specific-people Doc in web chat.
+    const creatorPage = await t.page(creator);
+    // Warm /api/me/context before opening /chat so cold Turbopack compilation does not time out the browser fetch.
+    await creatorPage.request.get(web.url + "/api/me/context?goals=1", { timeout: 120_000 });
+    const uploadId = crypto.randomUUID();
+    const uploadRes = await creatorPage.request.post(
+      `${web.url}/api/orgs/${team.id}/uploads?upload=${uploadId}&part=0&parts=1&name=floor-prices.csv&type=text%2Fcsv`,
+      { headers: { "content-type": "application/octet-stream" }, data: Buffer.from(floorCsv), timeout: 120_000 },
+    );
+    t.assert.equal(uploadRes.status(), 200, `member upload failed: ${await uploadRes.text()}`);
+    const uploaded = await uploadRes.json();
+    const uploadHash = uploaded.url.match(/\/uploads\/([a-f0-9]{24})\//)?.[1];
+    t.assert.ok(uploadHash, `unexpected upload url: ${uploaded.url}`);
+    uploadedInboxPath = `inbox/${uploadHash}/floor-prices.csv`;
+
+    await creatorPage.goto(web.url + "/chat", { timeout: 120_000 });
+    await creatorPage.locator(".is-assistant").getByText("Hi from Waka.").waitFor({ timeout: 120_000 });
+    await creatorPage.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
+    const creatorInput = creatorPage.getByRole("textbox", { name: "Message Waka" });
+    await creatorInput.fill("#e2e publish specific");
+    await creatorInput.press("Enter");
+    const publishedReply = creatorPage.locator(".is-assistant").filter({ hasText: "Published Internal floor price review." });
+    await publishedReply.getByRole("link", { name: "Internal floor price review", exact: true }).waitFor({ timeout: 60_000 });
+
+    const [doc] = await t.query('SELECT id, visibility, "createdByUserId" FROM doc WHERE "organizationId" = $1', [team.id]);
+    t.assert.equal(doc.visibility, "specific");
+    t.assert.equal(doc.createdByUserId, creator.userId);
+    publishedDocId = doc.id;
+    const uploadUrl = `${web.url}${uploaded.url}`;
+    const docPath = `/p/${doc.id}`;
+    const attachmentUrl = `${web.url}/api/docs/${doc.id}/attachments/floor-prices.csv`;
+    const pdfUrl = `${web.url}/api/docs/${doc.id}/pdf`;
+
+    // Original web-chat upload stays private to the uploader's /member inbox.
+    const creatorUploadRes = await creatorPage.request.get(uploadUrl);
+    t.assert.equal(creatorUploadRes.status(), 200);
+    t.assert.equal(await creatorUploadRes.text(), floorCsv);
+
+    // 2. Authorized regular member (Noah Park) opens the Doc, downloads the attachment & PDF, and reads via chat.
+    const readerPage = await t.page(reader);
+    t.assert.equal((await readerPage.request.get(uploadUrl)).status(), 404);
+    await readerPage.goto(web.url + "/pages", { timeout: 90_000 });
+    await readerPage.getByRole("link", { name: "Internal floor price review" }).waitFor({ timeout: 60_000 });
+    t.assert.equal((await readerPage.request.get(`${web.url}${docPath}/raw`, { timeout: 120_000 })).status(), 200);
+    await readerPage.goto(web.url + docPath, { timeout: 90_000 });
+    const readerFrame = readerPage.frameLocator('iframe[title="Internal floor price review"]');
+    await readerFrame.getByRole("heading", { name: "Internal floor price review" }).waitFor({ timeout: 90_000 });
+    await readerFrame.getByText("floor-prices.csv").waitFor({ timeout: 30_000 });
+    await t.screenshot(readerPage, "specific-reader-allowed", { caption: "Authorized regular member opens the specific-people Doc and sees the attached floor-prices.csv." });
+
+    const readerAttachRes = await readerPage.request.get(attachmentUrl, { timeout: 120_000 });
+    t.assert.equal(readerAttachRes.status(), 200);
+    t.assert.equal(readerAttachRes.headers()["cache-control"], "private, no-store");
+    t.assert.equal(await readerAttachRes.text(), floorCsv);
+    const readerPdfRes = await readerPage.request.get(pdfUrl, { timeout: 120_000 });
+    t.assert.equal(readerPdfRes.status(), 200);
+    t.assert.equal((await readerPdfRes.body()).subarray(0, 5).toString(), "%PDF-");
+
+    // Authorized reader asks Waka in DM chat to list and read the Doc.
+    await readerPage.goto(web.url + "/chat", { timeout: 90_000 });
+    await readerPage.locator(".is-assistant").getByText("Hi from Waka.").waitFor({ timeout: 120_000 });
+    await readerPage.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
+    const readerInput = readerPage.getByRole("textbox", { name: "Message Waka" });
+    await readerInput.fill("#e2e lookup reader-before");
+    await readerInput.press("Enter");
+    await readerPage.locator(".is-assistant").filter({ hasText: "Checked #e2e lookup reader-before." }).waitFor({ timeout: 60_000 });
+    const readerBeforeLog = chatLookups.findLast((item) => item.tag === "#e2e lookup reader-before");
+    t.assert.ok(readerBeforeLog?.history.includes(doc.id), "authorized reader's chat list_docs/read_doc returned the Doc");
+    t.assert.ok(readerBeforeLog?.history.includes("floor-prices.csv"), "authorized reader's chat read_doc saw the attachment");
+
+    // 3. Unauthorized regular member (Erin Cho) cannot see the Doc in /pages, direct URL, attachment, PDF, history, original upload, or chat.
+    const outsiderPage = await t.page(outsider);
+    await outsiderPage.goto(web.url + "/pages");
+    await outsiderPage.getByText("No docs yet").waitFor({ timeout: 60_000 });
+    await outsiderPage.goto(web.url + docPath);
+    await outsiderPage.getByRole("heading", { name: "This doc can't be opened" }).waitFor({ timeout: 60_000 });
+    await outsiderPage.getByText(`${outsider.email} doesn't have access.`).waitFor({ timeout: 30_000 });
+    t.assert.equal(await outsiderPage.locator("iframe").count(), 0);
+    await t.screenshot(outsiderPage, "specific-outsider-blocked", { caption: "Unauthorized regular member is blocked from opening the restricted Doc link." });
+
+    for (const blockedUrl of [
+      `${web.url}/api/docs/${doc.id}`,
+      `${web.url}${docPath}/raw`,
+      `${web.url}/api/docs/${doc.id}/file`,
+      attachmentUrl,
+      pdfUrl,
+      `${web.url}/api/orgs/${team.id}/docs/${doc.id}`,
+      uploadUrl,
+    ]) {
+      t.assert.equal((await outsiderPage.request.get(blockedUrl, { timeout: 120_000 })).status(), 404, `outsider must get 404 on ${blockedUrl}`);
+    }
+
+    // Unauthorized member asks Waka in DM chat to list and read the Doc.
+    await outsiderPage.goto(web.url + "/chat", { timeout: 90_000 });
+    await outsiderPage.locator(".is-assistant").getByText("Hi from Waka.").waitFor({ timeout: 120_000 });
+    await outsiderPage.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 30_000 });
+    const outsiderInput = outsiderPage.getByRole("textbox", { name: "Message Waka" });
+    await outsiderInput.fill("#e2e lookup outsider");
+    await outsiderInput.press("Enter");
+    await outsiderPage.locator(".is-assistant").filter({ hasText: "Checked #e2e lookup outsider." }).waitFor({ timeout: 60_000 });
+    const outsiderLog = chatLookups.findLast((item) => item.tag === "#e2e lookup outsider");
+    t.assert.ok(outsiderLog && !outsiderLog.history.includes("Internal floor price review"), "outsider chat lookup must not return doc title");
+    t.assert.ok(outsiderLog && !outsiderLog.history.includes("floor-prices.csv"), "outsider chat read_doc must not expose attachment");
+    await outsiderPage.close();
+
+    // 4. Creator revokes Noah Park's access in the Share dialog; Noah loses web, attachment, PDF, and chat access immediately.
+    await creatorPage.request.get(`${web.url}/api/orgs/${team.id}/members`, { timeout: 120_000 });
+    await creatorPage.goto(web.url + docPath, { timeout: 90_000 });
+    await creatorPage.getByRole("button", { name: "Share", exact: true }).click();
+    const dialog = creatorPage.getByRole("dialog");
+    const readerCheckbox = dialog.getByRole("checkbox", { name: /Noah Park/ });
+    await readerCheckbox.waitFor({ timeout: 60_000 });
+    t.assert.equal(await readerCheckbox.isChecked(), true);
+    await readerCheckbox.uncheck();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await dialog.getByText("Sharing saved.").waitFor({ timeout: 30_000 });
+    await t.screenshot(creatorPage, "specific-access-revoked", { caption: "Creator unchecks the authorized member in the Share dialog and saves." });
+    await dialog.getByRole("button", { name: "Done" }).click();
+    t.assert.deepEqual(creatorPage.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
+    await creatorPage.close();
+
+    await readerPage.goto(web.url + docPath, { timeout: 90_000 });
+    await readerPage.getByRole("heading", { name: "This doc can't be opened" }).waitFor({ timeout: 60_000 });
+    await readerPage.getByText(`${reader.email} doesn't have access.`).waitFor({ timeout: 30_000 });
+    t.assert.equal(await readerPage.locator("iframe").count(), 0);
+    await t.screenshot(readerPage, "specific-reader-after-revoke", { caption: "Previously authorized member is blocked immediately after access is revoked." });
+    await readerPage.goto(web.url + "/pages");
+    await readerPage.getByText("No docs yet").waitFor({ timeout: 60_000 });
+
+    for (const revokedUrl of [
+      `${web.url}/api/docs/${doc.id}`,
+      `${web.url}${docPath}/raw`,
+      `${web.url}/api/docs/${doc.id}/file`,
+      attachmentUrl,
+      pdfUrl,
+      `${web.url}/api/orgs/${team.id}/docs/${doc.id}`,
+    ]) {
+      t.assert.equal((await readerPage.request.get(revokedUrl, { timeout: 120_000 })).status(), 404, `revoked reader must get 404 on ${revokedUrl}`);
+    }
+
+    // Revoked reader also cannot list or read the Doc via chat.
+    await readerPage.goto(web.url + "/chat", { timeout: 90_000 });
+    await readerPage.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 60_000 });
+    await readerPage.getByRole("textbox", { name: "Message Waka" }).fill("#e2e lookup reader-after");
+    await readerPage.getByRole("textbox", { name: "Message Waka" }).press("Enter");
+    await readerPage.locator(".is-assistant").filter({ hasText: "Checked #e2e lookup reader-after." }).waitFor({ timeout: 60_000 });
+    const readerAfterLog = chatLookups.findLast((item) => item.tag === "#e2e lookup reader-after");
+    const afterStart = readerAfterLog?.history.lastIndexOf("#e2e lookup reader-after") ?? -1;
+    const afterSlice = afterStart >= 0 ? readerAfterLog.history.slice(afterStart) : "";
+    t.assert.ok(afterSlice.includes('"total":0') || afterSlice.includes('\\"total\\":0'), "revoked reader chat list_docs returns 0 docs");
+    t.assert.ok(!afterSlice.includes("floor-prices.csv"), "revoked reader chat read_doc must not expose attachment");
+
+    await readerPage.close();
+  } finally {
+    await web?.stop();
+    await new Promise((resolve) => gateway.close(resolve));
+  }
+}, { timeout: 600_000 });

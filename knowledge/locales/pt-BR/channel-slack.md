@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: c95c5241be00
+source: a38e53b47db0
 ---
 
 ## O que faz
@@ -49,6 +49,7 @@ Desconectar em Apps de mensagens ou desinstalar interrompe respostas e limpa o c
 - **Publicar e não perguntar mais aqui** ou o pedido de um admin em conversa direta encerra revisões mesmo após renomear. Outras aprovações continuam.
 - **+ Externo** ativa respostas automáticas. Externos usam ferramentas e créditos permitidos, aprovam, publicam Docs, mantêm memória de equipe e canal e gerenciam tarefas da equipe sem vaga, console ou contas pessoais.
 - Avisos de acesso são privados por padrão. No modo público, primeira recusa pública por conversa, depois privadas por 10 minutos.
+- Quando alguém de fora pergunta em um canal do Slack Connect fechado para externos, a Waka menciona na conversa até três administradores do canal, que escolhem **Ativar** ou **Agora não**. Ao ativar, a Waka responde à pergunta. Sem administradores ali, ela envia DM aos administradores. Uma vez por canal a cada 24 horas.
 
 ## Equívocos comuns
 

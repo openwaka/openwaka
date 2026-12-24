@@ -114,6 +114,7 @@ import {
 import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
+import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS } from "../lib/slack-external-access";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
@@ -213,6 +214,12 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     if (!ctx.edit) {
       refused(sender && "guest" in sender ? "guest" : sender && "external" in sender ? "external" : "unknown");
       const upgraded = await isSlackExternalUxEnabled({ team: { id: connection.organizationId } });
+      if (upgraded && sender && "external" in sender && slackTeamId === connection.slackTeamId &&
+          policy?.enabled && policy.workspaceAllowExternal && !policy.allowExternalPrompt && await joinedExternalChannel(connection, channelId)) {
+        await requestOutsideAccess(connection, channelId, threadTs, message.ts, userId, message.text)
+          .catch(() => console.warn("Slack outside access request failed"));
+        return null;
+      }
       const text = SLACK_REFUSAL[sender && "guest" in sender ? "guest" : upgraded ? "unknown" : "legacy"][await slackTeamLocale(connection.organizationId)];
       await ctx.thread.startTyping();
       if (isDirectMessage || (upgraded && await claimPublicSlackRefusal(connection.organizationId, channelId, threadTs))) {
@@ -262,6 +269,9 @@ const FOLLOW_GUIDANCE = "You are part of this Slack thread, so you see replies p
   "no Slack @mention of you, but people also address you by name or ask you without naming you. Read the thread first. " +
   "Answer when it's meant for you: a question or request to you, or a follow-up to something you said. Call `no_reply` " +
   "when people are talking to each other, and once your part is done, don't join their conversation again.";
+
+const WAITING_GUIDANCE = "This person mentioned you here before an admin let people outside the team ask. " +
+  "They can ask now, so answer their question without asking them to repeat it.";
 
 const CHANNEL_GUIDANCE = "This channel's admin asked you to read every new message. Answer in this thread when " +
   "this is a question, request, bug report or feedback you can help with. Call `no_reply` for announcements, " +
@@ -315,6 +325,10 @@ async function slackSessionState(session: SessionReader, auth: NonNullable<Membe
 async function followThread(ctx: SlackInboundMessageContext, message: SlackMessage) {
   const userId = message.author?.userId;
   const store = slackWebhookContext.getStore();
+  if (store?.waitingQuestion) {
+    const allowed = await authenticate(ctx, message);
+    return allowed && { ...allowed, guidance: WAITING_GUIDANCE };
+  }
   const connection = store?.connection;
   if (!connection || !userId || message.author?.isBot !== false || ctx.isBotMentioned() ||
       message.raw.channel_type === "im") return null;
@@ -1293,9 +1307,82 @@ const routes = slack.routes.map((route) => {
         // Eve can look up bot credentials and open sessions before it calls authenticate.
         const connection = slackWebhookContext.getStore()?.connection;
         if (!connection) return new Response("ok");
+        const deliver = (raw: Request, sender = userId) => {
+          let actor: ReturnType<typeof resolveSlackMember> | undefined;
+          const resolveActor = () => slackWebhookContext.getStore()?.sender ??
+            (sender ? actor ??= resolveSlackMember(sender, teamId, false) : undefined);
+          return route.handler(raw, {
+            ...args,
+            async resolveSession(address) {
+              const sender = await resolveActor();
+              return sender ? args.resolveSession(slackSessionAddress(address, connection, sender)) : undefined;
+            },
+            from(address) {
+              const sessionAddress = (attrs?: Record<string, unknown>) => slackSessionAddress(address, connection, attrs);
+              const source = args.from(address);
+              return {
+                ...source,
+                // Slack's webhook awaits send without reading a receipt. A suppressed reply has no delivery.
+                send: (async (message, options) => {
+                  const destination = sessionAddress(options.auth?.attributes);
+                  const store = slackWebhookContext.getStore();
+                  const follow = options.auth?.attributes.slackFollow === "true";
+                  const inputState = follow
+                    ? { wakaKeepInteractionOpen: store?.keepInteractionOpen }
+                    : store?.typedText && { wakaTypedText: store.typedText, wakaIsDm: store.isDirectMessage };
+                  const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId => {
+                    const room = await chatAudience({ current: options.auth });
+                    const names = await availableSkillNames(orgId, undefined, room.teamAllowed);
+                    return room.audience === "external" ? names.filter(name => name !== "site-with-login") : names;
+                  });
+                  // A workflow question can be interrupted before Eve calls deliver. Recheck after file and profile lookups.
+                  if (follow && store?.keepInteractionOpen) {
+                    const session = await args.resolveSession(destination);
+                    if (session && options.auth && (await slackSessionState(session, options.auth)).interactions.size) return;
+                  }
+                  const answered = address.startsWith("D") && await messageScheduledBudget(options.auth, store?.typedText, address);
+                  if (answered) return answered;
+                  // Plain steer queues a different principal. A shared goal must never
+                  // retain its creator's credentials for a teammate's message.
+                  const retain = options.auth?.issuer?.startsWith("slack:") &&
+                    !await sharedThreadHasGoal(connection.organizationId, address);
+                  return args.from(destination).send(input, {
+                    ...options,
+                    ...(retain && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
+                    ...(inputState && { state: { ...options.state, ...inputState } }),
+                  });
+                }) as typeof source.send,
+                respond: (answers, options) => args.from(sessionAddress(options.auth?.attributes)).respond(answers, options),
+                async cancel(options) {
+                  const sender = await resolveActor();
+                  return args.from(sessionAddress(sender ?? undefined)).cancel(options);
+                },
+              };
+            },
+          });
+        };
         let routedBody = body;
         if (form && payload?.type === "block_actions") {
           const action = payload.actions?.[0];
+          if (action?.action_id && SLACK_ACCESS_ACTIONS.has(action.action_id)) {
+            const ts = payload.message?.ts ?? payload.container?.message_ts;
+            if (action.value && userId && payload.channel?.id && ts) {
+              const { appId, botUserId, slackTeamId } = connection;
+              args.waitUntil(handleSlackAccessAction(connection, action.action_id, action.value, userId, payload.channel.id, ts, event => {
+                // Eve skips a mention it already saw, so the question arrives as an ordinary message.
+                slackWebhookContext.getStore()!.waitingQuestion = true;
+                return deliver(new Request(request.url, {
+                  method: "POST", headers: { "content-type": "application/json" },
+                  body: JSON.stringify({
+                    type: "event_callback", api_app_id: appId, team_id: slackTeamId, event_id: `outside:${event.channel}:${event.ts}`,
+                    authorizations: [{ team_id: slackTeamId, user_id: botUserId, is_bot: true }], event,
+                  }),
+                }), event.user);
+              })
+                .catch(() => console.warn("Slack outside access action failed")));
+            }
+            return new Response("ok");
+          }
           if (action?.action_id === "scheduled_continue" || action?.action_id === "scheduled_stop-here") {
             const id = action.value;
             const choice = action.action_id.slice("scheduled_".length);
@@ -1397,6 +1484,7 @@ const routes = slack.routes.map((route) => {
             const channel = payload.event.channel;
             const inviter = typeof payload.event.inviter === "string" && payload.event.inviter ? payload.event.inviter : undefined;
             args.waitUntil((async () => {
+              await rememberSlackInviter(connection.id, channel, inviter).catch(() => console.warn("Could not remember Slack inviter"));
               const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, channel);
               if (policy.enabled && !policy.workspaceAllowExternal &&
                   (await readSlackRoom(connection.botToken, channel)).audience === "external") return;
@@ -1429,59 +1517,7 @@ const routes = slack.routes.map((route) => {
         // Eve answers whichever copy of a mention arrives first, but remembers the other only within one instance.
         // A second instance would repeat refusals and channel history reads, so only app_mention goes through.
         if (!form && isSlackMentionCopy(payload, connection.botUserId)) return new Response("ok");
-        let actor: ReturnType<typeof resolveSlackMember> | undefined;
-        const resolveActor = () => slackWebhookContext.getStore()?.sender ??
-          (userId ? actor ??= resolveSlackMember(userId, teamId, false) : undefined);
-        const raw = new Request(request.url, { method: request.method, headers: request.headers, body: routedBody });
-        return route.handler(raw, {
-          ...args,
-          async resolveSession(address) {
-            const sender = await resolveActor();
-            return sender ? args.resolveSession(slackSessionAddress(address, connection, sender)) : undefined;
-          },
-          from(address) {
-            const sessionAddress = (attrs?: Record<string, unknown>) => slackSessionAddress(address, connection, attrs);
-            const source = args.from(address);
-            return {
-              ...source,
-              // Slack's webhook awaits send without reading a receipt. A suppressed reply has no delivery.
-              send: (async (message, options) => {
-                const destination = sessionAddress(options.auth?.attributes);
-                const store = slackWebhookContext.getStore();
-                const follow = options.auth?.attributes.slackFollow === "true";
-                const inputState = follow
-                  ? { wakaKeepInteractionOpen: store?.keepInteractionOpen }
-                  : store?.typedText && { wakaTypedText: store.typedText, wakaIsDm: store.isDirectMessage };
-                const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId => {
-                  const room = await chatAudience({ current: options.auth });
-                  const names = await availableSkillNames(orgId, undefined, room.teamAllowed);
-                  return room.audience === "external" ? names.filter(name => name !== "site-with-login") : names;
-                });
-                // A workflow question can be interrupted before Eve calls deliver. Recheck after file and profile lookups.
-                if (follow && store?.keepInteractionOpen) {
-                  const session = await args.resolveSession(destination);
-                  if (session && options.auth && (await slackSessionState(session, options.auth)).interactions.size) return;
-                }
-                const answered = address.startsWith("D") && await messageScheduledBudget(options.auth, store?.typedText, address);
-                if (answered) return answered;
-                // Plain steer queues a different principal. A shared goal must never
-                // retain its creator's credentials for a teammate's message.
-                const retain = options.auth?.issuer?.startsWith("slack:") &&
-                  !await sharedThreadHasGoal(connection.organizationId, address);
-                return args.from(destination).send(input, {
-                  ...options,
-                  ...(retain && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
-                  ...(inputState && { state: { ...options.state, ...inputState } }),
-                });
-              }) as typeof source.send,
-              respond: (answers, options) => args.from(sessionAddress(options.auth?.attributes)).respond(answers, options),
-              async cancel(options) {
-                const sender = await resolveActor();
-                return args.from(sessionAddress(sender ?? undefined)).cancel(options);
-              },
-            };
-          },
-        });
+        return deliver(new Request(request.url, { method: request.method, headers: request.headers, body: routedBody }));
       };
       return slackWebhookContext.run({ retry: request.headers.has("x-slack-retry-num"), resolveSession: address => args.resolveSession(address) }, async () => {
         let ok = false;

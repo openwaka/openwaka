@@ -1,6 +1,6 @@
 /** An HTML page that renders with JavaScript comes back as little more than its title. */
 export const EMPTY_PAGE_CHARS = 200;
-const BLOCKED_PAGE_MAX_CHARS = 4_000;
+export const BLOCKED_PAGE_MAX_CHARS = 4_000;
 const BOT_WALL_PATTERNS = [
   /attention required[\s\S]{0,200}(?:you have been blocked|cloudflare)/i,
   /sorry,\s*you have been blocked[\s\S]{0,200}unable to access/i,
@@ -8,6 +8,8 @@ const BOT_WALL_PATTERNS = [
   /access denied[\s\S]{0,200}(?:don't have permission|reference #)/i,
   /enable javascript and cookies to continue/i,
   /robot or human\?/i,
+  /enter the characters you see below/i,
+  /pardon our interruption/i,
   /(?:press|activate) (?:and|&) hold[\s\S]{0,100}human/i,
 ];
 

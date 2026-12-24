@@ -1748,6 +1748,31 @@ test("a page that turns into a bot check is a failed check, not a change", async
   assert.equal(page.reads, 6);
 });
 
+test("a maintenance page never replaces the saved version, and the creator can start again from a redesign", async t => {
+  const { create, page, change, actor } = await watchFixture(t);
+  const calls = captureSlackDms(t);
+  const notices = () => calls.filter(([kind]) => kind === "post");
+  const shop = (price: string) => paragraphs("Acme", "Basic", "$10", "Standard", price, "Pro", "$90");
+  const down = paragraphs("We will be right back.", "Our shop is down for maintenance. ".repeat(10)) + "<script src=/status.js></script>";
+  page.body = shop("$30");
+  const { handlerId } = await create();
+  for (const count of [0, 0, 1, 1]) {
+    assert.equal(await change(down), undefined);
+    assert.match((await eventTriggers(actor)).sources[0].lastError!, /almost nothing of its saved version/);
+    assert.equal(notices().length, count);
+  }
+  assert.match(notices()[0][2], /If the page was redesigned, pause the watch and resume it/);
+  assert.equal(await change(shop("$30")), undefined);
+  assert.equal((await eventTriggers(actor)).sources[0].lastError, null);
+  await change(down);
+  assert.deepEqual((await change(shop("$32"))).changes, [{ linesAbove: ["Acme", "Basic", "$10", "Standard"], removed: ["$30"], added: ["$32"], linesBelow: ["Pro", "$90"] }]);
+
+  const redesign = (price: string) => paragraphs("One plan for everyone", price, "Talk to us");
+  assert.equal(await change(redesign("Fifty a month")), undefined);
+  for (const status of ["paused", "active"] as const) await changeEventHandler(actor, handlerId, { status }, syncSubscription);
+  assert.deepEqual((await change(redesign("Sixty a month"))).changes, [{ linesAbove: ["One plan for everyone"], removed: ["Fifty a month"], added: ["Sixty a month"], linesBelow: ["Talk to us"] }]);
+});
+
 test("public watch setup refuses unreadable content and privately reports only the third failure until recovery", async t => {
   const { create, page, tick, sent, actor, tools, ctx, input } = await watchFixture(t);
   const calls = captureSlackDms(t);

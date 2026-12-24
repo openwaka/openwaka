@@ -138,6 +138,8 @@ test("sign-in and bot check pages are refused, pages that only mention them are 
     ["<h1>Sign in</h1>" + login, /sign-in/],
     ["<title>Just a moment...</title><p>Verify you are human</p>" + script, /blocks automated access/],
     ["<title>Access Denied</title><p>You don't have permission to access this page. " + "Contact support. ".repeat(30) + "</p>", /blocks automated access/],
+    [paragraphs("Enter the characters you see below", "Sorry, we just need to make sure you're not a robot. ".repeat(8)), /blocks automated access/],
+    ["<title>Pardon Our Interruption</title>" + paragraphs("Something about your browser made us think you were a bot. ".repeat(8)), /blocks automated access/],
     ["<title>Robot or human?</title>" + paragraphs("Terms of Use. ".repeat(20)), /blocks automated access/],
     [paragraphs("Activate and hold the button to confirm that you’re human. Thank You!", "Terms of Use. ".repeat(20)), /blocks automated access/],
     ["<title>36</title><p>正在进行安全检测...</p>" + script, /JavaScript/],
@@ -148,6 +150,22 @@ test("sign-in and bot check pages are refused, pages that only mention them are 
   for (const line of ["The editor no longer requires JavaScript to load.", "To restart, press and hold the button for 5 seconds."]) {
     assert.deepEqual((await page.read(paragraphs(line))).lines, [line]);
   }
+});
+
+test("a short page with almost nothing of the saved version is a failed read, a redesign is a change", async t => {
+  const page = await reader(t);
+  const shop = ["Acme", "Standard", "$30", ...Array.from({ length: 37 }, (_, i) => "Feature " + "abcdefghij"[i % 10].repeat(i + 1))];
+  const saved = await page.read(paragraphs(...shop));
+  const gone = "We will be right back. Our shop is down for maintenance.";
+  for (const lines of [[gone], ["Acme", gone, "Incident 4411"]]) {
+    const now = await page.read(paragraphs(...lines, "Thank you for your patience. ".repeat(10)) + "<script src=/check.js></script>");
+    assert.throws(() => pageChanges(saved, now), /almost nothing of its saved version/);
+  }
+  assert.ok(event(shop, ["Acme", "Standard", "Sold out"]), "a short page with a twentieth of the lines");
+  assert.ok(event(shop, Array.from({ length: 60 }, (_, i) => `Entirely new paragraph ${"x".repeat(i)} about the relaunch`)), "a long redesign");
+  assert.ok(event(["Basic", "$10", "Pro", "$20"], ["Coming back in May"]), "a page of a few lines");
+  const metals = (price: number) => ["Gold", "Silver", "Tin", "Zinc", "Iron"].map((name, i) => `${name}: $${price + i}`);
+  assert.ok(event(metals(10), metals(20)), "a new price on every line");
 });
 
 test("a watched page gets the request web_fetch sends, and setup returns the start of what was read", async t => {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { EventHandlerConfigError } from "@waka/db";
 import { requestPublicUrl } from "eve/tools/web_fetch";
 import { Parser } from "htmlparser2";
-import { EMPTY_PAGE_CHARS, isBotWall } from "./blocked-page";
+import { BLOCKED_PAGE_MAX_CHARS, EMPTY_PAGE_CHARS, isBotWall } from "./blocked-page";
 
 type FeedItem = { id: string; title: string; link: string };
 type Page = { title: string; lines: string[]; items?: FeedItem[] };
@@ -229,12 +229,19 @@ export function pageChanges(saved: Version, page: Page) {
     const ids = [...new Set([...page.items.map(identity), ...seen])].slice(0, Math.max(5000, page.items.length));
     return { version: { lines: [], ids }, event: items.length ? { items, note: note() } : undefined };
   }
+  const shape = (text: string) => text.replace(/\p{N}+/gu, "#");
+  // A bot check or maintenance page nobody has listed is short and keeps almost no line of the saved page. Taking it
+  // as the new version would lose the old values. A page of a few lines can really change all of them.
+  const now = new Set(page.lines.map(shape));
+  if (saved.lines.length >= 5 && page.lines.join("\n").length <= BLOCKED_PAGE_MAX_CHARS
+    && saved.lines.filter(line => now.has(shape(line))).length < saved.lines.length / 20) {
+    throw new EventHandlerConfigError("The page shows almost nothing of its saved version.");
+  }
   const parts = difference(saved.lines, page.lines);
-  const shape = (line: Line) => line.key.replace(/\p{N}+/gu, "#");
   /** Lines of a shape that repeats come last, so many counters cannot push out the one price. */
   function pick(lines: Line[]) {
-    const shapes = count(lines.map(shape));
-    return new Set(take(lines.toSorted((a, b) => shapes.get(shape(a))! - shapes.get(shape(b))!), line => line.text));
+    const shapes = count(lines.map(line => shape(line.key)));
+    return new Set(take(lines.toSorted((a, b) => shapes.get(shape(a.key))! - shapes.get(shape(b.key))!), line => line.text));
   }
   const removed = pick(parts.flatMap(part => part.removed)), added = pick(parts.flatMap(part => part.added));
   const text = (lines: Line[], shown: Set<Line>) => lines.filter(line => shown.has(line)).map(line => line.text);

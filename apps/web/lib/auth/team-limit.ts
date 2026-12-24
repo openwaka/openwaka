@@ -12,6 +12,7 @@ import { syncTeamSites } from "../api/sites";
 import { detachMemberApps } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { hasResendKey } from "../email";
+import { clearWaitingApprovals } from "../waiting-approvals";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 
 const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter }>();
@@ -115,7 +116,10 @@ async function runInAuthTransaction<T>(
           adapter.delete = async args => {
             if (args.model === "member") {
               const member = await adapter.findOne<typeof tables.member.$inferSelect>({ model: "member", where: args.where });
-              if (member) await detachMemberApps(member.organizationId, [member], tx);
+              if (member) {
+                await detachMemberApps(member.organizationId, [member], tx);
+                await clearWaitingApprovals({ orgId: member.organizationId, userId: member.userId }, tx);
+              }
             }
             return remove(args);
           };

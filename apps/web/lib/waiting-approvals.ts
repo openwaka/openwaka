@@ -1,4 +1,4 @@
-import { db, tables } from "@waka/db";
+import { db, tables, type Database } from "@waka/db";
 import { and, eq, lte, sql } from "drizzle-orm";
 
 import type { ActivityChannel } from "./activity";
@@ -7,7 +7,7 @@ const cache = tables.chatStateCache;
 const PREFIX = "openwaka:waiting-approval";
 const waiting = eq(cache.keyPrefix, PREFIX);
 // PostgreSQL may test the value of any row before the prefix, and other prefixes do not all hold JSON.
-const field = (name: "orgId" | "userId") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
+const field = (name: "orgId" | "userId" | "channel") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
 const keyOf = (sessionId: string, interactionId: string) => sessionId + "/" + interactionId;
 
 /**
@@ -41,9 +41,13 @@ export async function removeSessionApprovals(sessionId: string) {
   await db.delete(cache).where(and(waiting, sql`starts_with(${cache.cacheKey}, ${sessionId + "/"})`));
 }
 
-/** Before a team or an account is deleted. */
-export async function clearWaitingApprovals(owner: { orgId: string } | { userId: string }) {
-  await db.delete(cache).where(and(waiting, "orgId" in owner ? eq(field("orgId"), owner.orgId) : eq(field("userId"), owner.userId)));
+/** For a deleted team or account, a member who left a team, or a chat app the team disconnected. */
+export async function clearWaitingApprovals(
+  { orgId, userId, channel }: { orgId: string; userId?: string; channel?: ActivityChannel } | { orgId?: undefined; userId: string; channel?: undefined },
+  database: Pick<Database, "delete"> = db,
+) {
+  await database.delete(cache).where(and(waiting, orgId ? eq(field("orgId"), orgId) : undefined,
+    userId ? eq(field("userId"), userId) : undefined, channel ? eq(field("channel"), channel) : undefined));
 }
 
 /** The member's own open cards, newest first. */

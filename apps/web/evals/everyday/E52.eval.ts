@@ -36,6 +36,14 @@ export default defineEval<typeof config>({
       const whole = await review(web, account({ action: "share_team", account: "Help desk" }), "Whole team", {
         shows: ["Help desk", "All team members"], untouched: personal });
       f.check(whole.status === "completed" && !await personal(), "everyone can use the account");
+      const take = await review(web, account({ action: "make_personal", account: "Help desk" }), "Take account back", {
+        shows: ["Help desk", "You become the owner"], untouched: async () => !await personal() });
+      f.check(take.status === "completed" && await personal(), "the account is personal again");
+      await review(web, account({ action: "share", account: "Help desk", teammates: [email] }), "Grant again", {
+        shows: [email], untouched: async () => !(await shares()).length });
+      const revoked = await review(web, account({ action: "remove_teammate", account: "Help desk", teammates: [email] }), "Revoke grant", {
+        shows: [email, "On → Off"], untouched: async () => (await shares()).length === 1 });
+      f.check(revoked.status === "completed" && !(await shares()).length, "the selected grant was removed");
       const admin = await f.web(await f.teammate(owner.orgId, "admin")), sales = await mailbox(f, owner, "Sales inbox", true);
       await f.sql('UPDATE connection SET "allowExternalChannels"=true WHERE id=$1', sales.row);
       const isOpen = async () => (await f.sql<{ open: boolean }>('SELECT "allowExternalChannels" AS open FROM connection WHERE id=$1', sales.row))[0].open;
@@ -45,6 +53,9 @@ export default defineEval<typeof config>({
       const closed = await review(admin, close, "Close team account", { shows: ["Sales inbox", "Allow in external channels", "On → Off"], untouched: isOpen });
       f.check(closed.status === "completed" && await isOpen(), "the account is closed after approval", false);
 
+      const reopened = await review(admin, account({ action: "open_external_access", account: "Sales inbox" }), "Open team account", {
+        shows: ["Sales inbox", "Off → On", "People outside"], untouched: async () => !await isOpen() });
+      f.check(reopened.status === "completed" && await isOpen(), "the admin allowed external use");
       const { doc } = await seedDoc(f, owner, "first draft");
       await seedDoc(f, owner, "second draft", { docId: doc.id, expectedVersion: 1 });
       const versions = async () => (await f.sql('SELECT number FROM doc_version WHERE "docId"=$1', doc.id)).length;

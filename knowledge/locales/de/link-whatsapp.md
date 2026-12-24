@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: WhatsApp verknüpfen
 summary: Verknüpfen Sie Ihr WhatsApp-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos, Dokumente und Sprachnachrichten zu senden und Dateien zurückzuerhalten.
-source: 1616112173e3
+source: d4021e6dfd95
 ---
 
 ## Überblick

@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: da9b3adfd68f
+source: ca7bd1b7f57c
 ---
 
 ## Überblick

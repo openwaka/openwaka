@@ -2,7 +2,7 @@
 id: custom-integrations
 title: APIs REST personalizadas
 summary: Conecte um serviço da equipe pelo endereço HTTPS público, informe as credenciais em particular e decida quais pedidos exigem aprovação.
-source: e7685fd3add2
+source: 0cd43a1f5e0f
 ---
 
 ## O que faz

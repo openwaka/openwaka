@@ -2,7 +2,7 @@
 id: skills
 title: 技能
 summary: 技能是写好的操作流程，教 Waka 怎么做某一类工作，从 Office 文件、调研报告到你们团队自己的工作流程。
-source: 0fb93e85f47b
+source: 337363daf469
 ---
 
 ## 功能说明

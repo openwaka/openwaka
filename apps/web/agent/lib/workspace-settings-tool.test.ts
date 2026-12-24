@@ -659,6 +659,9 @@ test("scheduled, external, guest and unverified contexts get no team settings at
     await refused(f.makeContext("CROOM"), flag);
     f.room[flag] = false;
   }
+  const event = f.makeContext("DDM");
+  Object.assign(event.session.auth.current.attributes, { eventRunId: "event" });
+  await refused(event, "event run");
   for (const visibility of ["personal", "org"] as const) await refused((await scheduledToolsContext(f, "web", visibility)).ctx, visibility);
   // A room that opens up after the approval stops the change.
   const review = card(inputs[0]!, room);

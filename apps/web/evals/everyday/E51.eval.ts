@@ -35,6 +35,12 @@ export default defineEval<typeof config>({
       const disabled = await review(admin, settings({ action: "toggle_team_skill", skill: "weekly-brief", enabled: false }), "Team skill", {
         shows: ["weekly-brief", "On → Off"], untouched: async () => (await skill()).enabled === true });
       f.check(disabled.status === "completed" && (await skill()).enabled === false, "team skill is off");
+      const tgId = id();
+      await f.sql('INSERT INTO telegram_binding ("memberId","telegramUserId","boundAt") VALUES ($1,$2,now())', member.memberId, tgId);
+      const linked = async () => !!(await f.sql('SELECT 1 FROM telegram_binding WHERE "memberId"=$1', member.memberId)).length;
+      const unlink = await review(web, settings({ action: "disconnect_chat_app", app: "telegram" }), "Unlink Telegram", {
+        shows: ["Telegram", "On → Off", "session ends"], untouched: linked });
+      f.check(unlink.status === "completed" && !await linked(), "a member can unlink their own chat");
       const preference = "Put decisions first.";
       const note = await direct(web, { toolName: "user_settings", input: { action: "remember_context", preference } }, "Save my report preference");
       const mine = await (await api(web, "personal-context")).json();
@@ -99,6 +105,15 @@ export default defineEval<typeof config>({
         shows: ["Order desk", "GET", "Auto", "Ask"], untouched: async () => !(await f.sql('SELECT mode FROM custom_api_tool_policy WHERE "customApiId"=$1', custom)).length });
       f.check(method.status === "completed" && method.output.mode === "ask", "GET now asks");
 
+      const reopen = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", allowExternalChannels: true }), "Open API", {
+        shows: ["Order desk", "Off → On", "People outside"], untouched: async () => !(await customApi()).allowExternalChannels });
+      f.check(reopen.status === "completed" && (await customApi()).allowExternalChannels, "API allows external use");
+      const server = id();
+      await f.sql(`INSERT INTO mcp_server (id,"organizationId",name,url,"updatedAt") VALUES ($1,$2,'Orders','https://example.test/mcp',now())`, server, org);
+      const external = async () => (await f.sql('SELECT "allowExternalChannels" FROM mcp_server WHERE id=$1', server))[0].allowExternalChannels;
+      const exposed = await review(admin, settings({ action: "manage_mcp_server", server: "Orders", allowExternalChannels: true }), "Open MCP", {
+        shows: ["Orders", "Off → On", "People outside"], untouched: async () => !await external() });
+      f.check(exposed.status === "completed" && await external(), "MCP allows external use");
       const link = id();
       await f.sql('INSERT INTO teams_connection (id,"organizationId","teamsTenantId") VALUES ($1,$2,$3)', link, org, id());
       const joining = async () => (await f.sql<{ allowAutoJoin: boolean }>('SELECT "allowAutoJoin" FROM teams_connection WHERE id=$1', link))[0].allowAutoJoin;

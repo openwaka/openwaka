@@ -615,6 +615,7 @@ export const workspaceSettings = defineTool({
   availableInSubagents: false,
   approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx) => {
     const { session } = ctx;
+    if (session.schedule) throw new Error("Settings can only be used in a verified internal chat.");
     const input = parse(toolInput);
     if (READS.has(input.action)) return null;
     const actor = await settingsActor(session.auth);
@@ -623,6 +624,7 @@ export const workspaceSettings = defineTool({
     return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale), locale, session.auth.current!.authenticator) };
   }),
   async execute(value, ctx) {
+    if (ctx.session.schedule) throw new Error("Settings can only be used in a verified internal chat.");
     const input = parse(value);
     const actor = await settingsActor(ctx.session.auth);
     if (input.action === "get_settings") return readSettings(actor);
@@ -645,6 +647,7 @@ export const workspaceSettings = defineTool({
 });
 
 export default defineDynamic(async ctx => {
+  if (ctx.session.schedule) return null;
   const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
   return chat ? { workspace_settings: workspaceSettings } : null;
 });

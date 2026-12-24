@@ -35,7 +35,7 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 
 - “Build a private client dashboard with a client filter. Refresh this same link every weekday morning.” Ask in a direct chat and approve the schedule. Updates keep who can read it.
 - “Share this new report only with the finance leads.” Give their names or team email addresses. For matching names, use email.
-- “Only let Ana and Leo open the onboarding Doc.” Waka can also make a Doc private or turn off its public link. The card shows who can open it before and after. Ask privately to open it to all members or anyone with the link. Check live data before approving. Public readers can download future versions too.
+- “Only let Ana and Leo open the onboarding Doc.” Ask privately to restrict access, share with the team or enable a public link. Review readers and live data before approving.
 - “Find the onboarding Doc and add a security section.” Waka edits a draft and publishes a new version at the same link. Only the creator or an admin can do this. Updating a public Doc requires your approval.
 - “Attach the CSV” or “Send the onboarding Doc as a PDF.” Name a Doc by title or link and optionally a version. Paste the link if titles match.
 - On the Docs page, search by title, filter by sharing or creator and sort by creation or update date. Open a Doc to copy its link, download it or browse history.

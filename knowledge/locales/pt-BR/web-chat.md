@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: cbc271fa928a
+source: 487dec4207f8
 ---
 
 ## O que faz
@@ -22,6 +22,7 @@ Digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos
 - Até você mandar a primeira mensagem, alguns cards de playbooks prontos ficam acima da caixa de mensagem. Clique num deles para colocar o pedido na caixa, edite se quiser e envie. "Ver todas as habilidades" abre a página "Habilidades".
 - Digite / no início da caixa de mensagem para escolher uma habilidade pelo nome; o nome da habilidade fica destacado na sua mensagem. Na página "Habilidades", "Testar no chat" abre o "Chat" com o pedido de exemplo daquela habilidade já preenchido, pronto para você enviar.
 - Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com suas palavras se houver apenas uma ação (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Pedidos para entrar num serviço conectado ou conectar o WhatsApp, o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.
+- Para retomar uma conversa privada de outro app, diga "continue o orçamento do Telegram". A Waka lê essa conversa e responde aqui.
 - Para mandar imagens ou arquivos para a Waka, clique no botão de clipe, arraste-os para a caixa de mensagem ou cole uma captura de tela. Cada arquivo é enviado na hora; mande a mensagem quando estiverem prontos, com ou sem texto. Suas imagens e vídeos aparecem na sua mensagem, e os outros arquivos viram links que só você consegue abrir.
 - Enquanto a Waka trabalha, use **Orientar** para acrescentar detalhes agora ou **Enfileirar** para enviar após a resposta. O navegador lembra sua escolha. Command+Shift+Enter ou Ctrl+Shift+Enter alterna o modo uma vez.
 - Remova ou envie mensagens da fila antes da hora. Para editar, deixe a caixa de mensagem vazia. A fila aguarda respostas e aprovações. **Parar** interrompe o trabalho e pausa a fila. Sair da página limpa a fila.
@@ -39,11 +40,12 @@ Digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos
 - Uma mensagem pode levar até 10 arquivos de até 25 MB cada. Você pode anexar áudios, mas a Waka não os transcreve no chat na web. Para ter um áudio transcrito, envie pelo WhatsApp, o único app de mensagens em que a Waka transcreve áudios.
 - Se o envio de um arquivo falhar, tente de novo ou remova o arquivo antes de enviar a mensagem. Remova arquivos grandes demais. Se escolher mais de 10 arquivos, confira quais ficaram de fora antes de continuar. A Waka pode encurtar nomes longos para respeitar os limites de armazenamento. Ao tentar de novo, a Waka reutiliza o envio. Remover um arquivo incompleto libera o espaço temporário. Se a cópia salva mudou, renomeie o original antes de anexar de novo.
 - Se o envio falhar enquanto você escreve outra mensagem, o texto e os arquivos anteriores ficam juntos acima da caixa. Envie ou limpe o novo rascunho e escolha Restaurar rascunho. Sair do chat limpa os rascunhos.
+- A Waka só retoma as suas próprias conversas individuais usadas nos últimos 30 dias em apps vinculados, nunca grupos nem canais. Os outros apps não leem o chat na web nem uns aos outros. Aprovações dadas lá não valem aqui.
 - Cada arquivo que a Waka envia tem limite de 25 MB.
 - Parar vale para a mensagem que você enviou. Se clicar logo no início, a Waka tenta cancelar de novo por alguns segundos. Uma resposta quase pronta ainda pode chegar.
 - As respostas exibem Markdown, inclusive tabelas.
 
 ## Equívocos comuns
 
-- "Meu chat na web e o WhatsApp têm o mesmo histórico." Não. Cada app tem a própria conversa; arquivos e memória são compartilhados entre eles.
+- "Meu chat na web e o WhatsApp têm o mesmo histórico." Não. Cada app tem a própria conversa; arquivos e memória são compartilhados entre eles. Mas o chat na web pode retomar uma conversa privada de outro app.
 - "Duas abas do navegador me dão duas conversas." As duas abas mostram a mesma conversa. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.

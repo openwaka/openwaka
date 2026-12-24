@@ -128,7 +128,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. The session behind [a member's private chat](channels.md#continuing-from-another-chat-app) is under `private-chat:{memberId}`: the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 

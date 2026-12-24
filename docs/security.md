@@ -24,6 +24,8 @@ For [typed replies](channels.md), the main model judges agreement from the reque
 
 The [Eve wrapper](../patches/eve@1.24.0.patch) submits only the ordinary one-time approval as that member. The same response policy applies as on a click. Failed, refused or unresolved answers show the controls again. Missing evidence, multiple requests, batch selections, sign-ins, scheduled runs, subagent requests, usage limits, persistent approval and new spending budgets require their normal controls.
 
+In web chat and the native client, Waka can also [read the member's own private chats in other chat apps](channels.md#continuing-from-another-chat-app) when they refer to one. The same checks run on every read. What it returns is background: an approval given there does not count here.
+
 In [Slack Connect channels](channels.md#slack-connect-permissions) that accept external requests, an external participant can approve their own team actions. The installation, Slack user and thread isolate approval responses. Personal resources and console access remain unavailable.
 
 | Action | Rule | Code |

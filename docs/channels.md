@@ -92,6 +92,17 @@ The console's **Chat** page (`/chat`) is a conversation between a signed-in memb
 - **Chat apps hint.** Above the composer, a dismissible note points to the chat apps that are set up but not yet linked by this member. It is stored in the browser (`localStorage`) and never shown when nothing is configured.
 - **Credits.** Charges go to a `chat` row with platform `web` for the member.
 
+## Continuing from another chat app
+
+Each chat app keeps its own conversation. In web chat and the native client, which share one, a member can say "continue what we discussed on Telegram" and the [`read_other_chat`](../apps/web/agent/tools/other_chats.ts) tool reads that conversation. The reply appears only where they asked.
+
+- **What it reads.** The three latest private conversations with Waka in Telegram, WhatsApp, iMessage, Slack or Teams, or in the one app the member names: up to 40 messages each and 16,000 characters together, newest kept. A Slack or Teams thread is a conversation of its own. It returns the member's words and Waka's finished replies. Tool results, attachments and the prompts of scheduled runs are left out, and so is anything from before the member cleared the conversation.
+- **Whose.** Only the signed-in member's own one-to-one chats, never groups or channels. Every read checks again that they are still in the team, that the chat app is still linked, and in Slack and Teams that the room is still their private chat.
+- **How far back.** A [hook](../apps/web/agent/hooks/private-chats.ts) notes the session when a member writes in a private chat, so a chat is available from their first message after this feature is deployed. Eve ends a session after 30 idle days and can then delete its content, and the note goes with it.
+- **One direction.** Other chat apps do not get the tool, so web chat and app messages never reach them.
+
+[private-chats.ts](../apps/web/agent/lib/private-chats.ts) · [who can read](security.md#actions-that-need-a-members-approval)
+
 ## WhatsApp
 
 WhatsApp uses the **WhatsApp Business Platform (Cloud API)**. A deployment has one business number; every team and member in the deployment chats with that number, and each member's WhatsApp account is linked to their own member.

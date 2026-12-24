@@ -13,6 +13,11 @@ export function webThreadId(memberId: string) {
   return `web:${memberId}:chat`;
 }
 
+/** `chat_state_cache` prefix of the sessions behind a member's private chats with Waka in other chat apps. */
+export function privateChatPrefix(memberId: string) {
+  return `private-chat:${memberId}`;
+}
+
 /** Prefix for internal conversations excluded from member-facing turn lists. */
 export const AGENT_CHAT_PREFIX = "agent:";
 

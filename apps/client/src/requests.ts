@@ -2,6 +2,7 @@ import { cleanup, effect, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
+import type { WaitingRequests } from "../../../packages/protocol/src/api";
 import { splitScript } from "../../../packages/protocol/src/script-approval";
 import { parseApprovalCardContent, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { OpenPrompt } from "./chat";
@@ -12,9 +13,9 @@ const REFRESH_MS = 30_000;
 /** How long an answer may take to reach the chat app's conversation. */
 const ANSWER_MS = 20_000;
 const NOTE_MS = 6_000;
-const APPS = { telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage", slack: "Slack", teams: "Teams" };
+const APPS: Record<Item["platform"], string> = { telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage", slack: "Slack", teams: "Teams" };
 
-type Item = { key: string; platform: keyof typeof APPS; text: string; options: { id: string; label: string }[] };
+type Item = WaitingRequests["items"][number];
 /** A request from a private chat in another app, in the shape of the conversation's own. `from` names that app. */
 export type AwayRequest = OpenPrompt & { from: string };
 
@@ -44,7 +45,7 @@ export function createRequests() {
 
   async function refresh() {
     // A failure keeps the list. The next refresh corrects it.
-    const next = await get<{ items: Item[] }>(REQUESTS).then((body) => body.items.map(asRequest)).catch(() => null);
+    const next = await get<WaitingRequests>(REQUESTS).then((body) => body.items.map(asRequest)).catch(() => null);
     if (!next || closed) return false;
     // The same requests must not redraw a card that someone is reading.
     if (next.map((item) => item.id).join() !== items().map((item) => item.id).join()) items.set(next);

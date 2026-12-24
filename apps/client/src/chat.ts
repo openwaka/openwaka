@@ -1,6 +1,7 @@
 import { batch, cleanup, computed, signal } from "nsh";
 import { Haptics } from "nsh/mobile";
 
+import type { ChatHistory } from "../../../packages/protocol/src/api";
 import { webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import {
   clickMessage, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, scheduledReply, stopWebSend, WEB_CHAT_INTRO, webReplyPrefix, withoutNarration,
@@ -11,8 +12,6 @@ import { api, whileOpen } from "./session";
 
 /** `files` are the ones the person sent with it. */
 export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; files?: Attachment[] };
-type Part = { type: string; text?: string; url?: string; filename?: string };
-type History = { messages: { id: string; role: ChatMessage["role"]; parts: Part[] }[]; pending?: string[]; handled?: string[] };
 
 /** What a press carries: the request and option it answers, and the terms on that card. */
 type Metadata = Pick<ChatPromptOption, "answer"> & Partial<NonNullable<ChatPromptOption["always"]> & NonNullable<ChatPromptOption["budget"]> &
@@ -52,10 +51,10 @@ export function createChat() {
   async function load(watch?: string) {
     const response = await api(watch ? `${CHAT}?watch=${encodeURIComponent(watch)}` : CHAT);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const history = await response.json() as History;
+    const history = await response.json() as ChatHistory;
     const next = history.messages.map(({ id, role, parts }) => ({
-      id, role, text: parts.map((part) => part.type === "text" ? part.text ?? "" : "").join(""),
-      files: parts.flatMap((part) => part.type === "file" && part.url ? [asFile(part.url, part.filename ?? "")] : []),
+      id, role, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
+      files: parts.flatMap((part) => part.type === "file" ? [asFile(part.url, part.filename)] : []),
     }));
     return { history, next };
   }

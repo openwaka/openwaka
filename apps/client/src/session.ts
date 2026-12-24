@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "crypto";
 import { batch, cleanup, effect, lifecycle, locale, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
 
+import type { MemberContext, Transcript } from "../../../packages/protocol/src/api";
+
 /** The local web app. A release build needs the hosted address here, and no `android.usesCleartextTraffic` in nsh.json. */
 const DEFAULT_SERVER = "http://localhost:3000";
 /** Says who this is. A 401 from here always means signed out. */
@@ -16,9 +18,8 @@ let pending: { state: string; verifier: string } | null = null;
 export const token = signal<string | null | undefined>(undefined);
 export const signInError = signal(false);
 
-type Me = { orgId: string | null; organizations: { id: string; name: string }[] };
 /** The member's teams and the one this session works in, null until the server says. */
-export const me = signal<Me | null>(null);
+export const me = signal<MemberContext | null>(null);
 /** Grows when the member moves to another team. All that is on screen belongs to one team, so the app then starts over. */
 export const moves = signal(0);
 
@@ -67,7 +68,7 @@ export async function get<T>(path: string): Promise<T> {
 }
 
 export async function loadMe() {
-  me.set(await get<Me>(CONTEXT));
+  me.set(await get<MemberContext>(CONTEXT));
 }
 
 /** Moves this app to another of the member's teams. The browser keeps the team it has. */
@@ -95,7 +96,7 @@ export function whileOpen(ms: number, read: () => void) {
 export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
   const response = await api("/api/me/voice", { method: "POST", audio: wav, signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return (await response.json() as { text: string }).text;
+  return (await response.json() as Transcript).text;
 }
 
 /** Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). */

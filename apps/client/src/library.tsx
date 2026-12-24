@@ -2,9 +2,10 @@ import { platform, safeAreaInsets, Scroll, signal, Text, View, WebView, type JSX
 import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
+import type { Task } from "../../../packages/protocol/src/api";
 import { loadUrl, openLink, token } from "./session";
 import { Blank, Row, Title, Toggle, wide } from "./ui";
-import { dayText, scheduleText, weekdayInitials, type Doc, type Task, type Workspace } from "./workspace";
+import { dayText, scheduleText, weekdayInitials, type Doc, type Workspace } from "./workspace";
 
 /** A list from the server: its rows, or why there are none. */
 function Loaded(props: { ready: boolean; empty: string | null; work: Workspace; retry: () => void; children: JSX.Element }) {

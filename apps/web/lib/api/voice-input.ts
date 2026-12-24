@@ -3,6 +3,7 @@ import { NoTranscriptGeneratedError, transcribe } from "ai";
 import { captureProductEvent } from "../analytics/product-server";
 import { resolveMeContext } from "./me-context";
 import { json } from "./org-context";
+import type { Transcript } from "@waka/protocol/api";
 
 /** The first model is cheap and good at mixed Chinese and English. It is in public preview, so an established one stands in. */
 export const VOICE_INPUT_MODELS = ["microsoft/mai-transcribe-2.5", "elevenlabs/scribe-v2"];
@@ -42,12 +43,12 @@ export async function handleVoiceInput(request: Request, run: Transcribe = trans
     try {
       const text = await run(model, audio);
       finish(text ? "success" : "empty", index > 0);
-      return json({ text });
+      return json({ text } satisfies Transcript);
     } catch (error) {
       // The model listened and heard no words. Another one would only charge for the same silence.
       if (NoTranscriptGeneratedError.isInstance(error)) {
         finish("empty", index > 0);
-        return json({ text: "" });
+        return json({ text: "" } satisfies Transcript);
       }
       console.error("voice input failed", { model, error: error instanceof Error ? error.name : "unknown" });
     }

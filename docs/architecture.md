@@ -85,7 +85,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 
 ### Native client
 
-The [native client](../apps/client) draws its own screens in [Native Shell](https://github.com/longbridge/nsh)'s TSX, which does not mix with React, so it shares no pages or components with the web app. The two share only [`@waka/protocol`](../packages/protocol): parsers and approval texts, with no screens and no runtime dependencies. The web app imports it by name and the client by relative path, because the client's CI jobs and Native Shell install no npm packages; the [headless job](../.github/workflows/client.yml) checks out only these two folders, so any other import fails there.
+The [native client](../apps/client) draws its own screens in [Native Shell](https://github.com/longbridge/nsh)'s TSX, which does not mix with React, so it shares no pages or components with the web app. The two share only [`@waka/protocol`](../packages/protocol): parsers, approval texts and the [answers of the API routes](../packages/protocol/src/api.ts), with no screens and no runtime dependencies. The web app imports it by name and the client by relative path, because the client's CI jobs and Native Shell install no npm packages; the [headless job](../.github/workflows/client.yml) checks out only these two folders, so any other import fails there. Routes check their answers against these types with `satisfies`, and a field stays for as long as installed apps read it, because they are not redeployed with the server.
 
 ## Data model
 

@@ -1,0 +1,142 @@
+/**
+ * What the native client reads from the web app's API. Every route checks its answer against the type here, so a change
+ * that would break the client fails the type check. An answer may hold more, which the web pages read: those are deployed
+ * together with the server. An installed client is not, so a field stays here for as long as installed clients read it.
+ */
+
+/** An answer on its way to becoming JSON, which writes dates as ISO text. */
+export type Sent<Answer> = string extends Answer ? Answer | Date : Answer extends object ? { [Key in keyof Answer]: Sent<Answer[Key]> } : Answer;
+
+/** `GET /api/me/context`: the member's teams, and the one this session works in. */
+export type MemberContext = { orgId: string | null; organizations: { id: string; name: string }[] };
+
+/** `GET /eve/v1/web`: the conversation. With `?watch={messageId}` also whether Waka still works on that message or has handled it. */
+export type ChatHistory = {
+  messages: {
+    id: string;
+    role: "user" | "assistant";
+    parts: ({ type: "text"; text: string } | { type: "file"; url: string; filename: string })[];
+  }[];
+  pending?: string[];
+  handled?: string[];
+};
+
+/** `GET /eve/v1/web/requests`: what waits for the member in their private chats with Waka in other apps. */
+export type WaitingRequests = {
+  items: {
+    key: string;
+    platform: "telegram" | "whatsapp" | "imessage" | "slack" | "teams";
+    text: string;
+    /** Empty when only the request's own card can answer it. */
+    options: { id: string; label: string }[];
+  }[];
+};
+
+/** `POST /api/me/voice`: the words of a recording, empty when there were none. */
+export type Transcript = { text: string };
+
+/** `GET /api/orgs/{orgId}/reminders`: the scheduled tasks the member can see. */
+export type TaskList = { items: Task[] };
+export type Task = {
+  id: string;
+  title: string;
+  status: string;
+  visibility: "personal" | "org";
+  /** A member can still pause a team task they do not manage. */
+  canManage: boolean;
+  schedule: TaskSchedule | null;
+};
+/** Wall times in the task's own time zone: `at` is YYYY-MM-DDTHH:MM and `time` is HH:MM. Weekdays run from 1, Monday, to 7. */
+export type TaskSchedule = {
+  kind: "once" | "weekly" | "monthly" | "interval";
+  at?: string;
+  time?: string;
+  weekdays?: number[];
+  dayOfMonth?: number;
+  everyMinutes?: number;
+};
+
+/** `GET /api/orgs/{orgId}/docs`: the docs the member can open. */
+export type DocList = { items: (Doc & { creatorName: string | null })[] };
+/** `GET /api/docs/{docId}` */
+export type Doc = { id: string; title: string; kind: "doc" | "site"; version: { createdAt: string } | null };
+
+/** `GET /api/orgs/{orgId}/members` */
+export type MemberList = { members: { role: string; user: { name: string } }[] };
+
+/** `GET /api/orgs/{orgId}/channels/slack`: the team's Slack connection. */
+export type SlackStatus = {
+  configured: boolean;
+  connected: boolean;
+  workspaceName: string | null;
+  canManage: boolean;
+  /** Where an admin connects the workspace, a path on this server. */
+  installUrl: string | null;
+  openUrl: string | null;
+};
+/** `GET /api/orgs/{orgId}/channels/slack/join`: the workspace's public channels. */
+export type SlackChannels = { channels: SlackChannel[]; missingScope: boolean };
+export type SlackChannel = { id: string; name: string; isMember: boolean; isExternal: boolean };
+/** `POST /api/orgs/{orgId}/channels/slack/join`: what came of each channel, by its ID. */
+export type SlackJoin = { joined: string[]; alreadyIn: string[]; failed: { id: string }[]; missingScope: boolean };
+
+/** `GET /api/orgs/{orgId}/channels/teams`: the team's Microsoft Teams connection. */
+export type TeamsStatus = {
+  configured: boolean;
+  /** An admin has signed in to Microsoft. */
+  connected: boolean;
+  /** Teams has reported the installed app. */
+  installed: boolean;
+  canManage: boolean;
+  chatUrl: string | null;
+};
+
+/** `GET /api/orgs/{orgId}/channels/whatsapp`: the member's own WhatsApp link. */
+export type WhatsappLinkStatus = {
+  available: boolean;
+  linked: boolean;
+  /** False for a number Meta does not allow AI chat with. */
+  aiChatAvailable: boolean | null;
+  openUrl: string | null;
+  /** When the open link expires. A link issued on another screen changes it. */
+  pendingUntil: string | null;
+};
+/** `POST /api/orgs/{orgId}/channels/whatsapp`: a link that opens the chat with a code typed in, and the same link as a QR code. */
+export type WhatsappLink = { link: string; qrImage: string; expiresAt: string };
+
+/** `GET /api/orgs/{orgId}/connectors`: the services Waka can work in. */
+export type ConnectorCatalog = { runtime: "ready" | "unconfigured"; canManage: boolean; services: ConnectorService[] };
+export type ConnectorService = {
+  service: string;
+  displayName: string;
+  iconUrl: string | null;
+  description: string | null;
+  searchAliases: string[];
+  accounts: { active: number; reconnecting: number; expired: number };
+};
+/** `GET /api/orgs/{orgId}/connectors/{service}/accounts`: how to connect a service, and the accounts the member can use. */
+export type ConnectorDetail = {
+  canManage: boolean;
+  accounts: ConnectorAccount[];
+  service: {
+    displayName: string;
+    modes: (ConnectorMethod | "setup_required" | "unavailable")[];
+    apiKeyLabel: string | null;
+    apiKeyDescription: string | null;
+    apiKeyFields: ConnectorField[];
+    customFields: ConnectorField[];
+  };
+};
+export type ConnectorMethod = "oauth" | "api_key" | "custom";
+export type ConnectorField = { key: string; label: string | null; required: boolean; secret: boolean; description: string | null };
+export type ConnectorAccount = {
+  id: string;
+  label: string;
+  accessScope: "personal" | "team" | "shared";
+  /** The owner, when a teammate shares the account. */
+  sharedBy: { name: string } | null;
+  canManage: boolean;
+  status: "active" | "reconnecting" | "expired";
+};
+/** `POST /api/orgs/{orgId}/connectors/{service}/oauth`: the sign-in to open in the browser. */
+export type ConnectorSignIn = { authorizationUrl: string; connectionId: string };

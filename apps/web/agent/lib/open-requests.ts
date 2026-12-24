@@ -32,8 +32,10 @@ export async function waitingRequest(session: Pick<SessionReader, "stream">, int
 /** Checks everything again on each read: that the chat is the member's own, that it is still linked, and that the request still waits. */
 async function resolve(member: PrivateChatMember, card: WaitingApproval) {
   const { channel: platform, sessionId, interactionId } = card;
-  // Web chat shows its own requests. A card from a shared room has no private chat behind it.
-  const sender = platform === "web" ? null : await privateChatSender(member, platform, sessionId);
+  // Web chat shows its own requests.
+  if (platform === "web") return null;
+  // A card from a shared room has no private chat behind it.
+  const sender = await privateChatSender(member, platform, sessionId);
   if (!sender || !await requireMember({ current: sender }).catch(() => null)) return null;
   const request = await waitingRequest(sessions.attach(sessionId), interactionId);
   const attributes = Object.fromEntries(Object.entries(sender.attributes).filter(([name]) => !PRESSED.has(name)));

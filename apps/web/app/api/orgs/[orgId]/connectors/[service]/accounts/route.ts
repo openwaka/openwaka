@@ -1,6 +1,7 @@
 import { listServiceAccounts, parseServiceId } from "@/lib/api/catalog-connection";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { requestLocale } from "@/lib/locale";
+import type { ConnectorDetail } from "@waka/protocol/api";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +16,5 @@ export async function GET(request: Request, { params }: Params) {
   if (!parsedService) return json({ error: "invalid_input" }, 400);
   const result = await listServiceAccounts(ctx.actor, parsedService, requestLocale(request.headers) ?? "en");
   if ("ok" in result) return json({ error: result.error }, result.status);
-  return json(result);
+  return json(result satisfies ConnectorDetail);
 }

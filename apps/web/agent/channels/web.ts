@@ -13,6 +13,7 @@ import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "e
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import type { Delivery } from "eve/sessions";
+import type { ChatHistory, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { finishScheduledRun } from "../lib/scheduled-result";
@@ -792,7 +793,7 @@ async function history(request: Request) {
     const choice = settled.value === '"continue"' ? "continue" : "stop-here";
     for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, ["continue", "stop-here", choice]);
   }
-  return Response.json(watching.size ? { messages, pending, handled } : { messages });
+  return Response.json((watching.size ? { messages, pending, handled } : { messages }) satisfies ChatHistory);
 }
 
 /** Prompts whose exact text the page needs after a reload. */
@@ -873,7 +874,7 @@ async function requests(request: Request) {
       options: needsOwnCard(prompt) ? [] : (options ?? []).map((option) => ({ id: option.id, label: localizeApprovalOptionLabel(option, locale, kind) })),
     };
   }));
-  return Response.json({ items }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ items } satisfies WaitingRequests, { headers: { "cache-control": "no-store" } });
 }
 
 const requestAnswer = z.strictObject({ key: z.string().regex(/^[a-f0-9]{64}$/), optionId: z.string().min(1).max(200) });

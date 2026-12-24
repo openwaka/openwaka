@@ -3,6 +3,7 @@ import { AlertDialog, Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
+import type { MemberList, SlackChannel, SlackChannels, SlackJoin, SlackStatus, TeamsStatus } from "../../../packages/protocol/src/api";
 import { parseImessageLinkCode, parseImessageStatus } from "../../../packages/protocol/src/imessage-link-view";
 import { parseTelegramLink, parseTelegramStatus } from "../../../packages/protocol/src/telegram-link-view";
 import imessageLogo from "../assets/imessage.svg";
@@ -18,9 +19,6 @@ type Body = Record<string, unknown>;
 type LinkStatus = { available: boolean; linked: boolean; openUrl: string | null; pendingUntil: string | null; handle?: string | null; blocked?: boolean };
 /** What the person sends from their own chat app. Without a link, an admin hands out the number and only the code is known. */
 type Invite = { expiresAt: string; link?: string; qrImage?: string; code?: string };
-type SlackStatus = { configured: boolean; connected: boolean; workspaceName: string | null; canManage: boolean; installUrl: string | null; openUrl: string | null };
-type TeamsStatus = { configured: boolean; connected: boolean; installed: boolean; canManage: boolean; chatUrl: string | null };
-type Channel = { id: string; name: string; isMember: boolean; isExternal: boolean };
 
 /** The apps a member links to their own account. Slack and Teams belong to the whole team. */
 const PERSONAL = {
@@ -79,7 +77,7 @@ export function createChatApps(work: Workspace) {
   const busy = signal(false);
   const problem = signal<Problem>(null);
   /** The team's public Slack channels while an admin picks some. */
-  const channels = signal<Channel[] | null>(null);
+  const channels = signal<SlackChannel[] | null>(null);
   const chosen = signal<string[]>([]);
 
   const path = async (rest: string) => `/api/orgs/${await work.loadTeam()}/${rest}`;
@@ -103,7 +101,7 @@ export function createChatApps(work: Workspace) {
       loaded.set(true);
     });
     if (![nextSlack, nextTeams].some((app) => app?.configured && !app.connected && !app.canManage)) return;
-    const team = await path("members").then((members) => get<{ members: { role: string; user: { name: string } }[] }>(members)).catch(() => null);
+    const team = await path("members").then((members) => get<MemberList>(members)).catch(() => null);
     admins.set(team?.members.filter((member) => member.role === "admin").map((member) => member.user.name) ?? []);
   }
 
@@ -149,7 +147,7 @@ export function createChatApps(work: Workspace) {
   }
 
   const pickChannels = () => run("slack", "join", async () => {
-    const list = await path("channels/slack/join").then((join) => get<{ channels: Channel[]; missingScope: boolean }>(join)).catch(() => null);
+    const list = await path("channels/slack/join").then((join) => get<SlackChannels>(join)).catch(() => null);
     if (!list || list.missingScope) return "join";
     // Rooms shared with other companies are an admin's deliberate choice in the console.
     batch(() => { channels.set(list.channels.filter((channel) => !channel.isExternal)); chosen.set([]); });
@@ -163,7 +161,7 @@ export function createChatApps(work: Workspace) {
     const ids = joining();
     for (let start = 0; start < ids.length; start += JOIN_LIMIT) {
       const response = await api(await path("channels/slack/join"), { method: "POST", body: { channelIds: ids.slice(start, start + JOIN_LIMIT) } }).catch(() => null);
-      const result = response?.ok ? await response.json() as { joined: string[]; alreadyIn: string[]; failed: unknown[]; missingScope: boolean } : null;
+      const result = response?.ok ? await response.json() as SlackJoin : null;
       const inside = new Set([...result?.joined ?? [], ...result?.alreadyIn ?? []]);
       channels.update((list) => list?.map((channel) => inside.has(channel.id) ? { ...channel, isMember: true } : channel) ?? null);
       if (!result || result.failed.length || result.missingScope) return "join";
@@ -329,7 +327,7 @@ function Teams(props: { apps: ChatAppsState; status: TeamsStatus; first: boolean
   );
 }
 
-function Channels(props: { apps: ChatAppsState; list: Channel[] }) {
+function Channels(props: { apps: ChatAppsState; list: SlackChannel[] }) {
   const { chosen, busy } = props.apps;
   return (
     <View testID="channels" class="flex-1">

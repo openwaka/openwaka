@@ -3,19 +3,19 @@ import { AlertDialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
+import type { Doc as SharedDoc, DocList, Task, TaskList, TaskSchedule } from "../../../packages/protocol/src/api";
 import { isChatDocLink } from "../../../packages/protocol/src/chat-media";
 import { api, get, loadMe, me, serverUrl } from "./session";
 
-type Schedule = { kind: "once" | "weekly" | "monthly" | "interval"; at?: string; time?: string; weekdays?: number[]; dayOfMonth?: number; everyMinutes?: number };
-export type Task = { id: string; title: string; status: string; schedule: Schedule | null; visibility: "personal" | "org"; canManage?: boolean };
-export type Doc = { id: string; title: string; kind: "doc" | "site"; creatorName: string | null; version: { createdAt: string } | null; pinned?: string | null };
+/** `pinned` is the version a link names. */
+export type Doc = DocList["items"][number] & { pinned?: string | null };
 
 /** The doc behind a link in the conversation. Null leaves the link to the browser: a site, another page, or a doc this member cannot read. */
 export async function linkedDoc(link: string): Promise<Doc | null> {
   if (!isChatDocLink(link, new URL(serverUrl("/")).origin)) return null;
   const { pathname, searchParams } = new URL(serverUrl(link));
   const pinned = searchParams.get("version");
-  const doc = await get<Doc>(`/api/docs/${pathname.split("/")[2]}${pinned ? `?version=${pinned}` : ""}`).catch(() => null);
+  const doc = await get<SharedDoc>(`/api/docs/${pathname.split("/")[2]}${pinned ? `?version=${pinned}` : ""}`).catch(() => null);
   return doc?.kind === "doc" ? { ...doc, creatorName: null, pinned } : null;
 }
 
@@ -45,12 +45,12 @@ export function createWorkspace() {
   }
 
   const loadTasks = () => load(async (orgId) => {
-    const { items } = await get<{ items: Task[] }>(`/api/orgs/${orgId}/reminders`);
+    const { items } = await get<TaskList>(`/api/orgs/${orgId}/reminders`);
     tasks.set(items.filter((task) => task.status === "active" || task.status === "paused"));
   });
 
   const loadDocs = () => load(async (orgId) => {
-    docs.set((await get<{ items: Doc[] }>(`/api/orgs/${orgId}/docs?sort=updated&limit=50`)).items);
+    docs.set((await get<DocList>(`/api/orgs/${orgId}/docs?sort=updated&limit=50`)).items);
   });
 
   /** Shows the switch at its new place at once, and puts it back when the server refuses. */
@@ -80,7 +80,7 @@ export function createWorkspace() {
 export type Workspace = ReturnType<typeof createWorkspace>;
 
 /** When a task runs. A weekly task's days are drawn next to this, so it names only the time. */
-export function scheduleText(schedule: Schedule | null) {
+export function scheduleText(schedule: TaskSchedule | null) {
   if (!schedule) return "";
   const time = schedule.time ?? "";
   if (schedule.kind === "weekly") return time;

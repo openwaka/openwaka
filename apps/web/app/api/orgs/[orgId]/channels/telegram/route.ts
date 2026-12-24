@@ -6,6 +6,7 @@ import { canLinkChat } from "@/lib/auth/placeholder-email";
 import { connectEntry, json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { ensureTelegramWebhook, telegramBotToken, telegramBotUsername } from "@/lib/telegram-bot";
+import type { TelegramLink, TelegramLinkStatus } from "@waka/protocol/telegram-link-view";
 
 type Params = { params: Promise<{ orgId: string }> };
 
@@ -42,7 +43,7 @@ export async function GET(request: Request, params: Params) {
   // When the open link code expires. Another tab issuing a new link changes it, which ends this tab's link.
   const pendingUntil = binding.member.telegramBinding?.codeExpiresAt?.toISOString() ?? null;
   const linkedAt = binding.member.telegramBinding?.boundAt?.toISOString() ?? null;
-  return json({ available, linked, linkedAt, openUrl: linked && username ? `https://t.me/${username}` : null, pendingUntil });
+  return json({ available, linked, linkedAt, openUrl: linked && username ? `https://t.me/${username}` : null, pendingUntil } satisfies TelegramLinkStatus);
 }
 
 export async function POST(request: Request, params: Params) {
@@ -62,7 +63,7 @@ export async function POST(request: Request, params: Params) {
   });
   // The start code cannot be typed, so the link is also given as a QR code for a phone with Telegram.
   const link = `https://t.me/${username}?start=${code}`;
-  return json({ link, qrImage: await QRCode.toDataURL(link, { width: 240 }), expiresAt: expiresAt.toISOString() });
+  return json({ link, qrImage: await QRCode.toDataURL(link, { width: 240 }), expiresAt: expiresAt.toISOString() } satisfies TelegramLink);
 }
 
 export async function DELETE(request: Request, params: Params) {

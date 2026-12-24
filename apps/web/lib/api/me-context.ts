@@ -5,6 +5,7 @@ import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUser
 import { isActivityEnabled, isSlackGoalsEnabled } from "../feature-flags";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
+import type { MemberContext } from "@waka/protocol/api";
 
 type MembershipRow = {
   organizationId: string;
@@ -37,7 +38,7 @@ export async function resolveMeContext(
       // Tabs opened before this field reject a response that has it, so only pages that ask get it.
       ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen.organizationId, userId) ? { goals: true } : {}),
       ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
-    }),
+    }) satisfies MemberContext,
   };
 }
 

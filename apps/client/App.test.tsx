@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 
+import type { ConnectorAccount, ConnectorService, SlackStatus, WaitingRequests } from "../../packages/protocol/src/api";
 import { clickMessage, promptAnswers } from "../../packages/protocol/src/web-chat";
 
 const SERVER = "https://waka.test";
@@ -283,7 +284,7 @@ test("shows what a batch of files has in common once, and approves the terms as 
 
 const REQUESTS = `${SERVER}/eve/v1/web/requests`;
 const invite = (key: string, text = "Send this invitation?\nTo: supplier@example.test") =>
-  ({ key, platform: "telegram", text, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] });
+  ({ key, platform: "telegram", text, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] }) satisfies WaitingRequests["items"][number];
 
 /** A conversation, and what waits in the person's Telegram chat. `answer` is the server's reply to a press. */
 async function openWithRequests(items: ReturnType<typeof invite>[], answer: (key: string) => number) {
@@ -421,7 +422,7 @@ const TEAM = {
 };
 const TELEGRAM = `${SERVER}/api/orgs/org/channels/telegram`;
 const SLACK = `${SERVER}/api/orgs/org/channels/slack`;
-const slack = (changes = {}) => ({ configured: true, connected: false, workspaceName: null, canManage: true, installUrl: "/api/orgs/org/channels/slack/install", openUrl: null, ...changes });
+const slack = (changes = {}) => ({ configured: true, connected: false, workspaceName: null, canManage: true, installUrl: "/api/orgs/org/channels/slack/install", openUrl: null, ...changes }) satisfies SlackStatus;
 const TEAMS = `${SERVER}/api/orgs/org/channels/teams`;
 const CODE = "a".repeat(32);
 const QR = "data:image/png;base64,iVBORw0KGgo=";
@@ -561,9 +562,9 @@ test("an admin sees that Teams still needs the app after signing in to Microsoft
 
 const CONNECTORS = `${SERVER}/api/orgs/org/connectors`;
 const service = (id: string, displayName: string, accounts = {}, searchAliases: string[] = []) =>
-  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, accounts: { active: 0, reconnecting: 0, expired: 0, ...accounts } });
+  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, accounts: { active: 0, reconnecting: 0, expired: 0, ...accounts } }) satisfies ConnectorService;
 const card = (displayName: string, modes: string[], fields = {}) => ({ displayName, modes, apiKeyLabel: null, apiKeyFields: [], customFields: [], ...fields });
-const account = (changes = {}) => ({ id: "conn", label: "Ann's Gmail", accessScope: "personal", sharedBy: null, canManage: true, status: "active", ...changes });
+const account = (changes = {}) => ({ id: "conn", label: "Ann's Gmail", accessScope: "personal", sharedBy: null, canManage: true, status: "active", ...changes }) satisfies ConnectorAccount;
 const catalog = (services: unknown[], canManage = true) => ({ body: { runtime: "ready", canManage, services } });
 
 test("finds a service, signs in to it in the browser and shows the account the server confirms", async () => {

@@ -1,5 +1,6 @@
 import { createReminderForOrg, listRemindersForOrg } from "@/lib/api/reminders-api";
 import { json, requireOrgMember } from "@/lib/api/org-context";
+import type { TaskList } from "@waka/protocol/api";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  return json(await listRemindersForOrg(ctx.actor));
+  return json(await listRemindersForOrg(ctx.actor) satisfies TaskList);
 }
 
 /** Create a task for the caller's own web chat or linked WhatsApp conversation. */

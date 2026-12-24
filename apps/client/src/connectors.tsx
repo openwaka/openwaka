@@ -3,29 +3,11 @@ import { AlertDialog, Button, Input, Radio, RadioGroup } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
+import type { ConnectorAccount, ConnectorCatalog, ConnectorDetail, ConnectorField, ConnectorMethod, ConnectorService, ConnectorSignIn } from "../../../packages/protocol/src/api";
 import { api, get, openLink } from "./session";
 import { Blank, Chip, Cta, Icon } from "./ui";
 import type { Workspace } from "./workspace";
 
-type Service = {
-  service: string; displayName: string; iconUrl: string | null; description: string | null; searchAliases: string[];
-  accounts: { active: number; reconnecting: number; expired: number };
-};
-type Catalog = { runtime: "ready" | "unconfigured"; canManage: boolean; services: Service[] };
-type Method = "oauth" | "api_key" | "custom";
-type Field = { key: string; label: string | null; required: boolean; secret: boolean; description?: string | null };
-type Account = {
-  id: string; label: string; accessScope: "personal" | "team" | "shared"; sharedBy: { name: string } | null;
-  canManage: boolean; status: "active" | "reconnecting" | "expired";
-};
-type Detail = {
-  canManage: boolean;
-  accounts: Account[];
-  service: {
-    displayName: string; modes: (Method | "setup_required" | "unavailable")[];
-    apiKeyLabel: string | null; apiKeyDescription?: string | null; apiKeyFields: Field[]; customFields: Field[];
-  };
-};
 type Scope = "personal" | "team";
 type Fault = "failed" | "rejected" | "expired";
 /** A sign-in that is open in the browser. */
@@ -34,21 +16,21 @@ type Waiting = { connectionId: string; until: number };
 const POLL_MS = 2_500;
 /** A sign-in link of the connector service works this long. */
 const SIGN_IN_MS = 10 * 60_000;
-const METHODS: Method[] = ["oauth", "api_key", "custom"];
+const METHODS: ConnectorMethod[] = ["oauth", "api_key", "custom"];
 /** The field of an API key itself, beside the extra fields a service names. */
 const KEY = "";
 
 /** The services Waka can work in, and the accounts this member can use. The server says what is connected. */
 export function createConnectors(work: Workspace) {
-  const catalog = signal<Catalog | null>(null);
+  const catalog = signal<ConnectorCatalog | null>(null);
   const failed = signal(false);
   const query = signal("");
   /** The service whose page is open, and what the server says about it. */
-  const open = signal<Service | null>(null);
-  const detail = signal<Detail | null>(null);
+  const open = signal<ConnectorService | null>(null);
+  const detail = signal<ConnectorDetail | null>(null);
   /** The form for a new account, or for one to connect again. A service without accounts shows it at once. */
-  const form = signal<{ account: Account | null } | null>(null);
-  const picked = signal<Method | null>(null);
+  const form = signal<{ account: ConnectorAccount | null } | null>(null);
+  const picked = signal<ConnectorMethod | null>(null);
   const scope = signal<Scope>("personal");
   const values = signal<Record<string, string>>({});
   const waiting = signal<Waiting | null>(null);
@@ -56,18 +38,18 @@ export function createConnectors(work: Workspace) {
   const fault = signal<Fault | null>(null);
 
   const path = async (rest = "") => `/api/orgs/${await work.loadTeam()}/connectors${rest}`;
-  const readDetail = async (service: Service) => get<Detail>(await path(`/${service.service}/accounts`));
+  const readDetail = async (service: ConnectorService) => get<ConnectorDetail>(await path(`/${service.service}/accounts`));
 
   async function load() {
     failed.set(false);
     try {
-      catalog.set(await get<Catalog>(await path()));
+      catalog.set(await get<ConnectorCatalog>(await path()));
     } catch {
       failed.set(true);
     }
   }
 
-  async function loadDetail(service: Service) {
+  async function loadDetail(service: ConnectorService) {
     failed.set(false);
     const next = await readDetail(service).catch(() => null);
     if (open() !== service) return;
@@ -78,7 +60,7 @@ export function createConnectors(work: Workspace) {
   /** Puts the form away, with the secrets typed into it. */
   const clear = () => batch(() => { form.set(null); picked.set(null); scope.set("personal"); values.set({}); waiting.set(null); fault.set(null); });
 
-  function show(service: Service | null) {
+  function show(service: ConnectorService | null) {
     const changed = open() !== null;
     batch(() => { clear(); detail.set(null); open.set(service); failed.set(false); });
     if (service) void loadDetail(service);
@@ -88,7 +70,7 @@ export function createConnectors(work: Workspace) {
   const asked = () => form() ?? (detail()?.accounts.length === 0 ? { account: null } : null);
   const methods = () => METHODS.filter((method) => detail()?.service.modes.includes(method));
   const method = () => picked() ?? methods()[0];
-  const fields = (): Field[] => {
+  const fields = (): ConnectorField[] => {
     const service = detail()?.service;
     if (!service || method() === "oauth") return [];
     if (method() === "custom") return service.customFields;
@@ -105,13 +87,13 @@ export function createConnectors(work: Workspace) {
     if (result) Haptics.notification("error");
   }
 
-  function connected(service: Service) {
+  function connected(service: ConnectorService) {
     clear();
     Haptics.notification("success");
     void loadDetail(service);
   }
 
-  const connect = (account: Account | null = asked()?.account ?? null) => run(async () => {
+  const connect = (account: ConnectorAccount | null = asked()?.account ?? null) => run(async () => {
     const service = open();
     const by = method();
     if (!service || !by) return "failed";
@@ -120,7 +102,7 @@ export function createConnectors(work: Workspace) {
     const response = await api(await path(`/${service.service}/${by.replace("_", "-")}?from=app`), {
       method: "POST", body: { ...target, ...(by === "api_key" ? { apiKey: apiKey.trim(), extra } : by === "custom" ? { values: extra } : {}) },
     });
-    const body = await response.json() as { error?: string; authorizationUrl?: string; connectionId?: string };
+    const body = await response.json() as Partial<ConnectorSignIn> & { error?: string };
     if (open() !== service) return null;
     if (!response.ok) return body.error === "credential_rejected" ? "rejected" : "failed";
     if (by !== "oauth") {
@@ -134,13 +116,13 @@ export function createConnectors(work: Workspace) {
   });
 
   /** A service with one way in, its own sign-in, needs no form. */
-  function reconnect(account: Account) {
+  function reconnect(account: ConnectorAccount) {
     clear();
     if (methods().length === 1 && method() === "oauth") return void connect(account);
     form.set({ account });
   }
 
-  const disconnect = (account: Account) => run(async () => {
+  const disconnect = (account: ConnectorAccount) => run(async () => {
     const service = open();
     const { action } = await AlertDialog.show({
       title: t("apps.unlink_title", { app: account.label }), description: t("connectors.unlink_body"),
@@ -185,7 +167,7 @@ export function createConnectors(work: Workspace) {
 export type ConnectorsState = ReturnType<typeof createConnectors>;
 
 /** A service's logo on white, as most are drawn for it. Its letter stands there until the logo has loaded, or for good when there is none. */
-function Logo(props: { service: Service; size: number }) {
+function Logo(props: { service: ConnectorService; size: number }) {
   const loaded = signal<string | null>(null);
   const url = () => props.service.iconUrl;
   return (
@@ -200,9 +182,9 @@ function Logo(props: { service: Service; size: number }) {
   );
 }
 
-const inUse = ({ accounts }: Service) => accounts.active + accounts.reconnecting + accounts.expired > 0;
+const inUse = ({ accounts }: ConnectorService) => accounts.active + accounts.reconnecting + accounts.expired > 0;
 
-function ServiceRow(props: { service: Service; onPress: () => void }) {
+function ServiceRow(props: { service: ConnectorService; onPress: () => void }) {
   const accounts = () => props.service.accounts;
   return (
     <Button testID={`service-${props.service.service}`} onPress={props.onPress} class="mx-2 min-h-[68px] flex-row items-center gap-3 rounded-2xl px-4 py-2 active:bg-accent hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-link">
@@ -218,7 +200,7 @@ function ServiceRow(props: { service: Service; onPress: () => void }) {
   );
 }
 
-function CatalogList(props: { state: ConnectorsState; catalog: Catalog }) {
+function CatalogList(props: { state: ConnectorsState; catalog: ConnectorCatalog }) {
   const { query, show } = props.state;
   /** What is connected comes first, then the server's order, the most used first. */
   const found = () => {
@@ -257,7 +239,7 @@ function CatalogList(props: { state: ConnectorsState; catalog: Catalog }) {
   );
 }
 
-function AccountRow(props: { state: ConnectorsState; account: Account; first: boolean }) {
+function AccountRow(props: { state: ConnectorsState; account: ConnectorAccount; first: boolean }) {
   const { busy, waiting, reconnect, disconnect } = props.state;
   const about = () => {
     const { status, sharedBy, accessScope } = props.account;
@@ -301,9 +283,9 @@ function Choice<T extends string>(props: { label: string; options: { value: T; l
   );
 }
 
-function ConnectForm(props: { state: ConnectorsState; detail: Detail; account: Account | null }) {
+function ConnectForm(props: { state: ConnectorsState; detail: ConnectorDetail; account: ConnectorAccount | null }) {
   const { methods, method, picked, fields, values, scope, busy } = props.state;
-  const label = (field: Field) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);
+  const label = (field: ConnectorField) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);
   return (
     <View testID="connect-form" class="gap-5 pt-4">
       <If when={methods().length > 1}>
@@ -335,10 +317,10 @@ function ConnectForm(props: { state: ConnectorsState; detail: Detail; account: A
   );
 }
 
-function ServicePage(props: { state: ConnectorsState; service: Service }) {
+function ServicePage(props: { state: ConnectorsState; service: ConnectorService }) {
   const { state } = props;
   /** Why nobody can connect here yet. */
-  const blocked = (detail: Detail) => {
+  const blocked = (detail: ConnectorDetail) => {
     if (state.methods().length) return null;
     if (!detail.service.modes.includes("setup_required")) return t("connectors.unsupported");
     return t(detail.canManage ? "connectors.setup_admin" : "connectors.setup_member");

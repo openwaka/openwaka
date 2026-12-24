@@ -1,13 +1,14 @@
 import { createHash } from "crypto";
 import { expect, open, test } from "nsh/test";
 
+import type { ChatHistory } from "../../packages/protocol/src/api";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { promptAnswers } from "../../packages/protocol/src/web-chat";
 
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";
 const TOKEN = "session.signature";
-const hello = (text = "Hi, I'm Waka.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } });
+const hello = (text = "Hi, I'm Waka.") => ({ body: { messages: [{ id: "hello", role: "assistant", parts: [{ type: "text", text }] }] } satisfies ChatHistory });
 
 /** A server that signs in whoever brings the code. */
 function signInServer() {

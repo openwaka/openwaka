@@ -22,7 +22,11 @@ The [web channel](channels.md#web-chat) resolves access from the active membersh
 
 In this room Waka uses the team workspace and read-only team memory. Personal memory, private notes, member mounts and saved browser sessions are unavailable. The owner can consent to using their own accounts. Added people can use only team accounts. [Checks](scheduled-tasks.md#goals) still require the owner's goal-specific account grants. Earlier messages remain readable, so the owner should review the conversation before adding anyone.
 
-Use [conversation files](privacy.md#web-chat-history) to deliver results. Waka can read and export existing team Docs. Publishing or managing Docs or sites, setting up sign-ins or new webhooks, and creating standalone scheduled tasks or event triggers are unavailable here. The owner can still attach a supported event source to this goal.
+A new [Doc](architecture.md#published-docs) belongs to the speaker, or to the goal owner for an automatic check. [Publication](../apps/web/agent/tools/docs.ts) always uses `specific` with the current owner and participants, regardless of the requested readers or team visibility. Team admins retain their usual access. The Doc creator or an admin can request wider sharing in a direct chat and approve it there.
+
+Only the Doc creator or an admin can publish an update. The Doc must already be readable by everyone in the goal or have been created in this goal’s Eve session. Either way, Waka refuses team and public Docs and any Doc with a creator or named reader outside the goal. Publication rechecks the goal and Doc readers under lock. Shared chats still cannot load restricted drafts into the team workspace.
+
+Waka can read and export team Docs and send [conversation files](privacy.md#web-chat-history). Managing or deleting Docs, publishing sites with sign-in, setting up sign-ins or new webhooks, and creating standalone scheduled tasks or event triggers are unavailable here. The owner can still attach a supported event source to this goal.
 
 ## Actions that need a member's approval
 

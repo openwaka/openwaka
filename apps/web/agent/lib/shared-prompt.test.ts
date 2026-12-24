@@ -168,8 +168,8 @@ test("private web goal prompt returns unchanged, shared speakers have the same t
   const colleague = await prefix({ orgId: f.orgId, userId, memberId });
   assert.deepEqual(Object.keys(colleague), Object.keys(owner));
   assert.deepEqual(colleague, owner);
-  assert.ok(owner["goal.ts:goal"] && owner["docs.ts:read_doc"]);
-  assert.deepEqual(Object.keys(owner).filter(key => /:publish_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
+  assert.ok(owner["goal.ts:goal"] && owner["docs.ts:read_doc"] && owner["docs.ts:publish_doc"]);
+  assert.deepEqual(Object.keys(owner).filter(key => /:delete_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
   await setGoalPeople(actor, row.id, []);
   assert.deepEqual(await prefix(f), original);
 });

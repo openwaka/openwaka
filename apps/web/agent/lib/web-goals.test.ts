@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, claimGoalGrants, db, grantManualCredits, setGoalApproval, startGoal, tables, webConversationThreadId, webThreadId } from "@waka/db";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { changeGoal, claimGoalGrants, db, grantManualCredits, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
@@ -16,6 +16,8 @@ import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { shareChatFile } from "../../lib/api/chat-file";
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
+import { approvalCard } from "./approval-fixture";
+import { publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
 import { memoryGrant } from "./memory-scope";
 import { sandboxSpace, workspaceDirectory } from "./workspace";
@@ -490,6 +492,143 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.deepEqual(await chatAudience({ current: after.auth }), { audience: "direct", teamAllowed: true });
   assert.deepEqual(await sandboxSpace({ current: after.auth, initiator } as never), original);
   assert.ok(await personal(after.auth));
+});
+
+async function goalPublisher(t: TestContext) {
+  const f = await sharing(t);
+  const blobs = new MemoryBlobStore();
+  const tool = publishDocTool(() => blobs, "https://example.test");
+  const ctx = (current: unknown) => ({ session: { id: f.sessionId, auth: { current }, turn: { id: randomUUID() } } } as unknown as ToolContext);
+  const speaker = async (userId: string) => {
+    f.as(userId);
+    assert.equal((await f.post("Publish the report")).status, 200);
+    return ctx(f.inbox.at(-1)!.auth);
+  };
+  const publish = async (context: ToolContext, input: Parameters<typeof tool.execute>[0]) => {
+    assert.equal(await approvalCard(tool, input, context).request(), "not-applicable");
+    const result = await tool.execute(input, context);
+    assert.ok("docId" in result);
+    return result;
+  };
+  const open = (docId: string, userId: string) => readDocHtml({ docId, userId, blobs });
+  const thirdId = `m-${f.orgId}-${f.third}`;
+  const report = { title: "Report", markdown: "Orders received" };
+  return { ...f, blobs, tool, ctx, speaker, publish, open, thirdId, report };
+}
+
+test("web goal Docs use the current people for both speakers and checks, regardless of the proposed readers", async t => {
+  const f = await goalPublisher(t);
+  const { userId, guest, third, joined, speaker, report, open, publish } = f;
+  await contextStorage.run(new ContextContainer(), async () => {
+    const before = await speaker(userId);
+    const team = await publish(before, report);
+    assert.equal(team.visibility, "team");
+    assert.ok(!("sharing" in team));
+    assert.equal((await open(team.docId, third)).doc.createdByUserId, userId);
+    const privateDoc = await publish(before, { ...report, visibility: "private" });
+    await assert.rejects(open(privateDoc.docId, guest), /not_found/);
+    await f.people(joined);
+    await changeGoal(f.actor, f.row.id, { action: "visibility", visibility: "org" });
+    const owner = await speaker(userId), colleague = await speaker(guest);
+    assert.equal((await publish(owner, { docId: privateDoc.docId, expectedVersion: 1, markdown: "Updated" })).version, 2);
+    await assert.rejects(open(privateDoc.docId, guest), /not_found/);
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, f.row.nextRunAt!, { reminderIds: [f.row.id] });
+    assert.equal(jobs.length, 1);
+    const wake = f.ctx(jobs[0].auth);
+    const { dynamicEvaluate } = eve("#dynamic/definition.js");
+    for (const ctx of [owner, colleague, wake]) {
+      const tools = await dynamicEvaluate((await import("../tools/docs")).default)(ctx);
+      assert.deepEqual(Object.keys(tools).sort(), ["export_doc_pdf", "list_docs", "publish_doc", "read_doc"]);
+    }
+    await db.update(tables.user).set({ name: "Outside reader" }).where(eq(tables.user.id, third));
+    const cases: [ToolContext, string, Parameters<typeof publish>[1]][] = [
+      [owner, userId, {}], [colleague, guest, { visibility: "private" }], [wake, userId, {}],
+      [owner, userId, { visibility: "team" }], [colleague, guest, { visibility: "specific", sharedWith: ["Outside reader", f.outside] }],
+      [wake, userId, { visibility: "team", sharedWith: [f.thirdId] }],
+    ];
+    for (const [who, creator, requested] of cases) {
+      const created = await publish(who, { ...report, ...requested });
+      assert.equal(created.visibility, "specific");
+      assert.match(created.sharing!, /currently in this goal/);
+      if (requested.visibility === "team") assert.match(created.sharing!, /direct chat.*approve/);
+      for (const reader of [userId, guest]) {
+        const found = await open(created.docId, reader);
+        assert.match(Buffer.from(found.bytes).toString(), /Orders received/);
+        assert.equal(found.doc.createdByUserId, creator);
+        assert.equal(found.canManage, reader === creator);
+      }
+      for (const reader of [third, f.outside]) await assert.rejects(open(created.docId, reader), /not_found/);
+      const edit = { docId: created.docId, expectedVersion: 1, markdown: "Updated" };
+      assert.equal((await publish(who, edit)).version, 2);
+      assert.equal((await open(created.docId, guest)).version.createdByUserId, creator);
+      await assert.rejects(async () => f.tool.execute({ ...edit, expectedVersion: 2 }, creator === userId ? colleague : owner), /creator/);
+    }
+    await f.people();
+    assert.equal((await publish(await speaker(userId), report)).visibility, "team");
+  });
+});
+
+test("goal updates preserve grants, check the creator and admit only matching readers or this session's own Docs", async t => {
+  const f = await goalPublisher(t);
+  const { userId, guest, joined, third, thirdId, publish, report, open, actor, speaker, tool } = f;
+  const edit = (docId: string, expectedVersion = 1) => ({ docId, expectedVersion, markdown: "Revision " + expectedVersion });
+  const other = f.ctx(memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) }));
+  const elsewhere = await publish(other, { ...report, visibility: "private" });
+  await contextStorage.run(new ContextContainer(), async () => {
+    await f.people(joined);
+    const owner = await speaker(userId);
+    const denied = async (context: ToolContext, docId: string, reason: RegExp, version = 1) => {
+      const call = approvalCard(tool, edit(docId, version), context);
+      assert.match(await call.denial(), reason);
+      await assert.rejects(call.execute(), reason);
+      assert.equal((await open(docId, userId)).currentVersion, version);
+    };
+    await denied(owner, elsewhere.docId, /already have access/);
+    await assert.rejects(async () => readDocTool(() => f.blobs).execute({ docId: elsewhere.docId }, owner), /not_found/);
+    await updateDoc(actor, elsewhere.docId, { sharedMemberIds: [joined] });
+    assert.equal((await publish(owner, edit(elsewhere.docId))).version, 2);
+    const own = await publish(owner, report);
+    const theirs = await publish(await speaker(guest), report);
+    await f.people(joined, thirdId);
+    const larger = await speaker(userId);
+    await assert.rejects(open(own.docId, third), /not_found/);
+    await denied(larger, elsewhere.docId, /already have access/, 2);
+    assert.equal((await publish(larger, edit(own.docId))).version, 2);
+    await assert.rejects(open(own.docId, third), /not_found/);
+    const all = await publish(larger, report);
+    assert.equal((await open(all.docId, third)).currentVersion, 1);
+    await f.people(thirdId);
+    const smaller = await speaker(userId);
+    assert.equal((await open(own.docId, guest)).currentVersion, 2);
+    await denied(smaller, own.docId, /outside this goal/, 2);
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+    await denied(smaller, theirs.docId, /outside this goal/);
+    for (const visibility of ["team", "public"] as const) {
+      await updateDoc(actor, own.docId, { visibility });
+      await denied(smaller, own.docId, /team or public/, 2);
+    }
+  });
+});
+
+test("Doc publication rechecks both the people and the Doc grants after uploading", async t => {
+  const f = await goalPublisher(t);
+  await f.people(f.joined);
+  const owner = await f.speaker(f.userId);
+  await contextStorage.run(new ContextContainer(), async () => {
+    const { docId } = await f.publish(owner, f.report);
+    const objects = f.blobs.objects(), put = objects.put.bind(objects);
+    const changeDuringUpload = (change: () => Promise<unknown>) => t.mock.method(objects, "put", async (...args: Parameters<typeof put>) => {
+      await change();
+      return put(...args);
+    }, { times: 1 });
+    changeDuringUpload(() => updateDoc(f.actor, docId, { sharedMemberIds: [f.joined, f.thirdId] }));
+    await assert.rejects(f.publish(owner, { docId, expectedVersion: 1, markdown: "No leak" }), /outside this goal/);
+    assert.equal((await f.open(docId, f.third)).currentVersion, 1);
+    changeDuringUpload(() => f.people());
+    await assert.rejects(f.publish(owner, f.report), /people in this goal changed/);
+    assert.equal((await db.query.doc.findMany({ where: { organizationId: f.orgId } })).length, 1);
+  });
 });
 
 test("shared uploads and Waka outputs are readable only through the current goal membership, older links stay private", async t => {

@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Slack
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 63084eb6ab49
+source: baa4c14941bb
 ---
 
 ## Überblick
@@ -24,7 +24,8 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web können Sie ohne Slack starten
 ## Grenzen
 
 - Mit **Gesamtes Team** teilen Sie Titel, Ihren Namen, Status, Plan, Fortschritt, nächsten Prüftermin, Credits und Ergebnis. **Nur ich** verbirgt die Übersicht vor dem Team. Beide Einstellungen lassen die Teilnehmerliste des Chats unverändert. Ein Admin kann das Limit eines für das Team sichtbaren Webziels nur ändern, wenn niemand hinzugefügt wurde.
-- Sie können bis zu 20 Teammitglieder hinzufügen, auch nach Abschluss des Ziels. Sie können den gesamten Chat lesen und Dateien öffnen, die während der Freigabe gesendet wurden. Frühere private Dateilinks bleiben privat. Solange das Ziel aktiv ist, können sie auch schreiben. Wenn Sie jemanden entfernen, endet dessen Zugriff.
+- Sie können bis zu 20 Teammitglieder hinzufügen, auch nach Abschluss des Ziels. Sie können den gesamten Chat lesen und Dateien öffnen, die während der Freigabe gesendet wurden. Frühere private Dateilinks bleiben privat. Solange das Ziel aktiv ist, können sie auch schreiben. Wenn Sie jemanden entfernen, endet der Zugriff auf den Chat und die dort geteilten Dateien.
+- Bei einem geteilten Ziel im Web können nur die aktuellen Chatteilnehmer und Team-Admins ein neues [Doc](online-docs.md) öffnen. Es gehört der Person, die es angefordert hat, bei automatischen Prüfungen der Person, die das Ziel erstellt hat. Spätere Änderungen am Teilnehmerkreis ändern den Zugriff auf bestehende Docs nicht. Waka kann hier Docs aktualisieren, die alle Beteiligten lesen können oder die hier erstellt wurden. Ein öffentlicher Link oder eine Freigabe für das ganze Team oder für Personen außerhalb des Ziels verhindert die Aktualisierung.
 - Sobald andere am Chat teilnehmen, liest Waka keine persönlichen Dateien oder privaten Notizen. Hinzugefügte Personen können nur Teamkonten nutzen. Waka fragt Sie vor der Nutzung Ihres persönlichen Kontos für die Gruppe um Erlaubnis.
 - Nur wer das Ziel erstellt hat, kann Wakas Fragen beantworten, Aktionen freigeben, pausieren, fortsetzen oder stoppen. Im Web nutzt Waka für automatische Prüfungen nur dafür freigegebene Konten. In einem Slack-Kanal kann Waka zugelassene Teamkonten und freigegebene persönliche Konten des Erstellers nutzen. Alle im Kanal sehen die Ergebnisse. Pro Slack-Thread ist ein offenes Ziel möglich, auch wenn es pausiert.
 - Eine Kontofreigabe allein erlaubt keinen E-Mail-Versand. Jeder Versand braucht eine Freigabe, sofern er für dieses Konto nicht automatisch erfolgt. Verlässt der Ersteller das Team oder verliert den Kanalzugriff, pausiert Waka.

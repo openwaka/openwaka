@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, parseWebThreadId, tables, webConversationThreadId } from "@waka/db";
+import { db, parseWebThreadId, tables, webConversationThreadId, type Database } from "@waka/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import type { Locale } from "../../lib/locale";
@@ -27,10 +27,10 @@ export async function resolveWebConversation(speaker: WebMember, id: unknown) {
 }
 
 /** Recheck the exact server thread, never redirect a running delivery by browser ID. */
-export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
+export async function webGoalRoom(speaker: SessionIdentity, threadId: string, client: Database = db) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
-  const rows = await db.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
+  const rows = await client.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
     memberId: grant.memberId, since: grant.createdAt })
     .from(chat).innerJoin(reminder, and(eq(reminder.chatId, chat.id), eq(reminder.organizationId, chat.organizationId), isNotNull(reminder.capMicros)))
     .innerJoin(member, and(eq(member.id, chat.threadRootId), eq(member.userId, reminder.createdByUserId), eq(member.organizationId, chat.organizationId)))
@@ -45,7 +45,7 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   const { id, status, chatId, owner } = rows[0];
   // A result prepared for a different set of readers must not be posted after a change.
   const audience = createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
-  return { id, status, chatId, owner, participant, audience };
+  return { id, status, chatId, owner, participant, audience, memberIds: [web.memberId, ...rows.map(row => row.memberId)] };
 }
 
 export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof webGoalRoom>>>, name: string) {

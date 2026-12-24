@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 
-import { db, docDataConfirmation, docDataSources, readDoc, setConnectionToolPolicy, tables, updateDoc } from "@waka/db";
+import { db, docDataConfirmation, docDataSources, readDoc, setConnectionToolPolicy, setGoalPeople, startGoal, tables, updateDoc, webConversationThreadId } from "@waka/db";
 import { dropTestUsers, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
@@ -18,6 +18,7 @@ import { listDocsTool, manageDocTool, publishDocTool, readDocTool } from "../too
 import { approvalCard } from "./approval-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
+import { webGoalRoom } from "./web-conversation";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -146,6 +147,36 @@ test("every change of a source asks again, and the same sources do not", async t
     await assert.rejects(publish({ docId, expectedVersion: 2, markdown: "# Report" }), /shows live data/);
     const plain = await publish({ docId, expectedVersion: 2, markdown: "# Report", data: [] });
     assert.deepEqual([plain.kind, (await sources(docId)).length], ["doc", 0]);
+  });
+});
+
+test("shared goal live data approval names the actual readers and cannot outlive a change of people", async t => {
+  const { f, teammate, card, web } = await setup(t);
+  const added = await teammate("Invited"), other = await teammate("Outside");
+  const threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const actor = { app: "web" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId };
+  const goal = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  await setGoalPeople(actor, goal.id, [added.memberId]);
+  const room = await webGoalRoom(f, threadId);
+  assert.ok(room);
+  const ctx = web();
+  ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: threadId, webAudience: room.audience });
+  await inTurn(async () => {
+    const create = () => card({ title: "Board", html: page("one"), visibility: "team", sharedWith: ["Outside"], data: [orders] }, ctx);
+    const first = create();
+    const prompt = await first.approve();
+    assert.match(prompt, /Who can see it · The creator, workspace admins, Invited/);
+    assert.doesNotMatch(prompt, /Outside|Everyone in the team/);
+    const { docId } = await first.execute();
+    assert.equal((await readDoc({ docId: String(docId), userId: added.userId })).doc.visibility, "specific");
+    await assert.rejects(readDoc({ docId: String(docId), userId: other.userId }), /not_found/);
+    const update = card({ docId, expectedVersion: 1, html: page("two"), data: [{ ...orders, refreshMinutes: 5 }] }, ctx);
+    assert.match(await update.approve(), /workspace admins, Invited/);
+    assert.equal((await update.execute()).version, 2);
+    const stale = create();
+    await stale.approve();
+    await setGoalPeople(actor, goal.id, [other.memberId]);
+    await assert.rejects(stale.execute(), /conversation has changed/);
   });
 });
 

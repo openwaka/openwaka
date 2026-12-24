@@ -161,22 +161,40 @@ export async function requestOutsideAccess(app: SlackWebhookConnection, channelI
     return;
   }
   const inviter = await activeInviter(app, channelId).catch(() => undefined);
+  const asked = !inviter && await askAdmins(app, request, locale);
+  if (!inviter && !asked) {
+    // Nobody was reached. Try again soon instead of telling people for a day that the team was asked.
+    await db.execute(sql`
+      UPDATE chat_state_cache SET expires_at = now() + interval '10 minutes'
+      WHERE key_prefix = ${SLACK_ACCESS_PREFIX} AND cache_key = ${app.id + ":" + channelId} AND value = ${requestTs}
+    `);
+  }
   const message = inviter
     ? card(notice.invite[locale].replace("USER", inviter), button(ASK, copy[locale].ask, request))
-    : { text: await askAdmins(app, request, locale) ? notice.asked[locale] : SLACK_REFUSAL.unknown[locale] };
+    : { text: asked ? notice.asked[locale] : SLACK_REFUSAL.unknown[locale] };
   await requestSlack(app, "chat.postMessage", { ...destination, ...message });
 }
 
-// Consume this notice's button once, even across workers. A failed round can be retried on the same notice.
-async function changeAskButton(request: Target, restore = false) {
-  const claimed = "asked:" + request.requestTs;
+// Consume this notice's button once, even across workers. A press after the 24 hours opens a new window.
+async function claimAskButton({ connectionId, channelId, requestTs }: Target) {
   const rows = await db.execute(sql`
-    UPDATE chat_state_cache SET value = ${restore ? request.requestTs : claimed}
-    WHERE key_prefix = ${SLACK_ACCESS_PREFIX} AND cache_key = ${request.connectionId + ":" + request.channelId}
-      AND value = ${restore ? claimed : request.requestTs} AND expires_at > now()
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${SLACK_ACCESS_PREFIX}, ${connectionId + ":" + channelId}, ${"asked:" + requestTs}, now() + interval '24 hours'
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(),
+      expires_at = CASE WHEN chat_state_cache.expires_at <= now() THEN EXCLUDED.expires_at ELSE chat_state_cache.expires_at END
+    WHERE chat_state_cache.value = ${requestTs} OR chat_state_cache.expires_at <= now()
     RETURNING 1
   `, "objects");
   return rows.length > 0;
+}
+
+// A failed round can be retried on the same notice.
+async function restoreAskButton({ connectionId, channelId, requestTs }: Target) {
+  await db.execute(sql`
+    UPDATE chat_state_cache SET value = ${requestTs}
+    WHERE key_prefix = ${SLACK_ACCESS_PREFIX} AND cache_key = ${connectionId + ":" + channelId} AND value = ${"asked:" + requestTs}
+  `);
 }
 
 export async function handleSlackAccessAction(app: SlackWebhookConnection, action: string, value: string, user: string, channel: string, ts: string) {
@@ -198,10 +216,10 @@ export async function handleSlackAccessAction(app: SlackWebhookConnection, actio
   if (!policy.enabled || !policy.workspaceAllowExternal || !await joinedExternalChannel(app, channelId)) return unavailable();
   if (policy.allowExternalPrompt) return update(ask ? notice.enabled[locale] : labels.already);
   if (ask) {
-    if (!await changeAskButton(request)) return privateNotice(notice.alreadyAsked[locale]);
+    if (!await claimAskButton(request)) return privateNotice(notice.alreadyAsked[locale]);
     const sent = await askAdmins(app, request, locale, { userId: member.userId, self: admin ? user : undefined });
     if (sent) return update(notice.asked[locale]);
-    await changeAskButton(request, true);
+    await restoreAskButton(request);
     return privateNotice(labels.failed);
   }
   const decided = (outcome: string) => update(`<#${channelId}> · <@${user}> ${outcome}`);

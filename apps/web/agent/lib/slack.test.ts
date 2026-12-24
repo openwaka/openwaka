@@ -647,6 +647,23 @@ test("Slack uses the shared unlisted history quota and never starts a request ou
   assert.equal(w.dms().length, 1);
 });
 
+test("Slack's Ask an admin button still reaches the admins after its 24 hours", async t => {
+  const w = await accessFixture(t, 2);
+  for (const [channel, pruned] of [["CLATE", false], ["CPRUNED", true]] as const) {
+    await w.join(channel, "UMEMBER");
+    await w.mention(channel);
+    const [ask] = w.notices(channel);
+    const where = sql`key_prefix = ${SLACK_ACCESS_PREFIX} AND cache_key = ${w.connection.id + ":" + channel}`;
+    await db.execute(pruned ? sql`DELETE FROM chat_state_cache WHERE ${where}` : sql`UPDATE chat_state_cache SET expires_at = now() WHERE ${where}`);
+    await Promise.all([w.click(ask, "UMEMBER", "Ask an admin"), w.click(ask, "UMEMBER", "Ask an admin")]);
+    assert.equal(w.dms().length, 2, channel);
+    assert.equal(w.edits.at(-1)!.text, SLACK_EXTERNAL_NOTICE.asked.en);
+    await w.mention(channel);
+    assert.equal(w.notices(channel).length, 1, "the press opens a new 24-hour window");
+    w.sent.length = 0;
+  }
+});
+
 test("Slack skips an inviter who left, never claims failed delivery and checks old join history only once", async t => {
   const w = await accessFixture(t);
   w.state.history = "UMEMBER";
@@ -656,6 +673,8 @@ test("Slack skips an inviter who left, never claims failed delivery and checks o
   assert.equal(w.notices("CLEFT")[0].text, SLACK_REFUSAL.unknown.en);
   assert.equal(w.notices("CLEFT")[0].blocks, undefined);
   assert.equal(w.state.reads, 1);
+  const window = await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_ACCESS_PREFIX, cacheKey: w.connection.id + ":CLEFT" } }).then(requireRow);
+  assert.ok(window.expiresAt!.getTime() - Date.now() <= 600_000, "an unanswered request is tried again soon");
   await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = ${SLACK_ACCESS_PREFIX} AND cache_key = ${w.connection.id + ":CLEFT"}`);
   w.state.fail = false;
   await w.mention("CLEFT");

@@ -37,7 +37,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Cancel permanently after approval, or pause to skip runs.
 - With [email](email-notifications.md) set up, web tasks email result previews and failure notices.
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
-- At the limit (usually two hours), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
+- At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
 - If Telegram delivery fails, open Chat apps from the run history. Relink or ask an admin to set up the bot.
 - Runs shows waiting and missing checks.
 - Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and messaging apps it shows only status and reason.

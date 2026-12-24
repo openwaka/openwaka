@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 59b8d3ec93ef
+source: 3eb207b34f8b
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou tarefa. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
 - Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.
 
-No chat, após duas horas, em geral escolha **Aprovar** para continuar ou **Parar**, no idioma da equipe ou, na falta dele, da conta. Limites de gastos são opcionais. Confira conta e escopo. Trocar ou reconectar invalida pedidos abertos.
+No chat, após 25 minutos, em geral escolha **Aprovar** para continuar ou **Parar**, no idioma da equipe ou, na falta dele, da conta. Limites de gastos são opcionais. Confira conta e escopo. Trocar ou reconectar invalida pedidos abertos.
 
 Em [tarefas agendadas](scheduled-tasks.md), só quem criou a tarefa recebe e responde à pergunta no chat privado original, em seu idioma. **Continuar** mantém os arquivos e o progresso e dá à mesma execução outro período completo. A Waka pode perguntar de novo. Se você escolher **Parar aqui**, não responder em 24 horas ou não for seguro perguntar, a Waka envia o que concluiu e indica o que falta. Se você enviar outra mensagem ali, ela faz o mesmo e depois responde. Enquanto uma execução trabalha no seu chat, novas mensagens esperam. No Slack, a execução as lê enquanto trabalha. Em salas compartilhadas e no iMessage, ela faz isso diretamente.
 

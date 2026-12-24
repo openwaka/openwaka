@@ -32,7 +32,7 @@ Decline to cancel. Waka asks before:
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing its clients.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
-In chat, Waka usually asks after two hours. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours. Spending limits are optional.
+In chat, Waka usually asks after 25 minutes. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours. Spending limits are optional.
 
 For [scheduled tasks](scheduled-tasks.md), Waka asks only the creator, in the original chat. Choose **Continue** for another full window. After **Stop here**, 24 hours without an answer or no safe way to ask, Waka sends finished work and lists gaps. Other messages do the same, then get an answer. Messages wait during runs, except in Slack. Shared rooms and iMessage skip this.
 

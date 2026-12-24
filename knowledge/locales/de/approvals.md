@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 59b8d3ec93ef
+source: 3eb207b34f8b
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Daten über 0,30 USD je Anfrage (Standard) oder Chat-/Aufgabenbudget. Bei möglicher Überschreitung der Schätzung erscheint ein Hinweis. Einmal freigeben, ablehnen oder Chatbudget für 7 Tage setzen. Budgetänderungen im Chat immer bestätigen.
 - [Ereignisregeln](event-triggers.md) im Chat erstellen, ändern, fortsetzen, live testen oder löschen.
 
-Im Chat fragt Waka üblicherweise nach zwei Stunden in der Team- oder Kontosprache. Wählen Sie **Freigeben** oder **Stoppen**. Kostenlimits sind optional. Prüfen Sie Konto und Umfang. Wechsel oder Neuverbindung hebt offene Freigaben auf.
+Im Chat fragt Waka üblicherweise nach 25 Minuten in der Team- oder Kontosprache. Wählen Sie **Freigeben** oder **Stoppen**. Kostenlimits sind optional. Prüfen Sie Konto und Umfang. Wechsel oder Neuverbindung hebt offene Freigaben auf.
 
 Bei [geplanten Aufgaben](scheduled-tasks.md) fragt Waka im ursprünglichen privaten Chat in der Sprache der Person, die die Aufgabe erstellt hat. Nur sie kann antworten. **Fortsetzen** gibt demselben Lauf erneut die volle Zeit und behält Dateien und Fortschritt bei. Waka kann erneut fragen. Bei **Hier aufhören**, nach 24 Stunden ohne Antwort oder wenn eine sichere Nachfrage unmöglich ist, sendet Waka die bisherigen Ergebnisse und nennt offene Punkte. Das gilt auch, wenn Sie dort etwas anderes schreiben. Danach beantwortet Waka Ihre Nachricht. Während ein Lauf in Ihrem Chat arbeitet, warten neue Nachrichten. In Slack liest der Lauf sie währenddessen. In geteilten Räumen und iMessage geschieht das direkt.
 

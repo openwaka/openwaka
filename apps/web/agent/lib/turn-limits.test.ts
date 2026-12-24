@@ -37,12 +37,12 @@ test("zero turns a rule off, and a session without a turn mark never pauses here
   assert.equal(turnLimitReached(limits, { costUsd: 0, activeSinceMs: 0 }, { total: {}, window: {} }, minute), false);
 });
 
-test("defaults to a 120-minute check without a per-turn dollar pause", () => {
+test("defaults to a 25-minute check without a per-turn dollar pause", () => {
   const defaults = readTurnLimits({});
-  assert.deepEqual(defaults, { usd: 0, minutes: 120 });
+  assert.deepEqual(defaults, { usd: 0, minutes: 25 });
   const mark = { costUsd: 0, activeSinceMs: 0 };
-  assert.equal(turnLimitReached(defaults, mark, at(3.4), 119 * minute), false);
-  assert.equal(turnLimitReached(defaults, mark, at(3.4), 120 * minute), true);
+  assert.equal(turnLimitReached(defaults, mark, at(3.4), 24 * minute), false);
+  assert.equal(turnLimitReached(defaults, mark, at(3.4), 25 * minute), true);
   for (const value of ["-1", " ", "soon", "Infinity"]) {
     assert.deepEqual(readTurnLimits({ WAKA_TURN_USD_LIMIT: value, WAKA_TURN_MINUTES_LIMIT: value }), defaults);
   }
@@ -73,7 +73,7 @@ test("a three-minute window warns with tools, asks again on renewal and gives st
   assert.equal(saveBeforeLimit(short.minutes, mark, 143_999), false);
   assert.equal(saveBeforeLimit(short.minutes, mark, 144_000), true);
   assert.equal(saveBeforeLimit(short.minutes, mark, 180_000), false);
-  assert.equal(saveBeforeLimit(120, mark, 117 * minute), true);
+  assert.equal(saveBeforeLimit(25, mark, 22 * minute), true);
   assert.equal(saveBeforeLimit(0, mark, 200 * minute), false);
   const checkpoint = { steps: 2, progress: "Saved sales. Expenses remain." };
   const paused = { ...mark, checkpoint };
@@ -89,7 +89,7 @@ test("a three-minute window warns with tools, asks again on renewal and gives st
   const session = { auth: { current: null } };
   const select = () => layer.selectTools!({ session } as never, async () => tools as never);
   const now = Date.now();
-  const state = t.mock.method(turnMark, "get", () => ({ ...mark, activeSinceMs: now - 118 * minute }));
+  const state = t.mock.method(turnMark, "get", () => ({ ...mark, activeSinceMs: now - 23 * minute }));
   const notes: string[] = [];
   const request = () => layer.request!({ purpose: "turn", session, turn: { id: "turn" },
     announce: (note: { render(): string }) => notes.push(note.render()) } as never, async () => ({} as never));

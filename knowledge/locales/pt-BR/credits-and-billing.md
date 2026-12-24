@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: f658352459a3
+source: 7932be881eef
 ---
 
 ## O que faz
@@ -64,7 +64,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - Enquanto uma fatura de renovação do Team não é paga, a Waka libera apenas uma carência temporária limitada (10% dos créditos mensais do plano, com teto de US$ 25) por até 7 dias e mostra um aviso com o prazo em "Cobrança". O pagamento adiciona o restante dos créditos do plano e restaura o prazo normal; sem pagamento, a carência não usada expira. Um reembolso parcial ou contestação de pagamento limita o saldo restante da fatura à parcela não reembolsada e não contestada. Um reembolso total, contestação total, fatura anulada ou marcada como incobrável retira os créditos restantes dessa fatura.
 - Pedir créditos a um admin exige e-mail configurado na instalação e pelo menos um admin com e-mail verificado.
 - Uma equipe com assinatura Stripe pendente ou ativa ou fatura Pix de upgrade pendente não pode ser excluída (inclusive por exclusão de conta de admin único) até cancelar a assinatura em "Cobrança"; veja [Dados e privacidade](data-and-privacy.md).
-- Por padrão, a Waka faz uma pausa após duas horas de trabalho em um pedido. Escolha **Aprovar** para continuar ou **Parar** para encerrar o pedido. Os limites de custo do modelo por pedido e por conversa vêm desativados. Quem administra a instalação pode alterar essas opções. Aprovar a continuação não adiciona créditos nem autoriza consultas pagas. Veja [Aprovações](approvals.md).
+- Por padrão, a Waka faz uma pausa após 25 minutos de trabalho em um pedido. Escolha **Aprovar** para continuar ou **Parar** para encerrar o pedido. Os limites de custo do modelo por pedido e por conversa vêm desativados. Quem administra a instalação pode alterar essas opções. Aprovar a continuação não adiciona créditos nem autoriza consultas pagas. Veja [Aprovações](approvals.md).
 
 ## Equívocos comuns
 

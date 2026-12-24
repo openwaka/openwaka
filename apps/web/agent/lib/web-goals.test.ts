@@ -850,6 +850,11 @@ test("a goal's people open every file its history shows, also from before they j
     assert.match(JSON.stringify(sent[1].message), /report\.txt/);
     assert.partialDeepStrictEqual(sent[2].answers, [{ interactionId }]);
     assert.match(JSON.stringify(sent[2].answers), /report\.txt/);
+    // The session that asked is gone, so Eve starts another with the files. That one already has the words too.
+    const lost = "lost-" + sender, count = f.inbox.length;
+    await f.save("prompt:", { id: lost, check: { sessionId: randomUUID(), turnId: "ask", question: true, request: { interactionId: lost } } });
+    await f.post("Use this", {}, randomUUID(), [{ type: "file", ...upload }]);
+    assert.deepEqual(f.inbox.slice(count).map(item => item.answers), [undefined]);
   }
   const current = f.inbox.at(-1)!.auth;
   const ctx = {

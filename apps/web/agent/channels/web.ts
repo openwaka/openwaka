@@ -588,7 +588,8 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     const files = room && uploads.length
       ? await bridge.send(input, { ...posted, turnPolicy: { mode: "steer", principal: "retain" }, answerText: "" }) : null;
     const answer = answerToCheck(open, words, meta?.open === interactionId, room?.participant ? member.name : undefined);
-    const delivery = await bridge.respond([answer], options).catch(async (error: unknown) => {
+    // Another session means the one that asked is gone. The new one already works on the message.
+    const delivery = files && files.sessionId !== open.sessionId ? files : await bridge.respond([answer], options).catch(async (error: unknown) => {
       if (!files) throw error;
       // The message is with Eve. The request can be answered again.
       await state.delete(answeredKey(thread.id, interactionId));

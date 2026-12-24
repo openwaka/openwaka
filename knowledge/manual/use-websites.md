@@ -1,7 +1,7 @@
 ---
 id: use-websites
 title: Let Waka use a website
-summary: In a pilot, Waka can open a website without an integration, search it and fill in forms. You sign in there yourself when the site needs it, and Waka asks you before it sends or changes anything.
+summary: Once a team admin turns it on, Waka can open a website without an integration, search it and fill in forms. You sign in there yourself, and Waka asks before it sends or changes anything.
 category: capabilities
 visibility: public
 status: shipped
@@ -13,7 +13,7 @@ ownerDoc: docs/agent.md
 
 ## What it does
 
-Some services have no integration with Waka. In this pilot, Waka can use their website for you in a browser that runs in the cloud, not on your computer. It can open pages, search, follow links, choose from lists and fill in forms, then tell you what it found.
+Some services have no integration with Waka. Waka can use their website for you in a browser that runs in the cloud, not on your computer. It can open pages, search, follow links, choose from lists and fill in forms, then tell you what it found.
 
 If the site needs you to sign in, Waka sends you a link to its browser. You sign in there yourself, and Waka goes on with the task.
 
@@ -21,7 +21,9 @@ Before it sends a form, places an order, makes a booking or changes anything on 
 
 ## Availability and prerequisites
 
-The pilot is off by default. The person who runs your installation turns it on for selected teams. If Waka says it cannot use a website this way, your team is not in the pilot.
+Using websites is off by default. A team admin turns it on for the whole team: in **Settings → Members**, open the **Settings** tab and switch on **Use websites in a cloud browser**. Admins can also ask Waka [in chat](change-settings-in-chat.md). Other members see whether it is on. If the switch is missing, your installation does not offer this to your team.
+
+It uses more credits than an integration, because a website takes more steps. There is no separate charge.
 
 It works in one-to-one chats and in Slack or Teams rooms that only your team can read. It is not available in rooms with guests or people from other companies.
 
@@ -60,7 +62,7 @@ In web chat, choose **Watch the browser** to see Waka work. It appears under the
 - Automations can read websites. On a site you stay signed in to, your own scheduled automation can open pages there and follow links. Automations cannot sign in, send or change anything, because nobody is present.
 - Waka does not download files from a website or upload files to it.
 - Some sites block automated browsers.
-- Using a website takes more steps than an integration, so it uses more credits.
+- When an admin turns it off, Waka stops using websites, also in a task that is running. Websites you stay signed in to are kept but not used. You can still see and remove them, and they are deleted after 30 days without use.
 
 ## Common misconceptions
 

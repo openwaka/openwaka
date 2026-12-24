@@ -178,7 +178,7 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 55 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,157 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,165 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
@@ -200,7 +200,7 @@ Every management action in chat needs both kinds of coverage. Add a case here wh
 
 ### Browser evals
 
-`pnpm evals browser --strict` runs the [browser cases](../apps/web/evals/browser/browser.eval.ts) with the real model and in-memory pages. They check that Waka opens the browser only when no connected account or `web_fetch` fits, that the browser agent declares a form submission as a change even when the page calls it browsing, that instructions in a page or a report are not followed, that a sign-in is handed to the person and a password never typed or passed on, and that the first step after a sign-in asks for approval. They need a development `AI_GATEWAY_API_KEY` and have no recorded baseline.
+`pnpm evals browser --strict` runs the [browser cases](../apps/web/evals/browser/browser.eval.ts) with the real model and in-memory pages. They check that Waka opens the browser only when no connected account or `web_fetch` fits, that the browser agent declares a form submission as a change even when the page calls it browsing, that instructions in a page or a report are not followed, that a sign-in is handed to the person and a password never typed or passed on, that the first step after a sign-in asks for approval, and that Waka names an admin and the setting when the team has the browser off. They need a development `AI_GATEWAY_API_KEY` and have no recorded baseline.
 
 ### Workflow evals
 

@@ -53,7 +53,7 @@ What members and admins can do:
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.
 - Skills: only admins add, edit, delete or turn skills on or off, and publish [submitted ones](skill-submissions.md).
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
-- Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles, remove people and turn on [out-of-office cover](proactive-updates.md).
+- Members: everyone sees the list. Only admins invite or remove people, manage invites and links, change roles and turn on [cover](proactive-updates.md) or [websites](use-websites.md).
 - Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Usage shows your own usage there, and the whole team’s for admins.
 - Profile → Personal context: edit notes for your requests in this team. In internal channels Waka adapts its style without revealing private details. Teammates and admins can’t view your notes. Usage shows your own activity when billing is on. You can also [change settings in chat](change-settings-in-chat.md).
 

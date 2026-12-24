@@ -83,9 +83,9 @@ const PUBLISH_DOC_DESCRIPTION =
   "plus data visualizations including pie charts (pie), bar/line charts (xychart-beta), Sankey flows (sankey-beta), quadrant matrices (quadrantChart), radar (radar-beta), and treemaps (treemap-beta). " +
   "Use Mermaid charts directly in reports and reviews when visualizing proportions, trends, or workflows; quote node labels containing parentheses or punctuation (e.g. A[\"Order (Paid)\"]) and quote non-ASCII x-axis labels in xychart-beta. " +
   "Images may use direct HTTPS URLs or local static PNG/JPEG/WebP files at assets/<ASCII-filename> beside the Markdown (max 32 local images, 10 MiB combined, max 20M pixels each, no animation or symlinks). Source max 2 MiB. " +
-  "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique safe basenames, no symlinks), pass their workspace paths in attachments so readers of the Doc page or shared link can download them directly. " +
+  "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique names, no symlinks), pass them in attachments so readers of the Doc page or shared link can download them directly. Readers see each attachment's name at the top of the page: write it in the Doc's language and say what the file holds, unless the user attached the file or wrote its name. If the Doc mentions the file, use the same name there. " +
   "If the result includes requesterCannotOpenTeamDoc: true, also deliver companion workbooks and data files in chat with send_file() for readers without web console access. " +
-  "On update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list. " +
+  "On update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list, keeping the names read_doc returned for unchanged files. " +
   "Create: pass title (no docId or expectedVersion); default visibility is team. Use private for creator and admins, or specific with sharedWith (exact teammate names, emails or IDs). Only create accepts sharing options. " +
   "Update: pass docId and expectedVersion (from read_doc, no title); keeps URL and sharing. Updating a publicly shared Doc waits for the requester's approval. " +
   "Unchanged source, images, and attachments adds no new version. Returns the reader URL, metadata, and any rendering warnings; link to the returned URL in the reply using a standard Markdown link (e.g. [Title](url)).";
@@ -103,11 +103,16 @@ const publishInputSchema = z
     expectedVersion: z.number().int().positive().optional(),
     data: docDataSchema.optional().describe("Live data for an html page: up to 10 reads that Waka repeats every refreshMinutes (default 60) while people look at it."),
     attachments: z
-      .array(z.string().trim().min(1).max(1000))
+      .array(z.object({
+        path: z.string().trim().min(1).max(1000).describe("Workspace path of the file."),
+        name: z.string().trim().min(1).max(120).describe(
+          "File name readers see and download. If the user attached the file or wrote a file name for it, use that name unchanged. If you, a script or a skill picked the name, write a new one: readable words in the Doc's main language that say what the file holds, with its extension. For a Chinese Doc: 中小企业 AI Agent 帖子明细.csv, not smb-ai-agent-posts.csv. For an English Doc: November ticket counts.csv, not nov-ticket-counts.csv.",
+        ),
+      }).strict())
       .max(DOC_MAX_ATTACHMENTS)
       .optional()
       .describe(
-        "Workspace paths to companion files (e.g. XLSX, CSV, PDF, DOCX) to attach as immutable downloadable snapshots on the Doc page. Whenever publishing a report alongside generated data files, pass their workspace paths here so web and shared-link readers can download them directly. On update, omit to carry forward the base version's attachments; pass [] to remove all attachments.",
+        "Companion files (e.g. XLSX, CSV, PDF, DOCX) to attach as immutable downloadable snapshots on the Doc page. Whenever publishing a report alongside generated data files, pass them here so web and shared-link readers can download them directly. On update, omit to carry forward the base version's attachments; pass [] to remove all attachments.",
       ),
   })
   .strict();
@@ -119,9 +124,17 @@ type PublicUpdateTarget = {
   title: string;
   expectedVersion: number;
   markdownPath?: string;
-  attachments?: string[];
+  attachments?: readonly unknown[];
   fallbackLocale: Locale;
 };
+
+/** The name readers see: characters a file name cannot hold become "-", repeated dots become one, and the file keeps its own extension. */
+export function docAttachmentName(name: string, path: string) {
+  const extension = posix.extname(path);
+  const clean = name.replace(/[\u0000-\u001f\u007f-\u009f/\\<>:"|?*]+/g, "-").trim();
+  const full = !extension || clean.toLowerCase().endsWith(extension.toLowerCase()) ? clean : clean + extension;
+  return full.replace(/\.{2,}/g, ".");
+}
 
 function normalizeUserLocale(value: string | null | undefined): Locale {
   if (value === "zh" || value === "pt-BR" || value === "de") return value;
@@ -202,7 +215,7 @@ function formatPublicDocUpdatePrompt(target: {
   title?: string;
   expectedVersion?: number;
   markdownPath?: string;
-  attachments?: string[];
+  attachments?: readonly unknown[];
   fallbackLocale: Locale;
 }): string {
   const displayTitle = (target.title ?? target.docId).replace(/\s+/g, " ");
@@ -691,14 +704,13 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
             const { directory, sandbox } = await getWorkspace();
             const seenNames = new Set<string>();
             let remaining = DOC_ATTACHMENT_MAX_BYTES;
-            for (const rawAttachmentPath of args.attachments) {
+            for (const attachment of args.attachments) {
               ctx.abortSignal?.throwIfAborted();
-              const resolved = await resolveStrictWorkspaceFile(sandbox, rawAttachmentPath, directory, ctx.abortSignal);
-              const name = posix.basename(resolved);
+              const resolved = await resolveStrictWorkspaceFile(sandbox, attachment.path, directory, ctx.abortSignal);
+              const name = docAttachmentName(attachment.name, resolved);
               const nameKey = name.toLowerCase();
-              if (!isValidDocAttachmentName(name) || seenNames.has(nameKey)) {
-                throw new DocError("invalid_doc");
-              }
+              if (!isValidDocAttachmentName(name)) throw new Error("Give each attachment a file name of up to 120 characters that does not start or end with a dot.");
+              if (seenNames.has(nameKey)) throw new Error("Give each attachment a different name.");
               const fileBytes = await readBoundedWorkspaceFile(sandbox, resolved, remaining, ctx.abortSignal);
               try {
                 validateDocAttachmentBytes(fileBytes);

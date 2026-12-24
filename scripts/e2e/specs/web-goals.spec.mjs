@@ -719,12 +719,12 @@ test("goals: people the owner chose", async (t) => {
 
     // Back to only me asks once, by name. People go first. If the second change fails, the page shows what is true.
     const changes = [];
-    let fail = true;
+    let fail = "people";
     await owner.page.route(`**/api/orgs/*/goals/${goal}`, async (route) => {
       if (route.request().method() !== "PATCH") return route.continue();
       const body = route.request().postDataJSON();
       changes.push(body);
-      return body.action === "visibility" && fail ? route.fulfill({ status: 500, json: { error: "internal_error" } }) : route.continue();
+      return body.action === fail ? route.fulfill({ status: 500, json: { error: "internal_error" } }) : route.continue();
     });
     await see(/^Only me/).click();
     await team_.getByText("Bob and Cleo will lose access to this chat right away. Published Docs keep their own list of readers, which you change in the Doc.").waitFor();
@@ -732,6 +732,12 @@ test("goals: people the owner chose", async (t) => {
     await team_.waitFor({ state: "detached" });
     t.assert.deepEqual(changes, []);
     t.assert.equal((await people()).length, 2);
+    await see(/^Only me/).click();
+    await team_.getByRole("button", { name: "Remove access" }).click();
+    await t.waitFor(() => changes.length === 1, { message: "the first request" });
+    await see(/^Whole team/).and(owner.page.locator(":enabled")).waitFor();
+    t.assert.deepEqual([changes, await visibility(), (await people()).length], [[{ action: "people", memberIds: [] }], "org", 2], "a refused change is the last one");
+    [fail, changes.length] = ["visibility", 0];
     await see(/^Only me/).click();
     await team_.getByRole("button", { name: "Remove access" }).click();
     await t.waitFor(async () => !(await people()).length, { message: "the people to be removed" });
@@ -749,8 +755,7 @@ test("goals: people the owner chose", async (t) => {
     delete talk.removed;
 
     // Chosen people take the place of the whole team.
-    fail = false;
-    changes.length = 0;
+    [fail, changes.length] = [null, 0];
     await see(/^People I choose/).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();
     await share.click();

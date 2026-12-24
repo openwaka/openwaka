@@ -45,6 +45,7 @@ import { emailLocale, requestLocale, type Locale } from "../locale";
 import { invalidateSlackConnections } from "../slack-connection";
 import { removeTeamSites, syncTeamSites } from "./sites";
 import { workspaceBlobStore } from "./blob-runtime";
+import { conversationFilePrefix } from "./chat-file";
 import { memberUploadPartsPrefix } from "./chat-upload";
 import { isOrgAdminRole } from "./org-role";
 import { uninstallSlack } from "./slack-oauth";
@@ -1143,6 +1144,12 @@ export async function deleteAccountForUser(input: {
           await deletePrefixObjects(objects, `${snap.organizationId}/member/${user.id}/`).catch(() => {
             console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_prefix_final", orgId: snap.organizationId, userId: user.id }));
           });
+          for (const chat of snap.chats) {
+            if (chat.platform !== "web" || chat.threadRootId !== snap.memberId) continue;
+            await deletePrefixObjects(objects, conversationFilePrefix(snap.organizationId, chat.id)).catch(() => {
+              console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "chat_files", orgId: snap.organizationId }));
+            });
+          }
           await deletePrefixObjects(objects, memberUploadPartsPrefix(snap.organizationId, user.id)).catch(() => {
             console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "member_uploads_prefix_final", orgId: snap.organizationId, userId: user.id }));
           });

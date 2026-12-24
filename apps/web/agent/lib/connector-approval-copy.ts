@@ -315,14 +315,14 @@ const sharedByNames: Record<Locale, (name: string) => string> = {
   en: name => `shared by ${name}`, zh: name => `由 ${name} 共享`, "pt-BR": name => `compartilhada por ${name}`, de: name => `geteilt von ${name}`,
 };
 
-function channelNotice(service: string, sharedBy: string | null | undefined, locale: Locale) {
+function channelNotice(service: string, sharedBy: string | null | undefined, locale: Locale, web: boolean) {
   const owner = sharedBy && cardText(sharedBy, "waka-slack");
   const account = owner ? sharedByNames[locale](owner) : null;
   return {
-    en: `This uses ${account ? `the ${service} account ${account}` : `your own ${service} account`}. Everyone in this channel can see the result.`,
-    zh: `将使用${account ?? "你自己的"} ${service} 账号。频道里的所有人都能看到结果。`,
-    "pt-BR": `Esta ação usa ${account ? `a conta do ${service} ${account}` : `sua própria conta do ${service}`}. Todos neste canal podem ver o resultado.`,
-    de: `Waka verwendet ${account ? `das ${service}-Konto (${account})` : `dein eigenes ${service}-Konto`}. Alle in diesem Kanal können das Ergebnis sehen.`,
+    en: `This uses ${account ? `the ${service} account ${account}` : `your own ${service} account`}. Everyone in this ${web ? "goal" : "channel"} can see the result.`,
+    zh: `将使用${account ?? "你自己的"} ${service} 账号。${web ? "这个目标" : "频道"}里的所有人都能看到结果。`,
+    "pt-BR": `Esta ação usa ${account ? `a conta do ${service} ${account}` : `sua própria conta do ${service}`}. Todos ${web ? "nesta meta" : "neste canal"} podem ver o resultado.`,
+    de: `Waka verwendet ${account ? `das ${service}-Konto (${account})` : `dein eigenes ${service}-Konto`}. Alle in diesem ${web ? "Ziel" : "Kanal"} können das Ergebnis sehen.`,
   }[locale];
 }
 
@@ -359,7 +359,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
     }
     // A quoted message must never become the offer line of a one-time approval, or claim that a complete card is shortened.
     const quoted = (text: string) => offeredAlwaysApprove(text) || (slack && shownPart(text)) ? `“${text}”` : text;
-    const details = [heading, item.channelService && channelNotice(item.channelService, item.sharedBy, locale), tool, !targeted && quoted(to), subject && fieldNames.subject[locale] + ": " + subject,
+    const details = [heading, item.channelService && channelNotice(item.channelService, item.sharedBy, locale, web), tool, !targeted && quoted(to), subject && fieldNames.subject[locale] + ": " + subject,
       ...(short ? [...extra, quoted(body), ...short.lines, shownPartLine(locale, short.rows)] : [quoted(body), ...extra])];
     if (item.canAlwaysApprove) details.push(alwaysOffer[locale]);
     const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");
@@ -434,7 +434,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
   const slack = channel === "waka-slack";
   const failure = "The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.";
   const title = withAccount(files?.heading ?? heading[locale], source, locale);
-  const notice = input.channelService && channelNotice(input.channelService, input.sharedBy, locale);
+  const notice = input.channelService && channelNotice(input.channelService, input.sharedBy, locale, web);
   const values: Record<string, unknown>[] = files?.rows ?? input.items.map(item => item.input);
   const messages = kinds.some(kind => ["email", "message", "draft", "reply", "forward", "comment", "publish"].includes(kind));
   // Never compare excerpts. Keep paths on the rows even when a file appears twice.

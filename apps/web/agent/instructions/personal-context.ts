@@ -15,6 +15,7 @@ const nobody = defineInstructions({ role: "user", content:
 // current sender. Earlier blocks stay readable, so each one names its owner and the text forbids using the others.
 export default defineDynamic(async ctx => {
   if (!ctx.turn) return null;
+  if (ctx.session.auth.current?.attributes.webAudience) return nobody;
   const actor = await turnNotesReader(ctx);
   const { slackUserId, slackThreadId, teamsUserId } = ctx.session.auth.current?.attributes ?? {};
   const sender = slackUserId ?? teamsUserId;

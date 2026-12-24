@@ -1,4 +1,5 @@
-import { db } from "@waka/db";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { db, tables } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
@@ -43,12 +44,15 @@ export async function resolveMeContext(
 }
 
 async function hasGoals({ organizationId, id }: MembershipRow, userId: string): Promise<boolean> {
-  const [slack, web, goal] = await Promise.all([
+  const { chatParticipant, reminder } = tables;
+  const [slack, web, goal, joined] = await Promise.all([
     isSlackGoalsEnabled(organizationId), isWebGoalsEnabled(organizationId),
     db.query.reminder.findFirst({ where: { organizationId, capMicros: { isNotNull: true },
       OR: [{ createdByUserId: userId, chat: { threadRootId: id } }, { visibility: "org", chat: { platform: "web" } }] }, columns: { id: true } }),
+    db.select({ id: reminder.id }).from(chatParticipant).innerJoin(reminder, eq(reminder.chatId, chatParticipant.chatId))
+      .where(and(eq(chatParticipant.organizationId, organizationId), eq(chatParticipant.memberId, id), isNotNull(reminder.capMicros))).limit(1),
   ]);
-  return Boolean(goal || slack || web);
+  return Boolean(goal || slack || web || joined.length);
 }
 
 function listMemberships(userId: string): Promise<MembershipRow[]> {

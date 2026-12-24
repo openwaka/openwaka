@@ -716,7 +716,7 @@ type KeptMemberCleanupSnapshot = {
   memberId: string;
   waUserId: string | null;
   personalReminders: Array<{ id: string; chatId: string | null }>;
-  chats: Array<{ id: string; platform: string }>;
+  chats: Array<{ id: string; platform: string; threadRootId: string }>;
 };
 
 /** Pre-read one member's private reminders, chats, and WhatsApp link before deleting their personal data in a kept org. */
@@ -736,7 +736,7 @@ export async function loadKeptMemberCleanupSnapshot(
     }),
     db.query.chat.findMany({
       where: { organizationId },
-      columns: { id: true, platform: true },
+      columns: { id: true, platform: true, threadRootId: true },
     }),
   ]);
   return {

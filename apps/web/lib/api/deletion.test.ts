@@ -293,6 +293,9 @@ describe("self-service account and team deletion", () => {
 
     const store = new MemoryBlobStore();
     const objects = store.objects();
+    const sharedFile = `${orgId}/chat-files/${p2pWeb!.id}/hash/report.txt`;
+    await objects.put(sharedFile, Buffer.from("report"), { contentType: "text/plain" });
+    await db.insert(tables.chatParticipant).values({ organizationId: orgId, chatId: p2pWeb!.id, memberId: adminMemberId, addedByUserId: memberUserId });
     const contextPath = `${orgId}/member/${memberUserId}/profile/context.md`;
     await objects.put(contextPath, Buffer.from("Private notes"), { contentType: "text/markdown" });
     await objects.put(`${orgId}/member/${memberUserId}/mine.pdf`, Buffer.from("pdf"), { contentType: "application/pdf" });
@@ -340,6 +343,8 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pWeb!.id)), 0);
     assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
     assert.equal(await db.$count(tables.whatsappLogin, eq(tables.whatsappLogin.waUserId, waUserId)), 0);
+    assert.equal(await objects.head(sharedFile), null);
+    assert.equal(await db.$count(tables.chatParticipant, eq(tables.chatParticipant.chatId, p2pWeb!.id)), 0);
     assert.equal(await objects.head(contextPath), null);
     assert.equal(await objects.head(`${orgId}/member/${memberUserId}/mine.pdf`), null);
     const remainingUploads: string[] = [];

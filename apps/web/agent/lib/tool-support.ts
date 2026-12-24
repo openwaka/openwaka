@@ -12,6 +12,7 @@ import { goalWakeIssuerPrefix, isGoalWake } from "./goal-auth";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
+import { webTurnAllowed } from "./web-conversation";
 import { verifyWebScheduledRun } from "./web-scheduled";
 import { MEMBER_AUTHENTICATORS, verifyInteractiveWhatsapp, verifyScheduledRun } from "./whatsapp-auth";
 
@@ -71,6 +72,7 @@ export async function requireMember(auth: MemberAuth) {
     return scope;
   }
   const attrs = auth.current?.attributes;
+  if (!await webTurnAllowed(auth.current)) throw new Error("This goal conversation has changed.");
   if (scheduledTeamsPrincipal(auth.current)) {
     if (!await teamsRun(auth.current).catch(() => undefined)) throw new Error("teams_recipient_unavailable");
     return scope;

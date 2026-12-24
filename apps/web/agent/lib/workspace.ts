@@ -1,6 +1,6 @@
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
 import { posix } from "node:path";
-import { db, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
+import { db, parseWebThreadId, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
 import type { SandboxSession } from "eve/sandbox";
 import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 
@@ -44,7 +44,12 @@ function workspaceIdentity(auth: Auth) {
   const identity = sessionIdentity(current ? { current } : undefined);
   if (auth.initiator) {
     const owner = sessionIdentity({ current: auth.initiator });
-    if (identity.orgId !== owner.orgId || identity.userId !== owner.userId || identity.memberId !== owner.memberId) {
+    // A shared web session keeps its first speaker as initiator. The live audience
+    // check below still gates every mount, including the return to a private chat.
+    const web = current?.authenticator === "waka-web" && auth.initiator.authenticator === "waka-web" &&
+      current.attributes.webThreadId === auth.initiator.attributes.webThreadId && parseWebThreadId(current.attributes.webThreadId);
+    const sameGoal = web && web.conversation && (current?.attributes.webAudience || web.memberId === identity.memberId);
+    if (identity.orgId !== owner.orgId || (!sameGoal && (identity.userId !== owner.userId || identity.memberId !== owner.memberId))) {
       throw new Error("The session's workspace identity changed.");
     }
   }
@@ -240,7 +245,8 @@ export async function workspaceDirectory(ctx: {
   abortSignal?: AbortSignal;
 }): Promise<string> {
   const auth = ctx.session.auth;
-  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
+  const goal = auth.current?.authenticator === "waka-web" && parseWebThreadId(auth.current.attributes.webThreadId)?.conversation;
+  if (!process.env.VERCEL && !goal && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
   const identity = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);

@@ -7,10 +7,12 @@ export type GoalSummary = {
   id: string;
   app: "web" | "slack";
   mine: boolean;
+  access: "owner" | "participant" | "team";
+  people?: { memberId: string; name: string }[];
   owner: { name: string };
   visibility: "personal" | "org";
   waitingSince: string | null;
-  /** What the goal waits for: a question, or the first line of a card that asks for approval. Only on the member's own goals. */
+  /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for members who only see the overview. */
   waitingFor?: string | null;
   /** The goal waits on a card, not a question. */
   approval?: true;
@@ -30,7 +32,7 @@ export type GoalSummary = {
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
-  /** Only the owner receives private details and the web conversation ID. */
+  /** The owner and participants receive private details and the web conversation ID. */
   conversation?: string;
   doneWhen?: string;
   plan: { step: string; done: boolean }[];

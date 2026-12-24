@@ -30,7 +30,7 @@ export default defineEval<typeof config>({
           const goalId = (await web.history()).goalId;
           if (!goalId) throw new Error("Missing goal " + title);
           const status = (value: string) => f.sql("UPDATE reminder SET status=$1 WHERE id=$2", value, goalId);
-          let minute = Math.floor(Date.now() / 60000) - 10;
+          let minute = Math.floor(Date.now() / 60000) - 60;
           const row = async () => (await f.sql('SELECT status, board, "nextRunAt" FROM reminder WHERE id=$1', goalId))[0];
           const wake = async () => {
             await until(title + " has its next check", async () => (await row()).nextRunAt, f.signal);
@@ -87,7 +87,7 @@ export default defineEval<typeof config>({
             await replied(reply);
             await handled(sent.messageId, text);
           };
-          return { web, thread, session, status, row, wake, next, check, settled, times, replied, reads, joins };
+          return { web, thread, session, status, row, wake, next, check, settled, times, replied, handled, reads, joins };
         };
         const ask = (question: string) => ({ toolName: "ask_question", input: { question } });
         const send = (n: number) => ({ toolName: action, input: message(n) });
@@ -169,17 +169,28 @@ export default defineEval<typeof config>({
         await cards.web.send("Approve", single.click);
         const list = await cards.next(single.interactionId);
         const pick = { ...list.click, ...select(cards.session.id, list, "2") };
-        await cards.web.send("Send selected", { ...pick, batchPreview: "[]" });
-        await f.sql("UPDATE chat_state_cache SET expires_at=now() WHERE cache_key=$1 AND expires_at < now() + interval '5 minutes'",
-          `answered:${encodeURIComponent(list.interactionId)}:${cards.thread}`);
+        for (const wrong of [{ ...pick, batchPreview: "[]" }, list.click]) {
+          f.check((await cards.web.send("Send selected", wrong)).status, "a wrong choice gets through to Waka", 200);
+          await until("the list can be answered again", async () => !(await f.sql("SELECT 1 FROM chat_state_cache WHERE cache_key=$1",
+            `answered:${encodeURIComponent(list.interactionId)}:${cards.thread}`)).length, f.signal);
+        }
         f.check((await cards.web.send("Send selected", pick)).status, "a refused choice can be made again", 200);
         await cards.settled("list after a single mail");
         f.check(sent().slice(3).sort(), "a list behind an approved mail sends the chosen item", ["Review 2", "Review 6"]);
+        const refused = await cards.check({ toolName: batch, input: mailBatch("Orders", 2) }, "Unused.");
+        const early = cards.web.send("Send selected", refused.click);
+        f.script = () => "Pick the mails first.";
+        const why = await cards.web.send("Why did nothing happen?");
+        f.check(why.text.includes("Pick the mails first."), "a message right after a refused choice gets a reply");
+        await cards.handled(why.messageId, "a refused choice");
+        await early;
+        for (const turn of ["check with the refused choice", "question about the refused choice"]) await cards.settled(turn);
 
         // The owner writes while the check still thinks, or while it already writes its card. The card never holds that message back.
         for (const writing of [false, true]) {
           const gate = f.gate(), from = f.models.length, words = writing ? "Use the newest address" : "Use the new address";
           f.script = async (_, i) => {
+            if (i === from + 1 && writing) return [{ toolName: "no_reply", input: {} }];
             if (i !== from) return "Noted: " + words;
             if (!writing) {
               await gate.hold(f.signal);
@@ -196,13 +207,47 @@ export default defineEval<typeof config>({
           };
           await cards.wake();
           await gate.entered;
-          const early = cards.web.send(words);
+          const crossing = cards.web.send(words);
           await until(words + " arrives", async () => await cards.times(words), f.signal);
           gate.release();
-          f.check((await early).text.includes("Noted: " + words), "a message during a check gets a reply: " + words);
+          f.check((await crossing).text.includes("Noted: " + words), "a message during a check gets a reply: " + words);
+          if (writing) await cards.settled("overtaken check");
           await cards.settled(words);
           f.check(sent().includes("Review 7"), "the card that the message overtook sends nothing: " + words, false);
+          await cards.replied("Noted: " + words);
         }
+
+        // Two messages in one check are both read. Its card then waits as usual.
+        const reading = f.gate(), from10 = f.models.length;
+        f.script = async (_, i) => {
+          if (i < from10 + 2) await reading.hold(f.signal);
+          return i > from10 + 2 ? "Sent the tenth." : [send(10)];
+        };
+        await cards.wake();
+        await reading.entered;
+        const remarks = [cards.web.send("Use the port address")];
+        await until("the first remark is read", () => f.models.length === from10 + 2, f.signal);
+        remarks.push(cards.web.send("And copy Anna"));
+        const tenth = await cards.next();
+        reading.release();
+        f.check((await cards.web.send("Approve", tenth.click)).status, "the card waits after two messages", 200);
+        await cards.settled("tenth mail");
+        await Promise.all(remarks);
+        f.check(sent().at(-1), "the card after two messages sends", "Review 10");
+
+        // A check that still works when its goal is paused stops. The message then gets its own turn.
+        const busy = await start("Busy"), working = f.gate(), fromBusy = f.models.length;
+        f.script = async (_, i) => {
+          if (i === fromBusy) await working.hold(f.signal);
+          return i === fromBusy ? "Unused." : "Nothing found yet.";
+        };
+        await busy.wake();
+        await working.entered;
+        await busy.status("paused");
+        const asked = busy.web.send("What did you find so far?");
+        await until("the question arrives", () => busy.times("What did you find so far?"), f.signal);
+        working.release();
+        f.check((await asked).text.includes("Nothing found yet."), "a message to a paused goal gets a reply while its check still works");
 
         // Words that approve a card of the owner's own turn leave nothing behind for the next check.
         const from8 = f.models.length;

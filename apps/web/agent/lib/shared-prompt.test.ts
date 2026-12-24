@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, db, startGoal, tables } from "@waka/db";
-import { dropTestUsers, makeTestMember } from "@waka/db/testing";
+import { changeGoal, db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -15,6 +15,7 @@ import noReply from "../tools/no_reply";
 import { placeholderEmail } from "./slack-member";
 import { rememberProactivePost } from "./slack-proactive-cache";
 import { slackWorkspace } from "./slack-room-fixture";
+import { webGoalRoom } from "./web-conversation";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -142,4 +143,33 @@ test("a conversation keeps the same system prompt and tools with or without a me
   await rememberProactivePost(connection!.id, "DDM", "1.1", { kind: "heartbeat", text: "Two deals went quiet." });
   assert.match(JSON.stringify(await dynamicEvaluate(proactive)(dm)), /Two deals went quiet/);
   assert.deepEqual(await promptPrefix(dm), chat);
+});
+
+test("private web goal prompt returns unchanged, shared speakers have the same tools and no private delivery shortcuts", async t => {
+  const f = await workspace(t);
+  const userId = await makeTestUser();
+  await makeTestMember(f.orgId, userId);
+  t.after(() => dropTestUsers([userId]));
+  const memberId = `m-${f.orgId}-${userId}`;
+  const threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const actor = { app: "web" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  const first = f.makeContext("CROOM");
+  const initiator = memberAuth("waka-web", f, { webThreadId: threadId });
+  async function prefix(identity: typeof f | { orgId: string; userId: string; memberId: string }) {
+    const room = await webGoalRoom(identity, threadId);
+    const current = memberAuth("waka-web", identity, { webThreadId: threadId,
+      ...(room && { webAudience: room.audience, webGoalOwner: room.owner }), ...(room?.participant && { webParticipant: "true" }) });
+    return promptPrefix({ ...first, session: { ...first.session, auth: { current, initiator } }, channel: { metadata: { threadId } } });
+  }
+  const original = await prefix(f);
+  await setGoalPeople(actor, row.id, [memberId]);
+  const owner = await prefix(f);
+  const colleague = await prefix({ orgId: f.orgId, userId, memberId });
+  assert.deepEqual(Object.keys(colleague), Object.keys(owner));
+  assert.deepEqual(colleague, owner);
+  assert.ok(owner["goal.ts:goal"] && owner["docs.ts:read_doc"] && owner["docs.ts:publish_doc"]);
+  assert.deepEqual(Object.keys(owner).filter(key => /:delete_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
+  await setGoalPeople(actor, row.id, []);
+  assert.deepEqual(await prefix(f), original);
 });

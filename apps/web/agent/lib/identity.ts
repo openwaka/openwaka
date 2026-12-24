@@ -19,6 +19,7 @@ export function reminderChatOf(auth: { authenticator: string; attributes: Record
   const { waUserId, telegramUserId, slackThreadId, memberId, webThreadId: threadId } = auth.attributes;
   switch (auth.authenticator) {
     case "waka-web":
+      if (auth.attributes.webAudience) return null; // No private task destination in a shared goal.
       return typeof memberId === "string" && typeof threadId === "string" && parseWebThreadId(threadId)?.memberId === memberId
         ? { platform: "web", channelId: threadId, chatType: "p2p" }
         : null;

@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: A Waka no Slack
-summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, veja gráficos, publique novidades e aprove DMs.
-source: 8a0f80b580a7
+summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
+source: a4f67316ff8b
 ---
 
 ## O que faz
@@ -12,8 +12,6 @@ Envie DM, mencione a Waka ou responda na conversa. Canais e DMs de grupo compart
 Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). Peça mensagens antigas, imagens ou arquivos de até 100 MB.
 
 A Waka saúda canais e lista ferramentas em canais internos verificados com contas da equipe. Quem instala ou abre uma DM vazia recebe boas-vindas. Idioma de quem convidou ou do membro, depois do admin e inglês. Saudações, acenos, `help` em DM, `!stop` e `!mute` são grátis. No canal, `help` custa créditos.
-
-Onde a publicação dispensa revisão, peça um gráfico de barras, linhas, área ou pizza na conversa ou em um relatório agendado. Para mais de 20 pontos por série, mais de 12 fatias ou gráficos interativos, peça um Doc.
 
 ## Disponibilidade e pré-requisitos
 

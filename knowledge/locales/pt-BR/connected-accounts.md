@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 1c8788e3cca6
+source: 9331a5917fb6
 ---
 
 ## O que faz
@@ -32,7 +32,7 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 - Chats diretos aceitam os três tipos. Em canais internos verificados e DMs de grupo do Slack, diga “minha caixa de entrada” para usar sua conta ou uma compartilhada com você. Sem indicação, a Waka prefere a conta da equipe e usa a sua se for a única opção. Sem **Contas da equipe nos canais do Slack**, só valem suas contas privadas não compartilhadas. O [Slack Connect](channel-slack.md) exige essa opção e contas **External**. Salas não verificadas ficam sem acesso.
 - Em Integrações, renomeie, reconecte ou desconecte. No chat, confirme até 20 renomeações por serviço ou uma desconexão. Gerencie contas pessoais e permissões por DM. Renomear mantém o acesso. Desconectar remove a conta e seus dados em [sites](sites.md).
 
-Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no chat. Para outras, a Waka indica quem pode ajudar. Uma única conta expirada mantém nome e acesso, salvo pedido de outra. Se várias expiraram, escolha uma. Conclua o login em uma hora.
+Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no chat. Para outras, a Waka indica quem pode ajudar. Uma única conta expirada mantém nome e acesso, salvo pedido de outra. Se várias expiraram, escolha uma. Conclua o login em uma hora. Se só alguns itens do pedido precisam de uma conta não conectada, a Waka entrega os outros primeiro e depois oferece a conexão.
 
 A Waka pode pedir dados ausentes, como o ID do projeto. Sem permissão, escolha uma conta autorizada ou peça a quem a gerencia para reconectar em Integrações. Com app de login próprio, um admin deve antes habilitar a permissão nas configurações do serviço.
 

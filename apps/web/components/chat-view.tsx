@@ -50,6 +50,7 @@ import {
   WEB_CHAT_INTRO,
   answeredElsewhere,
   answersPrompt,
+  asksEveryone,
   canRestoreDraft,
   clickMessage,
   stopWebSend,
@@ -60,9 +61,11 @@ import {
   scheduledReply,
   splitLeadingSkillCommand,
   webReplyPrefix,
+  withAsides,
   withoutNarration,
   conversationEnd,
   loadContinuedRun,
+  promptInteraction,
   skillReviewId,
   withoutPromptAnswers,
   workingBrowser,
@@ -95,10 +98,16 @@ export type ChatPlace = {
   failed: (retry: () => void) => React.ReactNode;
   onHistory?: (history: { goalId?: string }) => void;
   onSend?: (kind: "message" | "answer") => void;
-  /** The server refused a click: the card is closed, or cannot be answered now. Reads again what the page shows about it. */
+  /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
   onRefused: () => Promise<unknown>;
   /** An approval is open, so a message asks for a change to it. */
   placeholder: (approval: boolean) => string;
+  /** Someone else approves here. This member can write and answer what is asked of everyone. */
+  guest?: boolean;
+  /** Someone else than the one who approves wrote this. */
+  colleague: (message: UIMessage) => boolean;
+  /** Why nothing can be sent now, in place of the message box. */
+  closed?: string | null;
   /** Lays the conversation out. Defined outside any component, so its state lives as long as the conversation. */
   Layout: React.ComponentType<ChatParts>;
 };
@@ -108,6 +117,8 @@ export type ChatParts = {
   messages: UIMessage[];
   /** What each message asks, at the same index. */
   prompts: (ResolvedMessagePrompt | null)[];
+  /** A colleague wrote this message under something that is not theirs to answer. */
+  aside: (index: number) => boolean;
   /** Waka works on something and has shown nothing yet. */
   waiting: boolean;
   /** Waka went on without a stream to this page. */
@@ -128,8 +139,8 @@ export type ChatParts = {
   track: (messageId: string) => (node: HTMLDivElement | null) => void;
   /** One message of Waka's with its card, buttons or sign-in. `readOnly` leaves out what decides a batch card. */
   reply: (index: number, readOnly?: boolean) => React.ReactNode;
-  /** What the member wrote, with its files. */
-  bubble: (message: UIMessage) => React.ReactNode;
+  /** What a person wrote, with its files. `theirs` is someone else's. */
+  bubble: (message: UIMessage, theirs?: boolean) => React.ReactNode;
 };
 
 /** The message Waka is working on without a stream to this page: after a reload, in another tab or on another device. */
@@ -148,6 +159,9 @@ function useSkillCommands(orgId: string | null) {
   return { names, usage: data?.usage === true, reload };
 }
 
+/** The server takes no message here now, or none from this member anymore. */
+const refusal = (error: unknown) => APICallError.isInstance(error) && (error.statusCode === 409 || error.statusCode === 404);
+
 /** The history of a conversation. The main chat has no name: the server knows it from the member and team. */
 export function historyUrl(conversation: string | undefined, watch: string[] = []) {
   const query = new URLSearchParams(conversation ? { conversation } : {});
@@ -165,12 +179,17 @@ export function ChatView({ chatApps, place }: { chatApps: ChatAppId[]; place?: C
   useSkillCommands(orgId);
   const conversation = place?.conversation;
   const read = React.useEffectEvent((body: ChatHistory) => place?.onHistory?.(body));
+  const gone = React.useEffectEvent(() => place?.onRefused());
 
   React.useEffect(() => {
     if (!orgId) return;
     let live = true;
     fetch(historyUrl(conversation), { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+      .then(async (response) => {
+        if (response.ok) return response.json();
+        if (response.status === 404) await gone();
+        throw new Error(String(response.status));
+      })
       .then((body: ChatHistory) => {
         if (!live) return;
         read(body);
@@ -234,13 +253,13 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     messages: initialMessages,
     onError: error => {
       timedOut.current = error.name === "TimeoutError" || (APICallError.isInstance(error) && error.statusCode === 504);
-      refused.current = APICallError.isInstance(error) && error.statusCode === 409;
+      refused.current = refusal(error);
     },
     onFinish: ({ messages: sent, isAbort, isDisconnect, isError }) => {
       submittingOptionRef.current = false;
       const timeout = timedOut.current;
       timedOut.current = false;
-      const conflict = refused.current;
+      const refusedNow = refused.current;
       refused.current = false;
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
@@ -251,9 +270,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       if (last?.role === "assistant" && textOf(last)) {
         setRequest(current => current?.id === user.id ? { ...current, reply: last.id } : current);
       }
-      if (place && conflict && isAnswer(user)) {
-        // Take the click back once the page knows why, so the card does not open again in between.
-        void place.onRefused().finally(() => takeBack(user, priorId, last?.role === "assistant" ? last.id : undefined));
+      if (place && refusedNow) {
+        refuse(user, priorId, last?.role === "assistant" ? last.id : undefined);
         return;
       }
       if (isError && !isDisconnect && !timeout) {
@@ -280,6 +298,18 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
   }
 
+  /** The place takes no click or message now. It goes back once the page knows why, so a card does not open again in between. */
+  function refuse(user: UIMessage, priorId?: string, emptyReplyId?: string) {
+    void place!.onRefused().finally(() => {
+      takeBack(user, priorId, emptyReplyId);
+      if (!isAnswer(user)) keepUnsent(user);
+    });
+  }
+
+  function keepUnsent(user: UIMessage) {
+    setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
+  }
+
   function rejectSend(user: UIMessage, priorId?: string, emptyReplyId?: string) {
     setPaused(true);
     if (user.parts.some(isIntro)) return;
@@ -288,7 +318,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     takeBack(user, priorId, emptyReplyId);
     if (isAnswer(user)) return;
     if (canRestore.current) restoreDraft(user);
-    else setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
+    else keepUnsent(user);
   }
 
   function restoreDraft(user: UIMessage) {
@@ -372,7 +402,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, (history) => {
+  useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)]));
@@ -423,9 +453,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       !(message.role === "user" && message.parts.some(isIntro))),
     [messages, steers, interrupted],
   );
+  const colleague = place?.colleague;
   const visibleItems = React.useMemo(
-    () => visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message) })),
-    [visible],
+    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), colleague: !!colleague?.(message) }))),
+    [visible, colleague],
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
@@ -486,10 +517,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     });
   }, [orgId, request, replyId, streaming]);
 
-  const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled
+  const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled && (!place?.guest || asksEveryone(visibleItems[lastIndex]!))
     ? visibleItems[lastIndex]!.id
     : null;
-  const approvalId = visibleItems[resolvedPrompts.findLastIndex(item => item && !item.disabled && item.prompt.kind === "approval")]?.id ?? null;
+  const approvalId = place?.guest ? null : visibleItems[resolvedPrompts.findLastIndex(item => item && !item.disabled && item.prompt.kind === "approval")]?.id ?? null;
   React.useEffect(() => {
     const card = approvalElement.current?.querySelector("[data-slot=chat-approval-card], [data-slot=chat-batch-approval], [data-slot=goal-plan-card], [role=group]");
     if (!card || !approvalId || seenApproval.current.has(approvalId)) return;
@@ -532,7 +563,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       }
     } catch (error) {
       if (APICallError.isInstance(error) && error.statusCode !== 504) {
-        rejectSend(user);
+        if (place && refusal(error)) refuse(user);
+        else rejectSend(user);
         return;
       }
       // A disconnect can follow admission. Reconcile the exact receipt without replaying.
@@ -550,6 +582,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     setStopFailed(false);
     if (streaming || steers.length) void steer(user);
     else {
+      // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
       setRequest({ id: user.id, started: performance.now() });
       void sendMessage(user);
     }
@@ -596,7 +629,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     }
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
     // Words can only answer the request this page shows, so the server has to know which one that is.
-    const open = place && activePromptId ? resolvedPrompts[lastIndex]!.prompt.options[0]?.answer?.interactionId : undefined;
+    const open = place && activePromptId ? promptInteraction(resolvedPrompts[lastIndex]!.prompt) : undefined;
     submit({ ...queuedUser(item), ...((choice || open) && { metadata: { ...(choice?.budget ?? choice?.always), ...(open && { open }) } }) });
   }
 
@@ -621,6 +654,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     });
   }, [busy, sendMessage, setRequest, setStopFailed, place]);
 
+  // A guest can stop only the turn that took in their own message, and until it says something that may be another one.
+  const stoppable = busy || pending ? !place?.guest || !!(pending ? pending.started : last?.role === "assistant" && rawText(last)) : false;
   const stopTarget = pending?.user.id ?? (streaming ? messages.findLast(message => message.role === "user")?.id : steers[0]?.id);
   const currentTarget = React.useRef(stopTarget);
   React.useLayoutEffect(() => {
@@ -639,8 +674,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       if (!pending) await stop();
       for (const controller of steerControllers.current) controller.abort();
       setInterrupted(current => current.filter(send => send.user.id !== messageId));
-    } catch {
-      setStopFailed(true);
+    } catch (error) {
+      if (place && error instanceof Error && error.message === "404") void place.onRefused();
+      else setStopFailed(true);
     } finally {
       setStopping(false);
     }
@@ -696,23 +732,32 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       />
     );
   };
-  const bubble = (message: UIMessage) => (
+  const bubble = (message: UIMessage, theirs = false) => (
     <>
-      <UserAttachments files={fileParts(message)} />
+      <UserAttachments files={fileParts(message)} theirs={theirs} />
       {textOf(message) ? (
-        <p className="max-w-[85%] rounded-2xl rounded-br-xs bg-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-foreground">
+        <p className={cn("max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-foreground", theirs ? "rounded-bl-xs" : "rounded-br-xs")}>
           <UserMessageText text={textOf(message)} knownSkills={knownSkills} models={commands} />
         </p>
       ) : null}
     </>
   );
+  const closed = place?.closed;
+  const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
-  const composer = (
+  const composer = closed ? (
+    <>
+      {/* Words that were not sent stay readable. An unfinished draft is back in the box once it opens again. */}
+      <RejectedDrafts drafts={draft.trim() ? [...rejected, { id: "draft", role: "user", parts: [{ type: "text", text: draft }] }] : rejected}
+        discard={id => id === "draft" ? setDraft("") : discard(id)} />
+      <p className="border-t border-border pt-4 text-sm text-muted-foreground">{closed}</p>
+    </>
+  ) : (
     <>
       {stopFailed && (busy || pending) ? <p role="alert" className="mb-2 text-sm text-destructive">{t("chatStopError")}</p> : null}
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
-        discard={id => setRejected(current => current.filter(item => item.id !== id))} />
+        discard={discard} />
       {main ? <ChatAppsHint chatApps={chatApps} /> : null}
       <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
         onAction={(action, item) => {
@@ -878,7 +923,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
               )}
             />
           </div>
-          {(busy || pending) && (
+          {stoppable && (
             <button
               type="button"
               onClick={() => void stopTurn()}
@@ -906,8 +951,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
 
   if (place) {
     return (
-      <place.Layout messages={visible} prompts={resolvedPrompts} waiting={waiting} pending={!!pending} streaming={streaming} failed={sendFailed}
-        browser={browser} drop={drop} dropping={dropping} composer={composer} draft={draft} setDraft={setDraft} send={send}
+      <place.Layout messages={visible} prompts={resolvedPrompts} aside={(index) => visibleItems[index]!.aside} waiting={waiting} pending={!!pending} streaming={streaming} failed={sendFailed}
+        browser={browser} drop={closed ? {} : drop} dropping={dropping} composer={composer} draft={draft} setDraft={setDraft} send={send}
         choose={selectPromptOption} track={track} reply={reply} bubble={bubble} />
     );
   }
@@ -1033,10 +1078,10 @@ function ContinuedRun({ orgId, runId, onRemove }: { orgId: string | null; runId:
   );
 }
 
-function RejectedDrafts({ drafts, canRestore, restore, discard }: {
+function RejectedDrafts({ drafts, canRestore = false, restore, discard }: {
   drafts: UIMessage[];
-  canRestore: boolean;
-  restore: (user: UIMessage) => void;
+  canRestore?: boolean;
+  restore?: (user: UIMessage) => void;
   discard: (id: string) => void;
 }) {
   const { t } = useLocale();
@@ -1048,8 +1093,8 @@ function RejectedDrafts({ drafts, canRestore, restore, discard }: {
           <p className="whitespace-pre-wrap break-words">{textOf(user)}</p>
           <p className="break-all text-muted-foreground">{fileParts(user).map(file => file.filename).join(" · ")}</p>
           <div className="mt-2 flex gap-4">
-            <button type="button" disabled={!canRestore} className="font-medium disabled:opacity-50"
-              onClick={() => restore(user)}>{t("chatRestoreDraft")}</button>
+            {restore ? <button type="button" disabled={!canRestore} className="font-medium disabled:opacity-50"
+              onClick={() => restore(user)}>{t("chatRestoreDraft")}</button> : null}
             <button type="button" className="text-muted-foreground"
               onClick={() => discard(user.id)}>{t("chatDiscardDraft")}</button>
           </div>
@@ -1165,11 +1210,12 @@ function AssistantText({
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
 function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  onRead: (history: ChatHistory | null) => void) {
+  onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
+  const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
     if (streaming && !interrupted.length) return;
@@ -1184,6 +1230,7 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (response.ok) history = await response.json() as ChatHistory;
+        else if (response.status === 404) gone();
       } catch {
         // Confirmed deliveries keep polling through a temporary loss of connectivity.
       } finally {
@@ -1328,6 +1375,11 @@ function isIntro(part: UIMessage["parts"][number]) {
 
 function rawText(message: UIMessage) {
   return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+}
+
+/** Who wrote a message, once more than one person can write in the conversation. */
+export function authorOf(message: UIMessage) {
+  return (message.metadata as { author?: { memberId: string; name: string; me: boolean } } | undefined)?.author;
 }
 
 export function textOf(message: UIMessage) {

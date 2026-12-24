@@ -457,6 +457,28 @@ export type ResolvedMessagePrompt = {
   paused?: boolean;
 };
 
+/** The request that words written under a prompt answer, as the server names it. A batch card carries it only in its own marker. */
+export function promptInteraction({ body, options }: ChatPromptParts) {
+  const batch = webBatchCard(body)?.id;
+  return options[0]?.answer?.interactionId ?? batch?.slice(batch.indexOf(".") + 1);
+}
+
+/** Anyone in a goal's conversation may answer what one of its checks asks. Approvals, and what Waka asks its owner in their own turn, are the owner's. */
+export const asksEveryone = ({ id, text }: { id: string; text: string }) =>
+  id.startsWith(webReplyPrefix("")) && parseChatPromptOptions(text)?.kind === "choice";
+
+/** `aside`: written by a colleague who cannot answer what is open, so it leaves that as it is. */
+type PromptMessage = { role: string; text: string; aside?: boolean };
+
+/** Finds what colleagues wrote under something that is not theirs to answer. */
+export function withAsides<T extends { id: string; text: string; colleague: boolean }>(messages: readonly T[]): (T & { aside: boolean })[] {
+  let before: T | undefined;
+  return messages.map((message) => {
+    if (!message.colleague) before = message;
+    return { ...message, aside: message.colleague && !(before && asksEveryone(before)) };
+  });
+}
+
 /** A result or card that Waka posts in the chat without being asked there. */
 const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skillReviewId(text) !== undefined;
 
@@ -464,13 +486,13 @@ const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skill
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own
  * does not move the conversation on, nor does a click on a scheduled run's or a comment's card with the reply to it.
  */
-export function conversationEnd(messages: readonly { role: string; text: string }[]) {
+export function conversationEnd(messages: readonly PromptMessage[]) {
   const answersOwnCard = (at: number) => {
     const click = messages[at]?.role === "user" ? parseClickMessage(messages[at].text) : null;
     return click !== null && (click.interactionId.startsWith("run-") || messages.some(({ role, text }) => role === "assistant" &&
       /<!--waka-comment-(?:card|waiting):/.test(text) && encodeURIComponent(readPromptAnswers(text)[0] ?? "") === click.interactionId));
   };
-  return messages.findLastIndex((message, at) => !(message.role === "assistant"
+  return messages.findLastIndex((message, at) => !message.aside && !(message.role === "assistant"
     ? arrivesOnItsOwn(message.text) || answersOwnCard(at - 1) : answersOwnCard(at)));
 }
 
@@ -484,7 +506,7 @@ export function conversationEnd(messages: readonly { role: string; text: string 
  * older loaded history stays markdown.
  */
 export function resolveChatMessagePrompt(input: {
-  messages: readonly { id: string; role: string; text: string }[];
+  messages: readonly (PromptMessage & { id: string })[];
   index: number;
   busy: boolean;
   waiting: boolean;
@@ -513,7 +535,7 @@ export function resolveChatMessagePrompt(input: {
     if (!later.length || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
   }
 
-  const next = later.find((candidate) => candidate.role === "user" || !arrivesOnItsOwn(candidate.text));
+  const next = later.find((candidate) => !candidate.aside && (candidate.role === "user" || !arrivesOnItsOwn(candidate.text)));
   const inferredSelected = isOpen || record?.selectedLabel ? null
     : prompt.settledLabel ? prompt.settledLabel
     : clicked ? clicked.label

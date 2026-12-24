@@ -20,7 +20,7 @@ import { useLocale } from "@/lib/i18n";
 import { loadErrorText } from "@/lib/org-data";
 import { useCopy } from "@/lib/use-copy";
 
-/** The member's goals: first what waits for them, then the rest, then what teammates share. */
+/** The member's goals: first what waits for them, then the rest, then what teammates share with them or show the team. */
 export function GoalListView() {
   const { t } = useLocale();
   const pathname = usePathname();
@@ -45,9 +45,12 @@ function Goals({ goals, slackUrl, webGoals }: { goals: GoalSummary[]; slackUrl: 
   const waiting = mine.filter((goal) => goal.state === "waiting").sort((a, b) => (a.waitingSince ?? "").localeCompare(b.waitingSince ?? ""));
   const active = mine.filter((goal) => goal.state === "active");
   const open = [...active, ...mine.filter((goal) => goal.state === "paused")];
-  const team = goals.filter((goal) => !goal.mine && !goalEnded(goal));
+  const running = goals.filter((goal) => !goalEnded(goal));
+  const shared = running.filter((goal) => goal.access === "participant");
+  const team = running.filter((goal) => goal.access === "team");
   const ended = goals.filter(goalEnded);
-  const count = waiting.length || active.length;
+  // A shared goal that waits for its owner is still in progress for everyone else.
+  const count = waiting.length || active.length + shared.filter((goal) => goal.state !== "paused").length;
   const title = !count ? t("goalsHeadNone")
     : t(waiting.length ? count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting" : count === 1 ? "goalsHeadActiveOne" : "goalsHeadActive", { count });
   return (
@@ -62,9 +65,10 @@ function Goals({ goals, slackUrl, webGoals }: { goals: GoalSummary[]; slackUrl: 
       {waiting.length ? <ul className="mt-5 divide-y divide-border border-y border-border @max-[640px]/pane:mt-3">{waiting.map((goal) => <WaitingRow key={goal.id} goal={goal} />)}</ul> : null}
       <div className={cn("space-y-10 @max-[640px]/pane:space-y-8", waiting.length ? "mt-10 @max-[640px]/pane:mt-8" : "mt-8")}>
         {/* Without anything from teammates one panel holds it all. */}
-        <GoalGroup goals={team.length ? open : [...open, ...ended]} />
+        <GoalGroup goals={shared.length || team.length ? open : [...open, ...ended]} />
+        <GoalGroup title={t("goalsShared")} goals={shared} />
         <GoalGroup title={t("goalsTeam")} goals={team} />
-        {team.length ? <GoalGroup title={t("goalsEnded")} goals={ended} /> : null}
+        {shared.length || team.length ? <GoalGroup title={t("goalsEnded")} goals={ended} /> : null}
       </div>
     </>
   );

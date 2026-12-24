@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { TeammatePicker } from "@/components/connector-access";
 import { useCredits } from "@/components/starter-reward";
 import {
   AlertDialog,
@@ -16,8 +17,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useWorkbenchOrg } from "@/components/workbench-state";
 import { errorCopyKey } from "@/lib/error-copy";
 import { typedCap } from "@/lib/goal-plan";
+import type { GoalSummary } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 
 function Confirm({ open, title, text, confirm, danger = false, onClose, onConfirm }: {
@@ -49,6 +52,67 @@ export function GoalStopDialog({ title, onStop, ...props }: { open: boolean; tit
 export function GoalShareDialog({ onShare, ...props }: { open: boolean; onClose: () => void; onShare: () => void }) {
   const { t } = useLocale();
   return <Confirm {...props} title={t("goalsShareTitle")} text={t("goalsShareDesc")} confirm={t("goalsShareConfirm")} onConfirm={onShare} />;
+}
+
+type People = NonNullable<GoalSummary["people"]>;
+
+/** Asks once, by name, before anyone loses the conversation. */
+export function GoalPeopleRemoveDialog({ people, onRemove, ...props }: { open: boolean; people: People; onClose: () => void; onRemove: () => void }) {
+  const { t, locale } = useLocale();
+  const names = new Intl.ListFormat(locale).format(people.map(({ name }) => name));
+  return <Confirm {...props} title={t("goalsPeopleRemoveTitle")} text={t("goalsPeopleRemoveDesc", { names })} confirm={t("goalsPeopleRemoveConfirm")} onConfirm={onRemove} />;
+}
+
+/** Who can open the conversation, besides the owner. */
+export function GoalPeopleDialog({ open, onClose, ...props }: {
+  open: boolean; people: People; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[480px]">
+        <PeopleForm {...props} onClose={onClose} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The API accepts at most this many people for one goal. */
+const MAX_PEOPLE = 20;
+
+function PeopleForm({ people, busy, onClose, onSave }: { people: People; busy: boolean; onClose: () => void; onSave: (memberIds: string[]) => Promise<string | null> }) {
+  const { t } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  const [saved] = React.useState(() => people.map(({ memberId }) => memberId));
+  const [selected, setSelected] = React.useState(saved);
+  const [error, setError] = React.useState<string | null>(null);
+  const changed = selected.length !== saved.length || selected.some((id) => !saved.includes(id));
+  const save = async () => {
+    const code = await onSave(selected);
+    if (code) setError(t(errorCopyKey(code)));
+  };
+  return (
+    <form
+      className="grid min-w-0 gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy && changed) void save();
+      }}
+    >
+      <DialogHeader className="pr-8">
+        <DialogTitle>{t("goalsPeopleTitle")}</DialogTitle>
+      </DialogHeader>
+      <TeammatePicker organizationId={orgId} saved={saved} selected={selected} disabled={busy} max={MAX_PEOPLE} hint="goalsPeopleNote" autoFocus
+        onChange={(memberIds) => {
+          setSelected(memberIds);
+          setError(null);
+        }} />
+      {error ? <p role="alert" className="text-2sm text-destructive">{error}</p> : null}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
+        <Button type="submit" disabled={busy || !changed} focusableWhenDisabled>{t(saved.length ? "save" : "goalsPeopleShare")}</Button>
+      </DialogFooter>
+    </form>
+  );
 }
 
 export function GoalCapDialog({ open, onClose, ...props }: {

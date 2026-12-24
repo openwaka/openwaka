@@ -68,7 +68,8 @@ const sse = (...parts) => [...parts.map((part) => JSON.stringify(part)), "[DONE]
 const buttons = (id, labels) => `\n\n${labels.map((label, i) => `${i + 1}. ${label}`).join("\n")}\n\n<!--waka-answers:${encodeURIComponent(JSON.stringify([id, ...labels.map((_, i) => "o" + i)]))}-->`;
 const question = (id, text, options) => text + buttons(id, options);
 const approval = (id, lines) => lines.join("  \n") + buttons(id, ["Approve", "Deny"]);
-const batch = (id, heading, rows) => `<!--waka-batch:session.${id}-->\n${heading}\n${rows.map((row) => `- ${row}`).join("\n")}` + buttons(id, ["Approve", "Deny"]);
+/** A batch card names its request in its own marker only. */
+const batch = (id, heading, rows) => `<!--waka-batch:session.${id}-->\n${heading}\n${rows.map((row) => `- ${row}`).join("\n")}\n\n1. Approve\n2. Deny`;
 /** The card as the goal tool and the web channel write it (lib/goal-plan.ts, agent/channels/web.ts). */
 const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--waka-goal:session.${id}-->  \n` + approval(id, ["Start this goal?", title, `Credit cap · ${cap}`, `Done when · ${doneWhen}`, "Plan",
   ...steps.map((step, i) => `${i + 1}. ${step}`), "Automatic checks can only use accounts approved for this goal.", ...accounts]);
@@ -79,28 +80,35 @@ const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--wa
  * It returns null for a click the server refuses, which leaves nothing in the history.
  * A click or the words under a card go on with the turn that asked. What a check writes has no message in its ID, so neither has what
  * follows an answer to it. While the goal is `paused`, words are a message of their own.
+ * Pages of several members share `all`. Each says who its `viewer` is, and a `shared` history names who wrote what. Its owner knows the
+ * conversation by a short name, everyone else by its full address. Whoever is `removed` finds nothing there.
  */
-async function talks(page, answer) {
-  const all = new Map();
-  const of = (id) => all.get(id) ?? all.set(id, { messages: [] }).get(id);
+async function talks(page, answer, { all = new Map(), viewer } = {}) {
+  const seen = ({ by, ...message }) => by ? { ...message, metadata: { ...message.metadata, author: { ...by, me: by.memberId === viewer?.memberId } } } : message;
+  const of = (address) => {
+    const id = address.split(":").at(-1);
+    return all.get(id) ?? all.set(id, { messages: [] }).get(id);
+  };
   await page.route("**/eve/v1/web**", async (route) => {
-    const request = route.request();
-    if (request.method() !== "POST") {
-      const { messages, goalId, running } = of(new URL(request.url()).searchParams.get("conversation") ?? "chat");
-      return route.fulfill({ json: { messages, ...(goalId && { goalId }), ...(running && { running: { messageId: running, elapsedMs: 1_000 } }) } });
+    const request = route.request(), posted = request.method() === "POST" ? request.postDataJSON() : null;
+    const asked = of(posted?.id ?? new URL(request.url()).searchParams.get("conversation") ?? "chat");
+    if (viewer && asked.removed === viewer.memberId) return route.fulfill({ status: 404 });
+    if (!posted) {
+      const { messages, goalId, running } = asked;
+      return route.fulfill({ json: { messages: messages.map(seen), ...(goalId && { goalId }), ...(running && { running: { messageId: running, elapsedMs: 1_000 } }) } });
     }
-    const body = request.postDataJSON(), message = body.messages.at(-1), talk = of(body.id);
+    const body = posted, message = body.messages.at(-1), talk = asked;
     const said = message.parts.filter((part) => part.type === "text").map((part) => part.text).join("");
-    talk.messages.push({ ...message, metadata: { at: new Date().toISOString() } });
-    talk.running = message.id;
+    talk.messages.push({ ...message, metadata: { at: new Date().toISOString() }, ...(talk.shared && { by: viewer }) });
+    if (!talk.shared) talk.running = message.id;
     const text = await answer({ said, metadata: message.metadata, conversation: body.id, talk });
     if (text === null) {
-      talk.messages.pop();
+      talk.messages.splice(talk.messages.findIndex(({ id }) => id === message.id), 1);
       delete talk.running;
       return route.fulfill({ status: 409 });
     }
     const card = /^\[waka:answer:([^\]]+)\]/.exec(said)?.[1] ?? (talk.paused ? undefined : message.metadata?.open);
-    const check = talk.messages.some(({ id, parts }) => card && id.startsWith("reply::") && parts[0].text.includes(encodeURIComponent(`["${card}"`)));
+    const check = talk.messages.some(({ id, parts }) => card && id.startsWith("reply::") && (parts[0].text.includes(encodeURIComponent(`["${card}"`)) || parts[0].text.includes(`.${card}-->`)));
     const id = `reply:${check ? "" : encodeURIComponent(message.id)}:${talk.messages.length}`;
     talk.messages.push({ id, role: "assistant", parts: [{ type: "text", text }], metadata: { at: new Date().toISOString() } });
     delete talk.running;
@@ -337,7 +345,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await teammate.goto(`${web.url}/goals/${goalId}`);
     await teammate.getByText("Goal not found").waitFor({ timeout: 60_000 });
     await facts.getByRole("radio", { name: /Whole team/ }).click();
-    await dialog.getByText("What counts as done, the chat and what Waka asks you").waitFor();
+    await dialog.getByText("not what counts as done, the chat or what Waka asks you").waitFor();
     t.assert.equal(await page.locator("aside input[value=personal]").isChecked(), true, "nothing changes before the answer");
     await t.screenshot(page, "share", { caption: "Sharing says exactly what others will see.", fullPage: false });
     await dialog.getByRole("button", { name: "Show it to the team" }).click();
@@ -456,8 +464,8 @@ test("goals: from the first sentence to the result", async (t) => {
     await event("waka_goal_draft_opened", { resumed: true });
     await event("waka_goal_draft_started");
     await event("waka_goal_plan_decided", { decision: "approved", cap_changed: true, surface: "goal" });
-    await event("waka_goal_answered", { kind: "question", method: "button" });
-    await event("waka_goal_answered", { kind: "approval", method: "button" });
+    await event("waka_goal_answered", { kind: "question", method: "button", by: "owner" });
+    await event("waka_goal_answered", { kind: "approval", method: "button", by: "owner" });
     await event("waka_goal_changed", { action: "visibility" });
     t.assert.doesNotMatch(JSON.stringify(t.posthog.events.filter((item) => item.event.startsWith("waka_goal"))), /café|Robin|harbor|Saturday|Weekdays/);
     for (const each of [page, teammate]) t.assert.deepEqual(each.errors.filter((error) => !error.includes("404")), []);
@@ -465,6 +473,345 @@ test("goals: from the first sentence to the result", async (t) => {
     await close();
   }
 }, { timeout: 200_000, billing: true });
+
+test("goals: people the owner chose", async (t) => {
+  const { ada, bob, team, members, seed, board, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
+  try {
+    const cleo = await t.member(ada, team, "Cleo");
+    const [{ id: cleoId }] = await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, cleo.userId]);
+    const by = { ada: { memberId: members.get(ada), name: "Ada" }, bob: { memberId: members.get(bob), name: "Bob" }, cleo: { memberId: cleoId, name: "Cleo" } };
+    const conversation = "goal-" + "p".repeat(32), title = "Book ten café interviews";
+    const goal = await seed(ada, {
+      title, conversation, cap: 3000, spent: 400, next: hours(20), visibility: "personal",
+      board: { doneWhen: "Ten interviews have a confirmed time", progress: "6 of 10 interviews booked", plan: [{ step: "Pick 30 cafés", done: true }, { step: "Invite in batches", done: false }] },
+    });
+    const all = new Map(), sent = [];
+    const now = () => new Date().toISOString();
+    const talk = { goalId: goal, shared: true, messages: [
+      { id: "m1", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "Weekdays only, please" }] },
+      { id: "reply:m1:1", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: "Understood. I only offer weekdays." }] },
+    ] };
+    all.set(conversation, talk);
+    let decided = Promise.resolve(), refuse = false;
+    const setStatus = (status) => t.query("UPDATE reminder SET status=$2 WHERE id=$1", [goal, status]);
+    const answer = (who) => async ({ said, metadata }) => {
+      sent.push({ who, said, metadata });
+      if (refuse) {
+        await setStatus("paused");
+        return null;
+      }
+      if (who !== "ada") await decided;
+      if (metadata?.open === "room") await board(goal, { waitingFor: null, waitingSince: null });
+      return `Noted for ${who}: ${said.replace(/^\[.*?\] /, "")}`;
+    };
+    const open = async (user, who) => {
+      const page = await visitorPage(t, user, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+      await talks(page, answer(who), { all, viewer: by[who] });
+      return { page, main: page.getByRole("main"), facts: page.getByRole("complementary", { name: "Plan and credits" }), box: page.getByRole("textbox", { name: "Message Waka" }) };
+    };
+    const people = async () => (await t.query('SELECT "memberId" FROM chat_participant p JOIN reminder r ON r."chatId"=p."chatId" WHERE r.id=$1 ORDER BY 1', [goal])).map((row) => row.memberId);
+    const visibility = async () => (await t.query("SELECT visibility FROM reminder WHERE id=$1", [goal]))[0].visibility;
+    const focused = (locator) => locator.evaluate((element) => element === document.activeElement);
+
+    const owner = await open(ada, "ada"), guest = await open(bob, "bob");
+    await guest.page.goto(`${web.url}/goals/${goal}`);
+    await guest.page.getByText("Goal not found").waitFor({ timeout: 90_000 });
+
+    // The owner picks someone with the keyboard. The dialog says what they will read, and nothing changes before Share.
+    await owner.page.goto(`${web.url}/goals/${goal}`);
+    const see = (name) => owner.facts.getByRole("group", { name: "Who can see it" }).getByRole("radio", { name });
+    await see(/^Only me/).waitFor({ timeout: 90_000 });
+    t.assert.equal(await see(/./).count(), 3);
+    t.assert.equal(await see(/^Only me/).isChecked(), true);
+    await owner.main.getByText("Weekdays only, please").waitFor();
+    t.assert.equal(await owner.main.getByText("Ada", { exact: true }).count(), 0, "one’s own words carry no name");
+    await see(/^Only me/).focus();
+    await owner.page.keyboard.press("ArrowDown");
+    const dialog = owner.page.getByRole("dialog", { name: "Choose who can read everything" });
+    await dialog.getByText("They can read the whole conversation, including anything Waka read from your accounts and files. Automatic checks keep using the accounts you approved for this goal, and they see those results too.").waitFor();
+    t.assert.equal(await owner.page.locator("aside input[value=personal]").isChecked(), true, "nothing changes before Share");
+    const search = dialog.getByRole("searchbox", { name: "Search teammates" });
+    const share = dialog.getByRole("button", { name: "Share" });
+    await search.waitFor();
+    t.assert.equal(await focused(search), true, "the dialog begins with the search");
+    t.assert.deepEqual(await dialog.getByRole("checkbox").evaluateAll((boxes) => boxes.map((box) => box.closest("label").innerText.split("\n").filter((line) => line.length > 1)[0])), ["Bob", "Cleo"], "the owner is not in the list");
+    t.assert.equal(await share.isDisabled() || await share.getAttribute("aria-disabled") === "true", true);
+    await owner.page.keyboard.type("bo");
+    await dialog.getByRole("checkbox", { name: /Cleo/ }).waitFor({ state: "detached" });
+    await owner.page.keyboard.press("Tab");
+    t.assert.equal(await focused(dialog.getByRole("checkbox", { name: /Bob/ })), true);
+    await owner.page.keyboard.press("Space");
+    await dialog.getByRole("status").getByText("1/20 selected").waitFor();
+    await t.screenshot(owner.page, "people-dialog", { caption: "The owner chooses who can read everything.", fullPage: false });
+    await search.focus();
+    await owner.page.keyboard.press("Enter");
+    t.assert.equal(await dialog.count(), 1, "Enter in the search shares nothing");
+    await share.click();
+    await dialog.waitFor({ state: "detached" });
+    t.assert.deepEqual(await people(), [by.bob.memberId]);
+    t.assert.equal(await see(/^People I choose/).isChecked(), true);
+    await owner.facts.getByText(/^Bob\s*Change$/).waitFor();
+    t.assert.equal(await visibility(), "personal");
+    await t.screenshot(owner.page, "people-chosen", { caption: "The chosen people stand under the choice." });
+
+    // The added person finds the goal in a group of its own. It never waits for them.
+    await board(goal, { waitingFor: "Is 40 minutes fine?", waitingSince: hours(-1) });
+    await guest.page.goto(web.url + "/goals");
+    const row = guest.page.getByRole("region", { name: "Shared with me" }).getByRole("link", { name: new RegExp(title) });
+    await row.getByText(/^Ada · /).waitFor({ timeout: 30_000 });
+    await guest.page.getByRole("heading", { name: "1 goal in progress", level: 1 }).waitFor();
+    t.assert.equal(await goalsLink(guest.page).getByLabel(/waiting for you/).count(), 0, "it waits for its owner only");
+    await t.screenshot(guest.page, "people-list", { caption: "A goal someone shared with the member." });
+    await board(goal, { waitingFor: null, waitingSince: null });
+    await row.click();
+
+    // They see the same conversation, plan and credits, and control nothing but their own words.
+    await guest.main.getByText("Understood. I only offer weekdays.").waitFor({ timeout: 30_000 });
+    await guest.main.getByText("Ada’s goal").waitFor();
+    await guest.main.getByText("Ada", { exact: true }).waitFor();
+    await guest.facts.getByText("Ten interviews have a confirmed time").waitFor();
+    await guest.facts.getByText("400 / 3,000").waitFor();
+    await guest.facts.getByText("Ada and Bob").waitFor();
+    for (const name of ["Pause", "Stop", "Change cap", "Change"]) t.assert.equal(await guest.main.getByRole("button", { name, exact: true }).count(), 0, name);
+    t.assert.equal(await guest.main.getByRole("radio").count(), 0);
+    await guest.box.fill("I can call two of them");
+    await guest.box.press("Enter");
+    await guest.main.getByText("Noted for bob: I can call two of them").waitFor();
+    await guest.box.fill("On Tuesday");
+    await guest.box.press("Enter");
+    await guest.main.getByText("Noted for bob: On Tuesday").waitFor();
+    t.assert.equal(sent.at(-1).metadata, undefined);
+    await t.screenshot(guest.page, "people-guest", { caption: "The goal as an added person sees it." });
+
+    // Names stand above what others wrote, once for lines in a row. Their words are on the left, one’s own on the right.
+    talk.messages.push(...[[by.cleo, "I know the owner of Café Nord"], [by.cleo, "She is back on Monday"], [by.bob, "Then I call her on Monday"]].map(([who, text], i) => (
+      { id: "c" + i, role: "user", by: who, metadata: { at: now() }, parts: [{ type: "text", text }] })));
+    await owner.page.reload();
+    await owner.main.getByText("Then I call her on Monday").waitFor({ timeout: 30_000 });
+    const names = () => owner.page.getByRole("log").evaluate((log) => [...log.querySelectorAll("p")].filter((p) => ["Ada", "Bob", "Cleo"].includes(p.textContent)).map((p) => p.textContent + (p.getBoundingClientRect().width > 2 ? "" : " hidden")));
+    t.assert.deepEqual(await names(), ["Bob", "Bob", "Cleo", "Cleo hidden", "Bob"], "the name again for a screen reader only");
+    const left = (page, text) => page.getByRole("log").getByText(text, { exact: true }).evaluate((element) => element.getBoundingClientRect().left - element.closest("[role=log]").getBoundingClientRect().left);
+    t.assert.ok(await left(owner.page, "On Tuesday") < 100, "someone else’s words begin on the left");
+    t.assert.ok(await left(owner.page, "Weekdays only, please") > 300, "one’s own words stay on the right");
+    await t.screenshot(owner.page, "people-conversation", { caption: "Three people write in one conversation." });
+
+    // Without the owner a colleague can answer what a check asks. The choices are words, and the goal goes on.
+    const check = (id, text) => talk.messages.push({ id: "reply::session:" + id, role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text }] });
+    const lead = guest.page.locator("[data-lead]");
+    const waits = guest.main.getByText("Waiting for Ada. Waka reads your messages after that.");
+    const mayAnswer = guest.main.getByText("Waka is waiting for an answer. You can give it too.");
+    check("room", question("room", "Which day suits Café Nord?", ["Monday", "Friday"]));
+    await board(goal, { waitingFor: "Which day suits Café Nord?", waitingSince: hours(-1) });
+    await guest.page.reload();
+    await lead.filter({ hasText: /^Which day suits Café Nord\?$/ }).waitFor({ timeout: 30_000 });
+    await mayAnswer.waitFor();
+    t.assert.deepEqual(await guest.main.getByRole("log").getByRole("listitem").allInnerTexts(), ["Monday", "Friday"]);
+    t.assert.equal(await guest.main.getByRole("button", { name: /^(Monday|Friday)$/ }).count(), 0);
+    await guest.facts.getByText("Continues with an answer").waitFor();
+    await t.screenshot(guest.page, "people-guest-question", { caption: "A question from a check, which an added person can answer." });
+    await guest.box.fill("Friday");
+    await guest.box.press("Enter");
+    await guest.main.getByText("Noted for bob: Friday").waitFor();
+    t.assert.deepEqual(sent.at(-1), { who: "bob", said: "Friday", metadata: { open: "room" } }, "an answer names its question, whoever gives it");
+    await mayAnswer.waitFor({ state: "detached" });
+    await t.waitFor(() => t.posthog.events.some(({ event, properties }) => event === "waka_goal_answered" && properties.by === "participant" && properties.kind === "question" && properties.method === "message"), { message: "the answer to be counted" });
+    await owner.page.reload();
+    await owner.main.getByText("Noted for bob: Friday").waitFor({ timeout: 30_000 });
+    t.assert.deepEqual((await names()).slice(-2), ["Bob", "Bob"], "the answer stands under who gave it");
+
+    // What Waka asks the owner in their own turn waits for the owner.
+    let release;
+    decided = new Promise((resolve) => { release = resolve; });
+    talk.messages.push({ id: "m9", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "Plan the next batch" }] },
+      { id: "reply:m9:1", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: question("size", "How many cafés at once?", ["Five", "Ten"]) }] });
+    await board(goal, { waitingFor: "How many cafés at once?", waitingSince: hours(-1) });
+    await guest.page.reload();
+    await lead.filter({ hasText: /^How many cafés at once\?$/ }).waitFor({ timeout: 30_000 });
+    await waits.waitFor();
+    t.assert.equal(await mayAnswer.count(), 0);
+    await guest.box.fill("Ten");
+    await guest.box.press("Enter");
+    await guest.main.getByText("Ten", { exact: true }).waitFor();
+    t.assert.deepEqual([sent.at(-1).who, sent.at(-1).metadata], ["bob", undefined]);
+    await waits.waitFor();
+    await owner.page.reload();
+    await owner.main.getByRole("button", { name: "Ten", exact: true }).click({ timeout: 30_000 });
+    await owner.main.getByText("Noted for ada: Ten").waitFor();
+    release();
+    await guest.main.getByText("Noted for bob: Ten").waitFor();
+
+    // A batch card names its request too.
+    check("batch", batch("batch", "Send 2 emails?", ["To: robin@harbor.example", "To: tess@harbor.example"]));
+    await board(goal, { waitingFor: "Send 2 emails?", approval: "Send 2 emails?", waitingSince: hours(-1) });
+    await owner.page.reload();
+    await owner.main.getByText("tess@harbor.example").first().waitFor({ timeout: 30_000 });
+    await owner.page.getByPlaceholder("Say what to change instead of approving").fill("Only Robin");
+    await owner.page.keyboard.press("Enter");
+    await owner.main.getByText("Noted for ada: Only Robin").waitFor();
+    t.assert.deepEqual(sent.at(-1).metadata, { open: "batch" });
+    await owner.main.getByText("tess@harbor.example").waitFor();
+    t.assert.equal(await owner.main.getByText("Deny", { exact: true }).count(), 0, "a decided batch lists no choices");
+
+    // While Waka waits for the owner the others read the card without its buttons, and what they write leaves it open.
+    decided = new Promise((resolve) => { release = resolve; });
+    check("mail", approval("mail", ["Send this email?", "To: mara@harbor.example", "Saturday works."]));
+    await board(goal, { waitingFor: "Send this email?", approval: "Send this email?", waitingSince: hours(-1) });
+    await guest.page.reload();
+    await lead.filter({ hasText: "Send this email?" }).waitFor({ timeout: 30_000 });
+    await waits.waitFor();
+    await guest.main.getByText("mara@harbor.example").waitFor();
+    await guest.facts.getByText("Continues when Ada decides").waitFor();
+    await guest.main.getByText("Waiting for an answer", { exact: true }).first().waitFor();
+    const choices = (main) => main.getByRole("button", { name: /^(Approve|Deny)$/ });
+    t.assert.equal(await choices(guest.main).count(), 0);
+    await guest.box.fill("Approve");
+    await guest.box.press("Enter");
+    await t.waitFor(() => sent.at(-1).said === "Approve", { message: "the message to be sent" });
+    t.assert.deepEqual([sent.at(-1).who, sent.at(-1).metadata], ["bob", undefined], "a colleague’s words name no card");
+    await guest.main.getByText("Approve", { exact: true }).waitFor();
+    await waits.waitFor();
+    t.assert.equal(await guest.main.getByRole("button", { name: "Stop" }).count(), 0, "nothing of theirs runs yet");
+    t.assert.equal(await guest.main.getByText(/approved/).count(), 0);
+    await t.screenshot(guest.page, "people-guest-waiting", { caption: "Waka waits for the owner and reads the colleague’s words after that." });
+    await owner.page.reload();
+    await owner.page.locator("[data-lead]").filter({ hasText: "Send this email?" }).waitFor({ timeout: 30_000 });
+    await owner.main.getByText("Approve", { exact: true }).first().waitFor();
+    t.assert.equal(await choices(owner.main).count(), 2, "a colleague’s “Approve” leaves the card open");
+    t.assert.equal(await owner.main.getByText("Bob", { exact: true }).last().isVisible(), true);
+    await owner.page.getByPlaceholder("Say what to change instead of approving").fill("Not on Saturday");
+    await owner.page.keyboard.press("Enter");
+    await owner.main.getByText("Noted for ada: Not on Saturday").waitFor();
+    t.assert.deepEqual(sent.at(-1), { who: "ada", said: "Not on Saturday", metadata: { open: "mail" } }, "the owner’s words name the card above the colleague’s");
+    await owner.main.getByText("No longer open: Send this email").waitFor();
+    await board(goal, { waitingFor: null, approval: null, waitingSince: null });
+    release();
+    await guest.main.getByText("Noted for bob: Approve").waitFor();
+
+    // Paused: nobody but the owner can write. Words that crossed the pause are kept.
+    refuse = true;
+    await guest.box.fill("One more thing");
+    await guest.box.press("Enter");
+    await guest.main.getByText("This goal is paused. You can write again when Ada resumes it.").waitFor();
+    refuse = false;
+    t.assert.equal(await guest.main.getByRole("textbox").count(), 0);
+    t.assert.equal(await guest.main.getByRole("alert").count(), 0, "that is no error");
+    await guest.main.getByText("One more thing").waitFor();
+    t.assert.equal(await guest.main.getByRole("button", { name: "Resume" }).count(), 0);
+    await t.screenshot(guest.page, "people-guest-paused", { caption: "A paused goal takes no messages from others." });
+    await setStatus("active");
+    await guest.page.reload();
+    await guest.box.waitFor({ timeout: 30_000 });
+
+    // The whole team, while people are chosen: they stay, and their names too.
+    const team_ = owner.page.getByRole("alertdialog");
+    await owner.page.reload();
+    await see(/^Whole team/).click({ timeout: 30_000 });
+    await team_.getByRole("button", { name: "Show it to the team" }).click();
+    await owner.facts.getByText(/^Bob can also read the chat and write\.\s*Change$/).waitFor();
+    t.assert.equal(await see(/^Whole team/).isChecked(), true);
+    t.assert.deepEqual([await visibility(), await people()], ["org", [by.bob.memberId]]);
+    await t.screenshot(owner.page, "people-and-team", { caption: "The whole team sees the overview, and the chosen people stay." });
+    await owner.facts.getByRole("button", { name: "Change", exact: true }).click();
+    await dialog.getByRole("checkbox", { name: /Cleo/ }).check();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await owner.facts.getByText(/^Bob, Cleo can also/).waitFor();
+    t.assert.equal(await visibility(), "org", "changing the people leaves the rest");
+
+    // Back to only me asks once, by name. People go first. If the second change fails, the page shows what is true.
+    const changes = [];
+    let fail = true;
+    await owner.page.route(`**/api/orgs/*/goals/${goal}`, async (route) => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      const body = route.request().postDataJSON();
+      changes.push(body);
+      return body.action === "visibility" && fail ? route.fulfill({ status: 500, json: { error: "internal_error" } }) : route.continue();
+    });
+    await see(/^Only me/).click();
+    await team_.getByText("Bob and Cleo will lose access to this chat right away. Published Docs keep their own list of readers, which you change in the Doc.").waitFor();
+    await owner.page.keyboard.press("Escape");
+    await team_.waitFor({ state: "detached" });
+    t.assert.deepEqual(changes, []);
+    t.assert.equal((await people()).length, 2);
+    await see(/^Only me/).click();
+    await team_.getByRole("button", { name: "Remove access" }).click();
+    await t.waitFor(async () => !(await people()).length, { message: "the people to be removed" });
+    await owner.facts.getByText(/can also read the chat/).waitFor({ state: "detached" });
+    t.assert.deepEqual(changes, [{ action: "people", memberIds: [] }, { action: "visibility", visibility: "personal" }]);
+    t.assert.equal(await see(/^Whole team/).isChecked(), true, "the team still sees it");
+
+    // Whoever was removed keeps what the team sees after their next request, whether they write or stop a reply.
+    const summary = guest.main.getByText("Pick 30 cafés");
+    talk.removed = by.bob.memberId;
+    await guest.box.fill("Still here?");
+    await guest.box.press("Enter");
+    await guest.box.waitFor({ state: "detached" });
+    await summary.first().waitFor();
+    t.assert.equal(await guest.main.getByText("Understood. I only offer weekdays.").count(), 0);
+    delete talk.removed;
+    await t.api(ada, `/api/orgs/${team.id}/goals/${goal}`, { method: "PATCH", body: { action: "people", memberIds: [by.bob.memberId] } });
+    talk.messages.push({ id: "b9", role: "user", by: by.bob, metadata: { at: now() }, parts: [{ type: "text", text: "Call the others too" }] });
+    talk.running = "b9";
+    await guest.page.reload();
+    await guest.main.getByRole("button", { name: "Stop" }).waitFor({ timeout: 30_000 });
+    await t.api(ada, `/api/orgs/${team.id}/goals/${goal}`, { method: "PATCH", body: { action: "people", memberIds: [] } });
+    talk.removed = by.bob.memberId;
+    await guest.main.getByRole("button", { name: "Stop" }).click();
+    await guest.box.waitFor({ state: "detached" });
+    await summary.first().waitFor();
+    t.assert.equal(await guest.main.getByRole("alert").count(), 0);
+    delete talk.running;
+
+    // A private goal is not there for anyone else.
+    fail = false;
+    await see(/^Only me/).click();
+    await t.waitFor(async () => await visibility() === "personal", { message: "the goal to be private" });
+    await guest.page.reload();
+    await guest.page.getByText("Goal not found").waitFor({ timeout: 30_000 });
+    delete talk.removed;
+
+    // A finished goal can still be shared. The others read it and cannot write.
+    await setStatus("completed");
+    await owner.page.reload();
+    await see(/^People I choose/).click({ timeout: 30_000 });
+    await dialog.getByRole("checkbox", { name: /Bob/ }).check();
+    await share.click();
+    await owner.facts.getByText(/^Bob\s*Change$/).waitFor();
+    t.assert.equal(await see(/^Whole team/).count(), 0);
+    await guest.page.goto(`${web.url}/goals/${goal}`);
+    await guest.main.getByText("This goal has ended, so you can’t write here anymore.").waitFor({ timeout: 30_000 });
+    await guest.main.getByText(/Finished .*, 400 credits used/).waitFor();
+    t.assert.equal(await guest.main.getByRole("textbox").count(), 0);
+    await t.screenshot(guest.page, "people-guest-done", { caption: "A finished goal, as an added person sees it." });
+    await owner.facts.getByRole("button", { name: "Change", exact: true }).click();
+    await dialog.getByRole("checkbox", { name: /Bob/ }).uncheck();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await team_.getByText("Bob will lose access to this chat right away.").waitFor();
+    await team_.getByRole("button", { name: "Remove access" }).click();
+    await t.waitFor(async () => !(await people()).length, { message: "Bob to be removed" });
+
+    // Alone in the team there is nobody to choose, so the choice leads to the invitation.
+    await t.query('DELETE FROM member WHERE "organizationId"=$1 AND id<>$2', [team.id, by.ada.memberId]);
+    await owner.page.reload();
+    await owner.facts.getByRole("link", { name: "Invite someone to your team first" }).click({ timeout: 30_000 });
+    await owner.page.waitForURL("**/members");
+
+    // The main chat is not a goal: its messages name no card.
+    talk.shared = false;
+    all.set("chat", { messages: [
+      { id: "x1", role: "user", metadata: { at: now() }, parts: [{ type: "text", text: "Write to Robin" }] },
+      { id: "reply:x1:1", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: approval("main", ["Send this email?", "To: robin@harbor.example"]) }] },
+    ] });
+    await owner.page.goto(web.url + "/chat");
+    await choices(owner.main).first().waitFor({ timeout: 60_000 });
+    await owner.box.fill("Make it shorter");
+    await owner.box.press("Enter");
+    await owner.main.getByText("Noted for ada: Make it shorter").waitFor();
+    t.assert.equal(sent.at(-1).metadata, undefined);
+    for (const { page } of [owner, guest]) t.assert.deepEqual(page.errors.filter((error) => !/40[49]|500/.test(error)), []);
+  } finally {
+    await close();
+  }
+}, { timeout: 240_000, billing: true });
 
 test("goals: Slack goals, a teammate's goal, phones and languages", async (t) => {
   const { ada, bob, team, members, seed, web, close } = await workspace(t);

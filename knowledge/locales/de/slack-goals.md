@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Slack
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 2c1d3aaff70a
+source: 609c178bd978
 ---
 
 ## Überblick
@@ -23,11 +23,11 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web können Sie ohne Slack starten
 
 ## Grenzen
 
-- Mit **Ganzes Team** teilen Sie Titel, Ihren Namen, Status, Plan, Fortschritt, nächsten Prüftermin, Credits und Ergebnis. **Nur ich** verbirgt die Übersicht vor dem Team. Beide Einstellungen lassen die Teilnehmerliste des Chats unverändert. Ein Admin kann das Limit eines für das Team sichtbaren Webziels nur ändern, wenn niemand hinzugefügt wurde.
-- Sie können bis zu 20 Teammitglieder hinzufügen, auch nach Abschluss des Ziels. Sie können den gesamten Chat lesen und Dateien öffnen, die während der Freigabe gesendet wurden. Frühere private Dateilinks bleiben privat. Solange das Ziel aktiv ist, können sie auch schreiben. Wenn Sie jemanden entfernen, endet der Zugriff auf den Chat und die dort geteilten Dateien.
+- Auf der Seite eines Webziels gibt es unter **Wer es sehen kann** drei Möglichkeiten. Mit **Nur ich** sieht niemand sonst das Ziel. Mit **Ausgewählte Personen** erhalten bis zu 20 Teammitglieder eine E-Mail mit Link, lesen den gesamten Chat und öffnen Dateien, die während der Freigabe gesendet wurden. Frühere private Dateilinks bleiben privat. Mit **Ganzes Team** sehen alle Titel, Ihren Namen, Status, Plan, Fortschritt, nächsten Prüftermin, Credits und Ergebnis, aber nicht den Chat. Bereits ausgewählte Personen behalten ihren Zugriff. Ein Admin kann das Limit eines für das Team sichtbaren Ziels nur ändern, wenn niemand hinzugefügt wurde.
+- Ausgewählte Personen können schreiben, solange das Ziel aktiv ist. Sie können beantworten, was Waka bei einer Prüfung fragt. Freigaben warten auf Sie. Mit **Ändern** entfernen Sie einzelne Personen, mit **Nur ich** alle. Damit endet der Zugriff auf den Chat und die dort geteilten Dateien. Sie können Personen auch nach Abschluss des Ziels hinzufügen.
 - Bei einem geteilten Ziel im Web können nur die aktuellen Chatteilnehmer und Team-Admins ein neues [Doc](online-docs.md) öffnen. Es gehört der Person, die es angefordert hat, bei automatischen Prüfungen der Person, die das Ziel erstellt hat. Spätere Änderungen am Teilnehmerkreis ändern den Zugriff auf bestehende Docs nicht. Waka kann hier Docs aktualisieren, die alle Beteiligten lesen können oder die hier erstellt wurden. Ein öffentlicher Link oder eine Freigabe für das ganze Team oder für Personen außerhalb des Ziels verhindert die Aktualisierung.
 - Sobald andere am Chat teilnehmen, liest Waka keine persönlichen Dateien oder privaten Notizen. Hinzugefügte Personen können nur Teamkonten nutzen. Waka fragt Sie vor der Nutzung Ihres persönlichen Kontos für die Gruppe um Erlaubnis.
-- Nur wer das Ziel erstellt hat, kann Wakas Fragen beantworten, Aktionen freigeben, pausieren, fortsetzen oder stoppen. Im Web nutzt Waka für automatische Prüfungen nur dafür freigegebene Konten. In einem Slack-Kanal kann Waka zugelassene Teamkonten und freigegebene persönliche Konten des Erstellers nutzen. Alle im Kanal sehen die Ergebnisse. Pro Slack-Thread ist ein offenes Ziel möglich, auch wenn es pausiert.
+- Nur wer das Ziel erstellt hat, kann Aktionen freigeben, das Limit ändern, pausieren, fortsetzen oder stoppen. Im Web nutzt Waka für automatische Prüfungen nur dafür freigegebene Konten. In einem Slack-Kanal kann Waka zugelassene Teamkonten und freigegebene persönliche Konten des Erstellers nutzen. Alle im Kanal sehen die Ergebnisse. Pro Slack-Thread ist ein offenes Ziel möglich, auch wenn es pausiert.
 - Eine Kontofreigabe allein erlaubt keinen E-Mail-Versand. Jeder Versand braucht eine Freigabe, sofern er für dieses Konto nicht automatisch erfolgt. Verlässt der Ersteller das Team oder verliert den Kanalzugriff, pausiert Waka.
 - Ein neues Ziel, das Sie noch nicht freigegeben haben, bleibt in dem Browser, den Sie benutzt haben. Dort können Sie weitermachen. **Neu beginnen** öffnet einen neuen Chat. Im Web bleiben die letzten 500 Nachrichten aktiver und pausierter Ziele erhalten. Nach Abschluss oder Stopp verfällt der Verlauf nach 90 Tagen ohne neue Nachricht. Der Hauptchat behält die letzten 100 Nachrichten für sieben Tage ohne Aktivität.
 - Erinnerungen und andere geplante Aufgaben, die Sie im Web-Chat eines Ziels anlegen, melden ihr Ergebnis in Ihrem Hauptchat im Web.

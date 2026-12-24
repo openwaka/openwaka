@@ -2,7 +2,7 @@
 id: slack-goals
 title: Metas contínuas no chat na web e no Slack
 summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
-source: 2c1d3aaff70a
+source: 609c178bd978
 ---
 
 ## O que faz
@@ -23,11 +23,11 @@ A equipe precisa ter acesso à prévia. Na web, você pode começar sem conectar
 
 ## Limites
 
-- **Toda a equipe** compartilha o título, seu nome, status, plano, progresso, próxima verificação, créditos e resultado. **Só eu** oculta esse resumo da equipe. Nenhuma das opções altera quem participa da conversa. Um administrador só pode alterar o limite de uma meta visível para a equipe se ninguém tiver sido adicionado à conversa.
-- Você pode adicionar até 20 colegas a uma meta na web, mesmo após o encerramento. Eles podem ler toda a conversa e abrir os arquivos enviados enquanto ela estiver compartilhada. Os links privados anteriores continuam privados. Os colegas podem escrever enquanto a meta estiver ativa. Remover um colega encerra o acesso à conversa e aos arquivos compartilhados nela.
+- Na página de uma meta na web, **Quem pode ver** tem três opções. Com **Só eu**, ninguém mais vê a meta. Com **Pessoas que eu escolher**, até 20 colegas recebem um e-mail com o link, leem toda a conversa e abrem os arquivos enviados enquanto ela estiver compartilhada. Os links privados anteriores continuam privados. Com **Toda a equipe**, todos veem o título, seu nome, status, plano, progresso, próxima verificação, créditos e resultado, mas não a conversa. Quem você já escolheu mantém o acesso. Um administrador só pode alterar o limite de uma meta visível para a equipe se ninguém tiver sido adicionado.
+- Os colegas escolhidos podem escrever enquanto a meta estiver ativa. Eles podem responder ao que a Waka pergunta durante uma verificação, mas as aprovações esperam por você. Remova alguém em **Alterar** ou todos com **Só eu**. Isso encerra o acesso à conversa e aos arquivos compartilhados nela. Você pode adicionar pessoas mesmo após o encerramento.
 - Em uma meta compartilhada na web, só quem participa da conversa naquele momento e os admins da equipe podem abrir um novo [Doc](online-docs.md). O Doc pertence a quem o pediu ou, em verificações automáticas, a quem criou a meta. Mudar os participantes depois mantém o acesso aos Docs existentes. A Waka pode atualizar um Doc que todos na meta já conseguem ler ou que foi criado ali. Um link público, o acesso de toda a equipe ou o compartilhamento com alguém de fora da meta impede a atualização.
 - Enquanto houver colegas na conversa, a Waka não lê arquivos nem notas pessoais. Os colegas podem usar apenas contas da equipe. A Waka pede sua autorização antes de usar sua conta pessoal para o grupo.
-- Só quem criou a meta pode responder às perguntas da Waka, aprovar, pausar, retomar ou encerrar. Na web, as verificações usam apenas contas aprovadas para a meta. Em um canal do Slack, a Waka pode usar contas permitidas da equipe e contas pessoais aprovadas pelo criador. Todos no canal veem os resultados. Cada conversa do Slack aceita uma meta em aberto, mesmo pausada.
+- Só quem criou a meta pode aprovar, alterar o limite, pausar, retomar ou encerrar. Na web, as verificações usam apenas contas aprovadas para a meta. Em um canal do Slack, a Waka pode usar contas permitidas da equipe e contas pessoais aprovadas pelo criador. Todos no canal veem os resultados. Cada conversa do Slack aceita uma meta em aberto, mesmo pausada.
 - Aprovar uma conta não autoriza o envio de e-mails. Cada envio exige aprovação, salvo se for automático nessa conta. Se o criador sair da equipe ou perder acesso ao canal, a Waka pausa a meta.
 - Uma meta nova ainda não aprovada fica no navegador que você usou, e você pode continuar a partir dele. **Recomeçar** abre outra conversa. A conversa da meta na web mantém as últimas 500 mensagens enquanto a meta estiver ativa ou pausada. Depois de concluída ou encerrada, o histórico expira após 90 dias sem novas mensagens. O chat principal mantém as últimas 100 mensagens por sete dias de inatividade.
 - Lembretes e outras tarefas agendadas que você pede na conversa de uma meta na web enviam o resultado ao seu chat principal na web.

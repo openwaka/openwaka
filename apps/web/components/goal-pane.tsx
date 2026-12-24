@@ -8,13 +8,14 @@ import { cn } from "cn";
 import type { UIMessage } from "ai";
 
 import { MessageResponse } from "@/components/ai-elements/message";
-import { textOf, type ChatParts } from "@/components/chat-view";
-import { GoalCapDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
+import { authorOf, textOf, type ChatParts } from "@/components/chat-view";
+import { GoalCapDialog, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
   Clauses, Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, useNow,
 } from "@/components/goal-parts";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { Markdown } from "@/components/markdown";
+import { PersonAvatar } from "@/components/person-avatar";
 import { useCredits } from "@/components/starter-reward";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -22,25 +23,27 @@ import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import type { changeOrgGoal } from "@/lib/api/real-client";
+import type { OrgGoalChange } from "@/lib/api/real-client";
+import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { webBatchCard } from "@/lib/batch-selection";
 import { errorCopyKey } from "@/lib/error-copy";
 import { clock, dateLabel, dayKey, goalDays, gutter, headline, plain, sinceVisit, weekday, type GoalDay, type GoalMoment } from "@/lib/goal-days";
 import { planAnswer, typedCap } from "@/lib/goal-plan";
 import type { GoalDetail } from "@/lib/goals";
-import { useLocale } from "@/lib/i18n";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
-import { parseApprovalCardContent, parseClickMessage, webReplyPrefix, type ChatPromptOption, type ChatPromptParts } from "@/lib/web-chat";
+import { orgResources, useOrgResource } from "@/lib/org-data";
+import { asksEveryone, parseApprovalCardContent, parseChatPromptOptions, parseClickMessage, webReplyPrefix, type ChatPromptOption, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
 
-export type GoalChange = Parameters<typeof changeOrgGoal>[2];
+export type GoalChange = OrgGoalChange;
 
 /** What the page around the conversation knows. The conversation itself lays out inside it (ChatPlace). */
 export type GoalPageValue = {
   /** Null while its plan is still being worked out. */
   goal: GoalDetail | null;
   busy: boolean;
-  /** Returns the error code, or null once the page shows the change. */
-  change: (input: GoalChange) => Promise<string | null>;
+  /** Makes the changes one after another until one is refused. Returns the error code, or null once the page shows them all. */
+  change: (...inputs: GoalChange[]) => Promise<string | null>;
   /** Reads the goal again, or looks whether the conversation has started one. */
   refresh: () => Promise<unknown>;
   /** When the member was last here, as the page opened. */
@@ -286,39 +289,96 @@ function CapRow({ credits: { used, cap }, busy, onRaise }: { credits: { used: nu
   );
 }
 
+type Audience = "personal" | "people" | "org";
+
+/** Up to three names, then how many more. */
+function shortNames(people: readonly { name: string }[], locale: Locale) {
+  const names = people.slice(0, 3).map(({ name }) => name).join(locale === "zh" ? "、" : ", ");
+  return people.length > 3 ? `${names} +${people.length - 3}` : names;
+}
+
+const SEE = "grid grid-cols-[12px_minmax(0,1fr)] gap-x-4";
+
 /** Who can read the goal. Each choice says what others see. */
-function GoalAudience({ goal, busy, onChoose }: { goal: GoalDetail; busy: boolean; onChoose: (visibility: GoalDetail["visibility"]) => void }) {
-  const { t } = useLocale();
+function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; busy: boolean; onChoose: (audience: Audience) => void; onPeople: () => void }) {
+  const { t, locale } = useLocale();
+  const { orgId, role } = useWorkbenchOrg();
   const name = React.useId();
+  const people = goal.people ?? [];
+  const { data } = useOrgResource(orgId && !people.length ? orgResources.members(orgId) : null);
+  // Nobody to choose yet: whoever may invite gets there from here.
+  const alone = !people.length && Array.isArray(data?.members) && (data.members as { user: { email: string } }[]).filter(({ user }) => !isTeamPlaceholderEmail(user.email)).length < 2;
+  const value: Audience = goal.visibility === "org" ? "org" : people.length ? "people" : "personal";
   const all = [
-    { value: "personal", title: t("goalsSeeMe"), text: t("goalsSeeMeDesc") },
-    { value: "org", title: t("goalsSeeTeam"), text: t("goalsSeeTeamDesc") },
+    { audience: "personal", title: t("goalsSeeMe"), text: t("goalsSeeMeDesc") },
+    { audience: "people", title: t("goalsSeePeople"), text: t("goalsSeePeopleDesc") },
+    { audience: "org", title: t("goalsSeeTeam"), text: t("goalsSeeTeamDesc") },
   ] as const;
-  const ended = goalEnded(goal);
+  // What the team sees stays as it was when the goal ended. People can still join.
+  const shown = all.filter(({ audience }) => audience === "people" ? (!alone || role === "admin") && !(goalEnded(goal) && value === "org" && people.length)
+    : !goalEnded(goal) || audience === goal.visibility);
+  const names = people.length ? (
+    <p className="col-start-2 mt-1 text-2sm break-words">
+      {value === "org" ? t("goalsSeePeopleToo", { names: shortNames(people, locale) }) : shortNames(people, locale)}
+      {" "}
+      <GoalLink disabled={busy} onClick={onPeople}>{t("goalsPeopleChange")}</GoalLink>
+    </p>
+  ) : null;
   return (
     <fieldset disabled={busy} className="mt-8 text-sm">
       <legend className="mb-3">{t("goalsSee")}</legend>
       <div className="grid gap-3">
-        {all.filter(({ value }) => !ended || value === goal.visibility).map(({ value, title, text }) => (
-          <label key={value} className={cn("group/see grid grid-cols-[12px_minmax(0,1fr)] gap-x-4", !ended && "cursor-pointer")}>
-            {ended ? <span aria-hidden className="mt-1 size-3 rounded-full border-4 border-foreground" /> : (
-              <input
-                type="radio"
-                name={name}
-                value={value}
-                checked={value === goal.visibility}
-                onChange={() => onChoose(value)}
-                className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              />
-            )}
+        {shown.map(({ audience, title, text }) => {
+          const body = (
             <span className="min-w-0">
-              <span className={cn("block", value === goal.visibility ? "font-medium" : "text-muted-foreground")}>{title}</span>
+              <span className={cn("block", audience === value ? "font-medium" : "text-muted-foreground")}>{title}</span>
               <span className="block text-2sm text-pretty text-muted-foreground">{text}</span>
             </span>
-          </label>
-        ))}
+          );
+          if (audience === "people" && alone) return (
+            <div key={audience} className={SEE}>
+              <span aria-hidden className="mt-1 size-3 rounded-full border-2 border-input-hover" />
+              <span className="min-w-0">
+                <span className="block text-muted-foreground">{title}</span>
+                <Link href="/members" className="rounded-xs text-2sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{t("goalsSeePeopleNone")}</Link>
+              </span>
+            </div>
+          );
+          return (
+            <div key={audience}>
+              <label className={cn(SEE, shown.length > 1 && "group/see cursor-pointer")}>
+                {shown.length === 1 ? <span aria-hidden className="mt-1 size-3 rounded-full border-4 border-foreground" /> : (
+                  <input
+                    type="radio"
+                    name={name}
+                    value={audience}
+                    checked={audience === value}
+                    onChange={() => onChoose(audience)}
+                    className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  />
+                )}
+                {body}
+              </label>
+              {audience === value && names ? <div className={SEE}>{names}</div> : null}
+            </div>
+          );
+        })}
       </div>
     </fieldset>
+  );
+}
+
+/** What someone the owner chose sees there: who else reads along. */
+function GoalReaders({ goal }: { goal: GoalDetail }) {
+  const { t, locale } = useLocale();
+  const id = React.useId();
+  return (
+    <section aria-labelledby={id} className="mt-8 text-sm">
+      <h2 id={id} className="mb-3">{t("goalsSee")}</h2>
+      <p className="break-words">{new Intl.ListFormat(locale).format([goal.owner, ...goal.people ?? []].map(({ name }) => name))}</p>
+      <p className="text-2sm text-pretty text-muted-foreground">{t("goalsSeePeopleDesc")}</p>
+      {goal.visibility === "org" ? <><p className="mt-3">{t("goalsSeeTeam")}</p><p className="text-2sm text-pretty text-muted-foreground">{t("goalsSeeTeamDesc")}</p></> : null}
+    </section>
   );
 }
 
@@ -340,7 +400,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const [below, setBelow] = React.useState<{ key: string; from: number } | null>(null);
   const [open, setOpen] = React.useState<Record<string, boolean>>({});
   const [unfolded, setUnfolded] = React.useState(false);
-  const [dialog, setDialog] = React.useState<"stop" | "cap" | "share" | null>(null);
+  const [dialog, setDialog] = React.useState<"stop" | "cap" | "share" | "people" | "alone" | "remove" | null>(null);
   const [facts, setFacts] = React.useState(false);
   const root = React.useRef<HTMLDivElement>(null);
   const stream = React.useRef<HTMLDivElement>(null);
@@ -349,6 +409,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const ended = !!goal && goalEnded(goal);
   const capped = !!goal && goalCapped(goal);
   const web = goal ? goal.app === "web" : true;
+  /** Whom everything here waits for, on the page of someone they chose. */
+  const owner = goal?.access === "participant" ? goal.owner.name : null;
   const { toEnd, stay } = useNewest(!ended && !!(goal || chat?.messages.length), stream);
   const toggle = (key: string) => {
     stay();
@@ -361,39 +423,50 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const rests = (index: number) => !!goal && goalRests(goal) && asksInCheck(index);
   /** Words written while the goal is paused reach Waka as a message with a reply of its own, so "Approve" approved nothing. */
   const passedBy = (index: number) => {
-    const next = asksInCheck(index) && messages.slice(index + 1).find((message) => message.role === "user");
+    const next = asksInCheck(index) && messages.find((message, at) => at > index && message.role === "user" && !chat!.aside(at));
     return !!next && messages.some((message) => message.id.startsWith(webReplyPrefix(next.id)));
   };
   const prompts = (chat?.prompts ?? []).map((item, index) => item && {
-    ...item, ...(rests(index) && { disabled: true }), ...(passedBy(index) && { selectedLabel: null }),
+    ...item, ...((owner || rests(index)) && { disabled: true }), ...(passedBy(index) && { selectedLabel: null }),
   });
+  /** Whoever cannot answer a card sees it as long as it is open, also while Waka has their own message. */
+  const unanswered = (item: ResolvedMessagePrompt | null) => !!owner && !!item && (!item.disabled || !!item.paused);
   /** What waits for the goal to go on. Until then it can be read, and its buttons come back after that. */
-  const held = goal?.state === "paused" ? chat?.prompts.findLastIndex((item, index) => item && !item.disabled && rests(index)) ?? -1 : -1;
+  const held = owner ? chat!.prompts.findLastIndex(unanswered)
+    : goal?.state === "paused" ? chat?.prompts.findLastIndex((item, index) => item && !item.disabled && rests(index)) ?? -1 : -1;
   /** The card or question a click answered. */
   const clicked = (message: UIMessage) => {
     const click = parseClickMessage(textOf(message));
     const index = click ? prompts.findIndex((item) => item && encodeURIComponent(item.prompt.options[0]?.answer?.interactionId ?? "") === click.interactionId) : -1;
     return click && { label: click.label, index, prompt: prompts[index]?.prompt };
   };
-  const openPrompt = prompts.findLastIndex((item) => item && !item.disabled && !item.prompt.goal);
+  // The goal can already go on while the reply to their own message still keeps this page from reading the answer.
+  const openPrompt = owner ? held >= 0 && !rests(held) && (goal!.state === "waiting" || !chat!.waiting) ? held : -1
+    : prompts.findLastIndex((item) => item && !item.disabled && !item.prompt.goal);
   const planning = prompts.findLastIndex((item) => item?.prompt.goal && (!item.disabled || item.paused || (!goal && planAnswer(item)?.approved)));
   const working = !!chat && (chat.waiting || chat.streaming);
   /** Waka answers the member, so where the goal stands comes back after that. A check it runs by itself changes nothing here. */
   const replying = !!chat && (chat.streaming || (chat.waiting && messages.at(-1)?.role === "user"));
 
   // What leads. One thing at most: an open card or question, then why the goal rests, then how far it is.
-  const lastReply = messages.at(-1)?.role === "assistant" && !prompts[messages.length - 1] ? textOf(messages.at(-1)!) : "";
+  // What a colleague writes who cannot answer it stands below it and changes nothing.
+  const last = messages.findLastIndex((_, index) => !chat!.aside(index));
+  const lastReply = messages[last]?.role === "assistant" && !prompts[last] ? textOf(messages[last]) : "";
   const asked = goal?.state === "waiting" && openPrompt < 0 ? goal.waitingFor ?? "" : "";
   const inReply = !!asked && plain(lastReply).includes(headline(asked, locale).lead);
+  /** Someone the owner chose may answer what a check asks. Anything else waits for the owner, and Waka reads their words after that. */
+  const mayAnswer = !owner || (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (!inReply || asksInCheck(last)));
+  const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
   const lead: Lead | null = openPrompt >= 0 ? { key: `prompt-${openPrompt}`, index: openPrompt, text: textOf(messages[openPrompt]!) }
     : !goal || ended ? null
-    : asked ? { key: `asked-${asked}`, ...(inReply && { index: messages.length - 1 }), text: inReply ? lastReply : asked }
+    : asked ? { key: `asked-${asked}`, ...(inReply && { index: last }), text: inReply ? lastReply : asked }
     : capped ? { key: "capped", text: t("goalsCapOut", { cap: credits(goal.credits!.cap) }) }
     : goal.state === "paused" ? { key: "standing", text: goal.progress ?? t("goalsPaused") }
     : goal.progress && (!replying || below?.key === "standing") ? { key: "standing", text: goal.progress } : null;
-  const anchored = lead && below?.key === lead.key ? below.from : null;
+  const moved = lead && below?.key === lead.key ? below.from : null;
+  const anchored = moved ?? (lead?.index !== undefined && last < messages.length - 1 ? last + 1 : null);
   // The question in Waka's last reply leads in its place. Once the member writes, that reply is a line like the others.
-  const hidden = lead?.index !== undefined && anchored === null ? lead.index : openPrompt;
+  const hidden = lead?.index !== undefined && moved === null ? lead.index : openPrompt;
 
   const shown = messages.map((message, index) => ({ at: (message.metadata as { at?: string } | undefined)?.at, message: index })).filter(({ message: index }) => {
     if (index === hidden) return false;
@@ -423,12 +496,12 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 
   React.useLayoutEffect(() => {
     sendingRef.current = (kind) => {
-      if (goal && (openPrompt >= 0 || asked)) {
+      if (goal && mayAnswer && (openPrompt >= 0 || asked)) {
         const approval = openPrompt >= 0 ? prompts[openPrompt]!.prompt.kind === "approval" : goal.approval;
-        trackProductEvent("waka_goal_answered", { org_id: orgId, kind: approval ? "approval" : "question", method: kind === "answer" ? "button" : "message" });
+        trackProductEvent("waka_goal_answered", { org_id: orgId, kind: approval ? "approval" : "question", method: kind === "answer" ? "button" : "message", by: owner ? "participant" : "owner" });
       }
       setBack(true);
-      setBelow(kind === "message" && lead && openPrompt < 0 ? { key: lead.key, from: below?.key === lead.key ? below.from : messages.length } : null);
+      setBelow(kind === "message" && lead && openPrompt < 0 && !(behind && lead.index !== undefined) ? { key: lead.key, from: below?.key === lead.key ? below.from : messages.length } : null);
       if (kind === "answer") moveFocus.current = true;
       requestAnimationFrame(toEnd);
     };
@@ -475,15 +548,45 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     return () => window.clearInterval(timer);
   }, [starting, working]);
 
-  const act = async (input: GoalChange) => {
-    if (input.action === "stop" || input.action === "pause" || input.action === "resume") moveFocus.current = true;
-    const code = await change(input);
+  const act = async (...inputs: GoalChange[]) => {
+    if (["stop", "pause", "resume"].includes(inputs[0]!.action)) moveFocus.current = true;
+    const code = await change(...inputs);
     if (code) toast.error(t(errorCopyKey(code)));
     return code;
   };
+  /** People the owner chose take the place of the whole team, unless the goal has ended and its overview stays as it is. */
+  const share = async (memberIds: string[]) => {
+    if (!memberIds.length) {
+      setDialog("remove");
+      return null;
+    }
+    const replaces = goal!.visibility === "org" && !goal!.people?.length && !ended;
+    const code = await change({ action: "people", memberIds }, ...(replaces ? [{ action: "visibility", visibility: "personal" } as const] : []));
+    if (!code) setDialog(null);
+    return code;
+  };
+  const decided = (you: TranslationKey, they: TranslationKey, params?: Record<string, string>) => owner ? t(they, { ...params, name: owner }) : t(you, params);
+  const see = (audience: Audience) => {
+    const chosen = goal!.people?.length;
+    if (audience === "org") setDialog("share");
+    else if (audience === "people" && !chosen) setDialog("people");
+    else if (audience === "personal" && chosen) setDialog("alone");
+    else void act({ action: "visibility", visibility: "personal" });
+  };
+  /** Someone else's words, with the name of who wrote them. */
+  const theirs = (index: number | undefined) => {
+    const author = index === undefined ? undefined : authorOf(messages[index]!);
+    return author?.me ? undefined : author;
+  };
   const choose = (index: number) => (option: ChatPromptOption) => chat!.choose(messages[index]!.id, option);
 
-  function moment({ at, entry, message: index }: GoalMoment<number>, label?: string) {
+  const moments = (list: readonly GoalMoment<number>[], label?: string) => list.map((item, at) => {
+    const before = theirs(list[at - 1]?.message);
+    return moment(item, at ? undefined : label, !!before && before.memberId === theirs(item.message)?.memberId);
+  });
+
+  /** `again`: the same person wrote the line above it. */
+  function moment({ at, entry, message: index }: GoalMoment<number>, label: string | undefined, again: boolean) {
     const stamp = label ?? clock(at, timeZone);
     if (index === undefined) return <Row key={`entry-${at}-${entry}`} id={`entry-${at}`} time={stamp}><p className="font-medium break-words whitespace-pre-line">{entry}</p></Row>;
     const message = messages[index]!;
@@ -491,22 +594,28 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     const row = (children: React.ReactNode, wide = false) => <Row key={id} id={id} time={stamp} wide={wide}><div ref={chat!.track(message.id)} className="min-w-0">{children}</div></Row>;
     if (message.role === "user") {
       const click = clicked(message);
+      const author = theirs(index);
       return row(
-        <div className="flex flex-col items-end gap-1.5">
+        <div className={cn("flex flex-col gap-1.5", author ? "items-start" : "items-end")}>
+          {author ? <p className={cn("max-w-[85%] text-2sm leading-6 break-words text-muted-foreground", again && "sr-only")}>{author.name}</p> : null}
           {click ? (
             <p
               data-flip={`option-${click.index}-${click.prompt?.options.find((option) => option.label === click.label)?.index}`}
               data-flip-center=""
-              className="flex min-h-11 max-w-[85%] items-center rounded-2xl rounded-br-xs bg-muted px-4 py-2 break-words text-foreground"
+              className={cn("flex min-h-11 max-w-[85%] items-center rounded-2xl bg-muted px-4 py-2 break-words text-foreground", author ? "rounded-bl-xs" : "rounded-br-xs")}
             >
               {click.label}
             </p>
-          ) : chat!.bubble(message)}
+          ) : chat!.bubble(message, !!author)}
         </div>,
       );
     }
     const prompt = prompts[index];
-    if (!prompt) return row(chat!.reply(index));
+    if (!prompt) {
+      // A batch card that was decided is a message like any other, without the choices it had.
+      const batch = parseChatPromptOptions(textOf(message))?.body ?? "";
+      return row(webBatchCard(batch) ? <MessageResponse>{batch}</MessageResponse> : chat!.reply(index));
+    }
     const batch = webBatchCard(prompt.prompt.body);
     const { intro, heading, details } = batch ? { intro: "", heading: plain(batch.heading), details: batch.rows } : parseApprovalCardContent(prompt.prompt.body);
     if (prompt.prompt.goal) {
@@ -517,25 +626,27 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           {index === planning ? <GoalPlanCard key={message.id} surface="goal" plan={prompt.prompt.goal} resolved={prompt} onSelect={choose(index)} className="mt-2" />
             : answer ? (
               <Note done={answer.approved}>
-                {answer.approved && answer.cap !== null ? t("goalsPlanApprovedCap", { cap: credits(answer.cap) }) : t(answer.approved ? "goalsPlanApproved" : "goalsPlanDeclined")}
+                {answer.approved && answer.cap !== null ? decided("goalsPlanApprovedCap", "goalsTheyApprovedPlanCap", { cap: credits(answer.cap) })
+                  : answer.approved ? decided("goalsPlanApproved", "goalsTheyApprovedPlan") : decided("goalsPlanDeclined", "goalsTheyDeclinedPlan")}
               </Note>
             ) : null}
         </>,
         index === planning,
       );
     }
-    if ((prompt.paused || batch) && (!rests(index) || prompt.selectedLabel)) return row(chat!.reply(index), true);
+    if ((owner ? batch && index !== held : prompt.paused || batch) && (!rests(index) || prompt.selectedLabel)) return row(chat!.reply(index), true);
     if (prompt.prompt.kind === "choice") {
       const { lead: question, rest } = headline(prompt.prompt.body, locale);
       return <LeadRow key={id} id={String(index)} text={question} rest={<Rest text={rest} />} was time={stamp} />;
     }
     const declined = prompt.selectedLabel === prompt.prompt.options.at(-1)?.label;
+    const title = heading.replace(/[?？]$/, "");
     return row(
       <>
         {intro ? <MessageResponse>{intro}</MessageResponse> : null}
         {index === held ? batch ? null : <p className="break-words">{heading}</p> : (
           <Note done={!!prompt.selectedLabel && !declined} detail={details.length ? { open: !!open[id], onToggle: () => toggle(id) } : undefined}>
-            {t(prompt.selectedLabel ? declined ? "goalsYouDeclined" : "goalsYouApproved" : "goalsCardExpired", { title: heading.replace(/[?？]$/, "") })}
+            {!prompt.selectedLabel ? t("goalsCardExpired", { title }) : declined ? decided("goalsYouDeclined", "goalsTheyDeclined", { title }) : decided("goalsYouApproved", "goalsTheyApproved", { title })}
           </Note>
         )}
         {index !== held && !open[id] ? null : batch ? chat!.reply(index, true) : <CardBody lines={details} className="relative my-2 @max-[640px]/pane:-left-[76px] @max-[640px]/pane:w-[calc(100%+76px)]" />}
@@ -561,7 +672,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
         open={open[key] ?? !goal}
         onToggle={more ? () => { stay(); setOpen((current) => ({ ...current, [key]: !(current[key] ?? !goal) })); } : undefined}
       >
-        {day.moments.map((item) => moment(item))}
+        {moments(day.moments)}
       </DayRow>
     );
   };
@@ -570,13 +681,21 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     return list.map((day, index) => dayRow(day, day.key === today ? t("goalsToday") : labels[index]!, all));
   };
 
+  /** Where the owner has buttons, everyone else reads the choices and whether they can answer. */
+  const inWords = (options: readonly ChatPromptOption[] = []) => owner && (openPrompt >= 0 || goal!.state === "waiting") ? (
+    <>
+      {options.length && mayAnswer ? <ol className="mt-3 list-decimal space-y-1 pl-6 text-md leading-[26px]">{options.map(({ index, label }) => <li key={index} className="pl-1 break-words">{label}</li>)}</ol> : null}
+      <p className="mt-5 text-md leading-[26px] break-words">{mayAnswer ? t("goalsYouCanAnswer") : t("goalsWaitsForOwner", { name: owner })}</p>
+    </>
+  ) : null;
+
   function leadRow({ text, index }: Lead, small: boolean) {
     if (index !== undefined && index === openPrompt) {
       const { prompt } = prompts[index]!;
       const id = String(index);
-      const buttons = <Options index={index} options={prompt.options} onChoose={choose(index)} />;
+      const buttons = inWords(prompt.options) ?? <Options index={index} options={prompt.options} onChoose={choose(index)} />;
       if (webBatchCard(prompt.body)) {
-        return <Row key={`lead-${id}`} id={`lead-${id}`} wide><div ref={chat!.track(messages[index]!.id)} className="min-w-0">{chat!.reply(index)}</div></Row>;
+        return <Row key={`lead-${id}`} id={`lead-${id}`} wide><div ref={chat!.track(messages[index]!.id)} className="min-w-0">{chat!.reply(index, !!owner)}{inWords()}</div></Row>;
       }
       if (prompt.kind === "choice") {
         const { lead: question, rest, long } = headline(prompt.body, locale);
@@ -593,9 +712,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       );
     }
     const { lead: title, rest, long } = headline(text, locale);
-    const was = anchored !== null && !!asked;
+    const was = moved !== null && !!asked && !behind;
     const why = capped ? goal?.progress ?? "" : rest;
-    const line = held >= 0 ? t("goalsPausedHeld", { title: promptTitle(prompts[held]!.prompt, locale) }) : goal?.state === "paused" && !capped ? t("goalsPausedWhy") : "";
+    const line = owner ? "" : held >= 0 ? t("goalsPausedHeld", { title: promptTitle(prompts[held]!.prompt, locale) }) : goal?.state === "paused" && !capped ? t("goalsPausedWhy") : "";
     return (
       <LeadRow
         key="lead-now"
@@ -607,7 +726,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
         was={was}
         time={told && dayKey(told.at, timeZone) !== today ? dateLabel(told.at, timeZone, locale) : undefined}
       >
-        {capped ? <CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return change({ action: "cap", capCredits }); }} />
+        {owner ? was ? null : inWords() : capped ? <CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return change({ action: "cap", capCredits }); }} />
           : goal?.state === "paused" ? (
             <Button disabled={busy} focusableWhenDisabled className="mt-5 @max-[640px]/pane:h-10" onClick={() => void act({ action: "resume" })}>
               <Play fill="currentColor" strokeWidth={0} />{t("remindersActionResume")}
@@ -618,10 +737,10 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   }
 
   const firstToday = !!past.length && !!current.length && !!goal;
-  const typing = chat && (chat.waiting || chat.browser || chat.failed) ? (
+  const typing = chat && ((chat.waiting && !behind) || chat.browser || chat.failed) ? (
     <Row key="working" id="working">
       <div>
-        {chat.waiting ? (
+        {chat.waiting && !behind ? (
           <p role="status" className="flex items-center gap-2 text-sm leading-6 text-muted-foreground">
             <span aria-hidden className="flex h-6 items-center gap-1">
               {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
@@ -640,13 +759,14 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const plan = goal?.plan ?? [];
   const step = plan.findIndex(({ done }) => !done);
   const tick = goal && !ended ? goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
+    : goal.state === "waiting" && owner ? mayAnswer ? t("goalsTickAnswer") : t("goalsTickOwner", { name: owner })
     : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickWaiting" : "goalsTickPaused") : null;
   const [reached, ...terms] = (goal?.doneWhen ?? "").split(/\n+/);
   const side = goal ? (
     <>
       <GoalRoute steps={plan} ended={ended} over={goal.state === "done"} tick={tick} end={reached} endNote={terms.join("\n")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
-      {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={ended ? undefined : () => setDialog("cap")} /></div> : null}
-      {web ? <GoalAudience goal={goal} busy={busy} onChoose={(visibility) => visibility === "org" ? setDialog("share") : void act({ action: "visibility", visibility })} /> : null}
+      {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={ended || owner ? undefined : () => setDialog("cap")} /></div> : null}
+      {owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
     </>
   ) : null;
 
@@ -659,11 +779,16 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
         {chat?.dropping}
         {page.inline && !talking ? null : <GoalHeader
           title={goal ? goal.title : t("goalsNewTitle")}
-          badge={goal ? <><GoalBadge state={goal.state} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(STATUS[goal.state])}</span></> : null}
+          badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
           scrolled={scrolled}
           actions={!goal ? page.startOver && talking ? (
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={page.startOver}>{t("goalsStartOver")}</Button>
-          ) : null : ended ? null : (
+          ) : null : owner ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground @min-[900px]/pane:mr-3">
+              <PersonAvatar id={owner} label={owner} className="size-6 text-xs" />
+              <span className="max-w-56 truncate @max-[900px]/pane:sr-only">{t("goalsOwner", { name: owner })}</span>
+            </p>
+          ) : ended ? null : (
             <GoalActions paused={goal.state === "paused"} busy={busy} onPause={() => void act({ action: "pause" })} onStop={() => setDialog("stop")} />
           )}
         >
@@ -704,9 +829,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                   ) : (
                     <>
                       {dayRows(past)}
-                      {current.filter((item) => !isBelow(item)).map((item, index) => moment(item, index === 0 && firstToday ? t("goalsToday") : undefined))}
+                      {moments(current.filter((item) => !isBelow(item)), firstToday ? t("goalsToday") : undefined)}
                       {lead ? leadRow(lead, false) : null}
-                      {current.filter(isBelow).map((item) => moment(item))}
+                      {moments(current.filter(isBelow))}
                     </>
                   )}
                   {typing}
@@ -728,6 +853,12 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       {goal ? (
         <>
           <GoalStopDialog open={dialog === "stop"} title={goal.title} onClose={() => setDialog(null)} onStop={() => { setDialog(null); void act({ action: "stop" }); }} />
+          <GoalPeopleDialog open={dialog === "people"} people={goal.people ?? []} busy={busy} onClose={() => setDialog(null)} onSave={share} />
+          <GoalPeopleRemoveDialog open={dialog === "alone" || dialog === "remove"} people={goal.people ?? []} onClose={() => setDialog(null)} onRemove={() => {
+            setDialog(null);
+            // People first, so that whatever fails after it leaves nobody in the conversation.
+            void act({ action: "people", memberIds: [] }, ...(dialog === "alone" && goal.visibility === "org" ? [{ action: "visibility", visibility: "personal" } as const] : []));
+          }} />
           <GoalShareDialog open={dialog === "share"} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
           {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "cap", capCredits })} /> : null}
         </>

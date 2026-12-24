@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "cn";
+import type { UIMessage } from "ai";
 
-import { ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
+import { authorOf, ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
 import { GoalCapDialog } from "@/components/goal-dialogs";
 import { GoalHeader, GoalPageContext, GoalPane, GoalResult, type GoalChange, type GoalPageValue } from "@/components/goal-pane";
 import { Clauses, GOAL_NOW, GoalBadge, GoalCredits, GoalRoute, goalCapped, goalEnded, goalRests, useGoalWhen } from "@/components/goal-parts";
@@ -30,7 +31,7 @@ const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
 /** A goal works while nobody looks, so an open page reads it again now and then. */
 const WATCH = { revalidateOnFocus: true, refreshInterval: 30_000 };
 
-/** The page of one goal: the member's own with its conversation, or what a teammate shares. */
+/** The page of one goal: with its conversation for its owner and the people they chose, else what the team can see. */
 export function GoalView({ goalId }: { goalId: string }) {
   const { orgId } = useWorkbenchOrg();
   return orgId ? <GoalById key={`${orgId}:${goalId}`} orgId={orgId} goalId={goalId} /> : <GoalPaneSkeleton />;
@@ -54,7 +55,7 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
     if (!error) return <GoalPaneSkeleton />;
     return <GoalFrame><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalFrame>;
   }
-  if (!goal.mine) return <SharedGoal orgId={orgId} goal={goal} reload={reload} />;
+  if (goal.access === "team") return <SharedGoal orgId={orgId} goal={goal} reload={reload} />;
   if (goal.app === "web" && goal.conversation) return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} visit={visit} />;
   return <GoalTalk orgId={orgId} goalId={goalId} visit={visit} />;
 }
@@ -105,7 +106,7 @@ function NewGoal({ orgId, inline }: { orgId: string; inline: boolean }) {
   );
 }
 
-/** One of the member's own goals, or the talk before there is one. A goal from Slack has no conversation here. */
+/** A goal with its conversation, or the talk before there is one. A goal from Slack has no conversation here. */
 function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartOver, onHistory }: {
   orgId: string; conversation?: string; goalId: string | null; visit: string | null; inline?: boolean;
   onStartOver?: () => void; onHistory?: (history: { goalId?: string }, messages: number) => void;
@@ -117,6 +118,12 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
   const { busy, change } = useGoalChange(orgId, goalId, reload);
   const sendingRef = React.useRef<GoalPageValue["sendingRef"]["current"]>(null);
   const sent = React.useRef(false);
+  const guest = goal?.access === "participant";
+  const people = goal?.people;
+  const colleague = React.useCallback((message: UIMessage) => {
+    const author = authorOf(message);
+    return message.role === "user" && (guest ? !author || author.me || !!people?.some(({ memberId }) => memberId === author.memberId) : !!author && !author.me);
+  }, [guest, people]);
 
   // The next visit compares with the last moment this page showed.
   React.useEffect(() => {
@@ -152,6 +159,9 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
     placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
     onRefused: page.refresh,
+    guest,
+    colleague,
+    closed: !guest ? null : goalEnded(goal) ? t("goalsClosedEnded") : goal.state === "paused" ? t("goalsClosedPaused", { name: goal.owner.name }) : null,
     onSend: (kind) => {
       sendingRef.current?.(kind);
       if (goalId || sent.current) return;
@@ -169,14 +179,20 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
 function useGoalChange(orgId: string, goalId: string | null, reload: () => Promise<unknown>) {
   const { reload: reloadList } = useGoals();
   const [busy, setBusy] = React.useState(false);
-  const change = async (input: GoalChange): Promise<string | null> => {
+  const change = async (...inputs: GoalChange[]): Promise<string | null> => {
     setBusy(true);
-    const { status, body } = await changeOrgGoal(orgId, goalId!, input);
+    let refused: string | null = null;
+    for (const input of inputs) {
+      const { status, body } = await changeOrgGoal(orgId, goalId!, input);
+      if (status === 200) continue;
+      refused = typeof body.error === "string" ? body.error : `HTTP ${status}`;
+      break;
+    }
     // A refusal means the goal changed elsewhere, so show its state either way.
     await reload().catch(() => undefined);
     void reloadList().catch(() => undefined);
     setBusy(false);
-    return status === 200 ? null : typeof body.error === "string" ? body.error : `HTTP ${status}`;
+    return refused;
   };
   return { busy, change };
 }
@@ -191,7 +207,7 @@ function GoalFrame({ title, children }: { title?: string; children: React.ReactN
   );
 }
 
-/** A goal a teammate shares: how far it is and what came of it. It has no conversation, so it reads as a report. */
+/** A goal a teammate shows the whole team: how far it is and what came of it. It has no conversation, so it reads as a report. */
 function SharedGoal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; reload: () => Promise<unknown> }) {
   const { t, locale } = useLocale();
   const { role } = useWorkbenchOrg();

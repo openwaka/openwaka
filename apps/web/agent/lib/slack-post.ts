@@ -35,9 +35,9 @@ const channelsOnly = denied("channel_required", "Choose a Slack channel for the 
 
 const SLACK_TS = /^\d+\.\d+$/;
 
-function parseSlackThread(value?: string): { threadTs?: string; channelId?: string } | undefined {
+export function parseSlackMessageRef(value?: string): { messageTs?: string; threadTs?: string; channelId?: string } | undefined {
   if (value === undefined) return {};
-  if (SLACK_TS.test(value)) return { threadTs: value };
+  if (SLACK_TS.test(value)) return { messageTs: value, threadTs: value };
   if (!/^https:\/\//i.test(value)) return;
   const url = URL.parse(value);
   if (!url || url.username || url.password || url.port ||
@@ -48,7 +48,8 @@ function parseSlackThread(value?: string): { threadTs?: string; channelId?: stri
   // A reply link points to the child in the path and the root in the query.
   const root = url.searchParams.get("thread_ts");
   if (root !== null && !SLACK_TS.test(root)) return;
-  return { channelId, threadTs: root ?? digits.slice(0, -6) + "." + digits.slice(-6) };
+  const messageTs = digits.slice(0, -6) + "." + digits.slice(-6);
+  return { channelId, messageTs, threadTs: root ?? messageTs };
 }
 
 function resolveSlackPostTarget(auth: MemberAuth, channel?: string, signal?: AbortSignal) {
@@ -141,7 +142,7 @@ export async function scheduleDestination(auth: MemberAuth | { resolve: (channel
 export async function postToSlackChannel(
   auth: MemberAuth, text: string, channel: string | undefined, signal: AbortSignal, key: string, threadTs?: string,
 ) {
-  const thread = parseSlackThread(threadTs?.trim());
+  const thread = parseSlackMessageRef(threadTs?.trim());
   if (!thread) return denied("invalid_thread_ts", "Specify a valid Slack thread timestamp or Slack message link.");
   const target = await resolveSlackPostTarget(auth, channel?.trim() || thread.channelId, signal);
   if (!target.ok) return target;

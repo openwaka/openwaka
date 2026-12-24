@@ -300,6 +300,8 @@ for (const mode of ["external", "guest", "unavailable", "participant"] as const)
   f.ctx.turn.id = randomUUID();
   const restricted = await f.tools();
   assert.deepEqual(Object.keys(restricted), ["read_slack_channel_history", "read_slack_channel_file"]);
+  assert.equal(restricted.read_slack_channel_history.inputSchema.safeParse({ reactionsTs: "123.456" }).success, false);
+  assert.ok((await before.read_slack_channel_history.execute({ reactionsTs: "123.456" }, f.ctx)).error);
   for (const key of Object.keys(restricted)) {
     const input = { channel: "#sales", ...(key.endsWith("file") && { fileId: "FREPORT" }) };
     assert.equal(restricted[key].inputSchema.safeParse(input).success, false);
@@ -331,6 +333,8 @@ for (const visibility of ["org", "personal"] as const) test(visibility + " Slack
   const tools = await f.tools();
   assert.deepEqual(Object.keys(tools).sort(), ["list_slack_channels", "read_slack_channel_file", "read_slack_channel_history"]);
   const { list_slack_channels: list, read_slack_channel_history: history, read_slack_channel_file: file } = tools;
+  assert.equal(history.inputSchema.safeParse({ reactionsTs: "123.456" }).success, false);
+  assert.ok((await history.execute({ reactionsTs: "123.456" }, ctx)).error);
   const writeFiles = t.mock.fn(async () => {});
   const download = (channel?: string) => file.execute({ fileId: f.file.id, channel }, { ...ctx, getSandbox: async () => ({ writeFiles }) });
   f.file.groups.push("CROOM");
@@ -539,6 +543,49 @@ test("localized previews match attributed delivery and self-DMs omit attribution
   assert.doesNotMatch(own.prompt(), /via Waka|über Waka|通过 Waka/);
   await own.execute();
   assert.equal(f.all("chat.postMessage").at(-1)?.markdown_text, "My notes");
+});
+
+test("one message uses the linked reply and authorized channel without falling back to history", async t => {
+  const f = await setup(t);
+  const previous = globalThis.fetch;
+  let scopes = "reactions:read";
+  const calls: unknown[] = [];
+  const ts = "1798088931.635119";
+  const link = "https://example.slack.com/archives/CPUBLIC/p1798088931635119?thread_ts=123.456";
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const op = String(input).split("/").at(-1);
+    if (op === "auth.test") return Response.json({ ok: true }, { headers: { "x-oauth-scopes": scopes } });
+    if (op !== "reactions.get") return previous(input, init);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    calls.push(fields);
+    if (fields.timestamp !== ts) return Response.json({ ok: false, error: "message_not_found" });
+    return Response.json({ ok: true, type: "message", channel: fields.channel, message: {
+      ts, text: "Plan", reactions: [{ name: "eyes", count: 2, users: ["UTARGET"] }],
+    } });
+  });
+  const history = (await f.tools()).read_slack_channel_history;
+  const input = { reactionsTs: link };
+  assert.match(history.description, /reactionsTs/);
+  assert.ok(history.inputSchema.safeParse(input).success);
+  const result = await history.execute(input, f.ctx);
+  assert.equal(result.count, 1);
+  assert.match(result.context, /Source: #sales[\s\S]*Plan \[reactions: :eyes: 2 \(Alice \(UTARGET\), list incomplete\)\]/);
+  assert.equal((await history.execute({ reactionsTs: "100.1" }, f.ctx)).error, "message_not_found");
+  for (const paging of [{ limit: 1 }, { beforeTs: ts }, { afterTs: ts }, { threadTs: ts }]) {
+    assert.equal(history.inputSchema.safeParse({ ...input, ...paging }).success, false);
+    assert.ok((await history.execute({ ...input, ...paging }, f.ctx)).error);
+  }
+  const privateLink = { reactionsTs: link.replace("CPUBLIC", "CSECRET") };
+  assert.match((await history.execute({ ...privateLink, channel: "#sales" }, f.ctx)).error, /different channel/);
+  assert.equal((await history.execute(privateLink, f.ctx)).error, "private_channel_isolation");
+  assert.ok((await history.execute({ reactionsTs: "bad" }, f.ctx)).error);
+  const child = { ...f.ctx, session: { ...f.ctx.session, parent: {} } };
+  assert.equal((await dynamicEvaluate(historyTools)(child)).read_slack_channel_history.inputSchema.safeParse(input).success, false);
+  assert.ok((await history.execute(input, child)).error);
+  scopes = "users:read";
+  assert.match((await history.execute(input, f.ctx)).error, /reconnect Slack/);
+  assert.deepEqual(calls, [{ channel: "CPUBLIC", timestamp: ts, full: "true" }, { channel: "CROOM", timestamp: "100.1", full: "true" }]);
+  assert.equal(f.all("conversations.history").length + f.all("conversations.replies").length, 0);
 });
 
 test("interactive history includes live reaction counts and up to 20 names or IDs, never inferring from missing access", async t => {

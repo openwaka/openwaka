@@ -148,6 +148,15 @@ describe("line breaks in table cells", () => {
 });
 
 describe("buildSlackReplyPayload", () => {
+  it("shows a bold link and an escaped title without Markdown characters", () => {
+    const table = buildSlackReplyPayload("| Task | Next |\n| --- | --- |\n| **[ENG-1](https://example.com/1)** Invite | [\\[Bug\\] Login](https://example.com/2) |")?.blocks[0];
+    const row = (table?.rows as { elements: { elements: unknown[] }[] }[][])[1]!;
+    assert.deepEqual(row.map(cell => cell.elements[0]!.elements), [
+      [{ type: "link", url: "https://example.com/1", text: "ENG-1" }, { type: "text", text: " Invite" }],
+      [{ type: "link", url: "https://example.com/2", text: "[Bug] Login" }],
+    ]);
+  });
+
   it("converts a single compact GFM table into Slack markdown + table blocks and preserves rich links/mentions in body cells", () => {
     const input = [
       "@U0C9FQPDK3L Cheapest nonstops SFO to LAS:",

@@ -12,7 +12,7 @@ const componentsDir = path.dirname(fileURLToPath(import.meta.url));
 const empty = { active: 0, reconnecting: 0, expired: 0 };
 const gmail = {
   service: "gmail", displayName: "Gmail", description: "Email inbox", iconUrl: null,
-  searchAliases: [], categoryIds: [], usage: 0,
+  searchAliases: [], categoryIds: [],
   accounts: {
     ...empty, active: 4, expired: 1,
     team: { ...empty, active: 1, expired: 1 },
@@ -98,12 +98,11 @@ describe("integration cards", () => {
 });
 
 describe("ConnectorView category list scroll layout", () => {
-  it("keeps the filter column sticky on desktop and bounds the category list height with internal scroll", () => {
+  it("keeps the category column sticky and bounded by the screen, and scrolls only the list to a selection", () => {
     const source = fs.readFileSync(path.join(componentsDir, "connector-view.tsx"), "utf8");
-    assert.match(source, /md:sticky md:top-6/);
+    assert.match(source, /className="sticky top-6 hidden [^"]*@min-\[844px\]:block"/);
     assert.match(source, /data-testid="connector-category-list"/);
-    assert.match(source, /max-h-\[min\(420px,calc\(100dvh-280px\)\)\]/);
-    assert.match(source, /max-md:max-h-\[320px\]/);
+    assert.match(source, /max-h-\[calc\(100dvh-280px\)\]/);
     assert.match(source, /overflow-x-hidden overflow-y-auto overscroll-contain/);
     assert.match(source, /min-h-\[36px\] shrink-0/);
     assert.match(source, /from-card via-card\/85 to-transparent/);

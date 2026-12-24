@@ -22,10 +22,6 @@ import {
   Sparkles,
   Store,
   Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
@@ -44,11 +40,13 @@ import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/component
 type CatalogCategory = { id: string; displayName: string; count: number };
 type CatalogSort = "popular" | "name";
 type CatalogTab = "all" | "connected" | "mcp";
+/** The select's value for every category. Category IDs have no hyphen. */
+const ALL_CATEGORIES = "all-categories";
 type AccountCounts = CatalogCard["accounts"];
 
 /**
  * GET /api/orgs/:orgId/connectors: the whole visible catalog in one response, already in "popular" order.
- * Mirrors `CatalogList` in lib/api/catalog-connection.ts; search, filters, sorting and paging happen here.
+ * Mirrors `CatalogList` in lib/api/catalog-connection.ts; search, filters and sorting happen here.
  */
 type CatalogListItem = {
   service: string;
@@ -57,7 +55,6 @@ type CatalogListItem = {
   description: string | null;
   searchAliases: string[];
   categoryIds: string[];
-  usage: number;
   accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
 };
 
@@ -74,22 +71,24 @@ function isCatalogList(value: unknown): value is CatalogList {
   return (row.runtime === "ready" || row.runtime === "unconfigured") && Array.isArray(row.services) && Array.isArray(row.categories);
 }
 
-const PAGE_SIZE = 12;
+/** Cards rendered at a time. One batch is taller than a large screen; the next is added before its end scrolls into view. */
+const BATCH = 48;
 
 /** The last catalog read per team, so coming back to the page renders at once while a fresh read runs. */
 const catalogCache = new Map<string, CatalogList>();
+
+/** How much of the last list was shown, so Back from a service page finds the page as tall as it was and keeps its place. */
+let lastShown = { list: "", count: BATCH };
 
 export function ConnectorView() {
   const { t } = useLocale();
   const { organizationId, canManageOrg } = useDemo();
   const searchParams = useSearchParams();
   const [query, setQuery] = React.useState(() => searchParams.get("q") ?? "");
-  const [page, setPage] = React.useState(() => positivePage(searchParams.get("page")));
   const [category, setCategory] = React.useState<string | null>(() => categoryParam(searchParams.get("category")));
   const [sort, setSort] = React.useState<CatalogSort>(() => sortParam(searchParams.get("sort")));
   const [tab, setTab] = React.useState<CatalogTab>(() => tabParam(searchParams.get("tab")));
-  /** Kept here so the Filter & Sort card stays as the user left it across loading and tab switches. */
-  const [filtersOpen, setFiltersOpen] = React.useState(true);
+  const [revealed, setRevealed] = React.useState(() => lastShown);
   const mcp = useMcpServers();
   const rest = useCustomApis();
   // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
@@ -127,13 +126,12 @@ export function ConnectorView() {
     if (trimmed) params.set("q", trimmed);
     if (category) params.set("category", category);
     if (sort === "name") params.set("sort", "name");
-    if (page > 1) params.set("page", String(page));
     if (tab !== "all") params.set("tab", tab);
     const next = params.toString();
     if (next !== catalogQuery(window.location.search)) {
       window.history.replaceState(window.history.state, "", next ? `${window.location.pathname}?${next}` : window.location.pathname);
     }
-  }, [category, page, query, sort, tab]);
+  }, [category, query, sort, tab]);
 
   const initialLoading = !error && catalog === null;
   const trimmedQuery = query.trim();
@@ -153,41 +151,25 @@ export function ConnectorView() {
   const visibleConnected = trimmedQuery ? connected.filter((item) => matchesQuery(item, trimmedQuery)) : connected;
   useCatalogSearch("connectors", organizationId, trimmedQuery, tab === "all" ? category : null,
     catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" ? (tab === "all" ? results.length : visibleConnected.length) : null);
-  const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const pageServices = results.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  /** Reveal results only after their start has scrolled out of view; visible results must not jump. */
-  const revealResults = () => {
+  const listKey = [organizationId, category, sort, trimmedQuery].join("\n");
+  const shown = revealed.list === listKey ? revealed.count : BATCH;
+  const revealMore = () => {
+    lastShown = { list: listKey, count: shown + BATCH };
+    setRevealed(lastShown);
+  };
+  /** Return to the start of the list only after it has scrolled under the controls; visible results must not jump. */
+  const showStart = () => {
     const section = document.getElementById("connector-all")?.closest("section");
-    if (section && section.getBoundingClientRect().top < 0) section.scrollIntoView({ block: "start" });
+    if (section && section.getBoundingClientRect().top < Number.parseFloat(getComputedStyle(section).scrollMarginTop)) section.scrollIntoView({ block: "start" });
   };
   const pickCategory = (next: string | null) => {
     setCategory(next);
-    setPage(1);
-    revealResults();
+    showStart();
   };
   const pickSort = (next: CatalogSort) => {
     setSort(next);
-    setPage(1);
-    revealResults();
+    showStart();
   };
-  const changePage = (next: number) => {
-    setPage(next);
-    revealResults();
-  };
-
-  const filters = (
-    <CatalogFilters
-      open={filtersOpen}
-      onOpenChange={setFiltersOpen}
-      sort={sort}
-      onSortChange={pickSort}
-      categories={categories}
-      total={catalogTotal}
-      category={category}
-      onCategoryChange={pickCategory}
-    />
-  );
 
   // Without the connector service there is no catalog to browse or filter; custom integrations still work.
   if (catalog?.runtime === "unconfigured") {
@@ -226,10 +208,7 @@ export function ConnectorView() {
           wrapperClassName="sm:w-80"
           value={query}
           placeholder={t("connectorSearchPlaceholder")}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPage(1);
-          }}
+          onChange={(event) => setQuery(event.target.value)}
         />
       </div>
 
@@ -239,56 +218,47 @@ export function ConnectorView() {
           <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={() => setRevision((value) => value + 1)} />
         ) : null}
 
-        {initialLoading ? (
-          tab === "mcp" ? null : tab === "all" ? (
-            <div className={CATALOG_LAYOUT}>
-              <div className={RESULTS_COLUMN}>
-                <ConnectorSkeleton all={t("connectorSectionAll")} />
-              </div>
-              {filters}
+        <TabsContent value="all" className="@container">
+          {error && !catalog ? null : (
+            <div className="grid items-start gap-8 @min-[844px]:grid-cols-[minmax(0,1fr)_240px]">
+              {/* scroll-mt: the phone header, then the padding the stuck controls add above their place. */}
+              <section className="min-w-0 scroll-mt-15 md:scroll-mt-3" aria-labelledby="connector-all">
+                {/* The filters stay in reach however far the list has scrolled. */}
+                <div className="sticky top-12 z-10 -mt-3 flex items-center justify-between gap-2 bg-background py-3 md:top-0">
+                  <div className="flex min-w-0 items-center gap-2 @max-[844px]:sr-only">
+                    <h2 id="connector-all" className="truncate text-[20px] font-semibold tracking-[-0.01em] text-foreground">
+                      {selectedCategory ? categoryLabel(selectedCategory, t) : t("connectorSectionAll")}
+                    </h2>
+                    {catalog ? <SectionCount count={results.length} /> : null}
+                  </div>
+                  <CategorySelect categories={categories} total={catalogTotal} value={category} onChange={pickCategory} />
+                  <SortSelect value={sort} onChange={pickSort} />
+                </div>
+                {!catalog ? (
+                  <GridSkeleton />
+                ) : results.length === 0 ? (
+                  <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>
+                ) : (
+                  <>
+                    <ServiceGrid services={results.slice(0, shown)} onOpen={(index) => openCatalogItem("connectors", index, trimmedQuery || category ? "search" : "browse", organizationId)} />
+                    {results.length > shown ? <RevealMore key={`${listKey}\n${shown}`} onReveal={revealMore} /> : null}
+                  </>
+                )}
+              </section>
+              <CategoryList categories={categories} total={catalogTotal} value={category} onChange={pickCategory} />
             </div>
-          ) : (
-            <ConnectorSkeleton all={t("connectorSectionAll")} />
-          )
-        ) : (
-          <>
-            <TabsContent value="all" className={CATALOG_LAYOUT}>
-              <div className={RESULTS_COLUMN}>
-                <CatalogSection
-                  id="connector-all"
-                  title={selectedCategory ? categoryLabel(selectedCategory, t) : t("connectorSectionAll")}
-                  count={results.length}
-                  controls={results.length > PAGE_SIZE ? (
-                    <nav aria-label={t("connectorPagination")} className="flex shrink-0 items-center gap-2">
-                      <Button type="button" variant="outline" size="icon-sm" aria-label={t("connectorPagePrev")} disabled={currentPage <= 1} onClick={() => changePage(Math.max(1, currentPage - 1))}>
-                        <ChevronLeft aria-hidden />
-                      </Button>
-                      <p aria-live="polite" className="text-[13px] whitespace-nowrap text-muted-foreground tabular-nums">{t("connectorPageStatus", { page: currentPage, pages: pageCount })}</p>
-                      <Button type="button" variant="outline" size="icon-sm" aria-label={t("connectorPageNext")} disabled={currentPage >= pageCount} onClick={() => changePage(currentPage + 1)}>
-                        <ChevronRight aria-hidden />
-                      </Button>
-                    </nav>
-                  ) : null}
-                >
-                  {catalog && pageServices.length === 0 ? (
-                    <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>
-                  ) : (
-                    <ServiceGrid services={pageServices} onOpen={(index) => openCatalogItem("connectors", (currentPage - 1) * PAGE_SIZE + index, trimmedQuery || category ? "search" : "browse", organizationId)} />
-                  )}
-                </CatalogSection>
-              </div>
-              {filters}
-            </TabsContent>
+          )}
+        </TabsContent>
 
-            <TabsContent value="connected">
-              {visibleConnected.length === 0 ? (
-                <EmptyGrid>{t(trimmedQuery ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>
-              ) : (
-                <ServiceGrid services={visibleConnected} onOpen={(index) => openCatalogItem("connectors", index, trimmedQuery ? "search" : "connected", organizationId)} />
-              )}
-            </TabsContent>
-          </>
-        )}
+        <TabsContent value="connected">
+          {initialLoading ? (
+            <GridSkeleton />
+          ) : !catalog ? null : visibleConnected.length === 0 ? (
+            <EmptyGrid>{t(trimmedQuery ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>
+          ) : (
+            <ServiceGrid services={visibleConnected} onOpen={(index) => openCatalogItem("connectors", index, trimmedQuery ? "search" : "connected", organizationId)} />
+          )}
+        </TabsContent>
 
         <TabsContent value="mcp">
           <CustomList rest={rest} query={query} state={mcp} />
@@ -346,85 +316,94 @@ function categoryLabel(category: { id: string; displayName: string }, t: (key: T
   return key ? t(key) : category.displayName;
 }
 
-/**
- * The design's filter column: Filter & Sort, then the categories with how many services each can connect.
- * It sits beside the results while two cards fit next to it, and wraps below them otherwise.
- */
-function CatalogFilters({
-  open,
-  onOpenChange,
-  sort,
-  onSortChange,
-  categories,
-  total,
-  category,
-  onCategoryChange,
-}: {
-  open: boolean;
-  onOpenChange: (next: boolean) => void;
-  sort: CatalogSort;
-  onSortChange: (next: CatalogSort) => void;
-  categories: CatalogCategory[];
-  total: number | null;
-  category: string | null;
-  onCategoryChange: (next: string | null) => void;
-}) {
+function SortSelect({ value, onChange }: { value: CatalogSort; onChange: (next: CatalogSort) => void }) {
   const { t } = useLocale();
-  const Chevron = open ? ChevronUp : ChevronDown;
   return (
-    <aside aria-label={t("connectorFilters")} className="flex max-w-[280px] min-w-0 flex-[1_1_240px] flex-col gap-4 max-md:max-w-none md:sticky md:top-6">
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="connector-sort-panel"
-          onClick={() => onOpenChange(!open)}
-          className="flex min-h-[50px] w-full items-center justify-between gap-2 px-4 text-left text-[15px] font-medium rounded-xl text-foreground outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
-        >
-          {t("connectorFilterSort")}
-          <Chevron className="size-[17px] shrink-0" strokeWidth={1.7} aria-hidden />
-        </button>
-        {open ? (
-          <div id="connector-sort-panel" className="border-t border-divider-subtle p-3">
-            <div className="flex min-h-11 items-center justify-between gap-2 bg-muted pr-1 pl-3">
-              <label htmlFor="connector-sort" className="text-sm text-muted-foreground">
-                {t("connectorSort")}
-              </label>
-              <Select value={sort} onValueChange={(next) => onSortChange(next === "name" ? "name" : "popular")}>
-                <SelectTrigger
-                  id="connector-sort"
-                  aria-label={t("connectorSort")}
-                  className="border-transparent bg-transparent px-2 text-foreground hover:border-transparent data-[size=default]:h-10 dark:bg-transparent dark:hover:bg-transparent"
-                >
-                  <SelectValue>{(value) => t(value === "name" ? "connectorSortName" : "connectorSortPopular")}</SelectValue>
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false} align="end">
-                  <SelectItem value="popular">{t("connectorSortPopular")}</SelectItem>
-                  <SelectItem value="name">{t("connectorSortName")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        ) : null}
-      </div>
-      {categories.length > 0 ? (
-        <CategoryList categories={categories} total={total} value={category} onChange={onCategoryChange} />
-      ) : null}
-    </aside>
+    <Select value={value} onValueChange={(next) => onChange(sortParam(next))}>
+      <SelectTrigger aria-label={t("connectorSort")} className="shrink-0">
+        <SelectValue>{(current) => t(current === "name" ? "connectorSortName" : "connectorSortPopular")}</SelectValue>
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false} align="end">
+        <SelectItem value="popular">{t("connectorSortPopular")}</SelectItem>
+        <SelectItem value="name">{t("connectorSortName")}</SelectItem>
+      </SelectContent>
+    </Select>
   );
 }
 
-function CategoryList({
-  categories,
-  total,
-  value,
-  onChange,
-}: {
+type CategoryFilterProps = {
   categories: CatalogCategory[];
   total: number | null;
   value: string | null;
   onChange: (next: string | null) => void;
-}) {
+};
+
+/** The rows of both category controls: All first, then every category with how many services it has. */
+function useCategoryRows({ categories, total }: Pick<CategoryFilterProps, "categories" | "total">) {
+  const { t } = useLocale();
+  return [
+    { id: null, label: t("connectorSectionAll"), count: total, Icon: LayoutGrid },
+    ...categories.map((item) => ({ id: item.id, label: categoryLabel(item, t), count: item.count, Icon: CATEGORY_ICONS[item.id] ?? LayoutGrid })),
+  ] satisfies { id: string | null; label: string; count: number | null; Icon: LucideIcon }[];
+}
+
+/** The categories where no column fits beside two cards. It also names the list, so the heading is hidden there. */
+function CategorySelect({ categories, total, value, onChange }: CategoryFilterProps) {
+  const { t } = useLocale();
+  const rows = useCategoryRows({ categories, total });
+  const current = rows.find((row) => row.id === value) ?? rows[0];
+  return (
+    <Select value={current.id ?? ALL_CATEGORIES} onValueChange={(next) => onChange(next === ALL_CATEGORIES ? null : next)}>
+      <SelectTrigger aria-label={t("connectorCategoriesTitle")} className="min-w-0 flex-1 @min-[560px]:max-w-72 @min-[844px]:hidden">
+        <SelectValue>
+          {() => (
+            <>
+              <span className="truncate">{current.label}</span>
+              {current.count === null ? null : <span className="text-muted-foreground tabular-nums">{current.count}</span>}
+            </>
+          )}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false} align="start">
+        {rows.map(({ id, label, count, Icon }) => (
+          <SelectItem key={id ?? ALL_CATEGORIES} value={id ?? ALL_CATEGORIES} className="min-h-10">
+            <Icon className="self-center text-muted-foreground" strokeWidth={1.7} aria-hidden />
+            <span className="flex-1">{label}</span>
+            {count === null ? null : <span className="text-muted-foreground tabular-nums">{count}</span>}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Asks for more cards while its place, just past the last card, is within a screen of the viewport. */
+function RevealMore({ onReveal }: { onReveal: () => void }) {
+  const ref = React.useRef<HTMLDivElement | null>(null);
+  const reveal = React.useEffectEvent(onReveal);
+  React.useEffect(() => {
+    if (!ref.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) reveal();
+    }, { rootMargin: "100% 0px" });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref} aria-hidden />;
+}
+
+/** The first load holds the column at about its final height. */
+function CategoryRowsSkeleton() {
+  return Array.from({ length: 15 }, (_, index) => (
+    <div key={index} aria-hidden className="flex min-h-[36px] shrink-0 items-center gap-3 px-2.5">
+      <Skeleton className="size-[17px]" />
+      <Skeleton className="h-3.5 w-28" />
+    </div>
+  ));
+}
+
+/** The categories beside the results. All of them show where the screen is tall enough; the list scrolls inside otherwise. */
+function CategoryList({ categories, total, value, onChange }: CategoryFilterProps) {
   const { t } = useLocale();
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const [hasMoreBelow, setHasMoreBelow] = React.useState(false);
@@ -449,7 +428,7 @@ function CategoryList({
     if (!el || !value) return;
     const active = el.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
     if (active) {
-      // Adjust only the category container's own scrollTop so mobile selections never override page scroll back to results.
+      // Adjust only the list's own scrollTop so a selection never overrides the page's scroll back to the results.
       const elRect = el.getBoundingClientRect();
       const activeRect = active.getBoundingClientRect();
       if (activeRect.top < elRect.top) el.scrollTop -= elRect.top - activeRect.top;
@@ -458,21 +437,18 @@ function CategoryList({
     syncScrollHint();
   }, [value, categories.length, syncScrollHint]);
 
-  const rows: { id: string | null; label: string; count: number | null; Icon: LucideIcon }[] = [
-    { id: null, label: t("connectorSectionAll"), count: total, Icon: LayoutGrid },
-    ...categories.map((item) => ({ id: item.id, label: categoryLabel(item, t), count: item.count, Icon: CATEGORY_ICONS[item.id] ?? LayoutGrid })),
-  ];
+  const rows = useCategoryRows({ categories, total });
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card">
-      <h2 className="border-b border-divider-subtle px-4 py-[15px] text-[15px] font-medium text-foreground">{t("connectorCategoriesTitle")}</h2>
+    <aside aria-labelledby="connector-categories" className="sticky top-6 hidden overflow-hidden rounded-xl border border-border bg-card @min-[844px]:block">
+      <h2 id="connector-categories" className="border-b border-divider-subtle px-4 py-[15px] text-[15px] font-medium text-foreground">{t("connectorCategoriesTitle")}</h2>
       <div className="relative">
         <div
           ref={listRef}
           data-testid="connector-category-list"
           onScroll={syncScrollHint}
-          className="flex max-h-[min(420px,calc(100dvh-280px))] flex-col gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-2 max-md:max-h-[320px]"
+          className="flex max-h-[calc(100dvh-280px)] flex-col gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-2"
         >
-          {rows.map(({ id, label, count, Icon }) => {
+          {total === null ? <CategoryRowsSkeleton /> : rows.map(({ id, label, count, Icon }) => {
             const active = value === id;
             return (
               <button
@@ -500,24 +476,7 @@ function CategoryList({
           )}
         />
       </div>
-    </div>
-  );
-}
-
-function CatalogSection({ id, title, count, controls, children }: { id: string; title: string; count?: number; controls?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="scroll-mt-12 space-y-3.5 md:scroll-mt-0" aria-labelledby={id}>
-      <div className={cn("flex min-h-8 flex-wrap items-center justify-between gap-3", controls && "sticky top-12 z-10 bg-background py-3 md:top-0")}>
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 id={id} className="text-[20px] font-semibold tracking-[-0.01em] text-foreground">
-            {title}
-          </h2>
-          {count === undefined ? null : <SectionCount count={count} />}
-        </div>
-        {controls}
-      </div>
-      {children}
-    </section>
+    </aside>
   );
 }
 
@@ -529,31 +488,26 @@ function EmptyGrid({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The initial catalog uses the same card geometry as the loaded results. */
-function ConnectorSkeleton({ all }: { all: string }) {
+/** The first load has the same card geometry as the results. */
+function GridSkeleton() {
   return (
-    <div aria-busy="true" className="space-y-10">
-      <CatalogSection id="connector-all-loading" title={all}>
-        <div aria-hidden className={GRID_CLASS}>
-          {Array.from({ length: 12 }, (_, index) => (
-            <div key={index} className="flex min-h-[76px] items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5">
-              <Skeleton className="size-[38px] shrink-0" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-3.5 w-24" />
-                <Skeleton className="h-3 w-36 max-w-full" />
-              </div>
+    <div aria-busy="true">
+      <div aria-hidden className={GRID_CLASS}>
+        {Array.from({ length: 24 }, (_, index) => (
+          <div key={index} className="flex min-h-[76px] items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5">
+            <Skeleton className="size-[38px] shrink-0" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-3 w-36 max-w-full" />
             </div>
-          ))}
-        </div>
-      </CatalogSection>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 const GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3";
-/** The results keep room for two 280px cards (2 × 280 + 12) before the filter column wraps below them. */
-const CATALOG_LAYOUT = "flex flex-wrap items-start gap-8";
-const RESULTS_COLUMN = "min-w-0 flex-[999_1_572px]";
 
 export function ServiceGrid({ services, onOpen }: { services: CatalogListItem[]; onOpen?: (index: number) => void }) {
   return (
@@ -568,9 +522,16 @@ export function ServiceGrid({ services, onOpen }: { services: CatalogListItem[];
 /** Keep the service name on its own row; metadata and account state share the second. */
 function ServiceCard({ service, onOpen }: { service: CatalogListItem; onOpen: () => void }) {
   const description = service.description?.trim();
+  // Prefetch on intent: the default would fetch a page for every card a long scroll passes.
+  const [intent, setIntent] = React.useState(false);
+  const prefetch = () => setIntent(true);
   return (
     <Link
       onNavigate={onOpen}
+      prefetch={intent ? null : false}
+      onMouseEnter={prefetch}
+      onFocus={prefetch}
+      onTouchStart={prefetch}
       href={`/connector/${encodeURIComponent(service.service)}`}
       className="flex min-h-[76px] min-w-0 items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent"
     >
@@ -643,11 +604,9 @@ function catalogQuery(search: string): string {
   const next = new URLSearchParams();
   const q = current.get("q")?.trim() ?? "";
   const category = categoryParam(current.get("category"));
-  const page = positivePage(current.get("page"));
   if (q) next.set("q", q);
   if (category) next.set("category", category);
   if (sortParam(current.get("sort")) === "name") next.set("sort", "name");
-  if (page > 1) next.set("page", String(page));
   const tab = tabParam(current.get("tab"));
   if (tab !== "all") next.set("tab", tab);
   return next.toString();
@@ -660,11 +619,6 @@ function tabParam(value: string | null): CatalogTab {
 function categoryParam(value: string | null): string | null {
   const id = value?.trim() ?? "";
   return /^[a-z0-9_]{1,64}$/.test(id) ? id : null;
-}
-
-function positivePage(value: string | null): number {
-  const page = Number(value ?? "1");
-  return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
 function sortParam(value: string | null): CatalogSort {

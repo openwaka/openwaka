@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "cn";
 import type { UIMessage } from "ai";
@@ -64,12 +64,16 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
 export function NewGoalView({ inline = false }: { inline?: boolean }) {
   const { orgId } = useWorkbenchOrg();
   const router = useRouter();
+  const pathname = usePathname();
+  // Going back to a goal that started here brings back this page, under the address of the goal.
+  const [startedId] = React.useState(() => /^\/goals\/(?!new$)([^/]+)$/.exec(pathname)?.[1]);
   const { data } = useGoals();
   // Teams without goals in web chat have nothing to begin here.
-  const off = !inline && data?.webGoals === false;
+  const off = !startedId && !inline && data?.webGoals === false;
   React.useEffect(() => {
     if (off) router.replace("/goals");
   }, [off, router]);
+  if (startedId) return <GoalView goalId={startedId} />;
   if (!orgId || off) return <GoalPaneSkeleton draft />;
   return <NewGoal key={orgId} orgId={orgId} inline={inline} />;
 }
@@ -137,9 +141,16 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
     };
   }, [goalId]);
 
+  // An answer that comes after the person went to another page must not change the address there.
+  const here = React.useRef(true);
+  React.useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
   async function look() {
     const response = await fetch(historyUrl(conversation), { cache: "no-store" }).catch(() => null);
-    if (response?.ok) heard(await response.json());
+    const history = response?.ok ? await response.json() : null;
+    if (history && here.current) heard(history);
   }
   function heard(history: { goalId?: string; messages?: unknown[] }) {
     const messages = history.messages?.length ?? 0;

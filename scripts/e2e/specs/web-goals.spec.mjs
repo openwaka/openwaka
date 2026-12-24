@@ -82,7 +82,7 @@ const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--wa
  * follows an answer to it. While the goal is `paused`, words are a message of their own.
  * Pages of several members share `all`. Each says who its `viewer` is, and a `shared` history names who wrote what. Its owner knows the
  * conversation by a short name, everyone else by its full address. Whoever is `removed` finds nothing there. While it is `quiet`, a history
- * is not answered, so only what the member does can show that.
+ * is not answered, so only what the member does can show that. One that is `late` waits for that promise. A talk nobody goes on with is `dropped`.
  */
 async function talks(page, answer, { all = new Map(), viewer } = {}) {
   const seen = ({ by, ...message }) => by && by.memberId !== viewer?.memberId ? { ...message, metadata: { ...message.metadata, author: by } } : message;
@@ -94,6 +94,8 @@ async function talks(page, answer, { all = new Map(), viewer } = {}) {
     const request = route.request(), posted = request.method() === "POST" ? request.postDataJSON() : null;
     const asked = of(posted?.id ?? new URL(request.url()).searchParams.get("conversation") ?? "chat");
     if (!posted && request.method() === "GET" && asked.quiet) return;
+    if (request.method() === "DELETE" && !new URL(request.url()).searchParams.has("messageId")) asked.dropped = true;
+    if (request.method() === "GET") await asked.late;
     if (viewer && asked.removed === viewer.memberId) return route.fulfill({ status: 404 });
     if (!posted) {
       const { messages, goalId, running } = asked, handled = new URL(request.url()).searchParams.getAll("watch").filter((id) => id !== running);
@@ -128,7 +130,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
     const PLAN = { title: "Book ten café interviews", cap: 3000, doneWhen: "Ten interviews have a confirmed time", steps: ["Pick 30 cafés", "Write the invitation", "Invite in batches", "Fill the open slots"] };
     const sent = [];
-    let goalId, approvedInHistory, pausedElsewhere = false;
+    let goalId, approvedInHistory, late, pausedElsewhere = false;
     const conversations = await talks(page, async ({ said, metadata, conversation, talk }) => {
       sent.push({ said, metadata });
       if (said.startsWith("Book ten")) return question("which", "Which customers should I ask? I found two groups.", ["Bought twice", "Everyone"]);
@@ -157,6 +159,15 @@ test("goals: from the first sentence to the result", async (t) => {
         await board(goalId, { waitingFor: null, approval: null, waitingSince: null });
         return "Sent. The time is in your calendar.";
       }
+      if (said.startsWith("Compare")) return planCard("later", { ...PLAN, title: said });
+      if (said.startsWith("[waka:answer:later]")) {
+        talk.goalId = await seed(ada, {
+          title: talk.messages[0].parts[0].text, conversation, cap: Number(metadata.goalCap), next: hours(20),
+          board: { doneWhen: PLAN.doneWhen, plan: PLAN.steps.map((step) => ({ step, done: false })) },
+        });
+        talk.late = late;
+        return "On it.";
+      }
       if (said.startsWith("Raise the cap")) return approval("raise", ["Change this goal’s credit cap?", PLAN.title, "Credit cap · 5000"]);
       if (said.startsWith("[waka:answer:raise]")) return "The cap stays as it is.";
       return `Noted: ${said}`;
@@ -166,6 +177,17 @@ test("goals: from the first sentence to the result", async (t) => {
     const box = page.getByRole("textbox", { name: "Message Waka" });
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
     const lead = page.locator("[data-lead]");
+    const ask = page.getByRole("textbox", { name: "What result do you want?" });
+    const create = page.getByRole("button", { name: "Create" });
+    /** From the goal to the list and back with the browser's button. */
+    const awayAndBack = async (id) => {
+      await goalsLink(page).click();
+      await main.getByRole("link", { name: "New goal" }).waitFor();
+      await page.goBack();
+      await page.waitForURL(`**/goals/${id}`);
+      await facts.getByText("Pick 30 cafés").waitFor({ timeout: 30_000 });
+      t.assert.equal(await ask.count(), 0, "the goal, not the question for a new one");
+    };
     const event = (name, match = {}) => t.waitFor(() => t.posthog.events.find((item) => item.event === name && Object.entries(match).every(([key, value]) => item.properties[key] === value)), { message: name });
 
     // The empty list is where the first goal begins. An example fills the box.
@@ -227,6 +249,7 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(await facts.getByText("0 / 2,500").count(), 1);
     t.assert.equal(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("waka:new-goal:"))), false, "the next new goal is another talk");
     await t.screenshot(page, "goal-started", { caption: "The same conversation, now with its plan beside it." });
+    await awayAndBack(goalId);
 
     // A question leads the page and is answered there. The menu counts what waits.
     const talk = conversations.of(conversation);
@@ -467,7 +490,46 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByRole("button", { name: "Start over" }).click();
     await ask.waitFor();
     t.assert.equal(await ask.inputValue(), "");
-    t.assert.equal(await main.getByText("Noted: Hire a support person").count(), 0);
+    t.assert.equal(await noted.count(), 0);
+    await page.getByText("Started over").waitFor();
+    await t.screenshot(page, "started-over", { caption: "Starting over can be taken back.", fullPage: false });
+    await page.getByRole("button", { name: "Undo" }).click();
+    await noted.waitFor();
+    await page.reload();
+    await noted.waitFor({ timeout: 30_000 });
+    t.assert.equal(hiring.dropped, undefined);
+    await startOver.click();
+    await ask.waitFor();
+    await t.waitFor(() => hiring.dropped, { message: "the talk to end once nobody took it back" });
+
+    // A typed "Approve" takes the cap on the card with it. Back leads to a goal that started on the page of a new one too.
+    await ask.fill("Compare office suppliers");
+    await create.click();
+    await card.getByRole("heading", { name: "Compare office suppliers" }).waitFor({ timeout: 30_000 });
+    await cap.fill("1200");
+    await page.locator("textarea[name=message]").fill("Approve");
+    await page.keyboard.press("Enter");
+    await facts.getByText("0 / 1,200").waitFor({ timeout: 30_000 });
+    t.assert.deepEqual(sent.at(-1).metadata, { goalCap: "1200", answer: { interactionId: "later", optionId: "o0" } });
+    await awayAndBack(new URL(page.url()).pathname.split("/").at(-1));
+
+    // Whoever leaves while the goal starts stays on the page they went to.
+    await goalsLink(page).click();
+    await main.getByRole("link", { name: "New goal" }).click();
+    await ask.fill("Compare phone plans");
+    await create.click();
+    let arrive;
+    late = new Promise((resolve) => { arrive = resolve; });
+    const read = (request) => request.method() === "GET" && request.url().includes("/eve/v1/web?conversation=");
+    await card.getByRole("heading", { name: "Compare phone plans" }).waitFor({ timeout: 30_000 });
+    const [asked] = await Promise.all([page.waitForRequest(read), card.getByRole("button", { name: "Approve and start" }).click()]);
+    await nav(page).filter({ hasText: /^Chat$/ }).click();
+    await page.waitForURL("**/chat");
+    await box.waitFor({ timeout: 30_000 });
+    arrive();
+    await (await asked.response()).finished();
+    await page.waitForTimeout(300);
+    t.assert.equal(new URL(page.url()).pathname, "/chat");
 
     // Each fact is counted, without a word of the goal.
     await event("waka_goal_draft_opened", { resumed: false });

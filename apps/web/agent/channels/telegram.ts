@@ -32,7 +32,7 @@ import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, tel
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
-import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "../lib/scheduled-result";
 import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -80,9 +80,10 @@ export async function deliverScheduledTelegram(
     await finishScheduledRun(segmentId, "telegram_not_linked");
     return;
   }
+  const message = text + await unfinishedRunLine(segmentId);
   try {
     const { id } = await deliverFinalReply("telegram", async () => {
-      const sent = await post(text);
+      const sent = await post(message);
       if (!sent.id) throw new Error("Telegram returned no message ID");
       return sent;
     }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : undefined);

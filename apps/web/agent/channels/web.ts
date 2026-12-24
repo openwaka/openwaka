@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
 import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, webThreadId } from "@waka/db";
-import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
+import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
@@ -15,7 +15,7 @@ import { calls, deliveries, openInteractions, reply, type InteractionRequest } f
 import type { Delivery } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { finishScheduledRun } from "../lib/scheduled-result";
+import { finishScheduledRun, type RunLink } from "../lib/scheduled-result";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
@@ -373,8 +373,8 @@ const bridge = chatSdkChannel({
           }, { status, handler_type: result.handlerType });
           return;
         }
-        await settleWebScheduledRun(auth, error, text, ({ id, threadId, heading, text }) =>
-          appendReply(threadId, id, text, { heading }), files);
+        await settleWebScheduledRun(auth, error, text, ({ id, threadId, heading, text, link }) =>
+          appendReply(threadId, id, text, { heading, link }), files);
         return;
       }
       const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
@@ -551,7 +551,7 @@ export async function deliverEventScriptReply({ organizationId, userId, memberId
   await appendReply(webThreadId(memberId), runId, text, { heading: headings[locale](title.replace(/\s+/g, " ")) });
 }
 
-async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string }) {
+async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
   // Eve serializes channel events for a turn. A replay after a successful append sees the same id.
@@ -560,6 +560,10 @@ async function appendReply(threadId: string, id: string, text: string, scheduled
   }
   const formatted = scheduled && !scheduled.heading ? root([paragraph([textNode(text)])]) : parseMarkdown(text);
   if (scheduled?.heading) formatted.children.unshift(paragraph([textNode(scheduled.heading)]));
+  if (scheduled?.link) {
+    const { hint, label, path } = scheduled.link;
+    formatted.children.push(paragraph([...(hint ? [textNode(hint + " ")] : []), linkNode(path, [textNode(label)])]));
+  }
   await history.append(threadId, new Message({
     id, threadId,
     // Chat SDK drops raw payloads from durable history and reserializes mailto links in Markdown.

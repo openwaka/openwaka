@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: 083d41c7f877
+source: 798ad1f4877f
 ---
 
 ## O que faz
@@ -33,6 +33,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Clique em Executar agora ou peça no chat e confirme. Se repetir em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A tarefa precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
 - Ao atingir o limite (em geral 25 minutos), só quem criou a tarefa pode [continuar a execução](approvals.md). A espera aparece no histórico e a próxima execução continua no horário.
 - Se a entrega no Telegram falhar, abra Apps de mensagens pelo histórico. Restabeleça o vínculo ou peça a um administrador para configurar o bot se ele estiver ausente.
+- Se uma execução parar ou deixar algo por fazer, a mensagem traz o link dessa execução. Ela também avisa quando falta uma aprovação.
 - Em Execuções, cada execução tem um único status. Se aparecer “Parcialmente concluída” ou “Tarefa bloqueada”, veja na mensagem o que a Waka não conseguiu verificar.
 - Exportar CSV inclui as últimas 50 execuções e também a selecionada, se for mais antiga. No chat web, o histórico mostra os nomes dos arquivos entregues, inclusive PDFs exportados. No Slack e em chats privados de outros apps, mostra apenas o status e o motivo, sem mensagens nem nomes de arquivos.
 - Editar outro campo preserva o orçamento exato. Use até seis casas decimais em USD. A cópia de uma tarefa única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.

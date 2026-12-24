@@ -443,8 +443,9 @@ test("Telegram reports a missing file as blocked and Slack reports mixed source 
   for (const platform of ["telegram", "slack"] as const) {
     const slack = platform === "slack";
     let principal;
+    let workspace: Awaited<ReturnType<typeof slackWorkspace>> | undefined;
     if (slack) {
-      const workspace = await slackWorkspace(t);
+      workspace = await slackWorkspace(t);
       const { ctx } = await scheduledToolsContext(workspace, "CPUBLIC:123.456");
       principal = ctx.session.auth.current;
     } else {
@@ -479,11 +480,23 @@ test("Telegram reports a missing file as blocked and Slack reports mixed source 
     await contextStorage.run(container, () => adapter["content.completed"]({
       type: "content.completed", data: { partId: "reply", kind: "text", phase: "reply", value: text }, scope: { turnId: session.turn.id },
     }, context));
-    assert.deepEqual(posts, [text]);
+    const url = String.raw`http\S+/reminders/\S+\?tab=runs&run=\S+`;
+    assert.equal(posts.length, 1);
+    // The Telegram run in this test has no occurrence, so there is no page to link to.
+    if (slack) assert.match(String(posts[0]), new RegExp(`^${text}\\n\\n\\[View this run\\]\\(${url}\\)$`));
+    else assert.equal(posts[0], text);
     const segment = await db.query.message.findFirst({ where: { id: segmentId }, with: { turn: true } }).then(requireRow);
     assert.equal(segment.status, "done");
     assert.equal(scheduledTriggerOf(readParts(segment.turn.parts))?.taskOutcome, outcome);
     assert.deepEqual(readParts(segment.parts).map(part => part.type), ["tool-post_message"]);
+    if (!workspace) continue;
+    const { ctx } = await scheduledToolsContext(workspace, "CPUBLIC:123.456");
+    const failed = { ...session, auth: ctx.session.auth };
+    container.set(SessionKey, failed);
+    await contextStorage.run(container, () => adapter["turn.settled"]({
+      type: "turn.settled", data: { turnId: "failed", outcome: "failed", error: { code: "server_error" } } }, { ...context, session: failed }));
+    assert.equal(posts.length, 2);
+    assert.match(String(posts[1]), new RegExp(`hit an error[^\\n]+\\n\\n\\[View this run\\]\\(${url}\\)$`));
   }
 });
 
@@ -689,7 +702,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     ["budget", true, "en", /usage limit.*smaller.*admin/],
     ["budget", false, "zh", /用量上限.*拆.*管理员/],
     ["budget", true, "de", /Nutzungslimit.*kleinere.*Admin/],
-    ["approval", true, "en", /hit an error/],
+    ["approval", true, "en", /stopped because it needs your approval\.\n\nView this run: http\S+\/reminders\/\S+\?tab=runs&run=\S+$/],
     ["sign-in", false, "en", /hit an error/],
   ] as const) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
@@ -1064,7 +1077,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.equal(posts.length, 2);
   const failure = (await due("groupChat", "org"))!;
   await settleTeamsRun(failure.command.auth, handle(failure), "test_failure");
-  assert.match(posts[2]!.text, /Project check/);
+  assert.match(posts[2]!.text, /Project check[\s\S]*\n\n\[View this run\]\(http\S+\/reminders\/\S+\?tab=runs&run=\S+\)$/);
   assert.match(posts[2]!.path, /groupChat\/activities\/root$/);
   assert.equal((await result(failure.command.auth)).status, "failed");
   await assert.rejects(async () => sendFile(teamAuth), /unavailable/); // Already settled.

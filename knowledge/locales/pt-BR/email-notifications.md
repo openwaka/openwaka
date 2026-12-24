@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-mails da Waka
 summary: Quais e-mails a Waka envia (códigos de acesso, convites, mudanças de equipe e conta, cobrança, tarefas agendadas, contas expiradas), quem recebe cada um e em qual idioma.
-source: 26a965fd8a8e
+source: 583b17f2cf16
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ E-mails para você:
 - Um convite quando um admin convida você para uma equipe.
 - Quando um admin remove você de uma equipe, quando sua função muda entre Admin e Membro, ou quando uma equipe de que você faz parte é excluída.
 - Quando alguém aceita um convite que você enviou.
-- Para uma tarefa que você criou na web: o início de cada novo resultado e um aviso quando uma execução falha.
+- Para uma tarefa que você criou na web: o início de cada novo resultado e um aviso com o link da execução quando ela falha.
 - Quando uma das suas próprias contas conectadas expira e precisa ser reconectada.
 
 E-mails para os admins da equipe:

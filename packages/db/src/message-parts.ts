@@ -99,6 +99,8 @@ export type ScheduledTaskOutcome = "completed" | "partial" | "blocked";
 export type ScheduledTriggerData = {
   /** Work accomplished independently of transport. Absent on older or unfinished runs. */
   taskOutcome?: ScheduledTaskOutcome;
+  /** The run tried something that needs the person's approval, which nobody can give during a run. */
+  approvalRefused?: boolean;
   reminderId: string;
   title: string;
   instruction: string;

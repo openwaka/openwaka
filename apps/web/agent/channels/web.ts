@@ -1,5 +1,6 @@
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { answering, approvalShown, installApprovalSteering } from "../lib/approval-steer";
+import { approvalWaits } from "../lib/waiting-approvals";
 import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -21,7 +22,7 @@ import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { isLocale, type Locale } from "../../lib/locale";
@@ -191,6 +192,10 @@ async function showPrompt(channelState: object, session: Parameters<typeof appro
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
   approvalShown(channelState, session, prompt.interactionId, locale);
+  if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
+    await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
+      title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
+  }
 }
 
 const bridge = chatSdkChannel({

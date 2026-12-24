@@ -28,6 +28,8 @@ The [cloud browser](agent.md#cloud-browser) flag `cloud-browser` defaults to off
 
 The [Slack goals](scheduled-tasks.md#slack-goals) flag `slack-goals` defaults to off and uses only `team.id`. While it is off, the team cannot start or change goals in Slack, and the console shows **Goals** only to members who have one. Goals that already run continue; their creators can pause or stop them on the Goals page.
 
+The [Activity page](channels.md#activity-page) flag `activity` defaults to off and uses only `team.id`. It shows **Activity** in the console menu.
+
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.
 
 ## Agent lifecycle logs
@@ -308,6 +310,8 @@ For active user turns, filter `waka_turn_finished` to `trigger=message`. Report 
 | `waka_schedule_save_failed` | Form submit validation or write rejection. Reports the first failing field or a fixed fallback. | `phase`, `reason`, `mode`, `schedule_kind` |
 | `waka_scheduled_task_changed` | Post-commit web or chat edits including scheduled self-management. Compares locked state to written settings and excludes no-ops and repeated cancellations. | `action`, `change_group`, `frequency_band`, `channel` |
 | `waka_goal_changed` | Do creators manage Slack goals in the console, and which control do they use? One per committed pause, resume, stop or cap change on the Goals page. Refused requests are excluded. Changes made in Slack are not covered. Page views show visits. | `action` |
+| `waka_activity_opened` | Do members open the [Activity page](channels.md#activity-page), and is anything waiting? One per page visit after its first answer loads. Failed loads and background refreshes are excluded. | `approval_count`, `goal_count`, `run_count` |
+| `waka_activity_action` | Which waiting items do members act on from Activity? `open` is one per click on an item’s link and does not mean it was handled. `dismiss` and `undo` count only changes the server accepted. | `action`, `item` |
 | `waka_scheduled_run_requested` | Accepted Run now that inserted a new manual occurrence. Reused or rejected requests are excluded. | `trigger`, `channel`, `context_mode` |
 | `waka_scheduled_problem_reported` | Partial or blocked scheduled report. A completed recovery emits no problem event. Category and occurrence form the deduplication key. Description is excluded. | `problem_class`, `channel`, `trigger` |
 | `waka_scheduled_delivery_changed` | WhatsApp closed-window rejection, reengagement, resend, notice failure and expiry. Repeated webhooks or sweeps without a state change are excluded. Provider acceptance does not confirm receipt. | `from_state`, `to_state`, `reason`, `channel`, `failure_notice` |

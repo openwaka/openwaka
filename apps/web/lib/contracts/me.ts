@@ -23,6 +23,8 @@ export const MeContextResponseSchema = z.object({
   setupRequired: z.literal(true).optional(),
   /** Present, only when the page asks with `?goals=1`, while the team has Slack or the user has a goal: the menu shows Goals. */
   goals: z.literal(true).optional(),
+  /** Present, only when the page asks with `?activity=1`, while the team's `activity` flag is on: the menu shows Activity. */
+  activity: z.literal(true).optional(),
 }).strict();
 export type MeContextBody = z.infer<typeof MeContextResponseSchema>;
 

@@ -6,7 +6,7 @@ import { fetchMeContext, type MeOrganization } from "@/lib/api/real-client";
 
 export type MeOrgState =
   | { state: "loading" }
-  | { state: "ready"; userId: string; orgId: string; role: string | null; organizations: MeOrganization[]; canCreateTeam: boolean; setupRequired: boolean; goals: boolean }
+  | { state: "ready"; userId: string; orgId: string; role: string | null; organizations: MeOrganization[]; canCreateTeam: boolean; setupRequired: boolean; goals: boolean; activity: boolean }
   | { state: "unavailable"; reason: string };
 
 function asOrganizations(value: unknown): MeOrganization[] {
@@ -62,6 +62,7 @@ export function useMeOrg(enabled: boolean, refreshKey = ""): MeOrgState {
             canCreateTeam: res.body.canCreateTeam === true,
             setupRequired: res.body.setupRequired === true,
             goals: res.body.goals === true,
+            activity: res.body.activity === true,
           });
         }
       } catch {

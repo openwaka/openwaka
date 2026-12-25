@@ -166,13 +166,13 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
     : await chatConnectSummary(link, Boolean(link.chooseScope) && sessionUserId === link.userId);
   if (!summary) return { ok: false };
   // Any member can add a team account, and whoever connected it can reconnect it. Other team reconnects need an admin.
-  // The person who asked must be signed in to the web app, except to add an account as a member without a web login:
-  // that link goes only to them, and they could as well connect a personal account and share it with the team.
+  // For both the person who asked must be signed in to the web app, unless they are a member without a web login: that
+  // link goes only to them, and they could as well connect a personal account and share it with the team.
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
   const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
   const adminRequired = link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
   // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
-  const signInRequired = (reconnectsOwn || (addsToTeam && !summary.chatOnly) || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
+  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
   const signedInAsOther = signInRequired && Boolean(sessionUserId);
   return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther };
 }

@@ -218,7 +218,7 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal((await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow)).status, "active");
   });
 
-  it("lets a member without a web login add a team account, but not reconnect one someone else connected", async () => {
+  it("lets a member without a web login add and reconnect their team account, but not one someone else connected", async () => {
     const { email } = await db.query.user.findFirst({ where: { id: memberUser }, columns: { email: true } }).then(requireRow);
     await db.update(tables.user).set({ email: `slack-t1-${randomUUID()}@slack.invalid` }).where(eq(tables.user.id, memberUser));
     try {
@@ -228,6 +228,13 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
       assert.deepEqual([row.ownerMemberId, row.connectedByUserId], [null, memberUser]);
       fixture.markConnected(row.connectionRequestId!, "app_slack_only");
       assert.equal(doneOf(await callback(cookiesOf(response))).state, "connected");
+
+      await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, row.id));
+      const own = await startChatConnect(post({ token: sealConnectLink(link({ scope: "team", connectionId: row.id, callbackUrl: `${CALLBACK}/own` })) }));
+      assert.match(own.headers.get("location") ?? "", /^https:/);
+      const again = await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow);
+      fixture.markConnected(again.connectionRequestId!, "app_slack_only_again");
+      assert.equal(doneOf(await callback(cookiesOf(own))).state, "connected");
 
       await db.update(tables.connection).set({ connectedByUserId: adminUser, status: "expired" }).where(eq(tables.connection.id, row.id));
       const reconnect = sealConnectLink(link({ scope: "team", connectionId: row.id, callbackUrl: `${CALLBACK}/other` }));

@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: 谁能使用 Waka
 summary: 谁能在各聊天应用中使用 Waka，谁能把它添加到 Slack，用 Slack 登录能得到什么，以及 Slack Connect 在哪些情况下允许外部人员提问。
-source: 7f5187c7078f
+source: 71fa8eb9a0a8
 ---
 
 ## 功能说明
@@ -18,7 +18,7 @@ Waka 会在执行请求前核实发送者和团队。默认仅限成员使用，
 - 网页聊天：登录了控制台、并且是团队成员的任何人。每个人在每个团队里都有自己的对话。
 - WhatsApp：在「聊天应用」页面关联了 WhatsApp 账号的团队成员。未关联的号码会收到一条带设置链接的回复，不会执行任何请求。
 - Telegram：在「聊天应用」页面关联了 Telegram 账号的团队成员。未关联的账号会被告知先去「聊天应用」页面关联。
-- iMessage：在「聊天应用」页面关联了手机号、并回复“是”确认团队的团队成员。未关联的号码每天最多收到一条带设置链接的回复，不会执行任何请求。iMessage 号码由管理员提供时，管理员没有添加的号码收不到任何回复。
+- iMessage：在「聊天应用」页面关联了手机号、并回复“是”确认团队的团队成员。未关联的号码每小时最多收到一条带设置链接的回复，不会执行任何请求。iMessage 号码由管理员提供时，管理员没有添加的号码收不到任何回复。
 - Slack：团队管理员接入的 Slack 工作区里的人。已验证的 Slack 邮箱和团队里已有账号一致的人，使用那个账号。工作区的其他正式成员，第一次私信、填写并提交表单、@ Waka 或在[免 @ 频道](channel-slack.md)发符合条件的新消息时会成为团队的仅 Slack 成员。
 
 WhatsApp、Telegram 和 iMessage 必须在你所用的部署上开通，Slack 必须由团队管理员接入，之后才有人能使用。
@@ -44,7 +44,7 @@ WhatsApp、Telegram 和 iMessage 必须在你所用的部署上开通，Slack �
 - 共享频道默认仅用频道记忆。[Slack Connect 权限](channel-slack.md)也可以允许读写团队记忆。
 - 个人记忆只在一对一聊天里使用：网页聊天、已关联的 WhatsApp、Telegram 或 iMessage，以及 Slack 或 Teams 试点私聊（限有完整账号的人）。在频道里，Waka 按频道允许的范围使用团队记忆和频道记忆。
 - WhatsApp 上的 AI 回复有地区限制。默认只有欧盟、冰岛、列支敦士登、挪威、巴西和土耳其的号码会收到回复。其他号码可以关联，但会收到“这个号码暂不支持”的通知。部署的管理员可以关闭这项检查，或为指定团队设置例外，让已关联该团队的成员在任何地区都能对话。
-- WhatsApp、Telegram 和 iMessage 只支持私聊。Waka 不参与 WhatsApp 群组，也会忽略 Telegram 和 iMessage 群组消息。
+- WhatsApp、Telegram 和 iMessage 只支持私聊。Waka 不在这些应用的群组里工作。
 - 一个 WhatsApp 账号、Telegram 账号或 iMessage 号码同一时间只属于一个团队成员。转给其他成员时，需要在已关联的聊天中确认。
 
 ## 常见误解

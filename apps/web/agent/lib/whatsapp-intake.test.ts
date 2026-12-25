@@ -12,7 +12,7 @@ const tag = randomUUID().slice(0, 8);
 const orgId = randomUUID();
 const userId = randomUUID();
 const memberId = randomUUID();
-const ENV: NodeJS.ProcessEnv = { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example", WHATSAPP_DISPLAY_NUMBER: "+1 555 000 1111" };
+const ENV: NodeJS.ProcessEnv = { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example", WHATSAPP_DISPLAY_NUMBER: "+1 555 000 1111", OOMOL_PROJECT_API_KEY: "" };
 // A Brazilian and a Portuguese number are in Meta's WhatsApp AI markets; a US number is not.
 const BR = `5511${Date.now().toString().slice(-9)}`;
 const PT = `3519${Date.now().toString().slice(-8)}`;

@@ -183,7 +183,7 @@ export function sameMemberConnectorResponder({ request, response }: {
 
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown }; note?: string };
 /** Chats that can show a private sign-in link. */
-const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "waka-telegram", "waka-whatsapp"]);
+const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"]);
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account?: string; error: string; httpStatus?: number; detail?: string; guidance?: string };
@@ -483,7 +483,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
     }
     if (current?.attributes.webAudience) return "Connect accounts privately on the Integrations page.";
-    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
       return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
     }
@@ -872,7 +871,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 
   return {
     connector_search_actions: defineTool({
-      description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. Shared Teams chats can use existing team accounts only. In chats that allow sign-in, running an action without an account opens sign-in.",
+      description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. Shared Teams chats can use team accounts only. In chats that allow sign-in, running an action without an account opens sign-in.",
       inputSchema: z.object({ q: z.string().trim().min(1).max(200), service: service.optional(), limit: z.number().int().min(1).max(20).optional() }),
       toModelOutput: projectOutput,
       async execute(input, ctx) {
@@ -918,7 +917,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. With no connected account, this call waits for sign-in. If other items of the request do not need that account, deliver those and offer to connect it instead of calling. Otherwise call it without scope unless the person said personal or team: in a direct chat the person picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. In a shared Teams chat, use a team account. With no connected account, this call waits for sign-in. If other items of the request do not need that account, deliver those and offer to connect it instead of calling. Otherwise call it without scope unless the person said personal or team: in a direct chat the person picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
       toModelOutput: externalOutput<ActionResult | ActionFailedResult>({
         session, folder: "connectors",
@@ -1166,12 +1165,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     }),
     connector_connect: defineTool({
       description: "Connect or reconnect a connector account from this chat when the user asks to. The call waits for sign-in. In an internal Slack room, the sign-in card stays in the thread and opens only for the requester. " +
+        "In a shared Teams chat, only team accounts can be connected; for a personal account, tell the person to ask in their private chat with Waka. " +
         "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. Any member can add a personal or a team account. " +
         "Pass scope only when the person said who the account is for. Otherwise omit it without asking: the person picks that on the sign-in page. " +
         "Set another to add an account even if an existing one has expired. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
-        if (sharedTeamsChat(ctx.session.auth)) throw new Error(teamsManagementUnavailable);
         requireConnectService(input.service);
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         if (audience === "external-team") {
@@ -1528,15 +1527,16 @@ export default defineDynamic(async (ctx) => {
     });
     if (!hasExternal && !channelEvent(ctx.session.auth)) return null;
   }
-  const tools = connectorTools(process.env, ctx.session, {
-    scheduled: Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),
-  });
-  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth) && !ctx.session.auth.current?.attributes.webAudience)) return tools;
+  const scheduled = Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId);
+  const tools = connectorTools(process.env, ctx.session, { scheduled });
+  const teamsRoom = !external && sharedTeamsChat(ctx.session.auth);
+  if (!tools || (!external && !teamsRoom && !ctx.session.auth.current?.attributes.webAudience)) return tools;
   return {
     connector_search_actions: tools.connector_search_actions,
     connector_list_actions: tools.connector_list_actions,
     connector_get_action: tools.connector_get_action,
     connector_execute_action: tools.connector_execute_action,
     connector_execute_batch: tools.connector_execute_batch,
+    ...(teamsRoom && !scheduled && { connector_connect: tools.connector_connect }),
   };
 });

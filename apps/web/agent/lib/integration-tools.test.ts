@@ -19,6 +19,7 @@ import type { ToolContext, ToolModelOutputContext } from "eve/tools";
 import { logOomolFailure } from "../../lib/upstream-events";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { conversationKey, suggestedBudgetMicros } from "./aisa-budget";
+import { imessageAuth } from "./imessage-auth";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
@@ -772,6 +773,14 @@ test("connector calls see team and own accounts and only send server-selected se
     await db.insert(tables.whatsappBinding).values({ memberId: newcomer.memberId, waUserId, boundAt: new Date(), teamNumber: "100" });
     const current = whatsappAuth({ ...newcomer, orgId: newcomer.organizationId }, { waUserId });
     const ctx = { ...context(newcomer), session: { auth: { current } } } as unknown as ToolContext;
+    await assert.rejects(async () => tools.connector_connect.execute({ service: "github" }, ctx), (error) => isConnectionAuthorizationRequiredError(error));
+  });
+  await t.test("iMessage sends a sign-in link for a missing account", async () => {
+    const newcomer = await member(orgs[0].id);
+    const handle = `+1415${String(Date.now()).slice(-7)}`;
+    const threadId = `linq:${randomUUID()}`;
+    await db.insert(tables.imessageBinding).values({ memberId: newcomer.memberId, handle, threadId, line: "+14155550100", boundAt: new Date() });
+    const ctx = { ...context(newcomer), session: { auth: { current: imessageAuth(newcomer, { handle, threadId }) } } } as unknown as ToolContext;
     await assert.rejects(async () => tools.connector_connect.execute({ service: "github" }, ctx), (error) => isConnectionAuthorizationRequiredError(error));
   });
   await t.test("a sign-in link reads in the chat's language, not the account setting", async () => {

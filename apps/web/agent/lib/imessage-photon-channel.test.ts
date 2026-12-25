@@ -101,7 +101,8 @@ const tag = randomUUID().slice(0, 8);
 const orgId = randomUUID();
 const userId = randomUUID();
 const memberId = randomUUID();
-const savedEnv = { ...process.env };
+// The welcome after linking depends on the connector keys, which a local .env may set.
+const savedEnv = { ...process.env, OOMOL_PROJECT_API_KEY: "" };
 const apiUrl = () => `http://127.0.0.1:${(photon.address() as AddressInfo).port}`;
 
 function photonEnv(over: Record<string, string> = {}) {

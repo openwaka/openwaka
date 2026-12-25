@@ -137,8 +137,9 @@ test("Teams verifies the sender and audience before matching or creating a membe
   roster = [alice, outside];
   await message(alice);
   assert.equal(messages.length, 3);
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 2, "one for everyone Teams did not confirm, one for the verified colleague");
   assert.match(notices[0]!, /团队管理员/);
+  assert.match(notices[1]!, /^这个会话里有外部人员/);
   await db.delete(tables.member).where(eq(tables.member.userId, row!.id));
   await db.insert(tables.slackAutoJoinBlock).values({ organizationId: org, email: row!.email });
   serviceUrl = "https://smba.trafficmanager.net/amer/";
@@ -147,7 +148,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
   assert.equal(afterDenial?.serviceUrl, link?.serviceUrl);
   assert.equal(afterDenial?.updatedAt.getTime(), link?.updatedAt.getTime());
   assert.equal(messages.length, 3);
-  assert.equal(notices.length, 2);
+  assert.equal(notices.length, 3);
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, org)), 1);
   await db.delete(tables.member).where(eq(tables.member.id, owner));
   admin.email = admin.userPrincipalName = randomUUID() + "@example.test";
@@ -168,7 +169,8 @@ test("Teams verifies the sender and audience before matching or creating a membe
 test("external mentions require a known audience and an existing internal member throughout review", async t => {
   const orgId = randomUUID(), connectionId = randomUUID(), tenant = randomUUID(), userId = randomUUID();
   const email = userId + "@example.test", botId = "bot", room = "shared";
-  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_TEAMS_CHANNEL: orgId, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: orgId });
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_TEAMS_CHANNEL: orgId, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: orgId,
+    TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(), BETTER_AUTH_URL: "https://example.test" });
   t.after(async () => {
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
     await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
@@ -197,8 +199,9 @@ test("external mentions require a known audience and an existing internal member
     conversation: { id: room }, isBotMentioned: true, attachments: [], mentions: [], recipient: { id: botId },
     from: person, raw: { channelData: { team, channel: { id: room } } }, channelData: {}, serviceUrl: "https://smba.trafficmanager.net/emea/",
   } satisfies TeamsMessageActivity;
-  const admit = (changes: Partial<TeamsMessageActivity> = {}) =>
-    admitTeamsMessage({ ...activity, ...changes }, target, async () => {});
+  const notices: string[] = [];
+  const admit = (changes: Partial<TeamsMessageActivity> = {}, stopping = false) =>
+    admitTeamsMessage({ ...activity, ...changes }, target, async text => { notices.push(text); }, stopping);
   const fingerprint = (user = userId) => teamsExternalFingerprint(target, room, tenant, botId, person, connectionId, orgId, user);
   assert.equal(await admit({ raw: {} }), null);
   assert.equal(graph.mock.callCount(), 0);
@@ -247,9 +250,27 @@ test("external mentions require a known audience and an existing internal member
     assert.equal(await fingerprint(), null);
   }
   graphRoster = [graphMember, graphGuest];
-  assert.equal(await admit({ text: " help " }), null);
-  assert.equal(await admit({ attachments: [{ contentType: "image/png" }] }), null);
-  assert.equal(await admit({ isBotMentioned: false }), null);
+  // The first notice to a person holds back the others for 10 minutes.
+  const refused = async (changes: Partial<TeamsMessageActivity>, stopping = false) => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-refusal"));
+    notices.length = 0;
+    for (let times = 0; times < 2; times++) assert.equal(await admit(changes, stopping), null);
+    return notices.splice(0);
+  };
+  const [textOnly, ...repeated] = await refused({ text: " help " });
+  assert.match(textOnly!, /^People from outside your organization are in this conversation, so I can only answer written questions here\..+\[Open private chat\]\(https:\/\/teams\.microsoft\.com\/l\/chat\//);
+  assert.deepEqual(repeated, []);
+  assert.deepEqual(await refused({ attachments: [{ contentType: "image/png" }] }), [textOnly]);
+  assert.deepEqual(await refused({ text: "" }), [textOnly]);
+  assert.deepEqual(await refused({ text: "!stop" }, true), [textOnly]);
+  // An outsider, or someone Teams did not confirm, learns nothing about the room.
+  sender = guest as typeof person;
+  const general = await refused({ from: guest, attachments: [{ contentType: "image/png" }] });
+  assert.equal(general.length, 1);
+  assert.doesNotMatch(general[0]!, /outside|\]\(/);
+  sender = person;
+  assert.deepEqual(await refused({ isBotMentioned: false }), []);
+  assert.deepEqual(await refused({ isBotMentioned: false, text: "!stop" }, true), []);
   assert.equal(await admit({ raw: { from: { ...person, tenantId: "elsewhere" } } }), null);
   sender = { ...person, email: "new@example.test", userPrincipalName: "new@example.test" };
   assert.equal(await fingerprint(), null);
@@ -276,7 +297,11 @@ test("external mentions require a known audience and an existing internal member
   assert.equal(await teamsRoster(target, room, tenant, botId), null);
   assert.ok((await admit())?.auth.attributes.teamsExternalFingerprint);
   process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = "0";
-  assert.equal(await admit(), null);
+  const [closed] = await refused({});
+  assert.match(closed!, /^People from outside your organization are in this conversation, so I can’t answer here\..+\[Open private chat\]/);
+  // The access list still decides first, and an external room never names an admin.
+  await db.insert(tables.teamsAccessEntry).values({ connectionId, email, access: "block" });
+  assert.deepEqual(await refused({}), general);
 });
 
 test("Teams auto-join is rechecked after directory lookup and only controls new memberships", async t => {

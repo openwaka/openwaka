@@ -9,6 +9,7 @@ import { appBaseURL } from "../../lib/auth/origin";
 import { acceptLanguageLocale, type Locale } from "../../lib/locale";
 import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
 import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
+import { claimNotice } from "./notice-limit";
 
 type Intake = { reply: string; welcome?: WelcomeRecipient } | {
   member: NonNullable<Awaited<ReturnType<typeof telegramMemberOf>>>;
@@ -17,6 +18,7 @@ type Intake = { reply: string; welcome?: WelcomeRecipient } | {
 
 const copy = {
   en: {
+    group: "I only work in private chats. Message me here:",
     linkFirst: "To chat with Waka, link your Telegram account from Chat apps first.",
     move: (from: string, to: string, email: string) => `This Telegram is linked to ${from}. Move it to ${to} (${email})? Send /confirm_move within 5 minutes, or /cancel_move to cancel.`,
     movePending: "A move is already pending. Send /cancel_move before starting another.",
@@ -28,6 +30,7 @@ const copy = {
     alreadyLinked: "Your Waka account is linked. You can chat here now.",
   },
   zh: {
+    group: "我只在私聊里工作，请在这里和我对话：",
     linkFirst: "要和 Waka 对话，请先在「聊天应用」里关联你的 Telegram。",
     move: (from: string, to: string, email: string) => `这个 Telegram 已关联到「${from}」。要改为关联到「${to}」（${email}）吗？5 分钟内发送 /confirm_move 确认，发送 /cancel_move 取消。`,
     movePending: "已有一个待确认的迁移。请先发送 /cancel_move 取消。",
@@ -39,6 +42,7 @@ const copy = {
     alreadyLinked: "你的 Waka 账号已关联，现在可以在这里对话了。",
   },
   "pt-BR": {
+    group: "Eu só funciono em conversas privadas. Fale comigo aqui:",
     linkFirst: "Para conversar com a Waka, vincule primeiro sua conta do Telegram em Apps de mensagens.",
     move: (from: string, to: string, email: string) => `Este Telegram está vinculado à equipe ${from}. Mudar para ${to} (${email})? Envie /confirm_move em até 5 minutos ou /cancel_move para cancelar.`,
     movePending: "Já há uma mudança pendente. Envie /cancel_move antes de iniciar outra.",
@@ -50,6 +54,7 @@ const copy = {
     alreadyLinked: "Sua conta Waka está vinculada. Pode conversar por aqui!",
   },
   de: {
+    group: "Ich arbeite nur in privaten Chats. Schreiben Sie mir hier:",
     linkFirst: "Um mit Waka zu chatten, verknüpfen Sie zuerst Ihr Telegram-Konto unter Chat-Apps.",
     move: (from: string, to: string, email: string) => `Dieses Telegram ist mit ${from} verknüpft. In das Team ${to} (${email}) verschieben? Senden Sie innerhalb von 5 Minuten /confirm_move oder /cancel_move zum Abbrechen.`,
     movePending: "Es wartet bereits eine Verschiebung. Senden Sie /cancel_move, bevor Sie eine neue starten.",
@@ -62,12 +67,22 @@ const copy = {
   },
 } satisfies Record<Locale, unknown>;
 
+/** Waka has no group mode. Someone who mentions it in a group learns where it works, once a day per group. */
+async function groupNotice({ chat, from, text, caption }: TelegramMessage): Promise<Intake | null> {
+  const words = text || caption;
+  if (!from || from.isBot || !words.includes("@")) return null;
+  const username = await telegramBotUsername().catch(() => null);
+  if (!username || !new RegExp(`@${username}(?![a-z0-9_])`, "i").test(words) || !await claimNotice("openwaka:telegram-group", 24 * 60, chat.id)) return null;
+  return { reply: `${copy[acceptLanguageLocale(from.languageCode) ?? "en"].group}\nhttps://t.me/${username}` };
+}
+
 /**
- * What the Telegram channel does with a private message, decided before any model call. Replies before a link use the
- * language of the sender's Telegram app; the welcome after a link, and replies to a linked member, use the language
- * Waka speaks with that member ([`memberLocale`](./chat-link-copy.ts)).
+ * What the Telegram channel does with a message, decided before any model call. Only private chats start a turn.
+ * Replies before a link use the language of the sender's Telegram app; the welcome after a link, and replies to a linked
+ * member, use the language Waka speaks with that member ([`memberLocale`](./chat-link-copy.ts)).
  */
 export async function telegramIntake(message: TelegramMessage, env = process.env): Promise<Intake | null> {
+  if (message.chat.type === "group" || message.chat.type === "supergroup") return groupNotice(message);
   const userId = message.from?.id;
   if (message.chat.type !== "private" || !userId || message.from?.isBot || message.chat.id !== userId) return null;
   const text = message.text.trim();
@@ -77,7 +92,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
   const say = copy[senderLocale];
   const start = /^\/start(?:@[a-z0-9_]+)?(?:\s+(.*))?$/i.exec(text);
   const origin = appBaseURL(env);
-  const linkFirst = say.linkFirst + (origin ? "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dtelegram", origin).href : "");
+  const linkUrl = origin ? "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dtelegram", origin).href : "";
   const move = /^\/(confirm|cancel)_move(?:@([a-z0-9_]+))?$/i.exec(text);
   if (move?.[2] && move[2].toLowerCase() !== (await telegramBotUsername()).toLowerCase()) {
     return { reply: say.otherBot };
@@ -94,7 +109,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     if (outcome?.status === "no_pending_move") return { reply: say.noMove };
     if (outcome?.status === "cancelled") return { reply: say.cancelled };
     if (outcome?.status === "email_verification_required") return { reply: say.verifyEmail };
-    if (outcome?.status !== "linked") return { reply: say.invalid };
+    if (outcome?.status !== "linked") return { reply: say.invalid + linkUrl };
     captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "telegram", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
     const pending = await consumeTelegramConnectCallback(outcome.codeHash).catch(() => null);
     if (pending) {
@@ -108,7 +123,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
   }
 
   const member = await telegramMemberOf(userId);
-  if (!member) return { reply: linkFirst };
+  if (!member) return { reply: say.linkFirst + linkUrl };
   if (start) {
     const locale = await memberLocale({ userId: member.userId, organizationId: member.orgId }) ?? senderLocale;
     return { reply: copy[locale].alreadyLinked };

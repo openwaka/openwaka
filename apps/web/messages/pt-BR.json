@@ -902,6 +902,7 @@
             "note": "Amostra de 5 das 12 campanhas da conta do Google Ads conectada do cliente. A planilha completa compara cada campanha com a semana anterior."
           }
         },
+        "tryPrompt": "Compare os anúncios que os concorrentes do meu cliente estão veiculando no Meta e no TikTok. Já passo os nomes das marcas.",
         "jobs": {
           "title": "Do relatório de segunda à próxima proposta",
           "items": [
@@ -940,7 +941,7 @@
             },
             {
               "h": "Nada chega ao cliente sem aprovação",
-              "b": "A Waka pergunta antes de enviar um e-mail ou alterar uma campanha. Você aprova na própria conversa."
+              "b": "Por padrão, a Waka pergunta antes de enviar um e-mail, publicar ou excluir. Qualquer outra ferramenta, como a edição de campanhas, pode ser definida como Perguntar."
             }
           ]
         },
@@ -1032,6 +1033,7 @@
             "note": "Amostra dos 5 primeiros produtos da lista de 10. Os dias restantes dividem o estoque atual pela média diária de vendas dos últimos 7 dias."
           }
         },
+        "tryPrompt": "Analise as avaliações de um produto que eu vendo e liste do que os clientes mais reclamam. Já passo o link.",
         "jobs": {
           "title": "Na rotina da loja",
           "items": [
@@ -1069,8 +1071,8 @@
               "b": "Diga à Waka como você conta as devoluções ou quando o estoque está baixo. Salve na memória da equipe para o resumo seguir as mesmas regras, seja quem for que pergunte."
             },
             {
-              "h": "Aprovação antes de qualquer mudança",
-              "b": "A Waka consulta os dados por conta própria. Ela pergunta antes de pausar um anúncio, enviar e-mail a um fornecedor ou excluir um produto."
+              "h": "Aprovação para ações sensíveis",
+              "b": "A Waka consulta os dados por conta própria. Por padrão, ela pergunta antes de enviar e-mail a um fornecedor ou excluir um produto. Qualquer outra ferramenta pode ser definida como Perguntar."
             }
           ]
         },
@@ -1157,6 +1159,7 @@
             "note": "Amostra de 5 das 16 linhas das contas conectadas do GitHub e do Linear. A planilha completa traz o link do pull request e da issue de cada mudança. Os cadastros e a ativação vêm da sua ferramenta de análise."
           }
         },
+        "tryPrompt": "Veja do que os usuários mais reclamam nos comentários sobre o nosso produto na App Store, no Google Play e no Reddit. Já passo o nome.",
         "jobs": {
           "title": "Do resumo semanal ao que os usuários dizem",
           "items": [

@@ -45,6 +45,11 @@ type SolutionPageCopy = MenuEntry & {
   title: string;
   body: string;
   sample: ChatSample;
+  /**
+   * What the example's button puts in a new visitor's chat box. Unlike `sample.ask`, it must work with nothing connected:
+   * a task from `jobs` that runs on public data, about the visitor's own business and with no made-up name.
+   */
+  tryPrompt: string;
   /** `href`: the playbook (`/solutions/<skill>`) or Solutions page that covers the task (lib/landing-copy.test.ts checks it). */
   jobs: { title: string; items: readonly (Item & { href: `/solutions/${string}` })[] };
   why: { title: string; items: readonly [Item, Item, Item] };

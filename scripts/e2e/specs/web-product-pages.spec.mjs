@@ -407,7 +407,8 @@ test("web: browse a team example, inspect its handoff and find a support article
   await sample.locator("summary").click();
   t.assert.equal(await sample.getByRole("row").count(), 6);
   const next = new URL(await teams.locator('a[href^="/login"]:visible').getAttribute("href"), page.url()).searchParams.get("next");
-  t.assert.match(next, /^\/chat\?prompt=.+/);
+  // The button carries a task that runs with nothing connected, not the sample's question about the store's own numbers.
+  t.assert.match(decodeURIComponent(next), /^\/chat\?prompt=Go through the reviews of a product I sell/);
   await t.screenshot(page, "team-example", { locator: teams, caption: "The selected team's spreadsheet opens inline and the task can continue in chat." });
 
   await page.setViewportSize({ width: 390, height: 844 });

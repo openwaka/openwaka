@@ -256,6 +256,15 @@ describe("Product and Solutions page copy", () => {
     }
   });
 
+  it("gives each audience's example button a prompt of its own, not the sample's question about a made-up account", () => {
+    for (const locale of LOCALES) {
+      for (const [solution, copy] of Object.entries(PRODUCT_COPY[locale].solutions)) {
+        // The sample asks about an account a new visitor has not connected; the button's prompt must run without one.
+        assert.notEqual(copy.tryPrompt, copy.sample.ask, `${locale}/${solution}: give tryPrompt a task that needs no connected account`);
+      }
+    }
+  });
+
   it("names the WhatsApp markets and gives the 24-hour rule wherever it schedules on WhatsApp", () => {
     for (const locale of LOCALES) {
       const copy = PRODUCT_COPY[locale];

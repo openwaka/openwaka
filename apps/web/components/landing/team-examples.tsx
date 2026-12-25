@@ -22,7 +22,7 @@ export function TeamExamples({ product, action }: { product: ProductMessages; ac
                 <h3 className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">{team.title}</h3>
                 <p className="text-[#575649]">{team.blurb}</p>
                 <div className="flex flex-wrap items-center gap-5">
-                  <EntryLink placement="use_cases" target={`/chat?prompt=${encodeURIComponent(team.sample.ask)}`}
+                  <EntryLink placement="use_cases" target={`/chat?prompt=${encodeURIComponent(team.tryPrompt)}`}
                     className={`${PRIMARY_BUTTON} h-11 px-5`}>{action} →</EntryLink>
                   <Link href={solutionHref(page)} className="text-sm font-semibold underline-offset-4 hover:underline">{team.menu} ↗</Link>
                 </div>

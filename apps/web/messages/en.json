@@ -902,6 +902,7 @@
             "note": "Showing 5 of 12 campaigns from the client’s connected Google Ads account. The full sheet compares each campaign with the week before."
           }
         },
+        "tryPrompt": "Compare the ads my client’s competitors are running on Meta and TikTok. I’ll send you the brand names.",
         "jobs": {
           "title": "From Monday’s report to the next pitch",
           "items": [
@@ -940,7 +941,7 @@
             },
             {
               "h": "Nothing reaches a client unapproved",
-              "b": "Waka asks before it sends an email or changes a campaign. You approve it in the chat."
+              "b": "By default, Waka asks before it sends an email, posts or deletes. You can set any other tool, such as campaign edits, to ask first."
             }
           ]
         },
@@ -1032,6 +1033,7 @@
             "note": "Showing the top 5 of 10 products from your store. Days left divides current stock by average daily sales over the last 7 days."
           }
         },
+        "tryPrompt": "Go through the reviews of a product I sell and list what customers complain about most. I’ll send you the link.",
         "jobs": {
           "title": "Everyday work for your store",
           "items": [
@@ -1069,8 +1071,8 @@
               "b": "Tell Waka how you count returns or when stock is low. Save it to team memory so the brief follows the same rules whoever asks."
             },
             {
-              "h": "Approval before anything changes",
-              "b": "Waka looks things up on its own. It asks before pausing an ad, emailing a supplier or deleting a product."
+              "h": "Approval for sensitive actions",
+              "b": "Waka looks things up on its own. By default, it asks before emailing a supplier or deleting a product. You can set any other tool to ask first."
             }
           ]
         },
@@ -1157,6 +1159,7 @@
             "note": "Showing 5 of 16 rows from the connected GitHub and Linear accounts. The full sheet links each change to its pull request and issue. Signups and activation come from your analytics tool."
           }
         },
+        "tryPrompt": "Find what users complain about most in App Store, Google Play and Reddit comments on our product. I’ll send you the name.",
         "jobs": {
           "title": "From the weekly brief to what users say",
           "items": [

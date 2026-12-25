@@ -902,6 +902,7 @@
             "note": "Gezeigt werden 5 von 12 Kampagnen aus dem verbundenen Google-Ads-Konto des Kunden. Die vollständige Tabelle vergleicht jede Kampagne mit der Vorwoche."
           }
         },
+        "tryPrompt": "Vergleichen Sie die Anzeigen, die die Wettbewerber meines Kunden gerade auf Meta und TikTok schalten. Die Markennamen schicke ich Ihnen gleich.",
         "jobs": {
           "title": "Vom Montagsbericht zum nächsten Pitch",
           "items": [
@@ -940,7 +941,7 @@
             },
             {
               "h": "Nichts erreicht den Kunden ohne Freigabe",
-              "b": "Waka fragt, bevor er eine E-Mail sendet oder eine Kampagne ändert. Sie geben es im Chat frei."
+              "b": "Standardmäßig fragt Waka, bevor er eine E-Mail sendet, etwas veröffentlicht oder löscht. Jedes andere Tool, etwa Kampagnenänderungen, können Sie auf Fragen stellen."
             }
           ]
         },
@@ -1032,6 +1033,7 @@
             "note": "Gezeigt werden die Top 5 von 10 Produkten aus Ihrem Shop. „Tage übrig“ teilt den aktuellen Bestand durch den durchschnittlichen Tagesabsatz der letzten 7 Tage."
           }
         },
+        "tryPrompt": "Gehen Sie die Bewertungen eines Produkts durch, das ich verkaufe, und listen Sie auf, worüber sich Kunden am häufigsten beschweren. Den Link schicke ich Ihnen gleich.",
         "jobs": {
           "title": "Alltagsaufgaben für Ihren Shop",
           "items": [
@@ -1069,8 +1071,8 @@
               "b": "Sagen Sie Waka, wie Sie Retouren zählen oder ab wann der Bestand knapp ist. Speichern Sie es im Team-Gedächtnis, damit das Briefing denselben Regeln folgt, egal wer fragt."
             },
             {
-              "h": "Freigabe, bevor sich etwas ändert",
-              "b": "Waka schlägt selbstständig nach. Er fragt, bevor er eine Anzeige pausiert, einem Lieferanten schreibt oder ein Produkt löscht."
+              "h": "Freigabe für heikle Aktionen",
+              "b": "Waka schlägt selbstständig nach. Standardmäßig fragt er, bevor er einem Lieferanten schreibt oder ein Produkt löscht. Jedes andere Tool können Sie auf Fragen stellen."
             }
           ]
         },
@@ -1157,6 +1159,7 @@
             "note": "Gezeigt werden 5 von 16 Zeilen aus den verbundenen GitHub- und Linear-Konten. Die vollständige Tabelle verlinkt jede Änderung mit ihrem Pull Request und Issue. Registrierungen und Aktivierung stammen aus Ihrem Analytics-Tool."
           }
         },
+        "tryPrompt": "Finden Sie heraus, worüber sich Nutzer in den Kommentaren zu unserem Produkt im App Store, bei Google Play und auf Reddit am häufigsten beschweren. Den Namen schicke ich Ihnen gleich.",
         "jobs": {
           "title": "Vom Wochen-Briefing bis zu dem, was Nutzer sagen",
           "items": [

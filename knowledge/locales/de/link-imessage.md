@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: 15a88ad817bf
+source: effa6f337dd2
 ---
 
 ## Überblick
@@ -30,7 +30,7 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 - Wenn Sie Waka in diesem Chat bitten, eine Automatisierung zu planen, kommen ihre Ergebnisse hierher zurück.
 - Trennen: Wählen Sie unter Chat-Apps neben iMessage „Verwalten“, dann „Trennen“, und bestätigen Sie. Das löscht den Verlauf dieses Chats mit Waka.
 
-Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack, WhatsApp oder Telegram, die Verbindung einzurichten. Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
+Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack, WhatsApp oder Telegram, die Verbindung einzurichten. Waka zeigt eine Schaltfläche zum Verbinden und macht weiter, sobald iMessage verknüpft ist. Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
 
 ## Grenzen
 

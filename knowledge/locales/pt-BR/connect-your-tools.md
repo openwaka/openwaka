@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 9e1a275104b3
+source: 70d91308667f
 ---
 
 ## O que faz
@@ -24,9 +24,9 @@ O diretório público de Integrações também abre um rascunho no chat web apó
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.
 4. Peça no chat web os pedidos de ontem da sua loja, por exemplo. Depois de adicionar a conta de um app como Gmail ou Notion, a página sugere eventos que a Waka pode [acompanhar](event-triggers.md). Escolha um para editar e enviar no chat web. No chat, a Waka pode sugerir isso uma vez.
 
-Também pode pedir conexão pelo chat web, Slack, Teams, Telegram, WhatsApp ou iMessage. Em salas internas verificadas do Slack, o cartão fica na conversa e só abre para você. Lá você escolhe quem pode usar a conta: para admins começa em equipe, para os demais em só você. Gestão de contas pessoais por DM. Confirme o primeiro uso mesmo após entrar. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado, exige **Contas da equipe nos canais do Slack**). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
+Também pode pedir conexão pelo chat web, Slack, Teams, Telegram, WhatsApp ou iMessage. Em salas internas verificadas do Slack, o cartão fica na conversa e só abre para você. Lá você escolhe quem pode usar a conta: para admins começa em equipe, para os demais em só você. Gestão de contas pessoais por DM. Ao escolher só você, a Waka também pode ler essa conta ali, e todos veem os resultados. A primeira alteração ainda pede confirmação. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado, exige **Contas da equipe nos canais do Slack**). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
 
-Se a única conta daquele tipo expirou, a Waka reconecta, salvo pedido de outra. O link privado vale uma hora e chega por DM em salas do Slack com revisão. Abra, confira o nome sugerido e autorize no serviço. A página também oferece contas que já funcionam. Quem não indicou o tipo escolhe ali quem pode usar a conta. Ao reconectar uma conta já tendo entrado com a sua, essa página é pulada. O cartão reflete conclusão ou cancelamento. A conta funciona na hora e a Waka retoma o pedido.
+Se a única conta daquele tipo expirou, a Waka reconecta, salvo pedido de outra. O link privado vale uma hora e chega por DM em salas do Slack com revisão. Abra, confira o nome sugerido e autorize no serviço. A página também oferece contas que já funcionam. Quem não indicou o tipo escolhe ali quem pode usar a conta. Ao reconectar uma conta já tendo entrado com a sua, essa página é pulada. Depois, a Waka retoma o pedido. Se você escreveu outra coisa antes, ela avisa quando a conta estiver conectada e pergunta se deve continuar. Se o login falhar ou expirar, diga “tentar de novo”.
 
 Para desconectar pelo chat, confira serviço, nome e tipo da conta. Só quem pediu confirma. Pode desconectar contas que gerencia, e admins qualquer conta da equipe. Isso revoga o acesso da Waka no serviço. Desconecte WhatsApp, Telegram, iMessage e Slack em Apps de mensagens.
 
@@ -42,14 +42,13 @@ No [Teams](channel-teams.md), você pode conectar e usar contas da equipe em can
 
 ## Limites
 
-- Serviços do catálogo que exigem chave de API ou credenciais são conectados na página "Integrações"; um link do chat não consegue adicioná-los.
-- Se a Waka não reconhecer o serviço, confira o nome em Integrações. Peça outro link se o seu expirou ou já foi usado. Se a página disser que você entrou em outra conta, troque ali mesmo. Automações nunca enviam links de login.
+- Se a Waka não reconhecer o serviço, confira o nome em Integrações. Peça outro link se o seu expirou ou já foi usado. Se a página disser que você entrou em outra conta, troque ali mesmo. Automações nunca enviam links de login. O resultado delas traz o link da página do serviço.
 - A Waka só usa ações oferecidas pelo serviço. Envios e ações destrutivas pedem aprovação por padrão. Veja as [permissões por conta](connected-accounts.md).
 - Se uma alteração passar do tempo limite, a Waka não tem como saber se ela foi feita. Ela confere o resultado antes de tentar de novo.
 - No catálogo, chaves de API e credenciais vão para o provedor de integração que cuida do login e das ações. A Waka não as guarda.
 
 ## Equívocos comuns
 
-- "Conectar pelo chat significa mandar minha senha ou chave para a Waka." O chat só dá um link: você entra no próprio serviço, e chaves são informadas na página "Integrações", nunca no chat.
+- "Conectar pelo chat significa mandar minha senha ou chave para a Waka." O chat só dá um link: você entra no próprio serviço ou informa a chave ou as credenciais na página que ele abre, nunca no chat.
 - "Todo serviço do catálogo já está pronto para uso." Um serviço só funciona depois que alguém conecta uma conta nele.
 - "Serviços conectados e servidores MCP personalizados são a mesma coisa." Servidores MCP personalizados são adicionados à parte pelos admins, em "Adicionar integração".

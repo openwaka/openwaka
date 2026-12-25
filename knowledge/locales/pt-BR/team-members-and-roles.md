@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 4acb01cf0f1b
+source: 63166ef01de2
 ---
 
 ## O que faz
@@ -14,7 +14,7 @@ A equipe compartilha habilidades, arquivos, conexões e memória.
 - Só admins decidem se a Waka [cobre colegas ausentes](proactive-updates.md) ou [usa sites](use-websites.md), na aba "Configurações" de "Membros".
 - Todos veem [saldo e uso próprio](credits-and-billing.md), leem [estilo e instruções](personalization-and-brand-kit.md) e ajudam no kit de marca. Só admins veem o detalhamento da equipe e alteram estilo e instruções.
 
-Quem cria vira admin. Deve ficar ao menos um. Em chats internos verificados, peça sua função, nomes e e-mails de admins ou e-mails e IDs do Slack de colegas. Automações também buscam colegas. Use nome, e-mail ou identificador do Slack, inclusive de membros plenos fora da Waka. Listas podem ser incompletas e não comprovam participação no canal. Sem busca em Slack Connect ou salas com convidados ou sem verificação.
+Quem cria vira admin. Deve ficar ao menos um. Páginas em que só um admin pode continuar mostram os nomes deles, e **Copiar link** copia o endereço para você enviar. Em chats internos verificados, peça sua função, nomes e e-mails de admins ou e-mails e IDs do Slack de colegas. Automações também buscam colegas. Use nome, e-mail ou identificador do Slack, inclusive de membros plenos fora da Waka. Listas podem ser incompletas e não comprovam participação no canal. Sem busca em Slack Connect ou salas com convidados ou sem verificação.
 
 No [Teams](channel-teams.md) só há busca interna verificada de participantes por nome ou e-mail, com nome e e-mail disponível. Não vale em chat privado, externo ou automação.
 

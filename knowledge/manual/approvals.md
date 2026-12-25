@@ -73,5 +73,5 @@ Internal [Teams](channel-teams.md) rooms show cards where you ask, even for [pos
 ## Common misconceptions
 
 - By default, saving a draft runs directly and sending it asks first.
-- **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you can confirm first use of each personal account. Even Auto reads wait. Everyone can see the result. Change personal [permissions](connected-accounts.md) privately.
+- **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you confirm each personal account’s first use, even Auto reads unless connected there. All see results. Change personal [permissions](connected-accounts.md) privately.
 - "My automation will wait for approval." Ask again after the run.

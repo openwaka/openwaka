@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: c3837183f425
+source: b9adf0292c3e
 ---
 
 ## O que faz
@@ -13,6 +13,7 @@ Privados até para admins:
 
 - Conversas individuais, gatilhos pessoais do Slack, automações, arquivos e memória pessoais. Só conversas individuais usam memória pessoal.
 - Contas que você não [compartilhou](connected-accounts.md).
+- Pedidos que [esperam créditos](top-ups.md), guardados por até 24 horas. As outras pessoas veem só a quantidade.
 
 Compartilhados na equipe:
 

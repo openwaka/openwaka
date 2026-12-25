@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: b8f64414e2f0
+source: 22e823900660
 ---
 
 ## O que faz
@@ -27,7 +27,7 @@ Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `
 
 1. **Adicionar ao Slack** conecta a equipe [sem conta prévia](who-can-use-waka.md). Admins podem usar chat web ou Apps de mensagens. Aprove no mesmo navegador em 30 minutos.
 2. Após configurar ou em **Apps de mensagens → Slack → Gerenciar → Adicionar a canais**, escolha canais públicos (compartilhados um a um), [peça à Waka para entrar](slack-channel-management.md) ou use `/invite @Waka` em canais privados. DMs dispensam convite.
-3. Membros plenos da equipe interrompem a resposta mais recente com **Parar** ou `!stop`. Em DM, só a própria. A Waka indica quem parou. Automações por horário continuam.
+3. Membros plenos da equipe interrompem a resposta mais recente com **Parar** ou `!stop`. Em DM, só a própria. A Waka indica quem parou. `!stop` também cancela seu pedido que [espera créditos](top-ups.md). Automações por horário continuam.
 4. Após cada post, arquivo ou saudação a Waka acompanha a conversa por 7 dias sem nova menção. No canal, `!mute` pausa respostas por 7 dias mantendo o contexto. Mencione para retomar.
 5. O cartão de login só abre para você. Ele, as respostas e [resultados](scheduled-tasks.md) geralmente ficam na conversa.
 6. Peça um post ou cole o link da conversa. Outros destinos levam seu nome se disponível. Confira a prévia na mesma conversa se o pedido foi feito em uma conversa interna, senão na DM. A Waka precisa participar e você também em canais privados ou compartilhados. Externos só postam ali com envio automático.

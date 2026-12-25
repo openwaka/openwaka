@@ -1,7 +1,7 @@
 ---
 id: top-ups
 title: Top-ups and auto top-up
-summary: How team admins buy extra credits with a card or Pix, set up auto top-up or a Pix top-up reminder with a spending limit, get low-credit warnings, and find invoices.
+summary: How team admins buy extra credits with a card or Pix, set up auto top-up or a Pix top-up reminder with a spending limit, get low-credit warnings, and find invoices. What continues after a top-up.
 category: billing
 visibility: public
 status: shipped
@@ -37,6 +37,7 @@ There are three ways to add credits, all on the Billing page:
 
 ## Limits and boundaries
 
+- A chat request that stopped without credits continues by itself in the same conversation if the balance rises above US$0.50 within 24 hours (22 in WhatsApp). Waka says so first, keeps finished steps and still asks for approvals. To call it off, send `!stop` or a new request there. If Waka’s notice says to ask it to continue, do that instead, for example when outsiders can read the conversation. Automations and goals never continue this way.
 - The threshold must be lower than the credits in the pack. Saving changed settings also buys one pack or sends one Pix invoice if the balance is already at or below the threshold. Further spending while the balance stays low does not repeat the purchase or reminder.
 - The billing-period limit must cover at least one pack. Card admins get an email at 80% of the limit. When the next pack would exceed the limit, they get a pause notice instead. Automatic purchases can resume in the next period or if an admin raises the limit.
 - Waka emails admins when the team has used 70% and 90% of the credits it had after the last top-up or renewal, and when credits run out. Adding credits starts the count over. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.

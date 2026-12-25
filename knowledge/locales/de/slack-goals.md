@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat, in Slack und in Microsoft Teams
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: b72b381d3d79
+source: 8661303b2401
 ---
 
 ## Überblick
@@ -34,7 +34,7 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web brauchen Sie keine Chat-App. I
 - Eine Kontofreigabe allein erlaubt keinen E-Mail-Versand. Jeder Versand braucht eine Freigabe, sofern er für dieses Konto nicht automatisch erfolgt. Verlässt der Ersteller das Team oder verliert den Kanalzugriff, pausiert Waka. Andere im Kanal können Waka dann in einem neuen Thread bitten, das Ziel neu zu starten. Ziele in Slack lassen sich nicht übergeben.
 - Ein neues Ziel, das Sie noch nicht freigegeben haben, bleibt in dem Browser, den Sie benutzt haben. Dort können Sie weitermachen. Wartet der Plan auf Sie, öffnen Sie ihn auf jedem Gerät über [Aktivität](activity.md). **Neu beginnen** öffnet einen neuen Chat. Direkt danach können Sie das rückgängig machen. Im Web bleiben die letzten 500 Nachrichten aktiver und pausierter Ziele erhalten. Nach Abschluss oder Stopp verfällt der Verlauf nach 90 Tagen ohne neue Nachricht.
 - Erinnerungen und andere Automatisierungen, die Sie im Web-Chat eines Ziels anlegen, melden ihr Ergebnis in Ihrem Hauptchat im Web. Sobald andere das Ziel lesen können, nutzen Sie für Erinnerungen, Websites mit Anmeldung, das Surfen im Web und neue Kontoverbindungen diesen Hauptchat.
-- Alle automatischen Schritte, Werkzeuge und späteren Abbuchungen zählen zusammen. Ein laufender Schritt kann das Limit überschreiten. Vor dem nächsten Schritt pausiert Waka. Hat das Team keine Credits mehr, pausiert Waka ebenfalls und meldet das einmal. Sobald ein Admin Credits aufgeladen hat, geht es mit „Fortsetzen“ weiter. Bei ausgeschalteter Abrechnung gilt kein Limit. Eine Prüfung verbraucht oft 300 Credits oder mehr, weil Waka den Thread jedes Mal neu liest. Wählen Sie ein Gesamtlimit, das die erwarteten Prüfungen abdeckt.
+- Alle automatischen Schritte, Werkzeuge und späteren Abbuchungen zählen zusammen. Ein laufender Schritt kann das Limit überschreiten. Vor dem nächsten Schritt pausiert Waka. Hat das Team keine Credits mehr, pausiert Waka ebenfalls und meldet das einmal. Sobald ein Admin Credits aufgeladen hat, geht es mit „Fortsetzen“ weiter. Nur [Anfragen im Chat](top-ups.md) gehen von selbst weiter. Bei ausgeschalteter Abrechnung gilt kein Limit. Eine Prüfung verbraucht oft 300 Credits oder mehr, weil Waka den Thread jedes Mal neu liest. Wählen Sie ein Gesamtlimit, das die erwarteten Prüfungen abdeckt.
 
 ## Häufige Irrtümer
 

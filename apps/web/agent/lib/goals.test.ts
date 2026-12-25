@@ -238,6 +238,15 @@ test("a check that ends while the next one is due leaves that one in place", asy
   assert.equal((await read()).nextRunAt, null);
 });
 
+test("a goal whose check never starts gets another one", async t => {
+  const { row, read } = await fixture(t);
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    assert.ok(attempt === 1 || !(await read()).nextRunAt);
+    await pollDueReminders({ now: row.nextRunAt!, reminderIds: [row.id], dispatch() { throw new Error("chat_lookup_failed"); } });
+  }
+  assert.ok(+(await read()).nextRunAt! > Date.now());
+});
+
 test("withdrawing approval leaves the thread open and a later check scheduled", async t => {
   const { read, tick } = await fixture(t);
   const [job] = await tick();

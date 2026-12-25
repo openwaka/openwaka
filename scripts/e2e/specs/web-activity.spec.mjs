@@ -193,7 +193,7 @@ test("activity: what waits links to where it is handled and stays in the history
     await invoices.getByRole("button", { name: /^Remove/ }).click();
     await invoices.waitFor({ state: "detached" });
     const undo = toast(page, "Removed: Invoices that went out").getByRole("button", { name: "Undo" });
-    await undo.waitFor();
+    await undo.hover(); // A toast under the pointer stays while the second page loads.
     const second = await t.page(ada);
     await second.goto(web.url + "/activity");
     await row(second, "Daily inbox summary").waitFor({ timeout: 60_000 });

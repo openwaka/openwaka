@@ -924,6 +924,7 @@ test("adds an MCP server for the team, and removes it after asking", async () =>
   await app.waitFor("text:mcp.shop.test");
   const server = { name: "Stock", url: "https://mcp.shop.test/sse" };
   expect(asked).toEqual([server, server]);
+  await app.waitFor("label:Server address", { state: "gone" });
   answer(app, "Remove");
   await app.press("role:button[Remove Stock]");
   await app.waitFor("text:mcp.shop.test", { state: "gone", timeout: 10_000 });

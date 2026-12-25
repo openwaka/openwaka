@@ -24,7 +24,7 @@ Private, even from admins:
 Shared with your team:
 
 - Webhooks, team automations, files, skills, ad, social and other accounts, memory, instructions, brand kit.
-- Docs default to team access. Waka notes when one was last opened, never by whom, for 30 days. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
+- Docs default to team access. Waka notes for 30 days when one was last opened, never by whom, and for 14 days who asked for access and the answer. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and automations, including Slack members outside Waka. Teams shows only names and emails of people in rooms you share.
@@ -37,7 +37,7 @@ See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their
 
 Product analytics measures team usage, approvals, delivery and billing. Events carry categories, counts and timings, never chat text, filenames or credentials. Save confirmations can state the audience without quoting sensitive notes.
 
-With your consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google or Meta ad click for up to 90 days.
+With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google or Meta ad click for up to 90 days.
 
 ## How to use it
 
@@ -56,7 +56,7 @@ With your consent, Waka can link sign-up, new subscriptions and manual top-ups t
 - To stop repeat starter credits, Waka keeps an irreversible marker, never the original, of each email, sign-in, Slack workspace, Teams organization or chat account that earned them, even after you remove it.
 - Public Slack channel history may appear in other internal chats or scheduled reports. Private and shared channel history stays there or in your DM. It never grants approval.
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or admin-contact questions.
-- Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
+- Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
 - Team automations run as the team, never with personal files or accounts.
 - [System routines](proactive-updates.md) read only scheduled team automations, team Docs and joined public Slack channels. Cover also reads the private channel it answers in.
 - Internal chats read team memory. Keep private details out.

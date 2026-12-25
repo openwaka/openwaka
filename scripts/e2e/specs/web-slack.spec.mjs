@@ -550,13 +550,20 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const [draft] = await t.query('SELECT id, visibility FROM doc WHERE "organizationId" = $1 AND title = $2', [team.id, "Project report"]);
     t.assert.equal(draft.visibility, "team");
     t.assert.ok(JSON.stringify(reviewBlocks).includes("/p/" + draft.id));
-    t.assert.ok(!outbound.some(message => message.channel === shared));
+    // In the shared channel only the requester learns that a draft waits, with a link to it and nothing of its content.
+    const inShared = (operation) => outbound.filter(message => message.channel === shared && message.operation === operation);
+    const hint = await waitFor(() => inShared("chat.postEphemeral")[0], { message: "private link to the Slack Doc review" });
+    t.assert.equal(hint.user, memberId);
+    t.assert.equal(hint.text, "I sent a draft to your DM with Waka. It's posted here only after you approve it. " +
+      `<https://slack.example.test/archives/${dm}/p${review.ts.replace(".", "")}|Review it>`);
+    t.assert.ok(!JSON.stringify(hint).includes(draft.id));
+    t.assert.deepEqual(outbound.filter(message => message.channel === shared), [hint]);
     await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE cache_key = $1", [approve.value])).length);
     await signedPost(new URLSearchParams({ payload: JSON.stringify({
       type: "block_actions", api_app_id: appId, team: { id: teamId }, user: { id: memberId }, channel: { id: dm },
       actions: [{ action_id: approve.action_id, value: approve.value, type: "button" }],
     }) }).toString(), "application/x-www-form-urlencoded");
-    const published = await waitFor(() => outbound.find(message => message.channel === shared), { message: "approved Slack Doc" });
+    const published = await waitFor(() => inShared("chat.postMessage")[0], { message: "approved Slack Doc" });
     t.assert.equal(published.thread_ts, sharedTs);
     t.assert.doesNotMatch(JSON.stringify(published), /Claude Haiku|⚡/);
     t.assert.ok(published.markdown_text.includes("/p/" + draft.id));
@@ -997,6 +1004,7 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
   const reads = [];
   const prompts = [];
   const posts = [];
+  const notices = [];
   const updates = [];
   const fake = await startFakeSlack({ teamId: workspace, appId, async handleRequest(req, res) {
     let body = "";
@@ -1067,7 +1075,11 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
     if (req.url.endsWith("/conversations.open")) return json({ ok: false, error: "missing_scope" });
     if (req.url.endsWith("/chat.update")) updates.push(input);
     const ts = `${slackBase + 1}.${String(posts.length + 1).padStart(6, "0")}`;
-    if (req.url.endsWith("/chat.postMessage") || req.url.endsWith("/chat.postEphemeral")) posts.push({ ...input, ts });
+    if (req.url.endsWith("/chat.getPermalink")) {
+      return json({ ok: true, permalink: `https://slack.example.test/archives/${input.channel}/p${input.message_ts.replace(".", "")}` });
+    }
+    if (req.url.endsWith("/chat.postMessage")) posts.push({ ...input, ts });
+    if (req.url.endsWith("/chat.postEphemeral")) notices.push({ channel: input.channel, user: input.user, text: input.text });
     return json({ ok: true, channel: input.channel === memberId ? dm : input.channel, ts });
   } });
   const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...base } = t.stack.env;
@@ -1134,7 +1146,9 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
     await mention(shared, "#e2e schedule", root);
     const card = await waitFor(() => posts.find(p => JSON.stringify(p).includes("eve_input:")), { message: "DM approval" });
     t.assert.deepEqual(directoryOffered, [true, false], "the Slack Connect turn has no directory tool");
-    t.assert.equal(card.channel, memberId);
+    // Slack opens the DM by user ID with a link to the question. The card follows in the DM channel that Slack returned.
+    t.assert.equal(posts.find(p => p.channel === memberId).markdown_text, `https://slack.example.test/archives/${shared}/p${root.replace(".", "")}`);
+    t.assert.equal(card.channel, dm);
     t.assert.equal(card.thread_ts, undefined);
     const button = findApproval(typeof card.blocks === "string" ? JSON.parse(card.blocks) : card.blocks);
     t.assert.ok(button.action_id.startsWith(`eve_input:route:${shared}:${root}:`));
@@ -1150,6 +1164,13 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
     t.assert.ok(JSON.stringify(review.blocks).includes("Discussed."));
     t.assert.ok(updates.some(p => p.channel === dm && p.ts === card.ts));
     t.assert.ok(!posts.some(p => p.channel === shared));
+    // Each time only the requester is told in the channel where to go, and nothing of the card or the draft.
+    await waitFor(() => notices.length === 2, { message: "private links to the approval and the draft" });
+    const inDm = ({ ts }) => `https://slack.example.test/archives/${dm}/p${ts.replace(".", "")}`;
+    t.assert.deepEqual(notices, [
+      { channel: shared, user: memberId, text: `This needs a step from you. I sent it to your DM with Waka. <${inDm(card)}|Open it>` },
+      { channel: shared, user: memberId, text: `I sent a draft to your DM with Waka. It's posted here only after you approve it. <${inDm(review)}|Review it>` },
+    ]);
     t.assert.deepEqual(await t.query(`SELECT c."channelId" FROM reminder r JOIN chat c ON c.id = r."chatId"
       WHERE r."organizationId" = $1 AND r.title = 'Shared reminder'`, [team.id]), [{ channelId: `${shared}:${root}` }]);
   } finally {

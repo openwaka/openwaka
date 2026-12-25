@@ -17,7 +17,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { slackThreadTarget } from "../lib/slack-auth";
-import { RECONNECT } from "../lib/slack-channel-manage";
+import { missingScope } from "../lib/slack-channel-manage";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
 
@@ -187,7 +187,7 @@ async function planJoin({ actor, connection }: Workspace, channel: string) {
   const { id: connectionId, botToken, replyWithoutMention } = connection;
   const list = await publicSlackChannels(botToken).catch(() => null);
   if (!list) throw new Error(NO_LIST);
-  if (list.missingScope) throw new Error(RECONNECT);
+  if (list.missingScope) throw await missingScope(botToken);
   const room = findRoom(list.channels, channel);
   if (!room && list.partial) throw new Error(`"${channel}" was not found, but this workspace has too many public channels to check them all. Someone in the channel can use /invite @Waka.`);
   if (!room) throw new Error(`No public Slack channel matches "${channel}". For a private channel, someone in it must use /invite @Waka.`);
@@ -202,7 +202,7 @@ async function planJoin({ actor, connection }: Workspace, channel: string) {
     async apply() {
       const result = await joinPublicSlackChannels({ orgId: actor.organizationId, userId: actor.userId, botToken, source: "agent" }, [id]);
       if (!result) throw new Error(NO_LIST);
-      if (result.missingScope) throw new Error(RECONNECT);
+      if (result.missingScope) throw await missingScope(botToken);
       const error = result.failed[0]?.error;
       if (error === "request_failed") throw new Error("Slack did not confirm that Waka joined. Check the channel in Slack before trying again.");
       if (error) throw new Error(`Slack did not let Waka join #${name} (${error}).`);

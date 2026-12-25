@@ -64,8 +64,9 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
     const { token, ...created } = await createEventTrigger(actor, target, instruction);
     if (token) {
       const { sendSetup } = await import("../tools/event_triggers");
-      const { setupUrl, ...status } = await sendSetup(owner, created.sourceId, token);
-      return { ...created, ...status, sentToMainWebChat: !!setupUrl };
+      // A goal that Teams started belongs to web chat, but the person is in Teams.
+      const setup = await sendSetup({ ...actor, app: actor.postTo ? "teams" : actor.app, privateChat: actor.threadId.startsWith("D") }, created.sourceId, token);
+      return { ...created, ...setup };
     }
     return created;
   } };

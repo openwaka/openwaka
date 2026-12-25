@@ -4,7 +4,7 @@ import { use, useEffect, useRef, useState } from "react";
 import { AuthShell, AuthTitle, authButtonClass } from "@/components/auth-shell";
 import { Button } from "@/components/ui/button";
 import { loginHref } from "@/lib/auth/post-auth-destination";
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, ChatUploadFailed, uploadChatFile } from "@/lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, ChatUploadFailed, TEAMS_FILES_MAX_BYTES, uploadChatFile } from "@/lib/chat-upload-limits";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 type RequestInfo = { orgId: string; scope: "channel" | "groupChat"; text: string };
@@ -53,7 +53,7 @@ function UploadRequest({ ticket }: { ticket: string }) {
     };
   }, [endpoint, login]);
 
-  const exceedsLimits = files.length > CHAT_UPLOAD_MAX_FILES || files.reduce((total, file) => total + file.size, 0) > CHAT_UPLOAD_MAX_BYTES;
+  const exceedsLimits = files.length > CHAT_UPLOAD_MAX_FILES || files.reduce((total, file) => total + file.size, 0) > TEAMS_FILES_MAX_BYTES;
 
   async function submit() {
     if (!request || !files.length || exceedsLimits || submission.current || status !== "ready") return;

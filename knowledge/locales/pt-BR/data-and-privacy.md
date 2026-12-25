@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: a56c7b3730be
+source: 418ca803bf0f
 ---
 
 ## O que faz
@@ -32,7 +32,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 
 ## Como usar
 
-- Use arquivos e memória pessoais ou conta privada em Integrações. Compartilhe arquivos, memória, Docs ou contas. “Esqueça meu formato de relatório” remove essa memória onde se aplicar.
+- Use arquivos e memória pessoais ou conta privada em Integrações. Compartilhe arquivos, memória, Docs ou contas. Quem usa sua conta vê o que você vê nela, por exemplo no [SharePoint](sharepoint.md). “Esqueça meu formato de relatório” remove essa memória onde se aplicar.
 - Cancele ou exclua automações, exclua Docs seus, com os dados do site (admins podem excluir todos), desconecte contas em Integrações ou pelo chat após confirmar. Desconecte WhatsApp, Telegram ou iMessage em Apps de mensagens ou em uma conversa privada.
 - Sair pelo Perfil ou ser removido por admin em Membros desfaz esses três vínculos na equipe.
 - Para excluir a equipe, um admin escolhe Excluir equipe em Equipe, digita o nome e verifica. Isso desinstala o Slack e remove contas só do Slack exclusivas da equipe.
@@ -52,7 +52,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.
 - Assinatura Stripe pendente ou ativa (mesmo cancelada para fim do período) ou fatura Pix de upgrade em aberto impede excluir a equipe, inclusive ao excluir conta individual. Cancele em Cobrança. Se Stripe indisponível, tente depois. Confirmar encerra pagamentos em andamento e anula faturas de recarga abertas antes de rever assinaturas.
 - A Waka não apaga mensagens já enviadas a Slack, WhatsApp, Telegram ou iMessage nem telemetria externa.
-- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API. No [piloto](use-websites.md), os logins em sites só são guardados se você escolher.
+- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API. Os [logins em sites](use-websites.md) só são guardados se você escolher.
 
 ## Equívocos comuns
 

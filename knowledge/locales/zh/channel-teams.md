@@ -2,7 +2,7 @@
 id: channel-teams
 title: 在 Microsoft Teams 中使用 Waka
 summary: 了解如何在 Teams 私聊和内部会话中使用 Waka，以及如何在向外部参与者分享回复前私下审核草稿。
-source: ca5faf42e654
+source: 932e1b48da34
 ---
 
 ## 功能说明
@@ -20,7 +20,7 @@ Waka 网站的 Microsoft Teams 介绍页提供本指南和支持页面的链接�
 
 如果团队另行开通了外部会话预览，已加入 Waka 团队并通过员工身份验证的成员可以在有外部人员的群聊或频道（包括已验证的共享频道）中提及 **@Waka**，用文字提问。Waka 必须能够核实全部参与者。来宾和其他组织的人员无法向 Waka 提问。
 
-Waka 团队管理员可以在“聊天应用”中开启共享文件读取。Microsoft 管理员需授予应用读取整个组织文件的权限。在 Waka 中关闭此功能会停止该团队的直接读取。要撤销 Microsoft 授权，管理员还需在 Microsoft Entra 中撤销权限。
+Waka 团队管理员可以在“聊天应用”中开启共享文件读取。Microsoft 管理员需授予应用读取整个组织文件的权限。在 Waka 中关闭此功能会停止该团队的直接读取。要撤销 Microsoft 授权，管理员还需在 Microsoft Entra 中撤销权限。这和已连接的 [SharePoint](sharepoint.md) 账号是两回事。
 
 ## 使用方法
 

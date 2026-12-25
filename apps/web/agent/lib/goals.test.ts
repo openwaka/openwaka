@@ -227,6 +227,26 @@ test("moving a goal check between poll and claim supersedes the pending occurren
   assert.equal((await tick(moved.nextRunAt!)).length, 1);
 });
 
+test("a check that ends while the next one is due leaves that one in place", async t => {
+  const { actor, row, read, tick } = await fixture(t);
+  const [running] = await tick();
+  const next = await changeGoal(actor, row.id, { action: "check", at: new Date(row.nextRunAt!.getTime() + 60_000) });
+  // The next check is due and queued, but not claimed yet.
+  await pollDueReminders({ now: next.nextRunAt!, reminderIds: [row.id], dispatch: () => {} });
+  await settleGoal({ current: running.auth });
+  assert.equal((await tick(next.nextRunAt!)).length, 1);
+  assert.equal((await read()).nextRunAt, null);
+});
+
+test("a goal whose check never starts gets another one", async t => {
+  const { row, read } = await fixture(t);
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    assert.ok(attempt === 1 || !(await read()).nextRunAt);
+    await pollDueReminders({ now: row.nextRunAt!, reminderIds: [row.id], dispatch() { throw new Error("chat_lookup_failed"); } });
+  }
+  assert.ok(+(await read()).nextRunAt! > Date.now());
+});
+
 test("withdrawing approval leaves the thread open and a later check scheduled", async t => {
   const { read, tick } = await fixture(t);
   const [job] = await tick();

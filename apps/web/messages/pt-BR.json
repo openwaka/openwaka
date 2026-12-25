@@ -57,10 +57,10 @@
       "badge": "No WhatsApp, no Telegram e no Slack",
       "title": [
         "Conheça a Waka,",
-        "sua colega de IA."
+        "a colega de IA da equipe."
       ],
-      "body": "“O que mais vendeu na semana passada? Algum produto está acabando?” Pergunte à Waka pelo navegador ou pelo <channels>Slack, WhatsApp ou Telegram</channels>. Ela cruza as vendas com o estoque e mostra o que precisa de reposição.",
-      "note": "Converse pelo navegador, sem instalar nada. Dados de e-commerce e de pesquisa de mercado já incluídos."
+      "body": "“O relatório do cliente está pronto?” “O que precisa de reposição?” “O que entrou no ar esta semana?” Pergunte à Waka pelo navegador ou pelo <channels>Slack, WhatsApp ou Telegram</channels>. Ela busca os números nas ferramentas da equipe e devolve o relatório pronto. No Slack, os colegas continuam na mesma conversa.",
+      "note": "Converse pelo navegador, sem instalar nada. Dados de anúncios, criadores e pesquisa de mercado já incluídos."
     },
     "demo": {
       "apps": "Escolha um app para ver a Waka em ação",
@@ -69,7 +69,7 @@
       "pause": "Pausar demonstração",
       "ask": "Aprovador",
       "slack": {
-        "workspace": "Bloom Shoes",
+        "workspace": "Bloom",
         "channels": "Canais",
         "replies": "{n} respostas",
         "composer": "Mensagem em {chat}",
@@ -116,21 +116,21 @@
           },
           {
             "chat": "operacoes-loja",
-            "label": "No Slack, Mia pede à Waka que envie o relatório semanal da loja para a Ana. A Waka só envia o e-mail depois que Mia aprova.",
+            "label": "No Slack, Mia pergunta à Waka o que precisa de atenção na loja hoje de manhã e pede que ela envie o resumo para a Ana. A Waka só envia o e-mail depois que Mia aprova.",
             "messages": [
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:30",
+                "time": "08:30",
                 "mention": true,
-                "text": "Como foram as vendas da loja na semana passada?"
+                "text": "O que precisa de atenção na loja hoje de manhã?"
               },
               {
                 "kind": "waka",
-                "time": "09:31",
-                "text": "Recebemos 312 pedidos na semana passada, cerca de 11% a mais que na anterior. A maioria dos reembolsos foi por erro de tamanho. O estoque de dois produtos deve durar menos de uma semana. Veja os detalhes na planilha.",
+                "time": "08:31",
+                "text": "Ontem foram 184 pedidos, 7% a mais que uma semana antes. O estoque de três dos mais vendidos acaba em menos de duas semanas. Os anúncios do “Kit de verão” gastaram US$ 310 para 2 pedidos.",
                 "file": {
-                  "name": "Relatório semanal da loja.xlsx",
+                  "name": "Resumo da manhã da loja.xlsx",
                   "size": "31 KB",
                   "type": "sheet"
                 }
@@ -138,13 +138,13 @@
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:34",
-                "text": "Manda esse relatório por e-mail pra Ana?"
+                "time": "08:34",
+                "text": "Manda esse resumo por e-mail pra Ana?"
               },
               {
                 "kind": "waka",
-                "time": "09:34",
-                "text": "Posso enviar o relatório para a Ana pelo e-mail da equipe com a planilha em anexo?",
+                "time": "08:34",
+                "text": "Posso enviar o resumo para a Ana pelo e-mail da equipe com a planilha em anexo?",
                 "buttons": [
                   "Aprovar",
                   "Recusar"
@@ -152,7 +152,7 @@
               },
               {
                 "kind": "waka",
-                "time": "09:36",
+                "time": "08:36",
                 "text": "Enviado. A mensagem está na pasta Enviados do e-mail da equipe.",
                 "reactions": [
                   {
@@ -164,20 +164,20 @@
             ]
           },
           {
-            "chat": "relatorios",
-            "label": "No Slack, Leo aprova o agendamento do relatório semanal. Toda segunda às 9h, a Waka publica o relatório na mesma conversa.",
+            "chat": "produto",
+            "label": "No Slack, Leo aprova o agendamento do resumo semanal de produto. Toda segunda às 9h, a Waka publica o resumo na mesma conversa.",
             "messages": [
               {
                 "kind": "person",
                 "who": "Leo",
                 "time": "Sex 16:05",
                 "mention": true,
-                "text": "Pode mandar o relatório aqui toda segunda às 9h?"
+                "text": "Toda segunda às 9h, pode mandar aqui o que entrou no ar na semana anterior e como foram os cadastros?"
               },
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Vou enviar o relatório da semana anterior nesta conversa toda segunda às 9h. Posso agendar?",
+                "text": "Toda segunda às 9h, vou enviar nesta conversa o resumo de produto da semana anterior: pull requests mesclados, issues fechadas e cadastros. Posso agendar?",
                 "buttons": [
                   "Aprovar",
                   "Recusar"
@@ -186,14 +186,14 @@
               {
                 "kind": "waka",
                 "time": "16:06",
-                "text": "Tarefa salva. O primeiro relatório chega aqui na segunda às 9h."
+                "text": "Tarefa salva. O primeiro resumo chega aqui na segunda às 9h."
               },
               {
                 "kind": "waka",
                 "time": "Seg 09:00",
-                "text": "Recebemos 298 pedidos na semana passada, 4% a menos que na anterior. Problemas com o tamanho ainda são o principal motivo dos reembolsos. Segue a planilha.",
+                "text": "Na semana passada, 14 pull requests foram mesclados e 11 issues foram fechadas. O novo checklist de boas-vindas entrou no ar na quarta. Os cadastros subiram 9%. Segue o resumo completo.",
                 "file": {
-                  "name": "Relatório semanal da loja.xlsx",
+                  "name": "Resumo semanal de produto.xlsx",
                   "size": "29 KB",
                   "type": "sheet"
                 },
@@ -201,6 +201,180 @@
                   {
                     "emoji": "👍",
                     "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "relatorios-clientes",
+            "label": "No Slack, Mia pede à Waka os relatórios de anúncios de três clientes da semana passada. A Waka envia uma planilha e aponta o cliente cujo custo subiu, e Leo pergunta o motivo na mesma conversa.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:05",
+                "mention": true,
+                "text": "Pode montar os relatórios de anúncios da semana passada da Aurora, da Willow e da Harbor? As reuniões com os clientes começam às 10h."
+              },
+              {
+                "kind": "waka",
+                "time": "09:11",
+                "text": "Os três estão na mesma planilha, uma aba por cliente. Na Aurora, as compras subiram 14% com 6% a mais de investimento. Na Willow, o custo por compra caiu de US$ 24 para US$ 19. A Harbor pede atenção: o custo por compra subiu de US$ 22 para US$ 31.",
+                "file": {
+                  "name": "Relatórios semanais dos clientes.xlsx",
+                  "size": "46 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙏",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:14",
+                "text": "O que fez o custo da Harbor subir?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:15",
+                "text": "Uma campanha. “Remarketing · Carrinho” gastou US$ 2.300, o dobro da semana anterior, e trouxe 12 compras a menos. Está na primeira linha da aba da Harbor."
+              }
+            ]
+          },
+          {
+            "chat": "feedback",
+            "label": "No Slack, Leo pergunta à Waka do que os usuários mais reclamam. A Waka agrupa e conta as avaliações em uma planilha, e Mia pede que ela crie uma issue no Linear para cada um dos três temas principais.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "14:02",
+                "mention": true,
+                "text": "Do que os usuários mais reclamam nas avaliações recentes? Olha na App Store, no Google Play e no Reddit."
+              },
+              {
+                "kind": "waka",
+                "time": "14:09",
+                "text": "Li as 300 avaliações mais recentes e 24 tópicos do Reddit. A principal reclamação é a exportação lenta, em 31 delas. Depois vêm os travamentos depois do login, em 17. O recurso mais pedido é a edição em massa, em 12. A planilha mostra o tema de cada avaliação.",
+                "file": {
+                  "name": "Feedback dos usuários.xlsx",
+                  "size": "58 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👀",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:15",
+                "text": "Cria uma issue no Linear para cada um desses três?"
+              },
+              {
+                "kind": "waka",
+                "time": "14:16",
+                "text": "Pronto. As três issues estão no Linear, cada uma com cinco avaliações de exemplo."
+              }
+            ]
+          },
+          {
+            "chat": "criadores",
+            "label": "No Slack, Mia pede à Waka criadores que avaliam tênis de corrida. A Waka envia uma lista, e Leo pede que ela mande um convite de parceria para o primeiro. A Waka só envia o e-mail depois que Leo aprova.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:20",
+                "mention": true,
+                "text": "Encontra 10 criadores do Instagram no Brasil que avaliam tênis de corrida?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:26",
+                "text": "Encontrei 10, de 12 mil a 260 mil seguidores, em ordem de engajamento. Seis têm e-mail público. Deixei os outros em branco em vez de adivinhar.",
+                "file": {
+                  "name": "Lista de criadores.xlsx",
+                  "size": "27 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:31",
+                "text": "Manda um convite de parceria para o primeiro?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:32",
+                "text": "O convite está pronto. Posso enviar pelo e-mail da equipe?",
+                "buttons": [
+                  "Aprovar",
+                  "Recusar"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "11:34",
+                "text": "Enviado. Ele começa pela avaliação de tênis de trilha da semana passada.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "notas-de-versao",
+            "label": "No Slack, Leo pede à Waka que transforme as mudanças mescladas nesta semana em notas de versão para os usuários. A Waka envia um rascunho em documento, Mia pede outra ordem e outro tom, e a Waka envia uma segunda versão.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "16:40",
+                "mention": true,
+                "text": "Pode transformar as mudanças mescladas nesta semana em notas de versão para os usuários?"
+              },
+              {
+                "kind": "waka",
+                "time": "16:46",
+                "text": "O rascunho está pronto. Dos 14 pull requests mesclados nesta semana, 9 aparecem para os usuários: 2 recursos novos, 3 melhorias e 4 correções. Deixei os outros 5 de fora porque são mudanças internas.",
+                "file": {
+                  "name": "Notas de versão - rascunho.docx",
+                  "size": "22 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "16:52",
+                "text": "Coloca o checklist de boas-vindas em primeiro lugar e deixa o tom mais leve."
+              },
+              {
+                "kind": "waka",
+                "time": "16:55",
+                "text": "Pronto. O checklist de boas-vindas agora vem primeiro, e cada item está escrito do jeito que a gente fala.",
+                "file": {
+                  "name": "Notas de versão - v2.docx",
+                  "size": "23 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🎉",
+                    "count": 2
                   }
                 ]
               }
@@ -382,7 +556,7 @@
       "ask": "Pedir ajuda à Waka",
       "prompt": "Quero usar {service} com a Waka. Pode me ajudar a configurar a integração e dar alguns exemplos do que dá para fazer?",
       "title": "Conecte as ferramentas que sua equipe já usa",
-      "body": "Conecte sua loja, e-mail, CRM ou ferramenta de análise com a ajuda da Waka. Para ferramentas internas, use um servidor MCP personalizado.",
+      "body": "Conecte sua loja, conta de anúncios, ferramenta de análise ou de engenharia com a ajuda da Waka. Para ferramentas internas, use um servidor MCP personalizado.",
       "all": "Ver todas as integrações",
       "categories": [
         "E-commerce",
@@ -398,13 +572,13 @@
     "rotate": {
       "before": "Deixe com a Waka",
       "words": [
-        "o relatório de vendas",
-        "a análise da concorrência",
-        "a lista de novos clientes",
-        "a conferência do estoque"
+        "os relatórios de segunda para os clientes",
+        "o resumo da manhã da loja",
+        "as notas de versão da semana",
+        "a análise da concorrência"
       ],
       "after": ".",
-      "sentence": "Deixe com a Waka os relatórios de vendas, a análise da concorrência, a lista de novos clientes e a conferência do estoque."
+      "sentence": "Deixe com a Waka os relatórios para clientes, o resumo da manhã da loja, as notas de versão e a análise da concorrência."
     },
     "collab": {
       "title": "Resolva as dúvidas da equipe na própria conversa.",
@@ -434,7 +608,7 @@
         },
         {
           "title": "Trabalha com as suas ferramentas",
-          "body": "A Waka consulta pedidos, gastos com anúncios e o histórico dos clientes nas contas que você conectar. Use o MCP para incluir ferramentas internas."
+          "body": "A Waka consulta pedidos, gastos com anúncios e o uso do produto nas contas que você conectar. Use o MCP para incluir ferramentas internas."
         },
         {
           "title": "Aprende como a equipe trabalha",
@@ -467,19 +641,19 @@
       "note": "Os nomes dos produtos pertencem aos respectivos titulares.",
       "items": [
         {
-          "label": "Revisão semanal de pedidos",
+          "label": "Relatório semanal do cliente",
           "left": [
-            "Exportar os pedidos do painel da loja toda segunda",
-            "Anexar o arquivo no chat com a IA e pedir um resumo",
-            "Colar as conclusões no grupo e mandar a planilha à parte"
+            "Exportar os números da semana de cada conta de anúncios e de análise toda segunda",
+            "Anexar os arquivos no chat com a IA e pedir um resumo",
+            "Colar as conclusões no canal do cliente e mandar a planilha à parte"
           ],
-          "leftResult": "Copiar e colar toda semana",
+          "leftResult": "Os mesmos passos para cada cliente, toda semana",
           "right": [
-            "Conectar a loja e confirmar o envio do relatório toda segunda às 9h",
-            "A Waka consulta os pedidos e agrupa as vendas por país",
-            "A Waka publica o resumo no canal de operações"
+            "Conectar as contas do cliente e confirmar o envio do relatório toda segunda às 9h",
+            "A Waka busca os gastos e os resultados e explica o que mudou",
+            "A Waka publica o relatório no canal do cliente"
           ],
-          "rightResult": "A equipe começa a segunda com o relatório em mãos"
+          "rightResult": "A equipe de atendimento começa a segunda com o relatório em mãos"
         },
         {
           "label": "E-mail ao fornecedor",
@@ -497,18 +671,19 @@
           "rightResult": "Você aprova o envio sem sair da conversa"
         },
         {
-          "label": "Padronização de relatórios",
+          "label": "Notas de versão",
           "left": [
-            "Toda conversa nova exige explicar de novo o formato do relatório e as regras de reposição",
-            "Cada colega começa do zero"
+            "Copiar os pull requests mesclados e as issues fechadas para o chat com a IA",
+            "Toda conversa nova exige explicar o formato de novo",
+            "Na versão seguinte, outro colega começa do zero"
           ],
-          "leftResult": "Cada pessoa monta o relatório de um jeito",
+          "leftResult": "Cada versão sai com as notas de um jeito",
           "right": [
-            "Salve o formato do relatório e as regras de reposição na memória da equipe",
-            "Transforme o passo a passo em uma habilidade da equipe",
+            "Conecte o repositório de código e o gerenciador de tarefas uma única vez",
+            "Salve o formato das notas de versão como habilidade da equipe",
             "A Waka segue os mesmos passos para todos"
           ],
-          "rightResult": "A equipe toda usa o mesmo modelo"
+          "rightResult": "A equipe toda recebe as notas no mesmo formato"
         }
       ]
     },
@@ -521,7 +696,7 @@
         },
         {
           "title": "Conecte suas ferramentas",
-          "body": "Conecte sua loja, conta de anúncios ou e-mail pelo console. Se preferir, deixe para fazer isso quando precisar."
+          "body": "Conecte sua loja, contas de anúncios ou gerenciador de tarefas pelo console. Se preferir, deixe para fazer isso quando precisar."
         },
         {
           "title": "Diga o que você precisa",
@@ -587,7 +762,7 @@
         },
         {
           "q": "Quais arquivos a Waka consegue processar?",
-          "a": "Envie imagens, PDFs e outros arquivos pelo navegador, Slack, Telegram ou WhatsApp. No navegador, cada mensagem aceita até 10 arquivos de até 25 MB cada. Para transcrever um áudio, envie uma mensagem de voz em um dos apps."
+          "a": "Envie imagens, PDFs e outros arquivos pelo navegador, Slack, Telegram ou WhatsApp. No navegador, cada mensagem aceita até 10 arquivos de até 100 MB cada. Para transcrever um áudio, envie uma mensagem de voz em um dos apps."
         },
         {
           "q": "A quais serviços a Waka se conecta?",
@@ -703,6 +878,7 @@
         ]
       },
       "forWho": "Feito para",
+      "alsoFor": "Feito também para",
       "open": "Saiba mais",
       "playbooks": {
         "title": "Playbooks para começar",
@@ -835,80 +1011,91 @@
     },
     "solutions": {
       "agencies": {
-        "menu": "Agências e gestores de tráfego",
-        "blurb": "Análise de anúncios, criadores e relatórios",
-        "title": "Chegue à reunião com a pesquisa pronta.",
-        "body": "Mande os nomes das marcas para a Waka e veja quais anúncios da concorrência estão no ar. Você também pode pedir uma lista de criadores para a próxima campanha ou um relatório semanal com os dados da conta do cliente.",
+        "menu": "Agências",
+        "blurb": "Relatórios semanais, anúncios da concorrência e criadores",
+        "title": "Os relatórios de segunda para os clientes já estão prontos.",
+        "body": "Configure uma vez para cada cliente. Toda segunda, a Waka busca os gastos e os resultados da semana anterior nas contas de anúncios e de análise desse cliente, explica o que mudou e publica o relatório no canal do cliente. Quem atende a conta confere, pede à Waka na mesma conversa que envie o e-mail ao cliente e aprova a mensagem antes do envio.",
         "sample": {
-          "label": "No Slack, a Waka compara os anúncios de três marcas e envia os detalhes em uma planilha.",
-          "chat": "marketing",
+          "label": "No Slack, a Waka resume os resultados de anúncios de um cliente na semana passada e envia o detalhamento por campanha em uma planilha.",
+          "chat": "cliente-aurora",
           "who": "Mia",
-          "ask": "Tenho reunião com o cliente amanhã. Pode comparar os anúncios que estão no ar da Aurora Cosméticos, da Vila Pele e da Bem Natural?",
-          "askTime": "18:05",
-          "reply": "A Aurora tem 23 anúncios no ar, a Vila Pele tem 9 e a Bem Natural tem 4. As duas primeiras usam vídeos curtos para vender kits de Black Friday. A Bem Natural só usa imagens com link para o site. A planilha traz os 36 anúncios e um resumo por marca.",
-          "replyTime": "18:08",
-          "file": "anuncios-concorrentes-3-marcas.xlsx",
+          "ask": "Como foi o Google Ads da Aurora na semana passada? A reunião com eles é às 10h.",
+          "askTime": "09:12",
+          "reply": "A Aurora investiu US$ 18.420 na semana passada, 6% a mais. As compras subiram 14%, e o custo por compra caiu para US$ 21,30. O vídeo “Kit de verão” puxou a maior parte do ganho. Duas campanhas de pesquisa gastaram US$ 1.900 sem nenhuma compra. Marquei as duas na planilha.",
+          "replyTime": "09:14",
+          "file": "relatorio-semanal-aurora.xlsx",
           "sheet": {
             "columns": [
-              "Marca",
-              "Formato",
-              "Gancho",
-              "Desde"
+              "Campanha",
+              "Gasto",
+              "Compras",
+              "Custo por compra"
             ],
             "rows": [
               {
                 "cells": [
-                  "Aurora Cosméticos",
-                  "Vídeo",
-                  "“Black Friday: leve 3, pague 2”",
-                  "14 nov"
+                  "Kit de verão · Vídeo",
+                  "US$ 6.240",
+                  "352",
+                  "US$ 17,73"
                 ]
               },
               {
                 "cells": [
-                  "Aurora Cosméticos",
-                  "Vídeo",
-                  "“Pele pronta em 3 passos”",
-                  "2 nov"
+                  "Pesquisa de marca",
+                  "US$ 3.180",
+                  "214",
+                  "US$ 14,86"
                 ]
               },
               {
                 "cells": [
-                  "Vila Pele",
-                  "Vídeo",
-                  "“Seu kit de verão chegou”",
-                  "18 nov"
+                  "Remarketing · Carrinho",
+                  "US$ 2.460",
+                  "131",
+                  "US$ 18,78"
                 ]
               },
               {
                 "cells": [
-                  "Bem Natural",
-                  "Imagem",
-                  "“Frete grátis acima de R$ 99”",
-                  "28 out"
-                ]
+                  "Pesquisa · Skincare",
+                  "US$ 1.120",
+                  "0",
+                  "—"
+                ],
+                "mark": 2
+              },
+              {
+                "cells": [
+                  "Pesquisa · Presentes",
+                  "US$ 780",
+                  "0",
+                  "—"
+                ],
+                "mark": 2
               }
             ],
-            "note": "Amostra de 4 dos 36 anúncios da Biblioteca de Anúncios da Meta. A planilha inclui texto, chamada para ação e página de destino. Os gastos e resultados desses anúncios não são públicos."
+            "note": "Amostra de 5 das 12 campanhas da conta do Google Ads conectada do cliente. A planilha completa compara cada campanha com a semana anterior."
           }
         },
+        "tryPrompt": "Compare os anúncios que os concorrentes do meu cliente estão veiculando no Meta e no TikTok. Já passo os nomes das marcas.",
         "jobs": {
-          "title": "Da proposta ao relatório para o cliente",
+          "title": "Do relatório de segunda à próxima proposta",
           "items": [
             {
+              "href": "/solutions/agencies",
+              "h": "Relatórios semanais para clientes",
+              "b": "Conecte uma vez as contas de anúncios e de análise de cada cliente. A Waka monta o mesmo relatório toda semana e publica onde a equipe da conta trabalha."
+            },
+            {
               "href": "/solutions/ad-library-spy",
-              "h": "Análise da concorrência",
-              "b": "Envie os nomes das marcas para comparar os anúncios em uma única planilha antes da reunião."
+              "h": "Anúncios da concorrência antes da proposta",
+              "b": "Envie os nomes das marcas e receba os anúncios ativos de cada uma em uma única planilha. Não precisa do login do cliente."
             },
             {
               "href": "/solutions/influencer-outreach",
               "h": "Listas de criadores",
               "b": "Filtre criadores por nicho, região e número de seguidores. Confira as taxas de engajamento e os contatos públicos."
-            },
-            {
-              "href": "/solutions/ecommerce",
-              "h": "Relatórios para clientes",
-              "b": "Reúna os gastos e os resultados das contas de anúncios e das ferramentas de análise em uma planilha ou documento."
             },
             {
               "href": "/solutions/b2b-lead-finder",
@@ -918,57 +1105,61 @@
           ]
         },
         "why": {
-          "title": "A Waka no dia a dia da agência",
+          "title": "Por que as agências trabalham com a Waka",
           "items": [
             {
-              "h": "Respostas entre uma reunião e outra",
-              "b": "Peça uma pesquisa pelo WhatsApp enquanto se prepara para a próxima reunião."
+              "h": "Uma Waka para toda a equipe da conta",
+              "b": "Depois que um admin adiciona a Waka ao Slack, todos podem perguntar no canal do cliente e continuar na mesma conversa. Incluir colegas não custa nada a mais."
             },
             {
-              "h": "Pesquisa sem acesso à conta do cliente",
-              "b": "Consulte bibliotecas de anúncios, o Google Maps e dados de criadores sem criar outra conta nem solicitar uma chave de API."
+              "h": "O seu formato de relatório, sempre",
+              "b": "Salve o formato do relatório de um cliente como habilidade da equipe. A Waka segue os mesmos passos para todos."
             },
             {
-              "h": "Controle dos custos e dos envios",
-              "b": "A Waka mostra uma estimativa antes de consultas pagas de maior valor e pede autorização antes de enviar e-mails."
+              "h": "Nada chega ao cliente sem aprovação",
+              "b": "Por padrão, a Waka pergunta antes de enviar um e-mail, publicar ou excluir. Qualquer outra ferramenta, como a edição de campanhas, pode ser definida como Perguntar."
             }
           ]
         },
         "faq": [
           {
-            "q": "A equipe toda pode usar a Waka?",
-            "a": "Pode. Crie uma equipe e convide seus colegas. No WhatsApp, cada pessoa vincula a própria conta e conversa no privado."
+            "q": "A Waka trabalha com as contas de mais de um cliente?",
+            "a": "Sim. Conecte a conta de cada cliente e dê um nome a ela. Diga à Waka de qual cliente você está falando. Se mais de uma conta servir, ela pergunta qual usar."
           },
           {
             "q": "Preciso de acesso às contas de anúncios dos clientes?",
-            "a": "Para pesquisar anúncios da concorrência, encontrar criadores ou montar listas de prospecção, não. Para analisar o desempenho das campanhas do cliente, conecte a conta de anúncios ou de análise dele no console."
+            "a": "Para pesquisar anúncios da concorrência, encontrar criadores ou montar listas de prospecção, não. Para um relatório das campanhas do próprio cliente, conecte a conta de anúncios ou de análise dele."
           },
           {
-            "q": "Posso usar a Waka com meu número do WhatsApp?",
-            "a": "O chat com IA no WhatsApp funciona para números do Brasil, da Turquia e de países da UE e do EEE."
+            "q": "A Waka envia e-mail a um cliente sem perguntar?",
+            "a": "Por padrão, não. A Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Isso só muda se a equipe deixar a ferramenta de envio em Auto."
+          },
+          {
+            "q": "A equipe toda pode usar a Waka?",
+            "a": "Pode. Crie uma equipe e convide seus colegas. Depois que um admin conecta o Slack, os membros do workspace podem mandar mensagem para a Waka ou mencioná-la em um canal. As conversas privadas continuam privadas."
           }
         ]
       },
       "ecommerce": {
         "menu": "Marcas de e-commerce",
-        "blurb": "Relatórios da loja, anúncios da concorrência e criadores",
-        "title": "Saiba o que repor antes que acabe.",
-        "body": "A Waka cruza as vendas da semana passada com o estoque atual e estima quanto tempo cada produto vai durar. Você também pode conferir as ofertas da concorrência e buscar criadores para o próximo lançamento.",
+        "blurb": "Resumo da manhã, alertas de estoque e anúncios",
+        "title": "Um resumo pela manhã no lugar de quatro painéis.",
+        "body": "Toda manhã, a Waka cruza os pedidos, os reembolsos e os gastos com anúncios de ontem com o estoque e publica um resumo curto no canal da equipe: o que vendeu, o que está para acabar e quais anúncios gastaram sem vender. Faça perguntas na mesma conversa ou diga à Waka o que fazer em seguida.",
         "sample": {
-          "label": "No Slack, a Waka envia uma planilha com os produtos mais vendidos e destaca os que estão com estoque baixo.",
+          "label": "No Slack, a Waka publica o resumo da manhã da loja e envia uma planilha que destaca os produtos com estoque baixo.",
           "chat": "operacoes-loja",
           "who": "Mia",
-          "ask": "Quais foram os 10 produtos mais vendidos na semana passada? Quanto ainda temos de cada um em estoque?",
-          "askTime": "09:30",
-          "reply": "O sérum de vitamina C ficou em primeiro lugar, com 412 unidades vendidas. No ritmo da semana passada, o estoque de três dos dez produtos acaba em menos de duas semanas. Destaquei o sérum, o creme noturno e o kit de viagem na planilha.",
-          "replyTime": "09:32",
-          "file": "mais-vendidos-semana-47.xlsx",
+          "ask": "O que precisa de atenção na loja hoje de manhã?",
+          "askTime": "08:30",
+          "reply": "Ontem foram 184 pedidos e US$ 9.240 em vendas, 7% a mais que uma semana antes. Os reembolsos ficaram dentro do normal. No ritmo da semana passada, o estoque de três dos mais vendidos acaba em menos de duas semanas. O conjunto de anúncios “Kit de verão” gastou US$ 310 para 2 pedidos. Destaquei os três produtos na planilha.",
+          "replyTime": "08:32",
+          "file": "resumo-da-manha.xlsx",
           "sheet": {
             "columns": [
               "Produto",
-              "Vendidos",
+              "Vendidos em 7 dias",
               "Estoque",
-              "Semanas"
+              "Dias restantes"
             ],
             "rows": [
               {
@@ -976,7 +1167,7 @@
                   "Sérum de vitamina C",
                   "412",
                   "590",
-                  "1,4"
+                  "10"
                 ],
                 "mark": 3
               },
@@ -985,7 +1176,7 @@
                   "Creme noturno",
                   "301",
                   "520",
-                  "1,7"
+                  "12"
                 ],
                 "mark": 3
               },
@@ -994,7 +1185,7 @@
                   "Kit de viagem",
                   "264",
                   "430",
-                  "1,6"
+                  "11"
                 ],
                 "mark": 3
               },
@@ -1003,7 +1194,7 @@
                   "Gel de limpeza",
                   "238",
                   "1.910",
-                  "8,0"
+                  "56"
                 ]
               },
               {
@@ -1011,20 +1202,21 @@
                   "Protetor FPS 50",
                   "221",
                   "1.460",
-                  "6,6"
+                  "46"
                 ]
               }
             ],
-            "note": "Amostra dos 5 primeiros produtos da lista de 10. Para estimar quantas semanas o estoque vai durar, dividimos o saldo atual pelas unidades vendidas na semana passada."
+            "note": "Amostra dos 5 primeiros produtos da lista de 10. Os dias restantes dividem o estoque atual pela média diária de vendas dos últimos 7 dias."
           }
         },
+        "tryPrompt": "Analise as avaliações de um produto que eu vendo e liste do que os clientes mais reclamam. Já passo o link.",
         "jobs": {
           "title": "Na rotina da loja",
           "items": [
             {
               "href": "/solutions/ecommerce",
-              "h": "Relatórios de vendas e estoque",
-              "b": "Conecte Shopify, WooCommerce ou outra loja e peça as vendas por produto, país ou canal."
+              "h": "Resumo da manhã da loja",
+              "b": "Conecte uma vez a loja e as contas de anúncios. Toda manhã, a Waka publica pedidos, reembolsos, estoque baixo e gastos com anúncios no canal da equipe."
             },
             {
               "href": "/solutions/ad-library-spy",
@@ -1032,162 +1224,176 @@
               "b": "Confira as ofertas e os vídeos que outras marcas estão divulgando no Facebook e no Instagram."
             },
             {
+              "href": "/solutions/voice-of-customer-miner",
+              "h": "Do que os clientes reclamam",
+              "b": "Transforme avaliações e comentários em uma lista de reclamações e pedidos, com a contagem de cada um, para saber o que corrigir primeiro."
+            },
+            {
               "href": "/solutions/influencer-outreach",
               "h": "Criadores para o seu lançamento",
               "b": "Encontre criadores do seu nicho e confira as taxas de engajamento e os contatos públicos."
-            },
-            {
-              "href": "/solutions/b2b-lead-finder",
-              "h": "Pontos de revenda",
-              "b": "Se você vende no atacado, ache lojas, salões ou academias de uma cidade no Google Maps."
             }
           ]
         },
         "why": {
-          "title": "Como a Waka trabalha com sua loja",
+          "title": "Por que as equipes de loja trabalham com a Waka",
           "items": [
             {
-              "h": "Integração com a loja",
-              "b": "Conecte sua loja da Shopify, do WooCommerce ou do BigCommerce pelo console. Você também pode conectar serviços de frete e pagamento."
+              "h": "Um resumo que a equipe toda lê",
+              "b": "O resumo chega ao canal onde operações, marketing e atendimento já conversam. Qualquer pessoa pode fazer perguntas na mesma conversa."
             },
             {
-              "h": "Dados de mercado integrados",
-              "b": "Consulte anúncios da concorrência, perfis de criadores e dados de marketplaces sem conectar outra conta."
+              "h": "Suas regras, salvas uma vez",
+              "b": "Diga à Waka como você conta as devoluções ou quando o estoque está baixo. Salve na memória da equipe para o resumo seguir as mesmas regras, seja quem for que pergunte."
             },
             {
-              "h": "Confirmação antes de excluir",
-              "b": "A Waka pede sua autorização antes de excluir produtos ou fazer outras alterações difíceis de desfazer."
+              "h": "Aprovação para ações sensíveis",
+              "b": "A Waka consulta os dados por conta própria. Por padrão, ela pergunta antes de enviar e-mail a um fornecedor ou excluir um produto. Qualquer outra ferramenta pode ser definida como Perguntar."
             }
           ]
         },
         "faq": [
           {
             "q": "Com quais lojas a Waka se conecta?",
-            "a": "No console, você pode conectar Shopify, WooCommerce, BigCommerce, Adobe Commerce e BaseLinker, além de serviços de frete, pagamento e e-mail como AfterShip, Stripe e Klaviyo."
+            "a": "No console, você pode conectar Shopify, WooCommerce, BigCommerce, Adobe Commerce e BaseLinker, além de serviços de frete e de e-mail marketing. Em alguns basta fazer login; outros pedem uma chave de API."
           },
           {
             "q": "A Waka pode fazer alterações na minha loja?",
             "a": "Sim, dentro das permissões que você conceder e dos recursos da plataforma. A Waka pede autorização antes de excluir produtos."
           },
           {
-            "q": "Posso receber um relatório de vendas toda semana?",
-            "a": "Sim. Peça o relatório toda segunda às 9h, por exemplo. Depois da sua confirmação, a Waka envia o relatório na mesma conversa. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
+            "q": "Posso receber o resumo toda manhã?",
+            "a": "Sim. Peça o resumo todo dia útil às 8h, por exemplo. Depois da sua confirmação, a Waka publica o resumo sempre na mesma conversa. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
           }
         ]
       },
-      "small-business": {
-        "menu": "Pequenas empresas",
-        "blurb": "Prospecção local, anúncios e vendas",
-        "title": "Quem visitar amanhã?",
-        "body": "Antes de sair para visitar clientes, diga à Waka o que você vende e onde quer prospectar. Ela lista os estabelecimentos por bairro, com os telefones e sites disponíveis. Você também pode consultar os anúncios da concorrência ou as vendas da semana.",
+      "tech": {
+        "menu": "Equipes de software e tecnologia",
+        "blurb": "Resumo semanal de produto, notas de versão e feedback",
+        "title": "O que entrou no ar, o que mudou e o que os clientes disseram. Toda segunda.",
+        "body": "A Waka lê os pull requests mesclados e as issues fechadas da semana anterior, os números do produto e os chamados de suporte nas ferramentas que você conectar e publica um único resumo no canal da equipe. Qualquer pessoa pode fazer perguntas na mesma conversa, e as notas de versão saem dos mesmos dados.",
         "sample": {
-          "label": "No Slack, a Waka envia uma lista de espaços de coworking em Belo Horizonte, agrupados por bairro.",
-          "chat": "vendas",
+          "label": "No Slack, a Waka resume o que entrou no ar na semana passada e como foram os cadastros, e envia a lista de mudanças em uma planilha.",
+          "chat": "produto",
           "who": "Leo",
-          "ask": "Vendo máquinas de café para escritórios. Pode listar 40 espaços de coworking em Belo Horizonte para eu visitar?",
-          "askTime": "11:47",
-          "reply": "Encontrei 40 espaços, 37 deles com telefone. Separei por bairro para facilitar as visitas. Savassi e Funcionários concentram o maior número de opções. Marquei como “Não verificado” o que não consegui confirmar no site de cada espaço.",
-          "replyTime": "11:49",
-          "file": "coworkings-belo-horizonte.xlsx",
+          "ask": "O que entrou no ar na semana passada? Os cadastros mudaram?",
+          "askTime": "09:05",
+          "reply": "Na semana passada, 14 pull requests foram mesclados e 11 issues do Linear foram fechadas. O novo checklist de boas-vindas entrou no ar na quarta. Os cadastros subiram 9% em relação à semana anterior, e a ativação se manteve em 41%. Duas issues ficaram para esta semana. Marquei as duas na planilha e deixei um rascunho das notas de versão.",
+          "replyTime": "09:07",
+          "file": "resumo-de-produto.xlsx",
           "sheet": {
             "columns": [
-              "Espaço",
-              "Bairro",
-              "Telefone / WhatsApp",
-              "E-mail"
+              "Mudança",
+              "Área",
+              "Pull request",
+              "Status"
             ],
             "rows": [
               {
                 "cells": [
-                  "Casa Savassi",
-                  "Savassi",
-                  "(31) 3245-••••",
-                  "Verificado"
+                  "Checklist de boas-vindas",
+                  "Onboarding",
+                  "#1482",
+                  "No ar na quarta"
                 ]
               },
               {
                 "cells": [
-                  "Ponto Cowork",
-                  "Savassi",
-                  "(31) 9 8871-••••",
-                  "Verificado"
+                  "Exportação CSV mais rápida",
+                  "Relatórios",
+                  "#1476",
+                  "No ar na terça"
                 ]
               },
               {
                 "cells": [
-                  "Lab Funcionários",
-                  "Funcionários",
-                  "(31) 3224-••••",
-                  "Não verificado"
+                  "Correção de e-mails de fatura duplicados",
+                  "Cobrança",
+                  "#1479",
+                  "No ar na quinta"
+                ]
+              },
+              {
+                "cells": [
+                  "Login único com Okta",
+                  "Contas",
+                  "#1471",
+                  "Ficou para esta semana"
                 ],
                 "mark": 3
               },
               {
                 "cells": [
-                  "Praça Sete Hub",
-                  "Centro",
-                  "—",
-                  "Verificado"
-                ]
+                  "Filtros do log de auditoria",
+                  "Admin",
+                  "#1468",
+                  "Ficou para esta semana"
+                ],
+                "mark": 3
               }
             ],
-            "note": "Amostra de 4 dos 40 resultados, com parte dos telefones oculta. “Não verificado” indica que a Waka não conseguiu confirmar o e-mail no site do estabelecimento. Se faltar o endereço, o campo fica em branco."
+            "note": "Amostra de 5 das 16 linhas das contas conectadas do GitHub e do Linear. A planilha completa traz o link do pull request e da issue de cada mudança. Os cadastros e a ativação vêm da sua ferramenta de análise."
           }
         },
+        "tryPrompt": "Veja do que os usuários mais reclamam nos comentários sobre o nosso produto na App Store, no Google Play e no Reddit. Já passo o nome.",
         "jobs": {
-          "title": "Da prospecção ao acompanhamento das vendas",
+          "title": "Do resumo semanal ao que os usuários dizem",
           "items": [
             {
-              "href": "/solutions/b2b-lead-finder",
-              "h": "Possíveis clientes na região",
-              "b": "Busque empresas no Google Maps por ramo e cidade, com telefone, site e avaliação."
+              "href": "/solutions/tech",
+              "h": "Resumo semanal de produto e notas de versão",
+              "b": "Conecte uma vez o repositório de código, o gerenciador de tarefas e a ferramenta de análise. Toda segunda, a Waka publica o que entrou no ar e o que mudou, e prepara as notas de versão com as mesmas mudanças."
             },
             {
-              "href": "/solutions/ad-library-spy",
-              "h": "O que a concorrência anuncia",
-              "b": "Veja os anúncios de outras empresas do setor no Facebook e no Instagram."
+              "href": "/solutions/voice-of-customer-miner",
+              "h": "Do que os usuários reclamam",
+              "b": "Transforme avaliações da App Store e do Google Play e comentários do Reddit em uma lista de reclamações e pedidos de recursos, com a contagem de cada um."
             },
             {
-              "href": "/solutions/ecommerce",
-              "h": "Vendas da semana",
-              "b": "Conecte sua loja, o serviço de pagamentos ou o CRM e pergunte como estão as vendas da semana."
+              "href": "/solutions/demand-signal-finder",
+              "h": "Quem está procurando uma alternativa",
+              "b": "Encontre no Reddit e no X pessoas que querem trocar de ferramenta e veja pelo que dizem que pagariam."
             },
             {
-              "href": "/solutions/influencer-outreach",
-              "h": "Criadores locais",
-              "b": "Encontre criadores da sua região e do seu setor para divulgar um lançamento ou uma inauguração."
+              "href": "/solutions/ai-visibility-check",
+              "h": "Se a IA recomenda você",
+              "b": "Compare o que o ChatGPT, o Gemini, o Perplexity e o Modo IA do Google respondem quando perguntam sobre a sua categoria."
             }
           ]
         },
         "why": {
-          "title": "Como a Waka facilita seu dia a dia",
+          "title": "Por que as equipes de software trabalham com a Waka",
           "items": [
             {
-              "h": "Comece pelo celular",
-              "b": "Crie uma conta, vincule o WhatsApp e mande uma mensagem para a Waka."
+              "h": "Uma Waka para produto, engenharia e suporte",
+              "b": "Todos perguntam no mesmo canal e veem a mesma resposta. As habilidades e a memória da equipe são compartilhadas, então ninguém precisa explicar tudo de novo."
             },
             {
-              "h": "Fala a sua língua",
-              "b": "Escreva em português, inglês ou chinês, e a Waka responde no idioma que você usar."
+              "h": "Você decide o que ela pode alterar",
+              "b": "Defina cada ferramenta como Auto, Perguntar ou Desativar. Por padrão, a Waka pergunta antes de enviar, convidar ou excluir."
             },
             {
-              "h": "Preferências salvas",
-              "b": "Peça à Waka que guarde os produtos que você vende, a região onde atende e o perfil de cliente que procura. Ela pode usar esses dados na próxima busca."
+              "h": "Código aberto, com o modelo que você escolher",
+              "b": "O OpenWaka é de código aberto. Implante na sua própria conta da Vercel e escolha o modelo que ele usa."
             }
           ]
         },
         "faq": [
           {
-            "q": "Preciso entender de tecnologia?",
-            "a": "Não. Explique com suas palavras o que está procurando. A Waka já tem acesso a fontes de dados para prospecção e pesquisa de mercado."
+            "q": "A Waka altera nosso código ou faz deploy?",
+            "a": "Só se você conectar uma ferramenta que permita isso e pedir à Waka. Com o GitHub conectado, a Waka pode fazer commit de arquivos, mesclar pull requests e executar workflows. Por padrão, ela pergunta antes de fazer commit de um arquivo ou excluí-lo. Cada ferramenta pode ficar em Auto, Perguntar ou Desativar."
           },
           {
-            "q": "Posso usar a Waka com meu número do WhatsApp?",
-            "a": "O chat com IA no WhatsApp funciona para números do Brasil, da Turquia e de países da UE e do EEE."
+            "q": "Com quais ferramentas a Waka trabalha?",
+            "a": "No console, você pode conectar GitHub, Linear, PostHog, Notion e Intercom, além de outras ferramentas de engenharia, análise e suporte. Para sistemas internos, adicione um servidor MCP personalizado ou uma API REST."
           },
           {
-            "q": "O WhatsApp tem alguma limitação?",
-            "a": "A Waka lê imagens e PDFs e transcreve áudios em conversas privadas. Ela não participa de grupos do WhatsApp. Como o WhatsApp só permite respostas até 24 horas após sua última mensagem, relatórios agendados fora desse prazo não chegam."
+            "q": "Não somos uma empresa de SaaS. Serve para nós?",
+            "a": "Serve. O resumo funciona para qualquer equipe que lança software e acompanha o trabalho em um repositório de código e um gerenciador de tarefas, seja SaaS, aplicativos, ferramentas para desenvolvedores ou sistemas internos."
+          },
+          {
+            "q": "Podemos hospedar a Waka por conta própria?",
+            "a": "Sim. O OpenWaka é de código aberto. Você pode implantá-lo na sua própria conta da Vercel, com o seu banco de dados e o modelo que escolher."
           }
         ]
       }
@@ -1374,7 +1580,7 @@
   "Meta": {
     "home": {
       "title": "Waka · A colega de IA da sua equipe",
-      "description": "Peça à Waka que confira pedidos, consulte o estoque e prepare relatórios no navegador, no Slack, no WhatsApp ou no Telegram. Você aprova o envio de e-mails."
+      "description": "Peça à Waka relatórios de clientes, o resumo diário da loja ou o que entrou no ar na semana, no navegador, Slack, WhatsApp ou Telegram. Você aprova os e-mails."
     },
     "product": {
       "overview": {
@@ -1384,16 +1590,16 @@
     },
     "solutions": {
       "agencies": {
-        "title": "Waka para agências e gestores de tráfego",
-        "description": "Prepare a reunião com o cliente. A Waka compara anúncios da concorrência, seleciona criadores e monta relatórios de campanha."
+        "title": "Waka para agências de marketing e publicidade",
+        "description": "Receba o relatório semanal de cada cliente, feito com as contas de anúncios e análise dele, no canal do cliente. Compare anúncios de concorrentes antes da proposta."
       },
       "ecommerce": {
         "title": "Waka para marcas de e-commerce",
-        "description": "A Waka cruza vendas e estoque para indicar o que repor. Confira anúncios da concorrência e encontre criadores para o próximo lançamento."
+        "description": "Receba toda manhã, no canal da equipe, um resumo de pedidos, reembolsos, estoque baixo e gastos com anúncios. A Waka também confere anúncios da concorrência."
       },
-      "small-business": {
-        "title": "Waka para pequenas empresas · Colega de IA no WhatsApp",
-        "description": "Peça à Waka pelo WhatsApp uma lista de possíveis clientes no Google Maps, organize visitas por bairro e acompanhe as vendas da semana."
+      "tech": {
+        "title": "Waka para equipes de software e tecnologia",
+        "description": "Um resumo semanal de produto para equipes de SaaS e software: o que entrou no ar, como foram os cadastros e o que os clientes disseram, no canal da equipe."
       }
     },
     "playbooks": {

@@ -70,7 +70,7 @@ type CredentialField = {
  */
 type OAuthClientConfig = {
   service: string;
-  /** default_only uses the OOMOL-hosted OAuth client. user_required needs a client from the caller. */
+  /** default_only uses the OOMOL-hosted OAuth client. user_optional accepts one from the caller instead. user_required needs it. */
   clientConfigPolicy: string;
   configured: boolean;
   /** default means the hosted client is configured. unconfigured cannot connect yet. */

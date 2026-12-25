@@ -1019,9 +1019,8 @@ async function checkTarget(actor: OrgActor, service: string, target: ConnectionT
   }
   if (target.scope !== "personal" && target.scope !== "team") return { ok: false, status: 400, error: "invalid_input" };
   let ownerMemberId: string | null = null;
-  if (target.scope === "team") {
-    if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
-  } else {
+  // Any member can add a team account. canManageAccount decides who can change it afterwards.
+  if (target.scope === "personal") {
     const member = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member) return { ok: false, status: 404, error: "not_found" };
     ownerMemberId = member.id;
@@ -1646,6 +1645,8 @@ export type ChatConnectSummary = {
   takenNames: string[];
   /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
   adminApproval: AdminApproval | null;
+  /** A member from Slack or Teams who has no web login. */
+  chatOnly: boolean;
 };
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
@@ -1719,5 +1720,6 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
     usable,
     takenNames: rows.map((row) => row.accountLabel ?? ""),
     adminApproval: approval,
+    chatOnly: isTeamPlaceholderEmail(member.user.email),
   };
 }

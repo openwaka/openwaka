@@ -59,11 +59,11 @@ export function GoalShareDialog({ onShare, ...props }: { open: boolean; onClose:
 
 type People = NonNullable<GoalSummary["people"]>;
 
-/** Asks once, by name, before anyone loses the conversation. */
-export function GoalPeopleRemoveDialog({ people, onRemove, ...props }: { open: boolean; people: People; onClose: () => void; onRemove: () => void }) {
+/** Asks once, by name, before anyone loses the conversation, or only the right to write while the whole team still reads it. */
+export function GoalPeopleRemoveDialog({ people, stays, onRemove, ...props }: { open: boolean; people: People; stays: boolean; onClose: () => void; onRemove: () => void }) {
   const { t, locale } = useLocale();
   const names = new Intl.ListFormat(locale).format(people.map(({ name }) => name));
-  return <Confirm {...props} title={t("goalsPeopleRemoveTitle")} text={t("goalsPeopleRemoveDesc", { names })} confirm={t("goalsPeopleRemoveConfirm")} onConfirm={onRemove} />;
+  return <Confirm {...props} title={t("goalsPeopleRemoveTitle")} text={t(stays ? "goalsPeopleRemoveTeamDesc" : "goalsPeopleRemoveDesc", { names })} confirm={t("goalsPeopleRemoveConfirm")} onConfirm={onRemove} />;
 }
 
 /** Who can open the conversation, besides the owner. */

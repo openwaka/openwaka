@@ -18,7 +18,7 @@ import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
-import { SHARED_GOAL_RULES, webGoalRoom } from "./web-conversation";
+import { whoReads, SHARED_GOAL_RULES, TEAM_AUDIENCE, webGoalRoom } from "./web-conversation";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { quietTasks } from "./quiet-question";
@@ -212,8 +212,10 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "skipped" && (reason === "slack_member_unavailable" || reason === "web_member_unavailable")) await postGoalPaused(reminderId, "access");
   }
+  const errors: unknown[] = [];
   for (const job of jobs) {
     const { occurrenceId, target } = job;
+    // One run that cannot be claimed must not hold up the others. It stays pending, so the next tick tries it again.
     const turn = await startScheduledTurn({
       occurrenceId,
       organizationId: target.organizationId,
@@ -221,11 +223,13 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
       createdByUserId: job.createdByUserId,
       parts: scheduledTriggerParts(job),
       now,
-    });
+    }).catch((error: unknown) => { errors.push(error); return null; });
     if (!turn) continue;
     await dispatchScheduledTurn(send, job, turn);
   }
   await quiet.ask();
+  // Still a failed tick, so that the alert on it fires.
+  if (errors.length) throw errors[0];
 }
 
 export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob,
@@ -250,8 +254,8 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       await db.update(tables.message).set({ status: "done", finishedAt: new Date() }).where(eq(tables.message.id, turn.segmentId));
       return false;
     }
-    const owner = (auth.attributes as Record<string, string>).webGoalOwner;
-    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. Everyone in this goal can read results. Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
+    const { webGoalOwner: owner, webAudience } = auth.attributes as Record<string, string>;
+    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. ${whoReads(webAudience === TEAM_AUDIENCE)} Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
     const text = shared + scheduledTriggerText(job) + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
     await send({ occurrenceId, target, title: job.title, text, auth });
     if (job.goal && takenOver(job.goal.board)) await goalLogGiven(job.reminderId);

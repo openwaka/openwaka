@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
@@ -54,7 +54,7 @@ const ownedBy = (actor: Creator) => and(eq(reminder.createdByUserId, actor.userI
 const goalsOf = (organizationId: string) => and(eq(reminder.organizationId, organizationId), isNotNull(reminder.capMicros),
   eq(chat.organizationId, organizationId), inArray(chat.platform, ["slack", "web"]));
 
-// Team visibility alone grants no conversation access. Keep chat actions and notifications owner-only.
+// Whoever may read a goal's conversation cannot act in it. Keep chat actions and notifications owner-only.
 // A shared Slack channel still requires the verified Slack thread.
 function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
   const own = ownedBy(actor);
@@ -80,8 +80,8 @@ export const mayTakeOver = ({ organizationId, userId }: Pick<Creator, "organizat
     OR m.role = 'admin' AND NOT EXISTS (SELECT 1 FROM member o WHERE o."organizationId" = ${organizationId} AND o."userId" = ${reminder.createdByUserId}))))`;
 
 /**
- * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
- * see, whoever may take it over, and for a goal in a Slack channel whoever can open that channel. The list,
+ * Who may see a goal's title and what is behind it: its owner, a person the owner added, the team for a web goal that is open
+ * to it, whoever may take it over, and for a goal in a Slack channel whoever can open that channel. The list,
  * the goal page and the team view all ask here. `channels` are the ones Slack just confirmed for this member, so without an
  * answer a title stays hidden.
  */
@@ -449,12 +449,17 @@ export async function goalFailures(id: string, segmentId: string) {
   return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
 }
 
+/** The poll clears nextRunAt when it queues a check, before that check is claimed. Moving localStart then would drop it. */
+const checkQueued = sql`(${reminder.nextRunAt} IS NULL AND EXISTS (SELECT 1 FROM ${reminderOccurrence}
+  WHERE ${reminderOccurrence.reminderId} = ${reminder.id} AND ${reminderOccurrence.status} = 'pending' AND ${reminderOccurrence.scheduledAt} = ${reminder.localStart}))`;
+
 /** Give an active goal without a next check one. `sooner` also brings a later check forward. No check moves back. */
-export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true) {
+export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true, fallback = false) {
   const next = slot(at);
   const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
-      eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt)))
+      eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt),
+      fallback ? not(checkQueued) : undefined))
     .returning({ id: reminder.id });
   return !!changed;
 }
@@ -462,9 +467,10 @@ export async function scheduleGoalCheck(organizationId: string, id: string, at: 
 /**
  * Give a goal without a next check one: in an hour, or later after each failure in a row, up to a day.
  * `missed`: a wake never ran, perhaps for an event that will not come again, so a later check moves up too.
+ * A check that is already queued stays as it is.
  */
 export async function ensureGoalCheck(organizationId: string, id: string, failures = 0, missed = false) {
   const hours = Math.min(2 ** failures, 24);
-  const changed = await scheduleGoalCheck(organizationId, id, new Date(Date.now() + hours * 3600_000), missed);
+  const changed = await scheduleGoalCheck(organizationId, id, new Date(Date.now() + hours * 3600_000), missed, true);
   if (changed) console.warn(`Goal ${missed ? "missed a wake" : "had no next check"}. Scheduled one in ${hours} h.`);
 }

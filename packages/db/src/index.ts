@@ -1,4 +1,4 @@
-export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
+export { db, transaction, withAdvisoryLocks, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
 export * from "./custom-api";
 export * from "./connector-tool-policy";
 export * from "./doc-data";

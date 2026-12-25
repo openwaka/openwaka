@@ -170,7 +170,8 @@ test("web: ads changes stay inside the team's ad connections and wait for the re
     // 1. Another team's connection is refused before any card or campaign request.
     await input.fill("#e2e ads foreign: list the campaigns on that account");
     await input.press("Enter");
-    await replies.filter({ hasText: "That ad account is not connected to this team." }).waitFor({ timeout: 60_000 });
+    // Eve holds a new session's second message until its sandbox is ready, and the first sandbox of a run builds its image.
+    await replies.filter({ hasText: "That ad account is not connected to this team." }).waitFor({ timeout: 150_000 });
     t.assert.equal(await page.locator('[data-slot="chat-approval-choices"]').count(), 0);
     t.assert.equal(adsCalls.filter((call) => call.path === "/apis/v1/ads/campaigns").length, 0);
 

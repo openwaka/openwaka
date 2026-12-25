@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: 959c7fd20875
+source: bd26593ba630
 ---
 
 ## O que faz
@@ -12,10 +12,10 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - Toda DM no Slack que você pedir, inclusive em grupo, respostas ou mensagens para você. Confira todos os destinatários e a prévia.
 - [Criar, entrar, sair ou arquivar um canal do Slack, mudar o tópico, convidar ou remover pessoas](slack-channel-management.md).
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat. Permitir perguntas externas no Slack usa créditos da equipe e ferramentas liberadas. As respostas ficam visíveis a todos sem revisão.
-- Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
+- Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir, substituir conteúdo no [SharePoint](sharepoint.md) ou alterar agendas com convidados ou avisos em apps conectados.
 - Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
-- No piloto, um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
+- Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Agendar automações, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 automações únicas ativas.
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar uma automação em definitivo, executar agora ou enviar novamente um resultado salvo.

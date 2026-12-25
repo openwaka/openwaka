@@ -57,10 +57,10 @@
       "badge": "In WhatsApp, Telegram and Slack",
       "title": [
         "Meet Waka,",
-        "your AI coworker."
+        "your team’s AI coworker."
       ],
-      "body": "“What sold best last week? Are we running low on anything?” Ask Waka on the web or in <channels>Slack, WhatsApp or Telegram</channels>. It checks your orders against current stock and sends back a restock list.",
-      "note": "Chat in your browser · No installation required · E-commerce and market research data included"
+      "body": "“Is the client report ready?” “What needs restocking?” “What shipped this week?” Ask Waka on the web or in <channels>Slack, WhatsApp or Telegram</channels>. It pulls the numbers from your team’s tools and sends back the finished report. In Slack, teammates follow up in the same thread.",
+      "note": "Chat in your browser · No installation required · Ad, creator and market research data included"
     },
     "demo": {
       "apps": "Choose a chat app to see Waka in action",
@@ -69,7 +69,7 @@
       "pause": "Pause demo",
       "ask": "Approver",
       "slack": {
-        "workspace": "Bloom Shoes",
+        "workspace": "Bloom",
         "channels": "Channels",
         "replies": "{n} replies",
         "composer": "Message {chat}",
@@ -116,21 +116,21 @@
           },
           {
             "chat": "store-ops",
-            "label": "Slack channel sample. Mia asks Waka to email the weekly store report to Ana. Waka waits for Mia’s approval before sending it.",
+            "label": "Slack channel sample. Mia asks Waka what needs attention in the store this morning, then asks it to email the brief to Ana. Waka waits for Mia’s approval before sending it.",
             "messages": [
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:30",
+                "time": "08:30",
                 "mention": true,
-                "text": "How did the store do last week?"
+                "text": "What needs attention in the store this morning?"
               },
               {
                 "kind": "waka",
-                "time": "09:31",
-                "text": "We had 312 orders last week, up about 11%. Most refunds were for sizing issues. Two products have less than a week of stock left. I’ve attached the breakdown.",
+                "time": "08:31",
+                "text": "Yesterday you had 184 orders, up 7% from a week earlier. Three bestsellers will sell out within two weeks. The “Summer kit” ads spent $310 for 2 orders.",
                 "file": {
-                  "name": "Weekly store report.xlsx",
+                  "name": "Morning store brief.xlsx",
                   "size": "31 KB",
                   "type": "sheet"
                 }
@@ -138,13 +138,13 @@
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:34",
+                "time": "08:34",
                 "text": "Can you email this to Ana?"
               },
               {
                 "kind": "waka",
-                "time": "09:34",
-                "text": "Should I send Ana the report from the team inbox with the spreadsheet attached?",
+                "time": "08:34",
+                "text": "Should I send Ana the brief from the team inbox with the spreadsheet attached?",
                 "buttons": [
                   "Approve",
                   "Deny"
@@ -152,7 +152,7 @@
               },
               {
                 "kind": "waka",
-                "time": "09:36",
+                "time": "08:36",
                 "text": "Sent. There’s a copy in the team’s Sent folder.",
                 "reactions": [
                   {
@@ -164,20 +164,20 @@
             ]
           },
           {
-            "chat": "reports",
-            "label": "Slack channel sample. Leo approves a weekly report. Waka posts it in the same thread every Monday at 9 AM.",
+            "chat": "product",
+            "label": "Slack channel sample. Leo approves a weekly product brief. Waka posts it in the same thread every Monday at 9 AM.",
             "messages": [
               {
                 "kind": "person",
                 "who": "Leo",
                 "time": "Fri 16:05",
                 "mention": true,
-                "text": "Post this report here every Monday at 9 AM, please."
+                "text": "Every Monday at 9 AM, post here what shipped last week and how signups moved."
               },
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Every Monday at 9 AM, I’ll post last week’s store report in this thread. Should I schedule it?",
+                "text": "Every Monday at 9 AM, I’ll post last week’s product brief in this thread: merged pull requests, closed issues and signups. Should I schedule it?",
                 "buttons": [
                   "Approve",
                   "Deny"
@@ -186,14 +186,14 @@
               {
                 "kind": "waka",
                 "time": "16:06",
-                "text": "Saved. I’ll post the first report here on Monday at 9 AM."
+                "text": "Saved. I’ll post the first brief here on Monday at 9 AM."
               },
               {
                 "kind": "waka",
                 "time": "Mon 09:00",
-                "text": "We had 298 orders last week, down 4%. Sizing is still the main reason for refunds. I’ve attached the full report.",
+                "text": "Last week, 14 pull requests merged and 11 issues closed. The new onboarding checklist went live on Wednesday. Signups rose 9%. I’ve attached the full brief.",
                 "file": {
-                  "name": "Weekly store report.xlsx",
+                  "name": "Weekly product brief.xlsx",
                   "size": "29 KB",
                   "type": "sheet"
                 },
@@ -201,6 +201,180 @@
                   {
                     "emoji": "👍",
                     "count": 3
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "client-reports",
+            "label": "Slack channel sample. Mia asks Waka for last week’s ad reports for three clients. Waka shares one spreadsheet and points out the client whose costs rose, and Leo asks why in the thread.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:05",
+                "mention": true,
+                "text": "Can you build last week’s ad reports for Aurora, Willow and Harbor? Client calls start at 10."
+              },
+              {
+                "kind": "waka",
+                "time": "09:11",
+                "text": "All three are in one spreadsheet, a tab per client. Aurora’s purchases rose 14% on 6% more spend. Willow’s cost per purchase fell from $24 to $19. Harbor needs a look: its cost per purchase rose from $22 to $31.",
+                "file": {
+                  "name": "Weekly client reports.xlsx",
+                  "size": "46 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙏",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:14",
+                "text": "What pushed Harbor’s cost up?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:15",
+                "text": "One campaign. “Retargeting · Cart” spent $2,300, twice the week before, and brought in 12 fewer purchases. It’s the first row on Harbor’s tab."
+              }
+            ]
+          },
+          {
+            "chat": "feedback",
+            "label": "Slack channel sample. Leo asks Waka what users complain about most. Waka groups and counts the reviews in a spreadsheet, and Mia asks it to open a Linear issue for each of the three top themes.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "14:02",
+                "mention": true,
+                "text": "What are users complaining about most in recent reviews? Check the App Store, Google Play and Reddit."
+              },
+              {
+                "kind": "waka",
+                "time": "14:09",
+                "text": "I read the newest 300 reviews and 24 Reddit threads. The top complaint is slow exports, in 31 of them. Crashes after login come next, in 17. The most requested feature is bulk editing, in 12. The spreadsheet shows the theme of every review.",
+                "file": {
+                  "name": "User feedback.xlsx",
+                  "size": "58 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👀",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:15",
+                "text": "Open a Linear issue for each of those three."
+              },
+              {
+                "kind": "waka",
+                "time": "14:16",
+                "text": "Done. The three issues are in Linear, each with five example reviews."
+              }
+            ]
+          },
+          {
+            "chat": "creators",
+            "label": "Slack channel sample. Mia asks Waka to find creators who review running shoes. Waka shares a shortlist, and Leo asks it to send a pitch to the first one. Waka waits for Leo’s approval before sending the email.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:20",
+                "mention": true,
+                "text": "Find 10 Instagram creators in Brazil who review running shoes."
+              },
+              {
+                "kind": "waka",
+                "time": "11:26",
+                "text": "Here are 10, from 12k to 260k followers, sorted by engagement rate. Six have a public email. I left the rest blank instead of guessing.",
+                "file": {
+                  "name": "Creator shortlist.xlsx",
+                  "size": "27 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:31",
+                "text": "Send a pitch to the first one."
+              },
+              {
+                "kind": "waka",
+                "time": "11:32",
+                "text": "The pitch is ready. Should I send it from the team inbox?",
+                "buttons": [
+                  "Approve",
+                  "Deny"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "11:34",
+                "text": "Sent. It opens with their trail-shoe review from last week.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "release-notes",
+            "label": "Slack channel sample. Leo asks Waka to turn this week’s merged changes into release notes for users. Waka shares a draft document, Mia asks for a different order and tone, and Waka sends a second version.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "16:40",
+                "mention": true,
+                "text": "Can you turn this week’s merged changes into release notes for users?"
+              },
+              {
+                "kind": "waka",
+                "time": "16:46",
+                "text": "Here’s a draft. Of the 14 pull requests merged this week, users will notice 9: 2 new features, 3 improvements and 4 fixes. I left out the other 5 because they are internal changes.",
+                "file": {
+                  "name": "Release notes draft.docx",
+                  "size": "22 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "16:52",
+                "text": "Put the onboarding checklist first, and make the tone lighter."
+              },
+              {
+                "kind": "waka",
+                "time": "16:55",
+                "text": "Done. The onboarding checklist now comes first, and every item reads the way you’d say it out loud.",
+                "file": {
+                  "name": "Release notes v2.docx",
+                  "size": "23 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🎉",
+                    "count": 2
                   }
                 ]
               }
@@ -382,7 +556,7 @@
       "ask": "Ask Waka for help",
       "prompt": "Can you help me connect {service} to this workspace? What can we do with it once it’s connected?",
       "title": "Connect the tools your team already uses",
-      "body": "Choose your store, email, CRM or analytics app and ask Waka to help you connect it. You can also add internal tools through a custom MCP server.",
+      "body": "Choose your store, ad account, analytics or engineering tool and ask Waka to help you connect it. You can also add internal tools through a custom MCP server.",
       "all": "Browse all integrations",
       "categories": [
         "E-commerce",
@@ -398,13 +572,13 @@
     "rotate": {
       "before": "Let Waka handle",
       "words": [
-        "the weekly sales report",
-        "competitor ad research",
-        "your next lead list",
-        "stock checks"
+        "Monday’s client reports",
+        "the morning store brief",
+        "this week’s release notes",
+        "competitor ad research"
       ],
       "after": ".",
-      "sentence": "Let Waka handle weekly sales reports, competitor ad research, lead lists and stock checks."
+      "sentence": "Let Waka handle client reports, the morning store brief, release notes and competitor ad research."
     },
     "collab": {
       "title": "Get answers right in the team chat.",
@@ -434,7 +608,7 @@
         },
         {
           "title": "Works across your tools",
-          "body": "Waka can look up orders, ad spend and customer history in the accounts you connect. Add internal tools through MCP."
+          "body": "Waka can look up orders, ad spend and product usage in the accounts you connect. Add internal tools through MCP."
         },
         {
           "title": "Learns how your team works",
@@ -467,19 +641,19 @@
       "note": "Product names belong to their owners.",
       "items": [
         {
-          "label": "Weekly order review",
+          "label": "Weekly client report",
           "left": [
-            "Export orders from the store admin every Monday",
-            "Upload the file to your AI chat and ask for a summary",
-            "Paste the takeaways back to the group and send the sheet separately"
+            "Export last week’s numbers from each ad and analytics account every Monday",
+            "Upload the files to your AI chat and ask for a summary",
+            "Paste the takeaways into the client’s channel and send the sheet separately"
           ],
-          "leftResult": "You copy and paste the results every week",
+          "leftResult": "You repeat the same steps for every client, every week",
           "right": [
-            "Connect your store and approve a weekly report for Mondays at 9 AM",
-            "Waka pulls the orders and groups sales by country",
-            "Waka posts the summary in your team’s channel"
+            "Connect the client’s accounts and approve a weekly report for Mondays at 9 AM",
+            "Waka pulls spend and results and explains what changed",
+            "Waka posts the report in the client’s channel"
           ],
-          "rightResult": "Your team starts Monday with the report"
+          "rightResult": "The account team starts Monday with the report"
         },
         {
           "label": "Emailing a supplier",
@@ -497,18 +671,19 @@
           "rightResult": "You approve and send without leaving the chat"
         },
         {
-          "label": "Consistent reports",
+          "label": "Release notes",
           "left": [
-            "Every new chat means re-explaining report formats and restock rules",
-            "A different teammate starts from scratch again"
+            "Copy merged pull requests and closed issues into your AI chat",
+            "Every new chat means re-explaining the format",
+            "A different teammate starts from scratch at the next release"
           ],
-          "leftResult": "The same report can look different every time",
+          "leftResult": "The notes can look different every time",
           "right": [
-            "Save the report format and restock rules to team memory",
-            "Turn the reporting process into a shared skill",
+            "Connect your code and issue tracker once",
+            "Save the release-notes format as a shared skill",
             "Waka follows the same steps no matter who asks"
           ],
-          "rightResult": "Everyone can reuse the same format"
+          "rightResult": "Everyone gets the notes in the same format"
         }
       ]
     },
@@ -521,7 +696,7 @@
         },
         {
           "title": "Connect your tools",
-          "body": "Connect your store, ad account or inbox in the console now, or wait until a task calls for it."
+          "body": "Connect your store, ad accounts or issue tracker in the console now, or wait until a task calls for it."
         },
         {
           "title": "Describe the task",
@@ -587,7 +762,7 @@
         },
         {
           "q": "What files can Waka handle?",
-          "a": "Send images, PDFs and other files on the web or in Slack, Telegram or WhatsApp. Web chat accepts up to 10 files per message, each up to 25 MB. For transcription, send a voice note through one of the chat apps."
+          "a": "Send images, PDFs and other files on the web or in Slack, Telegram or WhatsApp. Web chat accepts up to 10 files per message, each up to 100 MB. For transcription, send a voice note through one of the chat apps."
         },
         {
           "q": "Which services can Waka connect to?",
@@ -703,6 +878,7 @@
         ]
       },
       "forWho": "Built for",
+      "alsoFor": "Also built for",
       "open": "Learn more",
       "playbooks": {
         "title": "Playbooks to try",
@@ -835,80 +1011,91 @@
     },
     "solutions": {
       "agencies": {
-        "menu": "Agencies & media buyers",
-        "blurb": "Ad research, creator lists and client reports",
-        "title": "Walk into the client meeting prepared.",
-        "body": "Send Waka a few brand names and see which ads your client’s competitors are running. Ask for a shortlist of creators for the next campaign or a weekly report from the client’s ad account.",
+        "menu": "Agencies",
+        "blurb": "Weekly client reports, competitor ads and creator lists",
+        "title": "Monday’s client reports, already done.",
+        "body": "Set it up once for each client. Every Monday, Waka pulls last week’s spend and results from that client’s ad and analytics accounts, explains what changed and posts the report in the client’s channel. The account lead checks it, asks Waka in the thread to email it to the client and approves the message before it goes out.",
         "sample": {
-          "label": "In Slack, Waka compares three brands’ ads and shares the full list in a spreadsheet.",
-          "chat": "marketing",
+          "label": "In Slack, Waka sums up a client’s ad results for last week and shares the campaign breakdown in a spreadsheet.",
+          "chat": "client-aurora",
           "who": "Mia",
-          "ask": "Can you compare the ads Aurora Cosméticos, Vila Pele and Bem Natural are running? I’m meeting the client tomorrow.",
-          "askTime": "18:05",
-          "reply": "Aurora has 23 ads running, Vila Pele has 9 and Bem Natural has 4. The first two are using short videos to promote Black Friday bundles. Bem Natural’s ads are all images linking to its website. I’ve listed all 36 ads and summarized each brand’s approach.",
-          "replyTime": "18:08",
-          "file": "competitor-ads-3-brands.xlsx",
+          "ask": "How did Aurora’s Google Ads do last week? Their call is at 10.",
+          "askTime": "09:12",
+          "reply": "Aurora spent $18,420 last week, up 6%. Purchases rose 14%, and cost per purchase fell to $21.30. The “Summer kit” video drove most of the gain. Two search campaigns spent $1,900 with no purchases. I marked them in the sheet.",
+          "replyTime": "09:14",
+          "file": "aurora-weekly-report.xlsx",
           "sheet": {
             "columns": [
-              "Brand",
-              "Format",
-              "Hook",
-              "Since"
+              "Campaign",
+              "Spend",
+              "Purchases",
+              "Cost per purchase"
             ],
             "rows": [
               {
                 "cells": [
-                  "Aurora Cosméticos",
-                  "Video",
-                  "“Black Friday: leve 3, pague 2”",
-                  "14 Nov"
+                  "Summer kit · Video",
+                  "$6,240",
+                  "352",
+                  "$17.73"
                 ]
               },
               {
                 "cells": [
-                  "Aurora Cosméticos",
-                  "Video",
-                  "“Pele pronta em 3 passos”",
-                  "2 Nov"
+                  "Brand search",
+                  "$3,180",
+                  "214",
+                  "$14.86"
                 ]
               },
               {
                 "cells": [
-                  "Vila Pele",
-                  "Video",
-                  "“Seu kit de verão chegou”",
-                  "18 Nov"
+                  "Retargeting · Cart",
+                  "$2,460",
+                  "131",
+                  "$18.78"
                 ]
               },
               {
                 "cells": [
-                  "Bem Natural",
-                  "Image",
-                  "“Frete grátis acima de R$ 99”",
-                  "28 Oct"
-                ]
+                  "Search · Skincare",
+                  "$1,120",
+                  "0",
+                  "—"
+                ],
+                "mark": 2
+              },
+              {
+                "cells": [
+                  "Search · Gifts",
+                  "$780",
+                  "0",
+                  "—"
+                ],
+                "mark": 2
               }
             ],
-            "note": "These are 4 of the 36 ads from the Meta Ad Library. The full sheet includes the copy, call to action and landing page. Spend and performance data aren’t public for these ads."
+            "note": "Showing 5 of 12 campaigns from the client’s connected Google Ads account. The full sheet compares each campaign with the week before."
           }
         },
+        "tryPrompt": "Compare the ads my client’s competitors are running on Meta and TikTok. I’ll send you the brand names.",
         "jobs": {
-          "title": "From pitch research to client reporting",
+          "title": "From Monday’s report to the next pitch",
           "items": [
             {
+              "href": "/solutions/agencies",
+              "h": "Weekly client reports",
+              "b": "Connect each client’s ad and analytics accounts once. Waka builds the same report every week and posts it where the account team works."
+            },
+            {
               "href": "/solutions/ad-library-spy",
-              "h": "Research competing brands",
-              "b": "Send a list of brands and get each one's active ads in one sheet before the planning call."
+              "h": "Competitor ads before the pitch",
+              "b": "Send a list of brands and get each one’s active ads in one sheet. You don’t need a client login."
             },
             {
               "href": "/solutions/influencer-outreach",
               "h": "Creator shortlists",
               "b": "Filter creators by niche, location and audience size. Review engagement rates and public contact details."
-            },
-            {
-              "href": "/solutions/ecommerce",
-              "h": "Client reports",
-              "b": "Turn spend and performance data from connected ad and analytics accounts into a spreadsheet or Doc."
             },
             {
               "href": "/solutions/b2b-lead-finder",
@@ -918,57 +1105,61 @@
           ]
         },
         "why": {
-          "title": "How Waka fits into agency life",
+          "title": "Why agency teams work with Waka",
           "items": [
             {
-              "h": "Answers between meetings",
-              "b": "Ask Waka a question on WhatsApp while you’re between calls."
+              "h": "One Waka for the whole account team",
+              "b": "Once an admin adds Waka to Slack, everyone can ask in the client’s channel and follow up in the same thread. Adding teammates doesn’t cost extra."
             },
             {
-              "h": "Research without client logins",
-              "b": "Search ad libraries, Google Maps and creator data without a separate account or API key."
+              "h": "Your report format, every time",
+              "b": "Save how a client’s report is laid out as a team skill. Waka follows the same steps no matter who asks."
             },
             {
-              "h": "Review costs and outgoing emails",
-              "b": "Waka shows an estimate before large paid searches and asks for approval before sending email."
+              "h": "Nothing reaches a client unapproved",
+              "b": "By default, Waka asks before it sends an email, posts or deletes. You can set any other tool, such as campaign edits, to ask first."
             }
           ]
         },
         "faq": [
           {
+            "q": "Can Waka work with more than one client’s accounts?",
+            "a": "Yes. Connect each client’s account and give it a name. Tell Waka which client you mean. If more than one account fits, it asks which to use."
+          },
+          {
+            "q": "Do I need access to my clients’ ad accounts?",
+            "a": "Not for research. Waka can look up competitors’ ads, find creators and build lead lists without a client login. For a report on a client’s own campaigns, connect their ad or analytics account."
+          },
+          {
+            "q": "Will Waka email a client without asking?",
+            "a": "Not by default. Waka shows you the recipient, the message and the attachment first, and sends the email only after you approve. That changes only if your team sets the send tool to run automatically."
+          },
+          {
             "q": "Can the whole team use Waka?",
-            "a": "Yes. Create a team and invite your colleagues. On WhatsApp each person links their own account and works in a private chat."
-          },
-          {
-            "q": "Do I need access to my clients' ad accounts?",
-            "a": "You can research competitors’ ads, find creators and build lead lists without access to client accounts. For a report on your client’s own campaigns, connect their ad or analytics account in the console."
-          },
-          {
-            "q": "Can I use Waka with my WhatsApp number?",
-            "a": "AI chat on WhatsApp works for numbers from Brazil, the EU and EEA, and Türkiye."
+            "a": "Yes. Create a team and invite your colleagues. Once an admin connects Slack, full workspace members can message Waka or mention it in a channel. Private chats stay private."
           }
         ]
       },
       "ecommerce": {
         "menu": "E-commerce brands",
-        "blurb": "Store reports, competitor ads and creators",
-        "title": "Know what to restock before you run out.",
-        "body": "Ask Waka to compare last week’s bestsellers with current inventory. See how many weeks of stock you have left, check competitors’ offers or find creators for your next launch.",
+        "blurb": "Morning store brief, low-stock alerts and ad checks",
+        "title": "One morning brief instead of four dashboards.",
+        "body": "Every morning, Waka checks yesterday’s orders, refunds and ad spend against your stock and posts a short brief in your team’s channel: what sold, what’s about to run out and which ads spent without selling. Ask a follow-up in the thread, or tell Waka what to do next.",
         "sample": {
-          "label": "In Slack, Waka shares a spreadsheet of last week’s bestsellers and flags items running low.",
+          "label": "In Slack, Waka posts the morning store brief and shares a spreadsheet that flags products running low.",
           "chat": "store-ops",
           "who": "Mia",
-          "ask": "What were our top 10 sellers last week? How many of each do we have left?",
-          "askTime": "09:30",
-          "reply": "Vitamin C serum came first with 412 units sold. At last week’s pace, three of the top ten will run out in under two weeks. I highlighted the serum, night cream and travel kit in the sheet.",
-          "replyTime": "09:32",
-          "file": "top-products-week-47.xlsx",
+          "ask": "What needs attention in the store this morning?",
+          "askTime": "08:30",
+          "reply": "Yesterday you had 184 orders and $9,240 in sales, up 7% from a week earlier. Refunds were normal. At last week’s pace, three bestsellers will run out in under two weeks. The “Summer kit” ad set spent $310 for 2 orders. I highlighted the three products in the sheet.",
+          "replyTime": "08:32",
+          "file": "morning-brief.xlsx",
           "sheet": {
             "columns": [
               "Product",
-              "Units sold",
+              "Sold in 7 days",
               "In stock",
-              "Weeks left"
+              "Days left"
             ],
             "rows": [
               {
@@ -976,7 +1167,7 @@
                   "Vitamin C serum",
                   "412",
                   "590",
-                  "1.4"
+                  "10"
                 ],
                 "mark": 3
               },
@@ -985,7 +1176,7 @@
                   "Night cream",
                   "301",
                   "520",
-                  "1.7"
+                  "12"
                 ],
                 "mark": 3
               },
@@ -994,7 +1185,7 @@
                   "Travel kit",
                   "264",
                   "430",
-                  "1.6"
+                  "11"
                 ],
                 "mark": 3
               },
@@ -1003,7 +1194,7 @@
                   "Gentle cleanser",
                   "238",
                   "1,910",
-                  "8.0"
+                  "56"
                 ]
               },
               {
@@ -1011,20 +1202,21 @@
                   "Sunscreen SPF 50",
                   "221",
                   "1,460",
-                  "6.6"
+                  "46"
                 ]
               }
             ],
-            "note": "Showing the top 5 of 10 products from your store. Divide current stock by units sold last week to estimate how many weeks of stock remain."
+            "note": "Showing the top 5 of 10 products from your store. Days left divides current stock by average daily sales over the last 7 days."
           }
         },
+        "tryPrompt": "Go through the reviews of a product I sell and list what customers complain about most. I’ll send you the link.",
         "jobs": {
           "title": "Everyday work for your store",
           "items": [
             {
               "href": "/solutions/ecommerce",
-              "h": "Sales and stock reports",
-              "b": "Connect Shopify, WooCommerce or another store, then ask for sales by product, country or channel."
+              "h": "Morning store brief",
+              "b": "Connect your store and ad accounts once. Waka posts orders, refunds, low stock and ad spend in your team’s channel every morning."
             },
             {
               "href": "/solutions/ad-library-spy",
@@ -1032,162 +1224,176 @@
               "b": "See the offers and videos other brands run on Facebook and Instagram right now."
             },
             {
+              "href": "/solutions/voice-of-customer-miner",
+              "h": "What customers complain about",
+              "b": "Turn product reviews and comments into a counted list of complaints and requests, so you know what to fix first."
+            },
+            {
               "href": "/solutions/influencer-outreach",
               "h": "Creators for your launch",
               "b": "Find creators in your niche and compare engagement rates and public contact details."
-            },
-            {
-              "href": "/solutions/b2b-lead-finder",
-              "h": "Find retail partners",
-              "b": "If you sell wholesale, find stores, salons or gyms in a city from Google Maps."
             }
           ]
         },
         "why": {
-          "title": "How Waka works with your store",
+          "title": "Why store teams work with Waka",
           "items": [
             {
-              "h": "Store integrations",
-              "b": "Connect Shopify, WooCommerce or BigCommerce in the console, along with your shipping and payment services."
+              "h": "One brief the whole team reads",
+              "b": "The brief arrives in the channel where operations, marketing and support already talk. Anyone can ask a follow-up in the thread."
             },
             {
-              "h": "Market data built in",
-              "b": "Look up competitors’ ads, creators and marketplace data without connecting another account."
+              "h": "Your rules, saved once",
+              "b": "Tell Waka how you count returns or when stock is low. Save it to team memory so the brief follows the same rules whoever asks."
             },
             {
-              "h": "Approval for sensitive changes",
-              "b": "Waka asks for approval before taking actions such as deleting products."
+              "h": "Approval for sensitive actions",
+              "b": "Waka looks things up on its own. By default, it asks before emailing a supplier or deleting a product. You can set any other tool to ask first."
             }
           ]
         },
         "faq": [
           {
             "q": "Which stores can Waka connect to?",
-            "a": "Shopify, WooCommerce, BigCommerce, Adobe Commerce and BaseLinker are in the catalog, along with shipping, payment and email tools such as AfterShip, Stripe and Klaviyo. Connect each one once in the console."
+            "a": "Shopify, WooCommerce, BigCommerce, Adobe Commerce and BaseLinker are in the catalog, along with shipping and email marketing tools. Connect each one in the console. Some ask you to sign in and others need an API key."
           },
           {
             "q": "Can Waka make changes to my store?",
             "a": "Yes, within the permissions you grant and the actions the platform supports. Waka asks for approval before deleting products."
           },
           {
-            "q": "Can I get a weekly sales report?",
-            "a": "Yes. Ask for a sales report every Monday at 9 AM, for example. Once you approve, Waka sends it to the same chat. WhatsApp only allows replies within 24 hours of your last message."
+            "q": "Can I get the brief every morning?",
+            "a": "Yes. Ask for it every weekday at 8 AM, for example. Once you approve, Waka posts it in the same conversation each time. WhatsApp only allows replies within 24 hours of your last message."
           }
         ]
       },
-      "small-business": {
-        "menu": "Small businesses",
-        "blurb": "Local leads, competitor ads and sales reports",
-        "title": "Who should you visit next?",
-        "body": "Before you head out, tell Waka what you sell and where you’re going. It can group local prospects by neighborhood and include public phone numbers and websites. You can also ask about competitor ads or check the week’s sales.",
+      "tech": {
+        "menu": "Software & tech teams",
+        "blurb": "Weekly product brief, release notes and user feedback",
+        "title": "What shipped, what moved, what customers said. Every Monday.",
+        "body": "Waka reads last week’s merged pull requests and closed issues, your product numbers and your support tickets in the tools you connect, then posts one brief in your team’s channel. Anyone can ask a follow-up in the thread, and the release notes come from the same data.",
         "sample": {
-          "label": "Waka shares a list of coworking spaces in Belo Horizonte, grouped by neighborhood, in a Slack thread.",
-          "chat": "sales",
+          "label": "In Slack, Waka sums up what shipped last week and how signups moved, and shares the list of changes in a spreadsheet.",
+          "chat": "product",
           "who": "Leo",
-          "ask": "I sell coffee machines to offices. Find 40 coworking spaces in Belo Horizonte I could visit.",
-          "askTime": "11:47",
-          "reply": "I found 40 coworking spaces, 37 with phone numbers. I grouped them by neighborhood to help you plan your route. Savassi and Funcionários have the most. I marked any email I couldn’t confirm on the business’s website as “Unverified.”",
-          "replyTime": "11:49",
-          "file": "coworkings-belo-horizonte.xlsx",
+          "ask": "What shipped last week, and did signups move?",
+          "askTime": "09:05",
+          "reply": "Last week, 14 pull requests merged and 11 Linear issues closed. The new onboarding checklist went live on Wednesday. Signups rose 9% week over week, and activation held at 41%. Two issues moved to this week. I marked them in the sheet and drafted the release notes.",
+          "replyTime": "09:07",
+          "file": "product-brief.xlsx",
           "sheet": {
             "columns": [
-              "Space",
-              "Neighborhood",
-              "Phone / WhatsApp",
-              "Email"
+              "Change",
+              "Area",
+              "Pull request",
+              "Status"
             ],
             "rows": [
               {
                 "cells": [
-                  "Casa Savassi",
-                  "Savassi",
-                  "(31) 3245-••••",
-                  "Verified"
+                  "Onboarding checklist",
+                  "Onboarding",
+                  "#1482",
+                  "Shipped Wed"
                 ]
               },
               {
                 "cells": [
-                  "Ponto Cowork",
-                  "Savassi",
-                  "(31) 9 8871-••••",
-                  "Verified"
+                  "Faster CSV export",
+                  "Reports",
+                  "#1476",
+                  "Shipped Tue"
                 ]
               },
               {
                 "cells": [
-                  "Lab Funcionários",
-                  "Funcionários",
-                  "(31) 3224-••••",
-                  "Unverified"
+                  "Fix duplicate invoice emails",
+                  "Billing",
+                  "#1479",
+                  "Shipped Thu"
+                ]
+              },
+              {
+                "cells": [
+                  "Okta single sign-on",
+                  "Accounts",
+                  "#1471",
+                  "Moved to this week"
                 ],
                 "mark": 3
               },
               {
                 "cells": [
-                  "Praça Sete Hub",
-                  "Centro",
-                  "—",
-                  "Verified"
-                ]
+                  "Audit log filters",
+                  "Admin",
+                  "#1468",
+                  "Moved to this week"
+                ],
+                "mark": 3
               }
             ],
-            "note": "Showing 4 of 40 results with phone numbers masked. “Unverified” means Waka couldn’t confirm the email on the business’s own site. Waka leaves missing addresses blank."
+            "note": "Showing 5 of 16 rows from the connected GitHub and Linear accounts. The full sheet links each change to its pull request and issue. Signups and activation come from your analytics tool."
           }
         },
+        "tryPrompt": "Find what users complain about most in App Store, Google Play and Reddit comments on our product. I’ll send you the name.",
         "jobs": {
-          "title": "From local leads to weekly sales",
+          "title": "From the weekly brief to what users say",
           "items": [
             {
-              "href": "/solutions/b2b-lead-finder",
-              "h": "Local prospects",
-              "b": "Search Google Maps by business type and city for phone numbers, websites and ratings."
+              "href": "/solutions/tech",
+              "h": "Weekly product brief and release notes",
+              "b": "Connect your code, issue tracker and analytics once. Waka posts what shipped and what moved every Monday, and drafts release notes from the same changes."
             },
             {
-              "href": "/solutions/ad-library-spy",
-              "h": "What competitors advertise",
-              "b": "See what other businesses in your market are advertising on Facebook and Instagram."
+              "href": "/solutions/voice-of-customer-miner",
+              "h": "What users complain about",
+              "b": "Turn App Store, Google Play and Reddit comments into a counted list of complaints and feature requests."
             },
             {
-              "href": "/solutions/ecommerce",
-              "h": "Weekly sales figures",
-              "b": "Connect your store, payment provider or CRM and ask how sales are going this week."
+              "href": "/solutions/demand-signal-finder",
+              "h": "Who’s asking for an alternative",
+              "b": "Find people on Reddit and X who want to switch tools, and see what they say they’d pay for."
             },
             {
-              "href": "/solutions/influencer-outreach",
-              "h": "Local creators",
-              "b": "Find local creators in your niche to promote a launch or a store opening."
+              "href": "/solutions/ai-visibility-check",
+              "h": "Whether AI recommends you",
+              "b": "Compare what ChatGPT, Gemini, Perplexity and Google AI Mode answer when buyers ask about your category."
             }
           ]
         },
         "why": {
-          "title": "How Waka fits into a busy day",
+          "title": "Why software teams work with Waka",
           "items": [
             {
-              "h": "Start on your phone",
-              "b": "Create an account, link WhatsApp and send Waka a message."
+              "h": "One Waka for product, engineering and support",
+              "b": "Everyone asks in the same channel and sees the same answer. Skills and team memory are shared, so nobody explains the setup twice."
             },
             {
-              "h": "Speaks your language",
-              "b": "Write in Portuguese, English or Chinese, and Waka replies in the language you use."
+              "h": "You decide what it can change",
+              "b": "Set each tool to run automatically, ask first or stay off. By default, Waka asks before it sends, invites or deletes."
             },
             {
-              "h": "Keep your preferences handy",
-              "b": "Ask Waka to remember what you sell, the area you cover and how you qualify leads. It can use that context on your next search."
+              "h": "Open source, with the model you choose",
+              "b": "OpenWaka is open source. Deploy it to your own Vercel account and choose the model it runs on."
             }
           ]
         },
         "faq": [
           {
-            "q": "Do I need technical skills?",
-            "a": "No. Describe what you’re looking for in your own words. Waka already has access to data sources for prospecting and market research."
+            "q": "Does Waka change our code or deploy anything?",
+            "a": "Only if you connect a tool that allows it and ask Waka to. With GitHub connected, Waka can commit files, merge pull requests and run workflows. By default, it asks before it commits or deletes a file. You can set each tool to run automatically, ask first or off."
           },
           {
-            "q": "Can I use Waka with my WhatsApp number?",
-            "a": "AI chat on WhatsApp works for numbers from Brazil, the EU and EEA, and Türkiye."
+            "q": "Which tools does Waka work with?",
+            "a": "GitHub, Linear, PostHog, Notion and Intercom are in the catalog, along with other engineering, analytics and support tools. For internal systems, add a custom MCP server or a REST API."
           },
           {
-            "q": "Are there limits on WhatsApp?",
-            "a": "Waka can read images and PDFs and transcribe voice notes in private chats. It doesn’t join WhatsApp groups. WhatsApp allows replies for 24 hours after your last message, so scheduled reports can’t arrive outside that window."
+            "q": "We aren’t a SaaS company. Is this for us?",
+            "a": "Yes. The brief works for any team that ships software and tracks the work in a code host and an issue tracker, whether you build SaaS, apps, developer tools or internal systems."
+          },
+          {
+            "q": "Can we host Waka ourselves?",
+            "a": "Yes. OpenWaka is open source. You can deploy it to your own Vercel account, with your own database and the model you choose."
           }
         ]
       }
@@ -1374,7 +1580,7 @@
   "Meta": {
     "home": {
       "title": "Waka · Your team’s AI coworker",
-      "description": "Ask Waka to check orders, flag low stock or prepare a sales report in your browser, Slack, WhatsApp or Telegram. You approve emails before they go out."
+      "description": "Ask Waka for client reports, the morning store brief or what shipped this week in your browser, Slack, WhatsApp or Telegram. You approve emails before they go out."
     },
     "product": {
       "overview": {
@@ -1384,16 +1590,16 @@
     },
     "solutions": {
       "agencies": {
-        "title": "Waka for agencies and media buyers",
-        "description": "Prepare for client meetings with Waka. Compare competitors’ ads, shortlist creators and turn campaign data into client reports."
+        "title": "Waka for marketing and ad agencies",
+        "description": "Get each client’s weekly report built from their ad and analytics accounts and posted in the client’s channel. Research competitors’ ads before the pitch."
       },
       "ecommerce": {
         "title": "Waka for e-commerce brands",
-        "description": "Compare sales and inventory to spot products that need restocking. Ask Waka to research competitors’ ads or find creators for your next launch."
+        "description": "Get a morning brief on orders, refunds, low stock and ad spend in your team’s channel. Ask Waka to check competitors’ ads or what customers complain about."
       },
-      "small-business": {
-        "title": "Waka for small businesses · An AI coworker on WhatsApp",
-        "description": "Ask Waka on WhatsApp to find nearby prospects on Google Maps, organize visits by neighborhood, check competitors’ ads or review weekly sales."
+      "tech": {
+        "title": "Waka for software and tech teams",
+        "description": "A weekly product brief for SaaS and software teams: what shipped, how signups moved and what customers said, posted in your team’s channel."
       }
     },
     "playbooks": {

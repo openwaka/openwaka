@@ -10,13 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { automationTools } from "@/lib/automation-templates";
 import { planAnswer, typedCap, type GoalPlan } from "@/lib/goal-plan";
 import { useLocale } from "@/lib/i18n";
+import { namesService, serviceName } from "@/lib/service-name";
 import type { ChatPromptOption, ResolvedMessagePrompt } from "@/lib/web-chat";
-
-const serviceName = (provider: string) => (automationTools as Record<string, string>)[provider]
-  ?? provider.split(/[_-]/).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
 /**
  * The card that starts a goal: its plan as the step line, and the terms. Everything on it comes from the text the
@@ -59,16 +56,26 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
         <GoalRoute planned steps={plan.steps.map((step) => ({ step, done: false }))} end={reached} endNote={terms.join("\n")} />
       </div>
       <dl className="border-t border-divider-subtle px-6 py-3 dark:border-border @max-[480px]/plan:px-4 @max-[480px]/plan:py-2">
-        <Term name={t("goalsPlanAccounts")}>
-          {plan.accounts.length ? plan.accounts.map(({ provider, label }) => (
-            <span key={`${provider} ${label}`} className="block break-words">{serviceName(provider)} <span className="text-muted-foreground">{label}</span></span>
-          )) : (
-            <>
-              {t("goalsPlanNone")}
-              <span className="block text-2sm text-pretty text-muted-foreground">{t("goalsPlanNoneDesc")}</span>
-            </>
-          )}
-        </Term>
+        {plan.accounts.length ? (
+          <div className="py-3">
+            <dt className="mb-2 text-muted-foreground">{t("goalsPlanAccounts")}</dt>
+            <dd>
+              <ul className="divide-y divide-divider-subtle rounded-md border border-divider-subtle dark:divide-border dark:border-border">
+                {plan.accounts.map(({ provider, label }) => (
+                  <li key={`${provider} ${label}`} className="flex items-baseline justify-between gap-4 px-3 py-2">
+                    <span className="min-w-0 break-words">{label}</span>
+                    {namesService(label, provider) ? null : <span className="max-w-1/2 shrink-0 text-right text-2sm text-muted-foreground">{serviceName(provider)}</span>}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ) : (
+          <Term name={t("goalsPlanAccounts")}>
+            {t("goalsPlanNone")}
+            <span className="block text-2sm text-pretty text-muted-foreground">{t("goalsPlanNoneDesc")}</span>
+          </Term>
+        )}
         {plan.cap === null ? null : (
           <>
             <Term name={fixed ? t("goalsCap") : <label htmlFor={`${id}-cap`}>{t("goalsCap")}</label>}>

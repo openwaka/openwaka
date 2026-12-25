@@ -146,7 +146,7 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Comma-separated list of team IDs that may let Waka [use websites](../agent.md#cloud-browser). The build installs the browser in its sandbox template only when this is set, so redeploy after setting it. A `cloud-browser` flag in `FLAGS` has no effect without it. With it set, a failed browser install fails the build. |
+| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Offers [using websites](../agent.md#cloud-browser) to teams: `1` for every team, or a comma-separated list of team IDs. It stays off for each team until one of its admins [switches it on](../auth-and-teams.md#members-page). Remove a team, or set `0`, to take it away whatever the team chose. The build installs the browser in its sandbox template only when this is set, so redeploy after setting it. A `cloud-browser` flag in `FLAGS` has no effect without it. With it set, a failed browser install fails the build. |
 
 ### Microsoft Teams
 
@@ -209,7 +209,7 @@ Workspace files and skills use S3 on Vercel. The Deploy Button names the AWS con
 | `WAKA_S3_ENDPOINT` | Optional | Endpoint of an S3-compatible service for local use. Rejected on Vercel. |
 | `WAKA_S3_FORCE_PATH_STYLE` | Optional | `1` puts the bucket in the path instead of the host name (MinIO needs it). |
 | `WAKA_LOCAL_BLOB_DIR` | Local | Absolute directory used for workspace storage when no bucket is configured. `pnpm dev:all` defaults it to `.data/blobs`. |
-| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. |
+| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. Files attached in web chat have [their own limit](../channels.md#web-chat). |
 | `FILE_QUOTA_SCOPE` | Optional | Total bytes in one file scope (session, personal, or team shared). Default 5 GiB. |
 | `FILE_MAX_PATHS` | Optional | Maximum files and folders in one scope. Default 10,000. |
 | `FILE_QUOTA_ORG` | Optional | Parsed (default 10 GiB) but not enforced by any code path. Setting it has no effect. |
@@ -226,7 +226,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `WAKA_FLAG_GOOGLE_COMMENTS` | Optional | Turns on [requests in Google comments](../google-comments.md), which are off by default. Set `1`, or a comma-separated list of team IDs. |
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
-| `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |
+| `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment), and [SharePoint](../integrations.md#sharepoint) for its Microsoft Entra application. |
 | `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools, [AIsa Ads](../integrations.md#aisa-ads) and [AIsa Social](../integrations.md#aisa-social), which let teams manage their ad accounts and post to their social media accounts from chat. |
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
 | `AISA_API_URL` | Optional | AIsa Ads and AIsa Social API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads and AIsa Social off. |

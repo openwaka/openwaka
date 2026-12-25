@@ -64,6 +64,30 @@ describe("ChatApprovalChoices", () => {
     for (const text of [card.heading, ...card.rows]) assert.ok(html.includes(text));
   });
 
+  it("marks what was sent on an answered batch, in place of its boxes and buttons", () => {
+    const cases = [
+      ["Send 3 emails?", "Send items 1, 3", "approved", "Approved (2/3)", ["Approved", "Denied", "Approved"]],
+      ["用 ana@example.test 邮箱发送 3 封邮件？", "发送所选序号 1, 2, 3", "approved", "已批准 (3/3)", ["已批准", "已批准", "已批准"]],
+      ["3 E-Mails senden?", "Auswahl senden: 2", "approved", "Freigegeben (1/3)", ["Abgelehnt", "Freigegeben", "Abgelehnt"]],
+      ["Enviar 3 e-mails?", "Recusar todos", "declined", "Recusado", []],
+      // Waka takes a typed "Approve" as a message, which voids the card and sends nothing.
+      ["Send 3 emails?", "Approve", "expired", "No longer needed", []],
+      ["Send 3 emails?", null, "expired", "No longer needed", []],
+    ] as const;
+    for (const [heading, selectedLabel, outcome, status, marks] of cases) {
+      const card = { id: "session.batch", heading, rows: ["ana@example.test", "bo@example.test", "chen@example.test"], intro: "" };
+      const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled selectedLabel={selectedLabel} onSelect={() => {}} />);
+      assert.doesNotMatch(html, /<button|<input/);
+      for (const row of card.rows) assert.ok(html.includes(row));
+      assert.ok(html.includes(`data-outcome="${outcome}"`), html);
+      assert.ok(html.includes(`<span>${status}</span>`), html);
+      assert.deepEqual([...html.matchAll(/role="img" aria-label="([^"]+)"/g)].map(match => match[1]), marks);
+    }
+    // Its buttons come back once the current reply ends.
+    const card = { id: "session.batch", heading: "Send 2 emails?", rows: ["ana@example.test", "bo@example.test"], intro: "" };
+    assert.match(renderToStaticMarkup(<BatchApprovalChoices card={card} disabled paused onSelect={() => {}} />), /<input[\s\S]*Send selected \(2\)/);
+  });
+
   it("shows each message's paragraphs under its recipient, and break tags in a message as text", () => {
     const card = { id: "batch", heading: "Send 2 emails?", intro: "", rows: [
       "ana@example.test — Quote<br>Hi Ana,<br><br>\\<br\\> 1. \\<b\\>Ready\\</b\\><br><br>Best,<br>Sam", "bo@example.test — Quote — Short note",
@@ -250,9 +274,9 @@ describe("ChatApprovalCard", () => {
 
 describe("GoalPlanCard", () => {
   const plan = { title: "Book ten interviews", steps: ["Pick cafés"], doneWhen: "Ten times are confirmed", accounts: [], cap: 3000, shared: false, locale: "en" as const };
-  const card = (resolved: Partial<ResolvedMessagePrompt>) => renderToStaticMarkup(
+  const card = (resolved: Partial<ResolvedMessagePrompt>, accounts: { provider: string; label: string }[] = []) => renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
-      <GoalPlanCard plan={plan} surface="goal" onSelect={() => {}} resolved={{
+      <GoalPlanCard plan={{ ...plan, accounts }} surface="goal" onSelect={() => {}} resolved={{
         prompt: { kind: "approval", body: "", options: APPROVAL_OPTIONS, goal: plan }, disabled: true, selectedLabel: null, ...resolved,
       }} />
     </LocaleProvider>,
@@ -264,6 +288,12 @@ describe("GoalPlanCard", () => {
     assert.match(html, /3,000/);
     assert.doesNotMatch(html, /<button|<input|no longer applies/);
     assert.match(card({ paused: true }), /<button/, "while its owner waits for a reply the buttons only rest");
+  });
+
+  it("lists each account by its label, with the service only where the label does not say it", () => {
+    const html = card({}, [{ provider: "posthog", label: "Team PostHog" }, { provider: "posthog", label: "Growth" }]);
+    const rows = [...html.matchAll(/<li class="flex[^>]*>(.*?)<\/li>/g)].map(([, row]) => row!.replace(/<[^>]+>/g, "|").split("|").filter(Boolean));
+    assert.deepEqual(rows, [["Team PostHog"], ["Growth", "PostHog"]]);
   });
 
   it("names who decided on the plan of someone else", () => {

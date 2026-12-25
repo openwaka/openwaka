@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: a56c7b3730be
+source: 418ca803bf0f
 ---
 
 ## Überblick
@@ -32,7 +32,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 
 ## Verwendung
 
-- Private Dateien, Erinnerungen und Konten unter Integrationen nutzen oder Dateien, Erinnerungen, Docs und Konten teilen. „Vergiss mein Berichtsformat“ entfernt die Erinnerung überall, wo sie gilt.
+- Private Dateien, Erinnerungen und Konten unter Integrationen nutzen oder Dateien, Erinnerungen, Docs und Konten teilen. Wer Ihr Konto nutzt, sieht dort, was Sie sehen, zum Beispiel in [SharePoint](sharepoint.md). „Vergiss mein Berichtsformat“ entfernt die Erinnerung überall, wo sie gilt.
 - Automatisierungen abbrechen oder löschen, eigene Docs samt Website-Daten löschen (Admins alle), eigene Konten in Integrationen oder nach Bestätigung im Chat trennen. WhatsApp, Telegram und iMessage unter Chat-Apps oder im Einzelchat trennen.
 - Austritt im Profil oder Entfernung durch Admins unter Mitglieder löst diese drei Verknüpfungen fürs Team.
 - Als Admin unter Team Team löschen wählen, Namen eingeben und bestätigen. Slack wird deinstalliert. Ausschließlich diesem Team zugehörige reine Slack-Konten entfallen.
@@ -51,7 +51,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Letzte Admins mit weiteren Konsolenmitgliedern müssen vor Kontolöschung jemanden befördern oder das Team löschen.
 - Teamlöschung, auch per Einzelkontolöschung, blockiert bei offenen oder aktiven Stripe-Abos (auch zum Laufzeitende gekündigt) oder unbezahlten Pix-Upgrades. Zuerst unter Abrechnung kündigen. Bei Stripe-Ausfall später versuchen. Bestätigung beendet offene Bezahlvorgänge und storniert unbezahlte Aufladungen vor erneuter Aboprüfung.
 - Bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und externe Telemetrie kann Waka nicht löschen.
-- Passwörter nur über Integrationen oder private Links eingeben. [API](custom-integrations.md)-Zugangsdaten bleiben verschlüsselt außerhalb des Gedächtnisses und werden mit der API gelöscht. Im [Pilotversuch](use-websites.md) bleiben Website-Anmeldungen nur erhalten, wenn Sie das wählen.
+- Passwörter nur über Integrationen oder private Links eingeben. [API](custom-integrations.md)-Zugangsdaten bleiben verschlüsselt außerhalb des Gedächtnisses und werden mit der API gelöscht. [Website-Anmeldungen](use-websites.md) bleiben nur erhalten, wenn Sie das wählen.
 
 ## Häufige Irrtümer
 

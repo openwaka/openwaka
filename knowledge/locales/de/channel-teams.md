@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: ca5faf42e654
+source: 932e1b48da34
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Standardmäßig können berechtigte Beschäftigte als reine Teams-Mitglieder bei
 
 Ist Ihr Team auch für die Vorschau für externe Unterhaltungen freigeschaltet, können bestehende Waka-Teammitglieder mit bestätigter Mitarbeiteridentität in einem Gruppenchat oder Kanal mit externen Personen eine Textfrage an **@Waka** stellen. Das gilt auch für verifizierte freigegebene Kanäle. Waka muss alle Teilnehmenden überprüfen können. Gäste und Personen aus anderen Organisationen können keine Anfragen stellen.
 
-Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Microsoft-Administrator muss der App Leserechte für Dateien in der gesamten Organisation erteilen. Das Abschalten in Waka beendet den direkten Zugriff für das Team. Um auch die Microsoft-Berechtigung zu widerrufen, muss ein Administrator sie in Microsoft Entra entziehen.
+Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Microsoft-Administrator muss der App Leserechte für Dateien in der gesamten Organisation erteilen. Das Abschalten in Waka beendet den direkten Zugriff für das Team. Um auch die Microsoft-Berechtigung zu widerrufen, muss ein Administrator sie in Microsoft Entra entziehen. Ein verbundenes [SharePoint](sharepoint.md)-Konto ist davon unabhängig.
 
 ## Verwendung
 

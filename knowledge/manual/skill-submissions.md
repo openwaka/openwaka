@@ -23,7 +23,7 @@ Admins decide on the card Waka sends them, in a direct chat with Waka, or on the
 
 ## How to use it
 
-1. Ask Waka, for example “Turn this refund report into a skill and submit it for the team.”
+1. Ask Waka, for example “Turn this refund report into a skill and submit it for the team.” Or say how everyone should do it from now on, for example “Always leave tax out of the sales report. Save this for the team.” If the team already has a skill for that work, Waka submits a new version of it.
 2. Check the card: the name, the purpose, the files, the admins who will receive it, and any email address or phone number Waka found in the text. Then approve. Nothing is sent before that.
 3. Every admin gets a card in web chat, and in Slack or Teams where Waka can reach them. An admin Waka cannot reach there gets an email.
 4. An admin reads the skill exactly as Waka will read it, including the settings at the top of the file, and chooses **Publish** or **Return**. A return needs a reason. If the team already has a skill with that name, the admin sees what would change and can replace it.

@@ -9,7 +9,6 @@ import { rememberPreference } from "../../lib/api/personal-context";
 import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { listBrowserSignIns, removeBrowserSignIn } from "../../lib/browser-sign-in";
-import { isCloudBrowserEnabled } from "../../lib/feature-flags";
 import { LOCALES } from "../../lib/locale";
 import { isAllowedModelId } from "../../lib/model-catalog";
 import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
@@ -32,10 +31,10 @@ export async function account(userId: string) {
   return user && !isTeamPlaceholderEmail(user.email) ? user : null;
 }
 
-/** The websites Waka stays signed in to for this person. Null in a chat with others, and without the cloud browser. */
+/** The websites Waka stays signed in to for this person, also while the cloud browser is off. Null in a chat with others. */
 async function signedInWebsites(auth: MemberAuth) {
   const chat = await verifiedChat(auth);
-  return chat && !chat.sharedRoom && await isCloudBrowserEnabled(chat.organizationId) ? listBrowserSignIns(chat) : null;
+  return chat && !chat.sharedRoom ? listBrowserSignIns(chat) : null;
 }
 
 async function current(auth: MemberAuth) {

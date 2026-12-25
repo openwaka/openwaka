@@ -506,6 +506,7 @@ function buildAuth(passwordSignIn: boolean) {
               timeZone: { type: "string", required: false, input: true },
               // Written by PATCH /api/orgs/[orgId]/team and by the proactive routines.
               coverOutOfOffice: { type: "boolean", required: false, input: false, returned: false },
+              cloudBrowserEnabled: { type: "boolean", required: false, input: false, returned: false },
               lastHumanActivityAt: { type: "date", required: false, input: false, returned: false },
               inviteToken: { type: "string", required: false, input: false, returned: false },
               autoTopUpMode: { type: "string", required: false, input: false, returned: false },

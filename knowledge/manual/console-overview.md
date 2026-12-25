@@ -53,13 +53,13 @@ What members and admins can do:
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.
 - Skills: only admins add, edit, delete or turn skills on or off, and publish [submitted ones](skill-submissions.md).
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
-- Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles, remove people and turn on [out-of-office cover](proactive-updates.md).
+- Members: everyone sees the list. Only admins invite or remove people, manage invites and links, change roles and turn on [cover](proactive-updates.md) or [websites](use-websites.md).
 - Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Usage shows your own usage there, and the whole team’s for admins.
 - Profile → Personal context: edit notes for your requests in this team. In internal channels Waka adapts its style without revealing private details. Teammates and admins can’t view your notes. Usage shows your own activity when billing is on. You can also [change settings in chat](change-settings-in-chat.md).
 
 ## Limits and boundaries
 
-- Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
+- Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
 - Everything you see is for the current team.
 - The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
 - Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md).
@@ -68,4 +68,4 @@ What members and admins can do:
 
 - Admins have the same pages with extra controls.
 - Docs lists published Docs. Ask Waka in chat for other files.
-- Waka replies in the language of your latest message. Reminders, follow-ups and other automations that continue a chat use its language. Team ones and those that run separately (except scripts) use the team reply language, or their own if none is set. Fixed Slack messages and requests without a clear language use the team reply language, then your language.
+- Waka replies in the language of your latest message. If it has none (like an emoji), Waka keeps the chat's. So do reminders and other automations that continue a chat. Team ones and those run separately (except scripts) use the team reply language, or their own if none is set. Fixed Slack messages and new chats with no clear language use the team's, then yours.

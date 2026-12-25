@@ -28,7 +28,7 @@ const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
 /** A goal works while nobody looks, so an open page reads it again now and then. */
 const WATCH = { revalidateOnFocus: true, refreshInterval: 30_000 };
 
-/** The page of one goal: with its conversation for its owner, the people they chose and an admin who may take it over, else what the team can see. */
+/** The page of one goal, with its conversation. A goal from Slack has its conversation there, so others get the overview. */
 export function GoalView({ goalId }: { goalId: string }) {
   const { orgId } = useWorkbenchOrg();
   return orgId ? <GoalById key={`${orgId}:${goalId}`} orgId={orgId} goalId={goalId} /> : <GoalPaneSkeleton />;
@@ -120,7 +120,7 @@ function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; li
   );
 }
 
-/** A goal with its conversation, or the talk before there is one. A goal from Slack has none here, and the whole team sees a goal without it. */
+/** A goal with its conversation, or the talk before there is one. A goal from Slack has none here. */
 function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, onHistory }: {
   orgId: string; conversation?: string; goalId: string | null; inline?: boolean;
   onStartOver?: () => void; onHistory?: (history: { goalId?: string }, messages: number) => void;
@@ -176,7 +176,7 @@ function GoalTalk({ orgId, conversation, goalId, inline = false, onStartOver, on
     onRefused: refused,
     guest,
     colleague,
-    closed: !guest ? null : goal.takeOver ? t("goalsClosedLeft") : goalEnded(goal) ? t("goalsClosedEnded") : goal.state === "paused" ? t("goalsClosedPaused", { name: goal.owner.name }) : null,
+    closed: !guest ? null : goal.takeOver ? t("goalsClosedLeft") : goalEnded(goal) ? t("goalsClosedEnded") : goal.access === "team" ? t("goalsClosedTeam", { name: goal.owner.name }) : goal.state === "paused" ? t("goalsClosedPaused", { name: goal.owner.name }) : null,
     onSend: (kind) => {
       sendingRef.current?.(kind);
       if (goalId || sent.current) return;

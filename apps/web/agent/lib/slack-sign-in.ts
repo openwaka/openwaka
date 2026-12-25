@@ -1,10 +1,11 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import { isChatAppChannel, type ChatAppChannel, type ConnectScope } from "../../lib/connect-link";
+import { CONNECT_LINK_TTL_MS, isChatAppChannel, type ChatAppChannel, type ConnectScope } from "../../lib/connect-link";
 import type { Locale } from "../../lib/locale";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
 import { instructionsLocale, type SignInScope } from "./connector-sign-in";
+import { reviewModalCopy } from "./slack-review-modal";
 import { parseConnectorSignIn, signInEnding, type ConnectedAccount, type SignInMember } from "./telegram-sign-in";
 
 /**
@@ -12,7 +13,8 @@ import { parseConnectorSignIn, signInEnding, type ConnectedAccount, type SignInM
  *
  * - In DMs and internal rooms, Waka posts one normal Block Kit card into the thread via `chat.postMessage` (requires only
  *   `chat:write`, not `im:write`), and updates it in place via `chat.update` when the sign-in finishes, cancels, expires,
- *   or fails. In a room the card names the requester. The web page refuses the link to anyone else.
+ *   or fails. In a room the card names the requester and holds no link. Pressing it opens a dialog with the link for
+ *   that person only: Slack signs who pressed, so this also works for a member without a web login.
  * - Rooms requiring reply review send that card to the requester's DM by user ID, without the room's thread_ts.
  * - Failed sends fall back to a requester-only ephemeral card (`postEphemeral`). Clicking
  *   Connect or Cancel records Slack's `response_url` so the ephemeral card is replaced in place (`replace_original: true`)
@@ -30,8 +32,11 @@ export const SLACK_SIGN_IN_CANCEL_ACTION_ID = "waka_sign_in:cancel";
 
 const RESPONSE_URL_PREFIX = "slack-sign-in-response-url";
 const SETTLED_CARD_PREFIX = "slack-sign-in-settled";
+const LINK_PREFIX = "slack-sign-in-link";
 const RESPONSE_URL_TTL_MS = 35 * 60 * 1000;
 const SETTLED_CARD_TTL_MS = 60 * 60 * 1000;
+/** Kept long after the link itself expired, so that pressing an old card can still say so. */
+const LINK_ROW_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type SlackSignInCancelPayload = {
   channelId: string;
@@ -121,7 +126,7 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `连接你的 ${s} 账号`, team: (s) => `为团队连接 ${s}`, choose: (s) => `连接 ${s}` },
     connectButton: (s) => `连接 ${s}`,
     cancelButton: "取消",
-    waiting: (who) => `等待 ${who} 连接，链接只对本人有效。`,
+    waiting: (who) => `等待 ${who} 点按钮连接，其他人点了不会打开。`,
     scopeName: { personal: "个人账号", team: "团队账号" },
     ended: {
       connected: (s) => `${s} 已连接`,
@@ -141,7 +146,7 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `Connect your ${s} account`, team: (s) => `Connect ${s} for the team`, choose: (s) => `Connect ${s}` },
     connectButton: (s) => `Connect ${s}`,
     cancelButton: "Cancel",
-    waiting: (who) => `Waiting for ${who} to connect. The link works only for them.`,
+    waiting: (who) => `Waiting for ${who} to connect. The button works only for them.`,
     scopeName: { personal: "Personal account", team: "Team account" },
     ended: {
       connected: (s) => `${s} connected`,
@@ -161,7 +166,7 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `Conecte sua conta ${s}`, team: (s) => `Conecte ${s} para a equipe`, choose: (s) => `Conecte ${s}` },
     connectButton: (s) => `Conectar ${s}`,
     cancelButton: "Cancelar",
-    waiting: (who) => `Aguardando ${who} conectar. O link só funciona para essa pessoa.`,
+    waiting: (who) => `Aguardando ${who} conectar. O botão só funciona para essa pessoa.`,
     scopeName: { personal: "Conta pessoal", team: "Conta da equipe" },
     ended: {
       connected: (s) => `${s} conectado`,
@@ -181,7 +186,7 @@ const COPY: Record<Locale, {
     title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden`, choose: (s) => `${s} verbinden` },
     connectButton: (s) => `${s} verbinden`,
     cancelButton: "Abbrechen",
-    waiting: (who) => `Wartet auf ${who}. Der Link funktioniert nur für diese Person.`,
+    waiting: (who) => `Wartet auf ${who}. Die Schaltfläche funktioniert nur für diese Person.`,
     scopeName: { personal: "Persönliches Konto", team: "Team-Konto" },
     ended: {
       connected: (s) => `${s} verbunden`,
@@ -212,23 +217,23 @@ export function slackSignInOpenCard(input: {
   service: string;
   instructions?: string;
   url: string;
-  interactionId: string;
+  interactionId?: string;
   cancel?: SlackSignInCancelPayload;
-  /** In a shared room, the person the link works for. */
+  /** In a shared room, the person it waits for. That card holds no link: pressing it opens slackSignInModal for them. */
   requester?: string;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
   const title = t.title[input.scope](service);
-  const body = [`*${title}*`, input.instructions && escapeMrkdwn(input.instructions), input.requester && t.waiting(`<@${input.requester}>`)]
+  const body = [`*${title}*`, input.requester ? t.waiting(`<@${input.requester}>`) : input.instructions && escapeMrkdwn(input.instructions)]
     .filter(Boolean).join("\n\n");
   const elements: Record<string, unknown>[] = [
     {
       type: "button",
       action_id: SLACK_SIGN_IN_OPEN_ACTION_ID,
       text: { type: "plain_text", text: truncatePlainText(t.connectButton(input.service)) },
-      url: input.url,
-      value: input.interactionId,
+      ...(input.requester ? {} : { url: input.url }),
+      ...(input.interactionId ? { value: input.interactionId } : {}),
       style: "primary",
     },
   ];
@@ -245,8 +250,61 @@ export function slackSignInOpenCard(input: {
       { type: "section", text: { type: "mrkdwn", text: body } },
       { type: "actions", elements },
     ],
-    text: input.instructions ? `${title}: ${input.instructions}` : title,
+    text: input.instructions && !input.requester ? `${title}: ${input.instructions}` : title,
   };
+}
+
+/** A room card's link, kept on the server because anyone in the room can read what the card itself holds. */
+export type SlackSignInLink = {
+  slackUserId: string; url: string; locale: Locale; scope: SignInScope; service: string; instructions?: string;
+  expiresAt: number;
+  /** The dialog last opened for the person, to finish along with the card. */
+  viewId?: string;
+};
+
+function modalView(locale: Locale, blocks: Record<string, unknown>[]) {
+  return { type: "modal", title: { type: "plain_text", text: "Waka" }, close: { type: "plain_text", text: reviewModalCopy[locale].close }, blocks };
+}
+
+/** What the requester alone sees after pressing a room card. */
+export function slackSignInModal(link: SlackSignInLink) {
+  return modalView(link.locale, slackSignInOpenCard(link).blocks);
+}
+
+export function slackSignInEndedModal(locale: Locale, ended: SlackSignInCardPayload) {
+  return modalView(locale, ended.blocks);
+}
+
+export async function storeSlackSignInLink(interactionId: string, input: Omit<SlackSignInLink, "expiresAt">): Promise<void> {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND expires_at <= now()`);
+  const link: SlackSignInLink = { ...input, expiresAt: Date.now() + CONNECT_LINK_TTL_MS };
+  const expiresAt = new Date(Date.now() + LINK_ROW_TTL_MS).toISOString();
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    VALUES (${LINK_PREFIX}, ${interactionId}, ${JSON.stringify(link)}, ${expiresAt})
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+  `);
+}
+
+export async function readSlackSignInLink(interactionId: string): Promise<SlackSignInLink | null> {
+  const rows = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${interactionId} AND expires_at > now()
+  `, "objects");
+  return rows[0] ? JSON.parse(rows[0].value) as SlackSignInLink : null;
+}
+
+/** Remember the open dialog. A link that ended meanwhile is gone, and stays gone. */
+export async function rememberSlackSignInView(interactionId: string, link: SlackSignInLink, viewId: string): Promise<void> {
+  await db.execute(sql`
+    UPDATE chat_state_cache SET value = ${JSON.stringify({ ...link, viewId })} WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${interactionId}
+  `);
+}
+
+export async function takeSlackSignInLink(interactionId: string): Promise<SlackSignInLink | null> {
+  const rows = await db.execute<{ value: string }>(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${interactionId} RETURNING value
+  `, "objects");
+  return rows[0] ? JSON.parse(rows[0].value) as SlackSignInLink : null;
 }
 
 export function slackSignInEndedCard(input: {
@@ -255,20 +313,23 @@ export function slackSignInEndedCard(input: {
   service: string;
   ending: SignInEnding;
   account?: ConnectedAccount | null;
+  /** In a shared room, a personal account's name stays out: it is often an email address. */
+  shared?: boolean;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
   const headline = `${ICON[input.ending]} *${t.ended[input.ending](service)}*`;
   const lines = [headline];
+  const label = input.shared && input.account?.scope === "personal" ? undefined : input.account?.label;
   if (input.ending === "connected") {
     const scope = input.account?.scope ?? input.scope;
-    const detail = [input.account && escapeMrkdwn(input.account.label), scope !== "choose" && t.scopeName[scope]].filter(Boolean).join(" · ");
+    const detail = [label && escapeMrkdwn(label), scope !== "choose" && t.scopeName[scope]].filter(Boolean).join(" · ");
     if (detail) lines.push(detail);
   }
   lines.push(t.next[input.ending]);
   return {
     blocks: [{ type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }],
-    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && input.account ? ` (${input.account.label})` : ""}`,
+    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && label ? ` (${label})` : ""}`,
   };
 }
 

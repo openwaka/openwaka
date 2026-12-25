@@ -14,11 +14,8 @@ const LIBRARY = [
   "social-trend-radar",
   "voice-of-customer-miner",
   "account-tracker",
-  "cn-content-research",
   "amazon-category-report",
 ];
-// The menu shows at most four playbooks per category; the library shows every one.
-const PLAYBOOKS = LIBRARY.filter((slug) => slug !== "cn-content-research");
 const noHorizontalScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const visibleCards = (page) => page.locator("main li:visible a[href^='/zh/solutions/']").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
 
@@ -40,15 +37,15 @@ test("web: the Solutions menu lists the audiences beside one column of playbooks
   t.assert.deepEqual(await menu.getByRole("list").evaluateAll((lists) => lists.map((list) => document.getElementById(list.getAttribute("aria-labelledby"))?.textContent)), ["适用团队", ...CATEGORIES_ZH]);
   t.assert.deepEqual(
     await menu.getByRole("list", { name: "适用团队" }).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
-    ["/zh/solutions/agencies", "/zh/solutions/ecommerce", "/zh/solutions/small-business"],
+    ["/zh/solutions/agencies", "/zh/solutions/ecommerce", "/zh/solutions/tech"],
   );
   const columns = await Promise.all(CATEGORIES_ZH.map((name) => menu.getByRole("list", { name, exact: true }).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))));
-  t.assert.deepEqual(columns.flat(), PLAYBOOKS.map((slug) => `/zh/solutions/${slug}`));
+  t.assert.deepEqual(columns.flat(), LIBRARY.map((slug) => `/zh/solutions/${slug}`));
   t.assert.ok(columns.every((column) => column.length >= 1 && column.length <= 4), "a column lists at most four playbooks");
   // The panel spans the content frame and stays inside the window.
   const box = await menu.locator("> div").boundingBox();
   t.assert.ok(box.x >= 0 && box.x + box.width <= 1440 && box.width > 1000, `the panel fits the frame: ${JSON.stringify(box)}`);
-  await t.screenshot(page, "menu-desktop-zh", { caption: "桌面 · 中文：解决方案菜单展开。左边「适用团队」三个页面，右边四个分类各一栏，8 个实战方案都在里面，底部是「查看全部实战方案」", fullPage: false });
+  await t.screenshot(page, "menu-desktop-zh", { caption: "桌面 · 中文：解决方案菜单展开。左边「适用团队」三个页面，右边四个分类各一栏，11 个实战方案都在里面，底部是「查看全部实战方案」", fullPage: false });
 
   // Keyboard: Enter opens, Tab moves into the panel, Escape closes and returns focus.
   await page.mouse.move(720, 850);
@@ -87,7 +84,7 @@ test("web: the playbook library lists every playbook, filters by category and is
   t.assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), `${new URL(page.url()).origin}/zh/playbooks`);
 
   const tabs = page.getByRole("group", { name: "按分类筛选实战方案" }).getByRole("button");
-  t.assert.deepEqual(await tabs.allTextContents(), ["全部12", "找客户3", "SEO 与 AI 搜索3", "广告与社媒5", "电商1"]);
+  t.assert.deepEqual(await tabs.allTextContents(), ["全部11", "找客户3", "SEO 与 AI 搜索3", "广告与社媒4", "电商1"]);
   t.assert.deepEqual(await tabs.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-pressed"))), ["true", "false", "false", "false", "false"]);
   t.assert.deepEqual(await visibleCards(page), LIBRARY.map((slug) => `/zh/solutions/${slug}`));
   await page.locator("main img").last().scrollIntoViewIfNeeded();
@@ -99,7 +96,7 @@ test("web: the playbook library lists every playbook, filters by category and is
   await page.getByText("了解品牌在搜索结果和 AI 回答中的表现").waitFor();
   await t.screenshot(page, "library-seo-zh", { caption: "实战方案库 · 选中「SEO 与 AI 搜索」：只剩这一类的 3 个方案，标签下面多一句这个分类的说明" });
   await tabs.filter({ hasText: "全部" }).click();
-  t.assert.equal((await visibleCards(page)).length, 12);
+  t.assert.equal((await visibleCards(page)).length, 11);
 
   // A card opens its playbook.
   await page.getByRole("link", { name: /竞品广告库拆解/ }).first().click();
@@ -124,6 +121,11 @@ test("web: the playbook library lists every playbook, filters by category and is
   }
   const sitemap = await (await page.request.get(`${origin}/sitemap.xml`)).text();
   for (const path of ["/playbooks", "/zh/playbooks", "/pt-br/playbooks"]) t.assert.ok(sitemap.includes(`<loc>${origin}${path}</loc>`), `sitemap lists ${path}`);
+  // An unpublished playbook has no page of its own: its address goes to the library and the sitemap leaves it out.
+  const unpublished = await page.request.get(`${origin}/zh/solutions/cn-content-research`, { maxRedirects: 0 });
+  t.assert.equal(unpublished.status(), 307);
+  t.assert.equal(new URL(unpublished.headers().location, origin).pathname, "/zh/playbooks");
+  t.assert.ok(!sitemap.includes("cn-content-research"), "the sitemap leaves out the unpublished playbook");
   t.assert.equal(await page.getByRole("contentinfo").getByRole("link", { name: "实战方案库" }).getAttribute("href"), "/zh/playbooks");
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
@@ -134,11 +136,11 @@ test("web: the phone drawer lists the audiences, then the playbooks by category,
   await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
   await page.locator('header button[aria-haspopup="dialog"]').click();
   const drawer = page.getByRole("dialog");
-  await drawer.getByRole("link", { name: "广告代理与投放团队" }).waitFor({ timeout: 60_000 });
+  await drawer.getByRole("link", { name: "广告代理公司" }).waitFor({ timeout: 60_000 });
   const lines = (await drawer.innerText()).split("\n").map((line) => line.trim());
-  const order = ["解决方案", "广告代理与投放团队", "小商家", ...CATEGORIES_ZH, "查看全部实战方案"].map((label) => lines.indexOf(label));
+  const order = ["解决方案", "广告代理公司", "科技公司", ...CATEGORIES_ZH, "查看全部实战方案"].map((label) => lines.indexOf(label));
   t.assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `drawer order: ${order.join(", ")}`);
-  for (const slug of PLAYBOOKS) t.assert.equal(await drawer.locator(`a[href="/zh/solutions/${slug}"]`).count(), 1, slug);
+  for (const slug of LIBRARY) t.assert.equal(await drawer.locator(`a[href="/zh/solutions/${slug}"]`).count(), 1, slug);
   await t.screenshot(page, "drawer-phone-zh", { caption: "手机抽屉 · 中文：「解决方案」下先是三个角色页面，再按分类列出实战方案", fullPage: false });
   await drawer.getByRole("link", { name: "查看全部实战方案" }).scrollIntoViewIfNeeded();
   await t.screenshot(page, "drawer-phone-zh-scrolled", { caption: "手机抽屉往下滑：四个分类的实战方案列完后是「查看全部实战方案」，再下面是首页锚点", fullPage: false });

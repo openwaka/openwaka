@@ -75,6 +75,16 @@ export function selectedIndices(reply: unknown, count: number): number[] | null 
   return indices.every(i => i <= count) && new Set(indices).size === indices.length ? indices.sort((a, b) => a - b) : null;
 }
 
+/**
+ * The one-based positions an answered web card sent, from the label its history keeps. Null when nobody chose on the card:
+ * typed words, even "Approve", are a message that voids it and send nothing.
+ */
+export function answeredIndices(label: string | null | undefined, card: { heading: string; rows: readonly string[] }, locale: Locale) {
+  const copy = batchCopy(card.heading, locale);
+  if (label === copy.deny) return [];
+  return label?.startsWith(copy.sent + " ") ? selectedIndices(label.slice(copy.sent.length), card.rows.length) : null;
+}
+
 export function webBatchCard(body: string) {
   const marker = /<!--waka-batch:([A-Za-z0-9_.-]+)-->\s*\n/.exec(body);
   if (!marker) return null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -15,10 +15,31 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 const provider = "microsoft";
 const RETURN_PARAM = "microsoft";
+/** Holds the person who pressed "Sign in again" here, so the page goes on to Microsoft once they are back. */
+const RESUME_KEY = "waka_connect_microsoft";
 
 /** Better Auth's callback codes. Every other code means Microsoft did not name an accepted work account. */
 function callbackErrorKey(code: string): TranslationKey {
   return code === "account_already_linked_to_different_user" ? "accountMicrosoftInUse" : "accountMicrosoftError";
+}
+
+function rememberResume(userId: string) {
+  try {
+    window.sessionStorage.setItem(RESUME_KEY, userId);
+  } catch {
+    // Storage may be blocked by the browser: the person presses Connect once more.
+  }
+}
+
+/** Reads and clears it, so it works once and never for someone else who signs in here. */
+function takeResume(): string | null {
+  try {
+    const userId = window.sessionStorage.getItem(RESUME_KEY);
+    window.sessionStorage.removeItem(RESUME_KEY);
+    return userId;
+  } catch {
+    return null;
+  }
 }
 
 /** Lets a signed-in person connect the Microsoft work account they use in Teams, whose email may differ from theirs here. */
@@ -29,6 +50,7 @@ export function MicrosoftAccount() {
   const [pending, setPending] = useState(false);
   const [stale, setStale] = useState(false);
   const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
+  const userId = authClient.useSession().data?.user.id;
 
   useEffect(() => {
     let current = true;
@@ -68,6 +90,11 @@ export function MicrosoftAccount() {
     return () => window.removeEventListener("pageshow", restore);
   }, []);
 
+  const resume = useEffectEvent(() => void connect());
+  useEffect(() => {
+    if (userId && takeResume() === userId) resume();
+  }, [userId]);
+
   async function connect() {
     if (pending) return;
     setPending(true);
@@ -93,6 +120,7 @@ export function MicrosoftAccount() {
       setErrorKey("accountErrorSignOut");
       return;
     }
+    if (userId) rememberResume(userId);
     // Signing in with a Microsoft account that is not connected yet would open or create a different Waka account.
     router.replace(`/login?next=%2Faccount&connect=${connected ? "another" : "microsoft"}`);
     router.refresh();

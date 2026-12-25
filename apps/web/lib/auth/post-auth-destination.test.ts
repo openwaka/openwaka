@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-auth-destination";
+import { createTeamHref, loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-auth-destination";
 
 describe("sanitizeNextPath", () => {
   it("keeps same-origin paths and drops open redirects", () => {
@@ -79,6 +79,21 @@ describe("resolvePostAuthDestination", () => {
     assert.deepEqual(resolvePostAuthDestination({ next, organizations: two }), {
       path: "/orgs?next=%2Fchannels%3Finstall%3Dslack", activateOrganizationId: null, createTeam: false,
     });
+  });
+
+  it("keeps the team that sign-in already opened", () => {
+    const resolve = (activeOrganizationId: string | null, next: string | null = null) =>
+      resolvePostAuthDestination({ next, organizations: two, activeOrganizationId }).path;
+    assert.equal(resolve("org-2"), "/chat");
+    assert.equal(resolve(null), "/orgs");
+    assert.equal(resolve("org-they-left"), "/orgs");
+    // Slack is added to a team the person picks, whichever is open.
+    assert.equal(resolve("org-2", "/channels?install=slack"), "/orgs?next=%2Fchannels%3Finstall%3Dslack");
+  });
+
+  it("carries the page someone was opening to team creation", () => {
+    const next = "/reminders?template=weekly&view=calendar";
+    assert.equal(new URL(createTeamHref(next), "https://waka.example").searchParams.get("next"), next);
   });
 
   it("lets a safe next win over the organization count", () => {

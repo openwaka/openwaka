@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -48,11 +49,13 @@ describe("app shell landmarks", () => {
 
   it("renders one main landmark and one sidebar", () => {
     const html = renderToStaticMarkup(
-      <LocaleProvider initialLocale="en">
-        <Shell>
-          <p>page</p>
-        </Shell>
-      </LocaleProvider>,
+      <AppRouterContext.Provider value={{} as AppRouterInstance}>
+        <LocaleProvider initialLocale="en">
+          <Shell>
+            <p>page</p>
+          </Shell>
+        </LocaleProvider>
+      </AppRouterContext.Provider>,
     );
     assert.equal(count(html, /<main\b/g), 1);
     assert.match(html, /<main[^>]*data-slot="sidebar-inset"/);
@@ -63,13 +66,15 @@ describe("app shell landmarks", () => {
 
   it("keeps the main navigation on a settings page, with full names for screen readers", () => {
     const html = renderToStaticMarkup(
-      <PathnameContext.Provider value="/members">
-        <LocaleProvider initialLocale="de">
-          <Shell goalsHint activityHint>
-            <p>page</p>
-          </Shell>
-        </LocaleProvider>
-      </PathnameContext.Provider>,
+      <AppRouterContext.Provider value={{} as AppRouterInstance}>
+        <PathnameContext.Provider value="/members">
+          <LocaleProvider initialLocale="de">
+            <Shell goalsHint activityHint>
+              <p>page</p>
+            </Shell>
+          </LocaleProvider>
+        </PathnameContext.Provider>
+      </AppRouterContext.Provider>,
     );
     const links = [...html.matchAll(/<a\b[^>]*href="(\/[a-z]+)"[^>]*>.*?<\/a>/g)];
     assert.deepEqual(links.slice(0, 8).map(([, href]) => href), ["/chat", "/activity", "/goals", "/pages", "/channels", "/reminders", "/connector", "/skills"]);

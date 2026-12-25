@@ -242,6 +242,26 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     } finally { await db.update(tables.user).set({ email }).where(eq(tables.user.id, memberUser)); }
   });
 
+  it("tells apart another person's sign-in from a link that needs an admin", async () => {
+    const reading = async (overrides: Partial<ConnectLink>, session: string | null) => {
+      const read = await readChatConnect(sealConnectLink(link({ callbackUrl: `${CALLBACK}/who`, ...overrides })), session);
+      assert.ok(read.ok);
+      const { adminRequired, notForAdmin, signedInAsOther } = read;
+      return { adminRequired, notForAdmin, signedInAsOther };
+    };
+    const { cookie, row } = await startPersonal();
+    fixture.markConnected(row.connectionRequestId!, "app_mine");
+    await callback(cookie);
+    // A team account someone else connected: only an admin can sign in to it again.
+    await db.update(tables.connection).set({ ownerMemberId: null, status: "expired", connectedByUserId: null }).where(eq(tables.connection.id, row.id));
+    const team = { scope: "team", connectionId: row.id } as const;
+    const forAdmin = { ...team, userId: adminUser, memberId: adminMember };
+    assert.deepEqual(await reading(forAdmin, null), { adminRequired: true, notForAdmin: false, signedInAsOther: false });
+    assert.deepEqual(await reading(forAdmin, memberUser), { adminRequired: true, notForAdmin: false, signedInAsOther: true });
+    assert.deepEqual(await reading(forAdmin, adminUser), { adminRequired: false, notForAdmin: false, signedInAsOther: false });
+    assert.deepEqual(await reading(team, memberUser), { adminRequired: true, notForAdmin: true, signedInAsOther: false });
+  });
+
   it("lets the member who connected a team account reconnect it once signed in as themself", async () => {
     const { cookie, row: { id, connectionRequestId } } = await startPersonal();
     fixture.markConnected(connectionRequestId!, "app_mine");

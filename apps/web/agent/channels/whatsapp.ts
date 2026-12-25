@@ -19,6 +19,7 @@ import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
 import { answerScheduledBudget, privateChatInput } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
+import { installPlainSignIns } from "../lib/plain-sign-in";
 import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice } from "../lib/turn-failure";
@@ -172,6 +173,7 @@ function createBridge(settings: WhatsappSettings) {
   });
   bridge.bot.onSubscribedMessage(handle);
 
+  installPlainSignIns(compiledAdapter(bridge.channel), "whatsapp", (auth, threadId, text) => interactiveDelivery(auth, threadId).post(text));
   installTypedApprovals({
     adapter: compiledAdapter(bridge.channel),
     state,

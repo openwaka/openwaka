@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 
 import telegram from "../channels/telegram";
 import { connectAuthKey, instructionsLocale, signInInstructions } from "./connector-sign-in";
-import { connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInMember } from "./telegram-sign-in";
+import { connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEndedText, signInEnding, signInMember } from "./telegram-sign-in";
 
 describe("Telegram connector sign-in card", () => {
   it("recognizes only connector sign-in names", () => {
@@ -50,7 +50,13 @@ describe("Telegram connector sign-in card", () => {
     assert.equal(signInEnding("failed"), "failed");
     assert.equal(signInEnding("invalid"), "failed");
     const failed = signInEndedCard({ locale: "pt-BR", scope: "personal", service: "GitHub", ending: "failed", account: { label: "ignored", scope: "personal" } });
-    assert.equal(failed.text, "⚠️ <b>Não foi possível conectar GitHub</b>\nTente de novo ou conecte pela página Integrações do app web.");
+    assert.equal(failed.text, "⚠️ <b>Não foi possível conectar GitHub</b>\nDiga “conectar de novo” e eu envio um novo link.");
+    assert.equal(signInEndedText({ locale: "zh", service: "Gmail", ending: "failed" }), "⚠️ 没能连上 Gmail\n跟我说「再连一次」，我就发新链接。");
+  });
+
+  it("shows the steps for linking a chat app instead of the connector text", () => {
+    const card = signInCard({ locale: "de", scope: "choose", service: "WhatsApp", url: "u", instructions: "Scannen & senden" });
+    assert.equal(card.text, "🔗 <b>WhatsApp verbinden</b>\n\nScannen &amp; senden");
   });
 
   it("tells which language a sign-in's instructions were written in", () => {

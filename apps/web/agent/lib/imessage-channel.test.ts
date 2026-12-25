@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { registerHooks } from "node:module";
 import { after, before, describe, it } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { linkedWelcome } from "./chat-link-copy";
 import { connectAuthKey, signInInstructions } from "./connector-sign-in";
 import { eveInteractions } from "./eve-interaction-fixture";
@@ -226,6 +227,8 @@ describe("imessage channel", { concurrency: 1 }, () => {
     await arrived.promise;
     await deliver(signed(received(chatId, handle, "YES")));
     const third = received(chatId, handle, "YES");
+    // Times are in whole milliseconds: let the clock move on, so the offer arrives later than this YES was sent.
+    await setTimeout(5);
     gate.resolve();
     await linking;
     // Sent while the offer was on its way, handled after it arrived.

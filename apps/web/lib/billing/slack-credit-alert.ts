@@ -5,39 +5,26 @@ import { scheduledSlackMember } from "../../agent/lib/slack-member";
 import { requestSlack } from "../../agent/lib/slack-webhook";
 import { afterResponse } from "../after-response";
 import { captureProductEvent } from "../analytics/product-server";
-import { readRunway, type SpendSummary } from "../api/billing-usage";
+import { readRunway, type WorkSummary } from "../api/billing-usage";
 import { logEvent } from "../event-log";
 import { emailLocale } from "../locale";
 import type { teamAdminRecipients } from "../notification-emails";
 import { slackConnectionForTeam } from "../slack-connection";
 import { creditDm } from "./credit-dm";
-import { claimUsageAlert, clearLowCreditNotice, holdLowCreditNotice, readCreditBaseline } from "./low-credit-notice";
+import { claimUsageAlert, clearLowCreditNotice, holdLowCreditNotice } from "./low-credit-notice";
 import { findCurrentSubscription } from "./stripe";
 import { configuredAutoTopUp, lockTeamBilling, teamBillingTransaction } from "./top-ups";
 
 type Admins = NonNullable<Awaited<ReturnType<typeof teamAdminRecipients>>>;
-export type CreditAlert = (CreditUsageAlert & { runOutAt?: string | null; spend?: SpendSummary | null }) | { limitLevel: 80 | 100 };
-
-async function details(organizationId: string, alert: CreditAlert, balance: bigint) {
-  if ("level" in alert && alert.level !== 100) return { ...alert, automatic: false };
-  const budget = "limitLevel" in alert;
-  const [baseline, runway, automatic] = await Promise.all([
-    readCreditBaseline(organizationId, balance),
-    budget ? readRunway(db, organizationId, balance, new Date()) : null,
-    budget || configuredAutoTopUp(organizationId).then(settings => settings?.mode === "card"),
-  ]);
-  return {
-    ...alert, automatic, remainingMicros: balance.toString(), runOutAt: runway?.runOutAt,
-    usedMicros: (baseline.micros - balance).toString(), baselineMicros: baseline.micros.toString(),
-  };
-}
+export type CreditAlert = (CreditUsageAlert & { runOutAt?: string | null; work?: WorkSummary | null }) | { limitLevel: 80 | 100 };
 
 async function deliver(organizationId: string, teamId: string, admins: Admins, alert: CreditAlert, balance: bigint) {
   const signal = AbortSignal.timeout(5_000);
   const connection = await slackConnectionForTeam(teamId, true);
   if (connection?.organizationId !== organizationId) return "disconnected";
   const { botToken } = connection;
-  const notice = await details(organizationId, alert, balance);
+  const runOutAt = "limitLevel" in alert ? (await readRunway(db, organizationId, balance, new Date())).runOutAt : alert.runOutAt;
+  const notice = { ...alert, runOutAt, remainingMicros: balance.toString() };
   // An unmatched account needs the chat fallback, but is not a Slack outage.
   let failed = false;
   const results = await Promise.allSettled(admins.recipients.map(async user => {
@@ -51,13 +38,6 @@ async function deliver(organizationId: string, teamId: string, admins: Admins, a
       emailConfirmed = (info?.user as { is_email_confirmed?: boolean } | undefined)?.is_email_confirmed;
     }
     if (emailConfirmed !== true) return false;
-    const tasks = "level" in alert && alert.level === 90 ? await db.query.reminder.findMany({
-      where: {
-        organizationId, status: "active", executionMode: "turn", capMicros: { isNull: true }, nextRunAt: { isNotNull: true },
-        OR: [{ visibility: "org" }, { visibility: "personal", createdByUserId: user.id }],
-      },
-      columns: { title: true }, orderBy: { nextRunAt: "asc", id: "asc" }, limit: 3,
-    }) : [];
     // The admin or workspace may have changed while Slack was answering.
     const current = await db.query.member.findFirst({
       where: {
@@ -70,7 +50,7 @@ async function deliver(organizationId: string, teamId: string, admins: Admins, a
     if (signal.aborted) { failed = true; return false; }
     // A Slack user ID opens their DM even without im:write. Never accept a channel ID as the destination.
     const post = await requestSlack({ botToken, signal }, "chat.postMessage", {
-      channel: person.slackUserId, ...creditDm(admins.name, emailLocale(user.locale), notice, tasks.map(task => task.title)),
+      channel: person.slackUserId, ...creditDm(emailLocale(user.locale), notice),
     }).catch(() => null);
     if (post?.ok !== true) {
       failed = true;

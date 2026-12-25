@@ -12,7 +12,8 @@ import { type SlackAudience } from "./slack-channel-meta";
 import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
 
 export type MemorySlot = "organization" | "personal" | "channel" | "task";
-type Grant = { scope: string[]; writable: boolean };
+/** `external` marks organization memory shared with people outside the team, who may use the pinned list but not topics. */
+type Grant = { scope: string[]; writable: boolean; external?: true };
 type Grants = Partial<Record<MemorySlot, Grant>>;
 
 /**
@@ -24,7 +25,8 @@ export function memoryGrants(identity: SessionIdentity, audience: SlackAudience,
   const grants: Grants = {};
   if (teamAllowed) {
     grants.organization = { scope: [orgId], writable: !scheduled &&
-      (audience === "external" || (!!memberId && (audience === "direct" || audience === "public"))) };
+      (audience === "external" || (!!memberId && (audience === "direct" || audience === "public"))),
+      ...(audience === "external" && { external: true as const }) };
   }
   if (!memberId) {
     if (teamAllowed && audience === "external" && room && !isolated) {
@@ -175,51 +177,53 @@ export async function memoryGrant(slot: MemorySlot, auth: MemberAuth, signal: Ab
 const ORG_WRITABLE_PREFIX = "memory-org-writable";
 const ORG_WRITABLE_TTL_MS = 60 * 60_000;
 const MAX_ORG_WRITABLE_ENTRIES = 512;
-const orgWritableMemory = new Map<string, { writable: boolean; expiresAt: number }>();
+type OrgAccess = { writable: boolean; topics: boolean };
+const orgAccessMemory = new Map<string, OrgAccess & { expiresAt: number }>();
 
 function orgWritableKey(sessionId: string, principal: NonNullable<MemberAuth["current"]>): string {
   return createHash("sha256").update(JSON.stringify([sessionId, principalCacheKey(principal)])).digest("hex");
 }
 
-function writeLocalOrgWritable(key: string, writable: boolean, expiresAt: number): void {
-  orgWritableMemory.delete(key);
-  if (orgWritableMemory.size >= MAX_ORG_WRITABLE_ENTRIES) {
-    const oldest = orgWritableMemory.keys().next().value;
-    if (oldest !== undefined) orgWritableMemory.delete(oldest);
+function writeLocalOrgAccess(key: string, access: OrgAccess, expiresAt: number): void {
+  orgAccessMemory.delete(key);
+  if (orgAccessMemory.size >= MAX_ORG_WRITABLE_ENTRIES) {
+    const oldest = orgAccessMemory.keys().next().value;
+    if (oldest !== undefined) orgAccessMemory.delete(oldest);
   }
-  orgWritableMemory.set(key, { writable, expiresAt });
+  orgAccessMemory.set(key, { ...access, expiresAt });
 }
 
 /**
- * Persist the turn-level `organization` memory writability resolved during Eve's memoized `scope()`
+ * Persist the turn-level `organization` memory access (writable, topics) resolved during Eve's memoized `scope()`
  * so subsequent steps' `provider.tools()` checks do not re-hit Slack `users.list` on every model step.
  * Actual writes still call `memoryGrant(..., fresh = true)` fail-closed before mutating storage.
  */
-export async function recordOrgMemoryWritable(sessionId: string, auth: MemberAuth, writable: boolean): Promise<void> {
+export async function recordOrgMemoryAccess(sessionId: string, auth: MemberAuth, grant: Grant | undefined): Promise<void> {
   const principal = auth.current;
   if (!sessionId || !principal || principal.authenticator !== "waka-slack") return;
   const key = orgWritableKey(sessionId, principal);
   const expiresAtMs = Date.now() + ORG_WRITABLE_TTL_MS;
-  writeLocalOrgWritable(key, writable, expiresAtMs);
+  const access = { writable: Boolean(grant?.writable), topics: Boolean(grant && !grant.external) };
+  writeLocalOrgAccess(key, access, expiresAtMs);
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    VALUES (${ORG_WRITABLE_PREFIX}, ${key}, ${writable ? "1" : "0"}, ${new Date(expiresAtMs)})
+    VALUES (${ORG_WRITABLE_PREFIX}, ${key}, ${(access.writable ? "1" : "0") + (access.topics ? "t" : "")}, ${new Date(expiresAtMs)})
     ON CONFLICT (key_prefix, cache_key)
     DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
   `).catch(() => undefined);
 }
 
-async function readOrgMemoryWritable(sessionId: string, principal: NonNullable<MemberAuth["current"]>): Promise<boolean | undefined> {
+async function readOrgMemoryAccess(sessionId: string, principal: NonNullable<MemberAuth["current"]>): Promise<OrgAccess | undefined> {
   if (!sessionId) return undefined;
   const key = orgWritableKey(sessionId, principal);
-  const local = orgWritableMemory.get(key);
+  const local = orgAccessMemory.get(key);
   if (local) {
     if (local.expiresAt > Date.now()) {
-      orgWritableMemory.delete(key);
-      orgWritableMemory.set(key, local);
-      return local.writable;
+      orgAccessMemory.delete(key);
+      orgAccessMemory.set(key, local);
+      return local;
     }
-    orgWritableMemory.delete(key);
+    orgAccessMemory.delete(key);
   }
   const rows = await db.execute<{ value: string }>(sql`
     SELECT value FROM chat_state_cache
@@ -229,10 +233,12 @@ async function readOrgMemoryWritable(sessionId: string, principal: NonNullable<M
     LIMIT 1
   `, "objects").catch(() => []);
   const raw = rows[0]?.value;
-  if (raw !== "1" && raw !== "0") return undefined;
-  const writable = raw === "1";
-  writeLocalOrgWritable(key, writable, Date.now() + ORG_WRITABLE_TTL_MS);
-  return writable;
+  // A value without `t`, including one from before topics existed, offers no topics.
+  const [, writable, topics] = /^([01])(t?)$/.exec(raw ?? "") ?? [];
+  if (writable === undefined) return undefined;
+  const access = { writable: writable === "1", topics: topics === "t" };
+  writeLocalOrgAccess(key, access, Date.now() + ORG_WRITABLE_TTL_MS);
+  return access;
 }
 
 /**
@@ -285,9 +291,25 @@ export async function memoryToolsWritable(
     const { channelId } = slackThreadTarget(thread);
     if (channelId.startsWith("D")) return Boolean(identity.memberId);
   }
-  const recorded = await readOrgMemoryWritable(sessionId, principal);
-  if (recorded !== undefined) return recorded;
+  const recorded = await readOrgMemoryAccess(sessionId, principal);
+  if (recorded) return recorded.writable;
   // Direct unit tests or uncached cold fallback: compute once via memoryGrant.
   const grant = await memoryGrant(slot, auth, signal, false);
   return Boolean(grant?.writable && JSON.stringify(grant.scope) === expected);
+}
+
+/**
+ * Whether a turn whose `organization` scope is already authorized may see topics: every internal chat that reads
+ * organization memory, never a room with people outside the team. Like `memoryToolsWritable`, it makes no Slack call
+ * on later model steps; the topic tools check access again when they run.
+ */
+export async function orgTopicsReadable(sessionId: string, auth: MemberAuth, expectedScope: unknown, signal: AbortSignal): Promise<boolean> {
+  const principal = auth.current;
+  if (!principal || !hasMemoryStorage() || isExternalSlackSender(auth)) return false;
+  const recorded = principal.authenticator === "waka-slack" ? await readOrgMemoryAccess(sessionId, principal) : undefined;
+  return recorded ? recorded.topics : topicsGranted(await memoryGrant("organization", auth, signal), expectedScope);
+}
+
+export function topicsGranted(grant: Grant | undefined, expectedScope: unknown) {
+  return Boolean(grant && !grant.external && JSON.stringify(grant.scope) === JSON.stringify(expectedScope));
 }

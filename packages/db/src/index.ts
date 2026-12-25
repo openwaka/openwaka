@@ -237,6 +237,7 @@ export {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  eveMemoryTopicPrefix,
   formerTeamGoalChats,
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,

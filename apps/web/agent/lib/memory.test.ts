@@ -1,21 +1,26 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { db, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { MemoryDocumentConflictError } from "eve/memory/file";
 
 import { observedBlobStore } from "../../lib/api/blob-runtime";
 import { captureEvents } from "../../lib/event-log-fixture";
+import organizationMemory from "../memory/organization";
+import { principalCacheKey } from "./chat-audience";
 import { memoryGrant, memoryGrants } from "./memory-scope";
 import { conversationMemory, conversationNamespace } from "./memory-slot";
 import { memoryBackend } from "./memory-store";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackAudience } from "./slack-channel-meta";
+import { slackWorkspace } from "./slack-room-fixture";
+import type { MemberAuth } from "./tool-support";
 import { memberAuth } from "./whatsapp-auth";
 
 test("a rebuild or replica retains the same memory namespace without combining slots", () => {
@@ -135,6 +140,199 @@ test("a saved mutation tool cannot write after the member leaves, or when worksp
     await dropTestUsers([userId]);
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("team memory keeps its pinned list and adds topics that recall lists by name and tools read, search and edit", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "waka-team-memory-"));
+  const userId = await makeTestUser();
+  const orgId = await makeTestOrg();
+  const memberId = "m-" + orgId + "-" + userId;
+  try {
+    await makeTestMember(orgId, userId);
+    t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: dir, S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "" });
+    const principal = memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: webThreadId(memberId) });
+    const signal = new AbortController().signal;
+    const ctx = {
+      session: { id: "team-session", auth: { current: principal, initiator: principal } },
+      channel: { kind: "channel:web" as const, metadata: {} }, abortSignal: signal,
+      memory: { slot: "organization", scope: { key: randomUUID(), namespace: "test", value: [orgId] } },
+    };
+    const tools = await organizationMemory.provider.tools(ctx);
+    assert.ok(tools);
+    assert.deepEqual(Object.keys(tools).sort(), ["read_memory", "remove_memory", "save_memory", "search_memory"]);
+    const options = { abortSignal: signal } as ToolContext;
+    const save = async (text: string, topic?: string) => tools.save_memory.execute({ text, ...topic !== undefined && { topic } }, options);
+    const recall = async () => (await organizationMemory.provider.recall["turn.started"](
+      { ...ctx, messages: [], operationId: "recall", turn: { id: "turn", input: [], sequence: 0 } } as never))?.messages ?? [];
+
+    // Without a topic, saves keep going to the single document every turn recalls, as before.
+    await save("Our shared release name is Tern.");
+    assert.deepEqual((await recall()).map(message => message.id), ["file-memory-document"]);
+    await save("Escalation playbook A: " + "page the on-call lead. ".repeat(85));
+    const playbook = "Escalation playbook B: " + "open an incident channel. ".repeat(75);
+    await assert.rejects(save(playbook), /pinned list is full\. Save this under a topic/);
+    await save(playbook, "escalation");
+    await save("Pull requests need two approvals before merge.", "GitHub");
+    await save("我们每周四发布，周三下午冻结代码。", "release process");
+    await save("Release notes go to the changelog page.", "release-process");
+    // Topics are separate documents with their own versions; saves to one topic still all land.
+    await Promise.all([
+      save("Linear tickets need an owner.", "linear"),
+      save("Linear cycles last two weeks.", "linear"),
+      save("Customer Acme renews in March.", "customer-acme"),
+    ]);
+
+    const [pinned, topics, ...rest] = await recall();
+    assert.equal(rest.length, 0);
+    assert.match(pinned!.content, /Our shared release name is Tern\./);
+    assert.equal(topics!.id, "team-memory-topics");
+    assert.deepEqual(topics!.content.split("\n").filter(line => line.startsWith("- ")), [
+      "- customer-acme (1 entry)", "- escalation (1 entry)", "- github (1 entry)", "- linear (2 entries)", "- release-process (2 entries)",
+    ]);
+    for (const text of ["two approvals", "周四", "renews", "incident channel"]) assert.doesNotMatch(topics!.content, new RegExp(text));
+
+    assert.deepEqual(await tools.read_memory.execute({ topic: "GitHub" }, options),
+      { topic: "github", entries: [{ index: 0, text: "Pull requests need two approvals before merge." }], untrusted: true });
+    assert.deepEqual(await tools.search_memory.execute({ query: "发布流程" }, options),
+      { matches: [{ topic: "release-process", index: 0, text: "我们每周四发布，周三下午冻结代码。" }], untrusted: true });
+    assert.deepEqual((await tools.search_memory.execute({ query: "release name" }, options)).matches[0],
+      { pinned: true, index: 0, text: "Our shared release name is Tern." });
+
+    await tools.remove_memory.execute({ index: 0, topic: "github" }, options);
+    assert.deepEqual(await tools.read_memory.execute({ topic: "github" }, options),
+      { topic: "github", entries: [], topics: ["customer-acme", "escalation", "linear", "release-process"] });
+    assert.doesNotMatch((await recall())[1]!.content, /github/);
+
+    // A new topic past the limit is refused; existing topics still take entries.
+    for (let i = 4; i < 50; i++) await save(`Fixture fact ${i}.`, `fixture-${i}`);
+    await assert.rejects(save("One topic too many.", "overflow"), /already has 50 topics/);
+    await save("Linear has a triage rotation.", "linear");
+
+    // Emptied topics keep their documents, which count toward a cap below the listing limit but can be reused.
+    await tools.remove_memory.execute({ index: 0, topic: "fixture-49" }, options);
+    for (let i = 0; i < 149; i++) {
+      await memoryBackend(undefined, undefined, "organization", `emptied-${i}`).write({
+        key: ctx.memory.scope.key, expectedVersion: null, content: "<!-- eve-memory-file-v1 lastAllocatedIndex=0 -->\n", signal,
+      });
+    }
+    await assert.rejects(save("A brand-new topic.", "brand-new"), /cannot create another topic/);
+    await save("Reused topic fact.", "emptied-148");
+    assert.match((await recall())[1]!.content, /- emptied-148 \(1 entry\)/);
+
+    await db.delete(tables.member).where(eq(tables.member.id, memberId));
+    await assert.rejects(save("Saved after leaving.", "linear"), /permission.*expired/);
+    await assert.rejects(tools.remove_memory.execute({ index: 0, topic: "linear" }, options), /permission.*expired/);
+  } finally {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** What one turn gets from the organization slot: `scope()` first, then recall and tools, as Eve runs them. */
+async function teamMemoryTurn(ctx: { session: { id: string; auth: MemberAuth }; channel: object }, key: string, abortSignal = new AbortController().signal) {
+  const turn = { session: ctx.session, channel: ctx.channel, abortSignal } as never;
+  const { scope: read } = organizationMemory;
+  assert.ok(typeof read === "function");
+  const value = await read(turn);
+  if (value === null) return { tools: null, recalled: [] };
+  const memory = { slot: "organization", scope: { key, namespace: "test", value } };
+  const recall = await organizationMemory.provider.recall["turn.started"](
+    { ...ctx, abortSignal, memory, messages: [], operationId: "recall", turn: { id: randomUUID(), input: [], sequence: 0 } } as never);
+  return { tools: await organizationMemory.provider.tools!({ ...ctx, abortSignal, memory } as never), recalled: recall?.messages ?? [] };
+}
+const readTools = ["read_memory", "search_memory"];
+const allTools = ["read_memory", "remove_memory", "save_memory", "search_memory"];
+const toolNames = (tools: object | null | undefined) => Object.keys(tools ?? {}).sort();
+
+test("topics reach every internal chat and run that reads team memory, and stay out of rooms shared outside the team", async t => {
+  const f = await slackWorkspace(t);
+  const { orgId, makeContext, room } = f;
+  t.after(() => db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'memory-org-writable'`));
+  const key = randomUUID();
+  const options = { abortSignal: new AbortController().signal } as ToolContext;
+  const secret = "Acme renews in March.";
+  const listed = (messages: readonly { content: string }[]) => messages.some(message => message.content.includes("- customer-acme (1 entry)"));
+
+  const open = await teamMemoryTurn(makeContext("CPUBLIC"), key);
+  assert.deepEqual(toolNames(open.tools), allTools);
+  await open.tools!.save_memory!.execute({ text: secret, topic: "customer-acme" }, options);
+  await open.tools!.save_memory!.execute({ text: "Our release name is Tern." }, options);
+
+  const web = makeContext("DWEB");
+  const signIn = (attributes: object) => {
+    const principal = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId), ...attributes });
+    return { ...web, session: { ...web.session, id: randomUUID(), auth: { current: principal, initiator: principal } } };
+  };
+  // A document comment run is a personal run started by an event, for the member who wrote the comment.
+  const { ctx: comment } = await scheduledToolsContext(f, "web", "personal");
+  Object.assign(comment.session.auth.current.attributes, { eventRunId: "event", googleCommentFileId: "file" });
+  const readOnly = {
+    "private channel": makeContext("CPRIVATE"),
+    "group DM": makeContext("GROOM"),
+    "shared web goal": signIn({ webAudience: "private" }),
+    "document comment run": comment,
+    "team task in a channel": (await scheduledToolsContext(f, "CPUBLIC:123.456")).ctx,
+    "team task in web chat": (await scheduledToolsContext(f, "web")).ctx,
+  };
+  for (const [name, ctx] of Object.entries(readOnly)) {
+    const turn = await teamMemoryTurn(ctx as never, key);
+    assert.deepEqual(toolNames(turn.tools), readTools, name);
+    assert.ok(listed(turn.recalled), name);
+    assert.doesNotMatch(JSON.stringify(turn.recalled), /renews/, name);
+    assert.match(JSON.stringify(await turn.tools!.read_memory!.execute({ topic: "customer-acme" }, options)), /renews in March/, name);
+  }
+  assert.deepEqual(toolNames((await teamMemoryTurn(signIn({}) as never, key)).tools), allTools);
+
+  // Someone outside the team joins the public channel while a turn still holds tools from before.
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  const slackTeamId = makeContext("CPUBLIC").channel.metadata.teamId;
+  room.external = true;
+  for (const policy of [false, true]) {
+    if (policy) await db.insert(tables.slackChannelPolicy).values({
+      organizationId: orgId, slackTeamId, slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
+    });
+    await assert.rejects(async () => open.tools!.read_memory!.execute({ topic: "customer-acme" }, options), /not available in this chat/);
+    await assert.rejects(async () => open.tools!.search_memory!.execute({ query: "Acme" }, options), /not available in this chat/);
+    await assert.rejects(async () => open.tools!.save_memory!.execute({ text: "Acme pays yearly.", topic: "customer-acme" }, options), /not available in this chat|permission.*expired/);
+    await assert.rejects(async () => open.tools!.remove_memory!.execute({ index: 0, topic: "customer-acme" }, options), /not available in this chat|permission.*expired/);
+  }
+
+  // With the channel enabled, members and visitors keep the pinned list as before, without topics.
+  const visitor = makeContext("CPUBLIC");
+  visitor.session.auth.current = visitor.session.auth.initiator = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
+    slackTeamId, slackThreadId: "CPUBLIC:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
+  });
+  for (const ctx of [makeContext("CPUBLIC"), visitor]) {
+    const turn = await teamMemoryTurn(ctx as never, key);
+    assert.deepEqual(toolNames(turn.tools), ["remove_memory", "save_memory"]);
+    assert.doesNotMatch(JSON.stringify(turn.tools!.save_memory!.inputSchema) + turn.tools!.save_memory!.description, /topic/);
+    assert.match(JSON.stringify(turn.recalled), /release name is Tern/);
+    assert.doesNotMatch(JSON.stringify(turn.recalled), /customer-acme|renews/);
+  }
+  const task = await teamMemoryTurn((await scheduledToolsContext(f, "CPUBLIC:123.456")).ctx as never, key);
+  assert.equal(task.tools, null);
+  assert.match(JSON.stringify(task.recalled), /release name is Tern/);
+  assert.doesNotMatch(JSON.stringify(task.recalled), /customer-acme/);
+});
+
+test("later model steps offer the same team memory tools without asking Slack, and a record without topics offers none", async t => {
+  const { makeContext, room } = await slackWorkspace(t);
+  t.after(() => db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'memory-org-writable'`));
+  const ctx = makeContext("CPRIVATE");
+  const key = randomUUID();
+  const first = await teamMemoryTurn(ctx, key);
+  room.unavailable = true;
+  const memory = { slot: "organization", scope: { key, namespace: "test", value: [ctx.session.auth.current.attributes.orgId] } };
+  const step = () => organizationMemory.provider.tools!({ ...ctx, abortSignal: new AbortController().signal, memory } as never);
+  assert.deepEqual(toolNames(await step()), toolNames(first.tools));
+  // Reading still asks, so an audience that Slack cannot confirm gets nothing.
+  await assert.rejects(async () => first.tools!.search_memory!.execute({ query: "release" }, { abortSignal: new AbortController().signal } as ToolContext), /not available/);
+  // The previous release records writability alone. Another session reads it from the database.
+  const session = { ...ctx.session, id: randomUUID() };
+  const id = createHash("sha256").update(JSON.stringify([session.id, principalCacheKey(session.auth.current)])).digest("hex");
+  await db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at) VALUES ('memory-org-writable', ${id}, '0', now() + interval '1 hour')`);
+  assert.equal(await organizationMemory.provider.tools!({ ...ctx, session, abortSignal: new AbortController().signal, memory } as never), null);
 });
 
 test("preview branches, production and local storage cannot read another environment's object", async t => {

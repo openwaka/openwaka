@@ -26,6 +26,7 @@ import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { eventDestination } from "./event-destination";
 import { memoryGrant } from "./memory-scope";
 import personalContext from "../instructions/personal-context";
+import organizationMemory from "../memory/organization";
 import connectors from "../tools/connectors";
 import triggers from "../tools/event_triggers";
 import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
@@ -958,6 +959,8 @@ test("only a source account can supply private reads to a channel, without perso
   assert.deepEqual(await sandboxSpace(call.session.auth as never), { kind: "org", organizationId: w.orgId });
   assert.equal(await memoryGrant("personal", call.session.auth as never, call.abortSignal), undefined);
   assert.ok(await memoryGrant("organization", call.session.auth as never, call.abortSignal));
+  const teamMemory = await organizationMemory.provider.tools!({ ...call, memory: { slot: "organization", scope: { key: id, namespace: "test", value: [w.orgId] } } } as never);
+  assert.deepEqual(Object.keys(teamMemory ?? {}).sort(), ["read_memory", "search_memory"]);
   const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
   const query = { scope: "personal", account: "Support", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
   assert.equal(await action.approval.request({ ...call, toolInput: query }), "not-applicable");

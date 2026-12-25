@@ -498,7 +498,7 @@ test("verified external participants use team capabilities and host credits with
   const tool = ctx as unknown as ToolContext;
   await assert.rejects(async () => connectors.connector_execute_action.execute({ scope: "personal", actionId: "gmail.get", input: {} }, tool), /direct chat/);
   const grant = (slot: "organization" | "personal" | "channel") => memoryGrant(slot, auth, ctx.abortSignal);
-  assert.deepEqual(await grant("organization"), { scope: [orgId], writable: true });
+  assert.deepEqual(await grant("organization"), { scope: [orgId], writable: true, external: true });
   assert.deepEqual(await grant("channel"), { scope: [orgId, "slack", teamId, "CPUBLIC"], writable: true });
   assert.equal(await grant("personal"), undefined);
   await grantManualCredits(orgId, BigInt(10));

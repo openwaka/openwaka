@@ -153,15 +153,3 @@ export function adsDisconnectPrompt(platform: string, connection: string, locale
   if (locale === "de") return `${name}-Verbindung „${account}“ des Teams trennen?\nWaka verliert den Zugriff darauf. Kampagnen laufen auf der Plattform weiter.`;
   return `Disconnect the team's ${name} connection "${account}"?\nWaka loses access to it. Campaigns keep running on the platform.`;
 }
-
-const SIGN_IN_DM: Record<Locale, (platform: string, url: string) => string> = {
-  en: (platform, url) => `[Connect ${platform} for the team](${url})\n\nBefore you approve access, check which ${platform} account this browser is signed in to: that is the one that gets connected. Everyone on the team can then use its ad accounts in Waka, which asks before every change.\n\nThe link works only for a short time, so don't forward it. When you're done, tell me in the chat where you asked.`,
-  zh: (platform, url) => `[为团队连接 ${platform}](${url})\n\n授权前，请先看清这个浏览器当前登录的是哪个 ${platform} 账号：连上的就是它。连接后，团队里的每个人都可以在 Waka 里使用它的广告账户，每次改动前 Waka 都会先问。\n\n链接很快会失效，请不要转发。完成后，回到刚才的聊天里告诉我一声。`,
-  "pt-BR": (platform, url) => `[Conectar ${platform} para a equipe](${url})\n\nAntes de autorizar, confira em qual conta do ${platform} este navegador está conectado: é essa que será vinculada. Depois disso, todos da equipe poderão usar as contas de anúncios dela na Waka, que pede confirmação antes de cada alteração.\n\nO link vale por pouco tempo, então não o encaminhe. Quando terminar, me avise na conversa em que você pediu.`,
-  de: (platform, url) => `[${platform} für das Team verbinden](${url})\n\nPrüfen Sie vor der Freigabe, mit welchem ${platform}-Konto dieser Browser angemeldet ist: Genau dieses wird verbunden. Danach kann jeder im Team die zugehörigen Werbekonten in Waka verwenden. Vor jeder Änderung fragt Waka nach.\n\nDer Link gilt nur kurze Zeit, leiten Sie ihn also nicht weiter. Sagen Sie mir danach in dem Chat Bescheid, in dem Sie gefragt haben.`,
-};
-
-/** The private message that carries a sign-in link an admin asked for in a shared chat. */
-export function adsSignInDm(platform: string, url: string, locale: Locale) {
-  return SIGN_IN_DM[locale](adsPlatformName(platform), url.replace(/\(/g, "%28").replace(/\)/g, "%29"));
-}

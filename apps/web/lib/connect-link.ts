@@ -13,8 +13,14 @@ export const CONNECT_LINK_TTL_MS = 60 * 60 * 1000;
 export const CONNECT_COOKIE_PREFIX = "waka_connect_";
 
 export type ConnectScope = "personal" | "team";
-type ConnectKind = "connector" | "channel";
+/** Accounts that AIsa holds for the team (agent/lib/aisa-sign-in.ts): `service` is the platform. */
+export type AisaProduct = "ads" | "social";
+export type ConnectKind = "connector" | "channel" | AisaProduct;
 export type ChatAppChannel = "whatsapp" | "telegram" | "imessage" | "slack";
+
+export function isAisaProduct(value: unknown): value is AisaProduct {
+  return value === "ads" || value === "social";
+}
 
 export function isChatAppChannel(value: string): value is ChatAppChannel {
   return value === "whatsapp" || value === "telegram" || value === "imessage" || value === "slack";
@@ -111,7 +117,7 @@ function open(purpose: string, sealed: string): Record<string, unknown> | null {
 function readLink(value: Record<string, unknown> | null, now: number): ConnectLink | null {
   if (!value) return null;
   const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, missingAccess, roomSession, callbackUrl, expiresAt } = value;
-  if ((kind !== undefined && kind !== "connector" && kind !== "channel") ||
+  if ((kind !== undefined && kind !== "connector" && kind !== "channel" && !isAisaProduct(kind)) ||
       typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
       typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" ||
       (scope !== "personal" && scope !== "team") || typeof callbackUrl !== "string" || !callbackUrl.startsWith("http") ||
@@ -120,7 +126,7 @@ function readLink(value: Record<string, unknown> | null, now: number): ConnectLi
   if (kind === "channel") {
     if (!isChatAppChannel(service)) return null;
     if ((service !== "slack" && scope !== "personal") || (service === "slack" && scope !== "team")) return null;
-  } else if (!SERVICE_ID_RE.test(service)) return null;
+  } else if (!SERVICE_ID_RE.test(service) || (isAisaProduct(kind) && scope !== "team")) return null;
   return {
     ...(kind ? { kind } : {}),
     orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}),

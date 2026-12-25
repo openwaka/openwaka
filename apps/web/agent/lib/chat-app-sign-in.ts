@@ -1,14 +1,8 @@
 import { createHash } from "node:crypto";
-import {
-  ConnectionAuthorizationFailedError,
-  ConnectionAuthorizationRequiredError,
-  defineInteractiveAuthorization,
-} from "eve/connections";
 
-import { connectLinkUrl, CONNECT_LINK_TTL_MS, type ChatAppChannel } from "../../lib/connect-link";
-import { rememberConnectOrigin } from "../../lib/connect-origin";
+import { CONNECT_LINK_TTL_MS, type ChatAppChannel } from "../../lib/connect-link";
 import { type Locale } from "../../lib/locale";
-import { signInEndsAt, type ConnectTarget } from "./connector-sign-in";
+import { finishedLinkSignIn, linkSignIn, type ConnectTarget, type GetToken } from "./connector-sign-in";
 
 /**
  * Connecting a chat app (a personal WhatsApp, Telegram or iMessage link, or the Slack team install) from inside chat.
@@ -73,77 +67,21 @@ export function chatAppAuthKey(target: Pick<ChatAppConnectTarget, "channel" | "c
   return `chat-app:${target.channel}:${call}`;
 }
 
-async function completeChatAppSignIn(name: string, params: Record<string, string | undefined>) {
-  const { outcome, connection, error } = params;
-  if (outcome !== "connected" || !connection) {
-    throw new ConnectionAuthorizationFailedError(name, {
-      reason: error && /^[a-z_]{1,60}$/.test(error) ? error : "connect_failed",
-      retryable: false,
-    });
-  }
-  return { token: connection, expiresAt: Date.now() + 60_000 };
-}
-
-export function chatAppSignIn(target: ChatAppConnectTarget, env: Record<string, string | undefined> = process.env) {
-  const name = chatAppAuthKey(target);
-  const displayName = chatAppDisplayName(target.channel);
-  return defineInteractiveAuthorization({
-    displayName,
-    async getToken() {
-      throw new ConnectionAuthorizationRequiredError(name);
+export function chatAppSignIn(target: ChatAppConnectTarget, env?: Record<string, string | undefined>) {
+  const { orgId, userId, memberId, channel, locale, session } = target;
+  return linkSignIn(chatAppAuthKey(target), {
+    userId, locale, session, displayName: chatAppDisplayName(channel), instructions: chatAppSignInInstructions(channel, locale),
+    link: {
+      kind: "channel", orgId, userId, memberId, service: channel, scope: channel === "slack" ? "team" : "personal",
+      expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
     },
-    async startAuthorization({ principal, callbackUrl }) {
-      if (principal.type !== "user" || principal.id !== target.userId) {
-        throw new ConnectionAuthorizationFailedError(name, { reason: "identity_changed", retryable: false });
-      }
-      const url = connectLinkUrl({
-        kind: "channel",
-        orgId: target.orgId,
-        userId: target.userId,
-        memberId: target.memberId,
-        service: target.channel,
-        scope: target.channel === "slack" ? "team" : "personal",
-        callbackUrl,
-        expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
-      }, env);
-      if (!url) throw new ConnectionAuthorizationFailedError(name, { reason: "link_unavailable", retryable: false });
-      if (target.session) await rememberConnectOrigin(callbackUrl, target.session, { name: displayName, then: "ask", locale: target.locale }, signInEndsAt());
-      return {
-        challenge: {
-          url,
-          displayName,
-          instructions: chatAppSignInInstructions(target.channel, target.locale),
-        },
-      };
-    },
-    completeAuthorization: ({ callback }) => completeChatAppSignIn(name, callback.params),
-  });
+  }, env);
 }
-
-class NoFinishedChatAppSignIn extends Error {}
 
 /**
  * Probe whether this exact tool call already finished its sign-in callback so resumed turns
  * settle eve's sign-in once without starting a second sign-in.
  */
-export async function finishedChatAppSignIn(
-  getToken: (provider: ReturnType<typeof defineInteractiveAuthorization>, options: { authKey: string }) => Promise<{ token: string }>,
-  target: Pick<ChatAppConnectTarget, "channel" | "callId">,
-): Promise<string | null> {
-  const name = chatAppAuthKey(target);
-  const probe = defineInteractiveAuthorization({
-    async getToken() {
-      throw new NoFinishedChatAppSignIn();
-    },
-    async startAuthorization() {
-      throw new NoFinishedChatAppSignIn();
-    },
-    completeAuthorization: ({ callback }) => completeChatAppSignIn(name, callback.params),
-  });
-  try {
-    return (await getToken(probe, { authKey: name })).token;
-  } catch (error) {
-    if (error instanceof NoFinishedChatAppSignIn) return null;
-    throw error;
-  }
+export function finishedChatAppSignIn(getToken: GetToken, target: Pick<ChatAppConnectTarget, "channel" | "callId">): Promise<string | null> {
+  return finishedLinkSignIn(getToken, chatAppAuthKey(target));
 }

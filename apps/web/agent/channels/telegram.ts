@@ -46,7 +46,7 @@ import {
 } from "../lib/telegram-progress";
 import { telegramIntake } from "../lib/telegram-intake";
 import type { SignInScope } from "../lib/connector-sign-in";
-import { parseSignInTarget, resolveSignInLocale } from "../lib/slack-sign-in";
+import { parseSignInTarget, resolveSignInLocale, signInClass, signInProvider } from "../lib/slack-sign-in";
 import {
   connectedAccount, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, signInRetryPage, type SignInMember,
 } from "../lib/telegram-sign-in";
@@ -458,15 +458,15 @@ handlers["interaction.opened"] = async (event, ctx) => {
   // Kept with the card: the turn that settles it may run under another auth (the web callback resumes it).
   const member = signInMember(ctx.session?.auth?.current?.attributes);
   const connector = target.kind === "connector" ? target : undefined;
-  const scope = connector ? connector.scope : "choose";
-  const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
+  const scope = target.kind === "chat-app" ? "choose" : target.scope;
+  const serviceName = signIn.displayName ?? signInProvider(target);
   // The instructions are already in the chat's language; the account setting is only a fallback.
   const locale = resolveSignInLocale(signIn.instructions, target, serviceName, await signInLocale(member));
   const openedAt = new Date().toISOString();
   try {
     const { id } = await ctx.telegram.post(signInCard({ locale, scope, service: serviceName, url: signIn.url, instructions: connector ? undefined : signIn.instructions }));
     if (member) captureProductEvent("waka_connection_prompt_presented", { ...member, source: "agent", key: interactionId }, {
-      kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "telegram",
+      ...signInClass(target), source_surface: "telegram",
     });
     ctx.state.connectorSignIns = {
       ...ctx.state.connectorSignIns, [interactionId]: {

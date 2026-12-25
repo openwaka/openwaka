@@ -1,8 +1,9 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import { CONNECT_LINK_TTL_MS, isChatAppChannel, type ChatAppChannel, type ConnectScope } from "../../lib/connect-link";
+import { CONNECT_LINK_TTL_MS, isAisaProduct, isChatAppChannel, type AisaProduct, type ChatAppChannel, type ConnectScope } from "../../lib/connect-link";
 import type { Locale } from "../../lib/locale";
+import { aisaSignInLocale } from "./aisa-sign-in";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
 import { instructionsLocale, type SignInScope } from "./connector-sign-in";
 import { reviewModalCopy } from "./slack-review-modal";
@@ -23,7 +24,8 @@ import { parseConnectorSignIn, signInEnding, signInPageLabel, type ConnectedAcco
 
 export type ParsedSignInTarget =
   | { kind: "connector"; service: string; scope: SignInScope; connectionId?: string }
-  | { kind: "chat-app"; channel: ChatAppChannel; scope: ConnectScope };
+  | { kind: "chat-app"; channel: ChatAppChannel; scope: ConnectScope }
+  | { kind: AisaProduct; service: string; scope: "team" };
 
 export const SLACK_SIGN_IN_OPEN_ACTION_ID = "waka_sign_in:open";
 export const SLACK_SIGN_IN_CANCEL_ACTION_ID = "waka_sign_in:cancel";
@@ -57,7 +59,7 @@ type TrackedSlackSignIn = {
   channelId: string;
   /** Message ts of the DM card (mode === "dm"). */
   ts?: string;
-  kind: "connector" | "chat-app";
+  kind: ParsedSignInTarget["kind"];
   provider: string;
   serviceName: string;
   scope: SignInScope;
@@ -86,7 +88,20 @@ export function parseSignInTarget(name: string | undefined): ParsedSignInTarget 
   if (connector) return { kind: "connector", ...connector };
   const chatApp = parseChatAppSignIn(name);
   if (chatApp) return { kind: "chat-app", ...chatApp };
+  const [product, platform, call, ...rest] = name?.split(":") ?? [];
+  if (isAisaProduct(product) && platform && call && !rest.length) return { kind: product, service: platform, scope: "team" };
   return null;
+}
+
+/** The service's ID when the sign-in brings no name of its own. */
+export function signInProvider(target: ParsedSignInTarget): string {
+  return target.kind === "chat-app" ? target.channel : target.service;
+}
+
+/** How product analytics name what a sign-in connects. */
+export function signInClass(target: ParsedSignInTarget) {
+  if (target.kind === "chat-app") return { kind: "channel", provider_class: target.channel } as const;
+  return { kind: "connector", provider_class: target.kind === "connector" ? "catalog" : target.kind } as const;
 }
 
 export function resolveSignInLocale(
@@ -98,6 +113,7 @@ export function resolveSignInLocale(
   if (target.kind === "connector") {
     return instructionsLocale(instructions, serviceName, target.scope) ?? fallback;
   }
+  if (target.kind !== "chat-app") return aisaSignInLocale(target.kind, target.service, instructions ?? "") ?? fallback;
   if (instructions) {
     const locales: Locale[] = ["zh", "en", "pt-BR", "de"];
     const matched = locales.find((locale) => chatAppSignInInstructions(target.channel, locale) === instructions);

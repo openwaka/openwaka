@@ -21,6 +21,7 @@ import { authClient } from "@/lib/auth/client";
 import { loginHref } from "@/lib/auth/post-auth-destination";
 import { errorCopyKey } from "@/lib/error-copy";
 import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-name";
+import type { ConnectKind } from "@/lib/connect-link";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -28,7 +29,7 @@ import type { AdminApproval } from "@/lib/microsoft-approval";
 
 export type ConnectRequest = {
   token: string;
-  kind: "connector" | "channel";
+  kind: ConnectKind;
   scope: "personal" | "team";
   /** The person picks here who the new account is for; `scope` is selected first. */
   chooseScope?: boolean;

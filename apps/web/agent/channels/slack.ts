@@ -61,7 +61,9 @@ import {
   postSlackSignInCard,
   readSlackSignInSettled,
   resolveSignInLocale,
+  signInClass,
   signInEnding,
+  signInProvider,
   slackSignInEndedCard,
   slackSignInEndedModal,
   slackSignInModal,
@@ -969,7 +971,7 @@ const slack = slackChannel({
             const isDm = channelId.startsWith("D");
             const member = signInMember(attrs);
             const inThread = isDm || !externalTurn(ctx);
-            const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
+            const serviceName = signIn.displayName ?? signInProvider(target);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
             const cancel = turnId
@@ -993,7 +995,7 @@ const slack = slackChannel({
             const presented = () => {
               if (member) captureProductEvent("waka_connection_prompt_presented", {
                 ...member, source: "slack", key: event.data.interactionId,
-              }, { kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "slack" });
+              }, { ...signInClass(target), source_surface: "slack" });
             };
             const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
             const verified = slackWebhookContext.getStore()?.connection;
@@ -1021,7 +1023,7 @@ const slack = slackChannel({
                   channelId: posted.channelId,
                   ts: posted.ts,
                   kind: target.kind,
-                  provider: target.kind === "connector" ? target.service : target.channel,
+                  provider: signInProvider(target),
                   serviceName,
                   scope: target.scope,
                   ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
@@ -1043,7 +1045,7 @@ const slack = slackChannel({
                 mode: "ephemeral",
                 channelId,
                 kind: target.kind,
-                provider: target.kind === "connector" ? target.service : target.channel,
+                provider: signInProvider(target),
                 serviceName,
                 scope: target.scope,
                 ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),

@@ -4,7 +4,7 @@ import { fixture } from "./fixture";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { action } from "./events";
-import { begin, click, has, next, selectedOption, stopWaiting } from "./flows";
+import { begin, connectLink, has, next, selectedOption, stopWaiting } from "./flows";
 import { nodes, visibleText } from "./assertions";
 import { id } from "./slack-api";
 
@@ -21,16 +21,16 @@ export default defineEval<typeof config>({
         !f.receipts.length, "the thread shows a team sign-in that waits for Bob before reading");
       if (msg) {
         const button = nodes(msg.blocks).find(n => n.action_id === open)!;
-        const url = new URL(String(button.url));
-        const token = url.pathname.split("/").at(-1)!;
-        const { openConnectLink } = await import("../../lib/connect-link");
-        const link = openConnectLink(token);
-        f.check(url.origin === f.origin && link?.scope === "team" && link.userId === f.bob.user, "signed team authorization for Bob");
+        f.check(!button.url, "the card in the thread holds no link");
         const wrong = action(f, msg, f.users.bob, button);
         await f.send({ ...wrong, team: { id: id("T") } });
         f.check(!(await f.sql("SELECT 1 FROM chat_state_cache WHERE key_prefix='slack-sign-in-response-url' AND cache_key=$1", button.value)).length,
           "N4 wrong installation has no callback state");
-        await click(f, msg, open, "bob");
+        const { token, notice } = await connectLink(f, msg, "bob");
+        const { openConnectLink } = await import("../../lib/connect-link");
+        const link = openConnectLink(token);
+        f.check(link?.scope === "team" && link.userId === f.bob.user && link.slack?.userId === f.users.bob && notice.channel === msg.channel,
+          "pressing Connect gives Bob a private team authorization");
         // The web companion imports Next subpaths that require Node's CJS resolution.
         const web = resolve("package.json");
         const { require: load } = createRequire(web)("tsx/cjs/api");
@@ -56,7 +56,7 @@ export default defineEval<typeof config>({
           if (oauth.status !== 302 || callback.href !== f.origin + "/connect/callback") throw new Error("Expected local sign-in return URI");
           const done = await fetch(callback, { ...init, headers: { cookie } });
           const redirect = new URL(done.headers.get("location") ?? "", f.origin);
-          if (done.status !== 303 || !redirect.search.includes("connected") || redirect.search.includes("failed"))
+          if (done.status !== 303 || redirect.origin !== "https://slack.com" || redirect.searchParams.get("channel") !== msg.channel)
             throw new Error("Sign-in callback did not complete " + redirect.searchParams.get("state"));
           const result = await next(f, read, start);
           const rows = await f.sql('SELECT * FROM connection WHERE "organizationId"=$1 AND provider=\'linear\' AND status=\'active\'', f.org);

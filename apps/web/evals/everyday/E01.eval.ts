@@ -1,6 +1,6 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
-import { begin, click, has, next, stopWaiting } from "../slack/flows";
+import { begin, connectLink, has, next, stopWaiting } from "../slack/flows";
 import { nodes } from "../slack/assertions";
 import { accounts, complete, start } from "./connect";
 import { everyday, room } from "./fixture";
@@ -22,8 +22,8 @@ export default defineEval<typeof config>({
           s.script = (_, i) => i === from ? [{ toolName: "connector_connect", input: { service: "linear", scope: "team" } }] : "Done.";
           const flow = await begin(s, "Connect our issue tracker.", { actor });
           const card = flow.posts.find(m => has(m, "waka_sign_in:open"));
-          const url = nodes(card?.blocks).find(n => n.action_id === "waka_sign_in:open")?.url;
-          const token = url && new URL(String(url)).origin === s.origin ? new URL(String(url)).pathname.split("/").at(-1) : undefined;
+          f.check(!nodes(card?.blocks).some(n => n.url), "the card holds no link");
+          const token = card && (await connectLink(s, card, actor)).token;
           return { flow, card, token, link: token ? openConnectLink(token) : null,
             result: JSON.stringify(flow.turn.toolCalls.find(c => c.name === "connector_connect")?.output) };
         };
@@ -42,7 +42,6 @@ export default defineEval<typeof config>({
         f.check(!!b.card && s.messages.includes(b.card) && !!b.card.thread_ts && b.link?.scope === "team" && b.link.userId === s.bob.user &&
           b.flow.turn.interactions.length === 1, "one admin challenge in the thread");
         if (!b.token || !b.card) return stopWaiting(s, b.flow);
-        await click(s, b.card, "waka_sign_in:open", "bob");
         await f.sql("UPDATE member SET role='member' WHERE id=$1", s.bob.member);
         f.check((await start(admin, b.token)).state, "stale admin role denied", "admin_required");
         await f.sql("UPDATE member SET role='admin' WHERE id=$1", s.bob.member);

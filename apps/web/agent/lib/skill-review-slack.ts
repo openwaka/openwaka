@@ -19,8 +19,8 @@ function parsed(value: string | undefined): { id?: string; revision?: string; pa
   try { return JSON.parse(value ?? "{}") ?? {}; } catch { return {}; }
 }
 
-/** The person who clicked, as a current admin of this team. The buttons name a draft and never grant access to it. */
-async function clickingAdmin(payload: Payload, connection: SlackWebhookConnection) {
+/** The person who clicked and whether they are an admin of this team now. The buttons name a draft and never grant access to it. */
+export async function clickingAdmin(payload: Payload, connection: SlackWebhookConnection) {
   const slackUserId = payload.user?.id;
   if (!slackUserId || payload.team?.id !== connection.slackTeamId) return null;
   const member = await resolveSlackMember(slackUserId, connection.slackTeamId, false, true);

@@ -77,20 +77,27 @@ const stillAdmin = async (organizationId: string, admin: Admin) => !!await db.qu
   where: { id: admin.id, organizationId, userId: admin.user.id, role: "admin", user: { email: admin.user.email } }, columns: { id: true },
 });
 
-async function sendSlackCard(organizationId: string, admin: Admin, draft: Draft, locale: Locale) {
+/** Posts a card in an admin's own Slack DM. Null when they are not a full member of the connected workspace or Slack did not take it. */
+export async function postSlackAdminCard(organizationId: string, admin: Admin, card: Record<string, unknown>) {
   const link = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
-  if (!link) return false;
+  if (!link) return null;
   const signal = AbortSignal.timeout(SEND_MS);
   const connection = await slackConnectionForTeam(link.slackTeamId, true);
-  if (connection?.organizationId !== organizationId) return false;
+  if (connection?.organizationId !== organizationId) return null;
   const { botToken } = connection;
   const person = await scheduledSlackMember(botToken, link.slackTeamId, organizationId, admin.user.email, undefined, signal);
-  if (person?.id !== admin.id || !/^[UW][A-Z0-9]+$/.test(person.slackUserId) || !await stillAdmin(organizationId, admin)) return false;
+  if (person?.id !== admin.id || !/^[UW][A-Z0-9]+$/.test(person.slackUserId) || !await stillAdmin(organizationId, admin)) return null;
   // A Slack user ID opens their DM. Never accept a channel ID as the destination.
-  const post = await requestSlack({ botToken, signal }, "chat.postMessage", { channel: person.slackUserId, ...slackSkillCard(draft, locale) });
-  if (!post.ok) console.warn("[skills] Slack refused a review card", post.error);
-  if (!post.ok || typeof post.channel !== "string" || !/^D[A-Z0-9]+$/.test(post.channel) || typeof post.ts !== "string") return false;
-  await saveCard(draft.id, admin.user.id, { platform: "slack", teamId: link.slackTeamId, channel: post.channel, ts: post.ts, locale });
+  const post = await requestSlack({ botToken, signal }, "chat.postMessage", { channel: person.slackUserId, ...card });
+  if (!post.ok) console.warn("[admin card] Slack refused a card", post.error);
+  if (!post.ok || typeof post.channel !== "string" || !/^D[A-Z0-9]+$/.test(post.channel) || typeof post.ts !== "string") return null;
+  return { teamId: link.slackTeamId, channel: post.channel, ts: post.ts };
+}
+
+async function sendSlackCard(organizationId: string, admin: Admin, draft: Draft, locale: Locale) {
+  const posted = await postSlackAdminCard(organizationId, admin, slackSkillCard(draft, locale));
+  if (!posted) return false;
+  await saveCard(draft.id, admin.user.id, { platform: "slack", ...posted, locale });
   return true;
 }
 

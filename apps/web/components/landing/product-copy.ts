@@ -5,7 +5,7 @@ import type { SolutionPageId } from "@/lib/landing-path";
  * messages/<locale>.json, read through next-intl (components/landing/messages.ts).
  *
  * `/product` says only how Waka works, as a coworker the whole team shares; the work it does for a job or an industry is
- * in Solutions: the audience pages (agencies and media buyers, e-commerce brands, small businesses) next to the skill
+ * in Solutions: the audience pages (agencies, e-commerce brands, software and tech teams) next to the skill
  * playbooks. The task pages that used to sit under `/product/<task>` redirect to the matching Solutions page (next.config.ts).
  *
  * Like copy.ts, the copy states shipped behavior only. Where WhatsApp is set up, it works for numbers from Brazil, the EU

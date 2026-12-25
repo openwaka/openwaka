@@ -25,6 +25,13 @@ const nextConfig: NextConfig = {
       "lead-lists": "/solutions/b2b-lead-finder",
       influencers: "/solutions/influencer-outreach",
     };
+    // Solutions pages that left the site. The small-business page gave way to the software and tech page; its sample and
+    // first task were the lead-list playbook. The second is a playbook whose article is unpublished
+    // (UNPUBLISHED_SOLUTION_SLUGS in lib/skill-solutions.ts) and may return, so its redirect is temporary.
+    const retiredSolutionPages = [
+      { page: "small-business", destination: "/solutions/b2b-lead-finder", permanent: true },
+      { page: "cn-content-research", destination: "/playbooks", permanent: false },
+    ];
     // These redirects precede proxy.ts. Let the share host forward non-reader paths intact to the app.
     const shareHost = docsPublicHost()?.replaceAll(".", "\\.");
     const appOnly = shareHost ? {
@@ -47,6 +54,9 @@ const nextConfig: NextConfig = {
       ]),
       ...Object.entries(movedProductPages).flatMap(([page, destination]) =>
         ["", "/zh", "/pt-br", "/de"].map((prefix) => ({ ...appOnly, source: `${prefix}/product/${page}`, destination: `${prefix}${destination}`, permanent: true })),
+      ),
+      ...retiredSolutionPages.flatMap(({ page, destination, permanent }) =>
+        ["", "/zh", "/pt-br", "/de"].map((prefix) => ({ ...appOnly, source: `${prefix}/solutions/${page}`, destination: `${prefix}${destination}`, permanent })),
       ),
     ];
   },

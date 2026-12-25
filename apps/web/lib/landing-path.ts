@@ -17,7 +17,7 @@ export function isEasternVisitor(now = new Date()) {
 }
 
 /** Solution pages (`/solutions/<page>`), in menu order: the primary team audiences that Waka serves. */
-export const SOLUTION_PAGES = ["agencies", "ecommerce", "small-business"] as const;
+export const SOLUTION_PAGES = ["agencies", "ecommerce", "tech"] as const;
 export type SolutionPageId = (typeof SOLUTION_PAGES)[number];
 
 /** The product page's path in English: how Waka works. It has no subpages; the old task pages redirect (next.config.ts). */

@@ -2,20 +2,14 @@ import { computed, Text, View } from "nsh";
 import { TextView, type TextViewBlock, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { t } from "nsh/i18n";
 
+import type { Report } from "../../../packages/protocol/src/morning-updates";
 import { dayName } from "./jobs";
 import { Card, divided } from "./ui";
 
 /** One thing worth knowing: what it is, and a line about it. */
 type Point = { title: string; about: TextViewInline[] };
 /** A part of a reply: text, or points that stand in a box of rows. */
-export type Part = { text: TextViewDocument } | { points: Point[] };
-/** A report with one number at its head, in the shape that `updates.tsx` asks for. */
-export type Update = { lead: string; headline: string; note: string; bars: Bar[]; parts: Part[] };
-type Bar = { day: string; value: number };
-
-const MIN_BARS = 5;
-/** A longer heading is a title, and not a number. */
-const HEADLINE_CHARS = 32;
+type Part = { text: TextViewDocument } | { points: Point[] };
 
 const plain = (content: TextViewInline[]) => TextView.plainText({ blocks: [{ type: "paragraph", content }] }).trim();
 
@@ -50,25 +44,6 @@ export function partsOf({ blocks, footnotes }: TextViewDocument): Part[] {
   return parts;
 }
 
-/** The days of a table with one number for each, oldest first. */
-function barsOf(block: TextViewBlock | undefined): Bar[] {
-  if (block?.type !== "table" || block.head.length !== 2) return [];
-  const bars = (block.rows ?? []).map(([day, value]) => ({ day: day ? plain(day.content) : "", value: Number(value ? plain(value.content).replace(/,/g, "") : NaN) }));
-  return bars.length >= MIN_BARS && bars.every(({ day, value }) => /^\d{4}-\d{2}-\d{2}$/.test(day) && value >= 0) ? bars : [];
-}
-
-/** Null when the reply is not a report: Waka asks something first, or says why there is no number. */
-export function readUpdate({ blocks, footnotes }: TextViewDocument): Update | null {
-  const [lead, head, third] = blocks;
-  if (lead?.type !== "paragraph" || head?.type !== "heading" || head.level !== 1) return null;
-  const headline = plain(head.content);
-  if (!headline || headline.length > HEADLINE_CHARS) return null;
-  const note = third?.type === "paragraph" ? plain(third.content) : "";
-  const rest = blocks.slice(note ? 3 : 2);
-  const table = rest.find((block) => barsOf(block).length);
-  return { lead: plain(lead.content), headline, note, bars: barsOf(table), parts: partsOf({ blocks: rest.filter((block) => block !== table), footnotes }) };
-}
-
 function Points(props: { of: Point[]; onLink: (url: string) => void }) {
   return (
     <Card>
@@ -97,7 +72,7 @@ const TALLEST = 98;
 const LEAST = 6;
 
 /** One bar for each day. The last is the news, and the first is the same weekday before it. */
-function Bars(props: { of: Bar[] }) {
+function Bars(props: { of: Report["days"] }) {
   const most = computed(() => Math.max(...props.of.map(({ value }) => value), 1));
   const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
   const last = () => props.of.length - 1;
@@ -124,8 +99,8 @@ function Bars(props: { of: Bar[] }) {
 export const PROSE = "gap-3 text-base leading-[25px] text-foreground";
 export const PROSE_PARTS = { link: "text-link", heading: "font-semibold", heading1: "text-xl", heading2: "text-lg", heading3: "text-base", codeBlock: "rounded-2xl bg-muted", tableGrid: "border-border" };
 
-/** The number, what it means, its days and what else is worth knowing. `large` fills a page of its own. */
-export function UpdateView(props: { of: Update; large?: boolean; onLink: (url: string) => void }) {
+/** The number of a report, what it means, and its days. `large` stands at the head of a page. */
+export function Headline(props: { of: Report; large?: boolean }) {
   const size = () => !props.large ? "text-[34px] leading-[42px]" : props.of.headline.length > 16 ? "text-[36px] leading-[44px]" : props.of.headline.length > 9 ? "text-[42px] leading-[50px]" : "text-[56px] leading-[62px]";
   return (
     <View testID="update" class={props.large ? "gap-5" : "gap-4"}>
@@ -134,8 +109,7 @@ export function UpdateView(props: { of: Update; large?: boolean; onLink: (url: s
         <Text role="header" maxFontSizeMultiplier={1.3} class={`select-text text-pretty font-bold tracking-tight text-foreground ${size()}`} style={{ fontVariant: ["tabular-nums"] }}>{props.of.headline}</Text>
         <If when={props.of.note}><Text class="pt-1 text-base leading-6 text-muted-foreground">{props.of.note}</Text></If>
       </View>
-      <If when={props.of.bars.length}><Bars of={props.of.bars} /></If>
-      <Parts of={props.of.parts} onLink={props.onLink} />
+      <If when={props.of.days.length}><Bars of={props.of.days} /></If>
     </View>
   );
 }

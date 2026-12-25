@@ -1,69 +1,61 @@
-import { computed, effect, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, effect, signal, Text, untracked, View } from "nsh";
 import { TextView } from "nsh/base";
 import { t } from "nsh/i18n";
+import { Haptics } from "nsh/mobile";
 
-import type { ConnectorService } from "../../../packages/protocol/src/api";
+import type { ConnectorService, NewTask } from "../../../packages/protocol/src/api";
+import type { Locale } from "../../../packages/protocol/src/locale";
+import { firstUpdateMessage, MORNING, MORNING_UPDATES, readReport, updateRequest, type MorningUpdate } from "../../../packages/protocol/src/morning-updates";
 import { createChat, type Kept } from "./chat";
 import type { ConnectorsState } from "./connectors";
-import { newJob, refusalText, scheduleText, type OpenJob } from "./jobs";
-import { asSchedule, EVERY_DAY, WhenPanel, WherePanel, type When } from "./schedule";
+import { newJob, refusalText, scheduleText, type Jobs, type OpenJob } from "./jobs";
+import { asSchedule, asWhen, EVERY_DAY, WhenPanel, type When } from "./schedule";
 import { Logo, ServiceTile } from "./services";
-import { api, openLink, teamPath } from "./session";
+import { api, me, openLink, teamPath } from "./session";
 import { Blank, Card, Cta, divided, Icon, Mark, Option, Options, Page, Panel, Row, TextButton, Trouble, Waiting, type Back } from "./ui";
-import { readUpdate, UpdateView } from "./update";
+import { Headline, Parts, partsOf } from "./update";
 
-/** A number for every morning, and the services that know it. Any one of them does, and without any Waka needs no tool. */
-const KINDS = [
-  // A shop needs an app of its own before it can connect here, so only a team that has done that sees this one.
-  { id: "sales", services: ["shopify"], connected: true },
-  { id: "visitors", services: ["google_analytics"] },
-  { id: "ads", services: ["googleads"] },
-  { id: "shipped", services: ["github"], weekday: 1 },
-  { id: "signups", services: ["posthog"] },
-  { id: "prices", services: [], weekday: 1 },
-  { id: "emails", services: ["gmail", "outlook"], own: true },
-  { id: "meetings", services: ["googlecalendar", "outlook_calendar"], own: true },
-] as const satisfies { id: string; services: string[]; connected?: boolean; weekday?: number; own?: boolean }[];
-type Kind = (typeof KINDS)[number] & { weekday?: number; own?: boolean; connected?: boolean };
+/**
+ * An update that Waka works on for the first time. `begun` says that its report is on the way to Slack, or there. A window that
+ * gets wider or narrower makes the page again, and the member should not get the report twice.
+ */
+export type FirstUpdate = { kind: MorningUpdate; job: OpenJob; service: string | null; begun?: boolean };
 
-const TIME = "08:30";
-
-/** An update that Waka works on for the first time. */
-export type FirstUpdate = { kind: Kind; job: OpenJob; service: string | null };
-
-/** What Waka does for one update. In the app its reply is drawn as a report (`update.tsx`), and other apps get a short message. */
-const instruction = ({ id }: Kind, service: string | null, form: "as_report" | "as_post") => `${t(`update.${id}_ask`, { service: service ?? "" })}\n\n${t(`update.${form}`)}`;
+const locale = () => t("common.language") as Locale;
+/** What Waka does for one update. This app draws a `report` (`update.tsx`), and a chat app gets a `message`. */
+const request = ({ id }: MorningUpdate, service: string | null, form: "report" | "message") => updateRequest(id, service ?? "", form, locale());
 
 /** The services an update can use here. */
-const choices = (kind: Kind, state: ConnectorsState) => kind.services.flatMap((id) => state.find(id) ?? []);
+const choices = (kind: MorningUpdate, state: ConnectorsState) => kind.services.flatMap((id) => state.find(id) ?? []);
 const working = (service: ConnectorService) => service.accounts.active > 0;
 
 /** Asks which number the member wants to see every morning, and has them connect what it takes. */
 export function PickPage(props: { back?: Back | null; state: ConnectorsState; onStart: (update: FirstUpdate) => void; onSkip?: () => void }) {
   const { state } = props;
   /** The update whose service is being connected. */
-  const wanted = signal<{ kind: Kind; service: ConnectorService } | null>(null);
-  const asking = signal<Kind | null>(null);
+  const wanted = signal<{ kind: MorningUpdate; service: ConnectorService } | null>(null);
+  const asking = signal<MorningUpdate | null>(null);
   void state.load();
 
-  const kinds = () => KINDS.filter((kind: Kind) => {
+  const kinds = () => MORNING_UPDATES.filter((kind) => {
     const offered = choices(kind, state);
     return kind.connected ? offered.some(working) : !kind.services.length || offered.length > 0;
   });
 
-  function begin(kind: Kind, service: ConnectorService | null) {
+  function begin(kind: MorningUpdate, service: ConnectorService | null) {
     wanted.set(null);
-    props.onStart({ kind, service: service?.displayName ?? null, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: instruction(kind, service?.displayName ?? null, "as_report") }) });
+    const name = service?.displayName ?? null;
+    props.onStart({ kind, service: name, job: newJob({ title: t(`update.${kind.id}`), service: service?.service, quiet: true, text: request(kind, name, "report") }) });
   }
 
-  async function use(kind: Kind, service: ConnectorService) {
+  async function use(kind: MorningUpdate, service: ConnectorService) {
     asking.set(null);
     if (working(service)) return begin(kind, service);
     wanted.set({ kind, service });
     if (await state.start(service) && wanted()?.service === service) begin(kind, service);
   }
 
-  function pick(kind: Kind) {
+  function pick(kind: MorningUpdate) {
     const offered = choices(kind, state);
     if (!offered.length) return begin(kind, null);
     const ready = offered.find(working);
@@ -77,7 +69,7 @@ export function PickPage(props: { back?: Back | null; state: ConnectorsState; on
     if (goal && state.joined() === goal.service.service) untracked(() => begin(goal.kind, goal.service));
   });
 
-  const names = (kind: Kind) => choices(kind, state).map(({ displayName }) => displayName).join(t("apps.or")) || t("update.no_tool");
+  const names = (kind: MorningUpdate) => choices(kind, state).map(({ displayName }) => displayName).join(t("apps.or")) || t("update.no_tool");
   return (
     <Page narrow testID="updates" back={props.back} title={t("update.pick")} foot={props.onSkip && <Cta look="plain" label={t("update.skip")} onPress={() => props.onSkip?.()} />}>
       <If when={state.catalog()} else={<If when={state.failed()} else={<Waiting class="py-6" />}><Blank text={t("common.load_failed")} onRetry={() => void state.load()} /></If>}>
@@ -106,57 +98,125 @@ export function PickPage(props: { back?: Back | null; state: ConnectorsState; on
   );
 }
 
-/** What was scheduled, for the page that follows. */
-export type Scheduled = { headline: string; service: string | null; note: string };
-
 /**
- * The first report, and the question where it should go every morning. `canPost` says that the member may choose a Slack
- * channel. When Waka has a question or no number, `onTalk` goes on in the job's conversation.
+ * The first report. With Slack it goes to the member's own chat with Waka there by itself, and so do the next ones. Without
+ * Slack, or when that did not work, the member says whether they want them in this app. When Waka has a question or no number,
+ * `onTalk` goes on in the job's conversation.
  */
-export function UpdatePage(props: { back: Back; update: FirstUpdate; kept: Kept; canPost: boolean; onChange: () => void; onTalk: () => void; onScheduled: (scheduled: Scheduled) => void; onLeave: () => void }) {
-  const { kind, job, service } = props.update;
-  const chat = createChat(job, props.kept, props.onChange);
-  const when = signal<When>({ time: TIME, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY });
-  const panel = signal<"when" | "where" | null>(null);
+export function UpdatePage(props: {
+  back: Back; update: FirstUpdate; jobs: Jobs; kept: Kept; inSlack: boolean;
+  onTalk: () => void; onNext: () => void; onAnother: () => void; onLeave: () => void;
+}) {
+  const { jobs, update } = props;
+  const { kind, job, service } = update;
+  const chat = createChat(job, props.kept, () => void jobs.load());
+  const chosen = signal<When>({ time: MORNING, weekdays: kind.weekday ? [kind.weekday] : EVERY_DAY });
+  const changing = signal(false);
   const busy = signal(false);
+  /** Slack has confirmed the report. */
+  const sent = signal(false);
   const refused = signal<string | null>(null);
+  let closed = false;
+  cleanup(() => { closed = true; });
 
   const answer = computed(() => chat.sending() ? null : chat.items().findLast(({ role }) => role === "assistant") ?? null);
-  const report = computed(() => answer() && readUpdate(TextView.parse(answer()!.text)));
+  const report = computed(() => answer() && readReport(answer()!.text));
   effect(() => { if (answer() && !report()) untracked(props.onTalk); });
 
-  const schedule = () => scheduleText(asSchedule(when()));
-  /** Repeats it in the job's conversation, or in the Slack channel. */
-  async function repeat(channel?: { id: string; name: string }) {
+  /** The job, once the server has the automation that repeats it. */
+  const live = () => { const found = jobs.find(job.id); return found?.task ? found : null; };
+  const when = () => asWhen(live()?.task?.schedule) ?? chosen();
+  const schedule = () => live()?.task?.status === "paused" ? t("job.paused") : scheduleText(asSchedule(when()));
+  /** Whether the member has to decide where the next ones go. */
+  const asks = () => !props.inSlack || refused() !== null;
+
+  /** Has Waka do this again at its time, and write to the member in Slack or in the job's conversation in this app. */
+  async function repeat(platform: "slack" | "web") {
     if (busy()) return;
+    const inSlack = platform === "slack";
+    const first = inSlack ? report() : null;
     busy.set(true);
-    refused.set(null);
+    if (inSlack) { update.begun = true; refused.set(null); }
     const body = {
-      title: job.title, instruction: instruction(kind, service, channel ? "as_post" : "as_report"), schedule: asSchedule(when()), job: job.id,
-      ...(channel && { platform: "slack", channelId: channel.id }),
+      title: job.title, instruction: request(kind, service, inSlack ? "message" : "report"), schedule: asSchedule(chosen()), job: job.id, platform,
+      ...(first && { firstResult: firstUpdateMessage(first, { name: me()?.user?.name.split(/\s+/)[0] ?? "", when: schedule(), locale: locale() }) }),
     };
     const response = await teamPath("reminders").then((path) => api(path, { method: "POST", body })).catch(() => null);
+    const made = response?.ok ? await response.json().catch(() => null) as NewTask | null : null;
+    sent.set(Boolean(made?.firstResultSent));
+    const why = made ? null : await refusalText(response);
+    // A dropped connection says nothing about the automation. The job does.
+    await jobs.load();
+    const done = Boolean(made || live());
+    if (inSlack) update.begun = done;
+    if (closed) return;
     busy.set(false);
-    panel.set(null);
-    if (!response?.ok) return refused.set(await refusalText(response));
-    props.onScheduled({ headline: report()!.headline, service: job.service, note: channel ? `${schedule()}${t("common.comma")}#${channel.name}` : schedule() });
+    Haptics.notification(done ? "success" : "error");
+    if (done && !inSlack) return props.onNext();
+    refused.set(done ? null : why);
+  }
+
+  // It goes out once, however often the conversation is read again.
+  effect(() => {
+    if (!report() || !props.inSlack) return;
+    untracked(() => { if (!update.begun && !live() && !refused()) void repeat("slack"); });
+  });
+
+  /** The report is not here yet. In Slack the next ones come all the same. */
+  function leave() {
+    if (props.inSlack) void repeat("slack");
+    props.onLeave();
+  }
+
+  /** A new time also turns a paused one on again. */
+  async function save(next: When) {
+    const current = live();
+    chosen.set(next);
+    if (current) {
+      busy.set(true);
+      await jobs.change(current, { schedule: asSchedule(next), status: "active" });
+      busy.set(false);
+    }
+    changing.set(false);
+  }
+
+  function turnOff() {
+    const current = live();
+    changing.set(false);
+    if (current) void jobs.setActive(current, false);
   }
 
   return (
     <Page
       narrow
       testID="first-update"
-      back={props.back}
+      back={report() && !asks() ? null : props.back}
       foot={
-        <If when={report()} else={<Cta look="plain" label={t(chat.failed() ? "common.retry" : "update.leave")} onPress={() => chat.failed() ? chat.begin() : props.onLeave()} />}>
+        <If when={report()} else={<Cta look="plain" label={t(chat.failed() ? "common.retry" : "update.leave")} disabled={!chat.failed() && !jobs.find(job.id)} onPress={() => chat.failed() ? chat.begin() : leave()} />}>
+          <Trouble class="pb-1 text-center" text={refused() ?? (jobs.unsaved()?.id === job.id && jobs.unsaved()?.text)} />
+          <If when={!asks()}>
+            <View class="flex-row items-center justify-center gap-2">
+              <If when={sent()}><Icon name="check" size={18} class="tint-success" /></If>
+              <Text accessibilityLiveRegion="polite" class={`shrink text-base leading-6 ${sent() ? "font-semibold text-success" : "text-muted-foreground"}`}>{t(sent() ? "update.sent" : live() ? "update.next" : "update.sending")}</Text>
+            </View>
+          </If>
           <View class="flex-row flex-wrap items-center justify-center gap-x-3 pb-1">
             <Text class="text-[15px] leading-5 text-muted-foreground">{schedule()}</Text>
-            <TextButton label={t("when.change")} onPress={() => panel.set("when")} />
+            <TextButton label={t("update.change")} disabled={!asks() && !live()} onPress={() => changing.set(true)} />
           </View>
-          <Trouble class="pb-1 text-center" text={refused()} />
-          <If when={props.canPost && !kind.own}><Cta label={t("update.post")} disabled={busy()} onPress={() => panel.set("where")} /></If>
-          <Cta look={props.canPost && !kind.own ? "pale" : "solid"} label={t(props.canPost && !kind.own ? "update.only_me" : "update.to_me")} disabled={busy()} onPress={() => void repeat()} />
-          <Cta look="plain" label={t("update.not_now")} onPress={props.onLeave} />
+          <If
+            when={asks()}
+            else={
+              <>
+                <Cta label={t("update.continue")} onPress={props.onNext} />
+                <Cta look="pale" label={t("update.add")} onPress={props.onAnother} />
+              </>
+            }
+          >
+            <If when={props.inSlack}><Cta label={t("common.retry")} disabled={busy()} onPress={() => void repeat("slack")} /></If>
+            <Cta look={props.inSlack ? "pale" : "solid"} label={t("update.in_app")} disabled={busy()} onPress={() => void repeat("web")} />
+            <Cta look="plain" label={t("update.not_now")} onPress={props.onLeave} />
+          </If>
         </If>
       }
     >
@@ -173,10 +233,14 @@ export function UpdatePage(props: { back: Back; update: FirstUpdate; kept: Kept;
           </View>
         }
       >
-        {(update) => <View class="pt-3"><UpdateView large of={update()} onLink={openLink} /></View>}
+        {(shown) => (
+          <View class="gap-5 pt-3">
+            <Headline large of={shown()} />
+            <Parts of={partsOf(TextView.parse(shown().rest))} onLink={openLink} />
+          </View>
+        )}
       </If>
-      <WhenPanel open={panel() === "when"} when={when()} onClose={() => panel.set(null)} onSave={(next) => { when.set(next); panel.set(null); }} />
-      <WherePanel open={panel() === "where"} note={schedule()} busy={busy()} onClose={() => panel.set(null)} onPick={(channel) => void repeat(channel)} />
+      <WhenPanel open={changing()} when={when()} busy={busy()} onClose={() => changing.set(false)} onSave={(next) => void save(next)} onOff={live()?.task?.status === "active" ? turnOff : undefined} />
     </Page>
   );
 }

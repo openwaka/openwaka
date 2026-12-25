@@ -1,7 +1,7 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorService, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
+  AccountDeletion, ConnectorAccount, ConnectorService, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
   WaitingRequests,
 } from "../../packages/protocol/src/api";
 import { clickMessage, promptAnswers } from "../../packages/protocol/src/web-chat";
@@ -542,73 +542,145 @@ const channels = { body: { missingScope: false, channels: [
 ] } };
 const person = (index: number, state: SlackPerson["state"]) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state }) satisfies SlackPerson;
 
-test("starts a new member with a report, and repeats it in the Slack channel they choose", async () => {
-  const report = "Next to 2 shops like yours\n\n# You're the cheapest\n\nOnce shipping is added\n\n- **Our blanket, $129** Free shipping\n- **Fernhill, $145** Free shipping";
-  const server = waka([], { "*": [report] });
-  const scheduled: Record<string, unknown>[] = [];
+const REPORT = "Next to 2 shops like yours\n\n# You're the cheapest\n\nOnce shipping is added\n\n- **Our blanket, $129** Free shipping\n- **Fernhill, $145** Free shipping";
+
+/** A server that keeps the job of a first update and its task. `refuse` answers a request for that task with an error. */
+function updates(reply: string, refuse?: (body: Record<string, unknown>) => string | null) {
+  const server = waka([], { "*": [reply] });
+  const asked: Record<string, unknown>[] = [];
+  let made: JobTask | null = null;
+  return {
+    ...server, asked,
+    network: {
+      ...server.network,
+      [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Competitor prices", { task: made }))),
+      [`POST ${ORG}/reminders`]: (request: Request) => {
+        const body = bodyOf(request);
+        asked.push(body);
+        const error = refuse?.(body);
+        if (error) return { status: 400, body: { error } };
+        made = task({ schedule: body.schedule as JobTask["schedule"], channel: body.platform as JobTask["channel"] });
+        return { status: 201, body: { reminder: { ...made, title: "Competitor prices" }, firstResultSent: "firstResult" in body } satisfies NewTask };
+      },
+      [`PATCH ${ORG}/reminders/task`]: (request: Request) => {
+        const body = bodyOf(request);
+        asked.push(body);
+        made = { ...made!, ...body };
+        return { body: {} };
+      },
+    },
+  };
+}
+
+test("sends a new member's first report to their own Slack chat, and the next ones at the time they choose", async () => {
+  const server = updates(REPORT);
   const app = await openHome({
     ...server.network,
     [`GET ${SLACK}`]: connected,
-    [`GET ${SLACK}/join`]: channels,
     [`GET ${SLACK}/people`]: { body: { people: [person(1, "new")], message: "Hi Person, I'm Waka." } satisfies SlackPeople },
-    [`POST ${ORG}/reminders`]: (request: Request) => { scheduled.push(bodyOf(request)); return { status: 201, body: {} }; },
   }, {});
   await app.press("text:Competitor prices");
   await app.waitFor("text:You're the cheapest");
   await app.waitFor("text:Our blanket, $129");
-  await app.press("role:button[Post it in a channel]");
-  await app.waitFor("text:#sales");
-  expect(app.texts()).not.toContain("#partner");
-  await app.press("text:#sales");
-  // The people of that Slack come next.
-  await app.waitFor("text:Now invite your team");
+  await app.waitFor("text:Sent to you in Slack");
   const [id] = Object.keys(server.jobs);
-  const { instruction, ...rest } = scheduled[0]!;
-  expect(rest).toEqual({ title: "Competitor prices", schedule: { kind: "weekly", time: "08:30", weekdays: [1] }, job: id, platform: "slack", channelId: "C2" });
-  // The channel gets the same work in another form.
+  const { instruction, firstResult, ...rest } = server.asked[0]!;
+  expect(rest).toEqual({ title: "Competitor prices", schedule: { kind: "weekly", time: "08:30", weekdays: [1] }, job: id, platform: "slack" });
+  // What the member just saw, as a message. The next ones are the same work, asked for in that form.
+  expect(firstResult).toBe("Hi Ann, here's your first update.\n\n**Next to 2 shops like yours You're the cheapest**\n\nOnce shipping is added\n\n- **Our blanket, $129** Free shipping\n- **Fernhill, $145** Free shipping\n\nEvery Monday at 08:30, only for you. To change that, reply here.");
   expect((instruction as string).split("\n")[0]).toBe(server.sent[0]!.split("\n")[0]);
   expect(instruction).not.toBe(server.sent[0]);
+
+  await app.press("role:button[Change time]");
+  await app.press("role:checkbox[Tuesday]");
+  await app.press("role:button[Save, 08:30]");
+  await app.waitFor("text:Every Mon, Tue at 08:30");
+  await app.waitFor("role:button[Save, 08:30]", { state: "gone" });
+  await app.press("role:button[Change time]");
+  await app.press("role:button[Turn off]");
+  await app.waitFor("text:Paused");
+  expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
+
+  // The people of that Slack come next.
+  await app.waitFor("role:button[Turn off]", { state: "gone" });
+  await app.press("role:button[Continue]");
+  await app.waitFor("text:This is just the start");
   await app.press("role:button[Skip, invite later]");
   await app.waitFor("id:ask");
   // Waka introduces itself only after that, and never asks a second time.
   expect(app.storage()["welcomed:org"]).toBe("1");
 });
 
+test("keeps the reports in the app when Slack takes none", async () => {
+  const server = updates(REPORT, ({ platform }) => platform === "slack" ? "slack_missing_scope" : null);
+  const app = await openHome({ ...server.network, [`GET ${SLACK}`]: connected }, {});
+  await app.press("text:Competitor prices");
+  await app.waitFor("text:Slack doesn't let Waka write to you yet. An admin has to connect Slack again.");
+  await app.press("role:button[Get it in this app]");
+  await app.waitFor("id:ask");
+  await app.waitFor("text:Every Monday at 08:30");
+  const [first, second] = server.asked;
+  // The app draws a report itself, so it asks for the same one again.
+  expect(second).toEqual({ ...first, platform: "web", instruction: server.sent[0], firstResult: undefined });
+  expect(server.asked.length).toBe(2);
+});
+
 test("goes on in the job's conversation when Waka has a question instead of a report", async () => {
-  const server = waka([], { "*": ["What do you sell?"] });
-  const app = await openHome(server.network, {});
+  const server = updates("What do you sell?");
+  const app = await openHome({ ...server.network, [`GET ${SLACK}`]: connected }, {});
   await app.press("text:Competitor prices");
   await app.waitFor("id:job");
   await app.waitFor("text:What do you sell?");
   await app.waitFor("id:composer");
-  // The app asked once, and its own words are not the member's.
+  // The app asked once, and its own words are not the member's. Nothing repeats what is no report.
   expect(server.metadata).toEqual([{ job: { title: "Competitor prices", quiet: true } }]);
+  expect(server.asked).toEqual([]);
   expect(app.texts()).not.toContain(server.sent[0]);
 });
 
-test("invites a few people first, and says how many Waka could not reach", async () => {
-  let people = Array.from({ length: 7 }, (_, index) => person(index, "new"));
-  const asked: unknown[] = [];
+test("invites whom the admin chooses, and reminds once those who have not come", async () => {
+  let people: SlackPerson[] = Array.from({ length: 7 }, (_, index) => person(index, "new"));
+  const asked: string[][] = [];
+  const groups = [{ id: "C1", name: "general", people: people.map(({ id }) => id) }, { id: "C2", name: "sales", people: ["U4", "U5", "UGUEST"] }];
+  const read = (more = {}) => () => ({ body: { people, message: "Hi Person, I'm Waka.", ...more } satisfies SlackPeople });
   const app = await openHome({
     ...hello().network,
     [`GET ${SLACK}`]: connected,
-    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Waka." } satisfies SlackPeople }),
+    [`GET ${SLACK}/people`]: read(),
+    [`GET ${SLACK}/people?groups`]: read({ groups }),
     [`POST ${SLACK}/people`]: (request: Request) => {
       const ids = bodyOf(request).ids as string[];
       asked.push(ids);
-      const failed = asked.length === 1 ? ["U2"] : [];
-      people = people.map((one) => ids.includes(one.id) && !failed.includes(one.id) ? { ...one, state: "invited" } : one);
+      const failed = asked.length === 1 ? ["U4"] : [];
+      people = people.map((one) => !ids.includes(one.id) || failed.includes(one.id) ? one : { ...one, state: "invited", remindable: one.state === "new" });
       return { body: { sent: ids.filter((id) => !failed.includes(id)), failed } };
     },
   });
   await app.press("text:Invite your team");
+  await app.press("role:button[See it]");
   await app.waitFor("text:Hi Person, I'm Waka.");
-  await app.press("role:button[Send to 5 people]");
+  await app.press("role:button[Close]");
+  await app.waitFor("text:Hi Person, I'm Waka.", { state: "gone" });
+  // Nobody is chosen yet.
+  await app.press("role:button[Choose people]");
+  await app.waitFor("role:checkbox[#sales 2]");
+  expect(app.count("role:checkbox[#general 7]")).toBe(0);
+  await app.press("role:checkbox[All 7]");
+  await app.press("role:checkbox[All 7]");
+  await app.press("role:checkbox[#sales 2]");
+  await app.press("role:checkbox[Person 0]");
+  await app.press("role:button[Done, 3 people]");
+  await app.waitFor("role:button[Done, 3 people]", { state: "gone" });
+  await app.press("role:button[Invite 3 people]");
   await app.waitFor("text:Couldn't reach 1 person. Try again.");
-  // Those who got it are not offered again.
-  await app.press("role:button[Send to 3 people]");
-  await app.waitFor("text:Sent to 7 people");
-  expect(asked).toEqual([["U0", "U1", "U2", "U3", "U4"], ["U2", "U5", "U6"]]);
+  // Those who got it are not chosen any more.
+  await app.press("role:button[Invite 1 person]");
+  await app.waitFor("text:Sent to 3 people");
+  await app.press("id:team-pill");
+  await app.press("role:button[Remind]");
+  await app.waitFor("text:Reminded");
+  expect(app.count("role:button[Remind]")).toBe(0);
+  expect(asked.map((ids) => [...ids].sort())).toEqual([["U0", "U4", "U5"], ["U4"], ["U0", "U4", "U5"]]);
 });
 
 test("moves to another team and starts over with its jobs", async () => {

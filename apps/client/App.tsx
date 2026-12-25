@@ -2,7 +2,6 @@ import { batch, colorScheme, effect, mount, signal, Storage, untracked, View, ty
 import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { Haptics } from "nsh/mobile";
 
 import { AccountPanel } from "./src/account";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
@@ -20,7 +19,7 @@ import { NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { ToolsPage } from "./src/tools";
 import { wide, type Back } from "./src/ui";
-import { PickPage, UpdatePage, type FirstUpdate, type Scheduled } from "./src/updates";
+import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 
 type Route =
   | { name: "home" | "chat" | "team" | "tools" | "apps" | "docs" | "admin" }
@@ -29,7 +28,8 @@ type Route =
   /** `first` greets a new member, who has nowhere to go back to. */
   | { name: "updates"; first?: boolean }
   | { name: "update"; update: FirstUpdate }
-  | { name: "invite"; scheduled?: Scheduled };
+  /** `begins` follows the member's first report. */
+  | { name: "invite"; begins?: boolean };
 
 const HOME: Route = { name: "home" };
 const ASK: Route = { name: "chat" };
@@ -44,8 +44,7 @@ function Shell() {
   const connectors = createConnectors();
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
-  const refresh = () => void jobs.load();
-  const room = createRoom(createChat(null, kept, refresh), createRequests());
+  const room = createRoom(createChat(null, kept, () => void jobs.load()), createRequests());
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | null>(null);
   void apps.load();
@@ -65,7 +64,8 @@ function Shell() {
   const ask = (text: string) => { nav.setRoutes([HOME, ASK]); room.write(text); };
   room.bindReader((doc) => nav.push({ name: "doc", doc }));
 
-  const canPost = () => Boolean(apps.slack()?.connected && isAdmin());
+  const inSlack = () => Boolean(apps.slack()?.connected);
+  const canPost = () => inSlack() && isAdmin();
   const canInvite = () => canPost() && people.at("new").length > 0;
 
   /** A new member starts with something to see every morning, before Waka introduces itself. The app asks once in each team. */
@@ -87,13 +87,8 @@ function Shell() {
   });
   const settle = () => { const team = me()?.orgId; if (team) void Storage.setItem(welcomed(team), "1"); };
 
-  function scheduled(result: Scheduled) {
-    Haptics.notification("success");
-    refresh();
-    // Colleagues come next as long as none of them has heard from Waka.
-    if (canInvite() && !people.at("invited").length && !people.at("joined").length) nav.setRoutes([HOME, { name: "invite", scheduled: result }]);
-    else home();
-  }
+  /** Colleagues come after a first report, as long as none of them has heard from Waka. */
+  const next = () => canInvite() && !people.at("invited").length && !people.at("joined").length ? nav.setRoutes([HOME, { name: "invite", begins: true }]) : home();
 
   const page = (route: Route): JSX.Element => {
     switch (route.name) {
@@ -108,14 +103,14 @@ function Shell() {
         />
       );
       case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} onBack={pop()} onTools={() => nav.push({ name: "tools" })} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} kept={kept} canPost={canPost()} onBack={pop()} onDoc={(doc) => nav.push({ name: "doc", doc })} onGone={home} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onDoc={(doc) => nav.push({ name: "doc", doc })} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} />;
       case "apps": return <ChatAppsPage back={back()} apps={apps} />;
       case "team": return <TeamPage back={back()} people={people} onInvite={() => nav.push({ name: "invite" })} />;
       case "admin": return <AskAdmin back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} visit={apps.visit} onSetUp={home} />;
-      case "invite": return <InvitePage back={route.scheduled ? null : back()} people={people} scheduled={route.scheduled} onDone={home} />;
+      case "invite": return <InvitePage back={route.begins ? null : back()} people={people} begins={route.begins} onDone={home} />;
       case "updates": return (
         <PickPage
           back={route.first ? null : back()}
@@ -127,10 +122,10 @@ function Shell() {
       case "update": return (
         <UpdatePage
           back={{ label: t("update.another"), onPress: () => nav.pop() }}
-          update={route.update} kept={kept} canPost={canPost()}
-          onChange={refresh}
+          update={route.update} jobs={jobs} kept={kept} inSlack={inSlack()}
           onTalk={() => nav.setRoutes([HOME, { name: "job", job: route.update.job }])}
-          onScheduled={scheduled}
+          onNext={next}
+          onAnother={() => nav.setRoutes([HOME, { name: "updates" }])}
           onLeave={home}
         />
       );

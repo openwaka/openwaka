@@ -13,6 +13,9 @@ export type When = { time: string; weekdays: number[] };
 
 export const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 export const asSchedule = (when: When): TaskSchedule => ({ kind: "weekly", ...when });
+/** The days and time of a task that repeats by the week. Null for the others, which change in words. */
+export const asWhen = (schedule: TaskSchedule | null | undefined): When | null =>
+  schedule?.kind === "weekly" && schedule.time ? { time: schedule.time, weekdays: schedule.weekdays ?? EVERY_DAY } : null;
 
 /** How tall a row of the wheel is, and how many show. */
 const ROW = 43;
@@ -102,8 +105,8 @@ function daysText(days: number[]) {
   return t("when.on", { days: days.map((day) => dayName(day, days.length > 1 ? "short" : "long")).join(t("common.list")) });
 }
 
-/** Asks for the days and the time. */
-export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; onClose: () => void; onSave: (when: When) => void }) {
+/** Asks for the days and the time. With `onOff` it can also end them. */
+export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; onClose: () => void; onSave: (when: When) => void; onOff?: () => void }) {
   const days = signal(props.when.weekdays);
   const time = signal(props.when.time);
   onOpening(() => props.open, () => batch(() => { days.set(props.when.weekdays); time.set(props.when.time); }));
@@ -126,7 +129,10 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
         </Each>
       </View>
       <TimeWheels time={props.when.time} onChange={time.set} />
-      <View class="px-4 pt-3"><Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={() => props.onSave({ time: time(), weekdays: days() })} /></View>
+      <View class="gap-1 px-4 pt-3">
+        <Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={() => props.onSave({ time: time(), weekdays: days() })} />
+        <If when={props.onOff}>{(off) => <Cta look="plain" label={t("when.off")} disabled={props.busy} onPress={() => off()()} />}</If>
+      </View>
     </Panel>
   );
 }
@@ -134,8 +140,8 @@ export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; on
 /** How many channels show without a search. */
 const FEW = 6;
 
-/** Asks for the Slack channel where the results go. `note` says when they arrive there. */
-export function WherePanel(props: { open: boolean; note: string; busy?: boolean; onClose: () => void; onPick: (channel: SlackChannel) => void }) {
+/** Asks where in Slack the results go. `mine` offers the member's own chat with Waka, which is null, and `rooms` the channels. `note` says when they arrive. */
+export function WherePanel(props: { open: boolean; note: string; mine: boolean; rooms: boolean; busy?: boolean; onClose: () => void; onPick: (channel: SlackChannel | null) => void }) {
   const channels = signal<SlackChannel[] | null>(null);
   const failed = signal(false);
   const query = signal("");
@@ -146,17 +152,20 @@ export function WherePanel(props: { open: boolean; note: string; busy?: boolean;
     if (list && !list.missingScope) channels.set(list.channels.filter((channel) => !channel.isExternal).sort((a, b) => Number(b.isMember) - Number(a.isMember) || (b.people ?? 0) - (a.people ?? 0)));
     else failed.set(true);
   }
-  onOpening(() => props.open, () => { query.set(""); void load(); });
+  onOpening(() => props.open, () => { query.set(""); if (props.rooms) void load(); });
   const found = () => channels()?.filter(({ name }) => name.toLowerCase().includes(query().trim().replace(/^#/, "").toLowerCase())) ?? [];
   return (
     <Panel open={props.open} title={t("where.title")} note={props.note} onClose={props.onClose}>
       <If when={(channels()?.length ?? 0) > FEW}><View class="px-4 pt-4"><SearchField label={t("where.search")} value={query()} onChange={query.set} class="h-12 rounded-[14px]" /></View></If>
       <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-2.5 px-4 pt-4" keyboardShouldPersistTaps="handled">
-        <If when={channels()} else={<If when={failed()} else={<Waiting class="px-2 py-4" />}><Blank text={t("where.failed")} onRetry={() => void load()} /></If>}>
-          <Each of={found()} key={(channel) => channel.id}>
-            {(channel) => <Option title={`#${channel().name}`} detail={channel().people === null ? undefined : t(channel().people === 1 ? "where.person" : "where.people", { count: channel().people ?? 0 })} disabled={props.busy} onPress={() => props.onPick(channel())} />}
-          </Each>
-          <Text class="select-text px-2 pt-1 text-sm leading-5 text-muted-foreground">{t("apps.channels_private")}</Text>
+        <If when={props.mine && !query().trim()}><Option title={t("where.me")} detail={t("where.me_about")} disabled={props.busy} onPress={() => props.onPick(null)} /></If>
+        <If when={props.rooms}>
+          <If when={channels()} else={<If when={failed()} else={<Waiting class="px-2 py-4" />}><Blank text={t("where.failed")} onRetry={() => void load()} /></If>}>
+            <Each of={found()} key={(channel) => channel.id}>
+              {(channel) => <Option title={`#${channel().name}`} detail={channel().people === null ? undefined : t(channel().people === 1 ? "where.person" : "where.people", { count: channel().people ?? 0 })} disabled={props.busy} onPress={() => props.onPick(channel())} />}
+            </Each>
+            <Text class="select-text px-2 pt-1 text-sm leading-5 text-muted-foreground">{t("apps.channels_private")}</Text>
+          </If>
         </If>
       </Scroll>
     </Panel>

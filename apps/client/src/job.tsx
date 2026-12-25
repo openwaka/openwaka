@@ -7,7 +7,7 @@ import type { Doc } from "./docs";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { isPrivate, placeText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
 import { Bar, createRoom, Dock, Stream, type Room } from "./room";
-import { asSchedule, EVERY_DAY, WhenPanel, WherePanel, type When } from "./schedule";
+import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { myTeam } from "./session";
 import { FLOATS, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble } from "./ui";
@@ -30,8 +30,8 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; o
   );
 }
 
-/** One job: what Waka did for it, when it runs, and what the member and Waka said about it. */
-export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; canPost: boolean; onBack?: () => void; onDoc: (doc: Doc) => void; onGone: () => void }) {
+/** One job: what Waka did for it, when it runs, and what the member and Waka said about it. Its results can go to Slack once the team has it, and `canPost` allows channels. */
+export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; inSlack: boolean; canPost: boolean; onBack?: () => void; onDoc: (doc: Doc) => void; onGone: () => void }) {
   const { job, jobs } = props;
   const chat = createChat(job, props.kept, () => void jobs.load());
   const room = createRoom(chat);
@@ -57,14 +57,13 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; canPost: 
     return [...found.values()].reverse();
   });
 
-  /** The days and time of a task that repeats by the week. Others change in words. */
-  const when = (): When | null => {
-    const schedule = task()?.schedule;
-    return schedule?.kind === "weekly" && schedule.time ? { time: schedule.time, weekdays: schedule.weekdays ?? EVERY_DAY } : null;
-  };
+  const when = () => asWhen(task()?.schedule);
   const mine = () => live() !== null && !live()!.from;
   const seen = () => live() && !isPrivate(live()!) ? t("job.team_sees", { team: myTeam()?.name ?? "" }) : t("job.only_you");
   const place = () => task() ? placeText(task()!) : "";
+  /** Its results can still move to the member's own Slack chat. Those that a channel reads stay with the team. */
+  const canMoveToMe = () => props.inSlack && task()?.channel !== "slack" && task()?.visibility !== "org";
+  const canMove = () => props.canPost || canMoveToMe();
   /** Anyone may pause a task that runs for the team. Only its creator or an admin may turn it on again. */
   const canSwitch = () => task()?.canManage || task()?.status === "active" && task()?.visibility === "org";
 
@@ -116,7 +115,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; canPost: 
             {(now) => (
               <>
                 <Option title={scheduleText(now().schedule)} detail={now().status === "paused" ? t("job.paused") : t("job.schedule")} action={now().canManage ? t("when.change") : undefined} disabled={!now().canManage} onPress={changeWhen} />
-                <If when={mine()}><Option title={place() || t("job.here")} detail={t("job.place")} action={props.canPost ? t("when.change") : undefined} disabled={!props.canPost} onPress={() => panel.set("where")} /></If>
+                <If when={mine()}><Option title={place() || t("job.here")} detail={t("job.place")} action={canMove() ? t("when.change") : undefined} disabled={!canMove()} onPress={() => panel.set("where")} /></If>
                 <If when={canSwitch()}><Option title={t(now().status === "paused" ? "job.resume" : "job.pause")} disabled={busy()} onPress={() => { const current = live(); if (current) void jobs.setActive(current, now().status === "paused"); }} /></If>
               </>
             )}
@@ -128,7 +127,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; canPost: 
         <Trouble class="px-6 pt-3" text={jobs.unsaved()?.id === job.id && jobs.unsaved()?.text} />
       </Panel>
       <If when={when()}>{(current) => <WhenPanel open={panel() === "when"} when={current()} busy={busy()} onClose={close} onSave={(next) => void save({ schedule: asSchedule(next) })} />}</If>
-      <WherePanel open={panel() === "where"} note={task() ? scheduleText(task()!.schedule) : ""} busy={busy()} onClose={close} onPick={(channel) => void save({ platform: "slack", channelId: channel.id })} />
+      <WherePanel open={panel() === "where"} note={task() ? scheduleText(task()!.schedule) : ""} mine={canMoveToMe()} rooms={props.canPost} busy={busy()} onClose={close} onPick={(channel) => void save({ platform: "slack", channelId: channel?.id })} />
       <FilesPanel open={panel() === "files"} files={files()} onOpen={(url) => { close(); void room.visit(url); }} onClose={close} />
     </View>
   );

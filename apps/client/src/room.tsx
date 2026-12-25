@@ -8,13 +8,14 @@ import { Haptics } from "nsh/mobile";
 
 import { inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
 import { batchCopy, ROW_BREAK } from "../../../packages/protocol/src/batch-selection";
+import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";
 import { openLink, serverUrl } from "./session";
 import { Card, Cta, divided, FLOATS, Icon, IconButton, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
-import { Parts, partsOf, PROSE, PROSE_PARTS, readUpdate, UpdateView } from "./update";
+import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
 import { createVoice, VoiceBar } from "./voice";
 import { linkedDoc, type Doc } from "./docs";
 
@@ -232,9 +233,9 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
   /** A finished reply, apart from the docs and files it links. */
   const reply = computed(() => {
     if (!settled()) return null;
-    const { files, document } = readReply(prose());
-    const whole = document ?? TextView.parse(prose());
-    return { files, update: readUpdate(whole), parts: partsOf(whole) };
+    const report = readReport(prose());
+    const rest = report?.rest ?? prose();
+    return { files: readReply(prose()).files, report, parts: partsOf(readReply(rest).document ?? TextView.parse(rest)) };
   });
   /** How an approval ended. One that is paused still waits, once the reply that runs has ended. */
   const decision = () => {
@@ -252,9 +253,8 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
       <If when={live() && prose()}>
         <TextView markdown={prose()} selectable options={{ streaming: true }} class={PROSE} classes={PROSE_PARTS} styles={{ tableCell: roomyCell() }} onLinkPress={({ url }) => visit(url)} />
       </If>
-      <If when={reply()?.update} else={<Parts of={reply()?.parts ?? []} onLink={visit} />}>
-        {(update) => <UpdateView of={update()} onLink={visit} />}
-      </If>
+      <If when={reply()?.report}>{(report) => <Headline of={report()} />}</If>
+      <Parts of={reply()?.parts ?? []} onLink={visit} />
       <Attachments of={mine() ? props.message.files ?? [] : reply()?.files ?? []} picture={props.room.picture} onOpen={visit} />
       <If when={mine() && props.message.text}>
         <View class="rounded-[18px] bg-bubble px-4 py-2.5">
@@ -311,7 +311,7 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
 }
 
 /** A result of the job itself, and not something said about it. */
-const isReport = ({ id, role, text }: ChatMessage) => role === "assistant" && (/^(?:result:|run-)/.test(id) || /^# /m.test(text) && readUpdate(TextView.parse(text)) !== null);
+const isReport = ({ id, role, text }: ChatMessage) => role === "assistant" && (/^(?:result:|run-)/.test(id) || readReport(text) !== null);
 
 /** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. */
 export function Stream(props: { room: Room; foot?: JSX.Element }) {

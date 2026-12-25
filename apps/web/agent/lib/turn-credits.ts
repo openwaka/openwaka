@@ -277,6 +277,12 @@ export async function turnChargeAnchor(auth: MemberAuth, sessionId: string, turn
   return { scope, anchorId, chatId };
 }
 
+/** Marks the charges of a turn that Waka chose not to answer, so credit alerts do not count it as a request it handled. */
+export async function markSilentTurn(auth: MemberAuth, sessionId: string, turnId: string) {
+  const turn = await turnChargeAnchor(auth, sessionId, turnId);
+  if (turn) await db.update(tables.message).set({ error: "no_reply" }).where(and(eq(tables.message.turnId, turn.anchorId), eq(tables.message.role, "assistant")));
+}
+
 function turnChargeKey(orgId: string, sessionId: string, turnId: string, ...parts: string[]) {
   return CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([orgId, sessionId, turnId, ...parts])).digest("hex");
 }

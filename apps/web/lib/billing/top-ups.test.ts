@@ -188,7 +188,7 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
 /** An alert as recordTurnCharge builds it, for a team that had 10,000 micros after its last top-up. */
 function usageAlert(level: 70 | 90 | 100): CreditUsageAlert {
   if (level === 100) return { level, remainingMicros: "0" };
-  return { level, remainingMicros: "1000", usedMicros: String(level * 100), baselineMicros: "10000" };
+  return { level, remainingMicros: String((100 - level) * 100), baselineMicros: "10000" };
 }
 
 async function notify(organizationId: string, extra: { alert?: CreditUsageAlert; alertOnly?: boolean } = {}) {
@@ -532,7 +532,7 @@ it("holds a chat warning with a 70% alert only when no auto top-up pack is confi
     autoTopUpMode: null, autoTopUpAmountMicros: null, autoTopUpThresholdMicros: null, autoTopUpMonthlyLimitMicros: null,
   }).where(eq(tables.organization.id, org.organizationId));
   assert.equal((await alert(70)).status, 200);
-  assert.deepEqual(subjects, ["Waka credits: 70% used"]);
+  assert.deepEqual(subjects, ["Waka credits: 30% left"]);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
 });
 

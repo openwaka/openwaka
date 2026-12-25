@@ -2,7 +2,7 @@
 id: top-ups
 title: Aufladen und automatisches Aufladen
 summary: So kaufen Team-Admins Guthaben per Karte oder Pix, richten automatisches Aufladen oder eine Pix-Erinnerung mit Limit ein, erhalten Warnungen und finden Rechnungen. Was nach dem Aufladen weitergeht.
-source: a8b2b1f03c54
+source: 282864b62772
 ---
 
 ## Überblick
@@ -31,7 +31,7 @@ Es gibt drei Wege, Guthaben aufzuladen, alle auf der Seite Abrechnung:
 
 ## Grenzen
 
-- Eine Anfrage im Chat, die ohne Guthaben angehalten hat, geht in derselben Unterhaltung von selbst weiter, wenn das Guthaben innerhalb von 24 Stunden (in WhatsApp 22) über 0,50 US-Dollar steigt. Waka sagt vorher Bescheid, wiederholt keine fertigen Schritte und fragt weiter nach Freigaben. Zum Abbrechen senden Sie dort `!stop` oder eine neue Anfrage. Steht im Hinweis, dass Sie Waka zum Weitermachen auffordern sollen, tun Sie das nach dem Aufladen, zum Beispiel wenn Externe mitlesen können. Automatisierungen und Ziele gehen nie auf diese Weise weiter.
+- Eine Anfrage im Chat, die ohne Guthaben angehalten hat, geht in derselben Unterhaltung von selbst weiter, wenn das Guthaben innerhalb von 24 Stunden (in WhatsApp 22) über 0,50 US-Dollar steigt. Waka sagt vorher Bescheid, wiederholt keine fertigen Schritte und fragt weiter nach Freigaben. Zum Abbrechen senden Sie dort `!stop` oder eine neue Anfrage, oder löschen Sie Ihre Nachricht in Slack. Steht im Hinweis, dass Sie Waka zum Weitermachen auffordern sollen, tun Sie das nach dem Aufladen, zum Beispiel wenn ein Schritt noch lief oder Externe mitlesen können. Automatisierungen und Ziele gehen nie auf diese Weise weiter.
 - Die Schwelle muss niedriger sein als das Guthaben im Paket. Das Speichern geänderter Einstellungen kauft außerdem ein Paket oder sendet eine Pix-Rechnung, wenn das Guthaben bereits bei der Schwelle oder darunter liegt. Weitere Ausgaben bei weiterhin niedrigem Guthaben wiederholen den Kauf oder die Erinnerung nicht.
 - Das Limit für den Abrechnungszeitraum muss mindestens ein Paket abdecken. Admins mit Karte erhalten bei 80 % des Limits eine E-Mail. Würde das nächste Paket das Limit überschreiten, erhalten sie stattdessen einen Pausenhinweis. Automatische Käufe können im nächsten Zeitraum fortgesetzt werden oder wenn ein Admin das Limit erhöht.
 - Waka sendet Admins eine E-Mail, wenn das Team 70 % und 90 % des Guthabens verbraucht hat, das nach dem letzten Aufladen oder der letzten Verlängerung verfügbar war, und wenn das Guthaben aufgebraucht ist. Neues Guthaben startet die Zählung neu. Überschreitet eine Abbuchung mehrere Stufen, wird bei der höchsten gewarnt. Ist ein verfügbares Paket für automatisches Aufladen oder Erinnerung eingerichtet, erhalten Admins die Nutzungswarnung nur, wenn das Guthaben aufgebraucht ist.

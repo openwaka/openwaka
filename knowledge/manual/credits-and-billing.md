@@ -48,7 +48,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## Limits and boundaries
 
-- At zero credits Waka pauses, including balance checks. Ongoing work stops at the next step with a notice. Once credits arrive, most chat requests [continue by themselves](top-ups.md). **Stopped requests** in Billing lists yours and counts colleagues’. New requests point admins to Billing and members to an admin, by name in most chat apps.
+- At zero credits Waka pauses, including balance checks. Work stops at the next step with a notice. Once credits arrive, a chat request [continues by itself](top-ups.md) if its notice says so. **Stopped requests** in Billing lists yours and counts colleagues’. New requests point admins to Billing and members to an admin, by name in most chat apps.
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry after it finishes or add credits.
 - At zero, Waka skips scheduled runs permanently and notifies the creator.
 - After a top-up, resume paused event automations.

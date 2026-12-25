@@ -297,6 +297,14 @@ describe("Product and Solutions page copy", () => {
     }
   });
 
+  it("heads the other audiences at the foot of an audience page with words of their own, not the scenario pages' audience label", () => {
+    for (const locale of LOCALES) {
+      const { forWho, alsoFor } = PRODUCT_COPY[locale].shared;
+      assert.ok(alsoFor.trim(), `${locale} alsoFor`);
+      assert.notEqual(alsoFor, forWho, `${locale}: an audience page would read as built for the other audiences`);
+    }
+  });
+
   it("lists no chat app as coming soon on the homepage", () => {
     for (const locale of LOCALES) {
       // Discord hosts the community. It is not a supported Waka chat channel.

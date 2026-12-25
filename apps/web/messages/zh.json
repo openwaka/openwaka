@@ -635,7 +635,7 @@
       "title": "有了 Waka，团队少做哪几步？",
       "body": "从导出数据到把周报发进群，一份报告往往要在好几个窗口之间来回传。看看哪些步骤可以交给 Waka。",
       "pick": "选一件事",
-      "who": "个人 AI 工具（如 ChatGPT、豆包、DeepSeek）",
+      "who": "个人 AI 工具（如 ChatGPT、Claude）",
       "result": "结果：",
       "note": "文中提及的产品名称归各自的权利人所有。",
       "items": [
@@ -877,6 +877,7 @@
         ]
       },
       "forWho": "适合",
+      "alsoFor": "也适合这些团队",
       "open": "了解更多",
       "playbooks": {
         "title": "从这些任务开始",

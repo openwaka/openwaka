@@ -877,6 +877,7 @@
         ]
       },
       "forWho": "Feito para",
+      "alsoFor": "Feito também para",
       "open": "Saiba mais",
       "playbooks": {
         "title": "Playbooks para começar",

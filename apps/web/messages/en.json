@@ -877,6 +877,7 @@
         ]
       },
       "forWho": "Built for",
+      "alsoFor": "Also built for",
       "open": "Learn more",
       "playbooks": {
         "title": "Playbooks to try",

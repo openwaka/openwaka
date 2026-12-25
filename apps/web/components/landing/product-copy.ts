@@ -112,6 +112,8 @@ export type ProductSharedCopy = {
   whatsappMarkets: string;
   steps: { title: string; items: readonly [Item, Item, Item] };
   forWho: string;
+  /** Heading over the other audience pages at the foot of an audience page. */
+  alsoFor: string;
   open: string;
   playbooks: {
     title: string;

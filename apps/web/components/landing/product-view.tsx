@@ -338,7 +338,7 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
 
       <section aria-labelledby="solution-more" className="border-t border-[#E5E5E5]">
         <div className={`${LANDING_FRAME} flex flex-col gap-10 ${LANDING_SECTION}`}>
-          <h2 id="solution-more" className={LANDING_H2}>{shared.forWho}</h2>
+          <h2 id="solution-more" className={LANDING_H2}>{shared.alsoFor}</h2>
           <SolutionCards solutions={solutions} open={shared.open} except={page} />
         </div>
       </section>

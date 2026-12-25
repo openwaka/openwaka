@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: 337363daf469
+source: be091348aa86
 ---
 
 ## Überblick
@@ -49,7 +49,7 @@ Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein g
 
 ## Grenzen
 
-- Mitglieder, die keine Admins sind, können Team-Skills nicht ändern. Waka kann den Entwurf eines Mitglieds in dessen privaten Dateien speichern, damit ein Admin ihn später veröffentlichen kann.
+- Mitglieder, die keine Admins sind, können Team-Skills nicht ändern. Sie können [einen Skill einreichen](skill-submissions.md). Ein Admin veröffentlicht ihn oder gibt ihn mit einem Grund zurück.
 - Ein importierter Skill gehört sofort zum Team, ohne Prüfung. Admins sollten seine Dateien vor dem Import prüfen.
 - Importe sind begrenzt auf einen Skill pro Upload, ein ZIP von 4 MB, 100 Dateien, 1 MB pro Datei und 5 MB pro Skill.
 - Änderungen gelten ab der nächsten Antwort von Waka.

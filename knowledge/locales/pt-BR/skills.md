@@ -2,7 +2,7 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 337363daf469
+source: be091348aa86
 ---
 
 ## O que faz
@@ -49,7 +49,7 @@ Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da
 
 ## Limites
 
-- Membros que não são admins não podem alterar habilidades da equipe. A Waka pode salvar o rascunho de um membro nos arquivos privados dele, para um admin publicar depois.
+- Membros que não são admins não podem alterar habilidades da equipe. Eles podem [enviar uma habilidade](skill-submissions.md), e um admin publica ou devolve com um motivo.
 - Uma habilidade importada entra na equipe na hora, sem revisão. Os admins devem conferir os arquivos antes de importar.
 - As importações têm limite de uma habilidade por envio, ZIP de 4 MB, 100 arquivos, 1 MB por arquivo e 5 MB por habilidade.
 - As alterações valem a partir da próxima resposta da Waka.

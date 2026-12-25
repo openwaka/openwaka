@@ -55,7 +55,7 @@ To customize a built-in skill, an admin copies it to a team skill with a new nam
 
 ## Limits and boundaries
 
-- Members who are not admins cannot change team skills. Waka can save a member's draft in their private files so an admin can publish it later.
+- Members who are not admins cannot change team skills. They can [submit a skill](skill-submissions.md), and an admin publishes it or returns it with a reason.
 - An imported skill joins the team at once, with no review. Admins should check its files before importing.
 - Imports are limited to one skill per upload, a 4 MB ZIP, 100 files, 1 MB per file and 5 MB per skill.
 - Changes apply from Waka's next reply.

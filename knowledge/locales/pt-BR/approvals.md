@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: 29c3e66dbcba
+source: 37937481be61
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ Só quem criou a automação pode escolher **Continuar** por mais um período co
 
 ## Disponibilidade e pré-requisitos
 
-Só quem pediu decide. Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
+Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada](skill-submissions.md). Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
 
 - Na web, os botões sob a resposta travam após a escolha ou nova mensagem e voltam ao reconectar se pendentes. Cartões de [comentários do Google](google-comments.md) continuam abertos e só aceitam clique.
 - O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista.

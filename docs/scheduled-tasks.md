@@ -412,7 +412,7 @@ Three failures in a row pause the handler, as for agent handlers. The [web chann
 
 The request that received the event stays open while its script runs. On Vercel, the [pinned Eve patch](../patches/eve@1.24.0.patch) gives the webhook and Slack routes the plan's maximum duration, like web chat. Hobby ends requests at 300 seconds, so a longer script is cut off there and marked failed by the 30-minute check. Each event uses one sandbox, so a burst can reach the plan's concurrent sandbox limit. Those runs fail with "The script sandbox is unavailable."
 
-Creating a script or changing it in chat shows its full source in the approval. Web chat and Slack keep the indentation. Where the source does not fit (about 3,900 characters in Telegram, 3,000 in iMessage and 1,024 in WhatsApp, including the other details), the tool refuses and points to web chat.
+Creating a script or changing it in chat shows its full source in the approval. Web chat, Slack and Teams keep the indentation. Where the source does not fit (about 3,900 characters in Telegram and Teams, 3,000 in iMessage and 1,024 in WhatsApp, including the other details), the tool refuses and points to web chat.
 
 ## System routines
 

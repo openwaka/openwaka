@@ -1,4 +1,4 @@
-import type { ToolPolicyMode } from "@waka/db";
+import type { ApprovalMode } from "../../lib/approval-mode";
 
 export function connectorToolName(action: Record<string, unknown> | undefined, actionId: string) {
   for (const label of [action?.displayName, action?.name]) {
@@ -12,8 +12,13 @@ export function defaultConnectorToolPolicy(action: Record<string, unknown>, acti
   return connectorNeedsApproval(action, actionId, input) ? "ask" : "auto";
 }
 
-export function resolveConnectorToolPolicy(override: ToolPolicyMode | null, action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
-  return override ?? defaultConnectorToolPolicy(action, actionId, input);
+/** What an action without its own setting does under the team's approval mode. `attended`: a person is there to answer.
+ * Autonomous only frees ordinary messages from that person's chats. It never adds to what a run without a person may do. */
+export function teamConnectorToolPolicy(mode: ApprovalMode, attended: boolean, action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
+  const standard = defaultConnectorToolPolicy(action, actionId, input);
+  if (action.operationType !== "write" || mode === "standard") return standard;
+  if (mode === "autonomous") return standard === "ask" && attended && ordinaryMessage(action, actionId, input) ? "auto" : standard;
+  return mode === "strict" && standard === "auto" && savesMessageDraft(action, actionId) ? "auto" : "ask";
 }
 
 function words(value: unknown) {
@@ -117,4 +122,64 @@ export function outgoingConnectorAction(action: Record<string, unknown>, actionI
   if (action.operationType === "write" && labels.some(label => outgoingWriteVerb.test(label) && !postDraftOrTemplate.test(label))) return true;
   if (labels.some(label => outgoing.some(pattern => pattern.test(label)))) return true;
   return labels.some(label => /\b(?:calendar events?|events?|meetings?)\b/.test(label)) && eventHasInvitees(input);
+}
+
+const article = "(?:(?:an?|the|new) )*";
+const messageDraft = new RegExp(`^(?:(?:creates?|saves?|updates?|edits?) ${article}(?:(?:e ?mail|message|mail|reply) )?drafts?|(?:users )?drafts? (?:create|save|update))$`);
+
+function savesMessageDraft(action: Record<string, unknown>, actionId: string) {
+  return operationLabels(action, actionId).some(label => messageDraft.test(label));
+}
+
+// Autonomous frees only what these patterns recognize. Everything else that asks today keeps asking.
+const chatKind = "(?:(?:direct|private|channel|chat|text|thread|email|draft|gmail|outlook|slack|teams|whatsapp|telegram) )*";
+const chatTarget = "(?: (?:to|in|on|via) (?:an? |the )?(?:user|person|contact|channel|chat|conversation|thread|dm|email))?";
+const ordinarySend = new RegExp(`^(?:(?:sends?|forwards?|posts?|adds?|creates?) ${article}${chatKind}(?:e ?mails?|mails?|messages?|sms|mms|dms?|drafts?|repl(?:y|ies))${chatTarget}`
+  + `|(?:repl(?:y|ies)|forwards?) (?:to )?${article}${chatKind}(?:e ?mails?|mails?|messages?|threads?|chats?)`
+  + "|(?:users )?(?:e ?mails?|mails?|messages?|drafts?) (?:send|reply|forward|post))$");
+const commentSubject = "(?:issue|pull request|pr|review|task|card|page|file|document|doc|ticket|work item)";
+const ordinaryComment = new RegExp(`^(?:(?:creates?|adds?|posts?) ${article}(?:${commentSubject} )?(?:comments?|repl(?:y|ies))(?: (?:to|on) (?:an? |the )?${commentSubject})?|(?:${commentSubject}s? )?(?:comments?|repl(?:y|ies)) (?:create|add|insert))$`);
+const eventChange = /^(?:(?:quick )?(?:creates?|adds?|inserts?|updates?|patch(?:es)?|edits?|schedules?|reschedules?|moves?) (?:(?:an?|the|new|online|calendar|google|outlook) )*(?:events?|meetings?)|(?:calendar )?(?:events?|meetings?) (?:create|insert|update|patch))$/;
+/** A comment elsewhere can be public, such as one under a blog post or video. */
+const workTools = /^(?:github|gitlab|bitbucket|linear|jira|confluence|asana|trello|notion|clickup|monday|figma|airtable|basecamp|todoist|google ?(?:docs?|drive|sheets?|slides?))\b/;
+const publicServices = /^(?:x|twitter|linkedin|facebook|instagram|threads|reddit|tiktok|youtube|pinterest|mastodon|bluesky|tumblr|medium|wordpress|substack|ghost|hacker ?news|product ?hunt|weibo|xiaohongshu|bilibili|buffer|hootsuite|quora|discourse)\b/;
+// Money, legal documents, mass sending and publishing, wherever the catalog mentions them.
+const alwaysReviewed = /\b(?:pay(?:s|ments?|outs?)?|invoices?|faturas?|quotes?|refunds?|purchases?|charges?|billing|money|fiscal|tax|contracts?|signatures?|publish(?:es|ing)?|publicly|broadcasts?|campaigns?|newsletters?|marketing|bulk|mass|batch(?:es)?|subscribers?|audiences?|mailing lists?|social media)\b/;
+// Broad words count in the ID and titles only. In a description they are usually about something else.
+const wideReach = /\b(?:all|every(?:one|body)|lists?|segments?|multiple|many|multi|public|share|sharing|access|permissions?|invit(?:e|es|ation|ations))\b/;
+const mentionsEveryone = /<!(?:channel|here|everyone)\b|(?:^|\s)@(?:channel|here|everyone|all)\b/i;
+/** From this many recipients or list entries on, sending counts as bulk. */
+const BULK_RECIPIENTS = 10;
+
+/** One email, chat message, work comment or invitation to a few people, with nothing that commits money, publishes or reaches a crowd. */
+function ordinaryMessage(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
+  const service = words(action.service) || words(actionId.split(".")[0]);
+  if (publicServices.test(service)) return false;
+  const labels = operationLabels(action, actionId), titles = operationLabels({ ...action, description: "" }, actionId);
+  if (labels.some(label => alwaysReviewed.test(label) || fiscalIssuance.some(pattern => pattern.test(label)))) return false;
+  if (titles.some(title => wideReach.test(title))) return false;
+  const known = titles.some(title => ordinarySend.test(title)
+    || (workTools.test(service) && ordinaryComment.test(title))
+    || (eventChange.test(title) && eventHasInvitees(input)));
+  return known && !reachesCrowd(input);
+}
+
+function reachesCrowd(input: Record<string, unknown>) {
+  let recipients = 0;
+  // Each container maps to whether a list above it already counted its people.
+  const pending = new Map<object, boolean>([[input, false]]);
+  for (const [fields, counted] of pending) {
+    if (Array.isArray(fields) && fields.length >= BULK_RECIPIENTS) return true;
+    for (const [key, value] of Object.entries(fields)) {
+      if (typeof value === "string" && mentionsEveryone.test(value)) return true;
+      const field = words(key);
+      const people = !counted && /\b(?:to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|emails?|phones?|users?|channels?|chats?)\b/.test(field);
+      if (people && Array.isArray(value)) recipients += value.length;
+      else if (people && typeof value === "string" && !/\b(?:body|text|html|subject|content|message)\b/.test(field)) {
+        recipients += value.split(/[,;\n]/).filter(part => part.trim()).length;
+      }
+      if (value !== null && typeof value === "object" && !pending.has(value)) pending.set(value, counted || (people && Array.isArray(value)));
+    }
+  }
+  return recipients >= BULK_RECIPIENTS;
 }

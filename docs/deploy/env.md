@@ -109,7 +109,7 @@ WhatsApp is enabled only when all five Cloud API variables are set. See [Connect
 | `WHATSAPP_ACCESS_TOKEN` | Optional | Meta access token with `whatsapp_business_messaging` permission. |
 | `WHATSAPP_APP_SECRET` | Optional | App secret from Meta's **App settings → Basic**; verifies webhook signatures. |
 | `WHATSAPP_VERIFY_TOKEN` | Optional | Verification token you choose for the webhook. |
-| `WHATSAPP_SCHEDULED_TEMPLATE` | Optional | Name of an approved Meta utility template for scheduled results outside the 24-hour window. See [template setup](self-host-on-vercel.md#scheduled-task-notices). |
+| `WHATSAPP_SCHEDULED_TEMPLATE` | Optional | Name of an approved Meta utility template for scheduled results outside the 24-hour window. See [template setup](self-host-on-vercel.md#automation-notices). |
 | `WHATSAPP_AI_REGION_RESTRICTION` | Optional | Anything other than `false` (case-insensitive) restricts AI replies to senders from the countries listed in Meta's WhatsApp AI provider terms. `false` removes the restriction. |
 | `WHATSAPP_AI_EXEMPT_ORGS` | Optional | Comma-separated organization IDs whose linked WhatsApp members can use AI chat in any region. IDs must match exactly after trimming. Empty entries are ignored. |
 
@@ -238,7 +238,7 @@ See [Integrations](../integrations.md) for how connectors, custom MCP servers, A
 
 Configure the connector keys above. In the same OOMOL project, create an active [project webhook](https://oomol.com/docs/saas-webhooks/) for all connected accounts. Select `trigger.message` and all three auth types (`oauth2`, `api_key`, `custom_credential`). Use `https://<your-public-host>/eve/v1/app-events` without redirects. Copy the one-time signing secret into `OOMOL_WEBHOOK_SECRET` for Eve and redeploy. Keep development and production projects separate. Accounts routed to a dedicated webhook need the same settings there.
 
-Ask Waka in chat to watch a connected account. Create a new item after the initial read and check **Deliveries** and [Event handlers](../scheduled-tasks.md#event-handlers). OOMOL charges for delivered events. Its Console sample checks signing but sends a connection event, which Waka ignores.
+Ask Waka in chat to watch a connected account. Create a new item after the initial read and check **Deliveries** and [Automations](../scheduled-tasks.md#event-handlers). OOMOL charges for delivered events. Its Console sample checks signing but sends a connection event, which Waka ignores.
 
 ## Billing
 

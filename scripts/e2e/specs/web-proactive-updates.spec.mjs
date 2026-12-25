@@ -23,7 +23,7 @@ const fits = page => page.evaluate(() => document.documentElement.scrollWidth <=
 
 test("admins turn on, pause and resume system routines, members only read them", async t => {
   const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
-  const open = async (page, scope = "Scope", option = "System routines") => {
+  const open = async (page, scope = "Filter by trigger", option = "System routines") => {
     await page.goto("/reminders");
     await page.getByRole("combobox", { name: scope, exact: true }).click();
     await page.getByRole("option", { name: option }).click();
@@ -35,7 +35,7 @@ test("admins turn on, pause and resume system routines, members only read them",
   let list = await open(page);
   t.assert.equal(await list.getByRole("listitem").count(), 2);
   t.assert.equal(await list.getByText("An admin can turn it on.").count(), 2);
-  t.assert.equal(await page.getByRole("button", { name: "New task" }).count(), 0, "nothing to create here");
+  t.assert.equal(await page.getByRole("button", { name: "New automation" }).count(), 0, "nothing to create here");
 
   await t.query(`INSERT INTO slack_connection(id,"organizationId","slackTeamId","slackTeamName","appId","botUserId","botTokenSealed","updatedAt")
     VALUES ($1,$2,$1,'Paper Kite','A','U','unused',now())`, [randomUUID(), team.id]);

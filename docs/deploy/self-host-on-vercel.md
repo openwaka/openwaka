@@ -12,7 +12,7 @@ Enable Fluid Compute on the Vercel project. Eve's Workflow function requests the
 4. Give the Vercel team AI Gateway credits before you message the agent. Every model call goes through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway); on Vercel the app authenticates with the project's OIDC token, so there is no API key to set. The model is `WAKA_MODEL`, an AI Gateway model ID (default `anthropic/claude-sonnet-5.6`). On a new Vercel account, open **AI Gateway** in the Vercel dashboard and add a payment card first: in our test on a new Hobby account, the agent could not reply until a card was added. Until then each chat reply is "Waka’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway." If the configured model is unavailable on your plan, the reply says so instead. In both cases **Chat apps** shows the same notice until a later turn succeeds ([turn-failure.ts](../../apps/web/agent/lib/turn-failure.ts), [ai-readiness.ts](../../apps/web/lib/ai-readiness.ts)).
 5. Web chat at `/chat` works now. Follow [Connect WhatsApp](#connect-whatsapp), [Telegram](#telegram), [iMessage](#imessage) or [Slack](#slack) when you are ready.
 
-On the Hobby plan, scheduled tasks are checked every 15 minutes instead of every minute (see [Environment variables](#environment-variables)).
+On the Hobby plan, scheduled automations are checked every 15 minutes instead of every minute (see [Environment variables](#environment-variables)).
 
 ### Recover an existing S3 connection
 
@@ -44,15 +44,15 @@ OpenWaka selects the first verified sending domain alphabetically. Set `RESEND_E
 3. Redeploy. In Meta's **WhatsApp → Configuration**, append `/eve/v1/whatsapp` to your public app origin and enter the resulting URL. Use the value you chose for `WHATSAPP_VERIFY_TOKEN` and subscribe to the `messages` webhook field.
 4. Each member can now open **Chat apps**, select **Connect** in the WhatsApp row and send the provided code to the business number. The number serves all teams in the deployment.
 
-### Scheduled task notices
+### Automation notices
 
 In Meta's WhatsApp Manager, submit `scheduled_task_ready` under **Utility**. Use a body with one positional text variable and no header, footer, or buttons.
 
 | Language code | Body |
 | --- | --- |
-| `en` | A new result is ready for your scheduled task "{{1}}". Reply to this message to see it. |
-| `zh_CN` | 您的定时任务「{{1}}」有新结果。请回复此消息查看。 |
-| `pt_BR` | Há um novo resultado para sua tarefa agendada "{{1}}". Responda a esta mensagem para vê-lo. |
+| `en` | Your automation "{{1}}" has a new result. Reply to this message to see it. |
+| `zh_CN` | 您的自动任务「{{1}}」有新结果。请回复此消息查看。 |
+| `pt_BR` | Há um novo resultado para sua automação "{{1}}". Responda a esta mensagem para vê-lo. |
 
 Use `Daily inventory report` as the sample value for `{{1}}`. After Meta approves the template, set `WHATSAPP_SCHEDULED_TEMPLATE=scheduled_task_ready` and redeploy. Waka picks the member's account language and uses English when the language is unsupported or Meta reports that the localized template is missing. See [scheduled task delivery](../scheduled-tasks.md#delivery) for when Waka sends this notice.
 
@@ -74,7 +74,7 @@ Check Meta's current terms before you widen access.
 3. Open **Chat apps** as an admin. Waka gets the bot name with `getMe` and registers `/eve/v1/telegram` for messages and button presses. The first link a member requests with **Connect** also completes registration if needed. Waka caches successful registration and repeats the check on a new server instance. The webhook secret is derived from the bot token and the existing server secret. After rotating either, open **Chat apps** again.
 4. In the Telegram row, select **Connect → Open Telegram**, then tap **Start** in the private chat before sending your first message.
 
-Telegram supports private chats, inline approvals, and replies to scheduled tasks created in Telegram. Replies post after generation. `send_file` is available in WhatsApp.
+Telegram supports private chats, inline approvals, and replies to automations created in Telegram. Replies post after generation. `send_file` is available in WhatsApp.
 
 ## iMessage
 
@@ -195,7 +195,7 @@ See [Slack](../channels.md#slack) for identity and delivery behavior.
 
 For additional Preview deployments, use a separate Neon branch and set `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, and `WAKA_PRODUCTION_DB_ENDPOINT` (the production endpoint ID) in the Preview environment. The build refuses to migrate a Preview database if the guard is missing or either connection points to the production endpoint. Use Preview-specific provider credentials.
 
-Eve deploys a private Vercel Schedule that checks for due scheduled tasks every minute on Pro and Enterprise and every 15 minutes on Hobby (the plan is read from the Vercel OIDC token). It runs whether or not a chat app is configured, since web chat needs none. WhatsApp results outside Meta's 24-hour conversation window need the [scheduled task notice template](#scheduled-task-notices). See [Integrations](../integrations.md) for the optional OOMOL and AIsa keys. For connected app events, also [configure the project webhook](env.md#app-events).
+Eve deploys a private Vercel Schedule that checks for due automations every minute on Pro and Enterprise and every 15 minutes on Hobby (the plan is read from the Vercel OIDC token). It runs whether or not a chat app is configured, since web chat needs none. WhatsApp results outside Meta's 24-hour conversation window need the [notice template](#automation-notices). See [Integrations](../integrations.md) for the optional OOMOL and AIsa keys. For connected app events, also [configure the project webhook](env.md#app-events).
 
 ## Run locally
 

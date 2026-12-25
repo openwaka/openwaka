@@ -683,7 +683,8 @@ function activeOnceTasks(executor: Database, organizationId: string, userId: str
 
 /**
  * The task a scheduled run may manage: the run's own personal task created by the run's member. Team tasks, memory
- * tasks and runs of another member's task get no task tools.
+ * tasks and runs of another member's task get no task tools. A task cancelled during the run keeps its tools listed, so
+ * the prompt cache survives, and they refuse to run.
  */
 async function scheduledRunTask(auth: MemberAuth) {
   const scope = memberScope(auth);
@@ -699,7 +700,7 @@ async function scheduledRunTask(auth: MemberAuth) {
   }).then((row) => row ?? null);
   const task = occurrence?.reminder;
   if (!task || task.organizationId !== scope.orgId || task.createdByUserId !== scope.userId || task.visibility !== "personal" ||
-      task.executionMode !== "turn" || task.status === "cancelled") return null;
+      task.executionMode !== "turn") return null;
   return { task, actor: { organizationId: scope.orgId, userId: scope.userId } };
 }
 
@@ -724,7 +725,7 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
     await requireMember(auth);
     if (id !== task.id) throw new Error(notThisTask);
     const now = await scheduledRunTask(auth);
-    if (!now || now.task.id !== task.id) throw new Error("This task can no longer be changed from this run.");
+    if (!now || now.task.id !== task.id || now.task.status === "cancelled") throw new Error("This task can no longer be changed from this run.");
     return now;
   }
   const cancel = defineTool({

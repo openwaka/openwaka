@@ -65,7 +65,7 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
     web = await t.stack.startWeb("web-continue-run", {
       ...stackEnv, ...t.posthog.env, WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`, WAKA_MODEL: modelId,
-      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", RESEND_API_KEY: "", WAKA_FLAG_RESUME_RUNS: "1",
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", RESEND_API_KEY: "",
     }, { cleanEnv: true });
 
     const [chat, task] = [randomUUID(), randomUUID()];
@@ -89,18 +89,11 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
     const link = replies.filter({ hasText: RESULT }).getByRole("link", { name: "View this run" });
     t.assert.equal(new URL(await link.getAttribute("href"), web.url).pathname, `/reminders/${task}`);
     await t.screenshot(page, "message", { caption: "The result says that the creator can continue, and links to the run." });
-    const runUrl = `/reminders/${task}?tab=runs&run=${run.id}`;
-    await page.goto(web.url + runUrl, { timeout: LOAD });
+    await page.goto(web.url + `/reminders/${task}?tab=runs&run=${run.id}`, { timeout: LOAD });
     await page.getByText("A step needed approval and was not done").first().waitFor({ timeout: LOAD });
     const button = page.getByRole("main").getByRole("link", { name: "Continue", exact: true }).or(page.getByRole("main").getByRole("button", { name: "Continue", exact: true }));
     await button.waitFor();
     await t.screenshot(page, "run", { caption: "The run says that a step needed approval and offers Continue." });
-
-    // The other instance shares the database and has the flag off.
-    const off = await t.page(ada);
-    await off.goto(t.base + runUrl, { timeout: LOAD });
-    await off.getByText("A step needed approval and was not done").first().waitFor({ timeout: LOAD });
-    t.assert.equal(await off.locator('a[href^="/chat?run="]').count(), 0, "no Continue while the flag is off");
 
     // An admin who did not create the task learns nothing about the run.
     const read = async (user, id) => {
@@ -137,7 +130,7 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
     t.assert.equal(event.properties.repeated, false);
     t.assert.doesNotMatch(JSON.stringify(event), /sales|orders/i);
     console.log("continue event:", JSON.stringify({ stop_reason: event.properties.stop_reason, channel: event.properties.channel, repeated: event.properties.repeated }));
-    for (const each of [page, off]) t.assert.deepEqual(each.errors, []);
+    t.assert.deepEqual(page.errors, []);
   } finally {
     await web?.stop();
     gateway.closeAllConnections();

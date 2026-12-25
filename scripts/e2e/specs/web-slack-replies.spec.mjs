@@ -244,7 +244,7 @@ test("The creator of a task continues a stopped run by replying under its messag
   try {
     const env = {
       ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId,
-      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WAKA_FLAG_RESUME_RUNS: team.id, WHATSAPP_ACCESS_TOKEN: "",
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "",
     };
     // Reuse the other Slack tests' process names, so no new Next.js type paths are generated.
     eve = await t.stack.startEve("slack", env);
@@ -268,7 +268,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     const text = post => post.text ?? post.markdown_text ?? "";
     const notice = await waitFor(() => posts.find(post => JSON.stringify(post).includes(RESULT)), { timeout: 120_000, message: "the unfinished result" });
     t.assert.equal(notice.channel, channel);
-    t.assert.match(JSON.stringify(notice), /The person who created the task can continue it by replying in this thread\./);
+    t.assert.match(JSON.stringify(notice), /The person who created the automation can continue it by replying in this thread\./);
     t.assert.ok(JSON.stringify(notice).includes(`/reminders/${task}?tab=runs`));
     await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'")).length, { message: "the notice's thread to be saved" });
 

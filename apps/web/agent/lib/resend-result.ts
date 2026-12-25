@@ -12,7 +12,7 @@ import { markDeliveryUnknown, unfinishedRunLine } from "./scheduled-result";
 import { requireSlackDeliveryTarget, slackThreadTarget } from "./slack-auth";
 import { slackWebhookContext } from "./slack-webhook";
 import { teamsHandle } from "./teams-directory";
-import { deliverTeamsRun, teamsRun } from "./teams-scheduled";
+import { deliverTeamsRun, teamsReplyWay, teamsRun } from "./teams-scheduled";
 
 const unavailable = { ok: false, error: "result_unavailable" } as const;
 
@@ -86,7 +86,10 @@ async function prepare({ task, audience, segmentId, turnId, text, runId }: Claim
       if (!checked) return;
       const { scope, serviceUrl, conversationId, tenant, botId, replyToActivityId } = checked;
       const handle = teamsHandle(teams, { bot: { id: botId }, conversationType: scope, serviceUrl, tenantId: tenant, conversationId, replyToActivityId });
-      return async () => deliverTeamsRun(auth, handle, replyParts(text + await unfinishedRunLine(segmentId, true)), text);
+      return async () => {
+        const line = await unfinishedRunLine(segmentId, true, teamsReplyWay(handle));
+        await deliverTeamsRun(auth, handle, replyParts(text + line), text, !!line);
+      };
     }
     case "telegram": {
       const { default: telegram, deliverScheduledTelegram } = await import("../channels/telegram");

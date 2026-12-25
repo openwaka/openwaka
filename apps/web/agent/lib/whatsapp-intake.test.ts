@@ -122,10 +122,11 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.deepEqual(await whatsappIntake({ waUserId: US, text: code, env: ENV }), {
       kind: "reply",
       reason: "linked",
-      text: "Your Waka account is linked.\nWhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.\nhttps://waka.example/channels",
+      text: "Your Waka account is linked.\nWhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.\nhttps://waka.example/channels?org=" + orgId,
     });
     assert.deepEqual(await whatsappMemberOf(US), { memberId, organizationId: orgId, userId });
-    assert.equal((await whatsappIntake({ waUserId: US, text: "hello", env: ENV })).kind, "reply");
+    const linked = await whatsappIntake({ waUserId: US, text: "hello", env: ENV });
+    assert.ok(linked.kind === "reply" && linked.text.endsWith("\nhttps://waka.example/channels?org=" + orgId));
   });
 
   it("uses the linked team for restricted senders, including business-scoped usernames", async (t) => {

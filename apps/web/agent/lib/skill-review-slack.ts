@@ -65,7 +65,7 @@ export async function handleSkillAction(payload: Payload, connection: SlackWebho
       if (result.submission && result.submission.status !== "pending") return await refresh(slackSettledSkillCard(result.submission, locale));
       const problem = decisionProblem(result.ok ? "" : result.error, locale);
       const draft = await pendingSkillDraft(admin, id);
-      return void await (draft ? refresh(slackSkillCard(draft, locale, problem), problem) : say(problem));
+      return void await (draft ? refresh(slackSkillCard(draft, admin.organizationId, locale, problem), problem) : say(problem));
     }
     const submission = await skillSubmissionSummary(admin.organizationId, id);
     if (typeof viewId !== "string") return void await say(copy.failed);
@@ -73,7 +73,7 @@ export async function handleSkillAction(payload: Payload, connection: SlackWebho
     if (outcome) return void await Promise.all([show(slackNoticeView(submission.name, outcome, locale)), refresh(slackSettledSkillCard(submission, locale))]);
     if (submission && action.action_id === SKILL_ACTIONS.return) return void await show(slackReturnView(submission, locale));
     const draft = await pendingSkillDraft(admin, id);
-    await (draft && path ? show(slackFileView(draft, path, locale)) : say(copy.failed));
+    await (draft && path ? show(slackFileView(draft, admin.organizationId, path, locale)) : say(copy.failed));
   } catch {
     console.warn("[skills] Could not finish the answer to a Slack review card");
     await say(SKILL_REVIEW_COPY[locale].failed);

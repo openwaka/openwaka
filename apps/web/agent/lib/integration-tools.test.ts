@@ -1854,6 +1854,13 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
     async () => tools.connector_connect.execute({ service: "attio" }, trackedCtx),
     /Cannot connect Attio from a chat link.*Integrations page \(.*\/connector\/attio\)/,
   );
+  // Outside web chat the link names the team: the person may have another one open.
+  const boundAt = new Date(), telegramUserId = user.userId;
+  await db.insert(tables.telegramBinding).values({ memberId: user.memberId, telegramUserId, boundAt });
+  const linked = memberAuth("waka-telegram", { ...user, orgId: user.organizationId }, { telegramUserId, telegramBoundAt: boundAt.toISOString() });
+  const telegram = { ...trackedCtx, session: { ...trackedCtx.session, auth: { current: linked, initiator: linked } } } as ToolContext;
+  await assert.rejects(async () => tools.connector_connect.execute({ service: "attio" }, telegram),
+    (error: Error) => error.message.includes(`/connector/attio?org=${user.organizationId})`));
   assert.equal(getTokenCalls, 0);
 
   // 3. An app the deployment provides for Attio makes chat OAuth available before the team configures its own.

@@ -8,6 +8,10 @@ export function withOrg(path: string, organizationId: string): string {
   return url.pathname + url.search + url.hash;
 }
 
+/** A console path for an answer in a chat, given the chat's authenticator. Web chat has the team open already. */
+export const chatPath = (path: string, organizationId: string, authenticator?: string) =>
+  authenticator === "waka-web" ? path : withOrg(path, organizationId);
+
 /** The list a page about one thing belongs to, or null. Another team does not have that thing, so switching teams opens its list. */
 export function listOfPage(pathname: string): string | null {
   const [, section, first, second] = pathname.split("/");

@@ -143,6 +143,7 @@ test("link destinations: team creation, Slack and its skills keep the person's p
     await link(notice, "Retry").waitFor();
     t.assert.match(await link(notice, "Retry").getAttribute("href"), /\/slack\/install\?from=setup$/);
     t.assert.equal(await link(notice, "Use Web chat for now").count(), 0);
+    await link(page, "Add to Slack").waitFor();
     await shots(t, page, "setup-slack-cancelled", "After cancelling in Slack the admin is back on the setup page and can try again.");
     await link(notice, "Retry").click();
     await link(page, "Allow").click();
@@ -188,6 +189,7 @@ test("link destinations: team creation, Slack and its skills keep the person's p
     await link(visitor, "Allow").click();
     await visitor.waitForURL(web.url + "/chat");
     await visitor.getByRole("button", { name: "Current team" }).filter({ hasText: "Northwind" }).waitFor();
+    await visitor.getByRole("textbox", { name: "Message Waka" }).waitFor();
     await shots(t, visitor, "slack-sign-in", "Signing in with Slack opens the connected team without a team picker.");
     for (const tab of [page, teams, visitor]) t.assert.deepEqual(tab.errors, []);
   } finally {
@@ -195,3 +197,28 @@ test("link destinations: team creation, Slack and its skills keep the person's p
     await fake.close();
   }
 }, { timeout: 420_000 });
+
+// An example prompt clicked on the public site is still there after signing in.
+test("link destinations: an example clicked before signing in fills the chat afterwards", async t => {
+  const owner = await t.user("Prompt visitor");
+  await t.team(owner, "Prompt team");
+  const page = await t.page(null, { viewport: { width: 1280, height: 900 } });
+  await page.goto("/");
+  const example = page.locator('a[href*="prompt"]').first();
+  await example.scrollIntoViewIfNeeded();
+  const href = await example.getAttribute("href");
+  const prompt = new URL(new URL(href, t.base).searchParams.get("next"), t.base).searchParams.get("prompt");
+  t.assert.match(prompt, /\s/);
+  await example.click();
+  const sentAt = t.mailCursor();
+  await page.getByLabel("Work email").fill(owner.email);
+  await page.getByRole("button", { name: "Continue with email" }).click();
+  const code = page.getByLabel("Code from your email");
+  await code.waitFor({ timeout: 60_000 });
+  await code.fill(await t.latestSignInCode(owner.email, { after: sentAt }));
+  await page.waitForURL(url => url.pathname === "/chat", { timeout: 90_000 });
+  const box = page.getByRole("textbox").first();
+  await box.waitFor({ timeout: 60_000 });
+  await t.waitFor(async () => ((await box.inputValue().catch(() => box.innerText())) || "").includes(prompt.slice(0, 40)), { message: "prompt in the composer", timeout: 30_000 });
+  await t.screenshot(page, "prompt-after-sign-in", { caption: "The example prompt fills the chat after sign-in." });
+}, { timeout: 240_000 });

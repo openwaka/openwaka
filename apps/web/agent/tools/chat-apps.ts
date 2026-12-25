@@ -8,6 +8,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { canLinkChat, isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConfigured } from "../../lib/chat-apps";
 import { type ChatAppChannel } from "../../lib/connect-link";
+import { chatPath } from "../../lib/org-link";
 import { telegramBotToken, telegramBotUsername } from "../../lib/telegram-bot";
 import { chatAppAuthKey, chatAppDisplayName, chatAppSignIn, finishedChatAppSignIn } from "../lib/chat-app-sign-in";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
@@ -67,7 +68,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
       if (!canLinkChat(member.user)) return { ok: false, status: "email_verification_required", channel };
       const binding = await readOwnImessageBinding({ organizationId: orgId, userId }, imessage);
       if (binding?.linked) return { ok: true, status: "already_connected", channel, openUrl: binding.openUrl };
-      return { ok: true, status: "link_required", channel, openUrl: new URL("/channels?connect=imessage", origin).href,
+      return { ok: true, status: "link_required", channel, openUrl: new URL(chatPath("/channels?connect=imessage", orgId, current.authenticator), origin).href,
         note: "Give this private link to the requester. They send the code in Messages and confirm there." };
     }
     const locale = chatLocale ?? await memberLocale(userId);

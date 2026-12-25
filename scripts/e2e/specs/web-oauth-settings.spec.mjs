@@ -10,7 +10,7 @@ test("team OAuth: administrator saves an application and members authorize priva
   await t.api(member, "/api/auth/organization/set-active", { method: "POST", body: { organizationId: team.id } });
   const memberPage = await t.page(member);
   await memberPage.goto("/connector/attio");
-  await memberPage.getByText("Please contact a team administrator", { exact: true }).waitFor();
+  await memberPage.getByText("Ask a team admin (OAuth Admin) to set up OAuth sign-in.", { exact: true }).waitFor();
   t.assert.equal(await memberPage.getByRole("tab", { name: "Connection settings" }).count(), 0);
   await memberPage.getByRole("button", { name: "Add account", exact: true }).click();
   await memberPage.getByRole("button", { name: "Continue", exact: true }).click();
@@ -260,7 +260,7 @@ test("Reddit requires an app, then connects through the Waka callback", async (t
   const member = await t.member(admin, team, "Reddit Member");
   const memberPage = await t.page(member);
   await memberPage.goto("/connector/reddit");
-  await memberPage.getByText("Please contact a team administrator", { exact: true }).waitFor();
+  await memberPage.getByText("Ask a team admin (Reddit Admin) to set up OAuth sign-in.", { exact: true }).waitFor();
   const page = await t.page(admin);
   await page.goto("/connector/reddit");
   await page.getByRole("button", { name: "Configure OAuth", exact: true }).click();
@@ -326,7 +326,7 @@ test("an OAuth app provided by the deployment lets a new team connect Reddit wit
     });
     await memberPage.goto(web.url + "/connector/reddit");
     await memberPage.getByRole("button", { name: "Add account", exact: true }).waitFor({ timeout: 60_000 });
-    t.assert.equal(await memberPage.getByText("Please contact a team administrator", { exact: true }).count(), 0);
+    t.assert.equal(await memberPage.getByText(/^Ask a team admin/).count(), 0);
     await memberPage.getByRole("button", { name: "Add account", exact: true }).click();
     await memberPage.getByRole("button", { name: "Continue", exact: true }).click();
     await memberPage.getByRole("dialog").getByRole("button", { name: /Connect|Authorize|Continue/, exact: false }).last().click();

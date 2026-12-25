@@ -219,10 +219,14 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     await t.screenshot(page, "slack-admin-not-connected", { caption: "An admin, not connected: the Slack row has its status and one Add to Slack button. No dialog, token or secret to copy." });
 
     const memberPage = await openChatApps(t, web, member, { slack: slack(member) });
-    await card(memberPage).getByText("Ask a team admin to add Waka to Slack.", { exact: true }).waitFor();
+    await card(memberPage).getByText("Ask a team admin (Slack connect admin) to add Waka to Slack.", { exact: true }).waitFor();
     t.assert.equal(await card(memberPage).getByRole("link").count(), 0);
-    t.assert.equal(await card(memberPage).getByRole("button").count(), 0);
-    await t.screenshot(memberPage, "slack-member-not-connected", { caption: "成员、未接入：只有一句「Ask a team admin to add Waka to Slack.」，没有按钮。" });
+    t.assert.deepEqual(await card(memberPage).getByRole("button").allInnerTexts(), ["Copy link"]);
+    await t.screenshot(memberPage, "slack-member-not-connected", { caption: "A member, not connected: who to ask, and a button that copies the page's link for them." });
+    await memberPage.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedLink = text; }; });
+    await card(memberPage).getByRole("button", { name: "Copy link" }).click();
+    await card(memberPage).getByRole("button", { name: "Copied" }).waitFor();
+    t.assert.equal(await memberPage.evaluate(() => window.copiedLink), `${web.url}/channels?org=${team.id}`);
 
     // One click: the browser leaves for Slack and comes back with ?slack=connected (mocked round trip).
     await addToSlack.click();

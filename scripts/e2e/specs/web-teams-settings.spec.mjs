@@ -148,7 +148,8 @@ test("Teams access lists and channel models: limits, blocks, saved models and me
     await viewer.goto(web.url + "/channels/teams");
     await viewer.getByText("Admin access required", { exact: true }).waitFor();
     t.assert.equal(await viewer.getByRole("combobox").count(), 0);
-    t.assert.equal((await viewer.request.get(web.url + path)).status(), 403);
+    // The server may have just closed the idle connection this request reuses.
+    t.assert.equal((await viewer.request.get(web.url + path, { maxRetries: 2 })).status(), 403);
     t.assert.equal((await patch(viewer, change)).status(), 403);
     const mobile = await signedIn(admin, "zh", 390);
     for (const [locale, title] of [["zh", "访问权限"], ["pt-BR", "Acesso"], ["de", "Zugriff"]]) {

@@ -27,6 +27,8 @@ export type ConnectTarget = {
   chooseScope?: boolean;
   /** Reconnect this account instead of adding one. */
   connectionId?: string;
+  /** The session of the internal Slack room this new account was asked for in. Only the link carries it. */
+  roomSession?: string;
   locale: Locale;
   /** The tool call that asked for the sign-in. */
   callId: string;
@@ -111,6 +113,7 @@ export function connectorSignIn(target: ConnectTarget, env: Record<string, strin
         scope: target.scope,
         ...(target.chooseScope ? { chooseScope: true } : {}),
         ...(target.connectionId ? { connectionId: target.connectionId } : {}),
+        ...(target.roomSession ? { roomSession: target.roomSession } : {}),
         callbackUrl,
         expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
       }, env);

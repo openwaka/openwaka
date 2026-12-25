@@ -1290,6 +1290,7 @@
   "connectOpening": "Abrindo {service}…",
   "connectAnotherTitle": "Conectar outra conta {service}",
   "connectAccountHint": "Um nome para reconhecer esta conta depois. Na próxima etapa, confira se você entrou no {service} com a conta que quer conectar.",
+  "connectRoomResults": "Os resultados vão para o canal do Slack em que você fez o pedido. Todos nele podem vê-los.",
   "connectDoneConnectedTitle": "{service} está conectado",
   "connectDoneUsedTitle": "Conta existente escolhida",
   "connectDoneProcessingTitle": "Verificando a conexão",

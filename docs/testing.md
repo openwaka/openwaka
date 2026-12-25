@@ -174,11 +174,11 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 ### Everyday evals
 
-[E55](../apps/web/evals/everyday/E55.eval.ts) creates a page watch with one approval, checks that a moving relative time costs no inference and verifies that a price change after a silent run is delivered once.
+[E01](../apps/web/evals/everyday/E01.eval.ts) signs in from a Slack room twice: a team account that only the requester's link can add, and a personal account whose first read then runs without an approval card, while a change still asks. [E55](../apps/web/evals/everyday/E55.eval.ts) creates a page watch with one approval, checks that a moving relative time costs no inference and verifies that a price change after a silent run is delivered once.
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 55 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,162 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,174 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.

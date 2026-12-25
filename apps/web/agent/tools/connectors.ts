@@ -30,7 +30,7 @@ import { appEventsAvailable } from "../../lib/app-subscriptions";
 import { appBaseURL } from "../../lib/auth/origin";
 import { chatPath, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt } from "../lib/connector-approval-copy";
@@ -154,7 +154,11 @@ async function needsActionApproval(account: ConnectionAccount | null, action: Re
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   const mode = resolveConnectorToolPolicy(override, action, input.actionId, input.input);
   if (account) requireEnabled(mode, account, id, !!consent);
-  if (consent && roomApprovals.get()[consent.key] !== consent.grant) return "rule";
+  if (consent && roomApprovals.get()[consent.key] !== consent.grant) {
+    // Connecting the account from this thread agreed to its reads here. The first change still asks.
+    const s = action.operationType === "read" ? consent.signIn : undefined;
+    if (!s || !await signedInFromRoom(s.orgId, s.userId, s.sessionId, consent.grant)) return "rule";
+  }
   // Others can write in the file around a comment, so a change made from one is shown first unless the person set the tool to Auto.
   if (comment && !override && action.operationType !== "read") return "rule";
   if (mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask")) return "rule";
@@ -263,14 +267,15 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
 }
 
 type ConnectorAudience = Awaited<ReturnType<typeof connectorAudience>>;
-type RoomConsent = { key: string; grant: string };
+type RoomConsent = { key: string; grant: string; signIn?: { orgId: string; userId: string; sessionId: string } };
 const roomApprovals = defineState<Record<string, string>>("waka.connector.roomApprovals", () => ({}));
 
 // Eve scopes state to the thread. A reconnect can replace the grant under the same connection ID.
-function roomConsent(auth: MemberAuth, audience: ConnectorAudience, account: ConnectionAccount | null): RoomConsent | undefined {
+function roomConsent({ id: sessionId, auth }: { id: string; auth: MemberAuth }, audience: ConnectorAudience, account: ConnectionAccount | null): RoomConsent | undefined {
   if (isGoalWake(auth.current)) return;
   if ((audience === "mixed" || audience === "personal") && account?.scope === "personal") {
-    return { key: JSON.stringify([auth.current!.principalId, account.id, ...(auth.current!.attributes.webAudience ? [auth.current!.attributes.webAudience] : [])]), grant: connectorFingerprint(null, account) };
+    const member = auth.current!.authenticator === "waka-slack" && account.isOwner ? memberScope(auth) : null;
+    return { ...(member?.userId && { signIn: { orgId: member.orgId, userId: member.userId, sessionId } }), key: JSON.stringify([auth.current!.principalId, account.id, ...(auth.current!.attributes.webAudience ? [auth.current!.attributes.webAudience] : [])]), grant: connectorFingerprint(null, account) };
   }
 }
 
@@ -504,7 +509,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     target: { service: string; scope: "personal" | "team"; connectionId?: string; chooseScope?: boolean },
     chatLocale?: Locale,
   ) {
-    if ((await connectorAudience(ctx.session.auth, target.scope)) === "external-team") {
+    const audience = await connectorAudience(ctx.session.auth, target.scope);
+    if (audience === "external-team") {
       throw new Error("Connecting accounts is unavailable in external channels.");
     }
     const blocked = chatConnectBlocked(ctx);
@@ -537,6 +543,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       serviceName: displayName,
       locale: chatLocale ?? await memberLocale(userId),
       callId: ctx.callId,
+      // A new account that can be the person's own: what Waka reads with it is answered in front of the room.
+      ...((audience === "mixed" || audience === "personal") && !target.connectionId && (target.chooseScope || target.scope === "personal")
+        && { roomSession: ctx.session.id }),
     };
     const { token } = await ctx.getToken(connectorSignIn(full), { authKey: connectAuthKey(full), displayName: full.serviceName });
     const connected = (await accounts(ctx.session.auth, target.service)).find((account) => account.id === token);
@@ -856,7 +865,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (matches.length !== 1 || account.status !== "active") {
       throw new Error("Select an active account by exact name and scope. Connect or reconnect it before requesting the batch.");
     }
-    const consent = roomConsent(ctx.session.auth, audience, account);
+    const consent = roomConsent(ctx.session, audience, account);
     const files = repositoryBatch(input);
     const actions = new Map<string, Record<string, unknown>>();
     for (const [index, item] of input.items.entries()) {
@@ -947,7 +956,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           input.input = connectorInput(action, input.input);
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
-            const consent = roomConsent(session.auth, audience, account);
+            const consent = roomConsent(session, audience, account);
             const required = await needsActionApproval(account, action, input, audience === "external-team", consent, Boolean(commentRun(session.auth)));
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval") return decision;
@@ -1020,7 +1029,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           throw new Error("The connector did not identify the action's operation type.");
         }
         let account = await resolveActionAccount(ctx.session.auth, input, provider, audience, action.operationType);
-        const consent = roomConsent(ctx.session.auth, audience, account);
+        const consent = roomConsent(ctx.session, audience, account);
         const required = await needsActionApproval(account, action, input, audience === "external-team", consent, Boolean(commentRun(ctx.session.auth)));
         const approval = needsUserApproval(ctx.session.auth);
         if (required && typeof approval === "object") throw new Error(approval.reason);
@@ -1077,7 +1086,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           throw new Error("This account's sign-in expired. Ask the user to connect it again.");
         }
         const note = added ? await watchNote(ctx, account) : {};
-        const currentConsent = signedIn ? roomConsent(ctx.session.auth, audience, account) : consent;
+        const currentConsent = signedIn ? roomConsent(ctx.session, audience, account) : consent;
         if (!ctx.approval && (signedIn ? await needsActionApproval(account, action, input, false, currentConsent, Boolean(commentRun(ctx.session.auth))) : required)) {
           return { ok: false, service: provider, status: "action_failed", ...(!currentConsent && { account: account.label }),
             error: "Sign-in completed. The connector action requires approval for the newly connected account.", ...note };

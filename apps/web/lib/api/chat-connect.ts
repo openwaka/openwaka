@@ -1,5 +1,5 @@
 import { captureProductEvent } from "../analytics/product-server";
-import { db, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
+import { db, listConnectionAccounts, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
@@ -22,10 +22,13 @@ import {
   openConnectLink,
   sealConnectAttempt,
   type CallbackDelivery,
+  type ConnectAttempt,
   type ConnectLink,
   type ConnectScope,
 } from "../connect-link";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
+import { connectorFingerprint } from "../../agent/lib/connector-batch";
+import { rememberRoomSignIn } from "../connector-approval-target";
 import { chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
 import { isOrgAdminRole } from "./org-role";
 import { startSlackOAuth } from "./slack-oauth";
@@ -235,6 +238,8 @@ export async function startChatConnect(request: Request): Promise<Response> {
     const page = `/connect/${token}?${chosen}`;
     return redirect(read.signedInAsOther ? page : `/login?next=${encodeURIComponent(page)}`);
   }
+  // The page is open to whoever holds the link. Someone else's browser must not agree for the person who asked.
+  if (sessionUserId && sessionUserId !== read.link.userId) delete read.link.roomSession;
   return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined);
 }
 
@@ -348,6 +353,18 @@ function readCookies(request: Request): [string, string][] {
   });
 }
 
+/** The page said that everyone in the room sees the results, so an account connected as the person's own can be read there at once. */
+async function agreeToRoomReads(attempt: ConnectAttempt): Promise<void> {
+  if (!attempt.roomSession || attempt.scope !== "personal") return;
+  try {
+    const [account] = await listConnectionAccounts(attempt.orgId, attempt.service, attempt.userId, attempt.connectionId);
+    if (account?.isOwner) await rememberRoomSignIn(attempt.orgId, attempt.userId, attempt.roomSession, connectorFingerprint(null, account));
+  } catch {
+    // The chat shows its usual approval card instead.
+    console.warn("Could not record a sign-in from a Slack room");
+  }
+}
+
 /**
  * The browser came back from a sign-in started by a chat link. Settle each attempt this browser started, resume its
  * chat turn once, and forget the attempt. An attempt still waiting for the provider stays for the page's next refresh.
@@ -381,6 +398,7 @@ export async function finishChatConnect(request: Request): Promise<Response> {
       show(2, donePath("failed"));
       continue;
     }
+    await agreeToRoomReads(attempt);
     const delivery = await deliver(attempt, { outcome: "connected", connection: attempt.connectionId });
     show(3, donePath("connected", {
       service: result.serviceName.slice(0, 80),

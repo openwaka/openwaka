@@ -37,6 +37,7 @@ export default async function ConnectPage({
         kind: link.kind ?? "connector",
         scope: link.scope,
         chooseScope: Boolean(link.chooseScope),
+        inRoom: Boolean(link.roomSession),
         memberName: summary.memberName,
         orgName: summary.orgName,
         serviceName: summary.serviceName,

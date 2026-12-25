@@ -539,6 +539,25 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       } } as ToolContext;
       await assert.rejects(async () => tools.connector_connect.execute!({ service: "stripe" }, signIn), /STOP_BEFORE_OAUTH/);
     }
+    // Only a new account that can be the speaker's own tells the page that its results go to the room.
+    process.env.CHANNEL_SECRET_KEY ||= testEnv.CHANNEL_SECRET_KEY;
+    const roomOf = async (input: { service: string; scope?: "personal" | "team"; account?: string }, context: ToolContext) => {
+      let url = "";
+      await assert.rejects(async () => tools.connector_connect.execute!(input, { ...context, async getToken(provider: ReturnType<typeof connectorSignIn>) {
+        const started = await provider.startAuthorization({ principal: { type: "user", id: context.session.auth.current!.principalId, issuer: "waka" }, callbackUrl: "https://waka.example.test/eve/callback" } as never);
+        url = started.challenge.url!;
+        throw new Error("STOP_BEFORE_OAUTH");
+      } } as unknown as ToolContext), /STOP_BEFORE_OAUTH/);
+      return openConnectLink(new URL(url).pathname.split("/").at(-1)!)!.roomSession;
+    };
+    session.auth.current = tom;
+    assert.equal(await roomOf({ service: "stripe" }, ctx), session.id);
+    assert.equal(await roomOf({ service: "stripe", scope: "personal" }, ctx), session.id);
+    assert.equal(await roomOf({ service: "stripe", scope: "team" }, ctx), undefined);
+    assert.equal(await roomOf({ service: "stripe" }, makeSlackCtx("D123:1700.1")), undefined, "a direct message");
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, personalId));
+    assert.equal(await roomOf({ service: "linear", scope: "personal" }, ctx), undefined, "a reconnect");
+    await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, personalId));
     session.auth.current = tom;
     const review = (toolInput: object = query) => {
       const callId = randomUUID();

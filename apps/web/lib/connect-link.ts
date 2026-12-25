@@ -65,6 +65,8 @@ export type ConnectLink = {
   chooseScope?: boolean;
   /** Reconnect this account instead of adding one. */
   connectionId?: string;
+  /** The session of the internal Slack room that asked for a new account: its results go to everyone there. */
+  roomSession?: string;
   callbackUrl: string;
   expiresAt: number;
 };
@@ -98,7 +100,7 @@ function open(purpose: string, sealed: string): Record<string, unknown> | null {
 
 function readLink(value: Record<string, unknown> | null, now: number): ConnectLink | null {
   if (!value) return null;
-  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, callbackUrl, expiresAt } = value;
+  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, roomSession, callbackUrl, expiresAt } = value;
   if ((kind !== undefined && kind !== "connector" && kind !== "channel") ||
       typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
       typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" ||
@@ -111,7 +113,9 @@ function readLink(value: Record<string, unknown> | null, now: number): ConnectLi
   } else if (!SERVICE_ID_RE.test(service)) return null;
   return {
     ...(kind ? { kind } : {}),
-    orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}), callbackUrl, expiresAt,
+    orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}),
+    // Only a wider grant hangs on it, so a value that cannot be used is dropped and the link still works.
+    ...(typeof roomSession === "string" && ID_RE.test(roomSession) ? { roomSession } : {}), callbackUrl, expiresAt,
   };
 }
 

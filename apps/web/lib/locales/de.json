@@ -1290,6 +1290,7 @@
   "connectOpening": "{service} wird geöffnet…",
   "connectAnotherTitle": "Weiteres {service}-Konto verbinden",
   "connectAccountHint": "Mit diesem Namen erkennen Sie das Konto später wieder. Prüfen Sie im nächsten Schritt, ob Sie bei {service} mit dem gewünschten Konto angemeldet sind.",
+  "connectRoomResults": "Die Ergebnisse gehen in den Slack-Kanal, in dem Sie gefragt haben. Alle dort können sie sehen.",
   "connectDoneConnectedTitle": "{service} ist verbunden",
   "connectDoneUsedTitle": "Vorhandenes Konto gewählt",
   "connectDoneProcessingTitle": "Verbindung wird geprüft",

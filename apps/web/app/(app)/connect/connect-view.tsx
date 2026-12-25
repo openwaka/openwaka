@@ -30,6 +30,8 @@ export type ConnectRequest = {
   scope: "personal" | "team";
   /** The person picks here who the new account is for; `scope` is selected first. */
   chooseScope?: boolean;
+  /** Asked for in a Slack channel, where everyone sees what Waka reads with the account. */
+  inRoom?: boolean;
   memberName: string;
   orgName: string;
   serviceName: string;
@@ -270,6 +272,7 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
           </div>
         </fieldset>
       ) : null}
+      {request.inRoom ? <p className="text-[13px] leading-relaxed text-muted-foreground">{t("connectRoomResults")}</p> : null}
       <SignInButton service={service} starting={start.starting} />
     </form>
   );

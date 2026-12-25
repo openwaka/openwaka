@@ -878,7 +878,7 @@
         "menu": "Agencies",
         "blurb": "Weekly client reports, competitor ads and creator lists",
         "title": "Monday’s client reports, already done.",
-        "body": "Set it up once for each client. Every Monday, Waka pulls last week’s spend and results from that client’s ad and analytics accounts, explains what changed and posts the report in the client’s channel. The account lead checks it and approves the email to the client.",
+        "body": "Set it up once for each client. Every Monday, Waka pulls last week’s spend and results from that client’s ad and analytics accounts, explains what changed and posts the report in the client’s channel. The account lead checks it, asks Waka in the thread to email it to the client and approves the message before it goes out.",
         "sample": {
           "label": "In Slack, Waka sums up a client’s ad results for last week and shares the campaign breakdown in a spreadsheet.",
           "chat": "client-aurora",
@@ -996,7 +996,7 @@
           },
           {
             "q": "Will Waka email a client without asking?",
-            "a": "No. Waka shows you the recipient, the message and the attachment first. It sends the email only after you approve."
+            "a": "Not by default. Waka shows you the recipient, the message and the attachment first, and sends the email only after you approve. That changes only if your team sets the send tool to run automatically."
           },
           {
             "q": "Can the whole team use Waka?",
@@ -1008,7 +1008,7 @@
         "menu": "E-commerce brands",
         "blurb": "Morning store brief, low-stock alerts and ad checks",
         "title": "One morning brief instead of four dashboards.",
-        "body": "Every morning, Waka checks yesterday’s orders, refunds and ad spend against your stock and posts a short brief in your team’s channel: what sold, what’s about to run out and which ads spent without selling. Ask a follow-up in the thread, or approve the next step.",
+        "body": "Every morning, Waka checks yesterday’s orders, refunds and ad spend against your stock and posts a short brief in your team’s channel: what sold, what’s about to run out and which ads spent without selling. Ask a follow-up in the thread, or tell Waka what to do next.",
         "sample": {
           "label": "In Slack, Waka posts the morning store brief and shares a spreadsheet that flags products running low.",
           "chat": "store-ops",
@@ -1245,7 +1245,7 @@
         "faq": [
           {
             "q": "Does Waka change our code or deploy anything?",
-            "a": "Waka doesn’t deploy. In the tools you connect, it reads pull requests and issues. Actions that change something, such as creating an issue, follow the setting you choose for that tool: run automatically, ask first or off."
+            "a": "Only if you connect a tool that allows it and ask Waka to. With GitHub connected, Waka can commit files, merge pull requests and run workflows. By default, it asks before it commits or deletes a file. You can set each tool to run automatically, ask first or off."
           },
           {
             "q": "Which tools does Waka work with?",

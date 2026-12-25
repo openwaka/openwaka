@@ -878,7 +878,7 @@
         "menu": "Agências",
         "blurb": "Relatórios semanais, anúncios da concorrência e criadores",
         "title": "Os relatórios de segunda para os clientes já estão prontos.",
-        "body": "Configure uma vez para cada cliente. Toda segunda, a Waka busca os gastos e os resultados da semana anterior nas contas de anúncios e de análise desse cliente, explica o que mudou e publica o relatório no canal do cliente. Quem atende a conta confere e aprova o envio do e-mail ao cliente.",
+        "body": "Configure uma vez para cada cliente. Toda segunda, a Waka busca os gastos e os resultados da semana anterior nas contas de anúncios e de análise desse cliente, explica o que mudou e publica o relatório no canal do cliente. Quem atende a conta confere, pede à Waka na mesma conversa que envie o e-mail ao cliente e aprova a mensagem antes do envio.",
         "sample": {
           "label": "No Slack, a Waka resume os resultados de anúncios de um cliente na semana passada e envia o detalhamento por campanha em uma planilha.",
           "chat": "cliente-aurora",
@@ -996,7 +996,7 @@
           },
           {
             "q": "A Waka envia e-mail a um cliente sem perguntar?",
-            "a": "Não. A Waka mostra antes o destinatário, a mensagem e o anexo. O e-mail só sai depois da sua aprovação."
+            "a": "Por padrão, não. A Waka mostra antes o destinatário, a mensagem e o anexo, e o e-mail só sai depois da sua aprovação. Isso só muda se a equipe deixar a ferramenta de envio em Auto."
           },
           {
             "q": "A equipe toda pode usar a Waka?",
@@ -1008,7 +1008,7 @@
         "menu": "Marcas de e-commerce",
         "blurb": "Resumo da manhã, alertas de estoque e anúncios",
         "title": "Um resumo pela manhã no lugar de quatro painéis.",
-        "body": "Toda manhã, a Waka cruza os pedidos, os reembolsos e os gastos com anúncios de ontem com o estoque e publica um resumo curto no canal da equipe: o que vendeu, o que está para acabar e quais anúncios gastaram sem vender. Faça perguntas na mesma conversa ou aprove o próximo passo.",
+        "body": "Toda manhã, a Waka cruza os pedidos, os reembolsos e os gastos com anúncios de ontem com o estoque e publica um resumo curto no canal da equipe: o que vendeu, o que está para acabar e quais anúncios gastaram sem vender. Faça perguntas na mesma conversa ou diga à Waka o que fazer em seguida.",
         "sample": {
           "label": "No Slack, a Waka publica o resumo da manhã da loja e envia uma planilha que destaca os produtos com estoque baixo.",
           "chat": "operacoes-loja",
@@ -1245,7 +1245,7 @@
         "faq": [
           {
             "q": "A Waka altera nosso código ou faz deploy?",
-            "a": "A Waka não faz deploy. Nas ferramentas que você conectar, ela lê pull requests e issues. Ações que alteram algo, como criar uma issue, seguem a configuração que você escolher para a ferramenta: Auto, Perguntar ou Desativar."
+            "a": "Só se você conectar uma ferramenta que permita isso e pedir à Waka. Com o GitHub conectado, a Waka pode fazer commit de arquivos, mesclar pull requests e executar workflows. Por padrão, ela pergunta antes de fazer commit de um arquivo ou excluí-lo. Cada ferramenta pode ficar em Auto, Perguntar ou Desativar."
           },
           {
             "q": "Com quais ferramentas a Waka trabalha?",

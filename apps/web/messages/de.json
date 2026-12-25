@@ -878,7 +878,7 @@
         "menu": "Agenturen",
         "blurb": "Wöchentliche Kundenberichte, Wettbewerber-Anzeigen und Creator-Listen",
         "title": "Die Kundenberichte für Montag sind schon fertig.",
-        "body": "Richten Sie es einmal pro Kunde ein. Jeden Montag holt Waka die Ausgaben und Ergebnisse der letzten Woche aus den Werbe- und Analytics-Konten dieses Kunden, erklärt, was sich geändert hat, und postet den Bericht im Kanal des Kunden. Die Kundenbetreuung prüft ihn und gibt die E-Mail an den Kunden frei.",
+        "body": "Richten Sie es einmal pro Kunde ein. Jeden Montag holt Waka die Ausgaben und Ergebnisse der letzten Woche aus den Werbe- und Analytics-Konten dieses Kunden, erklärt, was sich geändert hat, und postet den Bericht im Kanal des Kunden. Die Kundenbetreuung prüft ihn, bittet Waka im Thread, ihn per E-Mail an den Kunden zu senden, und gibt die Nachricht vor dem Versand frei.",
         "sample": {
           "label": "In Slack fasst Waka die Anzeigenergebnisse eines Kunden aus der letzten Woche zusammen und teilt die Aufschlüsselung nach Kampagne als Tabelle.",
           "chat": "kunde-aurora",
@@ -996,7 +996,7 @@
           },
           {
             "q": "Schickt Waka einem Kunden ungefragt eine E-Mail?",
-            "a": "Nein. Waka zeigt Ihnen zuerst Empfänger, Nachricht und Anhang. Die E-Mail geht erst nach Ihrer Freigabe raus."
+            "a": "Standardmäßig nicht. Waka zeigt Ihnen zuerst Empfänger, Nachricht und Anhang, und die E-Mail geht erst nach Ihrer Freigabe raus. Das ändert sich nur, wenn Ihr Team das Sende-Tool auf Auto stellt."
           },
           {
             "q": "Kann das ganze Team Waka nutzen?",
@@ -1008,7 +1008,7 @@
         "menu": "E-Commerce-Marken",
         "blurb": "Morgenbriefing, Bestandswarnungen und Anzeigen-Checks",
         "title": "Ein Morgenbriefing statt vier Dashboards.",
-        "body": "Jeden Morgen gleicht Waka die Bestellungen, Rückerstattungen und Werbeausgaben von gestern mit Ihrem Bestand ab und postet ein kurzes Briefing im Kanal Ihres Teams: was sich verkauft hat, was bald ausgeht und welche Anzeigen Geld ausgegeben haben, ohne zu verkaufen. Fragen Sie im Thread nach oder geben Sie den nächsten Schritt frei.",
+        "body": "Jeden Morgen gleicht Waka die Bestellungen, Rückerstattungen und Werbeausgaben von gestern mit Ihrem Bestand ab und postet ein kurzes Briefing im Kanal Ihres Teams: was sich verkauft hat, was bald ausgeht und welche Anzeigen Geld ausgegeben haben, ohne zu verkaufen. Fragen Sie im Thread nach oder sagen Sie Waka, was als Nächstes zu tun ist.",
         "sample": {
           "label": "In Slack postet Waka das Morgenbriefing für den Shop und teilt eine Tabelle, die Produkte mit knappem Bestand markiert.",
           "chat": "shop-ops",
@@ -1245,7 +1245,7 @@
         "faq": [
           {
             "q": "Ändert Waka unseren Code oder deployt er etwas?",
-            "a": "Waka deployt nicht. In den verbundenen Tools liest er Pull Requests und Issues. Aktionen, die etwas ändern, etwa ein Issue anlegen, folgen der Einstellung, die Sie für das Tool wählen: Auto, Fragen oder Aus."
+            "a": "Nur wenn Sie ein Tool verbinden, das das erlaubt, und Waka darum bitten. Mit verbundenem GitHub kann Waka Dateien committen, Pull Requests mergen und Workflows starten. Standardmäßig fragt er, bevor er eine Datei committet oder löscht. Jedes Tool lässt sich auf Auto, Fragen oder Aus stellen."
           },
           {
             "q": "Mit welchen Tools arbeitet Waka?",

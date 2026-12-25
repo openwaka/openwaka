@@ -265,6 +265,19 @@ describe("Product and Solutions page copy", () => {
     }
   });
 
+  it("states approvals on the audience pages as defaults, and does not say Waka cannot change code", () => {
+    for (const locale of LOCALES) {
+      const { agencies, tech } = PRODUCT_COPY[locale].solutions;
+      // A team can set a tool to run automatically, so "Will Waka email a client without asking?" has no flat "No".
+      const email = agencies.faq.find(({ q }) => /email|邮件|e-mail/i.test(q))?.a ?? "";
+      assert.match(email, /^(Not by default|默认不会|Por padrão, não|Standardmäßig nicht)/, `${locale}: the email answer gives the default`);
+      // With GitHub connected Waka can commit, merge and run workflows; file commits and deletions ask by default.
+      const code = tech.faq.find(({ q }) => /code|代码|código/i.test(q))?.a ?? "";
+      assert.match(code, /GitHub/, `${locale}: the code answer names what a connected GitHub allows`);
+      assert.match(code, /By default|默认|Por padrão|Standardmäßig/, `${locale}: the code answer gives the default approval`);
+    }
+  });
+
   it("names the WhatsApp markets and gives the 24-hour rule wherever it schedules on WhatsApp", () => {
     for (const locale of LOCALES) {
       const copy = PRODUCT_COPY[locale];

@@ -9,30 +9,30 @@ const count = (n: string, one: string, other: string) => (n === "1" ? one : `${n
 const copy = {
   en: {
     work: (requests: string | null, runs: string | null) => `Since credits were last added, I ${[
-      requests && `handled ${count(requests, "1 request", "requests")}`, runs && `ran ${count(runs, "1 scheduled task", "scheduled tasks")}`,
+      requests && `handled ${count(requests, "1 request", "requests")}`, runs && `ran ${count(runs, "1 automation", "automations")}`,
     ].filter(Boolean).join(" and ")}.`,
-    tasks: "Scheduled tasks that used the most", members: "Members who used the most", personal: "Personal scheduled tasks",
+    tasks: "Automations that used the most", members: "Members who used the most", personal: "Personal automations",
     row: (title: string, n: string, credits: string) => `${title}: ${credits} credits (${count(n, "1 time", "times")})`,
   },
   zh: {
     work: (requests: string | null, runs: string | null) => `上次补充积分后，我${[
-      requests && `处理了 ${requests} 次请求`, runs && `跑了 ${runs} 次定时任务`,
+      requests && `处理了 ${requests} 次请求`, runs && `跑了 ${runs} 次自动任务`,
     ].filter(Boolean).join("，")}。`,
-    tasks: "最费积分的定时任务", members: "用得最多的成员", personal: "个人定时任务",
+    tasks: "最费积分的自动任务", members: "用得最多的成员", personal: "个人自动任务",
     row: (title: string, n: string, credits: string) => `${title}：${credits} 积分（${n} 次）`,
   },
   "pt-BR": {
     work: (requests: string | null, runs: string | null) => `Desde a última adição de créditos, ${[
-      requests && `atendi ${count(requests, "1 solicitação", "solicitações")}`, runs && `executei ${count(runs, "1 tarefa agendada", "tarefas agendadas")}`,
+      requests && `atendi ${count(requests, "1 solicitação", "solicitações")}`, runs && `executei ${count(runs, "1 automação", "automações")}`,
     ].filter(Boolean).join(" e ")}.`,
-    tasks: "Tarefas agendadas que mais gastaram", members: "Membros que mais gastaram", personal: "Tarefas agendadas pessoais",
+    tasks: "Automações que mais gastaram", members: "Membros que mais gastaram", personal: "Automações pessoais",
     row: (title: string, n: string, credits: string) => `${title}: ${credits} créditos (${count(n, "1 vez", "vezes")})`,
   },
   de: {
     work: (requests: string | null, runs: string | null) => `Seit dem letzten Aufladen habe ich ${[
-      requests && `${count(requests, "1 Anfrage", "Anfragen")} bearbeitet`, runs && `${count(runs, "1 geplante Aufgabe", "geplante Aufgaben")} ausgeführt`,
+      requests && `${count(requests, "1 Anfrage", "Anfragen")} bearbeitet`, runs && `${count(runs, "1 Automatisierung", "Automatisierungen")} ausgeführt`,
     ].filter(Boolean).join(" und ")}.`,
-    tasks: "Geplante Aufgaben mit dem höchsten Verbrauch", members: "Mitglieder mit dem höchsten Verbrauch", personal: "Persönliche geplante Aufgaben",
+    tasks: "Automatisierungen mit dem höchsten Verbrauch", members: "Mitglieder mit dem höchsten Verbrauch", personal: "Persönliche Automatisierungen",
     row: (title: string, n: string, credits: string) => `${title}: ${credits} Credits (${n}-mal)`,
   },
 };

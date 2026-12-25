@@ -231,7 +231,7 @@ export const connectorFetch: typeof fetch = async (input, init) => {
 };
 
 // Eve does not export its Teams text splitter. Keep UTF-8 posts within its 80 KiB limit.
-function* replyParts(text: string) {
+export function* replyParts(text: string) {
   const bytes = Buffer.from(text);
   for (let start = 0; start < bytes.length;) {
     let end = Math.min(bytes.length, start + 80 * 1024);
@@ -516,7 +516,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
           const segmentId = auth.attributes.scheduledSegmentId;
           const line = typeof segmentId === "string" ? await unfinishedRunLine(segmentId, true, teamsReplyWay(channel.teams)) : "";
-          return deliverTeamsRun(auth, channel.teams, replyParts(data.value + line), !!line);
+          return deliverTeamsRun(auth, channel.teams, replyParts(data.value + line), data.value, !!line);
         }
         await interactiveReply(auth, replyContext(channel, auth), data.value, true);
       },

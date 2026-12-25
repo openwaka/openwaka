@@ -1,17 +1,17 @@
 ---
 id: resume-runs
-title: Eine angehaltene Aufgabe fortsetzen
-summary: Setzen Sie eine geplante Aufgabe fort, die mittendrin angehalten hat, auf der Seite des Durchlaufs oder mit einer Antwort in Ihrer Chat-App. Wer das kann und wie lange.
-source: 37f255b86d49
+title: Eine angehaltene Automatisierung fortsetzen
+summary: Setzen Sie eine Automatisierung nach Zeitplan fort, die mittendrin angehalten hat, auf der Seite des Durchlaufs oder mit einer Antwort in Ihrer Chat-App. Wer das kann und wie lange.
+source: 03611300f9c1
 ---
 
 ## Überblick
 
-Eine [geplante Aufgabe](scheduled-tasks.md) kann anhalten, bevor sie fertig ist, etwa weil ein Schritt Ihre Freigabe braucht, eine Datei fehlt oder der Durchlauf sein Limit erreicht hat. Sie können diesen Durchlauf dann fortsetzen. Waka weiß, welche Schritte erledigt sind, und wiederholt sie nicht.
+Eine [Automatisierung nach Zeitplan](scheduled-tasks.md) kann anhalten, bevor sie fertig ist, etwa weil ein Schritt Ihre Freigabe braucht, eine Datei fehlt oder der Durchlauf sein Limit erreicht hat. Sie können diesen Durchlauf dann fortsetzen. Waka weiß, welche Schritte erledigt sind, und wiederholt sie nicht.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Sie müssen die Aufgabe erstellt haben. Andere Mitglieder können Ihren Durchlauf nicht fortsetzen, auch Admins nicht. Sie haben dafür 7 Tage Zeit, nachdem der Durchlauf angehalten hat.
+Sie müssen die Automatisierung erstellt haben. Andere Mitglieder können Ihren Durchlauf nicht fortsetzen, auch Admins nicht. Sie haben dafür 7 Tage Zeit, nachdem der Durchlauf angehalten hat.
 
 ## Verwendung
 
@@ -19,7 +19,7 @@ Sie müssen die Aufgabe erstellt haben. Andere Mitglieder können Ihren Durchlau
    - **Slack**: Antworten Sie im Thread dieser Nachricht. Sie müssen @Waka nicht erwähnen, auch nicht in einem Kanal.
    - **Telegram, WhatsApp, iMessage oder Einzelchat in Teams**: Schreiben Sie im selben Chat. Sie müssen die Nachricht nicht zitieren.
    - **Gruppenchat oder Kanal in Teams**: Antworten Sie auf diese Nachricht und erwähnen Sie @Waka.
-2. Läuft die Aufgabe im Web-Chat oder möchten Sie dort weitermachen, öffnen Sie den Durchlauf über den Link in der Nachricht und wählen Sie **Fortsetzen**. Schreiben Sie dann Ihre Nachricht im Web-Chat.
+2. Läuft die Automatisierung im Web-Chat oder möchten Sie dort weitermachen, öffnen Sie den Durchlauf über den Link in der Nachricht und wählen Sie **Fortsetzen**. Schreiben Sie dann Ihre Nachricht im Web-Chat.
 3. Geben Sie die Schritte frei, die das brauchen. Die Anfragen erscheinen wie gewohnt.
 
 ## Grenzen
@@ -29,7 +29,7 @@ Sie müssen die Aufgabe erstellt haben. Andere Mitglieder können Ihren Durchlau
 - Es zählt Ihre erste Nachricht nach der Meldung. In Slack und in Teams-Kanälen zählt nur eine Antwort in diesem Thread. Eine neue Nachricht außerhalb beginnt eine neue Anfrage.
 - Wartet Waka im Chat auf Ihre Freigabe oder Antwort, erledigen Sie das zuerst. Antworten Sie danach, um fortzusetzen.
 - In WhatsApp kommt die Meldung manchmal erst an, nachdem Sie Waka wieder geschrieben haben. Antworten Sie dann noch einmal, wenn Sie sie gelesen haben.
-- Haben mehrere Ihrer Aufgaben im selben Chat angehalten, gilt Ihre Antwort für die letzte. Nennen Sie den Namen der Aufgabe, wenn Sie eine andere meinen.
+- Haben mehrere Ihrer Automatisierungen im selben Chat angehalten, gilt Ihre Antwort für die letzte. Nennen Sie den Namen der Automatisierung, wenn Sie eine andere meinen.
 - Hat jemand einen Slack-Thread mit `!mute` stummgeschaltet, erwähnen Sie @Waka in Ihrer Antwort.
 - Hat das Team keine Credits mehr, laden Sie zuerst Guthaben auf oder wenden Sie sich an einen Admin.
 - Konnte Waka ein Ergebnis nicht zustellen, nutzen Sie den Link in der Nachricht.
@@ -37,4 +37,4 @@ Sie müssen die Aufgabe erstellt haben. Andere Mitglieder können Ihren Durchlau
 
 ## Häufige Irrtümer
 
-Beim Fortsetzen läuft nicht die ganze Aufgabe neu, und der Zeitplan bleibt gleich. Wenn Sie im Chat einem Kollegen schreiben, versteht Waka das nicht als Bitte, die Aufgabe fortzusetzen.
+Beim Fortsetzen läuft nicht die ganze Automatisierung neu, und der Zeitplan bleibt gleich. Wenn Sie im Chat einem Kollegen schreiben, versteht Waka das nicht als Bitte, die Automatisierung fortzusetzen.

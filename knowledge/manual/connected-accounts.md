@@ -17,7 +17,7 @@ Every connected account belongs to your team. It can be used by:
 
 - **Only me** (private). Any member can add one. Nobody else can see it, admins included.
 - **Specific teammates** (shared). Up to 50 people chosen by the owner have access. Other members, including admins, cannot see it. Removing access takes effect immediately.
-- **Whole team** (team). Every member and scheduled team tasks can use it. Admins can add one, and any member can turn their own account into one.
+- **Whole team** (team). Every member and team automations can use it. Admins can add one, and any member can turn their own account into one.
 
 The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
 
@@ -47,8 +47,8 @@ In direct chat ask Waka to remove one person, share your account with everyone o
 ## Limits and boundaries
 
 - In an internal Slack thread, approve the first use of each personal account, even a read. Everyone there can see results. Waka hides the account name unless you need to choose among several. A shared account’s card names its owner. Later actions follow your settings.
-- Personal scheduled tasks recheck access to your accounts and those shared with you. Team tasks cannot use them.
-- In [Teams](channel-teams.md), internal rooms and their scheduled tasks can use team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it.
+- Personal automations recheck access to private and shared accounts. Team ones use neither. Event ones posting to a channel only read the event's account.
+- In [Teams](channel-teams.md), internal rooms and their automations can use team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
 - Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
 - **Off** blocks a tool. **Ask** always asks. **Auto** allows single actions, including scheduled ones. Batches and first personal use in a Slack thread still ask.

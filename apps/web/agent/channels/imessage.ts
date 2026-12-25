@@ -17,7 +17,7 @@ import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
 import { imessageProvider } from "../lib/imessage-provider";
-import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { memberScope } from "../lib/tool-support";
@@ -37,21 +37,26 @@ export async function deliverScheduledImessage(
   const { eventRunId } = auth.attributes;
   if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
   if (!await verifyImessageScheduledRun(auth, segmentId)) {
-    await finishScheduledRun(segmentId, "imessage_not_linked");
+    await withholdScheduledRun(segmentId, "imessage_not_linked", text);
     return;
   }
   const runLine = await unfinishedRunLine(segmentId, false, "chat");
   try {
     const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: text + runLine }), undefined, agentActor(auth, key));
+    if (!messageId) throw new Error("Missing iMessage receipt");
     const part: MessagePart = {
       type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
     };
     await finishScheduledRun(segmentId, null, [part]);
     await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, !!runLine);
-  } catch {
+  } catch (error) {
+    // Linq propagates the HTTP status. Photon wraps its API error in a Chat SDK AdapterError.
+    const status = error instanceof Error && "status" in error ? error.status :
+      error instanceof Error ? Number(/^postMessage failed with (4\d\d)\b/.exec(error.message)?.[1]) : undefined;
+    if (!eventRunId && !(typeof status === "number" && status >= 400 && status < 500)) return markDeliveryUnknown(segmentId, "imessage");
     await failScheduledRun(segmentId, "imessage_send_failed", async (notice) => {
       if (await verifyImessageScheduledRun(auth, segmentId, "failed")) await deliverImessage(threadId, notice);
-    });
+    }, text);
   }
 }
 
@@ -109,7 +114,7 @@ async function createBridge(settings: ImessageSettings) {
             if (!await verifyImessageScheduledRun(auth, segmentId, "failed")) return;
             await deliverImessage(thread.id, notice);
             await updateStopNotice(auth.attributes.scheduledOccurrenceId, thread.id, stopped);
-          }, "chat");
+          }, undefined, "chat");
           return;
         }
         await giveBackContinuedRun({ session, view }, data.turnId, thread.id);

@@ -100,13 +100,14 @@ export async function saveStopNotice(runId: string, thread: string) {
 /** After a run of the same task finished its work in the thread: "continue" there no longer means its older stopped runs. */
 export async function dropStopNotices(finishedRunId: string, thread: string) {
   const run = await db.query.reminderOccurrence.findFirst({
-    where: { id: finishedRunId }, columns: { reminderId: true },
+    where: { id: finishedRunId }, columns: { reminderId: true, createdAt: true },
     with: { reminder: { columns: { organizationId: true, createdByUserId: true } }, message: { columns: { parts: true } } },
   });
   const userId = run?.reminder.createdByUserId;
   if (!run?.message || !userId || scheduledTriggerOf(readParts(run.message.parts))?.taskOutcome !== "completed") return;
   await removeNotices({ orgId: run.reminder.organizationId, userId }, thread, async (runIds) => {
-    const same = await db.query.reminderOccurrence.findMany({ where: { id: { in: runIds }, reminderId: run.reminderId }, columns: { id: true } });
+    // An older result can be sent again after a newer run stopped.
+    const same = await db.query.reminderOccurrence.findMany({ where: { id: { in: runIds }, reminderId: run.reminderId, createdAt: { lte: run.createdAt } }, columns: { id: true } });
     return same.map(({ id }) => id);
   });
 }

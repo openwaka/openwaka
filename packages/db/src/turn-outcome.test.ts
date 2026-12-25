@@ -79,6 +79,9 @@ describe("summarizeTurn", () => {
       assert.equal(run(segment("running")).taskOutcome, undefined);
       assert.equal(run(segment("unknown")).taskOutcome, undefined);
       assert.equal(run(segment("failed")).status, "failed");
+      const earlier = [tool("send_file", "output-available")];
+      assert.equal(run(segment("failed", earlier, "slack_send_failed")).status, "failed");
+      assert.equal(run(segment("unknown", earlier, "telegram_delivery_unknown")).status, "unknown");
     }
   });
 

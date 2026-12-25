@@ -332,19 +332,19 @@ test("the notice says why in each language, with a link; continuing is offered o
   const expected = {
     en: "“Weekly sales report” stopped because it needs your approval.",
     zh: "「Weekly sales report」已停止，因为有一步需要你批准。",
-    "pt-BR": "A tarefa “Weekly sales report” parou porque precisa da sua aprovação.",
+    "pt-BR": "A automação “Weekly sales report” parou porque precisa da sua aprovação.",
     de: "„Weekly sales report“ wurde angehalten, weil Ihre Freigabe nötig ist.",
   } as const;
   const expectedShared = {
     en: "“Weekly sales report” stopped because a step needs approval.",
     zh: "「Weekly sales report」已停止，因为有一步需要批准。",
-    "pt-BR": "A tarefa “Weekly sales report” parou porque uma etapa precisa de aprovação.",
+    "pt-BR": "A automação “Weekly sales report” parou porque uma etapa precisa de aprovação.",
     de: "„Weekly sales report“ wurde angehalten, weil ein Schritt eine Freigabe braucht.",
   } as const;
   const notice = async (reason: string, visibility?: "org", way?: "thread" | "chat" | "mention") => {
     const run = await dueRun(visibility);
     const got: { text: string; markdown: string }[] = [];
-    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); }, way);
+    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); }, undefined, way);
     assert.equal(got.length, 1);
     return { ...got[0]!, run };
   };
@@ -550,6 +550,11 @@ test("a finished run settles only its own task's unanswered notices in that thre
   await recordScheduledOutcome(later.segmentId);
   await dropStopNotices(later.runId, thread + "1");
   assert.equal((await readStopNotice(ada, thread))?.runId, payroll.runId, "another thread");
+  const finishedAt = (createdAt: Date) => db.update(tables.reminderOccurrence).set({ createdAt }).where(eq(tables.reminderOccurrence.id, later.runId));
+  await finishedAt(new Date(0));
+  await dropStopNotices(later.runId, thread);
+  assert.equal((await readStopNotice(ada, thread))?.runId, payroll.runId, "the result of an older run, sent again");
+  await finishedAt(new Date());
   await dropStopNotices(later.runId, thread);
   assert.deepEqual(await readStopNotice(ada, thread), { ...ada, runId: invoices.runId, earlier: [] });
   const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;

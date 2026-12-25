@@ -3168,7 +3168,7 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   const resumed = ({ options }: { options: Options }) => options.context?.find(text => text.includes("their own scheduled task stopped part-way"));
 
   const root = slackTs(Date.now() - 5_000);
-  assert.match(await stop("CPUBLIC", root, "org"), /The person who created the task can continue it by replying in this thread\./);
+  assert.match(await stop("CPUBLIC", root, "org"), /The person who created the automation can continue it by replying in this thread\./);
   // Bob is an admin, and mentions Waka or not. Nothing about the run reaches his turn.
   for (const extra of [{}, { type: "app_mention" }]) {
     const sent = await reply("CPUBLIC", root, "UBOB", (Object.keys(extra).length ? "<@UBOT> " : "") + "continue", extra);

@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 
 import { SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "../../lib/auth/placeholder-email";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { scheduledRecipient } from "./scheduled-recipient";
 import type { SessionIdentity } from "./identity";
 import type { SlackWebhookConnection } from "./slack-webhook";
 import type { MemberAuth } from "./tool-support";
@@ -105,16 +106,7 @@ export async function checkSlackScheduledMember(orgId: string, userId: string, m
 }
 
 export async function verifySlackScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string, workspaceId: string | null | undefined, eventRunId?: unknown) {
-  const segment = await db.query.message
-    .findFirst({
-      where: { id: segmentId, organizationId: identity.orgId, role: "assistant" },
-      columns: { turnId: true, chatId: true },
-      with: {
-        turn: { columns: { createdByUserId: true } },
-        chat: { columns: { platform: true, channelId: true, threadRootId: true } },
-      },
-    })
-    .then((row) => row ?? null);
+  const segment = await scheduledRecipient(identity.orgId, segmentId);
   const userId = segment?.turn.createdByUserId;
   if (typeof eventRunId === "string" && !threadId.startsWith("D")) {
     if (!segment || !workspaceId || !userId || identity.userId || identity.memberId ||

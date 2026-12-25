@@ -36,12 +36,13 @@ async function getJson(fetchFn: Fetch, url: string, init: RequestInit = {}) {
   return { status: response.status, ok: response.ok, body };
 }
 
-/** Run a check; a thrown error or timeout is reported as `exception`. Error text is never logged: it can hold a URL with a token. */
+/** Run a check; a thrown error or timeout is `exception` with its network code or type. Error text is never logged: it can hold a URL with a token. */
 async function guarded(check: () => Promise<Health>): Promise<Health> {
   try {
     return await check();
-  } catch {
-    return { ok: false, reason: "exception" };
+  } catch (error) {
+    const detail = error instanceof Error ? code((error.cause as { code?: unknown } | undefined)?.code) ?? code(error.name) : undefined;
+    return { ok: false, reason: "exception", ...(detail && { detail }) };
   }
 }
 

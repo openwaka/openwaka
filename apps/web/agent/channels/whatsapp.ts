@@ -95,12 +95,7 @@ function createBridge(settings: WhatsappSettings) {
         if (auth?.attributes.scheduledOccurrenceId) {
           const { eventRunId, scheduledSegmentId } = auth.attributes;
           if (typeof eventRunId === "string" && (typeof scheduledSegmentId !== "string" || !await eventRunLive(eventRunId, scheduledSegmentId))) return;
-          await recordScheduledReply(
-            auth, thread.id, text,
-            (text, authorize, reply) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }, authorize),
-              undefined, reply ? agentActor(auth, session.id + ":" + data.partId) : undefined, eventRunId ? "rate-limit" : undefined),
-            scheduledDelivery,
-          );
+          await deliverScheduledWhatsapp(auth, thread.id, text, session.id + ":" + data.partId, scheduledDelivery);
         } else {
           const delivery = interactiveDelivery(auth, thread.id);
           await deliverFinalReply("whatsapp", () => delivery.post({ markdown: text }), delivery, agentActor(auth, session.id + ":" + data.partId));
@@ -149,7 +144,7 @@ function createBridge(settings: WhatsappSettings) {
         ? await whatsappLinkedMemberOf(message.author.userId) : null;
     if (member && whatsappSenderAiChatAvailable(message.author.userId, { organizationId: member.organizationId })) {
       await deliverPendingScheduledResults(member, message.author.userId, thread.id,
-        (text) => deliverWhatsapp(thread.id, { markdown: text }), state);
+        (text) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), undefined, undefined, "scheduled"), state);
     }
     if ((!message.text.trim() && message.attachments.length === 0) || intake.kind === "ignore") return;
     if (intake.kind === "reply") {
@@ -204,6 +199,16 @@ export async function configuredWhatsapp() {
   const { bridge } = current;
   await bridge.bot.initialize();
   return bridge;
+}
+
+export async function deliverScheduledWhatsapp(
+  auth: { authenticator: string; attributes: Record<string, unknown> }, threadId: string, text: string, key: string,
+  delivery: Parameters<typeof recordScheduledReply>[4],
+) {
+  return recordScheduledReply(auth, threadId, text,
+    (value, authorize, reply) => deliverFinalReply("whatsapp", () => deliverWhatsapp(threadId, { markdown: value }, authorize),
+      undefined, reply ? agentActor(auth, key) : undefined, auth.attributes.eventRunId ? "rate-limit" : "scheduled"),
+    delivery);
 }
 
 export async function deliverWhatsapp(

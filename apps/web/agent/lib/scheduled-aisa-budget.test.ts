@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, grantManualCredits, requireRow, tables, webThreadId } from "@waka/db";
+import { createReminder, db, ensureChat, grantManualCredits, recordAisaAsyncJob, requireRow, tables, webThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -589,6 +589,9 @@ test("live DB revocation, org task support, conversation-mode isolation, billing
   };
   const billedRun = aisaTools(envBilling, [quoteCall], billingRun.session, undefined, { scheduled: true, valid: true, budgetMicros: 500_000 })!.aisa_run;
   await assert.rejects(() => exec(billedRun, input, billingRun.toolCtx), /not have enough credits/);
+  // With an unfinished job, the message says what is left and what is on hold, so the answer in chat can too.
+  await recordAisaAsyncJob({ jobId: "video_task_" + randomUUID(), organizationId: orgId, anchorMessageId: null, heldMicros: BigInt(20_000), readCall: null });
+  await assert.rejects(() => exec(billedRun, input, billingRun.toolCtx), /it needs 30 and the team can use 12 now\. Another 8 are on hold for jobs still running/);
 
   // Fallback outputRef without turnSpend fails closed even against a $0.50 task budget.
   const priorRefOnly: CallObservation = {
@@ -721,6 +724,7 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   const firstRunShift = { id: shanghaiTask.id, schedule: { kind: "interval" as const, everyMinutes: 1440, at: "2027-01-10 10:30" } };
   assert.equal(await updateApproval.request({ callId: "call-shift-first-run", toolInput: firstRunShift, session: who.session } as never), "user-approval");
   const shiftPrompt = String(await updateApproval.prompt!({ callId: "call-shift-first-run", input: firstRunShift } as never));
+  assert.match(shiftPrompt, /发送位置：.*Waka.*网页/);
   assert.match(shiftPrompt, /新计划：每 24 小时 · 首次：.*10:30.*\(Asia\/Shanghai\)/);
 
   // H6: setting budget to $0.00 (blocking paid calls) lowers authority without approval,

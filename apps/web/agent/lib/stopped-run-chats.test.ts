@@ -319,7 +319,7 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     await (await run()).report("Another task is done.");
     assert.match(background(await say(ana, "continue"))!, /server_error/);
 
-    assert.match(await (await run("org")).report("The stock file is missing.", "partial"), /The stock file is missing\.[\s\S]*The person who created the task can continue it by replying here\./);
+    assert.match(await (await run("org")).report("The stock file is missing.", "partial"), /The stock file is missing\.[\s\S]*The person who created the automation can continue it by replying here\./);
     assert.match(background(await say(ana, "Here is the link"))!, /Why it stopped: partial/);
 
     await (await run()).fail();
@@ -348,7 +348,7 @@ for (const type of ["groupChat", "channel"] as const) {
     if (type === "channel") await teamsChannelHost(at, { channelData: { team: { aadGroupId: orgId } } });
     const { say, run, failTurn, state } = conversation("teams", room);
     const stopped = await run();
-    assert.match(await stopped.fail(), /The person who created the task can continue it by replying to this message and mentioning @Waka\./);
+    assert.match(await stopped.fail(), /The person who created the automation can continue it by replying to this message and mentioning @Waka\./);
     assert.deepEqual(await say(ana, "continue", { mention: false }), [], "a notice does not make Waka read messages without a mention");
     assert.equal(background(await say(bob, "continue")), undefined);
     assert.equal(background(await say(ana, "continue", { room: null })), undefined, "her private chat");

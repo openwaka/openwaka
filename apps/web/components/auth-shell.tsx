@@ -46,7 +46,7 @@ export function AuthShell({ children, account = false, headerEnd, wide = false }
   );
 }
 
-/** Current account in the top right, with avatar, email and sign-out. */
+/** Current account in the top right: avatar and email, which open the profile, and sign-out. */
 function AuthAccount() {
   const { t } = useLocale();
   const router = useRouter();
@@ -70,10 +70,11 @@ function AuthAccount() {
 
   return (
     <div className="flex min-w-0 items-center gap-3.5 text-[13px] text-muted-foreground">
-      <span className="flex min-w-0 items-center gap-2">
+      <Link href="/account" title={t("accountTitle")} className="flex min-w-0 items-center gap-2 hover:text-foreground">
         <PersonAvatar id={user.id} label={user.name || visibleEmail(user.email)} className="size-6 text-[11px]" />
         <span className="truncate max-sm:hidden">{visibleEmail(user.email)}</span>
-      </span>
+        <span className="sr-only">{t("accountTitle")}</span>
+      </Link>
       <button
         type="button"
         className="shrink-0 font-medium text-foreground underline underline-offset-2 hover:text-primary disabled:opacity-50"

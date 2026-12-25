@@ -1,7 +1,7 @@
 import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { connectorToolName, sendsDraft } from "./connector-approval";
-import { whatsappBatchText } from "../../lib/batch-selection";
+import { ROW_BREAK, whatsappBatchText } from "../../lib/batch-selection";
 import type { Locale } from "../../lib/locale";
 import { rowLine, shownPart, shownPartLine } from "../../lib/shown-part";
 import type { ConnectorBatch } from "./connector-batch";
@@ -86,6 +86,9 @@ const isoTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?|(:\d{2}))?(Z|
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
+/** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
+const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
+const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
 
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();
@@ -104,17 +107,20 @@ function cardTime(value: string) {
 }
 
 /** Keep the author's line breaks. Extra ones join the last line so a message cannot outgrow the card. */
-function cardLines(value: string) {
+function cardLines(value: string, max = MAX_CARD_LINES) {
   const lines = value.split(/\r\n|[\r\n\u2028\u2029]/).map(line => line.replace(/\s+/g, " ").trim())
     .filter((line, i, all) => line || (i > 0 && all[i - 1]));
-  return [...lines.slice(0, MAX_CARD_LINES - 1), lines.slice(MAX_CARD_LINES - 1).filter(Boolean).join(" ")].join("\n").trim();
+  return [...lines.slice(0, max - 1), lines.slice(max - 1).filter(Boolean).join(" ")].join("\n").trim();
 }
 
-function fields(item: Pick<Item, "input">, locale: Locale, excerpt: number, web: boolean, card = false) {
-  const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [];
+function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
+  const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [], letter: string[] = [];
+  const lark = larkAction.test(item.actionId);
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
-    if (sensitive.test(field) || /apikey|accessToken/i.test(key)) {
+    // Below the top level a name can be a table's own column. Attachments there carry a file token.
+    const id = lark && (parent ? field === "file token" : larkId.test(field));
+    if ((sensitive.test(field) && !id) || /apikey|accessToken/i.test(key)) {
       throw new Error("Pass explicit destinations and content without raw encoded payloads, headers or credentials for approval.");
     }
     if (Array.isArray(value)) {
@@ -140,6 +146,7 @@ function fields(item: Pick<Item, "input">, locale: Locale, excerpt: number, web:
       const chars = text.length > excerpt ? Array.from(text) : null;
       const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text;
       body.push(card ? shown.replaceAll("\n", "\n  ") : displayText(shown, web));
+      letter.push(cardLines(String(value), Infinity));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
       const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale]
@@ -152,7 +159,7 @@ function fields(item: Pick<Item, "input">, locale: Locale, excerpt: number, web:
     }
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
-  return { to: to.join(", "), subject: subject.join(" / "), body: body.join(" / "), extra };
+  return { to: to.join(", "), subject: subject.join(" / "), body: body.join(" / "), extra, letter: letter.join("\n\n") };
 }
 
 const nested = (value: unknown): value is object => value !== null && typeof value === "object";
@@ -441,20 +448,23 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
     !messages && (!files || key !== "path") && values.every(row => JSON.stringify(row[key]) === JSON.stringify(value))));
   const individual = values.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !Object.hasOwn(common, key))));
   const prompt = fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
-    function details(data: Record<string, unknown>) {
-      if (files) return Object.values(data).filter(Boolean);
-      const { to, subject, body, extra } = fields({ input: data }, locale, excerpt, web);
-      return [to, subject, body, ...extra].filter(Boolean);
+    function details(data: Record<string, unknown>, own = false) {
+      if (files) return { parts: Object.values(data).filter(Boolean), message: "" };
+      const { to, subject, body, extra, letter } = fields({ actionId: input.items[0]!.actionId, input: data }, locale, excerpt, web);
+      // On web an item keeps the lines of a message written in paragraphs. The message comes after everything that
+      // decides who gets it, so none of its lines can pass for a copy recipient or an attachment.
+      const message = web && own && letter.includes("\n\n") ? letter.split("\n").map(line => ROW_BREAK + displayText(line, web)).join("") : "";
+      return { parts: [to, subject, !message && body, ...extra].filter(Boolean), message };
     }
-    const shared = [...details(common), files?.hidden].filter(Boolean).join(" · ").replace(/^([-*•] )/, "· $1");
+    const shared = [...details(common).parts, files?.hidden].filter(Boolean).join(" · ").replace(/^([-*•] )/, "· $1");
     const header = [title, notice, shared].filter(Boolean).join("\n");
     const rows = input.items.map((item, i) => {
-      const parts = details(individual[i]!);
-      if (!parts.length && !shared) throw new Error("Each batch item needs a visible destination or content.");
+      const { parts, message } = details(individual[i]!, true);
+      if (!parts.length && !message && !shared) throw new Error("Each batch item needs a visible destination or content.");
       if (!emails && !files) parts.unshift(input.channelService && kinds[i] === "change"
         ? displayText(connectorToolName(catalog?.get(item.actionId), item.actionId), web)
         : actions[kinds[i]!][locale]);
-      return (web ? "- " : "• ") + parts.join(" — ");
+      return (web ? "- " : "• ") + parts.join(" — ") + message;
     });
     const prompt = header + (web ? "\n\n" : "\n") + rows.join("\n") +
       (slack && !files && excerpt !== Infinity ? "\n" + shownPartLine(locale) : "");

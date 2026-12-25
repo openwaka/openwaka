@@ -573,6 +573,13 @@ async function deleteMemberOrgDatabaseRecords(
   );
   await keepChargeRows(tx, input.organizationId, privateChats);
   await tx.delete(tables.chat).where(privateChats);
+  // Team chats survive the creator. A refused result was never shared with that chat.
+  await tx.execute(sql`
+    UPDATE message AS reply SET parts = '[]'::jsonb FROM message AS trigger
+    WHERE trigger."organizationId" = ${input.organizationId} AND trigger."createdByUserId" = ${input.userId}
+      AND trigger.id = reply."turnId" AND reply.role = 'assistant'
+      AND reply.parts @> '[{"type":"data-refused-result"}]'::jsonb
+  `);
   await tx
     .delete(tables.reminder)
     .where(

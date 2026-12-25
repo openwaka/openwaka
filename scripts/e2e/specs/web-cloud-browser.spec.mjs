@@ -208,7 +208,10 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.deepEqual([run.outcome, run.step_count, run.approved_count, run.channel, run.trigger], ["completed", visit.length, 1, "web", "message"]);
     t.assert.doesNotMatch(JSON.stringify(run), /shop\.example|contact|4821/i, "no site, text or result");
     t.assert.equal(events("waka_approval_requested").length, 1, "the card is counted once, in the main conversation");
-    t.assert.equal(events("waka_turn_finished").filter(event => event.properties.trigger === "message").length, 1);
+    // The turn's own event is sent after the reply, so it can arrive later than the page shows the text.
+    const finished = () => events("waka_turn_finished").filter(event => event.properties.trigger === "message").length;
+    await waitFor(finished, { message: "the turn's event" });
+    t.assert.equal(finished(), 1);
 
     await say("#e2e chinese");
     const approveChinese = page.getByRole("button", { name: "批准", exact: true });
@@ -329,11 +332,11 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await phone.keyboard.type("hunter3");
     await phone.keyboard.press("Backspace");
     await phone.keyboard.type("2");
-    // The website's own question is not in the picture, so the phone's browser asks it.
-    const question = phone.waitForEvent("dialog");
+    // The website's own question is not in the picture, so the phone's browser asks it. While it is open the page does
+    // nothing else and the key press may never end, so the question is answered as soon as it appears.
+    const question = phone.waitForEvent("dialog").then(async dialog => { await dialog.accept(); return dialog.message(); });
     await phone.keyboard.press("Enter");
-    t.assert.equal((await question).message(), "The website says:\n\nSign in on this device?");
-    await (await question).accept();
+    t.assert.equal(await question, "The website says:\n\nSign in on this device?");
     await phone.waitForTimeout(400);
     await stay(phone).tap();
     t.assert.equal(await stay(phone).isChecked(), true);
@@ -434,11 +437,11 @@ test("scheduled run: the browser reads, and a change is refused without a card",
     await page.getByText("Ready to help.").waitFor({ timeout: 90_000 });
     const tasks = `/api/orgs/${team.id}/reminders`;
     await page.goto(web.url + "/reminders");
-    await page.getByRole("button", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Shop check");
     await dialog.getByLabel("What should Waka do?").fill("#e2e schedule");
-    await dialog.getByRole("button", { name: "Create task" }).click();
+    await dialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Shop check", exact: true }).waitFor({ timeout: 30_000 });
     const task = (await t.api(owner, tasks)).items.find(item => item.title === "Shop check");
     await t.query(`UPDATE reminder SET kind = 'interval', "everyMinutes" = 60, weekdays = '{}', "minuteOfDay" = NULL, "dayOfMonth" = NULL,

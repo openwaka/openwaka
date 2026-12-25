@@ -32,9 +32,9 @@ import {
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
+import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
 import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
-import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -81,7 +81,7 @@ export async function deliverScheduledTelegram(
   const { eventRunId } = auth.attributes;
   if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
   if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
-    await finishScheduledRun(segmentId, "telegram_not_linked");
+    await withholdScheduledRun(segmentId, "telegram_not_linked", text);
     return;
   }
   const runLine = await unfinishedRunLine(segmentId, false, "chat");
@@ -90,16 +90,17 @@ export async function deliverScheduledTelegram(
       const sent = await post(text + runLine);
       if (!sent.id) throw new Error("Telegram returned no message ID");
       return sent;
-    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : undefined);
+    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : "scheduled");
     const part: MessagePart = {
       type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
     };
     await finishScheduledRun(segmentId, null, [part]);
     await updateStopNotice(auth.attributes.scheduledOccurrenceId, noticeThread(telegramContinuationToken({ chatId })), !!runLine);
-  } catch {
-    await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
-      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(text);
-    });
+  } catch (error) {
+    if (!eventRunId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "telegram");
+    await failScheduledRun(segmentId, "telegram_send_failed", async (notice) => {
+      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(notice);
+    }, text);
   }
 }
 
@@ -183,7 +184,7 @@ const bridge = telegramChannel({
           if (!await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) return;
           await channel.telegram.post(text);
           await updateStopNotice(auth.attributes.scheduledOccurrenceId, noticeThread(telegramContinuationToken({ chatId })), stopped);
-        }, "chat");
+        }, undefined, "chat");
         return;
       }
       await giveBackContinuedRun({ session, view }, data.turnId, noticeThread(telegramContinuationToken({ chatId })));

@@ -11,6 +11,7 @@ import type { SlackChannelState } from "eve/channels/slack";
 import type { ToolContext } from "eve/tools";
 
 import { deleteAccountForUser, setDeletionDepsForTests } from "../../lib/api/deletion";
+import { getReminderDetailForOrg } from "../../lib/api/reminders-api";
 import { APPROVAL_COPY } from "../../lib/approval-copy";
 import slack from "../channels/slack";
 import { publishDocTool } from "../tools/docs";
@@ -1399,6 +1400,9 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
     else f.privateOnly();
     if (!saved) return;
     const { scheduledOccurrenceId: runId } = auth.attributes as Record<string, string>;
+    const listed = await getReminderDetailForOrg({ organizationId, userId: f.userId, role: "admin" }, reminder.id);
+    assert.equal(listed?.runs[0]?.reason, segment?.error);
+    assert.equal(!!listed?.runs[0]?.canResend, mode !== "preview", "without a member who can review the draft it would fail again");
     // Task memory records this when the turn starts.
     await recordRunAudience(segment!.turnId!, organizationId, { visibility: "org", platform: "slack", audience: "external", chatId: chat.id });
     await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));

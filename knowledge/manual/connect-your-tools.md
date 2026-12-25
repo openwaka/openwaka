@@ -45,12 +45,12 @@ Microsoft may ask for an administrator’s approval, for example for OneDrive. C
 
 Fill in any other app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
 
-In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups, and scheduled tasks there, can use existing team accounts. External rooms use only **External** team accounts, once an admin allows it.
+In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups, and automations there, can use existing team accounts. External rooms use only **External** team accounts, once an admin allows it.
 
 ## Limits and boundaries
 
 - Catalog services that need an API key or entered credentials are connected on the Integrations page; a chat link cannot add them.
-- If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. Scheduled tasks never send sign-in links.
+- If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. Automations never send sign-in links.
 - Only actions offered by the service are available. Outgoing and destructive actions ask by default. Check each [account’s tool permissions](connected-accounts.md).
 - If a change times out, Waka cannot tell whether it happened. It checks the result before trying again.
 - For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.

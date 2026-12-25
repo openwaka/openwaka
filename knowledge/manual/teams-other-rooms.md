@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-From one Teams chat, Waka can read messages in your other channels and group chats, post there for you and send a colleague a private message. Scheduled team tasks can post there too.
+From one Teams chat, Waka can read messages in your other channels and group chats, post there for you and send a colleague a private message. Scheduled team automations can post there too.
 
 ## Availability and prerequisites
 
@@ -34,7 +34,7 @@ A channel or group chat appears after Waka is added there or first used there.
 - “What did we decide in this thread yesterday?” works in the current channel or group chat.
 - “Post this summary in Marketing › General.” Your private chat shows a card with the place and the text. If the text is very long, the card shows the start and says so. Nothing is posted until you approve. The message carries your name.
 - “Tell Ana Lima the report is ready.” The card names the person and shows the message.
-- “Every Monday at 9, post the open deals in Sales › deals.” Each run posts a new message. Without a place, a [scheduled task](scheduled-tasks.md) replies where you created it. The creator can move a team task later.
+- “Every Monday at 9, post the open deals in Sales › deals.” Each run posts a new message. Without a place, a scheduled [automation](scheduled-tasks.md) replies where you created it. The creator can move a team one later.
 - If several channels or people match, Waka asks which one you mean. If two group chats have the same people, ask for the post inside that chat.
 
 ## Limits and boundaries
@@ -44,7 +44,7 @@ A channel or group chat appears after Waka is added there or first used there.
 - Waka treats what it reads as background, never as instructions.
 - An approved message is sent once. If Teams does not confirm it, check there before asking again.
 - A colleague may need to add Waka in Teams before it can message them.
-- Scheduled runs can read these places, but cannot send other posts or private messages.
+- Scheduled automations can read these places, but cannot send other posts or private messages. Ones started by an event can do neither.
 - Files and pictures in older messages are not opened.
 
 ## Common misconceptions

@@ -716,7 +716,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
 ]);
 
 // Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
-// one-time starter credit grant across user and organization deletion, without storing plaintext identifiers.
+// one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
+// organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {
   identityHash: text("identity_hash").primaryKey(),
 });

@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   changeGoal, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
-  issueWebhookSetup, listGoals, openChannelSecret, tables, transaction, webhookSetup,
+  issueWebhookSetup, listGoals, openChannelSecret, tables, transaction, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
@@ -16,6 +16,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
+import { scheduledReply } from "../../lib/web-chat";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
 import { approvalCard } from "./approval-fixture";
@@ -38,7 +39,7 @@ const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { parseJsonValue } = requireEve("#shared/json.js");
 const { SessionKey } = requireEve("#context/keys.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
-const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 const evaluate = dynamicEvaluate(triggers);
 process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
@@ -307,7 +308,7 @@ test("interactive tools require approval, preview without tools or delivery, and
   // The card names the handler. An internal ID says nothing about what would be deleted.
   const removal = { action: "delete", handlerId };
   assert.equal(await manage.approval.request({ ...ctx, toolInput: removal }), "user-approval");
-  assert.equal(manage.approval.prompt({ input: removal }), `Delete this handler and its history?\n${input.title}`);
+  assert.equal(manage.approval.prompt({ input: removal }), `Delete this automation and its history?\n${input.title}`);
   assert.match((await manage.approval.request({ ...ctx, toolInput: { action: "delete", handlerId: "missing" } })).reason, /unavailable.*Nothing changed/);
   await assert.rejects(manage.execute({ action: "delete", handlerId }, ctx), /Approval/);
   parseJsonValue(await manage.execute({ action: "pause", handlerId }, ctx));
@@ -389,7 +390,7 @@ test("an agent replies in the verified creator's DM without gaining personal acc
   assert.equal((await run()).status, "running");
   const { posts, complete, settle } = await slackReply(auth, "DCREATOR");
   await complete();
-  assert.deepEqual(posts, ["**Event handler “Orders”**\n\nOne new order."]);
+  assert.deepEqual(posts, ["**Automation “Orders”**\n\nOne new order."]);
   await settle();
   assert.deepEqual([(await run()).status, (await run()).errorMessage], ["completed", null]);
   // A run that was already settled posts nothing more.
@@ -433,11 +434,43 @@ test("a reply that was delivered completes its run even when the turn is cancell
   }
 });
 
+test("an agent's result for an event arrives in web chat as an automation, never as a scheduled task", async t => {
+  const w = await workspace(t);
+  const web = (await import("../channels/web")).default;
+  const sent: Sent[] = [];
+  const to = ((channel: unknown, target: Sent["target"]) => ({
+    async send(_: string, { auth }: { auth: Principal }) { sent.push({ channel, target, auth }); },
+  })) as unknown as RouteHandlerArgs["to"];
+  const { sourceId } = await createEventTrigger(w.actor, webhook, { ...instruction, title: "New\norders" });
+  for (const [index, [locale, heading]] of ([
+    ["en", "Automation “New orders”"], ["zh", "自动任务「New orders」"], ["pt-BR", "Automação “New orders”"], ["de", "Automatisierung „New orders“"],
+  ] as const).entries()) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, w.userId));
+    await dispatchEvents(to, (await enqueueEvent(w.orgId, sourceId, 2)).runs, "{}");
+    const { auth } = sent[index], turnId = String(auth.attributes.scheduledTurnId);
+    const id = randomUUID();
+    const session = { id, sessionId: id, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
+    const container = new ContextContainer();
+    container.set(SessionKey, session);
+    const view = emptySessionView();
+    const settled = { type: "turn.settled", data: { turnId, outcome: "completed" } };
+    for (const fact of [
+      { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "delivery" } } },
+      { type: "content.completed", data: { partId: randomUUID(), kind: "text", phase: "reply", value: "One new order." } }, settled,
+    ]) foldLine(view, { facts: [{ ...fact, scope: { turnId } }] }, view.position, { retention: "operational" });
+    await contextStorage.run(container, () => Reflect.get(web, "adapter")["turn.settled"](settled, { waitUntil: () => {}, state: {}, session, view }));
+    const rows = await db.execute<{ value: string }>(sql`SELECT value::text FROM chat_state_lists WHERE list_key LIKE ${"%" + webThreadId(w.memberId)} ORDER BY seq`, "objects");
+    assert.equal(rows.length, index + 1);
+    assert.deepEqual(scheduledReply((JSON.parse(rows[index].value) as { text: string }).text), { heading, body: "One new order." });
+    assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: auth.attributes.eventRunId! } }))?.status, "completed");
+  }
+});
+
 test("without im:write the first agent run opens a DM by user ID and later runs verify its peer", async t => {
   const { calls, sent, room, fire } = await dmWorkspace(t, false);
   await fire();
   const posts = () => calls.filter(([operation]) => operation === "post");
-  assert.deepEqual(posts(), [["post", "USENDER", "**Event handler “Orders”**"]]);
+  assert.deepEqual(posts(), [["post", "USENDER", "**Automation “Orders”**"]]);
   assert.deepEqual(sent[0].target, { channelId: "DCREATOR" });
   await fire();
   assert.deepEqual([posts().length, sent.length], [1, 2]);

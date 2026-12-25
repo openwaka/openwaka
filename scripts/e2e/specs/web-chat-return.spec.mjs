@@ -255,6 +255,31 @@ test("web chat still says Waka is working after a reload, on another device and 
     await atBottom(page);
     await t.screenshot(page, "return-failed", { caption: "Coming back to a failed turn: its notice, and nothing that says Waka is working." });
 
+    // A long draft takes room from the conversation. The end of the conversation stays in sight, and so does the next reply.
+    const lines = "First line\nSecond line\nThird line\nFourth line\nFifth line\nSixth line";
+    await input.fill(lines);
+    await page.waitForTimeout(500);
+    await atBottom(page);
+    await t.screenshot(page, "long-draft", { caption: "A long draft in the composer: the end of the conversation is still above it." });
+    await send(lines);
+    await reply("echo: First line").waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Send", exact: true }).waitFor();
+    await atBottom(page);
+    // Someone who reads further up is not moved.
+    const top = () => page.evaluate(() => {
+      let box = document.querySelector(".is-assistant").parentElement;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      return box.scrollTop;
+    });
+    await page.locator(".is-assistant").last().hover();
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(500);
+    const reading = await top();
+    await input.fill(lines);
+    await page.waitForTimeout(500);
+    t.assert.equal(await top(), reading);
+    await input.fill("");
+
     // A run that died records no ending, so its mark is still there. After the longest wait the page no longer believes it.
     const dead = "Prepare the last report #hold";
     await send(dead);

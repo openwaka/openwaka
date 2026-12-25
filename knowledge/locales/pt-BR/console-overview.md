@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 329b5489cefb
+source: c9411d9fb0ac
 ---
 
 ## O que faz
@@ -10,9 +10,9 @@ source: 329b5489cefb
 Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao lado do nome para abrir configurações. Voltar à Waka retorna ao console.
 
 - Chat: conversa privada na web na equipe atual.
-- [Atividade](activity.md): o que depende de você, como aprovações e tarefas agendadas não concluídas.
+- [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
 - Apps de mensagens: conecte WhatsApp, Telegram ou iMessage e abra a conversa da equipe no Slack ou no Teams.
-- Tarefas agendadas: tarefas pessoais e da equipe em lista ou calendário. Em Nova tarefa escolha [modelo](automation-templates.md) ou tarefa própria. Edite, duplique, pause, retome ou cancele. Na lista em [respostas a eventos](event-triggers.md), crie automações de webhook e gerencie páginas monitoradas, seus gatilhos privados do Slack e respostas de apps criadas no chat. Em [Rotinas do sistema](proactive-updates.md), veja o que a Waka verifica por conta própria.
+- [Automações](scheduled-tasks.md): as suas e as da equipe em uma só lista. As de horário também têm calendário. Filtre por horário ou evento. Em Nova automação, escolha [modelo](automation-templates.md) ou crie a sua. Ali, escolha Quando algo acontecer para começar com um [webhook](event-triggers.md). Edite, duplique, pause, retome ou cancele as de horário. Pause, retome ou exclua as iniciadas por evento. Para acompanhar um app, um canal do Slack ou uma [página](watch-pages.md), peça no chat. O filtro [Rotinas do sistema](proactive-updates.md) mostra o que a Waka verifica por conta própria.
 - Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados. Contas de anúncios do AIsa Ads e contas de redes sociais do AIsa Social são conectadas pelo chat; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
 - Documentos: pesquise, filtre, abra, baixe ou compartilhe Docs, [sites](sites.md) e [sites com login](sites-with-sign-in.md) publicados da equipe.
 - Habilidades: veja e baixe as incluídas e as da equipe. Admins veem também o uso recente.
@@ -24,7 +24,7 @@ Configurações:
 - Cobrança: saldo e plano, se ativa.
 - Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, conectar a conta Microsoft que você usa no Teams (se a opção aparecer), remover [sites](use-websites.md) em que você continua conectado, sair da equipe, excluir conta e sair.
 
-A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Tarefas, Documentos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. O cartão lateral mostra progresso, créditos a liberar e abre a configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md).
+A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Automações, Documentos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. O cartão lateral mostra progresso, créditos a liberar e abre a configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md).
 
 ## Disponibilidade e pré-requisitos
 
@@ -36,7 +36,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 
 - Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
 - Admins da Waka que são Administradores do Teams ou Administradores Globais da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. Proprietários aprovam acesso a mensagens ao instalar ou atualizar. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
-- Gerencie tarefas próprias e pause as da equipe. Outras mudanças nas da equipe exigem criador ou admin.
+- Gerencie automações próprias e pause as da equipe que rodam por horário. Outras mudanças nas da equipe exigem criador ou admin.
 - Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe. Só admins gerenciam APIs personalizadas, servidores MCP e todas as contas da equipe.
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.
 - Só admins criam, importam, editam, ativam, desativam ou excluem habilidades da equipe e ativam ou desativam as incluídas.
@@ -56,4 +56,4 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 
 - "Admins veem um console diferente." Admins veem as mesmas páginas, com controles extras, como "Convidar pessoas", as configurações da equipe e as mudanças de plano.
 - "A página Documentos guarda todos os meus arquivos." Ela lista os Docs publicados. Os arquivos que a Waka guarda para você ou para a equipe são acessados pela Waka no chat.
-- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. Lembretes, acompanhamentos e outras tarefas que continuam uma conversa usam o idioma dessa conversa. Tarefas da equipe e tarefas executadas separadamente a cada vez usam o idioma de resposta da equipe ou, se não houver um definido, o idioma da tarefa. As mensagens fixas da Waka no Slack e as mensagens sem idioma claro, como só um link, um arquivo ou um emoji, usam o idioma de resposta da equipe ou, se não houver, o seu próprio idioma.
+- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. Lembretes, acompanhamentos e outras automações que continuam uma conversa usam o idioma dessa conversa. Automações da equipe e automações executadas separadamente a cada vez usam o idioma de resposta da equipe ou, se não houver um definido, o idioma da automação. O texto de scripts é enviado como está. As mensagens fixas da Waka no Slack e as mensagens sem idioma claro, como só um link, um arquivo ou um emoji, usam o idioma de resposta da equipe ou, se não houver, o seu próprio idioma.

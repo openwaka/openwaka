@@ -34,8 +34,8 @@ export function UserMenu({ settingsActive, creditUsd }: { settingsActive: boolea
   const user = session.data?.user;
   const email = visibleEmail(user?.email);
   const label = user?.name?.trim() || email || t("navAccount");
-  // Admins enter settings on the Members page. Other members manage their own profile.
-  const settingsHref = workbench.role === "admin" ? "/members" : "/account";
+  // Admins enter settings on the Members page, or on Team while setup still locks Members. Other members manage their own profile.
+  const settingsHref = workbench.role !== "admin" ? "/account" : workbench.setupRequired ? "/team" : "/members";
   const warmSettings = useWarmLink(settingsHref);
   // The balance alone, without Stripe. A failed read shows no number rather than a lasting placeholder.
   const billing = useOrgResource(creditUsd && open && workbench.orgId ? orgResources.billingBalance(workbench.orgId) : null);

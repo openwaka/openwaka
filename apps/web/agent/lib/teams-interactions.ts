@@ -86,9 +86,10 @@ const ticket = z.object({
    * is the hash of a question on the goal's board. No session waits for that one, so the goal's ID and the time the wait
    * began stand for the session and the interaction. The text stays on the board, which is deleted with the goal.
    * `answered`: where the answer came from, or "page" when nothing waits any more. The record then stays for a day, because
-   * people click twice and the board can ask on in the same wait.
+   * people click twice and the board can ask on in the same wait. An answer is "sending" until `leaseUntil` at most. `click`
+   * is the first try to send it, which Eve may have taken without saying so.
    */
-  goal: z.object({ id: z.string(), threadId: z.string(), asked: z.string().optional(), answered: z.enum(["sending", "teams", "page"]).optional() }).optional(),
+  goal: z.object({ id: z.string(), threadId: z.string(), asked: z.string().optional(), answered: z.enum(["sending", "teams", "page"]).optional(), click: z.string().optional() }).optional(),
   leaseUntil: z.number().optional(), dm: z.string().optional(), cardServiceUrl: z.string().optional(), messageId: z.string().optional(),
 });
 type Ticket = z.infer<typeof ticket>;
@@ -96,6 +97,8 @@ const cache = tables.chatStateCache;
 const DAY_MS = 24 * 60 * 60_000;
 /** A goal can wait for days. */
 const GOAL_CARD_MS = 30 * DAY_MS;
+/** After this, whoever was sending an answer has stopped halfway. */
+const SENDING_MS = 2 * 60_000;
 const digest = (...ids: string[]) => createHash("sha256").update(JSON.stringify(ids)).digest("hex");
 const prefix = (tenant: string, sender: string) => "openwaka:teams-card:" + digest(tenant, sender);
 const keyFor = (item: Ticket) => digest(item.sessionId, item.interactionId);
@@ -106,7 +109,11 @@ const cardRecord = (key: string) => and(sql`${cache.keyPrefix} LIKE 'openwaka:te
 const roomOf = (conversationId: string) => conversationId.split(";messageid=")[0]!;
 
 function decode(value: string) {
-  try { return ticket.parse(JSON.parse(openChannelSecret(value))); } catch { return null; }
+  try {
+    const item = ticket.parse(JSON.parse(openChannelSecret(value)));
+    if (item.goal?.answered === "sending" && (item.leaseUntil ?? 0) < Date.now()) item.goal.answered = undefined;
+    return item;
+  } catch { return null; }
 }
 
 async function current(id: Owner, botId?: string) {
@@ -238,7 +245,7 @@ async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRe
   return sent;
 }
 
-const goalRecord = (item: Ticket) => ({ value: sealChannelSecret(JSON.stringify(item)), expiresAt: new Date(Date.now() + (item.goal?.answered ? DAY_MS : GOAL_CARD_MS)) });
+const goalRecord = (item: Ticket) => ({ value: sealChannelSecret(JSON.stringify(item)), expiresAt: new Date(Date.now() + (item.goal?.answered && item.goal.answered !== "sending" ? DAY_MS : GOAL_CARD_MS)) });
 
 /** Saves the record of a goal's card unless it changed since `from` was read, so of two changes one counts. Returns the new value. */
 async function swap(item: Ticket, from: string) {
@@ -517,8 +524,10 @@ type Unanswered = { goal: "paused" | "ended"; locale: Locale };
 async function answerGoal(item: Ticket & { goal: object }, record: string, data: Submission, activityId: string, target: TeamsHandle, to: RouteHandlerArgs["to"]): Promise<Unanswered | void> {
   const { goal, sessionId, interactionId, locale, owner: { orgId, userId, memberId } } = item;
   const words = data.answer?.trim();
-  // The same delivery keeps its ID, and another click gets a new one.
-  const from = { goalId: goal.id, threadId: goal.threadId, owner: { orgId, userId, memberId }, messageId: "teams-" + digest(data.wakaCard, activityId) };
+  // Until an answer counts, the same one keeps its ID in every try, so Eve takes it once. Eve can refuse one that counted, and
+  // the next click then gets a new ID.
+  const click = (!goal.answered && goal.click) || activityId;
+  const from = { goalId: goal.id, threadId: goal.threadId, owner: { orgId, userId, memberId }, messageId: "teams-" + digest(click, JSON.stringify(data)) };
   const { answerGoalQuestion, answerGoalRequest, waitsFor } = await import("../channels/web");
   const ended = { goal: "ended", locale } as const;
   // Another click on a card whose answer counted gets no words. Eve can still refuse an answer, which opens the request again.
@@ -535,7 +544,7 @@ async function answerGoal(item: Ticket & { goal: object }, record: string, data:
   // Only a question takes words, and only when no button was chosen.
   const answer = option ? terms && { option, terms } : data.choice === undefined && (!request || request.kind === "question") && words ? { words } : undefined;
   if (!answer) return;
-  const mark = (answered: NonNullable<Ticket["goal"]>["answered"], value: string) => swap({ ...item, goal: { ...goal, answered } }, value);
+  const mark = (answered: NonNullable<Ticket["goal"]>["answered"], value: string) => swap({ ...item, leaseUntil: Date.now() + SENDING_MS, goal: { ...goal, click, answered } }, value);
   // Taken first, so of two answers one counts.
   const taken = await mark("sending", record);
   if (!taken) return (await savedGoal(item)).goal?.answered === "page" ? ended : undefined;

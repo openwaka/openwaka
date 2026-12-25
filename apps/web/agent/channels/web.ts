@@ -684,7 +684,7 @@ async function goalTurnPolicy(member: WebMember, threadId: string, shared: boole
 const settleTeamsCard: typeof import("../lib/teams-interactions").settleGoalCard = async (...args) =>
   (await import("../lib/teams-interactions")).settleGoalCard(...args);
 
-/** What the owner of a goal answered outside its page. The caller checked who sent it. `messageId` is new for each click. */
+/** What the owner of a goal answered outside its page. The caller checked who sent it. `messageId` stays the same when they try again. */
 type OutsideAnswer = { goalId: string; threadId: string; owner: { orgId: string; userId: string; memberId: string }; messageId: string };
 
 /** The owner's goal as it is now, or why it takes no answer. */
@@ -699,20 +699,25 @@ async function answeredGoal({ goalId, threadId, owner }: OutsideAnswer) {
 
 /**
  * Sends an answer from outside the page and shows it in the conversation. Its ID also tells the page which message the next
- * turn works on. It is shown first, so Waka never has an answer that the page lacks, and removed when Eve did not take it.
+ * turn works on. It is shown first, so Waka never has an answer that the page lacks, and removed when Eve certainly took
+ * nothing. After any other error Eve may have it, and it stays. Eve then drops the same answer when it comes again, and the
+ * new delivery never ends. So that one is not returned.
  */
 async function sendShown<T>({ threadId, messageId }: OutsideAnswer, { memberId, name }: WebMember, text: string, send: () => Promise<T>) {
+  const entry = sql`chat_state_lists WHERE key_prefix = 'web' AND list_key = ${"msg-history:" + threadId} AND value::jsonb ->> 'id' = ${messageId}`;
   await bridge.bot.initialize();
-  await bridge.bot.history.thread.append(threadId, new Message({
+  const again = (await db.execute(sql`SELECT 1 FROM ${entry}`, "objects")).length > 0;
+  if (!again) await bridge.bot.history.thread.append(threadId, new Message({
     id: messageId, threadId, text, formatted: parseMarkdown(text), raw: null,
     author: { userId: memberId, userName: name, fullName: name, isBot: false, isMe: false },
     metadata: { dateSent: new Date(), edited: false }, attachments: [],
   }));
   try {
-    return await send();
+    const delivery = await send();
+    return again ? undefined : delivery;
   } catch (error) {
     // Chat SDK cannot remove a message.
-    await db.execute(sql`DELETE FROM chat_state_lists WHERE key_prefix = 'web' AND list_key = ${"msg-history:" + threadId} AND value::jsonb ->> 'id' = ${messageId}`);
+    if (!again && (SessionStrandedError.is(error) || SessionNotActiveError.is(error))) await db.execute(sql`DELETE FROM ${entry}`);
     throw error;
   }
 }
@@ -733,18 +738,19 @@ async function sendWords(from: OutsideAnswer, { member, goal, room }: Exclude<Aw
   const { threadId, messageId } = from;
   // They answer that question and nothing else that is open, such as a card that appeared since.
   const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, continuesRun: "true", ...(room && { webAudience: room.audience }) });
-  const { turnPolicy } = await privateChatInput(auth, null);
-  const delivery = await sendShown(from, member, words, async () => to(channel, { threadId }).send(words, {
+  const turnPolicy = await goalTurnPolicy(member, threadId, Boolean(room), goal, (await privateChatInput(auth, null)).turnPolicy);
+  const delivery = await sendShown(from, member, words, () => to(channel, { threadId }).send(words, {
     auth,
     context: [
       `The owner sent this message from Microsoft Teams, as the answer to ${about}. It may have changed since.`,
       ...(room ? [sharedWebContext(room, member.name)] : []),
     ],
-    turnPolicy: await goalTurnPolicy(member, threadId, Boolean(room), goal, turnPolicy),
+    turnPolicy,
     idempotencyKey: messageId,
   }));
-  await state.set(sentKey(member.memberId, threadId), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
-  await yieldToMessage(threadId);
+  // Eve has the words, so an error here must not open the question again.
+  if (delivery) await state.set(sentKey(member.memberId, threadId), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL)
+    .then(() => yieldToMessage(threadId)).catch(() => console.warn("Could not note the owner's answer from Teams"));
 }
 
 const thisQuestion = (question: string) => "this question of the goal: " + JSON.stringify(question);
@@ -760,9 +766,12 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
   const found = await answeredGoal(from);
   if (typeof found === "string") return found;
   const { threadId, messageId } = from, { member, room } = found;
+  // Once Eve settles the request it replaces this claim, even before an error arrives here. That one stays.
+  const reopen = () => db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND cache_key = ${answeredKey(threadId, interactionId)} AND value = '"teams"'`);
+  // The card sends one answer at a time, so a claim that is left was cut off.
+  await reopen();
   // The page takes the same claim, so of two answers one counts.
-  if (!await waitsFor(threadId, interactionId) || !await claimAnswer(threadId, interactionId)) return "ended";
-  const reopen = () => state.delete(answeredKey(threadId, interactionId));
+  if (!await waitsFor(threadId, interactionId) || !await claimAnswer(threadId, interactionId, "teams")) return "ended";
   let gone = false;
   try {
     const terms = "terms" in answer ? answer.terms : {}, batch = terms.batchInteraction && batchRows(request.prompt);
@@ -874,8 +883,8 @@ export async function hasUnread(threadId: string, memberId: string, session = ""
 const sentKey = (memberId: string, threadId: string) => `sent:${memberId}:${threadId}`;
 
 /** True for the one message or click that settles a request. */
-const claimAnswer = async (threadId: string, interactionId: string) =>
-  state.setIfNotExists(answeredKey(threadId, interactionId), true, await webHistoryTtl(threadId));
+const claimAnswer = async (threadId: string, interactionId: string, by: true | "teams" = true) =>
+  state.setIfNotExists(answeredKey(threadId, interactionId), by, await webHistoryTtl(threadId));
 
 /**
  * What the owner writes while a check of the goal waits is their answer, so the check reads it and replies. Words choose an

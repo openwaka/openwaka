@@ -103,11 +103,16 @@ async function goalsWorkspace(t: TestContext) {
   t.after(() => { setSessionResolverForTests(); setActiveOrgResolverForTests(); });
   const web = await import("../channels/web"), adapter = Reflect.get(web.channel, "adapter");
   /** What reaches the web conversations in Eve, and the answers to requests of a fixed session. */
-  const inbox: Sent[] = [], responses: (Omit<Sent, "address"> & { sessionId: string })[] = [], eve: { down: boolean; gone?: Error; meanwhile?: () => Promise<unknown> } = { down: false };
+  const inbox: Sent[] = [], responses: (Omit<Sent, "address"> & { sessionId: string })[] = [],
+    /** Eve takes nothing while it is `down`. `meanwhile` runs before it takes something, and `after` before the sender hears of it. */
+    eve: { down: boolean; gone?: Error; meanwhile?: () => Promise<unknown>; after?: () => Promise<unknown> } = { down: false };
   const live = new Map<string, object[]>();
-  const accept = <T>(list: T[], input: T) => {
-    if (eve.down) throw new Error("Eve did not answer");
-    list.push(input);
+  const accept = async <T extends { idempotencyKey?: string }>(list: T[], input: T) => {
+    await eve.meanwhile?.();
+    if (eve.down) throw new SessionNotActiveError({ retryable: true });
+    // Eve drops an answer it already has. The delivery it returns for that one never ends.
+    if (!input.idempotencyKey || !list.some(({ idempotencyKey }) => idempotencyKey === input.idempotencyKey)) list.push(input);
+    await eve.after?.();
     return { sessionId: "web-session", deliveryId: randomUUID(), async *stream() {} };
   };
   t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream() { yield* live.get(id) ?? []; } }) as never);
@@ -123,8 +128,7 @@ async function goalsWorkspace(t: TestContext) {
   const to = createCrossChannelToFn({ async dispatchContinuation({ continuationToken, command }: { continuationToken: string; command: Sent & { principalPolicy?: string; payload: Pick<Sent, "message" | "context"> & { __eveInputText?: string } } }) {
     const { payload: { message, context, __eveInputText: answerText }, auth, turnPolicy: mode, principalPolicy: principal, idempotencyKey } = command;
     const turnPolicy = principal ? { mode, principal } : mode;
-    await eve.meanwhile?.();
-    return { status: "accepted", ...accept(inbox, { address: continuationToken.replace(/^web:/, ""), message, context, answerText, auth, turnPolicy, idempotencyKey }) };
+    return { status: "accepted", ...await accept(inbox, { address: continuationToken.replace(/^web:/, ""), message, context, answerText, auth, turnPolicy, idempotencyKey }) };
   } }, [{ ...web.channel, name: "web", definition: web.channel }]);
   const bot = teamsMessaging({ credentials: { webhookVerifier: () => true, tokenProvider: () => "fixture" } }).routes[0]!;
   /** Someone uses a card in the owner's private Teams chat. */
@@ -800,6 +804,105 @@ test("the page shows an answer once Eve has it, once, and never lacks one that E
     await f.click(data);
     assert.deepEqual([await page.said(), sent()], [[...before, shown], count + 1]);
   }
+});
+
+test("an answer that Eve may have taken stays on the page, and the next try is the same answer", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel"), sent = () => f.inbox.length + f.responses.length;
+  /** Eve takes the answer, but the click fails. */
+  async function lose(data: object, first?: () => Promise<unknown>) {
+    f.eve.after = async () => { await first?.(); throw new Error("The connection was lost"); };
+    await f.click(data).catch(() => undefined);
+    f.eve.after = undefined;
+  }
+  await page.update("Which store?");
+  const store = f.card().press("Send answer", { answer: "North" });
+  await lose(store);
+  assert.deepEqual([await page.said(), sent()], [["North"], 1]);
+  await f.click(store);
+  assert.deepEqual([await page.said(), sent()], [["North"], 1]);
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+  await page.update("Which year?");
+  const year = f.card();
+  // Other words are another answer.
+  await lose(year.press("Send answer", { answer: "2024" }));
+  await f.click(year.press("Send answer", { answer: "2025" }));
+  assert.deepEqual([await page.said(), sent()], [["North", "2024", "2025"], 3]);
+  f.updated();
+
+  const first = await page.asks({ kind: "approval", prompt: "Send the email?", options }), approve = f.card().press("Approve");
+  const click = clickMessage(first.interactionId, "Approve");
+  await lose(approve);
+  assert.ok(await f.web.waitsFor(page.threadId, first.interactionId), "the page can answer too");
+  await f.click(approve);
+  assert.deepEqual([(await page.said()).slice(3), sent()], [[click], 4]);
+  await first.settle();
+  assert.match(f.updated()[0]!.text, /Approved by Ada/);
+  // Eve can settle the request before the click fails.
+  const second = await page.asks({ kind: "approval", prompt: "Send the email?", options });
+  await lose(f.card().press("Approve"), () => second.settle());
+  assert.deepEqual((await page.said()).slice(3), [click, clickMessage(second.interactionId, "Approve")]);
+});
+
+test("an answer that Eve has counts even when noting it fails", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin(), query = db.$client.query, key = `sent:${f.memberId}:${page.threadId}`;
+  await page.update("Which store?");
+  const store = f.card().press("Send answer", { answer: "North" });
+  let failed = 0;
+  const broken = t.mock.method(db.$client, "query", function (this: unknown, ...args: unknown[]) {
+    if (!String(args[0]).startsWith("INSERT INTO chat_state_cache") || !(args[1] as unknown[]).includes(key)) return Reflect.apply(query, this, args);
+    failed++;
+    return Promise.reject(new Error("The database is away"));
+  } as never);
+  await f.click(store).catch(() => undefined);
+  broken.mock.restore();
+  assert.equal(failed, 1);
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+  await f.click(store);
+  assert.deepEqual([await page.said(), f.inbox.length, f.posted()], [["North"], 1, []]);
+});
+
+test("an answer that stopped halfway can be given again after two minutes", async t => {
+  const f = await goalsWorkspace(t);
+  const sent = () => f.inbox.length + f.responses.length;
+  /** The process stops at this moment, before or after Eve took the answer. */
+  const stop = (moment: "meanwhile" | "after", data: object) => new Promise<void>(stopped => {
+    f.eve[moment] = () => { f.eve[moment] = undefined; stopped(); return new Promise(() => {}); };
+    void f.click(data);
+  });
+  const now = Date.now;
+  async function later(what: () => Promise<unknown>) {
+    const clock = t.mock.method(Date, "now", () => now() + 121_000);
+    try { await what(); } finally { clock.mock.restore(); }
+  }
+  for (const moment of ["meanwhile", "after"] as const) {
+    const page = await f.begin();
+    async function answers(words: string, shown: string[]) {
+      const data = f.card().press("Send answer", { answer: words }), count = sent();
+      await stop(moment, data);
+      await f.click(data);
+      assert.deepEqual([sent(), f.posted()], [count + (moment === "after" ? 1 : 0), []], "it may still be on its way");
+      await later(() => f.click(data));
+      assert.deepEqual([await page.said(), sent(), f.posted()], [shown, count + 1, []]);
+    }
+    await page.update("Which store?");
+    await answers("North", ["North"]);
+    assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+    const { settle } = await page.asks({ kind: "question", prompt: "Which year?", options: [] });
+    await answers("2025", ["North", "2025"]);
+    await settle();
+    assert.match(f.updated()[0]!.text, /Which year\?\nAnswer sent\.$/);
+  }
+  // The owner answers on the page instead.
+  const page = await f.begin();
+  await page.update("Which store?");
+  const store = f.card().press("Send answer", { answer: "North" });
+  await stop("meanwhile", store);
+  const record = await db.query.chatStateCache.findFirst({ where: { cacheKey: store.wakaCard } });
+  assert.ok(record!.expiresAt!.getTime() > now() + 29 * 24 * 60 * 60_000, "as long as any card without an answer");
+  await later(() => page.post("South"));
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
 });
 
 test("when the session that asked is gone, words start a new one and a button closes the card", async t => {

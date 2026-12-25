@@ -51,9 +51,9 @@ const runItem = ({ id, taskId, title, status, taskOutcome, reason }: Omit<RunPro
 
 /** What waits for this member and nobody else, also not for an admin. */
 export async function getActivity(actor: OrgActor): Promise<ActivityFeed> {
-  const { organizationId } = actor;
+  const { organizationId } = actor, problems = listRunProblems(actor);
   const [cards, questions, runs, handled, slack, teams] = await Promise.all([
-    listWaitingApprovals(organizationId, actor.userId), listGoalQuestions(actor), listRunProblems(actor), handledSources(actor),
+    listWaitingApprovals(organizationId, actor.userId), listGoalQuestions(actor), problems, handledSources(actor, problems),
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
   ]);
@@ -91,7 +91,7 @@ export const ACTIVITY_CURSOR = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z_[\w-]{1,
  * IDs of handled items, newest first. Runs are read from the task's own history: `activity_item` has only those the member
  * opened, dismissed or removed. The database merges both, so no page skips or repeats an item, also within one millisecond.
  */
-async function handledIds(actor: OrgActor, { source, before, limit }: { source: ActivitySource | null; before: string | null; limit: number }) {
+async function handledIds(actor: OrgActor, { source, before, limit, problems }: { source: ActivitySource | null; before: string | null; limit: number; problems?: Promise<RunProblem[]> }) {
   const since = activitySince().toISOString();
   const [beforeAt, beforeId] = before ? [before.slice(0, 24), before.slice(25)] : [];
   const older = (at: ReturnType<typeof sql>, id: ReturnType<typeof sql>) => before ? sql`AND (${at}, ${id}) < (${beforeAt}::timestamp, ${beforeId})` : sql``;
@@ -101,7 +101,7 @@ async function handledIds(actor: OrgActor, { source, before, limit }: { source: 
       ${kind} ${older(sql`a.at`, sql`COALESCE(a."occurrenceId", a.id)`)}
     ORDER BY 2 DESC, 1 DESC LIMIT ${limit})`;
   if (source && source !== "task") return db.execute<{ id: string; at: Date }>(kept, "objects");
-  const waiting = (await listRunProblems(actor)).map((run) => run.id);
+  const waiting = (await (problems ?? listRunProblems(actor))).map((run) => run.id);
   const at = sql`COALESCE(o."executedAt", o."scheduledAt")`;
   // A run in progress has no result yet: it is queued, at work (Eve reports only its end) or asks whether to continue.
   const runs = sql`(SELECT o.id, ${at} AS at FROM reminder r JOIN reminder_occurrence o ON o."reminderId" = r.id
@@ -117,10 +117,10 @@ async function handledIds(actor: OrgActor, { source, before, limit }: { source: 
   return db.execute<{ id: string; at: Date }>(sql`${kept} UNION ALL ${runs} ORDER BY 2 DESC, 1 DESC LIMIT ${limit}`, "objects");
 }
 
-async function handledSources(actor: OrgActor): Promise<ActivitySource[]> {
+async function handledSources(actor: OrgActor, problems: Promise<RunProblem[]>): Promise<ActivitySource[]> {
   const [rows, runs] = await Promise.all([
     db.selectDistinct({ kind: item.kind, channel: item.channel }).from(item).where(and(mine(actor), isNotNull(item.outcome), isNull(item.removedAt))),
-    handledIds(actor, { source: "task", before: null, limit: 1 }),
+    handledIds(actor, { source: "task", before: null, limit: 1, problems }),
   ]);
   return [...rows.flatMap(({ kind, channel }) => kind === "question" ? "goal" as const : channel ?? []), ...runs.length ? ["task" as const] : []];
 }

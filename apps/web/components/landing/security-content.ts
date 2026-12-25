@@ -49,7 +49,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Waka asks before sending email or taking an action a service marks as destructive. It also asks before using a custom MCP tool unless the tool is marked read-only.",
-          "Creating an automation usually requires approval, with an exception for short personal follow-ups. Cancelling one permanently also requires approval.",
+          "Creating an automation usually requires approval, with an exception for short personal follow-ups. Permanently cancelling an automation also requires approval.",
           "By default, Waka asks before paid lookups exceed US$0.30 per request. If you’ve approved a budget, the remaining amount determines when Waka asks again.",
           "Only the requester can approve an action. That approval applies to that action alone.",
           "If an automation reaches a step that needs approval, Waka blocks that step.",
@@ -276,7 +276,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "Das Anlegen einer Automatisierung (außer einer kurzen persönlichen Erinnerung) sowie das endgültige Abbrechen einer Automatisierung.",
           "Kostenpflichtige Abfragen über 0,30 US$ pro Anfrage (Standard) oder über dem freigegebenen Budget.",
           "Nur wer die Anfrage gestellt hat, kann freigeben, und die Freigabe einer Aktion gilt nicht für die nächsten.",
-          "Automatisierungen laufen ohne Person, die freigeben könnte. Eine Aktion mit Freigabepflicht wird dabei deshalb abgelehnt.",
+          "Automatisierungen laufen ohne Person, die freigeben könnte. Eine Aktion mit Freigabepflicht wird deshalb in einem solchen Lauf abgelehnt.",
         ],
       },
       {

@@ -594,7 +594,7 @@
         },
         {
           "q": "Wie funktionieren Automatisierungen?",
-          "a": "Sagen Sie Waka im Web-Chat, in WhatsApp, Telegram oder Slack, was wann erledigt werden soll. Sie können auch „Automatisierungen“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Eine Aufgabe kann auch starten, wenn etwas passiert, etwa wenn in Ihrem verbundenen Gmail eine neue E-Mail eingeht. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
+          "a": "Sagen Sie Waka im Web-Chat, in WhatsApp, Telegram oder Slack, was wann erledigt werden soll. Sie können auch „Automatisierungen“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Eine Aufgabe kann auch starten, wenn etwas passiert, etwa wenn in Ihrem verbundenen Gmail-Konto eine neue E-Mail eingeht. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
         },
         {
           "q": "Kann Waka unseren Team-Prozessen folgen?",
@@ -743,7 +743,7 @@
           },
           {
             "k": "Wann Waka arbeitet",
-            "v": "Wenn Sie fragen oder nach Ihrem festgelegten Zeitplan"
+            "v": "Wenn Sie fragen, nach Ihrem Zeitplan oder wenn etwas passiert"
           }
         ]
       },
@@ -1339,7 +1339,7 @@
       "items": [
         {
           "q": "Wofür werden Credits verwendet?",
-          "a": "Credits decken die Modellnutzung für Antworten, Tool-Aufrufe und Automatisierungen ab. Kostenpflichtige Web- und E-Commerce-Datenabfragen verbrauchen ebenfalls Credits. Wenn eine Freigabe erforderlich ist, zeigt Waka die geschätzten Kosten vorab an. Für das Verbinden von Konten oder eigenen MCP-Servern berechnet Waka keine Zusatzgebühren."
+          "a": "Credits decken die Modellnutzung für Antworten, Tool-Aufrufe und Automatisierungen mit KI ab. Kostenpflichtige Web- und E-Commerce-Datenabfragen verbrauchen ebenfalls Credits. Wenn eine Freigabe erforderlich ist, zeigt Waka die geschätzten Kosten vorab an. Für das Verbinden von Konten oder eigenen MCP-Servern berechnet Waka keine Zusatzgebühren."
         },
         {
           "q": "Verfallen nicht genutzte Credits?",

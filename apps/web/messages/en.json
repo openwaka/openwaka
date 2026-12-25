@@ -743,7 +743,7 @@
           },
           {
             "k": "When it works",
-            "v": "When you ask, or on the schedule you set"
+            "v": "When you ask, on a schedule you set, or when something happens"
           }
         ]
       },
@@ -1339,7 +1339,7 @@
       "items": [
         {
           "q": "What do credits pay for?",
-          "a": "Credits cover model usage for replies, tool calls and automations. Paid web and e-commerce data lookups also use credits. When approval is required, Waka shows the estimated cost first. Waka doesn’t charge extra to connect accounts or custom MCP servers."
+          "a": "Credits cover model usage for replies, tool calls and automations that use AI. Paid web and e-commerce data lookups also use credits. When approval is required, Waka shows the estimated cost first. Waka doesn’t charge extra to connect accounts or custom MCP servers."
         },
         {
           "q": "Do unused credits expire?",

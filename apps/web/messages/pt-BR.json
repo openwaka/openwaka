@@ -594,7 +594,7 @@
         },
         {
           "q": "Como funcionam as automações?",
-          "a": "Diga à Waka o que fazer e quando, no chat na web, no WhatsApp, no Telegram ou no Slack. Outra opção é usar Automações no console. A tarefa pode ocorrer uma vez, diariamente, em dias úteis, toda semana ou todo mês. O intervalo mínimo é de 10 minutos. Ela também pode começar quando algo acontece, como a chegada de um e-mail no Gmail conectado. O resultado chega na conversa original. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
+          "a": "Diga à Waka o que fazer e quando, no chat na web, no WhatsApp, no Telegram ou no Slack. Outra opção é usar Automações no console. A tarefa pode ocorrer uma vez, diariamente, em dias úteis, toda semana ou todo mês. O intervalo mínimo é de 10 minutos. Uma tarefa também pode começar quando algo acontece, como a chegada de um e-mail no Gmail conectado. O resultado chega na conversa original. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
         },
         {
           "q": "A Waka pode seguir os processos da minha equipe?",
@@ -743,7 +743,7 @@
           },
           {
             "k": "Quando trabalha",
-            "v": "Quando você pedir ou no horário combinado"
+            "v": "Quando você pedir, no horário combinado ou quando algo acontecer"
           }
         ]
       },
@@ -1339,7 +1339,7 @@
       "items": [
         {
           "q": "Em que a Waka usa os créditos?",
-          "a": "Os créditos cobrem o uso do modelo de IA em respostas, chamadas de ferramentas e automações. Consultas pagas a dados da web e de e-commerce também consomem créditos. Quando for preciso aprovar uma consulta, a Waka mostra o custo estimado. Conectar contas ou servidores MCP próprios não tem custo adicional na Waka."
+          "a": "Os créditos cobrem o uso do modelo de IA em respostas, chamadas de ferramentas e automações que usam IA. Consultas pagas a dados da web e de e-commerce também consomem créditos. Quando for preciso aprovar uma consulta, a Waka mostra o custo estimado. Conectar contas ou servidores MCP próprios não tem custo adicional na Waka."
         },
         {
           "q": "Os créditos que sobrarem expiram?",

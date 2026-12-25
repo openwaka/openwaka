@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {
       "total": 30,
-      "deterministic": 1123,
+      "deterministic": 1127,
       "semantic": 0
     },
     "live": {
@@ -15,7 +15,7 @@
   "groups": {
     "core": {
       "total": 27,
-      "deterministic": 1058,
+      "deterministic": 1062,
       "semantic": 0
     },
     "credit": {
@@ -83,6 +83,6 @@
     {"id": "E51", "category": 9, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 165, "semantic": 0},
     {"id": "E52", "category": 9, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 154, "semantic": 0},
     {"id": "E53", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 55, "semantic": 0},
-    {"id": "E54", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 148, "semantic": 0}
+    {"id": "E54", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 152, "semantic": 0}
   ]
 }

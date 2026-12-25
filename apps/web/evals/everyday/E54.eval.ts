@@ -447,6 +447,27 @@ export default defineEval<typeof config>({
         for (const turn of ["check that asked too late", "words before the question"]) await team.settled(turn);
         f.check([noted.includes("Noted the fees."), f.models.slice(since).map(withdrawn), await next() < 3_700_000], "a colleague's words never wait behind a question that came after them", [true, [false, true, false], true]);
         await team.replied("Noted the fees.");
+        // The same with two colleagues, when one adds words to a turn that already runs after the other wrote.
+        const second = await f.teammate(actor.orgId);
+        await people(peer.memberId, second.memberId);
+        const others = await f.web(second, team.thread), running = f.gate(), began = f.models.length;
+        f.script = async (prompt, i) => {
+          const last = prompt.slice(prompt.lastIndexOf('"role":"user"'));
+          if (i === began) await running.hold(f.signal);
+          return last.includes("dues are 12") ? "Noted the dues." : last.includes("lunch") ? "Noted the lunch."
+            : withdrawn(prompt) ? [{ toolName: "no_reply", input: {} }] : [ask("What are the dues?")];
+        };
+        const lunch = theirs.send("The lunch is 5");
+        await running.entered;
+        await team.wake();
+        const dues = await queue(others, "The dues are 12"), more = await queue(theirs, "And the lunch is paid");
+        await later();
+        running.release();
+        f.check((await dues.stream).text.includes("Noted the dues."), "one colleague's words never wait behind a question after another colleague added to a running turn");
+        f.check([(await lunch).text, (await more.stream).text].every(text => text.includes("Noted the lunch.")), "the words added to the running turn get its reply");
+        for (const turn of ["running turn", "check that asked too late", "words that waited"]) await team.settled(turn);
+        await team.replied("Noted the dues.");
+        await people(peer.memberId);
         await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
         await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
         await team.replied("The port said nothing.", 0);

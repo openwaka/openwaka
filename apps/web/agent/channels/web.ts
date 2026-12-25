@@ -606,7 +606,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // Plain steer queues a different principal behind the owner, including a paused turn.
     // Disable Eve's input matching as well as this channel's typed and scheduled answers.
     const delivery = await bridge.send(input, { ...posted, turnPolicy: "steer", answerText: "" });
-    await state.set(`joined:${thread.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+    await state.set(sentKey(member.memberId, thread.id), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
     await yieldToMessage(thread.id);
     return { delivery, member, room: { owner: room.owner, threadId: thread.id } };
   }
@@ -626,7 +626,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     });
     if (goal && !answer) {
-      await state.set(`sent:${thread.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+      await state.set(sentKey(member.memberId, thread.id), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
       await yieldToMessage(thread.id);
     }
     return { run: Boolean(answer), delivery };
@@ -668,16 +668,17 @@ async function reopenPrompt({ view, session }: { view: Parameters<typeof openInt
 async function yieldToMessage(threadId: string) {
   const open = (await openPrompt(threadId))?.check;
   if (!open) return;
-  const waits = async (key: string) => {
-    const sent = await state.get<string>(key + threadId);
+  const owner = await webMemberById(parseWebThreadId(threadId)!.memberId), { interactionId } = open.request;
+  if (!owner) return;
+  const room = await webGoalRoom(owner, threadId);
+  const waits = async (memberId: string) => {
+    const sent = await state.get<string>(sentKey(memberId, threadId));
     // A message to a session that is gone, such as before an upgrade, waits behind nothing.
     return sent?.startsWith(open.sessionId + ":") && !await state.get(`settled:${sent}`) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
   };
-  const own = await waits("sent:");
-  if (!own && !(open.question && await waits("joined:"))) return;
-  const owner = await webMemberById(parseWebThreadId(threadId)!.memberId), { interactionId } = open.request;
-  if (!owner || !await claimAnswer(threadId, interactionId)) return;
-  const room = await webGoalRoom(owner, threadId);
+  const own = await waits(owner.memberId);
+  if (!own && !(open.question && room && (await Promise.all(room.memberIds.map(waits))).some(Boolean))) return;
+  if (!await claimAnswer(threadId, interactionId)) return;
   await sessions.respond(open.sessionId, [{
     interactionId, ...(!open.question && { optionId: "deny" }),
     text: MESSAGE_FIRST,
@@ -690,6 +691,9 @@ async function yieldToMessage(threadId: string) {
   const goal = own ? null : await openWebGoal(threadId);
   if (goal) await ensureGoalCheck(owner.orgId, goal.id, 0, true);
 }
+
+/** The last message of each person in a goal. One person's can join their running turn while another's still waits. */
+const sentKey = (memberId: string, threadId: string) => `sent:${memberId}:${threadId}`;
 
 /** True for the one message or click that settles a request. */
 const claimAnswer = async (threadId: string, interactionId: string) =>

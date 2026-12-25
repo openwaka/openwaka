@@ -13,6 +13,7 @@ import {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  eveMemoryTopicPrefix,
   formerTeamGoalChats,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
@@ -813,6 +814,7 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
         chats: snapshot.chats,
       }, resolveMemoryKey);
       await deleteObjectKeys(objects, memKeys);
+      await deletePrefixObjects(objects, eveMemoryTopicPrefix("organization", [orgId]));
     } catch {
       console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "org_memory", orgId }));
     }

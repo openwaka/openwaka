@@ -2,7 +2,7 @@
 id: activity
 title: Aktivität: was auf Sie wartet
 summary: Sehen Sie auf einer Seite alle Freigaben, Fragen zu Zielen und nicht abgeschlossenen geplanten Automatisierungen, die auf Sie warten, und öffnen Sie die passende Stelle.
-source: 7b92edf0bca1
+source: 44c5afea71d4
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Inst
 ## Verwendung
 
 1. Öffnen Sie **Aktivität**.
-2. Wählen Sie die Schaltfläche am Eintrag. Eine Freigabe öffnet die Nachricht in Slack oder Teams oder den zugehörigen Chat. Ein Ziel öffnet seine Seite. Eine Automatisierung öffnet diesen Durchlauf.
+2. Wählen Sie die Schaltfläche am Eintrag. Eine Freigabe öffnet die Nachricht in Slack oder Teams, Ihre Anfrage im Gruppenchat oder Kanal in Teams oder den zugehörigen Chat. Ein Ziel öffnet seine Seite. Eine Automatisierung öffnet diesen Durchlauf.
 3. Erledigen Sie es dort. Der Eintrag verschwindet von selbst.
 4. Einen Durchlauf, den Sie nicht ansehen müssen, können Sie **ausblenden**. Mit **Rückgängig** in der Meldung holen Sie ihn zurück.
 

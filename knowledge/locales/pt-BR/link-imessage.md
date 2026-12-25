@@ -2,7 +2,7 @@
 id: link-imessage
 title: Vincular o iMessage
 summary: Vincule seu número em "Apps de mensagens" para conversar com a Waka no privado pelo Mensagens, responder aprovações digitando e receber arquivos.
-source: 15a88ad817bf
+source: 785cd0a6aa8e
 ---
 
 ## O que faz
@@ -21,6 +21,7 @@ Vincular o iMessage dá a você um chat privado e individual com a Waka da sua e
 
 - Para vincular: em "Apps de mensagens", escolha "Conectar" ao lado de iMessage. Você recebe um código como IMSG-7K2M-Q9XD-4T6W-8HPN. Ele funciona uma vez só e expira em 10 minutos. Mande o código para o número da Waka: escolha "Abrir Mensagens", escaneie o QR code com o celular ou digite o código numa nova mensagem para o número mostrado. Se "Apps de mensagens" mostrar só o código, envie-o pelo iMessage para o número que seu administrador passou.
 - A Waka diz o nome da equipe e pede para você confirmar. Responda SIM (ou YES) para vincular o número, ou NÃO (ou NO) para cancelar. Nada é vinculado antes da sua resposta SIM. Depois, a Waka dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta.
+- Se você pedir algo antes de vincular, a Waka guarda o texto da sua última pergunta por uma hora. Depois da vinculação, ela mostra a pergunta e pede sua confirmação antes de continuar. Arquivos e mensagens longas não são guardados.
 - Depois de vincular, "Apps de mensagens" mostra o número ou e-mail vinculado e "Abrir conversa", que abre o Mensagens com o número da Waka. "Abrir conversa" não aparece quando o número foi passado pelo seu administrador.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Para conectar uma conta, como e-mail ou um CRM: diga “conectar Gmail” ou simplesmente peça algo que precise dela. A Waka envia um link só para você, que vale por uma hora, e continua seu pedido assim que a conta estiver conectada.

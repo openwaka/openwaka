@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Wer Waka nutzen kann
 summary: Wer in welcher App mit Waka sprechen kann, wer Waka zu Slack hinzufügen kann, was die Anmeldung mit Slack bringt und wann Slack Connect externe Teilnehmer zulässt.
-source: 7f5187c7078f
+source: c8fcbb8f2cf0
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Wer mit Waka sprechen kann, nach Chat-App:
 - WhatsApp: Teammitglieder, die ihr WhatsApp-Konto auf der Seite Chat-Apps verknüpft haben. Eine Nummer, die nicht verknüpft ist, erhält eine Antwort mit einem Link zur Einrichtung, und es läuft keine Anfrage.
 - Telegram: Teammitglieder, die ihr Telegram-Konto unter Chat-Apps verknüpft haben. Ein nicht verknüpftes Konto erhält den Hinweis, es zuerst unter Chat-Apps zu verknüpfen.
 - iMessage: Teammitglieder, die ihre Telefonnummer unter Chat-Apps verknüpft und das Team mit JA bestätigt haben. Eine nicht verknüpfte Nummer erhält einmal am Tag eine Antwort mit einem Link zur Einrichtung, und es läuft keine Anfrage. Wo der Admin die iMessage-Nummer weitergibt, erhält eine Nummer, die er nicht hinzugefügt hat, gar keine Antwort.
-- Slack: Personen im Slack-Workspace, den Ihr Team-Admin verbunden hat. Stimmt die verifizierte Slack-E-Mail-Adresse einer Person mit einem Konto im Team überein, nutzt sie dieses Konto. Jedes andere vollwertige Mitglied des Workspaces wird mit der ersten DM, Formularantwort, @-Erwähnung oder einem [passenden Kanalbeitrag](channel-slack.md) Nur-Slack-Mitglied des Teams.
+- Slack: Personen im Slack-Workspace, den Ihr Team-Admin verbunden hat. Stimmt die verifizierte Slack-E-Mail-Adresse einer Person mit einem Konto im Team überein, nutzt sie dieses Konto. Jedes andere vollwertige Mitglied des Workspaces wird mit der ersten DM, Formularantwort, @-Erwähnung, einem [passenden Kanalbeitrag](channel-slack.md) oder einem [verbundenen Tool](connect-your-tools.md) Nur-Slack-Mitglied des Teams.
 
 WhatsApp, Telegram und iMessage müssen für Ihre Installation eingerichtet und Slack muss von einem Team-Admin verbunden sein, bevor sie jemand nutzen kann.
 
@@ -30,7 +30,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) können berechtigte Beschäf
 - Um einem Kollegen Zugriff zu geben, lädt ein Team-Admin ihn per E-Mail ein oder teilt den Einladungslink des Teams auf der Seite Mitglieder. In einem verbundenen Slack-Workspace können vollwertige Mitglieder des Workspaces Waka einfach per Direktnachricht oder @-Erwähnung ansprechen. Um auch Team-Docs und die Web-Konsole zu öffnen, wählen sie auf der Anmeldeseite „Mit Slack fortfahren“ und treten dem Team damit als Mitglied bei.
 - Um Waka in einen neuen Slack-Workspace zu bringen, klicken Sie auf der Slack-Seite von Waka auf „Zu Slack hinzufügen“. Ein Waka-Konto brauchen Sie vorher nicht. Sie werden Admin des neu eingerichteten Teams.
 - Antwortet Waka, dass Sie Ihr Konto verknüpfen müssen, öffnen Sie Chat-Apps in der Web-Konsole und verknüpfen Sie dort WhatsApp, Telegram oder iMessage.
-- Nutzen Sie nur Slack und möchten Ihr persönliches Gedächtnis und Ihre privaten Konten haben, wählen Sie auf der Anmeldeseite „Mit Slack fortfahren“, sofern verfügbar. Oder melden Sie sich mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil an und treten Sie dem Team per Einladung oder Einladungslink bei. Waka erkennt Sie dann in Slack als dieses Konto.
+- Nutzen Sie nur Slack und möchten Ihr persönliches Gedächtnis haben, wählen Sie auf der Anmeldeseite „Mit Slack fortfahren“, sofern verfügbar. Oder melden Sie sich mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil an und treten Sie dem Team per Einladung oder Einladungslink bei. Waka erkennt Sie dann in Slack als dieses Konto.
 
 ## Grenzen
 

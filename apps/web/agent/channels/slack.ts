@@ -29,6 +29,7 @@ import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "../
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
+import { SLACK_INVITATION_ACTION_ID } from "../../lib/connect-link";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
 import {
   clearTrackedInteractions,
@@ -1654,7 +1655,8 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
-          if (action?.action_id === "waka_batch_pick") return new Response("ok");
+          // The browser opened the invitation's link. Slack still wants an answer.
+          if (action?.action_id === "waka_batch_pick" || action?.action_id === SLACK_INVITATION_ACTION_ID) return new Response("ok");
           if (action?.action_id === SLACK_SIGN_IN_OPEN_ACTION_ID) {
             const interactionId = action.value;
             const responseUrl = payload.response_url;

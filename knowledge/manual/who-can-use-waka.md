@@ -25,7 +25,7 @@ Chat access depends on the app:
 - WhatsApp: link your account in Chat apps. Unlinked numbers receive a setup link instead of an answer.
 - Telegram: link your account in Chat apps. Waka directs unlinked users there.
 - iMessage: link your phone number in Chat apps and confirm the team with YES. An unlinked number gets one setup link a day, and no request runs. Where the admin hands out the iMessage number, a number they have not added gets no reply at all.
-- Slack: Waka uses your team account if its email matches your verified Slack email. Other full members join as Slack-only members on first DM, @mention, form response or [eligible channel post](channel-slack.md).
+- Slack: Waka uses your team account if its email matches your verified Slack email. Other full members join as Slack-only members on first DM, @mention, form response, [eligible channel post](channel-slack.md) or [connected tool](connect-your-tools.md).
 
 WhatsApp, Telegram and iMessage need installation setup. Slack requires a connected workspace.
 
@@ -36,7 +36,7 @@ In the [Microsoft Teams pilot](channel-teams.md), eligible employees can chat pr
 - Admins can invite colleagues by email or share the invite link from Members. Full members of a connected Slack workspace can DM or mention Waka. Choose Continue with Slack to join and open Docs and the console.
 - Choose Add to Slack on Waka’s Slack page to connect a new workspace. No Waka account is needed. You become admin of the new team.
 - If Waka asks you to link WhatsApp, Telegram or iMessage, open Chat apps in the web console.
-- To use personal memory and private accounts in Slack, choose Continue with Slack where available, or join by invitation or invite link with your matching verified email.
+- To use personal memory in Slack, choose Continue with Slack where available, or join by invitation or invite link with your matching verified email.
 
 ## Limits and boundaries
 

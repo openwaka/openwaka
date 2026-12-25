@@ -50,13 +50,13 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 ## Limits and boundaries
 
 - Limit: 100 members, excluding Slack-only and Teams-only users. Members labeled Teams cannot become admins.
-- An installation your organization runs has one team unless its operator turns on several. People join it by invitation, invite link, or Slack or Teams sign-in.
+- An installation your organization runs has one team unless its operator turns on several. People join by invitation, invite link, or Slack or Teams sign-in.
 - An invite link always adds people as members. Only an email invitation can make someone an admin directly.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
 - When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
-- Unmatched full Slack members join on first DM, mention, form reply or [eligible post](channel-slack.md). Labeled Slack, they lack console access and admin roles. Continue with Slack gives regular access. A matching verified account can join by invitation.
-- After removal or departure, Slack messages and signing in with Slack cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
+- Unmatched full Slack members join on first DM, mention, form reply, [eligible post](channel-slack.md) or [connected tool](connect-your-tools.md). Labeled Slack, they lack console access and admin roles. Continue with Slack gives regular access. A matching verified account can join by invitation.
+- After removal or departure, Slack messages and signing in with Slack cannot restore membership. Ask an admin for an invitation and accept it with your Slack email.
 
 ## Common misconceptions
 

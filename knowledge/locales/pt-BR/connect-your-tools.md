@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 00400f2a40f1
+source: 6d698cd26cd4
 ---
 
 ## O que faz
@@ -16,6 +16,8 @@ Tudo é configurado na página "Integrações" do console web da Waka. Os servi�
 Qualquer membro pode conectar uma conta privada e depois compartilhá-la com pessoas específicas ou com toda a equipe. Só admins podem conectar uma conta da equipe diretamente. Veja [Contas privadas, compartilhadas e da equipe](connected-accounts.md).
 
 ## Como usar
+
+Se a Waka escreveu para você no Slack, escolha **Começar** na mensagem para conectar as suas ferramentas sem entrar na Waka. A página funciona por 30 dias, e só você pode usar essas contas.
 
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 

@@ -105,6 +105,15 @@ For eligible requests the chat shows a private sign-in link and the turn waits f
 
 Services that need an API key or entered credentials are connected on the service page; the chat link says so. A scheduled run never shows a sign-in link.
 
+### The tools page of a Slack invitation
+
+**Get started** in [Waka's invitation](channels.md#slack) opens a phone page ([tools-view.tsx](../apps/web/app/%28app%29/connect/tools-view.tsx)) where a colleague connects their own tools without signing in to Waka. It is also at `/connect/<token>`. The encrypted link names the team, the Slack workspace and the Slack user, works any number of times for 30 days, and is only sent to that person's DM.
+
+- **Joining.** Opening the page adds nobody to the team, so link previews are safe. Choosing a service does, under the same rules as [writing to Waka in Slack](channels.md#identity). A guest or a person who was removed from the team gets the expired-link page instead, as does everyone once the team disconnects that workspace.
+- **Sign-in.** Choosing a service posts to `/api/connect/start`, which goes to the service's sign-in in the same window, because the browsers inside chat apps can block popups. `/connect/callback` returns to the page. `?failed=<service>` names a service that did not connect.
+- **Accounts.** The page connects one Private account per service: a service with a working account is shown as connected, and an expired account is signed in to again.
+- **What it lists.** `listSignInServices` in [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts) returns the services that a sign-in alone connects for this team: hosted by OOMOL, [provided by the deployment](#apps-provided-by-the-deployment) or with the team's own app. Services that need a key are left out.
+
 `/api/connector-oauth/callback` is the redirect URI given to a service's OAuth app. It redirects (302) to OOMOL's own callback with the query string unchanged ([proxy.ts](../apps/web/proxy.ts)). The answer to a [Microsoft approval link](#microsoft-administrator-approval) arrives there too and goes to Waka's result page instead.
 
 Some services have no OAuth client hosted by OOMOL, or need one per team. For those an admin registers the team's own OAuth app on the service page: client ID, client secret and the requested permissions, using the callback URL the page shows. Each team can register one app per service; members then authorize their own accounts against it. The app lives only in OOMOL, as a provider config whose slug is derived from the team and service; OpenWaka keeps no copy of the secret. The deployment can also [provide an app](#apps-provided-by-the-deployment) for such a service, so teams can connect without registering their own; a team's own app takes precedence over it.

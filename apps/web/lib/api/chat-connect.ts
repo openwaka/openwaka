@@ -1,8 +1,9 @@
 import { captureProductEvent } from "../analytics/product-server";
-import { db, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
+import { connectionAccountStatus, db, readWhatsappSettings, requireRow, startTelegramBinding, visibleConnectionWhere, whatsappBindingView } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
+import { resolveSlackMember } from "../../agent/lib/slack-member";
 import { appBaseURL } from "../auth/origin";
 import { canLinkChat, isTeamPlaceholderEmail } from "../auth/placeholder-email";
 import { ensureActiveOrganization, resolveRequestUserId } from "../auth/session-user";
@@ -20,13 +21,18 @@ import {
   isChatAppChannel,
   openConnectAttempt,
   openConnectLink,
+  openToolsLink,
   sealConnectAttempt,
   type CallbackDelivery,
+  type ConnectAttempt,
   type ConnectLink,
   type ConnectScope,
+  type ToolsLink,
 } from "../connect-link";
+import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
 import { chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
+import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 import { startSlackOAuth } from "./slack-oauth";
 
@@ -34,6 +40,7 @@ import { startSlackOAuth } from "./slack-oauth";
  * The two server steps of a chat sign-in link. GET /connect/<token> only shows what the link is for (link previews
  * fetch it). POST /api/connect/start starts the sign-in, and GET /connect/callback settles it and resumes the chat.
  * When the browser is signed in as the person the link is for, the page skips itself through GET /api/connect/start.
+ * A tools link takes the same steps, except that the person picks the service and comes back to the same page.
  */
 
 type DoneState =
@@ -218,6 +225,7 @@ export async function startChatConnect(request: Request): Promise<Response> {
   const label = form.get("label");
   const scope = form.get("scope");
   if (typeof token !== "string") return redirect(donePath("expired"));
+  if (openToolsLink(token)) return startFromToolsLink(token, form.get("service"));
   const sessionUserId = await resolveRequestUserId(request);
   const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
   if (!read.ok) return redirect(donePath("expired"));
@@ -317,7 +325,7 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
     }
     return redirect(donePath("error", { code: started.error }));
   }
-  const sealed = sealConnectAttempt({
+  return goToSignIn(started.authorizationUrl, {
     ...link,
     connectionId: started.connectionId,
     attemptId: started.attemptId,
@@ -326,7 +334,73 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
     // The browser has the sign-in window to come back; the link's own expiry no longer matters.
     expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
   });
-  return redirect(started.authorizationUrl, [attemptCookie(connectCookieName(started.connectionId), sealed, CONNECT_LINK_TTL_MS / 1000)]);
+}
+
+function goToSignIn(authorizationUrl: string, attempt: ConnectAttempt): Response {
+  return redirect(authorizationUrl, [attemptCookie(connectCookieName(attempt.connectionId), sealConnectAttempt(attempt), CONNECT_LINK_TTL_MS / 1000)]);
+}
+
+type ToolsLinkRead = {
+  link: ToolsLink;
+  orgName: string;
+  /** Back to their chat with Waka. */
+  slackUrl: string | null;
+  /** Null while they are not on the team. */
+  actor: (OrgActor & { memberId: string }) | null;
+};
+
+/**
+ * Who a tools link is for. Null once it expired or their Slack workspace left the team. Link previews fetch the page, so
+ * reading it adds nobody to the team. Pressing a button does (`join`), under the same rules as writing to Waka in Slack.
+ */
+export async function readToolsLink(token: string, join = false): Promise<ToolsLinkRead | null> {
+  const link = openToolsLink(token);
+  const connection = link && await slackConnectionForTeam(link.slackTeamId);
+  if (!link || connection?.organizationId !== link.orgId) return null;
+  const [person, team] = await Promise.all([
+    resolveSlackMember(link.slackUserId, link.slackTeamId, join).catch((error: unknown) => {
+      if (join) throw error;
+      // The page still works while Slack does not answer. It only cannot show what is connected.
+      return null;
+    }),
+    db.query.organization.findFirst({ where: { id: link.orgId }, columns: { name: true } }).then(requireRow),
+  ]);
+  const member = person && await db.query.member.findFirst({ where: { id: person.memberId }, columns: { role: true } });
+  return {
+    link,
+    orgName: team.name,
+    slackUrl: slackOpenUrl(connection),
+    actor: person && member ? { organizationId: person.orgId, userId: person.userId, memberId: person.memberId, role: member.role } : null,
+  };
+}
+
+/** One account per service: a page left open does not add a second one, and an expired login is signed in to again. */
+async function startFromToolsLink(token: string, service: FormDataEntryValue | null): Promise<Response> {
+  if (typeof service !== "string") return redirect(donePath("expired"));
+  const page = `/connect/${token}`;
+  const failed = () => redirect(`${page}?${new URLSearchParams({ failed: service })}`);
+  let read: ToolsLinkRead | null;
+  try {
+    read = await readToolsLink(token, true);
+  } catch {
+    return failed();
+  }
+  if (!read?.actor) return redirect(donePath("expired"));
+  const { organizationId, userId, memberId } = read.actor;
+  const accounts = await db.query.connection.findMany({
+    where: { ...visibleConnectionWhere(organizationId, userId, "personal"), provider: service, accountLabel: { isNotNull: true } },
+    orderBy: { createdAt: "asc", id: "asc" },
+  });
+  if (accounts.some((account) => connectionAccountStatus(account, new Date()) === "active")) return redirect(page);
+  const started = await startCatalogOAuth(read.actor, service, { scope: "personal", connectionId: accounts[0]?.id }, { fromToolsPage: true });
+  if (!started.ok) return failed();
+  return goToSignIn(started.authorizationUrl, {
+    orgId: organizationId, userId, memberId, service, scope: "personal", returnTo: page,
+    connectionId: started.connectionId,
+    attemptId: started.attemptId,
+    requestId: started.connectionRequestId,
+    expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
+  });
 }
 
 function readCookies(request: Request): [string, string][] {
@@ -340,8 +414,9 @@ function readCookies(request: Request): [string, string][] {
 }
 
 /**
- * The browser came back from a sign-in started by a chat link. Settle each attempt this browser started, resume its
- * chat turn once, and forget the attempt. An attempt still waiting for the provider stays for the page's next refresh.
+ * The browser came back from a sign-in started by a link. Settle each attempt this browser started, resume its chat turn
+ * once or go back to its page, and forget the attempt. An attempt still waiting for the provider stays for the page's
+ * next refresh.
  */
 export async function finishChatConnect(request: Request): Promise<Response> {
   const cleared: string[] = [];
@@ -367,6 +442,11 @@ export async function finishChatConnect(request: Request): Promise<Response> {
       continue;
     }
     cleared.push(attemptCookie(name, "", 0));
+    if (attempt.returnTo !== undefined) {
+      if (result.state === "failed") show(2, `${attempt.returnTo}?${new URLSearchParams({ failed: attempt.service })}`);
+      else show(3, attempt.returnTo);
+      continue;
+    }
     if (result.state === "failed") {
       await deliver(attempt, { outcome: "failed", error: "connect_failed" });
       show(2, donePath("failed"));

@@ -125,7 +125,7 @@ function Steps({ items }: { items: string[] }) {
 }
 
 /** A warning note for the cases where the page cannot go on as asked. */
-function Notice({ children }: { children: React.ReactNode }) {
+export function Notice({ children }: { children: React.ReactNode }) {
   return <p className="border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
 }
 
@@ -135,11 +135,22 @@ const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam"
 // outlives this page when the person signs in to Waka first, so it must ignore the login form.
 const START_ONCE = `document.addEventListener("submit",function(e){if(e.target.getAttribute("action")!=="/api/connect/start")return;var d=document.documentElement.dataset;if(d.connectStarted)e.preventDefault();else d.connectStarted="1"},true)`;
 
+/** Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */
+export function StartOnceScript() {
+  return (
+    <script
+      type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: START_ONCE }}
+    />
+  );
+}
+
 /**
  * One submission per visit. The link works once and the sign-in page can take seconds to open, so a second click would
- * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, or "sign-in".
+ * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, a service, or "sign-in".
  */
-function useStartOnce() {
+export function useStartOnce() {
   const [starting, setStarting] = useState<string | null>(null);
   useEffect(() => {
     // Pressed before React took over.
@@ -294,12 +305,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
   const steps = [t("connectStepSignIn", { service }), t("connectStepResume")];
   return (
     <AuthShell>
-      {/* Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */}
-      <script
-        type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: START_ONCE }}
-      />
+      <StartOnceScript />
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />

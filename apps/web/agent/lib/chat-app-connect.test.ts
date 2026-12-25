@@ -294,6 +294,10 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   assert.equal(slackOnlyRes.ok, false);
   assert.equal(slackOnlyRes.status, "requires_web_account");
   assert.equal(signInCalled, false);
+  // Their own accounts work in their DM all the same, connected from a sign-in link or the invitation's tools page.
+  const slackOnlyCaps = await runtimeCapabilities(slackOnlySession.auth, new AbortController().signal);
+  assert.deepEqual([slackOnlyCaps.accountStatus, "personalConnectorsVisibility" in slackOnlyCaps && slackOnlyCaps.personalConnectorsVisibility],
+    ["slack_only_unlinked", "visible"]);
 
   // Defense-in-depth: non-admin invoking slack connect directly is denied with teamAdmins.
   const deniedSlack = await exec<{ ok: boolean; status: string; teamAdmins?: unknown[] }>(chatAppTools(true, env).connect_chat_app, { channel: "slack" }, {

@@ -7,8 +7,10 @@ import {
   deliverConnectCallback,
   openConnectAttempt,
   openConnectLink,
+  openToolsLink,
   sealConnectAttempt,
   sealConnectLink,
+  sealToolsLink,
   type ConnectLink,
 } from "./connect-link";
 
@@ -56,6 +58,23 @@ describe("chat connect link", () => {
     const sealed = sealConnectAttempt({ ...link, connectionId: "c1", attemptId: "chat:a", requestId: "r1" });
     assert.equal(openConnectAttempt(sealed)?.attemptId, "chat:a");
     assert.equal(connectCookieName("c:1/x"), "waka_connect_c_1_x");
+  });
+
+  it("keeps a tools link apart from a sign-in link, which goes on in a chat", () => {
+    const tools = { orgId: "org_1", slackTeamId: "T1", slackUserId: "U1", name: "Mia Chen", expiresAt: Date.now() + 60_000 };
+    const token = sealToolsLink(tools);
+    assert.deepEqual(openToolsLink(token), tools);
+    assert.equal(openToolsLink(token, tools.expiresAt), null);
+    assert.equal(openConnectLink(token), null);
+    assert.equal(openToolsLink(sealConnectLink(link)), null);
+  });
+
+  it("brings a sign-in back only to a page of this site", () => {
+    const attempt = { ...link, callbackUrl: undefined, connectionId: "c1", attemptId: "a", requestId: "r1" };
+    assert.equal(openConnectAttempt(sealConnectAttempt({ ...attempt, returnTo: "/connect/token" }))?.returnTo, "/connect/token");
+    for (const returnTo of ["https://evil.test", "//evil.test", "/\\evil.test", ""]) {
+      assert.equal(openConnectAttempt(sealConnectAttempt({ ...attempt, returnTo })), null, returnTo);
+    }
   });
 
   it("builds the link on the public origin", () => {

@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 16679ee7f16b
+source: f3a0f175748f
 ---
 
 ## O que faz
@@ -42,7 +42,7 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 - O último admin não pode sair, ser removido nem virar membro. Passe o papel de admin antes. Excluir sua conta da Waka em "Perfil" segue a mesma regra de admin único quando há outros membros no console; veja [Dados e privacidade](data-and-privacy.md).
 - Você não pode mudar a própria função nem se remover na página "Membros"; use "Transferir administração" ou "Sair da equipe".
 - Quando o e-mail está configurado, uma equipe pode enviar até 50 e-mails de convite a cada 24 horas, contando os reenvios. O link de convite continua funcionando além disso.
-- Membros plenos do Slack sem conta correspondente entram na equipe na primeira DM, resposta a um formulário, @menção ou [publicação elegível no canal](channel-slack.md). Têm a marca Slack em "Membros", sem acesso ao console nem à função de admin. Se escolherem "Continuar com Slack" para fazer login na Waka, entram na equipe com a própria conta, como membros.
+- Membros plenos do Slack sem conta correspondente entram na equipe na primeira DM, resposta a um formulário, @menção, [publicação elegível no canal](channel-slack.md) ou [ferramenta conectada](connect-your-tools.md). Têm a marca Slack em "Membros", sem acesso ao console nem à função de admin. Se escolherem "Continuar com Slack" para fazer login na Waka, entram na equipe com a própria conta, como membros.
 - Após a remoção ou saída da equipe, uma DM, uma @menção ou o login com o Slack não restaura o acesso. Peça um novo convite ao admin e aceite com uma conta que corresponda ao seu e-mail do Slack.
 
 ## Equívocos comuns

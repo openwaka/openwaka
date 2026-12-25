@@ -11,14 +11,18 @@ import { placeholderEmail } from "../../agent/lib/slack-member";
 import { accountsByEmail, readSlackDirectory } from "../../agent/lib/team-directory";
 import { record } from "../../agent/lib/tool-support";
 import { captureProductEvent } from "../analytics/product-server";
+import { SLACK_INVITATION_ACTION_ID, toolsLinkUrl } from "../connect-link";
 import { acceptLanguageLocale, isLocale, type Locale } from "../locale";
 import type { slackConnectionForTeam } from "../slack-connection";
 import { publicSlackChannels } from "./slack-channel-join";
 
 /** An admin, and the Slack workspace of their team. */
 type Inviter = { userId: string; connection: NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>> };
-/** `member` is the person's Waka user ID once they are on the team. `text` is what Waka would write to them: an invitation, or a reminder of it. */
-type Person = SlackPerson & { member?: string; text: string; attribution: string };
+/**
+ * `member` is the person's Waka user ID once they are on the team. `text` is what Waka would write to them, an invitation or
+ * a reminder of it, above a button named `start`.
+ */
+type Person = SlackPerson & { member?: string; text: string; start: string; attribution: string };
 
 const DIRECTORY_MS = 12_000;
 /** After this no further message starts. With the directory and the last messages it stays below the route's `maxDuration`. */
@@ -28,17 +32,18 @@ const AT_ONCE = 3;
 
 type Names = { name: string; admin: string; installed: boolean };
 const invitation: Record<Locale, (names: Names) => string> = {
-  en: ({ name, admin, installed }) => `Hi ${name}, I'm Waka, your team's AI assistant. ${admin} ${installed ? "added me to your Slack" : "asked me to write to you"}. Ask me a question or give me something to do, right here in this chat.`,
-  zh: ({ name, admin, installed }) => `${name} 你好，我是 Waka，你们团队的 AI 助手。${admin} ${installed ? "把我加进了你们的 Slack" : "让我来联系你"}。想问什么，或者有什么事要我做，直接在这里发给我就行。`,
-  "pt-BR": ({ name, admin, installed }) => `Olá, ${name}. Sou a Waka, a assistente de IA da sua equipe. ${admin} ${installed ? "me adicionou ao Slack de vocês" : "me pediu para falar com você"}. Faça uma pergunta ou me passe uma tarefa aqui mesmo, nesta conversa.`,
-  de: ({ name, admin, installed }) => `Hallo ${name}, ich bin Waka, der KI-Assistent Ihres Teams. ${admin} hat mich ${installed ? "zu Ihrem Slack hinzugefügt" : "gebeten, Ihnen zu schreiben"}. Stellen Sie mir eine Frage oder geben Sie mir eine Aufgabe, direkt hier in diesem Chat.`,
+  en: ({ name, admin, installed }) => `Hi ${name}, I'm Waka, your team's AI assistant. ${admin} ${installed ? "added me to your Slack" : "asked me to write to you"}. Connect a tool you use, and I can look things up there for you. Or just tell me what you need, right here in this chat.`,
+  zh: ({ name, admin, installed }) => `${name} 你好，我是 Waka，你们团队的 AI 助手。${admin} ${installed ? "把我加进了你们的 Slack" : "让我来联系你"}。把你常用的工具连上，我就能帮你查里面的内容。有事要我做，也可以直接在这里告诉我。`,
+  "pt-BR": ({ name, admin, installed }) => `Olá, ${name}. Sou a Waka, a assistente de IA da sua equipe. ${admin} ${installed ? "me adicionou ao Slack de vocês" : "me pediu para falar com você"}. Conecte uma ferramenta que você usa e eu consulto as informações dela para você. Ou me diga do que precisa aqui mesmo, nesta conversa.`,
+  de: ({ name, admin, installed }) => `Hallo ${name}, ich bin Waka, der KI-Assistent Ihres Teams. ${admin} hat mich ${installed ? "zu Ihrem Slack hinzugefügt" : "gebeten, Ihnen zu schreiben"}. Verbinden Sie ein Tool, das Sie nutzen, dann schlage ich dort für Sie nach. Oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.`,
 };
+const startLabel: Record<Locale, string> = { en: "Get started", zh: "开始", "pt-BR": "Começar", de: "Loslegen" };
 
 const reminder: Record<Locale, (names: Names) => string> = {
-  en: ({ name }) => `Hi ${name}, I'm still here if you want a hand. Ask me a question or give me something to do, right here in this chat.`,
-  zh: ({ name }) => `${name} 你好，需要帮忙的话，随时来找我。想问什么，或者有什么事要我做，直接在这里发给我就行。`,
-  "pt-BR": ({ name }) => `Olá, ${name}. Continuo por aqui se você precisar de ajuda. Faça uma pergunta ou me passe uma tarefa aqui mesmo, nesta conversa.`,
-  de: ({ name }) => `Hallo ${name}, ich bin weiterhin für Sie da. Stellen Sie mir eine Frage oder geben Sie mir eine Aufgabe, direkt hier in diesem Chat.`,
+  en: ({ name }) => `Hi ${name}, I'm still here if you want a hand. Connect a tool you use, or just tell me what you need, right here in this chat.`,
+  zh: ({ name }) => `${name} 你好，需要帮忙的话，随时来找我。可以先把你常用的工具连上，也可以直接在这里告诉我要做什么。`,
+  "pt-BR": ({ name }) => `Olá, ${name}. Continuo por aqui se você precisar de ajuda. Conecte uma ferramenta que você usa ou me diga do que precisa aqui mesmo, nesta conversa.`,
+  de: ({ name }) => `Hallo ${name}, ich bin weiterhin für Sie da. Verbinden Sie ein Tool, das Sie nutzen, oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.`,
 };
 
 /** A name as plain text, so that nothing in it becomes a link, a mention or formatting. */
@@ -88,6 +93,7 @@ async function readPeople({ userId, connection }: Inviter): Promise<Person[] | {
       id, name, member, image: image_192 ?? image_72 ?? null, ...(remindable && { remindable }),
       state: member ? "joined" : remindable === undefined ? "new" : "invited",
       text: (remindable ? reminder : invitation)[locale]({ name: plain(first_name) || plain(slackDisplayName) || plain(name) || id, admin, installed: connection.createdById === userId }),
+      start: startLabel[locale],
       attribution: slackAttribution({ senderName: admin, locale }),
     }];
   }).sort((a, b) => a.name.localeCompare(b.name));
@@ -127,7 +133,7 @@ function refused(error: unknown) {
  * Remembers the person before writing to them, so neither a second press nor an interrupted request writes twice. Only a
  * clear refusal forgets the message again.
  */
-async function write(connection: Inviter["connection"], { id, state, text, attribution }: Person): Promise<"sent" | "failed" | "limited" | "already"> {
+async function write(connection: Inviter["connection"], { id, name, state, text, start, attribution }: Person): Promise<"sent" | "failed" | "limited" | "already"> {
   const row = { keyPrefix: SLACK_INVITATION_PREFIX, cacheKey: invitationKey(connection, id) };
   const own = and(eq(cache.keyPrefix, row.keyPrefix), eq(cache.cacheKey, row.cacheKey));
   const claim = { value: state === "new" ? INVITED : REMINDED, expiresAt: sql`now() + interval '7 days'`, updatedAt: sql`now()` };
@@ -137,9 +143,12 @@ async function write(connection: Inviter["connection"], { id, state, text, attri
     : await db.update(cache).set(claim).where(and(own, remindable)).returning({ key: cache.cacheKey });
   if (!claimed) return "already";
   const forget = () => state === "new" ? db.delete(cache).where(own) : db.update(cache).set({ value: INVITED, updatedAt: sql`now() - interval '1 day'` }).where(own);
+  const url = toolsLinkUrl({ orgId: connection.organizationId, slackTeamId: connection.slackTeamId, slackUserId: id, name });
+  const button = url && { type: "button", action_id: SLACK_INVITATION_ACTION_ID, text: { type: "plain_text", text: start }, url, style: "primary" };
   try {
     // Posting to a user ID opens their DM with Waka.
-    const send = () => postSlackChannelMessage(connection.botToken, id, attribution + "\n\n" + text, AbortSignal.timeout(SEND_MS));
+    const send = () => postSlackChannelMessage(connection.botToken, id, attribution + "\n\n" + text, AbortSignal.timeout(SEND_MS),
+      undefined, button ? [{ type: "actions", elements: [button] }] : undefined);
     await Promise.race([
       deliverFinalReply("slack", send, undefined, undefined, "rate-limit"),
       sleep(SEND_MS, undefined, { ref: false }).then(() => { throw new Error("slack_send_timeout"); }),

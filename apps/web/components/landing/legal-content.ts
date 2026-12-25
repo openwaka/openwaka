@@ -50,7 +50,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 23, 2026",
+    updated: "Last updated: December 25, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -162,6 +162,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "WhatsApp & Telegram bindings: Deleted immediately upon unlinking; WhatsApp thread state is automatically purged when unlinked or moved to another team.",
           "Live data in Docs: When a member publishes a page with live data from a connected account, we store the latest copy of the fields that member approved, so the page can show them to the people it is shared with. The copy is replaced at each update. It is deleted when the account is disconnected, the tool is set to Ask or Off, that member leaves the team, or the page gets a new version or is deleted. After seven days without an update it is no longer shown, and a daily cleanup deletes it.",
           "Workspace files & chat records: Retained while your team account is active so Waka can reference prior deliverables, with automated pruning of temporary sandbox artifacts.",
+          "New-user credits: To prevent repeat claims, we keep an irreversible marker of the email, sign-in, workspace or chat account that received them, not the email, account or workspace ID itself. It stays after you disconnect an app or delete your account or team.",
           "Full account or team deletion: You can immediately and permanently delete your own account from /account (after transferring or closing any multi-member teams where you are the sole admin and canceling any active subscription) or permanently delete a team you administer from /team. Self-service deletion immediately removes your OpenWaka database records, workspace files, AI memory, channel bindings, and triggers Slack uninstall and third-party connector revocation. If you cannot sign in, email privacy@openwaka.com and we will complete removal within 14 business days for Slack workspace data and within 30 days for all other records (except records required for legal or billing compliance). Messages already delivered to Slack, WhatsApp, or Telegram servers cannot be deleted retroactively by OpenWaka.",
         ],
       },
@@ -223,7 +224,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 23 日",
+    updated: "最后更新：2026 年 12 月 25 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -332,6 +333,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "WhatsApp / Telegram 绑定：解绑时立即删除，WhatsApp 线程状态同步清除。",
           "文档中的实时数据：成员发布带有已连接账号实时数据的页面时，我们会保存该成员确认过的字段的最新一份副本，供有权打开页面的人查看。每次更新都会替换这份副本。账号断开、工具设为「询问」或「关闭」、该成员离开团队、页面发布新版本或被删除时，副本会被删除。连续七天未能更新的副本不再显示，并由每日清理任务删除。",
           "工作区文件与对话：在团队账号有效期内保留以便持续协作，临时沙箱产物会定期自动清理。",
+          "新用户额度：为防止重复领取新用户额度，我们会保留一个无法还原的标记，不保存邮箱、账号或工作区编号本身。断开应用、删除账号或团队后，这个标记仍会保留。",
           "整账号或团队删除：你可直接在控制台「个人资料」（/account）自助立即永久删除个人账号（多人团队唯一管理员需先转交或删除团队，有活跃订阅需先取消），团队管理员也可在「团队设置」（/team）自助永久删除整个团队，系统会立即清除 OpenWaka 数据库记录、工作区文件、AI 记忆与渠道绑定并触发 Slack 卸载与第三方连接器吊销。若无法登录控制台，也可发信至 privacy@openwaka.com，我们会在 14 个工作日内完成 Slack 工作区数据清理、30 天内完成其余记录清理（法律法规或账单合规要求保留的除外）。已发往 Slack、WhatsApp、Telegram 外部服务器的历史消息无法由 OpenWaka 反向删除。",
         ],
       },
@@ -391,7 +393,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 23 de dezembro de 2026",
+    updated: "Última atualização: 25 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -502,6 +504,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "Vínculos de WhatsApp e Telegram: excluídos imediatamente ao desvincular; o histórico de tópicos do WhatsApp é limpo automaticamente.",
           "Dados ao vivo em Docs: quando um membro publica uma página com dados ao vivo de uma conta conectada, guardamos a cópia mais recente dos campos que esse membro aprovou, para que a página possa mostrá-los a quem tem acesso. Cada atualização substitui a cópia. Ela é excluída quando a conta é desconectada, a ferramenta passa para Perguntar ou Desativar, esse membro sai da equipe ou a página recebe uma nova versão ou é excluída. Após sete dias sem atualização, ela deixa de ser exibida e uma limpeza diária a exclui.",
           "Arquivos e conversas: mantidos enquanto a conta da equipe estiver ativa, com limpeza automática de artefatos temporários de sandbox.",
+          "Créditos de novos usuários: para evitar resgates repetidos, guardamos uma marca irreversível do e-mail, login, workspace ou conta de chat que os recebeu, e não o e-mail, a conta ou o ID do workspace em si. Ela permanece depois que você desconecta um app ou exclui sua conta ou equipe.",
           "Exclusão completa de conta ou equipe: você pode excluir imediatamente e de forma permanente sua conta em /account (após transferir ou encerrar equipes com outros membros onde seja o único administrador e cancelar assinaturas ativas) ou excluir uma equipe que administra em /team. A exclusão pelo console apaga imediatamente registros do OpenWaka, arquivos do workspace, memória de IA, vínculos de canais e aciona a desinstalação do Slack e revogação de conectores. Se não puder entrar na conta, envie um e-mail para privacy@openwaka.com e concluiremos em até 14 dias úteis para dados de workspaces do Slack e em até 30 dias para demais registros (salvo retenções legais ou fiscais). Mensagens já entregues aos servidores do Slack, WhatsApp ou Telegram não podem ser apagadas retroativamente pelo OpenWaka.",
         ],
       },

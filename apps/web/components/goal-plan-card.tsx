@@ -34,6 +34,7 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
   const id = React.useId();
   const answer = planAnswer(resolved);
   const settled = resolved.disabled && !resolved.paused;
+  const fixed = settled || resolved.readOnly;
   const [approve, decline] = resolved.prompt.options;
   const [reached, ...terms] = plan.doneWhen.split("\n");
 
@@ -54,7 +55,7 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
   return (
     <section aria-labelledby={`${id}-title`} data-slot="goal-plan-card" data-open={!resolved.disabled || undefined} className={cn("@container/plan rounded-xl border border-border bg-card text-sm text-foreground [--surface:var(--card)]", className)}>
       <div className="p-6 @max-[480px]/plan:px-4 @max-[480px]/plan:py-5">
-        <h2 id={`${id}-title`} data-flip="title" className="mb-5 text-lg leading-[26px] font-semibold break-words text-balance">{plan.title}</h2>
+        <h2 id={`${id}-title`} className="mb-5 text-lg leading-[26px] font-semibold break-words text-balance">{plan.title}</h2>
         <GoalRoute planned steps={plan.steps.map((step) => ({ step, done: false }))} end={reached} endNote={terms.join("\n")} />
       </div>
       <dl className="border-t border-divider-subtle px-6 py-3 dark:border-border @max-[480px]/plan:px-4 @max-[480px]/plan:py-2">
@@ -70,8 +71,8 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
         </Term>
         {plan.cap === null ? null : (
           <>
-            <Term name={settled ? t("goalsCap") : <label htmlFor={`${id}-cap`}>{t("goalsCap")}</label>}>
-              {settled ? <span className="tabular-nums">{credits(answer?.cap ?? plan.cap)}</span> : (
+            <Term name={fixed ? t("goalsCap") : <label htmlFor={`${id}-cap`}>{t("goalsCap")}</label>}>
+              {fixed ? <span className="tabular-nums">{credits(answer?.cap ?? plan.cap)}</span> : (
                 <Input
                   ref={field}
                   id={`${id}-cap`}
@@ -102,9 +103,10 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
       {settled ? (
         <p role="status" className="flex items-center gap-2 px-6 pb-6 text-muted-foreground @max-[480px]/plan:px-4 @max-[480px]/plan:pb-4">
           {answer ? answer.approved ? <Check aria-hidden className="size-3.5" /> : <X aria-hidden className="size-3.5" /> : null}
-          {t(answer ? answer.approved ? "goalsPlanApproved" : "goalsPlanDeclined" : "goalsPlanOld")}
+          {!answer ? t("goalsPlanOld") : resolved.owner ? t(answer.approved ? "goalsTheyApprovedPlan" : "goalsTheyDeclinedPlan", { name: resolved.owner })
+            : t(answer.approved ? "goalsPlanApproved" : "goalsPlanDeclined")}
         </p>
-      ) : (
+      ) : fixed ? null : (
         <div role="group" aria-label={t("chatResponseOptions")} className="flex flex-wrap gap-2 px-6 pb-6 @max-[480px]/plan:px-4 @max-[480px]/plan:pb-4">
           <Button className="@max-[480px]/plan:h-10" disabled={resolved.disabled} onClick={start}>{t("goalsPlanApprove")}</Button>
           <Button variant="ghost" className="text-muted-foreground hover:text-foreground @max-[480px]/plan:h-10" disabled={resolved.disabled} onClick={() => decide("declined", decline!)}>{t("goalsPlanDecline")}</Button>

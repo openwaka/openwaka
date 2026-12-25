@@ -2,18 +2,16 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, Pause, Play, Square, UserRound, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, History, Pause, Play, Square, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import type { UIMessage } from "ai";
 
-import { MessageResponse } from "@/components/ai-elements/message";
-import { authorOf, textOf, type ChatParts } from "@/components/chat-view";
+import { ChatLine, ChatMessages, textOf, type ChatParts } from "@/components/chat-view";
 import { GoalCapDialog, GoalCapForm, GoalHandoverDialog, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
-  Clauses, Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, useNow,
+  Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, useNow,
 } from "@/components/goal-parts";
-import { GoalPlanCard } from "@/components/goal-plan-card";
 import { Markdown } from "@/components/markdown";
 import { PersonAvatar } from "@/components/person-avatar";
 import { useCredits } from "@/components/starter-reward";
@@ -22,17 +20,18 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { trackProductEvent } from "@/lib/analytics/product-client";
+import { isOrgAdminRole } from "@/lib/api/org-role";
 import type { OrgGoalChange } from "@/lib/api/real-client";
 import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { webBatchCard } from "@/lib/batch-selection";
 import { errorCopyKey } from "@/lib/error-copy";
-import { clock, dateLabel, dayKey, goalDays, gutter, headline, plain, sinceVisit, weekday, type GoalDay, type GoalMoment } from "@/lib/goal-days";
+import { between, dateLabel, dayKey, headline, plain } from "@/lib/goal-days";
 import { planAnswer } from "@/lib/goal-plan";
 import type { GoalDetail } from "@/lib/goals";
-import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
-import { asksEveryone, parseApprovalCardContent, parseChatPromptOptions, parseClickMessage, webReplyPrefix, type ChatPromptOption, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
+import { asksEveryone, parseApprovalCardContent, parseChatPromptOptions, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
 
 /** What the page around the conversation knows. The conversation itself lays out inside it (ChatPlace). */
 export type GoalPageValue = {
@@ -43,8 +42,6 @@ export type GoalPageValue = {
   change: (...inputs: OrgGoalChange[]) => Promise<string | null>;
   /** Reads the goal again, or looks whether the conversation has started one. */
   refresh: () => Promise<unknown>;
-  /** When the member was last here, as the page opened. */
-  visit: string | null;
   /** On the empty list, where the question stands without the page's own header. */
   inline?: boolean;
   /** Drops the talk about a goal that has not started. */
@@ -53,61 +50,6 @@ export type GoalPageValue = {
   sendingRef: React.RefObject<((kind: "message" | "answer") => void) | null>;
 };
 export const GoalPageContext = React.createContext<GoalPageValue | null>(null);
-
-/** What the person sees largest: the question that is open, why the goal rests, or where it stands. */
-type Lead = { key: string; index?: number; text: string };
-
-/** Where the newest line is in view. A question or card taller than the page shows from its first line, except when an answer to it failed: the page says so below it. */
-function newest(content: HTMLElement) {
-  const end = document.documentElement.scrollHeight - window.innerHeight;
-  const open = content.querySelector("[data-failed]") ? null : content.querySelector("[data-open]");
-  return open ? Math.min(end, Math.max(0, open.getBoundingClientRect().top + window.scrollY - HEADER)) : end;
-}
-/** The page's own header with its line of facts, which stays above the conversation. */
-const HEADER = 112;
-
-/** Keeps the newest line in view while the person is at it. A goal that ended opens at its top. Only a card that just opened moves the page back up. */
-function useNewest(follow: boolean, shown: boolean, content: React.RefObject<HTMLElement | null>) {
-  const following = React.useRef(follow);
-  const toEnd = React.useCallback(() => {
-    following.current = true;
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
-  }, []);
-  React.useEffect(() => {
-    const stream = content.current;
-    const box = stream?.nextElementSibling as HTMLElement | null | undefined;
-    if (!shown || !stream || !box) return;
-    // The router scrolls a new page to its top first, so scrolling counts only once the content has its size.
-    let ready = false, open = false, sizes = [0, 0];
-    const observer = new ResizeObserver(() => {
-      const before = sizes, waited = open;
-      sizes = [stream.offsetHeight, box.offsetHeight];
-      open = !!stream.querySelector("[data-open]");
-      const end = document.documentElement.scrollHeight - window.innerHeight;
-      const wasAtEnd = window.scrollY > end - (sizes[0] - before[0]) - (sizes[1] - before[1]) - 2;
-      // The message box grows with what the person writes. It pushes the end up instead of covering it, and moves nobody who reads above.
-      const writing = ready && sizes[1] > before[1] && sizes[0] <= before[0];
-      if (writing ? wasAtEnd : follow && following.current) {
-        // Whoever reads the open card from its first line stays there, whatever is added below it.
-        const top = writing || (open && waited) ? (wasAtEnd ? end : window.scrollY) : newest(stream);
-        window.scrollTo({ top, behavior: "instant" });
-      }
-      ready = true;
-    });
-    const onScroll = () => {
-      if (ready) following.current = window.scrollY > newest(stream) - 80;
-    };
-    observer.observe(stream);
-    observer.observe(box);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, [follow, shown, content]);
-  const stay = React.useCallback(() => { following.current = false; }, []);
-  return { toEnd, stay };
-}
 
 function useScrolled() {
   return React.useSyncExternalStore(
@@ -120,133 +62,10 @@ function useScrolled() {
   );
 }
 
-const ROW = "relative grid grid-cols-[64px_minmax(0,1fr)] gap-x-5 @max-[640px]/pane:gap-x-3";
-/** On a phone what leads takes the whole width, without the time beside it. */
-const WIDE = "@max-[640px]/pane:grid-cols-1";
-const TIME = "pt-px text-right text-2sm whitespace-nowrap text-muted-foreground tabular-nums";
-
-/** One thing that happened, with its time in the gutter. */
-function Row({ id, time, wide = false, open = false, className, children }: { id: string; time?: string; wide?: boolean; open?: boolean; className?: string; children: React.ReactNode }) {
-  return (
-    <div data-flip={id} data-enter data-open={open || undefined} className={cn(ROW, "py-1.5 text-md", wide && WIDE, className)}>
-      <time className={cn(TIME, "leading-6", wide && "@max-[640px]/pane:hidden")}>{time}</time>
-      {children}
-    </div>
-  );
-}
-
-/** A past day as one line. It opens to everything that happened then. */
-function DayRow({ id, label, day, lines, quiet = false, open, onToggle, children }: {
-  id: string; label: string; day?: string; lines: readonly string[]; quiet?: boolean; open: boolean; onToggle?: () => void; children?: React.ReactNode;
-}) {
-  const text = open && day ? <span className="text-muted-foreground">{day}</span> : (
-    <span className={cn("min-w-0 break-words", quiet ? "text-muted-foreground" : "text-foreground")}>
-      {lines.map((line, index) => <span key={index} className="line-clamp-2">{line}</span>)}
-    </span>
-  );
-  const time = <time className={cn(TIME, "leading-[22px]", open && "font-medium text-foreground")}>{label}</time>;
-  if (!onToggle) return <div data-flip={id} data-enter className={cn(ROW, "py-1.5 text-sm leading-[22px]")}>{time}{text}</div>;
-  return (
-    <>
-      <button
-        type="button"
-        data-flip={id}
-        data-enter
-        aria-expanded={open}
-        onClick={onToggle}
-        className={cn(ROW, "isolate w-full rounded-md py-1.5 pr-8 text-left text-sm leading-[22px] before:absolute before:-inset-x-2 before:inset-y-0 before:-z-1 before:rounded-md before:transition-colors before:duration-150 hover:before:bg-accent active:before:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
-      >
-        {time}
-        {text}
-        <ChevronDown aria-hidden className={cn("absolute top-2.5 right-2 size-3.5 text-subtle-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />
-      </button>
-      {open ? <>{children}<div className="h-3" /></> : null}
-    </>
-  );
-}
-
-function Dot({ large }: { large: boolean }) {
-  return (
-    <span aria-hidden className={cn("flex items-center justify-end @max-[640px]/pane:hidden", large ? "h-[34px]" : "h-[26px]")}>
-      <span className="size-3 rounded-full bg-(--now) transition-colors duration-200" />
-    </span>
-  );
-}
-
-/** The one thing that leads. Once it is settled it is a line like the others. */
-function LeadRow({ id, text, rest, small = false, long = false, was = false, time, recap = false, open = false, children }: {
-  id: string; text: string; rest?: React.ReactNode; small?: boolean; long?: boolean; was?: boolean; time?: string; recap?: boolean; open?: boolean; children?: React.ReactNode;
-}) {
-  const large = !small && !long;
-  return (
-    <div data-flip={`lead-${id}`} data-enter data-open={open || undefined} className={cn(ROW, was ? "py-1.5" : cn(WIDE, "pb-3", large ? "pt-8" : "pt-6"))}>
-      {was ? <time className={cn(TIME, "leading-6")}>{time}</time> : recap ? <span className="@max-[640px]/pane:hidden" /> : <Dot large={large} />}
-      <div className="relative min-w-0">
-        {time && !was ? <time className={cn(TIME, "absolute right-full mr-10 whitespace-nowrap @max-[640px]/pane:static @max-[640px]/pane:mb-1 @max-[640px]/pane:block @max-[640px]/pane:text-left", large ? "leading-[34px]" : "leading-[26px]")}>{time}</time> : null}
-        <h2
-          tabIndex={-1}
-          data-lead={was ? undefined : ""}
-          data-flip={`h-${id}`}
-          data-flip-scale=""
-          className={cn("break-words outline-hidden", was ? "text-md" : cn("font-semibold text-balance", large ? "text-2.5xl leading-[34px] tracking-[-0.01em]" : "text-lg leading-[26px]"))}
-        >
-          {was ? text : <Clauses text={text} />}
-        </h2>
-        {rest ? <div className={cn("break-words text-muted-foreground", was ? "text-sm leading-[22px]" : "mt-2 max-w-[560px] text-md leading-[26px]")}>{rest}</div> : null}
-        {children}
-      </div>
-    </div>
-  );
-}
-
-const Rest = ({ text }: { text: string }) => text ? <MessageResponse className="[&_p]:my-0">{text}</MessageResponse> : null;
-
 /** What a card or question asks, in one line. */
 function promptTitle({ kind, body }: ChatPromptParts, locale: Locale) {
   const batch = webBatchCard(body);
-  return batch ? plain(batch.heading) : kind === "choice" ? headline(body, locale).lead : parseApprovalCardContent(body).heading;
-}
-
-const LABELLED = /^([^:：\n]{1,24})[:：]\s*(\S.*)$/;
-
-/** What an approval is about: who it goes to and what it is called, then the text itself. */
-function CardBody({ lines, className }: { lines: readonly string[]; className?: string }) {
-  const first = lines.findIndex((line) => !LABELLED.test(line));
-  const labelled = first < 0 ? lines : lines.slice(0, first);
-  const body = lines.slice(labelled.length);
-  if (!lines.length) return null;
-  return (
-    <div className={cn("rounded-xl border border-border bg-card break-words text-foreground", className)}>
-      {labelled.length ? (
-        <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 px-5 py-4 text-sm leading-6 @max-[640px]/pane:px-4", body.length && "border-b border-divider-subtle dark:border-border")}>
-          {labelled.map((line, index) => {
-            const [, name, value] = LABELLED.exec(line)!;
-            return <React.Fragment key={index}><dt className="text-muted-foreground">{name}</dt><dd className="min-w-0">{value}</dd></React.Fragment>;
-          })}
-        </dl>
-      ) : null}
-      {body.length ? <div className="space-y-3 px-5 pt-4 pb-5 text-md leading-[26px] @max-[640px]/pane:px-4">{body.map((line, index) => <p key={index}>{line}</p>)}</div> : null}
-    </div>
-  );
-}
-
-function Options({ index, options, onChoose }: { index: number; options: readonly ChatPromptOption[]; onChoose: (option: ChatPromptOption) => void }) {
-  const { t } = useLocale();
-  return (
-    <div role="group" aria-label={t("chatResponseOptions")} className="mt-5 flex flex-wrap gap-2">
-      {options.map((option, position) => (
-        <Button
-          key={option.index}
-          variant={position ? "outline" : "default"}
-          data-flip={`option-${index}-${option.index}`}
-          className="h-auto min-h-9 py-1.5 text-left whitespace-normal @max-[640px]/pane:min-h-10"
-          onClick={() => onChoose(option)}
-        >
-          {option.label}
-        </Button>
-      ))}
-    </div>
-  );
+  return batch ? plain(batch.heading) : kind === "choice" ? headline(body.replace(/\\$/gm, ""), locale) : parseApprovalCardContent(body).heading;
 }
 
 /** Raises the cap where the goal stopped, and the goal goes on. */
@@ -259,7 +78,7 @@ function CapRow({ credits: { used, cap }, busy, onRaise }: { credits: { used: nu
     <GoalCapForm used={used} start={Math.ceil(Math.round(more) / round) * round} busy={busy} onSave={onRaise} fieldClassName="w-28 @max-[640px]/pane:h-10">
       {(field, error) => (
         <>
-          <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             {field}
             <span className="mr-2 text-muted-foreground">{t("goalsCreditsUnit")}</span>
             <Button type="submit" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10">{t("goalsCapRaise")}</Button>
@@ -358,28 +177,28 @@ function GoalReaders({ goal }: { goal: GoalDetail }) {
   );
 }
 
+/** A finger needs a taller button. */
+const ACT = "@max-[640px]/pane:h-10";
+
+/** Something between the messages, at its time. `end` is the line that says how the goal ended. */
+type GoalLine = { at: number; text: string; end?: boolean };
+
 /** A goal, or the talk about a new one: the conversation in the middle, its plan and credits beside it. */
 export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const page = React.useContext(GoalPageContext)!;
-  const { goal, busy, change, visit, sendingRef } = page;
+  const { goal, busy, change, sendingRef } = page;
   const { t, locale } = useLocale();
-  const { orgId } = useWorkbenchOrg();
+  const { orgId, role } = useWorkbenchOrg();
   const credits = useCredits();
   const when = useGoalWhen();
   const timeZone = useMemberTimeZone();
   const now = useNow();
-  const scrolled = useScrolled();
-  const [arrived] = React.useState(() => Date.now());
-  /** The member wrote or answered, so the summary of what they missed makes room for the conversation. */
-  const [back, setBack] = React.useState(false);
-  /** From which message on the talk goes on under the line that led when the member wrote. */
-  const [below, setBelow] = React.useState<{ key: string; from: number } | null>(null);
-  const [open, setOpen] = React.useState<Record<string, boolean>>({});
+  const pageScrolled = useScrolled();
+  const [scrolled, setScrolled] = React.useState(false);
   const [unfolded, setUnfolded] = React.useState(false);
   const [dialog, setDialog] = React.useState<"stop" | "cap" | "share" | "people" | "alone" | "remove" | "handover" | "handover-people" | "accept" | null>(null);
   const [facts, setFacts] = React.useState(false);
   const root = React.useRef<HTMLDivElement>(null);
-  const stream = React.useRef<HTMLDivElement>(null);
   const moveFocus = React.useRef(false);
 
   const ended = !!goal && goalEnded(goal);
@@ -387,11 +206,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const web = goal ? goal.app === "web" : true;
   /** Whom everything here waits for, on the page of someone else. */
   const owner = goal && !goal.mine ? goal.owner.name : null;
-  const { toEnd, stay } = useNewest(!ended || back, !!(goal || chat?.messages.length), stream);
-  const toggle = (key: string) => {
-    stay();
-    setOpen((current) => ({ ...current, [key]: !current[key] }));
-  };
+  /** The whole team sees how far it is and what came of it, without the conversation. */
+  const report = goal?.access === "team" && !goal.takeOver;
 
   const messages = chat?.messages ?? [];
   const asksInCheck = (index: number) => messages[index]!.id.startsWith(webReplyPrefix(""));
@@ -402,104 +218,115 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     const next = asksInCheck(index) && messages.find((message, at) => at > index && message.role === "user" && !chat!.aside(at));
     return !!next && messages.some((message) => message.id.startsWith(webReplyPrefix(next.id)));
   };
-  const prompts = (chat?.prompts ?? []).map((item, index) => item && {
-    ...item, ...(rests(index) && { disabled: true }), ...(passedBy(index) && { selectedLabel: null }),
+  const open = (item: ResolvedMessagePrompt | null) => !!item && (!item.disabled || !!item.paused);
+  const prompts = (chat?.prompts ?? []).map((item, index): ResolvedMessagePrompt | null => {
+    if (!item) {
+      // A batch that was decided shows what it was about, without the choices it had.
+      const batch = messages[index]!.role === "assistant" ? parseChatPromptOptions(textOf(messages[index]!)) : null;
+      return batch && webBatchCard(batch.body) ? { prompt: batch, disabled: true, selectedLabel: null, readOnly: true } : null;
+    }
+    const seen = { ...item, ...(owner && { owner }), ...(passedBy(index) && { selectedLabel: null }) };
+    if (!open(item) || (!owner && !rests(index))) return seen;
+    // Nobody here can answer it now: a question reads as words, a card stays without its buttons.
+    if (item.prompt.kind === "choice" && !webBatchCard(item.prompt.body)) return null;
+    return { ...seen, disabled: true, paused: !(ended && rests(index)), readOnly: true };
   });
-  /** Whoever cannot answer a card sees it as long as it is open, also while Waka has their own message. */
-  const unanswered = (item: ResolvedMessagePrompt | null) => !!owner && !!item && (!item.disabled || !!item.paused);
-  /** What waits for the goal to go on. Until then it can be read, and its buttons come back after that. */
-  const held = owner ? chat!.prompts.findLastIndex(unanswered)
-    : goal?.state === "paused" ? chat?.prompts.findLastIndex((item, index) => item && !item.disabled && rests(index)) ?? -1 : -1;
-  /** The card or question a click answered. */
-  const clicked = (message: UIMessage) => {
-    const click = parseClickMessage(textOf(message));
-    const index = click ? prompts.findIndex((item) => item && encodeURIComponent(item.prompt.options[0]?.answer?.interactionId ?? "") === click.interactionId) : -1;
-    return click && { label: click.label, index, prompt: prompts[index]?.prompt };
-  };
+  /** What waits for the goal to go on. Until then it can be read, and its buttons come back after that. Whoever cannot answer a card sees it as long as it is open. */
+  const held = chat && (owner || goal?.state === "paused")
+    ? chat.prompts.findLastIndex((item, index) => owner ? open(item) : item && !item.disabled && rests(index)) : -1;
   // The goal can already go on while the reply to their own message still keeps this page from reading the answer.
   const openPrompt = owner ? held >= 0 && !rests(held) && (goal!.state === "waiting" || !chat!.waiting) ? held : -1
     : prompts.findLastIndex((item) => item && !item.disabled && !item.prompt.goal);
-  const planning = prompts.findLastIndex((item) => item?.prompt.goal && (!item.disabled || item.paused || (!goal && planAnswer(item)?.approved)));
-  const working = !!chat && (chat.waiting || chat.streaming);
-  /** Waka answers the member, so where the goal stands comes back after that. A check it runs by itself changes nothing here. */
-  const replying = !!chat && (chat.streaming || (chat.waiting && messages.at(-1)?.role === "user"));
+  const working = !!chat && (chat.waiting || !!chat.writing);
 
-  // What leads. One thing at most: an open card or question, then why the goal rests, then how far it is.
-  // What a colleague writes who cannot answer it stands below it and changes nothing.
-  const last = messages.findLastIndex((_, index) => !chat!.aside(index));
-  const lastReply = messages[last]?.role === "assistant" && !prompts[last] ? textOf(messages[last]) : "";
+  // A turn can change the goal: its plan, its state, or that there is one at all.
+  const refresh = React.useEffectEvent(page.refresh);
+  const [turn, setTurn] = React.useState({ working, looking: false });
+  if (turn.working !== working) setTurn({ working, looking: !working });
+  React.useEffect(() => {
+    if (turn.looking) void refresh().finally(() => setTurn((current) => current === turn ? { ...turn, looking: false } : current));
+  }, [turn]);
+  const plans = prompts.filter((item) => item?.prompt.goal);
+  const starting = !goal && !!plans.length && !!planAnswer(plans.at(-1)!)?.approved;
+  React.useEffect(() => {
+    if (!starting || !working) return;
+    const timer = window.setInterval(() => refresh(), 1_500);
+    return () => window.clearInterval(timer);
+  }, [starting, working]);
+
+  /** What the goal waits for, unless its card is open here. */
   const asked = goal?.state === "waiting" && openPrompt < 0 ? goal.waitingFor ?? "" : "";
-  const inReply = !!asked && plain(lastReply).includes(headline(asked, locale).lead);
+  const sentAt = (message: UIMessage) => Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "") || now;
+  // A goal can ask the same again every week, so only what was said in this wait counts. The two are saved seconds apart.
+  const inWait = (message?: UIMessage) => message?.role === "assistant" && !(sentAt(message) < Date.parse(goal?.waitingSince ?? "") - 60_000);
+  const askedIn = asked ? messages.findLastIndex((message) => inWait(message) && plain(textOf(message)).includes(headline(asked, locale))) : -1;
+  // Waka seldom asks in the words it saved. Any question in its last message stands for them.
+  const last = messages.findLast(({ role }) => role === "assistant");
+  const unsaid = !!asked && askedIn < 0 && !(inWait(last) && /？|\?(?!\S*[\w=])/.test(plain(textOf(last!))));
   /** Someone the owner chose may answer what a check asks. Anything else waits for the owner, and Waka reads their words after that. */
-  const mayAnswer = !owner || (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (!inReply || asksInCheck(last)));
+  const mayAnswer = !owner || (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (askedIn < 0 || asksInCheck(askedIn)));
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
-  const lead: Lead | null = openPrompt >= 0 ? { key: `prompt-${openPrompt}`, index: openPrompt, text: textOf(messages[openPrompt]!) }
-    : !goal || ended ? null
-    : asked ? { key: `asked-${asked}`, ...(inReply && { index: last }), text: inReply ? lastReply : asked }
-    : capped ? { key: "capped", text: t("goalsCapOut", { cap: credits(goal.credits!.cap) }) }
-    : goal.state === "paused" ? { key: "standing", text: goal.progress ?? t("goalsPaused") }
-    : goal.progress && (!replying || below?.key === "standing") ? { key: "standing", text: goal.progress } : null;
-  const moved = lead && below?.key === lead.key ? below.from : null;
-  const anchored = moved ?? (lead?.index !== undefined && last < messages.length - 1 ? last + 1 : null);
-  // The question in Waka's last reply leads in its place. Once the member writes, that reply is a line like the others.
-  const hidden = lead?.index !== undefined && moved === null ? lead.index : openPrompt;
 
-  const shown = messages.map((message, index) => ({ at: (message.metadata as { at?: string } | undefined)?.at, message: index })).filter(({ message: index }) => {
-    if (index === hidden) return false;
-    const message = messages[index]!;
-    // A card says itself what became of it, so the click on it says nothing new.
-    if (message.role === "user") return clicked(message)?.prompt?.kind !== "approval";
-    const prompt = prompts[index];
-    // Every change writes a new plan. Only the last one counts.
-    return !prompt?.prompt.goal || index === planning || !!planAnswer(prompt) || !!parseApprovalCardContent(prompt.prompt.body).intro;
-  });
-  const written = [...(goal?.log ?? [])].reverse();
-  // Finishing writes a short copy of the result, which leads the page.
-  if (goal?.result && written.length) written[written.length - 1] = { ...written.at(-1)!, text: t("goalsDone") };
-  const away = goal && !ended && !back ? sinceVisit(written, visit, arrived, timeZone) : null;
-  const closing = !away || goal!.state !== "active" || openPrompt >= 0 ? lead : null;
-  // Progress is also the last thing the goal wrote down, before a handover. Where it leads, it stands once.
-  const told = closing?.key === "standing" ? written.findLast(({ text }) => text === goal!.progress) : undefined;
-  const log = written.filter((entry) => entry !== told);
-  const since = away?.at ?? 0;
-  const time = (at?: string) => at ? Date.parse(at) : now;
-  const today = dayKey(now, timeZone);
-  const days = goalDays(shown.filter(({ at }) => time(at) > since), log.filter(({ at }) => time(at) > since), now, timeZone);
-  const before = away ? goalDays(shown.filter(({ at }) => time(at) <= since), log.filter(({ at }) => time(at) <= since), now, timeZone) : [];
-  const past = away || ended ? days : days.filter(({ key }) => key !== today);
-  const current = away || ended ? [] : days.find(({ key }) => key === today)?.moments ?? [];
-  // After the end one can still ask about the goal. That is open like today on a goal under way.
-  const asks = ended && (back || shown.some(({ at, message }) => messages[message]!.role === "user" && time(at) > Date.parse(goal.endedAt ?? "")));
-  // Past midnight the day the member is reading does not close on them.
-  const opens = (day: GoalDay<number>) => !goal || (asks && day.key === today) || (!ended && !away && day.key >= dayKey(arrived, timeZone));
-  const isBelow = (moment: GoalMoment<number>) => anchored !== null && moment.message !== undefined && moment.message >= anchored;
+  // The conversation, with what Waka said in none of its messages.
+  const written: GoalLine[] = [...goal?.log ?? []].reverse().map(({ at, text }) => ({ at: Date.parse(at), text }));
+  // Finishing writes down a short copy of the result, which stands here itself.
+  if (goal?.result) written.pop();
+  const shown = messages.map((message, index): { message: UIMessage; prompt: ResolvedMessagePrompt | null; at: number } => ({ message, prompt: prompts[index] ?? null, at: sentAt(message) }));
+  const say = (index: number, text: string, at: number) => {
+    shown.splice(index, 0, { message: { id: "goal", role: "assistant", parts: [{ type: "text", text }] }, prompt: null, at });
+  };
+  if (goal && ended) {
+    const over = Date.parse(goal.endedAt!);
+    // What anyone writes after the end stands below it.
+    const next = shown.findIndex(({ message, at }) => message.role === "user" && at > over);
+    let end = next < 0 ? shown.length : next;
+    const result = goal.result ?? (report ? goal.progress : null);
+    if (result && !messages.some((message) => message.id.endsWith(":result") || message.role === "assistant" && plain(textOf(message)).includes(plain(result)))) say(end++, result, over);
+    const done = goal.state === "done", time = dateLabel(over, timeZone, locale);
+    written.push({ at: Math.max(over, ...shown.slice(0, end).map(({ at }) => at)), end: true, text: goal.credits
+      ? t(done ? "goalsDoneUsed" : "goalsStoppedUsed", { time, used: credits(goal.credits.used) }) : t(done ? "goalsDoneOn" : "goalsStoppedOn", { time }) });
+  } else if (unsaid) {
+    // Words written since stand under the question, and so does the reply to them until the page knows whether it still waits.
+    const before = working || turn.looking ? messages.findLastIndex(({ role }) => role === "user") : messages.length;
+    say(messages.findLastIndex(({ role }, index) => role === "assistant" && index < before) + 1, asked, Math.max(Date.parse(goal!.waitingSince ?? "") || 0, written.at(-1)?.at ?? 0) + 1);
+  } else if (report && goal.progress) say(0, goal.progress, now);
+  const lines = between(shown.map(({ at }) => at), written, now, timeZone);
+  const above = (index: number) => {
+    const earlier = !index && goal?.earlier;
+    if (!lines[index]!.length && !earlier) return null;
+    return (
+      <>
+        {earlier ? <ChatLine icon={History} className="mt-0"><Link href={`/goals/${earlier}`} className="underline underline-offset-4 hover:text-foreground">{t("goalsEarlier")}</Link></ChatLine> : null}
+        {lines[index]!.map(({ at, line }, position) => {
+          if (!line) return <p key={`day-${at}`} className="text-center text-xs text-muted-foreground">{dayKey(at, timeZone) === dayKey(now, timeZone) ? t("goalsToday") : dateLabel(at, timeZone, locale)}</p>;
+          return (
+            <ChatLine key={`${position}-${at}`} icon={line.end && goal!.state === "stopped" ? X : undefined} className={!index && !position && !earlier ? "mt-0" : undefined}>
+              {line.end ? line.text : <Markdown source={line.text} className="leading-5 text-inherit [&_p]:my-0" />}
+            </ChatLine>
+          );
+        })}
+      </>
+    );
+  };
 
   React.useLayoutEffect(() => {
     sendingRef.current = (kind) => {
       if (goal && mayAnswer && (openPrompt >= 0 || asked)) {
-        const approval = openPrompt >= 0 ? prompts[openPrompt]!.prompt.kind === "approval" : goal.approval;
+        const approval = openPrompt >= 0 ? chat!.prompts[openPrompt]!.prompt.kind === "approval" : goal.approval;
         trackProductEvent("waka_goal_answered", { org_id: orgId, kind: approval ? "approval" : "question", method: kind === "answer" ? "button" : "message", by: owner ? "participant" : "owner" });
       }
-      setBack(true);
-      setBelow(kind === "message" && lead && openPrompt < 0 && !(behind && lead.index !== undefined) ? { key: lead.key, from: below?.key === lead.key ? below.from : messages.length } : null);
       if (kind === "answer") moveFocus.current = true;
-      requestAnimationFrame(toEnd);
     };
   });
 
-  // The button someone pressed is gone after it. Go to what leads next, else wait in the conversation.
-  const leading = lead && !working ? lead.key : null;
+  // The button someone pressed is gone after it. Go to what the goal says at the end, else to the conversation.
   React.useEffect(() => {
-    if (!moveFocus.current) return;
-    const at = document.activeElement;
-    if (at && at !== document.body && at !== stream.current) {
-      moveFocus.current = false;
-      return;
-    }
-    const heading = leading ? root.current?.querySelector<HTMLElement>("[data-lead]") : null;
-    (heading ?? stream.current)?.focus({ preventScroll: true });
-    if (heading) moveFocus.current = false;
-  }, [leading, working, goal?.state, goal?.offer?.name]);
+    if (!moveFocus.current || working) return;
+    moveFocus.current = false;
+    if (document.activeElement !== document.body) return;
+    const log = root.current?.querySelector<HTMLElement>("[role=log]");
+    (log?.querySelector<HTMLElement>("[data-chat-end]") ?? log)?.focus({ preventScroll: true });
+  }, [working, goal?.state, goal?.offer?.name]);
 
   // The first message opens the conversation, and its message box takes over.
   const talking = !!goal || messages.length > 0 || !!chat?.waiting;
@@ -513,20 +340,6 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   React.useEffect(() => {
     if (page.inline && !goal && talking) window.history.replaceState(null, "", "/goals/new");
   }, [page.inline, goal, talking]);
-
-  // A turn can change the goal: its plan, its state, or that there is one at all.
-  const refresh = React.useEffectEvent(page.refresh);
-  const [turn, setTurn] = React.useState({ working, looking: false });
-  if (turn.working !== working) setTurn({ working, looking: !working });
-  React.useEffect(() => {
-    if (turn.looking) void refresh().finally(() => setTurn((current) => current === turn ? { ...turn, looking: false } : current));
-  }, [turn]);
-  const starting = planning >= 0 && !!planAnswer(prompts[planning]!)?.approved;
-  React.useEffect(() => {
-    if (!starting || !working) return;
-    const timer = window.setInterval(() => refresh(), 1_500);
-    return () => window.clearInterval(timer);
-  }, [starting, working]);
 
   const act = async (...inputs: OrgGoalChange[]) => {
     if (["stop", "pause", "resume", "offer"].includes(inputs[0]!.action)) moveFocus.current = true;
@@ -557,7 +370,12 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     if (code === "goal_cap_too_low") setDialog("accept");
     else if (code) toast.error(t(errorCopyKey(code)));
   };
-  const decided = (you: TranslationKey, they: TranslationKey, params?: Record<string, string>) => owner ? t(they, { ...params, name: owner }) : t(you, params);
+  const raise = async (capCredits: number) => {
+    const code = await change({ action: "cap", capCredits });
+    // The page of a goal that is gone takes the form with it.
+    if (code === "not_found") toast.error(t(errorCopyKey(code)));
+    return code;
+  };
   const see = (audience: Audience) => {
     const chosen = goal!.people?.length;
     if (audience === "org") setDialog("share");
@@ -565,212 +383,41 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     else if (audience === "personal" && chosen) setDialog("alone");
     else void act({ action: "visibility", visibility: "personal" });
   };
-  /** Someone else's words, with the name of who wrote them. */
-  const theirs = (index: number | undefined) => index === undefined ? undefined : authorOf(messages[index]!);
-  const choose = (index: number) => (option: ChatPromptOption) => chat!.choose(messages[index]!.id, option);
-
-  const moments = (list: readonly GoalMoment<number>[], label?: string) => list.map((item, at) => {
-    const before = theirs(list[at - 1]?.message);
-    return moment(item, at ? undefined : label, !!before && before.memberId === theirs(item.message)?.memberId);
-  });
-
-  /** `again`: the same person wrote the line above it. */
-  function moment({ at, entry, message: index }: GoalMoment<number>, label: string | undefined, again: boolean) {
-    const stamp = label ?? clock(at, timeZone);
-    if (index === undefined) return <Row key={`entry-${at}-${entry}`} id={`entry-${at}`} time={stamp}><p className="font-medium break-words whitespace-pre-line">{entry}</p></Row>;
-    const message = messages[index]!;
-    const id = `message-${index}`;
-    const row = (children: React.ReactNode, wide = false) => <Row key={id} id={id} time={stamp} wide={wide}><div ref={chat!.track(message.id)} className="min-w-0">{children}</div></Row>;
-    if (message.role === "user") {
-      const click = clicked(message);
-      const author = theirs(index);
-      return row(
-        <div className={cn("flex flex-col gap-1.5", author ? "items-start" : "items-end")}>
-          {author ? <p className={cn("max-w-[85%] text-2sm leading-6 break-words text-muted-foreground", again && "sr-only")}>{author.name}</p> : null}
-          {click ? (
-            <p
-              data-flip={`option-${click.index}-${click.prompt?.options.find((option) => option.label === click.label)?.index}`}
-              data-flip-center=""
-              className={cn("flex min-h-11 max-w-[85%] items-center rounded-2xl bg-muted px-4 py-2 break-words text-foreground", author ? "rounded-bl-xs" : "rounded-br-xs")}
-            >
-              {click.label}
-            </p>
-          ) : chat!.bubble(message, !!author)}
-        </div>,
-      );
-    }
-    const prompt = prompts[index];
-    if (!prompt) {
-      // A batch card that was decided is a message like any other, without the choices it had.
-      const batch = parseChatPromptOptions(textOf(message))?.body ?? "";
-      return row(webBatchCard(batch) ? <MessageResponse>{batch}</MessageResponse> : chat!.reply(index));
-    }
-    const batch = webBatchCard(prompt.prompt.body);
-    const { intro, heading, details } = batch ? { intro: "", heading: plain(batch.heading), details: batch.rows } : parseApprovalCardContent(prompt.prompt.body);
-    if (prompt.prompt.goal) {
-      const answer = planAnswer(prompt);
-      return row(
-        <>
-          {intro ? <MessageResponse>{intro}</MessageResponse> : null}
-          {index === planning ? <GoalPlanCard key={message.id} surface="goal" plan={prompt.prompt.goal} resolved={prompt} onSelect={choose(index)} className="mt-2" />
-            : answer ? (
-              <Note done={answer.approved}>
-                {answer.approved && answer.cap !== null ? decided("goalsPlanApprovedCap", "goalsTheyApprovedPlanCap", { cap: credits(answer.cap) })
-                  : answer.approved ? decided("goalsPlanApproved", "goalsTheyApprovedPlan") : decided("goalsPlanDeclined", "goalsTheyDeclinedPlan")}
-              </Note>
-            ) : null}
-        </>,
-        index === planning,
-      );
-    }
-    if ((owner ? batch && index !== held : prompt.paused || batch) && (!rests(index) || prompt.selectedLabel)) return row(chat!.reply(index), true);
-    if (prompt.prompt.kind === "choice") {
-      const { lead: question, rest } = headline(prompt.prompt.body, locale);
-      return <LeadRow key={id} id={String(index)} text={question} rest={<Rest text={rest} />} was time={stamp} />;
-    }
-    const declined = prompt.selectedLabel === prompt.prompt.options.at(-1)?.label;
-    const title = heading.replace(/[?？]$/, "");
-    return row(
-      <>
-        {intro ? <MessageResponse>{intro}</MessageResponse> : null}
-        {index === held ? batch ? null : <p className="break-words">{heading}</p> : (
-          <Note done={!!prompt.selectedLabel && !declined} detail={details.length ? { open: !!open[id], onToggle: () => toggle(id) } : undefined}>
-            {!prompt.selectedLabel ? t("goalsCardExpired", { title }) : declined ? decided("goalsYouDeclined", "goalsTheyDeclined", { title }) : decided("goalsYouApproved", "goalsTheyApproved", { title })}
-          </Note>
-        )}
-        {index !== held && !open[id] ? null : batch ? chat!.reply(index, true) : <CardBody lines={details} className="relative my-2 @max-[640px]/pane:-left-[76px] @max-[640px]/pane:w-[calc(100%+76px)]" />}
-      </>,
-    );
-  }
-
-  const dayRow = (day: GoalDay<number>, label: string, all = false) => {
-    const entries = day.moments.flatMap(({ entry }) => entry ?? []);
-    const first = day.moments.find(({ message }) => message !== undefined)?.message;
-    const lines = entries.length ? all ? entries : entries.slice(-1) : first === undefined ? [] : [messageLine(messages[first]!, clicked(messages[first]!)?.label)];
-    const more = day.moments.length > lines.length || !entries.length;
-    const key = `day-${day.key}`;
-    return (
-      <DayRow
-        key={key}
-        id={key}
-        label={label}
-        day={weekday(day.at, timeZone, locale)}
-        lines={lines}
-        quiet={!entries.length}
-        // The talk about a new goal stays open, also overnight.
-        open={open[key] ?? opens(day)}
-        onToggle={more ? () => { stay(); setOpen((current) => ({ ...current, [key]: !(current[key] ?? opens(day)) })); } : undefined}
-      >
-        {moments(day.moments)}
-      </DayRow>
-    );
-  };
-  const dayRows = (list: GoalDay<number>[], all = false, after?: number) => {
-    const labels = gutter(list, timeZone, locale, after);
-    return list.map((day, index) => dayRow(day, day.key === today ? t("goalsToday") : labels[index]!, all));
-  };
-
-  /** Where the owner has buttons, everyone else reads the choices and whether they can answer. */
-  const inWords = (options: readonly ChatPromptOption[] = []) => owner && (openPrompt >= 0 || goal!.state === "waiting") ? (
-    <>
-      {options.length && mayAnswer ? <ol className="mt-3 list-decimal space-y-1 pl-6 text-md leading-[26px]">{options.map(({ index, label }) => <li key={index} className="pl-1 break-words">{label}</li>)}</ol> : null}
-      <p className="mt-5 text-md leading-[26px] break-words">{mayAnswer ? t("goalsYouCanAnswer") : t("goalsWaitsForOwner", { name: owner })}</p>
-    </>
-  ) : null;
-
-  function leadRow({ text, index }: Lead, small: boolean) {
-    if (index !== undefined && index === openPrompt) {
-      const { prompt } = prompts[index]!;
-      const id = String(index);
-      const buttons = inWords(prompt.options) ?? <Options index={index} options={prompt.options} onChoose={choose(index)} />;
-      if (webBatchCard(prompt.body)) {
-        return <Row key={`lead-${id}`} id={`lead-${id}`} wide open><div ref={chat!.track(messages[index]!.id)} className="min-w-0">{chat!.reply(index, !!owner)}{inWords()}</div></Row>;
-      }
-      if (prompt.kind === "choice") {
-        const { lead: question, rest, long } = headline(prompt.body, locale);
-        return <LeadRow key={`lead-${id}`} id={id} text={question} rest={<Rest text={rest} />} small={small} long={long} open><div ref={chat!.track(messages[index]!.id)}>{buttons}</div></LeadRow>;
-      }
-      const { intro, heading, details } = parseApprovalCardContent(prompt.body);
-      return (
-        <React.Fragment key={`lead-${id}`}>
-          {intro ? <Row id={`intro-${id}`}><MessageResponse>{intro}</MessageResponse></Row> : null}
-          <LeadRow id={id} text={heading} small={small} long={heading.length > 90} open>
-            <div ref={chat!.track(messages[index]!.id)}><CardBody lines={details} className="mt-5" />{buttons}</div>
-          </LeadRow>
-        </React.Fragment>
-      );
-    }
-    const { lead: title, rest, long } = headline(text, locale);
-    const was = moved !== null && !!asked && !behind;
-    const why = capped ? goal?.progress ?? "" : rest;
-    const line = owner ? "" : held >= 0 ? t("goalsPausedHeld", { title: promptTitle(prompts[held]!.prompt, locale) }) : goal?.state === "paused" && !capped ? t("goalsPausedWhy") : "";
-    return (
-      <LeadRow
-        key="lead-now"
-        id={index === undefined ? "now" : String(index)}
-        text={capped ? text : title}
-        rest={why || line ? <>{why ? <Rest text={why} /> : null}{line ? <p>{line}</p> : null}</> : null}
-        small={small}
-        long={long}
-        was={was}
-        time={told && dayKey(told.at, timeZone) !== today ? dateLabel(told.at, timeZone, locale) : undefined}
-      >
-        {owner ? was ? null : inWords() : capped ? <CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return change({ action: "cap", capCredits }); }} />
-          : goal?.state === "paused" ? (
-            <Button disabled={busy} focusableWhenDisabled className="mt-5 @max-[640px]/pane:h-10" onClick={() => void act({ action: "resume" })}>
-              <Play fill="currentColor" strokeWidth={0} />{t("remindersActionResume")}
-            </Button>
-          ) : null}
-      </LeadRow>
-    );
-  }
-
-  const firstToday = !!past.length && !!current.length && !!goal;
-  const typing = chat && ((chat.waiting && !behind) || chat.browser || chat.failed) ? (
-    <Row key="working" id="working">
-      <div>
-        {chat.waiting && !behind ? (
-          <p role="status" className="flex items-center gap-2 text-sm leading-6 text-muted-foreground">
-            <span aria-hidden className="flex h-6 items-center gap-1">
-              {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
-            </span>
-            <span className={chat.pending ? undefined : "sr-only"}>{t(chat.pending ? "chatStillWorking" : "chatWorking")}</span>
-          </p>
-        ) : null}
-        {chat.browser ? (
-          <a href={`/browser/${chat.browser}?starting`} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">{t("browserWatch")}</a>
-        ) : null}
-        {chat.failed ? <p role="alert" data-failed className="text-sm text-destructive">{t("chatSendError")}</p> : null}
-      </div>
-    </Row>
-  ) : null;
 
   const plan = goal?.plan ?? [];
   const step = plan.findIndex(({ done }) => !done);
   const tick = goal && !ended ? goal.takeOver ? t("goalsPaused") : goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
     : owner && (capped || goal.state === "waiting") ? mayAnswer && !capped ? t("goalsTickAnswer") : t("goalsTickOwner", { name: owner })
     : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickWaiting" : "goalsTickPaused") : null;
-  const [reached, ...terms] = (goal?.doneWhen ?? "").split(/\n+/);
+  const [reached, ...terms] = (goal?.doneWhen ?? t(goal?.state === "done" ? "goalsDone" : "goalsFinish")).split(/\n+/);
+  /** An admin sets the cap of a teammate's goal too, but not of one they may take over. */
+  const setsCap = !ended && (!owner || (report && web && isOrgAdminRole(role)));
   const side = goal ? (
     <>
       <GoalRoute steps={plan} ended={ended} over={goal.state === "done"} tick={tick} end={reached} endNote={terms.join("\n")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
-      {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={ended || owner ? undefined : () => setDialog("cap")} /></div> : null}
-      {goal.takeOver ? null : owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
+      {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={setsCap ? () => setDialog("cap") : undefined} /></div> : null}
+      {goal.access === "team" ? null : owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
     </>
   ) : null;
 
-  const scene = JSON.stringify([goal?.id, goal?.state, plan.map(({ done }) => done), talking, lead?.key, anchored, planning, hidden, open, unfolded, !!away, shown.length, log.length, !!chat?.waiting, goal?.offer]);
+  /** Why the goal rests or for whom it waits, where the conversation ends. */
+  const note = !goal || ended ? null
+    : capped ? t("goalsCapOut", { cap: credits(goal.credits!.cap) })
+    : owner ? chat && (openPrompt >= 0 || goal.state === "waiting") ? mayAnswer ? t("goalsYouCanAnswer") : t("goalsWaitsForOwner", { name: owner }) : null
+    : goal.state !== "paused" ? null
+    : held >= 0 ? t("goalsPausedHeld", { title: promptTitle(chat!.prompts[held]!.prompt, locale) }) : t("goalsPausedWhy");
+  const scene = JSON.stringify([goal?.id, goal?.state, plan.map(({ done }) => done), talking, unfolded]);
   const waiting = !!goal && (goal.state === "waiting" || capped);
 
   return (
     <Glide scene={scene} className={cn("@container/pane relative", GOAL_NOW[waiting ? "waiting" : goal?.state ?? "active"])} {...chat?.drop}>
-      <div ref={root} className="flex min-h-[calc(100svh-var(--above,0px))] flex-col">
+      <div ref={root} className={cn("flex flex-col", talking ? "h-[calc(100svh-var(--above,0px))]" : "min-h-[calc(100svh-var(--above,0px))]")}>
         {chat?.dropping}
         {page.inline && !talking ? null : <GoalHeader
-          back={goal?.access === "team" ? "/goals?tab=team" : undefined}
+          back={goal?.access === "team" && isOrgAdminRole(role) ? "/goals?tab=team" : undefined}
           title={goal ? goal.title : t("goalsNewTitle")}
           badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} capped={capped} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(capped ? "goalsCapped" : owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
-          scrolled={scrolled}
+          scrolled={scrolled || pageScrolled}
           // While Waka starts the approved goal there is no talk left to drop.
           actions={!goal ? page.startOver && talking && !(starting && (working || turn.looking)) ? (
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={page.startOver}>{t("goalsStartOver")}</Button>
@@ -781,9 +428,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
             </p>
           ) : ended ? null : (
             <GoalActions
-              // The card of the member's own message leads, so the line that resumes the goal has no place.
-              paused={goal.state === "paused"} resumes={openPrompt >= 0 && !capped} busy={busy}
-              onPause={() => void act({ action: "pause" })} onResume={() => void act({ action: "resume" })} onStop={() => setDialog("stop")}
+              paused={goal.state === "paused"} busy={busy}
+              onPause={() => void act({ action: "pause" })} onStop={() => setDialog("stop")}
               onHandover={web && !goal.offer ? () => setDialog("handover") : undefined}
             />
           )}
@@ -802,51 +448,51 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           ) : null}
         </GoalHeader>}
         <div className={cn(
-          "mx-auto grid w-full max-w-[1104px] flex-1 gap-12 px-8 @max-[900px]/pane:grid-cols-1 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4",
+          "mx-auto grid min-h-0 w-full max-w-[1104px] flex-1 grid-rows-[minmax(0,1fr)] gap-12 px-8 @max-[900px]/pane:grid-cols-1 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4",
           goal ? "grid-cols-[minmax(0,688px)_280px] justify-between" : "grid-cols-[minmax(0,688px)] justify-center",
         )}>
           <div className="flex min-w-0 flex-col">
             {!talking && chat ? <GoalAsk chat={chat} /> : (
               <>
-                <div ref={stream} role="log" tabIndex={-1} aria-label={goal?.title ?? t("goalsNewTitle")} className="flex-1 pt-3 pb-5 outline-hidden @max-[640px]/pane:pb-3">
-                  {goal && ended ? <GoalResult goal={goal} /> : null}
-                  {goal?.earlier ? <Row id="earlier"><Link href={`/goals/${goal.earlier}`} className="justify-self-start text-sm leading-6 text-muted-foreground underline underline-offset-4 hover:text-foreground">{t("goalsEarlier")}</Link></Row> : null}
-                  {away ? (
+                <ChatMessages
+                  {...chat}
+                  surface="goal"
+                  label={goal?.title ?? t("goalsNewTitle")}
+                  messages={shown.map(({ message }) => message)}
+                  prompts={shown.map(({ prompt }) => prompt)}
+                  waiting={chat?.waiting && !behind}
+                  before={above}
+                  onScroll={({ target }) => setScrolled((target as HTMLElement).scrollTop > 4)}
+                >
+                  {note || (goal && (goal.offer || goal.takeOver)) ? (
                     <>
-                      {before.length ? (
-                        <DayRow id="before" label={dateLabel(away.at, timeZone, locale)} lines={[away.before ? t("goalsLastTime", { text: away.before }) : t("goalsBefore")]} quiet open={!!open.before} onToggle={() => toggle("before")}>
-                          {dayRows(before)}
-                        </DayRow>
+                      {note ? (
+                        <div>
+                          <p>{note}</p>
+                          {owner ? null : capped ? <div className="mt-3"><CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return raise(capCredits); }} /></div> : (
+                            <Button disabled={busy} focusableWhenDisabled className={cn("mt-3", ACT)} onClick={() => void act({ action: "resume" })}>
+                              <Play fill="currentColor" strokeWidth={0} />{t("remindersActionResume")}
+                            </Button>
+                          )}
+                        </div>
                       ) : null}
-                      <LeadRow id="away" recap text={awayText(t, away)} rest={goal?.progress && closing?.key !== "standing" ? <Rest text={goal.progress} /> : null}>
-                        <div className="relative -left-[84px] mt-4 w-[calc(100%+84px)] @max-[640px]/pane:left-0 @max-[640px]/pane:w-full">{dayRows(past, true, before.length ? away.at : undefined)}</div>
-                      </LeadRow>
-                      {closing ? leadRow(closing, true) : null}
+                      {goal?.offer ? <OfferRow owner={owner} name={goal.offer.name} busy={busy} onAccept={() => void accept()} onEnd={() => void act({ action: "offer", memberId: null })} />
+                        : goal?.takeOver ? <TakeOverRow text={goal.takeOver === "returned" ? t("goalsReturnedDesc") : t("goalsTakeOverDesc", { name: goal.owner.name })}><Button disabled={busy} focusableWhenDisabled className={ACT} onClick={() => void accept()}>{t(goal.takeOver === "returned" ? "remindersActionResume" : "goalsTakeOver")}</Button></TakeOverRow> : null}
                     </>
-                  ) : (
-                    <>
-                      {dayRows(past)}
-                      {moments(current.filter((item) => !isBelow(item)), firstToday ? t("goalsToday") : undefined)}
-                      {lead ? leadRow(lead, false) : null}
-                      {moments(current.filter(isBelow))}
-                    </>
-                  )}
-                  {typing}
-                  {goal?.offer ? <OfferRow owner={owner} name={goal.offer.name} busy={busy} onAccept={() => void accept()} onEnd={() => void act({ action: "offer", memberId: null })} />
-                    : goal?.takeOver ? <TakeOverRow text={goal.takeOver === "returned" ? t("goalsReturnedDesc") : t("goalsTakeOverDesc", { name: goal.owner.name })}><Button disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={() => void accept()}>{t(goal.takeOver === "returned" ? "remindersActionResume" : "goalsTakeOver")}</Button></TakeOverRow> : null}
-                </div>
-                <div className="sticky bottom-0 z-4 bg-background pt-3 pb-6 @max-[640px]/pane:pb-4">
+                  ) : null}
+                </ChatMessages>
+                <div className="pb-6 @max-[640px]/pane:pb-4">
                   {chat ? chat.composer : goal?.slackUrl ? (
-                    <a href={goal.slackUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: goal.state === "waiting" ? "default" : "outline" }), "@max-[640px]/pane:h-10 @max-[640px]/pane:w-full")}>
+                    <a href={goal.slackUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: !owner && goal.state === "waiting" ? "default" : "outline" }), "@max-[640px]/pane:h-10 @max-[640px]/pane:w-full")}>
                       <ExternalLink aria-hidden strokeWidth={1.7} />
-                      {t(goal.state === "waiting" ? "goalsAnswer" : "goalsOpenThread")}
+                      {t(!owner && goal.state === "waiting" ? "goalsAnswer" : "goalsOpenThread")}
                     </a>
                   ) : null}
                 </div>
               </>
             )}
           </div>
-          {goal ? <aside data-enter aria-label={t("goalsFacts")} className="sticky top-16 max-h-[calc(100svh-4rem)] self-start overflow-y-auto px-1 pt-5 pb-8 @max-[900px]/pane:hidden">{side}</aside> : null}
+          {goal ? <aside data-enter aria-label={t("goalsFacts")} className="overflow-y-auto px-1 pt-5 pb-8 @max-[900px]/pane:hidden">{side}</aside> : null}
         </div>
       </div>
       {goal ? (
@@ -864,7 +510,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
               });
           }} />
           <GoalShareDialog open={dialog === "share"} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
-          {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "cap", capCredits })} /> : null}
+          {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={raise} /> : null}
           {goal.credits ? <GoalCapDialog open={dialog === "accept"} credits={{ used: 0, cap: goal.credits.cap }} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "accept", capCredits })} /> : null}
         </>
       ) : null}
@@ -873,55 +519,6 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 }
 
 const STATUS = { active: "goalsActive", waiting: "goalsWaiting", paused: "goalsPaused", done: "goalsDone", stopped: "goalsStopped" } as const;
-
-/** A message in one line: its first words, else the name of its first file. */
-const messageLine = (message: UIMessage, label?: string) =>
-  plain(label ?? textOf(message).split("\n").find((line) => plain(line)) ?? "") || message.parts.find((part) => part.type === "file")?.filename || "";
-
-function awayText(t: ReturnType<typeof useLocale>["t"], { days, news }: { days: number; news: readonly unknown[] }) {
-  if (days === 1) return t("goalsAwayDay", { count: news.length });
-  return t(news.length === 1 ? "goalsAwayOne" : "goalsAway", { days, count: news.length });
-}
-
-/** What the member decided on a card, in one line. */
-function Note({ done, detail, children }: { done: boolean; detail?: { open: boolean; onToggle: () => void }; children: React.ReactNode }) {
-  const { t } = useLocale();
-  const Icon = done ? Check : X;
-  return (
-    <p className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
-      <span aria-hidden className="flex h-6 shrink-0 items-center"><Icon className="size-3.5" /></span>
-      <span className="min-w-0 break-words">
-        {children}
-        {detail ? <> <GoalLink aria-expanded={detail.open} onClick={detail.onToggle}>{t(detail.open ? "goalsHideCard" : "goalsShowCard")}</GoalLink></> : null}
-      </span>
-    </p>
-  );
-}
-
-/** What came of the goal, first on the page of one that ended. */
-export function GoalResult({ goal, plain: report = false }: { goal: GoalDetail; plain?: boolean }) {
-  const { t, locale } = useLocale();
-  const credits = useCredits();
-  const timeZone = useMemberTimeZone();
-  const { lead, rest, long } = headline(goal.result ?? goal.progress ?? "", locale);
-  const done = goal.state === "done";
-  const day = goal.endedAt ? dateLabel(goal.endedAt, timeZone, locale) : "";
-  return (
-    <div className={report ? "pt-6" : cn(ROW, WIDE, "pt-8 pb-12")}>
-      {report ? null : <Dot large />}
-      <div className="min-w-0">
-        <h2 tabIndex={-1} data-lead="" className="text-2.5xl leading-[34px] font-semibold tracking-[-0.01em] text-balance break-words outline-hidden"><Clauses text={lead && !long ? lead : goal.title} /></h2>
-        <p className="mt-2 text-md leading-[26px] text-muted-foreground tabular-nums">
-          {goal.credits ? t(done ? "goalsDoneUsed" : "goalsStoppedUsed", { time: day, used: credits(goal.credits.used) }) : t(done ? "goalsDoneOn" : "goalsStoppedOn", { time: day })}
-        </p>
-        <Markdown
-          source={long ? goal.result ?? goal.progress ?? "" : rest}
-          className="mt-5 text-md [&_table]:text-sm [&_td]:border-0 [&_td]:border-t [&_td]:border-divider-subtle [&_td]:h-[41px] [&_td]:py-2 [&_td]:pr-4 [&_td]:pl-0 [&_td]:align-top [&_td:first-child]:font-medium [&_td:nth-child(n+3)]:text-muted-foreground [&_th]:border-0 [&_th]:bg-transparent [&_th]:py-2 [&_th]:pr-4 [&_th]:pl-0 [&_th]:font-normal [&_th]:text-muted-foreground [&_tr:last-child_td]:border-b"
-        />
-      </div>
-    </div>
-  );
-}
 
 /** Where a new goal begins: one question, one message box. */
 function GoalAsk({ chat }: { chat: Pick<ChatParts, "draft" | "setDraft" | "send" | "failed" | "attached" | "blocked"> }) {
@@ -995,7 +592,7 @@ export function GoalHeader({ back = "/goals", title, badge, actions, scrolled, c
         <Link href={back} aria-label={t("goalsBack")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-ml-2 text-muted-foreground @min-[900px]/pane:hidden")}>
           <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.7} />
         </Link>
-        <h1 data-flip="title" className="line-clamp-2 min-w-0 text-sm font-semibold break-words @max-[900px]/pane:line-clamp-3 @max-[900px]/pane:text-md @max-[900px]/pane:leading-5">{title}</h1>
+        <h1 className="line-clamp-2 min-w-0 text-sm font-semibold break-words @max-[900px]/pane:line-clamp-3 @max-[900px]/pane:text-md @max-[900px]/pane:leading-5">{title}</h1>
         {badge}
         {actions ? <div className="ml-auto flex shrink-0 gap-1 @min-[900px]/pane:-mr-3">{actions}</div> : null}
       </div>
@@ -1008,15 +605,11 @@ export function GoalHeader({ back = "/goals", title, badge, actions, scrolled, c
 /** A handover that waits for its answer. The owner can take it back. The person it is offered to reads what changes and decides. */
 function OfferRow({ owner, name, busy, onAccept, onEnd }: { owner: string | null; name: string; busy: boolean; onAccept: () => void; onEnd: () => void }) {
   const { t } = useLocale();
-  if (!owner) return (
-    <Row id="offer" className="mt-4">
-      <p className="min-w-0 text-sm leading-6 break-words text-muted-foreground">{t("goalsOffered", { name })} <GoalLink disabled={busy} onClick={onEnd}>{t("goalsOfferTakeBack")}</GoalLink></p>
-    </Row>
-  );
+  if (!owner) return <p>{t("goalsOffered", { name })} <GoalLink disabled={busy} onClick={onEnd}>{t("goalsOfferTakeBack")}</GoalLink></p>;
   return (
     <TakeOverRow text={t("goalsOffer", { name: owner })}>
-      <Button disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onAccept}>{t("goalsOfferAccept")}</Button>
-      <Button variant="outline" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onEnd}>{t("goalsOfferDecline")}</Button>
+      <Button disabled={busy} focusableWhenDisabled className={ACT} onClick={onAccept}>{t("goalsOfferAccept")}</Button>
+      <Button variant="outline" disabled={busy} focusableWhenDisabled className={ACT} onClick={onEnd}>{t("goalsOfferDecline")}</Button>
     </TakeOverRow>
   );
 }
@@ -1024,23 +617,20 @@ function OfferRow({ owner, name, busy, onAccept, onEnd }: { owner: string | null
 /** What changes for whoever takes the goal over, above the buttons that decide. */
 function TakeOverRow({ text, children }: { text: string; children: React.ReactNode }) {
   return (
-    <Row id="offer" wide className="mt-4">
-      <div className="min-w-0">
-        <p className="max-w-[560px] leading-[26px] text-pretty break-words">{text}</p>
-        <div className="mt-3 flex flex-wrap gap-2">{children}</div>
-      </div>
-    </Row>
+    <div>
+      <p className="text-pretty">{text}</p>
+      <div className="mt-3 flex flex-wrap gap-2">{children}</div>
+    </div>
   );
 }
 
-/** Pause, hand over and stop. A paused goal is resumed from the line that says so, or from here while something else leads. */
-function GoalActions({ paused, resumes, busy, onPause, onResume, onHandover, onStop }: {
-  paused: boolean; resumes: boolean; busy: boolean; onPause: () => void; onResume: () => void; onHandover?: () => void; onStop: () => void;
+/** Pause, hand over and stop. A paused goal is resumed from the line that says so. */
+function GoalActions({ paused, busy, onPause, onHandover, onStop }: {
+  paused: boolean; busy: boolean; onPause: () => void; onHandover?: () => void; onStop: () => void;
 }) {
   const { t } = useLocale();
   const actions = [
-    ...(!paused ? [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]
-      : resumes ? [{ key: "resume", name: t("remindersActionResume"), Icon: Play, size: "size-4", run: onResume }] : []),
+    ...(paused ? [] : [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]),
     ...(onHandover ? [{ key: "handover", name: t("goalsHandover"), Icon: UserRound, size: "size-4", run: onHandover }] : []),
     { key: "stop", name: t("goalsStopConfirm"), Icon: Square, size: "size-3.5", run: onStop },
   ];

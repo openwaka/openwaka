@@ -309,6 +309,10 @@ export function collectMemberMemoryKeys(
 export const SLACK_PURGE_PREFIX = "openwaka:slack-purge";
 /** `chat_state_cache` prefix of the credit usage alerts already sent, keyed by `organizationId:` and what the alert is about. */
 export const USAGE_ALERT_PREFIX = "openwaka:usage-alert";
+/** `chat_state_cache` prefix of the question whether a recurring task is still needed, keyed by task ID. */
+export const QUIET_TASK_PREFIX = "openwaka:quiet-task";
+/** `chat_state_cache` prefix of when a Doc was last opened, keyed by Doc ID. It never says by whom. */
+export const DOC_OPENED_PREFIX = "openwaka:doc-opened";
 export type SlackPurgeJob = {
   organizationId: string;
   slackTeamId: string;
@@ -500,6 +504,8 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-script-org' AND cache_key = ${orgId}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_PURGE_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${USAGE_ALERT_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${QUIET_TASK_PREFIX} AND cache_key IN (SELECT id FROM reminder WHERE "organizationId" = ${orgId})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DOC_OPENED_PREFIX} AND cache_key IN (SELECT id FROM doc WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (SELECT 'openwaka:skill-card:' || id FROM skill_submission WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx

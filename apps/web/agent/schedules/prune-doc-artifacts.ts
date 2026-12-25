@@ -5,6 +5,7 @@ import { syncAllSites } from "../../lib/api/sites";
 import { pruneDocDomains } from "../../lib/api/doc-domain-cleanup";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { pruneBrowserSignIns } from "../../lib/browser-sign-in";
+import { pruneQuietTasks } from "../../lib/quiet-tasks";
 import { pruneExpiredSlackThreadCache } from "../lib/slack-thread-cache";
 
 export default defineSchedule({
@@ -19,6 +20,7 @@ export default defineSchedule({
     const erased = await pruneDocData();
     const { removed } = await pruneDocArtifacts(workspaceBlobStore());
     const prunedSlackThreads = await pruneExpiredSlackThreadCache().catch(() => 0);
+    await pruneQuietTasks().catch(() => console.warn("Could not prune questions about quiet tasks"));
     console.info("Pruned Doc artifacts", { removed });
     if (erased > 0) {
       console.info("Erased expired live Doc data", { erased });

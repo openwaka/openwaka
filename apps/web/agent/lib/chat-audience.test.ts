@@ -928,7 +928,7 @@ test("enabled Slack Connect external channels require explicit External opt-in f
           ? { action: args.actionId === "gmail.list_messages" ? gmailAction : shopifyAction }
           : name === "connector_list_actions"
             ? { actions: args.service === "gmail" ? [gmailAction] : [shopifyAction] }
-            : { actions: [shopifyAction, gmailAction, { actionId: "notion.search", service: "notion", operationType: "read" }] };
+            : { actions: [shopifyAction, gmailAction, { actionId: "posthog.run_query", service: "posthog", operationType: "read" }] };
         return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { structuredContent } }), {
           headers: { "content-type": "application/json" },
         });
@@ -1022,7 +1022,7 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     assert.deepEqual(search.actions.map((item: { service: string }) => item.service), ["shopify"]);
     assert.deepEqual(search.actions[0].accounts.map((acc: { name: string }) => acc.name), ["Partner Store"]);
     assert.equal(search.actions[0].required, "shop: string");
-    assert.equal("notes" in search, false);
+    assert.doesNotMatch(JSON.stringify(search), /posthog|"tip"/);
     assert.deepEqual(listed, ["shopify"]);
 
     const executed = await assembled.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx);

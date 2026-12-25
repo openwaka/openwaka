@@ -29,9 +29,10 @@ function typeNames(schema: unknown): string[] {
 
 /** The top-level fields every valid input has. Of alternative input forms, only what all of them require. */
 function requiredFields(schema: unknown): Map<string, unknown> {
-  const { required, properties, anyOf, oneOf } = record(schema) ?? {};
+  const { required, properties, anyOf, oneOf, allOf } = record(schema) ?? {};
   const fields = record(properties), found = new Map<string, unknown>();
   if (Array.isArray(required)) for (const name of required) if (typeof name === "string") found.set(name, fields?.[name]);
+  if (Array.isArray(allOf)) for (const part of allOf) for (const [name, field] of requiredFields(part)) found.set(name, fields?.[name] ?? field);
   for (const forms of [anyOf, oneOf]) {
     const [first, ...others] = Array.isArray(forms) ? forms.map(requiredFields) : [];
     for (const [name, field] of first ?? []) if (others.every(form => form.has(name))) found.set(name, fields?.[name] ?? field);

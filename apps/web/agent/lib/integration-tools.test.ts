@@ -134,11 +134,13 @@ test("action search adds arguments and tips without risking the hits", async t =
       hit("forms.edit", { inputSchema: { oneOf: [form("insert_content"), form("replace_content")] } }),
       hit("forms.move", { inputSchema: { ...schema, required: ["pageId"], anyOf: [{ required: ["title", "rows"] }, { required: ["title", "size"] }] } }),
       hit("forms.find", { inputSchema: { ...schema, required: undefined, anyOf: [{ required: ["pageId"] }, { required: ["title"] }] } }),
+      hit("forms.join", { inputSchema: { properties: { pageId: { type: "string" }, icon: { type: "object" } }, allOf: [{ required: ["pageId"] }, { required: ["size"], properties: { size: { type: "integer" } } }] } }),
     );
     assert.deepEqual(hints, [
       { required: "pageId: string, type: string", other: "insert_content, replace_content" },
       { required: "pageId: string, title: string", other: "icon, properties, rows, size, loose, cover" },
       { other: "pageId, icon, properties, rows, size, title, loose, cover" },
+      { required: "pageId: string, size: integer", other: "icon" },
     ]);
   });
 

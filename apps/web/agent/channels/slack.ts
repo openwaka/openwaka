@@ -68,9 +68,9 @@ import {
 import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { deliverFinalReply } from "../lib/final-reply";
+import { deliverFinalReply, RefusedDelivery } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
-import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -453,7 +453,7 @@ async function postOpening(ctx: ChannelEventContext<SlackEventContext>, tool: st
   }
 }
 
-async function scheduledDelivery(ctx: ChannelEventContext<SlackEventContext>, segmentId: string) {
+async function scheduledDelivery(ctx: SlackDelivery, segmentId: string) {
   const auth = ctx.session.auth.current;
   const target = slackDeliveryTarget(auth?.attributes, ctx.channel.slack);
   if (!auth || !target || auth.attributes.slackTeamId !== ctx.channel.state.installationTeamId) throw new Error("slack_thread_unavailable");
@@ -462,10 +462,30 @@ async function scheduledDelivery(ctx: ChannelEventContext<SlackEventContext>, se
   return { recipient: await requireScheduledSlackAudience({ current: auth }, room), internal: teamAudience(room.audience) };
 }
 
-async function postScheduledFailure(ctx: ChannelEventContext<SlackEventContext>, segmentId: string, text: string) {
+async function postScheduledFailure(ctx: SlackDelivery, segmentId: string, text: string) {
   if (!(await scheduledDelivery(ctx, segmentId)).recipient) {
     await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(text));
   }
+}
+
+/** A saved reply goes through the same formatting, transport and receipt as a new one. */
+export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: string, value: string, internal: boolean, key: string) {
+  const auth = ctx.session.auth.current!;
+  const { eventHeading, eventRunId, goalId } = auth.attributes;
+  const { text, table } = await slackReplyMarkdown(ctx,
+    eventHeading ? eventHeading + "\n\n" + value : value + await unfinishedRunLine(segmentId, true), internal);
+  const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
+  try {
+    await deliverFinalReply("slack", async () => {
+      await postCompletedSlackReply(ctx.channel, table ?? text);
+      // Eve silently drops posts to a deleted thread.
+      if ("deletedThreadTs" in ctx.channel.state && ctx.channel.state.deletedThreadTs) throw new Error("Missing Slack receipt");
+    }, undefined, agentActor(auth, key), retry);
+  } catch (error) {
+    if (!eventRunId && !goalId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "slack");
+    return failScheduledRun(segmentId, "slack_send_failed", (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown), value);
+  }
+  await finishScheduledRun(segmentId, null, scheduledDeliveryParts(segmentId, value, []));
 }
 
 // Once a turn requires review, a subsequent directory lookup cannot make its output public.
@@ -499,7 +519,9 @@ async function checkReplyAudience(ctx: ChannelEventContext<SlackEventContext>, t
   return { review: state.wakaExternal, internal: !state.wakaExternal && state.wakaInternal === true };
 }
 
-async function slackReplyMarkdown(ctx: ChannelEventContext<SlackEventContext>, value: string, internal: boolean, footer = "") {
+type SlackDelivery = { channel: SlackEventContext; session: { auth: MemberAuth } };
+
+async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: boolean, footer = "") {
   const { orgId, slackTeamId } = ctx.session.auth.current?.attributes ?? {};
   // Slack Connect can allow automatic delivery without granting directory access.
   const mentions = internal && !externalTurn(ctx) && !isExternalSlackSender(ctx.session.auth) &&
@@ -1127,7 +1149,7 @@ const slack = slackChannel({
           );
           return;
         }
-        const { eventRunId, eventHeading } = auth.attributes;
+        const { eventRunId } = auth.attributes;
         if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
         try {
           const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
@@ -1136,18 +1158,17 @@ const slack = slackChannel({
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
-            const { text, table } = await slackReplyMarkdown(ctx,
-              eventHeading ? eventHeading + "\n\n" + data.value : data.value + await unfinishedRunLine(segmentId, true), internal);
-            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text),
-              undefined, agentActor(auth, ctx.session.id + ":" + data.partId), eventRunId && !eventHeading ? "rate-limit" : undefined);
+            return await postScheduledSlackResult(ctx, segmentId, data.value, internal, ctx.session.id + ":" + data.partId);
           }
-          await finishScheduledRun(segmentId, null, recipient ? [] : scheduledDeliveryParts(segmentId, data.value, []));
+          await finishScheduledRun(segmentId, null);
         } catch (error) {
           const reason = error instanceof Error && /^slack_[a-z_]+$/.test(error.message) ? error.message : "slack_send_failed";
           if (reason === "slack_send_failed") {
             await failScheduledRun(segmentId, reason, (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown));
-          } else {
+          } else if (reason.startsWith("slack_preview_")) {
             await finishScheduledRun(segmentId, reason);
+          } else {
+            await withholdScheduledRun(segmentId, reason, data.value);
           }
         }
       },

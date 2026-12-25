@@ -80,6 +80,15 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
+export function fetchEventHandlers(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers`);
+}
+
+/** Where an event automation can send its results. Slow for a team with many Slack channels. */
+export function fetchEventDestinations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+}
+
 export function fetchOrgGoals(orgId: string) {
   return getJson(`/api/orgs/${orgId}/goals`);
 }
@@ -104,6 +113,15 @@ export function changeOrgGoal(orgId: string, goalId: string, change: { action: "
 
 export function reminderDetailUrl(orgId: string, reminderId: string, runId?: string | null) {
   return `/api/orgs/${orgId}/reminders/${reminderId}${runId ? `?run=${encodeURIComponent(runId)}` : ""}`;
+}
+
+/** Where a shared chat's results go. Asks the chat app for the room's name, so only the form requests it. */
+export function reminderRoomUrl(orgId: string, reminderId: string) {
+  return `${reminderDetailUrl(orgId, reminderId)}?room=1`;
+}
+
+export async function fetchReminderRoom(orgId: string, reminderId: string) {
+  return getJson(reminderRoomUrl(orgId, reminderId));
 }
 
 export async function fetchOrgReminder(orgId: string, reminderId: string, runId?: string | null) {

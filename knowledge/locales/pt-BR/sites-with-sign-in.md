@@ -2,7 +2,7 @@
 id: sites-with-sign-in
 title: Sites com login
 summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e registram dados que ficam guardados. Veja quem acessa o quê e como mudar, restaurar ou excluir o site.
-source: 6e5099d5037d
+source: 18121c1b761f
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 ## Disponibilidade e pré-requisitos
 
 - Os sites com login precisam ser ativados para a sua equipe. Se a Waka disser que não pode criar um, fale com quem cuida da sua instalação.
-- Peça em uma conversa direta com a Waka ou em uma sala que só a sua equipe pode ler. Salas com convidados ou outras empresas, tarefas agendadas e automações por evento não podem criar nem mudar esses sites.
+- Peça em uma conversa direta com a Waka ou em uma sala que só a sua equipe pode ler. Salas com convidados ou outras empresas e automações não podem criar nem mudar esses sites.
 - Quem criou o site e os admins da equipe podem mudar, restaurar, compartilhar ou excluir o site, e cuidar dos clientes e dos dados pelo chat.
 
 ## Como usar

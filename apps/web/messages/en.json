@@ -3,6 +3,18 @@
     "limitError": "The billing-period limit must cover at least one top-up ({price}).",
     "thresholdError": "Choose a threshold below the number of credits in the selected pack."
   },
+  "ScheduledTasks": {
+    "firstRun": "First run {time}",
+    "privateWeb": "Private Web chat with Waka",
+    "privateChat": "Private {app} chat with Waka",
+    "thread": "original thread",
+    "current": "this thread",
+    "post": "new top-level channel post",
+    "teamsPost": "new Teams message on each run",
+    "group": "group chat",
+    "channel": "channel",
+    "preview": "First sent to the creator’s Slack DM for review"
+  },
   "Landing": {
     "signIn": "Sign in",
     "openConsole": "Open console",
@@ -431,7 +443,7 @@
       "report": {
         "line": "Mon, 9 AM · Your weekly report is ready",
         "title": "Store report, week 3 of November",
-        "meta": "Scheduled task · Mondays at 9 AM"
+        "meta": "Automation · Mondays at 9 AM"
       },
       "more": "More",
       "memory": {
@@ -581,8 +593,8 @@
           "a": "Connect your store, ad accounts, email, CRM, analytics or document tools in Integrations. Sign in or add an API key, and disconnect whenever you like. For internal tools, add a custom MCP server. Waka also has built-in access to web research and company, e-commerce, SEO, financial and social media data through AIsa."
         },
         {
-          "q": "How do scheduled tasks work?",
-          "a": "Tell Waka what to do and when in web chat, WhatsApp, Telegram or Slack. You can also use Scheduled tasks in the console. Run a task once, daily, on weekdays, weekly, monthly or as often as every 10 minutes. Results go back to the original conversation. WhatsApp only allows replies within 24 hours of your last message."
+          "q": "How do automations work?",
+          "a": "Tell Waka what to do and when in web chat, WhatsApp, Telegram or Slack. You can also use Automations in the console. Run a task once, daily, on weekdays, weekly, monthly or as often as every 10 minutes. A task can also start when something happens, such as a new email in your connected Gmail. Results go back to the original conversation. WhatsApp only allows replies within 24 hours of your last message."
         },
         {
           "q": "Can Waka follow our team’s process?",
@@ -640,7 +652,7 @@
             "blurb": "Save team preferences and reuse a process"
           },
           "scheduled": {
-            "menu": "Scheduled tasks",
+            "menu": "Automations",
             "blurb": "Set up recurring reports"
           }
         },
@@ -731,7 +743,7 @@
           },
           {
             "k": "When it works",
-            "v": "When you ask, or on the schedule you set"
+            "v": "When you ask, on a schedule you set, or when something happens"
           }
         ]
       },
@@ -764,7 +776,7 @@
       },
       "approvals": {
         "title": "You approve sensitive actions.",
-        "body": "Waka asks the person who made the request before sending an email, deleting data, requesting payment or setting up a recurring task. A chat instruction can’t override those rules, and a scheduled task can’t approve itself."
+        "body": "Waka asks the person who made the request before sending an email, deleting data, requesting payment or setting up a recurring task. A chat instruction can’t override those rules, and an automation can’t approve its own actions."
       },
       "team": {
         "title": "What’s shared and what stays private?",
@@ -812,7 +824,7 @@
         },
         {
           "q": "What can't Waka do yet?",
-          "a": "Telegram supports private chats only. For group work, mention @Waka in Slack. Web chat accepts files but can’t transcribe audio attachments. Waka starts when you ask or when a task is due. External events can’t trigger a task."
+          "a": "Telegram supports private chats only. For group work, mention @Waka in Slack. Web chat accepts files but can’t transcribe audio attachments."
         },
         {
           "q": "What does it cost?",
@@ -1200,7 +1212,7 @@
           "No credit card required",
           "Up to 100 team members",
           "Chat on the web, Slack, Telegram and WhatsApp. WhatsApp AI chat supports numbers from Brazil, Türkiye, the EU and the EEA.",
-          "Built-in skills, integrations catalog, custom MCP servers, scheduled tasks, and shared Docs"
+          "Built-in skills, integrations catalog, custom MCP servers, automations, and shared Docs"
         ],
         "steps": {
           "signup": "{credits} credits to start",
@@ -1318,7 +1330,7 @@
         },
         {
           "title": "What happens at zero",
-          "body": "Waka pauses until an admin adds credits. Scheduled tasks missed while the balance is zero won’t run later."
+          "body": "Waka pauses until an admin adds credits. Scheduled automations missed while the balance is zero won’t run later."
         }
       ]
     },
@@ -1327,7 +1339,7 @@
       "items": [
         {
           "q": "What do credits pay for?",
-          "a": "Credits cover model usage for replies, tool calls and scheduled tasks. Paid web and e-commerce data lookups also use credits. When approval is required, Waka shows the estimated cost first. Waka doesn’t charge extra to connect accounts or custom MCP servers."
+          "a": "Credits cover model usage for replies, tool calls and automations that use AI. Paid web and e-commerce data lookups also use credits. When approval is required, Waka shows the estimated cost first. Waka doesn’t charge extra to connect accounts or custom MCP servers."
         },
         {
           "q": "Do unused credits expire?",

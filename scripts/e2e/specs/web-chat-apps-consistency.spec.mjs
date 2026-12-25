@@ -97,7 +97,7 @@ async function connectAll(t, admin, team) {
   const number = String(Date.now()).slice(-9);
   await t.query('INSERT INTO whatsapp_binding ("memberId", "waUserId", "boundAt", "teamNumber") VALUES ($1, $2, now(), $3)', [id, "55" + number, t.stack.env.WHATSAPP_DISPLAY_NUMBER]);
   await t.query('INSERT INTO telegram_binding ("memberId", "telegramUserId", "boundAt") VALUES ($1, $2, now())', [id, number]);
-  await t.query('INSERT INTO imessage_binding ("memberId", handle, "threadId", line, "boundAt") VALUES ($1, $2, $3, $4, now())', [id, "+14155550123", "linq:" + randomUUID(), line]);
+  await t.query('INSERT INTO imessage_binding ("memberId", handle, "threadId", line, "boundAt") VALUES ($1, $2, $3, $4, now())', [id, "+15" + number, "linq:" + randomUUID(), line]);
   await t.query(`INSERT INTO slack_connection (id, "organizationId", "slackTeamId", "slackTeamName", "appId", "botUserId", "botTokenSealed", "createdById", "updatedAt")
     VALUES ($1, $2, $3, 'Northwind', 'AAPP', 'UBOT', 'sealed', $4, now())`, [randomUUID(), team.id, "T" + number, admin.userId]);
   await t.query('INSERT INTO teams_connection (id, "organizationId", "teamsTenantId", "createdById", "botId", "serviceUrl") VALUES ($1, $2, $3, $4, $5, $6)',

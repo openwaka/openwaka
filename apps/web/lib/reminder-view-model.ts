@@ -1,6 +1,6 @@
 import type { Locale } from "@/lib/locale";
 /**
- * Pure helpers for scheduled task lists, calendars and details: filters, weekly calendar cells and duration
+ * Pure helpers for the Automations list, calendar and details: filters, weekly calendar cells and duration
  * formatting.
  * Use the same database-free @waka/db functions as the scheduler for slots and time zone conversion.
  */
@@ -15,13 +15,14 @@ import {
 import { runNotSent, type RunStatus } from "@waka/db/turn-outcome";
 
 import { reasonParts } from "@/lib/channel-view";
+import { sourceState, type EventItem } from "@/lib/event-view-model";
 import type { ReminderItem, SimulationRecord } from "@/lib/state";
 
 /** Active tasks use the latest run. A completed one-time task uses the run from its scheduled slot. */
 export function latestRunProblem(item: Pick<ReminderItem, "status" | "simulationHistory">) {
   const run = item.status === "completed" ? item.simulationHistory.find((run) => run.trigger === "schedule")
     : item.status === "active" ? item.simulationHistory[0] : undefined;
-  if (run?.status === "unknown" && reasonParts(run.reason).code === "teams_delivery_unknown") return run;
+  if (run?.status === "unknown" && reasonParts(run.reason).code.endsWith("_delivery_unknown")) return run;
   return run && runNotSent(run.status) ? run : undefined;
 }
 
@@ -29,6 +30,66 @@ export function failingRun(item: Pick<ReminderItem, "status" | "simulationHistor
   const problem = latestRunProblem(item);
   return problem?.status === "unknown" ? undefined : problem;
 }
+
+// ---- Automations list ----
+
+/** One row of the list. A reminder starts on a schedule, an event handler starts when something happens. */
+export type Automation = ReminderItem | EventItem;
+
+export function isEvent(item: Automation): item is EventItem {
+  return "source" in item;
+}
+
+/** The default order: the newest first, whatever starts it. */
+export function mergeAutomations(reminders: readonly ReminderItem[], events: readonly EventItem[]): Automation[] {
+  return [...reminders, ...events].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+/**
+ * Whether an automation needs attention: its last run failed, or its event source stopped sending events. Waka pauses
+ * an event automation after three failures, so its error counts until a run succeeds or someone resumes it.
+ */
+export function isFailing(item: Automation): boolean {
+  return isEvent(item) ? Boolean(sourceState(item.source).problem || item.lastError) : Boolean(failingRun(item));
+}
+
+/** What starts the listed automations. `system` replaces the list with Waka's own routines. */
+export type TriggerFilter = "all" | "schedule" | "event" | "system";
+
+export function matchesTrigger(item: Automation, filter: TriggerFilter): boolean {
+  return filter === "all" || isEvent(item) === (filter === "event");
+}
+
+export type StatusFilter = "all" | "active" | "failing" | "paused" | "cancelled";
+
+export function matchesStatus(item: Automation, filter: StatusFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "failing") return isFailing(item);
+  return item.status === filter;
+}
+
+export function matchesSearch(item: Automation, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return [item.title, item.instruction, isEvent(item) ? item.source.name : ""].some((text) => text.toLowerCase().includes(q));
+}
+
+/** Runs with problems come first. Typed by RunStatus, so every status has a rank and none needs a fallback. */
+const LAST_RUN_RANK: Record<RunStatus, number> = { failed: 0, missed: 0, unknown: 1, running: 2, pending: 2, awaiting_continuation: 2, awaiting_reply: 2, delivered: 3, completed: 3, skipped: 4 };
+
+export type SortKey = "title" | "nextRun" | "lastRun";
+
+/** Sort by title, next run (active schedules only, events last) or last run (failures and missed runs first). */
+export const SORT_COLUMNS: { id: SortKey; sortValue: (item: Automation) => string | number | null }[] = [
+  { id: "title", sortValue: (item) => item.title },
+  { id: "nextRun", sortValue: (item) => (!isEvent(item) && item.status === "active" && item.nextRunAt ? Date.parse(item.nextRunAt) : null) },
+  {
+    id: "lastRun",
+    sortValue: (item) => {
+      const run = isEvent(item) ? item.lastRun : item.simulationHistory[0];
+      return run ? LAST_RUN_RANK[run.status] : null;
+    },
+  },
+];
 
 /** For an unconfigured or unlinked channel, show Reconnect in run history. It opens Chat apps so the user can fix the channel and retry. */
 const CHANNEL_REASONS = new Set([

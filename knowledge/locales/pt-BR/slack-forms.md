@@ -2,7 +2,7 @@
 id: slack-forms
 title: Coletar respostas no Slack
 summary: Peça à Waka um formulário para você ou sua equipe. Todos na conversa podem ver quem enviou cada resposta.
-source: 6d776a8843c8
+source: 4f03e4a77592
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ A Waka pode pedir vários dados de uma vez ou fazer as mesmas perguntas a vária
 
 ## Disponibilidade e pré-requisitos
 
-Use uma DM ou um canal ou DM em grupo que a Waka tenha verificado como interno. Só membros plenos do espaço de trabalho que participam da conversa podem responder. Não há formulários em tarefas agendadas nem em conversas com convidados ou outras organizações.
+Use uma DM ou um canal ou DM em grupo que a Waka tenha verificado como interno. Só membros plenos do espaço de trabalho que participam da conversa podem responder. Não há formulários em automações nem em conversas com convidados ou outras organizações.
 
 ## Como usar
 

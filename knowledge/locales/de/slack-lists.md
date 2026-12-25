@@ -2,7 +2,7 @@
 id: slack-lists
 title: Aufgaben in einer Slack-Liste verfolgen
 summary: Erstellen Sie eine Slack-Liste mit Zuständigkeiten und Fristen, ergänzen Sie Anfragen, haken Sie Aufgaben ab und finden Sie überfällige Aufgaben. Wer darf die Liste sehen und bearbeiten?
-source: 68f2b4e5035f
+source: 2e74028ee8ed
 ---
 
 ## Überblick
@@ -22,7 +22,7 @@ Fragen Sie in einem internen [Slack](channel-slack.md)-Chat mit ausschließlich 
 ## Grenzen
 
 - Sie und Waka brauchen Zugriff. In Kanälen und Gruppen-DMs muss die Liste dort sichtbar sein. Waka darf sie nur bearbeiten, wenn Sie das dürfen und keine externen oder ungeprüften Freigaben bestehen.
-- In Slack Connect, Chats mit Gästen und geplanten Aufgaben sind Listen nicht verfügbar.
+- In Slack Connect, Chats mit Gästen und Automatisierungen sind Listen nicht verfügbar.
 - Waka fügt bis zu 50 Zeilen auf einmal hinzu und kann Text, Zahlen, Daten, Kontrollkästchen, Auswahlwerte, Vollmitglieder des Workspace und Links eintragen. Andere Spalten sind schreibgeschützt. Lange Werte können gekürzt erscheinen.
 
 ## Häufige Irrtümer

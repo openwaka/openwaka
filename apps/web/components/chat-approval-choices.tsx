@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { alwaysApproved } from "@/lib/connector-always-approve";
-import { batchCopy, type webBatchCard } from "@/lib/batch-selection";
+import { batchCopy, ROW_BREAK, type webBatchCard } from "@/lib/batch-selection";
 import { APPROVAL_COPY, inferApprovalLocale } from "@/lib/approval-copy";
 import type { Locale } from "@/lib/locale";
 import { Check, X } from "lucide-react";
@@ -223,13 +223,24 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
     <fieldset disabled={disabled} className="mt-3 min-w-0" data-slot="chat-batch-approval">
       <legend className="whitespace-pre-line font-medium">{unescape(card.heading)}</legend>
       <div className="mt-2 divide-y divide-border">
-        {card.rows.map((row, i) => (
-          <label key={i} className="flex items-start gap-3 py-2 leading-6">
-            <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
-              onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
-            <span className="min-w-0 wrap-anywhere">{i + 1}. {unescape(row)}</span>
-          </label>
-        ))}
+        {card.rows.map((row, i) => {
+          // Split before unescaping: "<br>" written in a message is still escaped here.
+          const [head, ...message] = row.split(ROW_BREAK).map(unescape);
+          return (
+            <label key={i} className={cn("flex items-start gap-3 leading-6", message.length ? "py-4" : "py-2")}>
+              <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
+                onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
+              <span className="min-w-0 wrap-anywhere">
+                <span className={message.length ? "font-medium" : undefined}>{i + 1}. {head}</span>
+                {message.length ? (
+                  <span className="mt-1 flex flex-col gap-2 text-sm leading-6 text-muted-foreground">
+                    {message.join("\n").split("\n\n").map((paragraph, at) => <span key={at} className="whitespace-pre-line">{paragraph}</span>)}
+                  </span>
+                ) : null}
+              </span>
+            </label>
+          );
+        })}
       </div>
       <div className="mt-3 flex gap-2">
         <button type="button" disabled={!selected.length} className={cn(BASE_BUTTON, ACTIVE_TONE.primary, "disabled:opacity-50")}

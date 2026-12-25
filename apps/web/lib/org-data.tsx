@@ -5,6 +5,8 @@ import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 
 import {
   fetchBrowserSignIns,
+  fetchEventDestinations,
+  fetchEventHandlers,
   fetchOrgActivity,
   fetchOrgBilling,
   fetchOrgBillingBalance,
@@ -12,7 +14,9 @@ import {
   fetchOrgGoal,
   fetchOrgGoals,
   fetchOrgReminder,
+  fetchReminderRoom,
   reminderDetailUrl,
+  reminderRoomUrl,
   fetchOrgSetup,
   fetchOrgSkill,
   fetchOrgSkillCommands,
@@ -80,9 +84,12 @@ export const orgResources = {
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
   activity: (orgId: string) => api(`${base(orgId)}/activity`, () => fetchOrgActivity(orgId)),
+  eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
+  eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
   goals: (orgId: string) => api(`${base(orgId)}/goals`, () => fetchOrgGoals(orgId)),
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
+  reminderRoom: (orgId: string, reminderId: string) => api(reminderRoomUrl(orgId, reminderId), () => fetchReminderRoom(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
   skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),
@@ -237,6 +244,7 @@ function orgResourcesForHref(href: string, orgId: string | null, role: string | 
   if (path === "/skills") return [orgResources.skills(orgId)];
   if (path === "/activity") return [orgResources.activity(orgId)];
   if (path === "/goals") return [orgResources.goals(orgId)];
+  if (path === "/reminders") return [orgResources.eventHandlers(orgId)];
   const detail = path.match(/^\/(goals|reminders|skills)\/([^/]+)$/);
   if (detail) {
     const id = decodeURIComponent(detail[2]);

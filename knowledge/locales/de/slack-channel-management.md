@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Slack-Kanäle verwalten und Verfügbarkeit prüfen
 summary: Kanäle erstellen oder archivieren, Themen ändern, Personen einladen oder entfernen, Waka beitreten oder austreten lassen und den Slack-Status von Kollegen prüfen.
-source: 9a51aa47d379
+source: e6e2094ab90d
 ---
 
 ## Überblick
@@ -41,7 +41,7 @@ Bei gleichen Namen fragt Waka nach, wen Sie meinen. Eine @Erwähnung ist eindeut
 - Mit anderen Unternehmen geteilte Kanäle und Gruppenchats können Sie nicht als Kanäle verwalten. Admins können Waka trotzdem über einen anderen Chat oder unter „Chat-Apps“ zu einem öffentlichen geteilten Kanal hinzufügen. Die Karte weist dann darauf hin, dass Personen außerhalb des Teams Wakas Beiträge sehen.
 - Admins können [Slack-Einstellungen](change-settings-in-chat.md) in jedem verifizierten internen Chat verwalten, auch in Gruppen-DMs. Gruppen sehen öffentliche Kanäle, den aktuellen Kanal und die Anzahl ausgelassener privater Kanäle. Nennen Sie einen anderen privaten Kanal, sehen alle im Chat seinen Namen auf der Karte.
 - Waka kann den allgemeinen Kanal nicht archivieren und keine Kanäle umbenennen oder löschen.
-- Geplante Aufgaben können weder Kanäle verwalten noch die Verfügbarkeit prüfen.
+- Automatisierungen können weder Kanäle verwalten noch die Verfügbarkeit prüfen.
 - Kanalnamen haben keine Leerzeichen und höchstens 80 Zeichen.
 
 ## Häufige Irrtümer

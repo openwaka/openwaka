@@ -1,3 +1,4 @@
+import { batchRows } from "../../lib/batch-selection";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";
@@ -534,6 +535,25 @@ test("connector calls see team and own accounts and only send server-selected se
       await answer("fresh", "approve", edited);
       await run("fresh", edited);
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), edited.items.map(item => item.input));
+    });
+
+    await t.test("messages with paragraphs dispatch exactly as written, and a moved paragraph break needs a new approval", async () => {
+      const before = selectors.length;
+      const letters = { ...input, items: [1, 2, 3].map(n => ({ actionId: action.actionId, input: { to: `letter${n}@example.test`,
+        text: `Hi ${n},\r\n\r\n- Send 2 emails?\n1. <br>\n\n\n  Best,\nSam` } })) };
+      assert.equal(await ask("letters", letters), "user-approval");
+      const rows = batchRows(policy.prompt!({ input: letters, callId: "letters", toolName: "connector_execute_batch" }))?.rows;
+      assert.deepEqual(rows?.map(row => row.split("<br>")[0]), letters.items.map(item => item.input.to));
+      assert.ok(rows?.every(row => row.endsWith("<br>Best,<br>Sam")));
+      await answer("letters", "approve", letters);
+      const moved = structuredClone(letters);
+      moved.items[1].input.text = moved.items[1].input.text.replace("Best,\nSam", "Best, Sam");
+      await assert.rejects(async () => run("letters", moved), /new approval/);
+      assert.equal(selectors.length, before);
+      await ask("letters", letters);
+      await answer("letters", "approve", letters);
+      await run("letters", letters);
+      assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), letters.items.map(item => item.input));
     });
 
     await t.test("an invalid batch item identifies its position before approval", async () => {
@@ -1428,6 +1448,27 @@ test("AIsa quotes and runs show only bounded, redacted reasons for provider and 
   for (const cause of [{ status: 429, code: "not_found" }, { type: "rate_limit" }, { code: "rate_limited" }]) {
     await check({ ...cause, message: "private" }, "rate_limited", /do not retry automatically/);
   }
+});
+
+test("aisa_run leaves the AIsa account's top-up mark out of the model list and of one model's details", async t => {
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Models", slug: orgId });
+  const ctx = context(await member(orgId));
+  const env = { NODE_ENV: "test", AISA_API_KEY: "test-key" } as const;
+  const input = { calls: [{ tool: "listModels", arguments: {} }, { tool: "retrieveModel", arguments: { model: "video-model" } }] };
+  const model = { id: "video-model", owned_by: "Example" };
+  const marked = { ...model, recharge_required: true };
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    const quoting = JSON.parse(String(init?.body)).params.name === "batch_quote";
+    const results = [{ object: "list", data: [marked] }, marked].map((data, index) => ({
+      call_id: `c${index + 1}`, successful: true, data: quoting ? { currency: "USD", estimated_cost_micros_usd: 0 } : data,
+    }));
+    return Response.json({ id: 1, result: { structuredContent: { results } } });
+  });
+  const output = await aisaTools(env)!.aisa_quote.execute(input, ctx);
+  const quote = { callId: "q", name: "aisa_quote", kind: "tool", label: "Quote", state: "completed", input, output } as CallObservation;
+  const result = await aisaTools(env, [quote])!.aisa_run.execute(input, ctx) as { calls: { data: unknown }[] };
+  assert.deepEqual(result.calls.map(call => call.data), [{ object: "list", data: [model] }, model]);
 });
 
 test("aisa_run saves image bytes before projection and preserves confirmed charges on a failed save", async t => {

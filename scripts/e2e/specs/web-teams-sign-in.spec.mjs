@@ -242,6 +242,19 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     await profile.getByRole("status").filter({ hasText: "Sign in the way you usually do" }).waitFor({ timeout: 120_000 });
     await t.screenshot(profile, "login-before-connecting", { caption: "The sign-in page says to use the usual way before another Microsoft account is connected." });
     t.assert.equal(await profile.getByRole("button", { name: labels.en, exact: true }).count(), 1);
+    // Back on the profile, connecting goes on by itself. It does so once, and only for the person who asked for it.
+    const second = { oid: randomUUID(), name: "Morgan elsewhere", email: t.uid("morgan-") + "@example.test", acct: 0, xms_edov: true };
+    await microsoft.pickAccount(profile, second);
+    await t.signInInBrowser(profile, admin.email, profile.url());
+    await profile.getByRole("link", { name: second.name, exact: true }).click({ timeout: 120_000 });
+    await profile.getByText("Microsoft account connected", { exact: true }).waitFor({ timeout: 120_000 });
+    t.assert.equal((await t.query('SELECT 1 FROM account WHERE "userId" = $1', [admin.userId])).length, 2);
+    await profile.reload();
+    await profile.getByText("Connected", { exact: true }).waitFor();
+    await profile.setViewportSize({ width: 390, height: 844 });
+    await t.screenshot(profile, "profile-connected-phone", { caption: "After signing in again the second account is connected without another click." });
+    await profile.setViewportSize({ width: 1280, height: 900 });
+    await profile.context().clearCookies({ name: /session/ });
     // With no Microsoft account connected, signing in with one would open another Waka account.
     await profile.goto(tls.origin + "/login?next=%2Faccount&connect=microsoft");
     await profile.getByRole("status").filter({ hasText: "Sign in the way you usually do" }).waitFor({ timeout: 120_000 });
@@ -260,7 +273,7 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     // The reload after connecting reports nothing.
     const outcomes = () => t.posthog.events.filter(({ event }) => event === "waka_account_link").map(({ properties }) => (
       [properties.provider, properties.stage, properties.reason].filter(Boolean).join(" "))).sort();
-    const expected = [...Array(4).fill("microsoft started"), "microsoft completed", "microsoft failed account", "microsoft failed other", "microsoft failed expired"].sort();
+    const expected = [...Array(5).fill("microsoft started"), ...Array(2).fill("microsoft completed"), "microsoft failed account", "microsoft failed other", "microsoft failed expired"].sort();
     await t.waitFor(() => outcomes().length >= expected.length, { timeout: 30_000, message: "account link events" });
     t.assert.deepEqual(outcomes(), expected);
     for (const page of pages) t.assert.deepEqual(page.errors, []);

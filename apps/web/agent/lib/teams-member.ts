@@ -1,15 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import { db, requireRow, tables, transaction, type Database } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
-import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
+import type { TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { acceptLanguageLocale, isLocale } from "../../lib/locale";
+import { withOrg } from "../../lib/org-link";
 import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
+import { claimNotice } from "./notice-limit";
+import { withPrivateChatLink } from "./teams-private-chat";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
 const identifier = z.string().min(1).refine(value => value.trim() === value);
@@ -29,10 +32,25 @@ const refusal = {
 
 // Sent only to verified people in this organization. An external room gets the general refusal, without names.
 const restricted = {
-  en: { ask: (names: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask ${names}.`, admin: "a Waka team admin", or: " or " },
-  zh: { ask: (names: string) => `Waka 团队管理员限制了可以在 Teams 中使用 Waka 的人。如需使用，请联系${names}。`, admin: " Waka 团队管理员", or: " 或 " },
-  "pt-BR": { ask: (names: string) => `O administrador da Waka limitou quem pode usar a Waka no Teams. Para ter acesso, fale com ${names}.`, admin: "um administrador da equipe Waka", or: " ou " },
-  de: { ask: (names: string) => `Ihr Waka-Admin legt fest, wer Waka in Teams nutzen darf. Wenden Sie sich für den Zugriff an ${names}.`, admin: "einen Waka-Teamadmin", or: " oder " },
+  en: { ask: (names: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask ${names}.`, admin: "a Waka team admin", or: " or ", settings: "Admins can add people here" },
+  zh: { ask: (names: string) => `Waka 团队管理员限制了可以在 Teams 中使用 Waka 的人。如需使用，请联系${names}。`, admin: " Waka 团队管理员", or: " 或 ", settings: "管理员在这里添加成员" },
+  "pt-BR": { ask: (names: string) => `O administrador da Waka limitou quem pode usar a Waka no Teams. Para ter acesso, fale com ${names}.`, admin: "um administrador da equipe Waka", or: " ou ", settings: "Administradores adicionam pessoas aqui" },
+  de: { ask: (names: string) => `Ihr Waka-Admin legt fest, wer Waka in Teams nutzen darf. Wenden Sie sich für den Zugriff an ${names}.`, admin: "einen Waka-Teamadmin", or: " oder ", settings: "Admins fügen Personen hier hinzu" },
+};
+
+// Outsiders read it too, so it only says what they can see for themselves.
+const external = {
+  en: { textOnly: "People from outside your organization are in this conversation, so I can only answer written questions here. Let’s continue in our private chat.", closed: "People from outside your organization are in this conversation, so I can’t answer here. Let’s continue in our private chat." },
+  zh: { textOnly: "这个会话里有外部人员，我在这里只能回答文字提问。请到私聊继续。", closed: "这个会话里有外部人员，我不能在这里回答。请到私聊继续。" },
+  "pt-BR": { textOnly: "Há pessoas de fora da sua organização nesta conversa, então aqui só respondo a perguntas em texto. Vamos continuar na nossa conversa privada.", closed: "Há pessoas de fora da sua organização nesta conversa, então não posso responder aqui. Vamos continuar na nossa conversa privada." },
+  de: { textOnly: "In dieser Unterhaltung sind Personen von außerhalb Ihrer Organisation. Ich beantworte hier deshalb nur schriftliche Fragen. Lassen Sie uns im privaten Chat weitermachen.", closed: "In dieser Unterhaltung sind Personen von außerhalb Ihrer Organisation. Ich kann hier deshalb nicht antworten. Lassen Sie uns im privaten Chat weitermachen." },
+};
+
+const expired = {
+  en: "This card was already handled or has expired. If you still need it, ask me again.",
+  zh: "这张卡片已处理或已过期。如果还需要，请再跟我说一次。",
+  "pt-BR": "Este cartão já foi respondido ou expirou. Se ainda precisar, peça de novo.",
+  de: "Diese Karte wurde bereits beantwortet oder ist abgelaufen. Falls Sie sie noch brauchen, fragen Sie mich noch einmal.",
 };
 
 // Anonymous participants may lack Entra identifiers. They must still have a
@@ -356,20 +374,17 @@ export async function teamsInstallerAccess(activity: SenderActivity & { serviceU
     await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, false, access === "listed") ? "allowed" as const : "refused" as const;
 }
 
-async function shouldRefuse(connectionId: string, activity: TeamsMessageActivity) {
-  // Limit public notices per room, even if each mention starts a fresh thread.
-  const room = activity.conversation.id.split(";messageid=")[0];
-  const key = createHash("sha256").update(JSON.stringify([connectionId, room,
-    activity.scope === "personal" ? activity.id : null])).digest("hex");
-  const cache = tables.chatStateCache;
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:teams-refusal' AND expires_at <= now()`);
-  const expiresAt = sql`now() + interval '10 minutes'`;
-  const [claimed] = await db.insert(cache).values({
-    keyPrefix: "openwaka:teams-refusal", cacheKey: key, value: "1", expiresAt,
-  }).onConflictDoUpdate({
-    target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt }, setWhere: sql`${cache.expiresAt} <= now()`,
-  }).returning({ key: cache.cacheKey });
-  return !!claimed;
+/** Limits public notices to one in 10 minutes for each key. */
+const claimRefusal = (...key: (string | null | undefined)[]) => claimNotice("openwaka:teams-refusal", 10, ...key);
+
+/** Answers a click on a card that no longer has a record, in the clicker's own private chat. It repeats nothing from the card. */
+export async function noteExpiredCard(activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle) {
+  const { tenantId, conversation, replyToId } = activity;
+  if (activity.scope !== "personal" || conversation.isGroup || !tenantId || target.conversationId !== conversation.id ||
+      !await teamsSender(activity, target, tenantId).catch(() => null) || !await claimRefusal(tenantId, conversation.id, "card", replyToId)) return;
+  const { locale } = activity.raw;
+  await target.sendActivity({ textFormat: "plain", text: expired[acceptLanguageLocale(typeof locale === "string" ? locale : null) ?? "en"] })
+    .catch(() => console.warn("Could not answer an old Teams card"));
 }
 
 const unlinked = {
@@ -476,8 +491,10 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   const verified = await verifySender(activity, target, link.teamsTenantId, room).catch(() => null);
   const fingerprint = verified?.fingerprint;
   const person = verified?.person;
-  if (fingerprint && (command || stopping || follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
-      activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl))) return null;
+  // An external room takes written questions only.
+  const unsupported = !!fingerprint && (!!command || stopping || follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
+    activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl));
+  if (unsupported && !activity.isBotMentioned) return null;
   if (follow && person) await remember();
   if (ambient) {
     if (person) {
@@ -488,16 +505,28 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   }
   const access = person && await personAccess(link.id, person);
   const denied = access === "blocked" || access === "not_listed";
-  const member = person && !denied && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
+  const open = !fingerprint || await teamsExternalEnabled(link.organizationId);
+  const member = person && !denied && open && !unsupported &&
     await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !command && !stopping && !follow && !fingerprint, access === "listed");
   if (!member || member === "joinable") {
-    if (!stopping && !follow && await shouldRefuse(link.id, activity)) {
+    // Limit public notices per person, even if each mention starts a fresh thread, so the next colleague also gets an
+    // answer. Guests and people Teams did not confirm share one limit per room.
+    if ((unsupported || !stopping) && !follow &&
+        await claimRefusal(link.id, room.room, activity.scope === "personal" ? activity.id : person?.id ?? null)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
       const locale = isLocale(team?.replyLanguage) ? team.replyLanguage : "en";
       if (denied) captureProductEvent("waka_channel_access_refused", { orgId: link.organizationId, source: "agent" },
         { channel: "teams", reason: access, audience_class: activity.scope === "personal" ? "direct" : "room" });
-      const { ask, admin, or } = restricted[locale];
-      if (team) await respond(denied && !fingerprint ? ask((await teamAdminNames(link.organizationId)).join(or) || admin) : refusal[locale]);
+      const { ask, admin, or, settings } = restricted[locale];
+      const origin = readTeamsSettings()?.appOrigin;
+      if (!team) return null;
+      if (denied && !fingerprint) {
+        await respond(ask((await teamAdminNames(link.organizationId)).join(or) || admin) + (origin ? ` [${settings}](${new URL(withOrg("/channels/teams", link.organizationId), origin)})` : ""));
+      } else if (person && fingerprint && !denied && (unsupported || !open)) {
+        await respond(withPrivateChatLink(external[locale][open ? "textOnly" : "closed"], locale).text);
+      } else {
+        await respond(refusal[locale]);
+      }
     }
     return null;
   }

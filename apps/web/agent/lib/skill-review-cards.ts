@@ -1,6 +1,7 @@
 import type { SkillSubmissionContent, SkillSubmissionDetail, SkillSubmissionSummary } from "../../lib/api/skill-submission-types";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
+import { withOrg } from "../../lib/org-link";
 import { personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillOutcome, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 
 /** The card an admin decides on, for Slack and Teams. A draft too long for a card says so and links to the Skills page. */
@@ -44,9 +45,9 @@ function cutSent(text: string, max: number, size: (text: string) => number) {
   return cut(text, fits);
 }
 
-const pageUrl = (submission: { id: string; name: string }) => {
+const pageUrl = (submission: { id: string; name: string }, organizationId: string) => {
   const base = appBaseURL()?.replace(/\/+$/, "");
-  return base && base + skillSubmissionPath(submission);
+  return base && base + withOrg(skillSubmissionPath(submission), organizationId);
 };
 
 function changeText(content: SkillSubmissionContent, locale: Locale) {
@@ -71,14 +72,14 @@ const verbatim = (text: string): Block[] => (text.match(/[\s\S]{1,2900}/gu) ?? [
 
 const slackMessage = (text: string, blocks: Block[]) => ({ text, mrkdwn: false, unfurl_links: false, unfurl_media: false, blocks });
 
-export function slackSkillCard(item: Pending, locale: Locale, notice?: string) {
+export function slackSkillCard(item: Pending, organizationId: string, locale: Locale, notice?: string) {
   const { copy, replaced, personal, files } = facts(item, locale);
   const { content } = item;
   const title = copy.title(submitterName(item, locale));
   const body = cutSent(content.instructions, SLACK_BODY, slackChars);
   const diff = content.changes && cutSent(changeText(content, locale), SLACK_DIFF, slackChars);
   const people = cut(personal.join("\n"), 600);
-  const url = pageUrl(item);
+  const url = pageUrl(item, organizationId);
   const buttons: Block[] = files.slice(0, SLACK_FILES).map(({ path }) => ({
     type: "button", action_id: `${SKILL_ACTIONS.file}:${path}`.slice(0, 255), text: plain(path, 75), value: JSON.stringify({ id: item.id, path }),
   }));
@@ -133,11 +134,11 @@ export function slackNoticeView(title: string, text: string, locale: Locale) {
   return { type: "modal", title: plain(title, 24), close: plain(SKILL_REVIEW_COPY[locale].close, 24), blocks: [section(text)] };
 }
 
-export function slackFileView(item: Pending, path: string, locale: Locale) {
+export function slackFileView(item: Pending, organizationId: string, path: string, locale: Locale) {
   const copy = SKILL_REVIEW_COPY[locale];
   const text = item.content.files.find(file => file.path === path)?.text;
   const shown = text == null ? null : cut(text, SLACK_FILE);
-  const url = pageUrl(item);
+  const url = pageUrl(item, organizationId);
   return {
     type: "modal", title: plain(item.name, 24), close: plain(copy.close, 24),
     blocks: [
@@ -158,13 +159,13 @@ const teamsMessage = (body: Block[], actions: Block[] = []) => ({
   type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: { type: "AdaptiveCard", version: "1.5", body, actions } }],
 });
 
-export function teamsSkillCard(item: Pending, locale: Locale, notice?: string) {
+export function teamsSkillCard(item: Pending, organizationId: string, locale: Locale, notice?: string) {
   const { copy, replaced, personal, files } = facts(item, locale);
   const { content } = item;
   const body = cutSent(content.instructions, TEAMS_BODY, sentBytes);
   const diff = content.changes && cutSent(changeText(content, locale), TEAMS_DIFF, sentBytes);
   const people = cut(personal.join("\n"), 600);
-  const url = pageUrl(item);
+  const url = pageUrl(item, organizationId);
   const main: Block[] = [
     run(copy.title(submitterName(item, locale)), { weight: "Bolder", size: "Medium" }),
     ...(notice ? [run(notice)] : []),

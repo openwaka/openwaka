@@ -50,7 +50,7 @@ async function deliver(organizationId: string, teamId: string, admins: Admins, a
     if (signal.aborted) { failed = true; return false; }
     // A Slack user ID opens their DM even without im:write. Never accept a channel ID as the destination.
     const post = await requestSlack({ botToken, signal }, "chat.postMessage", {
-      channel: person.slackUserId, ...creditDm(emailLocale(user.locale), notice),
+      channel: person.slackUserId, ...creditDm(emailLocale(user.locale), organizationId, notice),
     }).catch(() => null);
     if (post?.ok !== true) {
       failed = true;

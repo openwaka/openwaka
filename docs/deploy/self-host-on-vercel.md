@@ -69,7 +69,7 @@ Check Meta's current terms before you widen access.
 
 ## Telegram
 
-1. Open [BotFather](https://t.me/BotFather) in Telegram and send `/newbot`. Copy the bot token.
+1. Open [BotFather](https://t.me/BotFather) in Telegram and send `/newbot`. Copy the bot token. Then send `/setjoingroups`, choose the bot and select **Disable**: Waka works in private chats only, so nobody should be able to add it to a group.
 2. Set `TELEGRAM_BOT_TOKEN` for your deployment and redeploy. Use a separate bot for each environment because Telegram keeps one webhook per bot (see [development and production instances](env.md#development-and-production-instances)). The public deployment URL must be HTTPS and reachable by Telegram.
 3. Open **Chat apps** as an admin. Waka gets the bot name with `getMe` and registers `/eve/v1/telegram` for messages and button presses. The first link a member requests with **Connect** also completes registration if needed. Waka caches successful registration and repeats the check on a new server instance. The webhook secret is derived from the bot token and the existing server secret. After rotating either, open **Chat apps** again.
 4. In the Telegram row, select **Connect → Open Telegram**, then tap **Start** in the private chat before sending your first message.

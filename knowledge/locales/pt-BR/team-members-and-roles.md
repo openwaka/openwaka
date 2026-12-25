@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 5ad2a64c7ff1
+source: 9e87fb4e4e91
 ---
 
 ## O que faz
@@ -29,7 +29,7 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 - Admins usam Membros → Convidar pessoas. Em E-mail, cole até 20 endereços separados por vírgula, espaço ou linha e escolha a função. Também pode convidar ou gerenciar convites [no chat](change-settings-in-chat.md). Um convite pendente por endereço.
 - Crie link para qualquer conta Waka entrar como membro. Redefinir ou desativar (também pelo chat) invalida o antigo na hora sem remover membros. Saída ou remoção desativa o link.
 - Convites mostra função, remetente e validade. Copie, revogue ou reenvie se houver e-mail. Saída ou remoção de qualquer parte ou perda de administração do remetente invalida pendências.
-- Abra o link, entre ou crie conta ali para entrar na equipe ao voltar. Convite por e-mail exige o endereço convidado. Troque de conta ou recuse.
+- Abra o link, entre ou crie conta ali para entrar na equipe ao voltar. Convite por e-mail exige o endereço convidado. Troque de conta ou recuse. Se o convite expirou, peça outro a um admin.
 - Admins mudam função na linha da pessoa ou confirmam remoção pelo menu. Cessam acesso e vínculos de WhatsApp, Telegram e iMessage. Admins podem ler e [assumir](slack-goals.md) as metas da pessoa em aberto na web. Pode convidar de novo.
 - Em Equipe transfira a administração para virar membro. Em Perfil saia da equipe. Vale o mesmo que na remoção, e voltar exige novo convite.
 - Troque de equipe no Perfil ou menu lateral. Onde permitido (inclusive openwaka.com), Criar equipe torna você admin até o limite (três por padrão, outras participações não contam). Chats, arquivos, memória e configurações são separados.

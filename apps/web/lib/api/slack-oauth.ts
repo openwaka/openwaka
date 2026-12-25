@@ -173,6 +173,9 @@ function redirectToSlack(
   return response;
 }
 
+/** The page that shows the outcome: the one the admin started on. */
+const resultPath = (result: string, fromSetup?: boolean) => `${fromSetup ? "/setup" : "/channels"}?slack=${result}`;
+
 export async function startSlackOAuth(
   request: Request,
   orgId: string,
@@ -187,7 +190,7 @@ export async function startSlackOAuth(
       const state = result === "forbidden" ? "admin_required" : "error";
       return redirect(new URL(`/connect/done?state=${state}&service=Slack&svc=slack&code=${result}`, base).href);
     }
-    return redirect(new URL(`/channels?slack=${result}`, base).href);
+    return redirect(new URL(resultPath(result, options?.fromSetup), base).href);
   };
   try {
     const ctx = await requireOrgAdmin(request, orgId);
@@ -518,9 +521,7 @@ export async function completeSlackOAuth(request: Request) {
   if (!pending && result === "invalid_state") {
     return redirect(directResultUrl(base, result, Boolean(await resolveRequestUserId(request))), clearCookie);
   }
-  // Setup shows the step done and what it brought. Chat apps explains anything that went wrong.
-  const path = `${result === "connected" && pending?.fromSetup ? "/setup" : "/channels"}?slack=${result}`;
-  return redirect(new URL(path, base).href, clearCookie);
+  return redirect(new URL(resultPath(result, pending?.fromSetup), base).href, clearCookie);
 }
 
 export async function disconnectSlack(actor: OrgActor) {

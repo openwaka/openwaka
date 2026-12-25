@@ -17,10 +17,11 @@ import { Button } from "@/components/ui/button";
 import { fetchMeContext } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { createOrganizationRetryingSlugCollision } from "@/lib/auth/org-slug";
-import { CONSOLE_HOME, loginHref, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, loginHref, sanitizeNextPath, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { markFirstVisit } from "@/lib/first-visit";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { rememberSetupDestination, takeSetupDestination } from "@/lib/setup-destination";
 import type { StarterReward } from "@/lib/starter-rewards";
 import { browserTimeZone } from "@/lib/time-zone";
 
@@ -44,7 +45,9 @@ const APP_NAME: Record<Exclude<SetupApp, "web">, string> = { telegram: "Telegram
 export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boolean; apps: ChatAppId[]; rewards: StarterReward[] | null; noCredits: boolean }) {
   const { t } = useLocale();
   const router = useRouter();
-  const installSlack = useSearchParams().get("next") === SLACK_INSTALL_PATH;
+  // The page the person was opening. Slack installation and setup come right after the team, any other page once setup is done.
+  const next = sanitizeNextPath(useSearchParams().get("next"));
+  const installSlack = next === SLACK_INSTALL_PATH;
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
   const userId = user?.id;
@@ -59,8 +62,8 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
 
   useEffect(() => {
     if (isPending || userId) return;
-    router.replace(installSlack ? loginHref(SLACK_INSTALL_PATH) : "/login");
-  }, [installSlack, isPending, router, userId]);
+    router.replace(next ? loginHref(next) : "/login");
+  }, [next, isPending, router, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -70,13 +73,13 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
       firstTeam.current = me.status === 200 && Array.isArray(me.body.organizations) && me.body.organizations.length === 0;
       // If the context cannot be read, show the form: the server still refuses a team it does not accept.
       if (me.status !== 200 || me.body.canCreateTeam !== false) setCanCreateTeam(true);
-      else if ((me.body.organizations ?? []).length > 0) router.replace(installSlack ? loginHref(SLACK_INSTALL_PATH) : CONSOLE_HOME);
+      else if ((me.body.organizations ?? []).length > 0) router.replace(installSlack ? loginHref(next) : next ?? CONSOLE_HOME);
       else setCanCreateTeam(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [installSlack, router, userId]);
+  }, [installSlack, next, router, userId]);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -108,7 +111,12 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
       return;
     }
     markFirstVisit({ kind: "created" });
-    router.push(installSlack ? SLACK_INSTALL_PATH : slack ? "/setup" : `/setup?app=${app}`);
+    const setup = slack ? "/setup" : `/setup?app=${app}`;
+    const direct = installSlack || next?.startsWith("/setup?") ? next : null;
+    if (next && !direct && next !== "/setup") rememberSetupDestination(next);
+    // Forget a page kept for an earlier team, possibly by someone else in this tab.
+    else takeSetupDestination();
+    router.push(direct ?? setup);
     router.refresh();
   }
 

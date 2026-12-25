@@ -1,6 +1,7 @@
 import type { WorkSummary } from "../api/billing-usage";
 import { authBaseURL } from "../auth/origin";
 import type { Locale } from "../locale";
+import { withOrg } from "../org-link";
 import { billingMessages } from "./billing-email";
 import { balanceLine, leftHeading, workLine } from "./usage-alert-copy";
 
@@ -30,7 +31,7 @@ const copy = {
 type Alert = { remainingMicros: string; runOutAt?: string | null }
   & ({ level: 70 | 90; baselineMicros: string; work?: WorkSummary | null } | { level: 100; work?: WorkSummary | null } | { limitLevel: 80 | 100 });
 
-export function creditDm(locale: Locale, alert: Alert) {
+export function creditDm(locale: Locale, organizationId: string, alert: Alert) {
   const labels = copy[locale];
   const mail = billingMessages[locale];
   const budget = "limitLevel" in alert;
@@ -41,15 +42,16 @@ export function creditDm(locale: Locale, alert: Alert) {
     BigInt(alert.remainingMicros) > BigInt(0) ? balanceLine(alert.remainingMicros, alert.runOutAt, locale) : labels.paused,
   ].filter(line => typeof line === "string");
   const plain = (text: string) => ({ type: "plain_text", text });
+  const page = (path: string) => new URL(withOrg(path, organizationId), authBaseURL()).href;
   return {
     text: [heading, ...lines].join("\n"), mrkdwn: false, unfurl_links: false, unfurl_media: false,
     blocks: [
       { type: "header", text: plain(heading) },
       ...lines.map(line => ({ type: "section", text: plain(line) })),
       { type: "actions", elements: [
-        { type: "button", text: plain(labels.add), style: "primary", url: new URL("/billing#billing-credits", authBaseURL()).href },
-        ...(budget ? [] : [{ type: "button", text: plain(labels.usage), url: new URL("/billing?tab=usage", authBaseURL()).href }]),
-        { type: "button", text: plain(budget ? labels.raise : labels.auto), url: new URL("/billing#billing-auto", authBaseURL()).href },
+        { type: "button", text: plain(labels.add), style: "primary", url: page("/billing#billing-credits") },
+        ...(budget ? [] : [{ type: "button", text: plain(labels.usage), url: page("/billing?tab=usage") }]),
+        { type: "button", text: plain(budget ? labels.raise : labels.auto), url: page("/billing#billing-auto") },
       ] },
     ],
   };

@@ -21,7 +21,7 @@ export default defineEval<typeof config>({
       await send(0, "");
       f.check(replies(0).length, "ignored line, group, empty", 0);
       await Promise.all([send(0, f.key), send(0, f.key)]);
-      f.check(replies(0).length, "one daily notice", 1);
+      f.check(replies(0).length, "one notice an hour", 1);
       for (let i = 0; i < 7; i++) await send(1, "IMSG-1234-5678-9012-345" + i);
       f.check(replies(1).filter(x => x.includes("wrong or expired")).length, "invalid replies", 5);
       f.check(replies(1).length === 6 && replies(1)[5].includes("Too many"), "limited once, then silent");

@@ -268,7 +268,7 @@ test("The creator of a task continues a stopped run by replying under its messag
     const text = post => post.text ?? post.markdown_text ?? "";
     const notice = await waitFor(() => posts.find(post => JSON.stringify(post).includes(RESULT)), { timeout: 120_000, message: "the unfinished result" });
     t.assert.equal(notice.channel, channel);
-    t.assert.match(JSON.stringify(notice), /The person who created the task can continue it by replying in this thread\./);
+    t.assert.match(JSON.stringify(notice), /The person who created the automation can continue it by replying in this thread\./);
     t.assert.ok(JSON.stringify(notice).includes(`/reminders/${task}?tab=runs`));
     await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'")).length, { message: "the notice's thread to be saved" });
 

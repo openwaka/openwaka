@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
-source: 29c3e66dbcba
+source: 959c7fd20875
 ---
 
 ## Überblick
@@ -33,7 +33,7 @@ Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nur wer anfragt, entscheidet. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben.
+Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) entscheidet jeder Admin. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben.
 
 - Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
 - WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
@@ -43,6 +43,8 @@ Nur wer anfragt, entscheidet. Klicken oder genaue Beschriftung bzw. Nummer der p
 ## Verwendung
 
 Für eine Aktion im selben Chat kann „Ja, so abschicken“ einmal gelten. „Ja, aber um 15 Uhr“ führt zu einer neuen Karte. Fragen, Zögern, Ablehnung und Themenwechsel geben nichts frei. Für Browserschritte, mehr Zeit, Auto und neue Budgets die Karte nutzen.
+
+Sagen Sie „Ich möchte das erst freigeben“, zeigt Waka auch für Aktionen verbundener Apps eine Karte, die sonst direkt laufen.
 
 In Slack-Threads können Kollegen nicht für Sie zustimmen. Änderungen gehen in verfolgten Threads ohne @Waka. Zum Freigeben klicken oder nur @Waka erwähnen. Antworten an andere, `!stop` und `!mute` gelten nie.
 

@@ -1,4 +1,6 @@
 import { defineState } from "eve/context";
+import { activeTurn, runs, usage, type SessionView } from "eve/events";
+import type { HookContext } from "eve/hooks";
 
 /** What one turn may use before it pauses for a continuation prompt. 0 turns a rule off. */
 export type TurnLimits = { usd: number; minutes: number };
@@ -22,6 +24,27 @@ export type TurnMark = {
 export const WRAP_UP_MINUTES = 3;
 
 export const turnMark = defineState<TurnMark | null>("waka.turnMark", () => null);
+
+type TurnContext = { session: Pick<HookContext["session"], "auth">; view: SessionView };
+
+/** Marks the turn that starts now. */
+export function markTurn({ session, view }: TurnContext, activeSinceMs = Date.now(), costUsd = usage(view).total.costUsd ?? 0) {
+  const unattended = typeof session.auth.current?.attributes.scheduledOccurrenceId === "string";
+  turnMark.update(() => ({ costUsd, activeSinceMs, ...(unattended && { unattended }) }));
+}
+
+/**
+ * Marks the running turn again if its mark was lost. Eve repeats an interrupted first step from the checkpoint before
+ * the turn, but does not send `turn.started` again. That leaves the mark of an earlier turn, or none.
+ */
+export function restoreTurnMark({ session, view }: TurnContext) {
+  const turn = activeTurn(view);
+  const startedMs = Date.parse(turn?.startedAt ?? "");
+  const mark = currentTurnMark();
+  if (!turn || Number.isNaN(startedMs) || (mark && mark.activeSinceMs >= startedMs)) return;
+  const spent = runs(view, { turnId: turn.turnId }).reduce((sum, run) => sum + (run.usage?.costUsd ?? 0), 0);
+  markTurn({ session, view }, startedMs, Math.max(0, (usage(view).total.costUsd ?? 0) - spent));
+}
 
 /** The turn limits from WAKA_TURN_USD_LIMIT (off by default) and WAKA_TURN_MINUTES_LIMIT (default 25). */
 export function readTurnLimits(env: Record<string, string | undefined> = process.env): TurnLimits {

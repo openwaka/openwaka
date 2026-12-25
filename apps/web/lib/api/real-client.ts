@@ -89,8 +89,8 @@ export function fetchEventDestinations(orgId: string) {
   return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
 }
 
-export function fetchOrgGoals(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/goals`);
+export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
+  return getJson(`/api/orgs/${orgId}/goals${scope ? "?scope=" + scope : ""}`);
 }
 
 export function fetchOrgGoal(orgId: string, goalId: string) {
@@ -106,8 +106,12 @@ export function dismissActivityRun(orgId: string, runId: string, dismissed: bool
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { runId, dismissed });
 }
 
-/** Pause, resume, stop or change the credit cap or visibility. */
-export function changeOrgGoal(orgId: string, goalId: string, change: { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }) {
+export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+  /** Everyone who may open the conversation, besides the owner. */
+  | { action: "people"; memberIds: string[] };
+
+/** Pause, resume, stop, change the credit cap or decide who sees the goal. */
+export function changeOrgGoal(orgId: string, goalId: string, change: OrgGoalChange) {
   return sendJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`, "PATCH", change);
 }
 

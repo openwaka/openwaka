@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 
 import { canAskToContinue, scheduledWrapUp } from "./scheduled-wrap-up";
-import { answerTurn, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark, turnMustStop, WRAP_UP_MINUTES } from "./turn-limits";
+import { answerTurn, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark, turnMustStop, WRAP_UP_MINUTES, type TurnMark } from "./turn-limits";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
 
 const limits = { usd: 1, minutes: 15 };
 const minute = 60_000;
@@ -106,6 +111,30 @@ test("a three-minute window warns with tools, asks again on renewal and gives st
     assert.match(notes.pop()!, /Give the finished results first.*what was not done/);
     assert.deepEqual(await select(), { send_file: {}, report_problem: {} });
   }
+});
+
+test("a turn whose first step is repeated gets its own mark back, not the one of an earlier turn", async t => {
+  const start = Date.now() - 5 * minute;
+  const view = emptySessionView();
+  foldLine(view, { at: new Date(start).toISOString(), facts: [{ type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } }] },
+    view.position, { retention: "operational" });
+  let mark: TurnMark | null = null;
+  t.mock.method(turnMark, "get", () => mark);
+  t.mock.method(turnMark, "update", (change: (current: TurnMark | null) => TurnMark | null) => { mark = change(mark); });
+  const next = async (attributes: object) => {
+    await scheduledWrapUp.layers[0].next!({ view: snapshotOf(view), calls: [], session: { auth: { current: { attributes } } } } as never, async () => ({ model: true }));
+    return mark;
+  };
+  // Without its own mark a scheduled run would stop at once here, and never wrap up in a session's first turn.
+  for (const lost of [{ costUsd: 0, activeSinceMs: start - 60 * minute, unattended: true as const, wrapUpSinceMs: start - 30 * minute }, null]) {
+    mark = lost;
+    assert.deepEqual(await next({ scheduledOccurrenceId: "run" }), { costUsd: 0, activeSinceMs: start, unattended: true });
+    mark = lost;
+    assert.deepEqual(await next({}), { costUsd: 0, activeSinceMs: start });
+  }
+  const answered = { costUsd: 1, activeSinceMs: start + minute, unattended: true as const };
+  mark = answered;
+  assert.equal(await next({ scheduledOccurrenceId: "run" }), answered);
 });
 
 test("shared and external Slack rooms, unsupported channels and missing recipients go straight to wrap-up", () => {

@@ -5,10 +5,11 @@ import { billingEnabled, readCreditMarkup } from "./credits";
 import { chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
-type Board = NonNullable<Row["board"]> & { waitingSince?: string };
+/** `postTo`: the Teams place a goal was started in, as `teamsDestination` writes it. Every write of the board keeps it. */
+type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
-type Place = { app: "slack"; teamId: string; threadId: string } | { app: "web"; threadId: string; teamId?: never; webAudience?: string };
+type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
 export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnly?: boolean };
 type CreatorChange = { action: "pause" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
   | { action: "visibility"; visibility: "personal" | "org" };
@@ -19,13 +20,20 @@ type GoalChange = CreatorChange
 
 // All charges, including child runs and late async settlements, use the submitting turn's
 // content-free anchor. Round markup per charge, as in markedUpMicros. No interactive turns.
-export async function goalSpend(organizationId: string, id: string, tx: Database = db) {
-  const [sum] = await tx.execute<{ spent: string }>(sql`
-    SELECT COALESCE(SUM(round(m."costMicrosUsd" * ${readCreditMarkup()}::numeric)), 0)::text AS spent
+// A goal without charges is not in the map.
+export async function goalSpends(organizationId: string, ids: string[], tx: Database = db) {
+  if (!ids.length) return new Map<string, bigint>();
+  const rows = await tx.execute<{ id: string; spent: string }>(sql`
+    SELECT o."reminderId" AS id, COALESCE(SUM(round(m."costMicrosUsd" * ${readCreditMarkup()}::numeric)), 0)::text AS spent
     FROM reminder_occurrence o JOIN message m ON m."turnId" = ${CHARGE_ROW_ID_PREFIX} || o."messageId"
-    WHERE o."reminderId" = ${id} AND m."organizationId" = ${organizationId} AND m.role = 'assistant'
+    WHERE o."reminderId" IN ${ids} AND m."organizationId" = ${organizationId} AND m.role = 'assistant'
+    GROUP BY o."reminderId"
   `, "objects");
-  return BigInt(sum.spent);
+  return new Map(rows.map(({ id, spent }) => [id, BigInt(spent)]));
+}
+
+export async function goalSpend(organizationId: string, id: string, tx: Database = db) {
+  return (await goalSpends(organizationId, [id], tx)).get(id) ?? BigInt(0);
 }
 
 async function membership(tx: Database, actor: Creator, teamId?: string) {
@@ -37,18 +45,32 @@ async function membership(tx: Database, actor: Creator, teamId?: string) {
   return current;
 }
 
+const ownedBy = (actor: Creator) => and(eq(reminder.createdByUserId, actor.userId), eq(chat.threadRootId, actor.memberId));
+const goalsOf = (organizationId: string) => and(eq(reminder.organizationId, organizationId), isNotNull(reminder.capMicros),
+  eq(chat.organizationId, organizationId), inArray(chat.platform, ["slack", "web"]));
+
 // Team visibility alone grants no conversation access. Keep chat actions and notifications owner-only.
 // A shared Slack channel still requires the verified Slack thread.
-function scope(actor: Creator, thread?: GoalActor, includeShared = false, includePeople = false) {
-  const own = and(eq(reminder.createdByUserId, actor.userId), eq(chat.threadRootId, actor.memberId));
+function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
+  const own = ownedBy(actor);
   const shared = eq(reminder.visibility, "org");
-  return and(eq(reminder.organizationId, actor.organizationId), isNotNull(reminder.capMicros),
-    eq(chat.organizationId, actor.organizationId),
+  return and(goalsOf(actor.organizationId),
     thread ? and(eq(chat.platform, thread.app), eq(chat.channelId, thread.threadId),
       thread.app === "web" || thread.threadId.startsWith("D") ? own : shared,
       thread.wakeId ? eq(reminder.id, thread.wakeId) : undefined)
-      : and(inArray(chat.platform, ["slack", "web"]), or(own, includeShared ? and(eq(chat.platform, "web"), or(shared, includePeople ? isNotNull(chatParticipant.memberId) : undefined)) : undefined)));
+      : or(own, includeShared ? and(eq(chat.platform, "web"), shared) : undefined));
 }
+
+const slackChannel = sql<string>`split_part(${chat.channelId}, ':', 1)`;
+
+/**
+ * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
+ * see, and for a goal in a Slack channel whoever can open that channel. The list, the goal page and the team view all ask
+ * here. `channels` are the ones Slack just confirmed for this member, so without an answer a title stays hidden.
+ */
+const maySeeTitle = (actor: Creator, channels: string[]) => or(ownedBy(actor),
+  and(eq(chat.platform, "web"), or(eq(reminder.visibility, "org"), isNotNull(chatParticipant.memberId))),
+  and(eq(chat.platform, "slack"), inArray(slackChannel, channels)));
 
 // Shared Slack threads have one chat per speaker. Exclude other goals by the
 // workspace and full Slack thread address instead of comparing member-bound chat IDs.
@@ -60,7 +82,7 @@ export async function sharedThreadHasGoal(organizationId: string, threadId: stri
   return !!row;
 }
 
-async function selectGoals(actor: Creator, id?: string, thread?: GoalActor) {
+async function selectGoals(actor: Creator, id?: string, thread?: GoalActor): Promise<GoalRow[]> {
   await membership(db, actor, thread?.teamId);
   const rows = await db.select({ reminder }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
     .where(and(scope(actor, thread), id !== undefined ? eq(reminder.id, id) : undefined)).orderBy(desc(reminder.createdAt), desc(reminder.id));
@@ -80,18 +102,40 @@ export async function readOwnGoal(actor: Creator, id: string) {
   return row ? { ...row, spentMicros: await goalSpend(actor.organizationId, row.id) } : null;
 }
 
-export async function visibleGoals(actor: Creator, id?: string) {
+const isUnfinished = inArray(reminder.status, ["active", "paused"]);
+
+/** The goals whose title this member may see. Without `channels` those that others have in Slack are left out. */
+export async function visibleGoals(actor: Creator, id?: string, channels: string[] = []) {
   await membership(db, actor);
   const query = () => db.select({ row: reminder, participant: chatParticipant.memberId, name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
     .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
     .leftJoin(chatParticipant, and(eq(chatParticipant.chatId, chat.id), eq(chatParticipant.memberId, actor.memberId)));
-  const visible = scope(actor, undefined, true, true);
+  const visible = and(goalsOf(actor.organizationId), maySeeTitle(actor, channels));
   if (id !== undefined) return query().where(and(visible, eq(reminder.id, id)));
   const [unfinished, finished] = await Promise.all([
-    query().where(and(visible, inArray(reminder.status, ["active", "paused"]))).orderBy(desc(reminder.createdAt), desc(reminder.id)),
+    query().where(and(visible, isUnfinished)).orderBy(desc(reminder.createdAt), desc(reminder.id)),
     query().where(and(visible, inArray(reminder.status, ["completed", "cancelled"]))).orderBy(desc(reminder.updatedAt), desc(reminder.id)).limit(100),
   ]);
   return [...unfinished, ...finished];
+}
+
+/** The team's unfinished goals whose title this member may not see. They are only counted, so their titles are not read. */
+export async function untitledGoals(actor: Creator, channels: string[]) {
+  return db.select({ id: reminder.id, status: reminder.status, board: reminder.board, userId: user.id, name: user.name })
+    .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
+    .leftJoin(chatParticipant, and(eq(chatParticipant.chatId, chat.id), eq(chatParticipant.memberId, actor.memberId)))
+    .where(and(goalsOf(actor.organizationId), isUnfinished, sql`(${maySeeTitle(actor, channels)}) IS NOT TRUE`));
+}
+
+/** The Slack channels where others have goals, those with an unfinished one first. A direct message is always private, so none is listed. */
+export async function goalChannels(actor: Creator, id?: string) {
+  const rows = await db.select({ channel: slackChannel }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
+    .where(and(goalsOf(actor.organizationId), eq(chat.platform, "slack"), sql`${chat.channelId} NOT LIKE 'D%'`,
+      sql`(${ownedBy(actor)}) IS NOT TRUE`, id !== undefined ? eq(reminder.id, id) : undefined))
+    .groupBy(slackChannel).orderBy(desc(sql`bool_or(${isUnfinished})`), desc(sql`max(${reminder.updatedAt})`))
+    // Each one is a call to Slack, which allows about 50 a minute.
+    .limit(50);
+  return rows.map(({ channel }) => channel);
 }
 
 /** Serialize replacement on the goal. Return only new grants for post-commit notices. */
@@ -166,9 +210,9 @@ export async function startGoal(actor: GoalActor, input: {
     if (actor.app === "web" && await tx.query.reminder.findFirst({
       where: { chatId: target.id, capMicros: { isNotNull: true } }, columns: { id: true },
     })) throw new Error("Start a new conversation for another goal.");
+    const board: Board = { plan: input.plan.map(step => ({ step, done: false })), log: [], postTo: actor.postTo };
     const [created] = await tx.insert(reminder).values({
-      title: input.title, instruction: input.instruction, capMicros: input.capMicros,
-      board: { plan: input.plan.map(step => ({ step, done: false })), log: [] },
+      title: input.title, instruction: input.instruction, capMicros: input.capMicros, board,
       organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: target.id,
       visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
     }).onConflictDoNothing().returning();
@@ -227,10 +271,11 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
         await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
       }
       if (change.action === "finish") {
-        const board = row.board!;
-        return save({ status: "completed", nextRunAt: null, board: {
-          plan: change.plan ?? board.plan, result: change.result, log: appendLog(board, change.result),
-        } });
+        const previous: Board = row.board!;
+        const board: Board = {
+          plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo,
+        };
+        return save({ status: "completed", nextRunAt: null, board });
       }
       return save({ status: change.action === "pause" ? "paused" : "cancelled", nextRunAt: null });
     }
@@ -248,7 +293,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       const board: Board = {
         plan: change.plan, progress: change.progress, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
-        log: appendLog(previous, change.progress),
+        log: appendLog(previous, change.progress), postTo: previous.postTo,
       };
       return save({ board });
     }

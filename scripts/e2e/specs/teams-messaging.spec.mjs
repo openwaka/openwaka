@@ -56,6 +56,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const recapAnswer = "Shelf D is in the north room. Should I add the date?";
   const lateMention = "Late mention ", lateAnswer = "Shelf E is free.";
   const typedRequest = "Remind this group to lock up", typedYes = "Sounds good to me", typedSaved = "Lock-up reminder saved";
+  const goalRequest = "Keep counting until every shelf is done", goalResult = "All 37 shelves are counted.";
   const heldTurns = [
     { question: "Prepare the first count.", answer: "Obsolete count completed." },
     { question: "Prepare the replacement count.", answer: "Replacement count completed." },
@@ -211,8 +212,13 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const publish = input.includes("publish the stock plan") && !fullPrompt.includes("publish-plan");
       const teamName = input.match(/rename our team to ([A-Z][a-z]+)/)?.[1];
       const rename = teamName && !fullPrompt.includes("rename-" + teamName);
-      if (rename || publish || lookup || settings || schedule || quiet || stockPath || deliver) {
+      const goalStart = input.includes(goalRequest) && !fullPrompt.includes("start-goal");
+      const goalCheck = input.includes("Continue the approved goal") && !fullPrompt.includes("finish-goal");
+      if (goalStart || goalCheck || rename || publish || lookup || settings || schedule || quiet || stockPath || deliver) {
         const frames = [
+          goalStart ? { type: "tool-call", toolCallId: "start-goal", toolName: "goal", input: JSON.stringify({ action: "start",
+            title: "Shelf count", doneWhen: "Every shelf is counted", plan: ["Count the shelves"], capCredits: 1000 }) } :
+          goalCheck ? { type: "tool-call", toolCallId: "finish-goal", toolName: "goal", input: JSON.stringify({ action: "finish", result: goalResult }) } :
           rename ? { type: "tool-call", toolCallId: "rename-" + teamName, toolName: "workspace_settings", input: JSON.stringify({ action: "update_org", name: teamName, language: "en" }) } :
           publish ? { type: "tool-call", toolCallId: "publish-plan", toolName: "publish_doc", input: '{"title":"Stock plan","markdown":"Count shelf C first."}' } :
           lookup ? { type: "tool-call", toolCallId: "lookup-room", toolName: "list_team_members", input: '{"query":"COLLEAGUE"}' } :
@@ -233,7 +239,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const delta = teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const goalLink = fullPrompt.match(/https:\/\/localhost\/goals\/[\w-]+/)?.[0];
+      const delta = input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         typed ? typedSaved : fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -280,7 +287,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const { PORT, WAKA_NEXT_DIST_DIR, ...local } = t.stack.env;
     web = await t.stack.startWeb("teams-messages", {
       ...local, ...await fileCredentials("TEAMS_FILE"), ...await fileCredentials("TEAMS_GRAPH"), TEAMS_GRAPH_APP_ID: graphAppId, BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
-      WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: team.id,
+      WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: team.id, WAKA_FLAG_WEB_GOALS: team.id,
       WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
       WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
     }, { cleanEnv: true });
@@ -465,6 +472,35 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal((await posted(typedSaved)).path, "/emea/v3/conversations/typed/activities/typed-yes");
     t.assert.equal((await lockUps()).length, 1);
     t.assert.equal(typedCards().length, 1, "the typed yes is enough: no second card");
+
+    // A goal starts in a channel thread once its private card is approved, runs as a web goal and brings its result back there.
+    const goalPath = "/emea/v3/conversations/room%3Bmessageid%3Dgoal/activities/goal";
+    const goalRows = () => t.query(`SELECT r.id, r.status, r."nextRunAt" IS NOT NULL AS scheduled, c.platform, c."channelId", c."threadRootId"
+      FROM reminder r JOIN chat c ON c.id = r."chatId" WHERE r."organizationId" = $1 AND r."capMicros" IS NOT NULL`, [team.id]);
+    const beforeGoal = posts.length;
+    t.assert.equal(await send("<at>Waka</at> " + goalRequest, { id: "goal", conversation: { ...room, id: "room;messageid=goal" }, entities }), 200);
+    const goalCard = await waitFor(() => posts.slice(beforeGoal).find(p => p.attachments?.[0]?.content?.actions), { message: "private card for the goal", timeout: 40_000 });
+    t.assert.equal(goalCard.path, card.path);
+    t.assert.ok(JSON.stringify(goalCard.attachments).includes("Everyone in the channel or group chat can read what I find."));
+    t.assert.equal((await goalRows()).length, 0);
+    await send("", { value: goalCard.attachments[0].content.actions.find(action => action.data?.choice === "approve").data, replyToId: goalCard.id });
+    const goalReply = await waitFor(() => posts.find(p => p.text?.startsWith("Goal started: ")), { message: "the turn continues after the card", timeout: 40_000 });
+    t.assert.equal(goalReply.path, goalPath);
+    const [goalRow] = await goalRows();
+    t.assert.equal(goalReply.text, "Goal started: https://localhost/goals/" + goalRow.id);
+    t.assert.deepEqual([goalRow.status, goalRow.scheduled, goalRow.platform], ["active", true, "web"]);
+    t.assert.ok(goalRow.channelId.startsWith("web:" + goalRow.threadRootId + ":goal-"), "the goal has a web conversation of its own");
+    const due = new Date((Math.floor(Date.now() / 60_000) - 1) * 60_000).toISOString();
+    await t.query('UPDATE reminder SET "nextRunAt" = $1, "localStart" = $1 WHERE id = $2', [due, goalRow.id]);
+    t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+    const goalPost = await waitFor(() => posts.find(p => p.text?.includes(goalResult)), { message: "the result in the thread where the goal started", timeout: 60_000 });
+    t.assert.equal(goalPost.path, goalPath);
+    t.assert.equal(goalPost.text, "The goal **Shelf count** is done.\n\n" + goalResult + "\n\n[Open goal](https://localhost/goals/" + goalRow.id + ")");
+    t.assert.equal((await goalRows())[0].status, "completed");
+    const goalDecisions = () => t.posthog.events.filter(e => e.event === "waka_approval_resolved" && e.properties.approval_kind === "goal");
+    await waitFor(() => goalDecisions().length, { message: "the goal start to be counted" });
+    t.assert.deepEqual(goalDecisions().map(e => [e.properties.channel, e.properties.chat_type, e.properties.decision]), [["teams", "group", "accepted"]]);
+    t.assert.doesNotMatch(JSON.stringify(goalDecisions()), /Shelf count|shelves/);
     t.assert.deepEqual(fileRequests, [], "shared conversations and wrong audiences never download files");
     const directPath = "/emea/v3/conversations/direct/activities";
     t.assert.equal(await send("", { attachments: [image] }), 200);

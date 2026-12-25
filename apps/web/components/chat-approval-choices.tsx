@@ -204,9 +204,11 @@ export function ChatApprovalCard({
   );
 }
 
-export function BatchApprovalChoices({ card, disabled, onSelect }: {
+export function BatchApprovalChoices({ card, disabled, readOnly = false, onSelect }: {
   card: NonNullable<ReturnType<typeof webBatchCard>>;
   disabled: boolean;
+  /** Shows what the card asks and nothing to decide it with. */
+  readOnly?: boolean;
   onSelect: (option: ChatPromptOption) => void;
 }) {
   const unescape = (row: string) => row.replace(/\\([\\`*_\[\]<>~|])/g, "$1");
@@ -228,8 +230,8 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
           const [head, ...message] = row.split(ROW_BREAK).map(unescape);
           return (
             <label key={i} className={cn("flex items-start gap-3 leading-6", message.length ? "py-4" : "py-2")}>
-              <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
-                onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
+              {readOnly ? null : <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
+                onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />}
               <span className="min-w-0 wrap-anywhere">
                 <span className={message.length ? "font-medium" : undefined}>{i + 1}. {head}</span>
                 {message.length ? (
@@ -242,11 +244,11 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
           );
         })}
       </div>
-      <div className="mt-3 flex gap-2">
+      {readOnly ? null : <div className="mt-3 flex gap-2">
         <button type="button" disabled={!selected.length} className={cn(BASE_BUTTON, ACTIVE_TONE.primary, "disabled:opacity-50")}
           onClick={() => submit(false)}>{copy.send} ({selected.length})</button>
         <button type="button" className={cn(BASE_BUTTON, ACTIVE_TONE.default)} onClick={() => submit(true)}>{copy.deny}</button>
-      </div>
+      </div>}
     </fieldset>
   );
 }

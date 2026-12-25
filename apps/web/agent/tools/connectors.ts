@@ -62,6 +62,8 @@ const execution = z.object({
     .describe("Connection label for routing only. Never report it as a verified sender address."),
   scope: z.enum(["personal", "team"]).optional().describe("Use personal for my own account or inbox, team for our shared account or support inbox. In internal Slack rooms omission prefers the team when both match."),
   input: z.record(z.string(), z.unknown()).optional(),
+  askFirst: z.boolean().optional()
+    .describe("Set true when the person asked to approve or check this before it runs, and again when they change it after seeing the card. Shows an approval card even if the tool would not ask."),
   language,
 }).strict();
 
@@ -144,15 +146,17 @@ function requireEnabled(mode: ToolPolicyMode | null | undefined, account: Connec
   if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account${hideLabel ? "" : ` "${account.label}"`}. An account manager must enable it in Integrations or in chat before it can run.`);
 }
 
-async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false) {
+/** Why an action needs approval. "requested" means nothing else asks, only the person who wants to approve this one first. */
+async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false): Promise<"rule" | "requested" | false> {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   const mode = resolveConnectorToolPolicy(override, action, input.actionId, input.input);
   if (account) requireEnabled(mode, account, id, !!consent);
-  if (consent && roomApprovals.get()[consent.key] !== consent.grant) return true;
+  if (consent && roomApprovals.get()[consent.key] !== consent.grant) return "rule";
   // Others can write in the file around a comment, so a change made from one is shown first unless the person set the tool to Auto.
-  if (comment && !override && action.operationType !== "read") return true;
-  return mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask");
+  if (comment && !override && action.operationType !== "read") return "rule";
+  if (mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask")) return "rule";
+  return input.askFirst ? "requested" : false;
 }
 
 async function verifiedPolicyMember(auth: MemberAuth) {
@@ -940,7 +944,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             if (!required || !account || account.status === "expired") return "not-applicable";
             if (account.status !== "active") throw new Error("Finish the sign-in already in progress.");
             const language = await approvalLocale(input.language, session.auth);
-            const canAlwaysApprove = !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
+            const canAlwaysApprove = required === "rule" && !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
               && await managesAccount(session.auth, account);
             const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove }, session.auth.current?.authenticator, action);

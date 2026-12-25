@@ -64,15 +64,13 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright-core install chromium-headless-shell
 
-      # Cache Turbopack output for next dev (.next-e2e in apps/web/next.config.ts). On a source cache miss, restore the most recent entry.
+      # Cache Turbopack output for next dev (.next-e2e in apps/web/next.config.ts), for the same sources only. With the entry of
+      # another commit, the Tailwind loader returned that commit's styles.
       - name: Cache Next dev build
         uses: actions/cache@v4
         with:
           path: apps/web/.next-e2e/dev/cache
           key: next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/*/src/**') }}
-          restore-keys: |
-            next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            next-e2e-${{ runner.os }}-
 
       # Starting a sandbox container gives Docker's bridge and the container's interface an IPv6 address. Chromium then drops
       # every request that is waiting for a connection (net::ERR_NETWORK_CHANGED), so a page loses a message or its account.

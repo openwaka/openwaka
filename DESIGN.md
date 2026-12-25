@@ -14,7 +14,7 @@ The console (sign-in, team pages, every page in the sidebar) follows the rules b
 
 The public site uses a warm paper background, dark ink, cobalt for actions and a little orange in the drawings. The full-width meeting scene introduces Waka as a member of the team. The night landscape closes the page. Use the matching spot illustrations for tasks, groups and examples. Keep the artwork out of the accessibility tree when the adjacent text covers the same information. Keep real app samples in the visual language of their own chat surface.
 
-[Editorial CSS](apps/web/components/landing/editorial.css) scopes these styles to marketing. DM Sans is the reading face and Instrument Serif sets headings. The Chinese display stack uses system serif fonts. Font files and licenses ship locally. Keep the console on Inter. Marketing stays light, while the [documentation](apps/web/app/docs.css) retains light and dark themes.
+[Editorial CSS](apps/web/components/landing/editorial.css) scopes these styles to marketing. DM Sans is the reading face and Instrument Serif sets headings. The Chinese display stack uses system serif fonts. Font files and licenses ship locally. Keep the console on Inter. Marketing stays light, while the [documentation](apps/web/app/docs.css) has a white light theme and a dark theme.
 
 The pages are Server Components rendered per locale. English, Chinese and Brazilian Portuguese copy lives in `messages/<locale>.json`, the product manual and the skill sources. Keep large data sets and long articles on the server. Interactive controls receive only the copy they need.
 

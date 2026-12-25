@@ -62,7 +62,7 @@ export default async function ProductDocsLayout({ children, params }: { children
                   start={copy.start}
                   openConsole={copy.openConsole}
                   arrow={false}
-                  className="inline-flex h-8 items-center bg-fd-primary px-3 text-sm font-medium text-fd-primary-foreground transition-colors hover:bg-fd-primary/90"
+                  className="inline-flex h-8 items-center rounded-md bg-fd-primary px-3 text-sm font-medium text-fd-primary-foreground transition-colors hover:bg-fd-primary/90"
                 />
               ),
             },

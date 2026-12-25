@@ -1,4 +1,5 @@
 import { db, fileScopePrefix, LocalDirObjectStore, requireRow, sandboxSpacePolicy, tables } from "@waka/db";
+import { behindTransactionPooler } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
@@ -482,6 +483,30 @@ test("a full path budget is rejected before creating any inbox markers", async t
   assert.equal(result.status, 507);
   const prefix = fileScopePrefix({ kind: "user", organizationId: orgId, userId });
   for await (const item of workspaceBlobStore().objects().list(prefix)) assert.fail(item.key);
+});
+
+test("uploads behind a transaction pooler release their lock, and a busy last part can be sent again", async (t) => {
+  const { orgId, fetch } = await team(t);
+  const heldLocks = await behindTransactionPooler(t);
+  setChatUploadLockBackoffForTests([]);
+  t.after(() => setChatUploadLockBackoffForTests());
+  const holder = await db.$client.connect();
+  t.after(() => holder.release());
+  const sent: string[] = [];
+  const contended = (async (input: string, init: RequestInit) => {
+    const part = new URL(input, "https://waka.test").searchParams.get("part")!;
+    sent.push(part);
+    if (part !== "2" || sent.filter(value => value === "2").length > 1) return fetch(input, init);
+    // Another upload of the team holds the lock while the last part arrives.
+    await holder.query("BEGIN; SET LOCAL lock_timeout = '5s'");
+    await holder.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`waka:chat-upload-parts:${orgId}`]);
+    try { return await fetch(input, init); } finally { await holder.query("ROLLBACK"); }
+  }) as unknown as typeof globalThis.fetch;
+  const file = new File([Buffer.alloc(CHAT_UPLOAD_PART_BYTES * 2 + 5, 7)], "demo.mp4", { type: "video/mp4" });
+  const upload = await uploadChatFile(orgId, file, { fetch: contended, retryDelaysMs: [1, 1] });
+  assert.equal(upload.size, file.size);
+  assert.equal(sent.join(""), "0122");
+  assert.equal(await heldLocks(), 0);
 });
 
 test("non-blocking advisory lock returns 503 upload_busy under contention and uploadChatFile retries it", async (t) => {

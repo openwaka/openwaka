@@ -33,9 +33,9 @@ You can also start from Integrations on the public website. Choosing a service o
    - Enter credentials: fill in the fields the service asks for.
 4. Ask Waka in web chat, for example “Check yesterday’s orders in our shop.” After you add an account for an app such as Gmail or Notion, the page suggests events Waka can [watch for](event-triggers.md). Choose one to edit and send in web chat. In chat, Waka may offer this once.
 
-Ask in web chat, Slack, Telegram or WhatsApp. In verified internal Slack rooms, new connections default to team for admins and personal for others when team accounts are on. Ask for a personal account to get the one-hour link by DM. Team cards stay in the thread. Sign-in alone never approves sharing results. Slack Connect allows only **External** team accounts with **Team accounts in Slack channels** on, and no connecting or disconnecting. Guest and unverified rooms have no access.
+Ask in web chat, Slack, Telegram or WhatsApp. In verified internal Slack rooms, the card stays in the thread and its one-hour link opens only for you. Pick there who can use the account. It starts on team for admins and on you for others. Sign-in alone never approves sharing results. Slack Connect allows only **External** team accounts with **Team accounts in Slack channels** on, and no connecting or disconnecting. Guest and unverified rooms have no access.
 
-Waka reconnects a sole expired account of the chosen type unless you ask for another. Check the prefilled name and approve at the service. You can pick an existing account. In direct chats, you can choose private or team there. Signed-in owners skip that page for reconnects. The card updates on completion or cancellation. Waka resumes your request.
+Waka reconnects a sole expired account of the chosen type unless you ask for another. Check the prefilled name and approve at the service. You can pick an existing account. Signed-in owners skip that page for reconnects. The card updates on completion or cancellation. Waka resumes your request.
 
 To disconnect, use a direct chat for personal accounts. Check the service, name and type. Only you can confirm your request. You can revoke access to accounts you manage. Admins can disconnect any team account. Disconnect chat apps on the Chat apps page.
 

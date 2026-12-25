@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 3eade8202035
+source: 6ffe9b9f7161
 ---
 
 ## Überblick
@@ -43,7 +43,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. In der ursprünglichen Unterhaltung steht ein kurzer Hinweis mit einem Link zur Karte. Verbinden Sie in einem internen Kanal oder Gruppenchat ein Teamkonto, bleibt die Anmeldekarte dort, und nur Sie können die Anmeldung abschließen. Freigabekarten zeigen Konto, Empfänger, Betreff und Nachricht. Wählen Sie bei langen Nachrichten **Ganzen Text anzeigen**. Nach Ihrer Entscheidung zeigt die Karte Ihren Namen und das Ergebnis. Fehlt die Karte, senden Sie Waka eine private Nachricht. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
 - Admins können unter **Chat-Apps → Microsoft Teams → Verwalten** das [Standardmodell eines Kanals](model-selection.md) festlegen. Viele Einstellungen ändert Waka auch [auf Anfrage im Chat](change-settings-in-chat.md).
 - Erstellen Sie eine [Automatisierung nach Zeitplan](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Automatisierungen. Interne Kanäle und Gruppenchats unterstützen Team-Automatisierungen, deren Ergebnisse im ursprünglichen Thread oder an einem von Ihnen genannten Ziel erscheinen.
-- Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka Ihnen im privaten Chat.
+- Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka Ihnen im privaten Chat oder bittet Sie, dort noch einmal zu fragen.
 - Waka kann auch [andere Kanäle und Gruppenchats lesen, dort posten und Kollegen schreiben](teams-other-rooms.md).
 
 Admins können in internen Chats den automatischen Beitritt, verbundene Apps in externen Unterhaltungen und das Lesen geteilter Dateien prüfen. Ändern oder Teams trennen können sie nur unter **Chat-Apps → Microsoft Teams → Verwalten**. Zugriffslisten gibt es im Einzelchat.

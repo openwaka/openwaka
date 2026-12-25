@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 3eade8202035
+source: 6ffe9b9f7161
 ---
 
 ## O que faz
@@ -43,7 +43,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 - Os cartões de aprovação e de login chegam no seu chat privado com a Waka, com um aviso curto na conversa original e um link para abrir o cartão. Para conectar uma conta da equipe em um canal ou grupo interno, o cartão de login fica na própria conversa, e só você pode concluir o login. O cartão de aprovação lista a conta, os destinatários, o assunto e a mensagem. Em mensagens longas, selecione **Mostrar texto completo**. Depois da decisão, o cartão mostra seu nome e o resultado. Se o cartão não chegar, envie uma mensagem privada à Waka. Se a Waka não conseguir mais verificar o acesso à conversa original, ela não enviará o aviso nem tentará reenviar o cartão pendente. Use o chat privado para contas pessoais.
 - Administradores podem definir o [modelo padrão de um canal](model-selection.md) em **Apps de mensagens → Microsoft Teams → Gerenciar**. Muitas configurações também podem ser alteradas [pedindo à Waka](change-settings-in-chat.md).
 - Crie uma [automação](scheduled-tasks.md) por horário onde quiser receber o resultado. O chat privado aceita automações pessoais. Canais e grupos internos aceitam automações da equipe, com entrega na discussão original ou em um lugar que você indicar.
-- Se alguém de fora entrar depois da sua pergunta, a Waka responde a você no chat privado.
+- Se alguém de fora entrar depois da sua pergunta, a Waka responde a você no chat privado ou pede que você pergunte de novo por lá.
 - A Waka também pode [ler e publicar em outros canais e grupos e escrever a colegas](teams-other-rooms.md).
 
 Em um chat interno, administradores podem consultar a entrada automática, os aplicativos conectados em conversas externas e a leitura de arquivos compartilhados. Alterar essas opções ou desconectar o Teams só é possível em **Apps de mensagens → Microsoft Teams → Gerenciar**. Peça as listas em particular.

@@ -870,7 +870,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 
   return {
     connector_search_actions: defineTool({
-      description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. Shared Teams chats can use existing team accounts only. In chats that allow sign-in, running an action without an account opens sign-in.",
+      description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. Shared Teams chats can use team accounts only. In chats that allow sign-in, running an action without an account opens sign-in.",
       inputSchema: z.object({ q: z.string().trim().min(1).max(200), service: service.optional(), limit: z.number().int().min(1).max(20).optional() }),
       toModelOutput: projectOutput,
       async execute(input, ctx) {
@@ -916,7 +916,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. With no connected account, this call waits for sign-in. If other items of the request do not need that account, deliver those and offer to connect it instead of calling. Otherwise call it without scope unless the person said personal or team: in a direct chat the person picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. In a shared Teams chat, use a team account. With no connected account, this call waits for sign-in. If other items of the request do not need that account, deliver those and offer to connect it instead of calling. Otherwise call it without scope unless the person said personal or team: in a direct chat the person picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
       toModelOutput: externalOutput<ActionResult | ActionFailedResult>({
         session, folder: "connectors",

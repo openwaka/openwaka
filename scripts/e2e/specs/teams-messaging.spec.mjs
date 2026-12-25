@@ -306,7 +306,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(await send("ignored", { serviceUrl: "https://smba.trafficmanager.net/amer/" }), 401);
     t.assert.equal(await send("ignored", { conversation: { id: "other", tenantId: randomUUID(), conversationType: "personal" } }), 200);
     t.assert.equal(await send("help", { conversation: { id: "help-dm", conversationType: "personal", tenantId: tenant } }), 200);
-    await waitFor(() => posts.some(item => item.text.includes("Approval and sign-in cards")), { message: "fixed help", timeout: 30_000 });
+    await waitFor(() => posts.some(item => item.text.includes("Approval cards go to your private chat")), { message: "fixed help", timeout: 30_000 });
     t.assert.equal(prompts.length, 0);
     t.assert.equal(await send("private test", { id: "private" }), 200);
     const firstAnswer = await waitFor(() => posts.find(item => item.text?.startsWith("Private reply")), { timeout: 50_000, message: "first private answer" });

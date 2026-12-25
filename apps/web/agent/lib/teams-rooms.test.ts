@@ -106,7 +106,7 @@ test("access lists decide who can use Waka in Teams, and refused people learn wh
   assert.equal(await teamsAccess(w.connectionId, sam), "open");
 });
 
-test("each refused colleague in a room learns why, while outsiders share one general answer", async t => {
+test("each refused colleague in a room gets an answer, and only an internal room says why", async t => {
   const w = await workspace(t);
   const person = (name: string, userRole = "user") => ({ id: name, aadObjectId: randomUUID(), userRole, tenantId: w.tenant, name,
     email: name + "@example.test", userPrincipalName: name + "@example.test" });
@@ -124,8 +124,13 @@ test("each refused colleague in a room learns why, while outsiders share one gen
   assert.deepEqual(notices.splice(0), [refused(w.orgId), refused(w.orgId)], "once per person in 10 minutes");
 
   roster = [ana, ben, guest];
-  for (const from of [guest, ana, ben, guest]) assert.equal(await ask(from, "with-guest"), null);
-  assert.equal(notices.length, 1, "once per room when an outsider can read it");
+  const other = person("other", "guest");
+  roster.push(other);
+  for (const from of [guest, other, guest]) assert.equal(await ask(from, "with-guest"), null);
+  assert.equal(notices.length, 1, "outsiders share one answer");
+  for (const from of [ana, ben, ana, ben]) assert.equal(await ask(from, "with-guest"), null);
+  assert.equal(notices.length, 3, "an outsider does not use up a colleague's answer");
+  assert.equal(new Set(notices).size, 1);
   assert.doesNotMatch(notices[0]!, /Dana|channels\/teams/);
 });
 

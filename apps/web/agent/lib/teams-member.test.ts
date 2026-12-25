@@ -137,8 +137,9 @@ test("Teams verifies the sender and audience before matching or creating a membe
   roster = [alice, outside];
   await message(alice);
   assert.equal(messages.length, 3);
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 2, "one for everyone Teams did not confirm, one for the verified colleague");
   assert.match(notices[0]!, /团队管理员/);
+  assert.match(notices[1]!, /^这个会话里有外部人员/);
   await db.delete(tables.member).where(eq(tables.member.userId, row!.id));
   await db.insert(tables.slackAutoJoinBlock).values({ organizationId: org, email: row!.email });
   serviceUrl = "https://smba.trafficmanager.net/amer/";
@@ -147,7 +148,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
   assert.equal(afterDenial?.serviceUrl, link?.serviceUrl);
   assert.equal(afterDenial?.updatedAt.getTime(), link?.updatedAt.getTime());
   assert.equal(messages.length, 3);
-  assert.equal(notices.length, 2);
+  assert.equal(notices.length, 3);
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, org)), 1);
   await db.delete(tables.member).where(eq(tables.member.id, owner));
   admin.email = admin.userPrincipalName = randomUUID() + "@example.test";
@@ -249,7 +250,7 @@ test("external mentions require a known audience and an existing internal member
     assert.equal(await fingerprint(), null);
   }
   graphRoster = [graphMember, graphGuest];
-  // The first notice in a room holds back the others for 10 minutes.
+  // The first notice to a person holds back the others for 10 minutes.
   const refused = async (changes: Partial<TeamsMessageActivity>, stopping = false) => {
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-refusal"));
     notices.length = 0;

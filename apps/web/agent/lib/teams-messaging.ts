@@ -131,8 +131,8 @@ const cardFetched = {
 };
 
 /**
- * Sends text meant for a room to the requester's own chat with Waka, and tells the room only that. Neither happens
- * unless this person may still use Waka there: the check runs on the private chat itself, not on the room.
+ * Sends text meant for a room to the requester's own chat with Waka, and tells the room only that. When it cannot get
+ * there, the room asks them to ask again in private. Neither happens unless this person may still use Waka.
  */
 async function answerPrivately(auth: NonNullable<MemberAuth["current"]>, channel: TeamsChannelContext, text: string, reason?: Record<Locale, string>) {
   const { teams, state }: { teams: TeamsHandle; state: TeamsTurnState } = channel;
@@ -142,26 +142,30 @@ async function answerPrivately(auth: NonNullable<MemberAuth["current"]>, channel
   const member = () => requireMember({ current: { ...auth, attributes: person } }).catch(() => null);
   if (teams.conversationType === "personal" || !state.bot || typeof userId !== "string" || typeof tenantId !== "string" || !await member()) return;
   const chat = await privateTeamsChat(teams, { tenantId, botId: state.bot.id, userId }).catch(() => undefined);
-  if (!chat) return;
-  const direct = { ...person, teamsConversationType: "personal", teamsConversationId: chat, teamsReplyToId: "" };
+  // The personal check looks up this person alone. Without a private chat it does so in the room, whoever else is there now.
+  const direct = { ...person, teamsConversationType: "personal", teamsReplyToId: "",
+    teamsConversationId: chat ?? teams.conversationId.split(";messageid=")[0] };
   const allowed = async () => {
     const current = await member();
     return !!current?.userId && !!await verifiedTeamsConversation(current.orgId, current.userId, direct).catch(() => undefined);
   };
   if (!await allowed()) return;
   const locale = await memberLocale(auth.principalId);
-  const noted = state.noted ??= {};
-  if (!noted.withheld) {
-    noted.withheld = true;
-    const link = await conversationLink(auth.attributes, locale);
-    text = [reason?.[locale], link && `[${link.title}](${link.url})`, text].filter(Boolean).join("\n\n");
+  let sent = false;
+  if (chat) {
+    const noted = state.noted ??= {};
+    if (!noted.withheld) {
+      const link = await conversationLink(auth.attributes, locale);
+      text = [reason?.[locale], link && `[${link.title}](${link.url})`, text].filter(Boolean).join("\n\n");
+    }
+    for (const part of replyParts(text)) {
+      const { ok } = await teamsRetryCheck.run(allowed, () => teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities",
+        { type: "message", textFormat: "markdown", text: part }));
+      if (!ok) break;
+      sent = noted.withheld = true;
+    }
   }
-  for (const part of replyParts(text)) {
-    const { ok } = await teamsRetryCheck.run(allowed, () => teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities",
-      { type: "message", textFormat: "markdown", text: part }));
-    if (!ok) return;
-  }
-  await notePrivateReply(channel, locale, allowed);
+  await notePrivateReply(channel, locale, allowed, sent ? "replied" : "lost");
 }
 
 async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string, follow = false) {

@@ -509,10 +509,10 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   const member = person && !denied && open && !unsupported &&
     await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !command && !stopping && !follow && !fingerprint, access === "listed");
   if (!member || member === "joinable") {
-    // Limit public notices per room, even if each mention starts a fresh thread. Verified colleagues in an internal room
-    // are limited one by one, so the next person also learns why.
+    // Limit public notices per person, even if each mention starts a fresh thread, so the next colleague also gets an
+    // answer. Guests and people Teams did not confirm share one limit per room.
     if ((unsupported || !stopping) && !follow &&
-        await claimRefusal(link.id, room.room, activity.scope === "personal" ? activity.id : person && !fingerprint ? person.id : null)) {
+        await claimRefusal(link.id, room.room, activity.scope === "personal" ? activity.id : person?.id ?? null)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
       const locale = isLocale(team?.replyLanguage) ? team.replyLanguage : "en";
       if (denied) captureProductEvent("waka_channel_access_refused", { orgId: link.organizationId, source: "agent" },

@@ -221,11 +221,13 @@ async function retire(target: TeamsHandle, item: Ticket, status: string, settled
     const name = person?.name.trim() || undefined;
     text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name, item.scheduledCard ? "scheduled" : undefined);
   }
+  // Like Eve's own updates, address the channel without the thread that its conversation ID can carry.
+  const [room, asked] = [item.dm.split(";messageid=")[0]!, item.owner.teamsConversationId.split(";messageid=")[0]];
   // A sign-in card in the room is already where the person asked.
-  const back = item.dm === item.owner.teamsConversationId ? undefined : await conversationLink(item.owner, item.locale);
+  const back = room === asked ? undefined : await conversationLink(item.owner, item.locale);
   const message = settled?.prompt && !item.login ? adaptiveCard({ ...settledCard(settled.prompt, text, item.locale), actions: linkAction(back) })
     : outcomeMessage(text, back);
-  const path = "/v3/conversations/" + encodeURIComponent(item.dm) + "/activities/" + encodeURIComponent(item.messageId);
+  const path = "/v3/conversations/" + encodeURIComponent(room) + "/activities/" + encodeURIComponent(item.messageId);
   await target.request(path, message, { method: "PUT" }).catch(() => undefined);
 }
 
@@ -274,12 +276,17 @@ export const teamsInteractionEvents = {
     const readable = async () => await known() && matchesTeamsThread(orgId, userId, item.owner, ctx.channel);
     const requester = await roomSignIn(request, item.owner);
     const inRoom = !!requester && await readable();
-    const sent = await deliver(ctx.channel.teams, item, request, () => inRoom ? sendRoomCard(ctx.channel, item, request, requester, readable)
-      : sendCard(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined));
+    const direct = () => sendCard(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined);
+    const sent = await deliver(ctx.channel.teams, item, request, async () => {
+      if (!inRoom) return direct();
+      const card = await sendRoomCard(ctx.channel, item, request, requester, readable).catch(() => null);
+      // The room can change while Teams holds the card back, for example when a guest joins. It then goes to the private chat.
+      return card || await readable() || !await known() ? card : direct();
+    });
     if (sent) {
       trackOpenedInteraction(ctx.channel.state as ApprovalUxState, { interactionId, kind: request.kind, prompt: request.prompt, options: request.options }, locale);
       approvalShown(ctx.channel.state, ctx.session, interactionId, locale);
-      if (personal || inRoom) return;
+      if (personal || sent.dm === ctx.channel.teams.conversationId) return;
       if (external) return notePrivateReply(ctx.channel, locale, known);
       // Without a word in the room, the request looks ignored. One note covers every card of the turn and opens the first.
       const state: TeamsTurnState = ctx.channel.state;

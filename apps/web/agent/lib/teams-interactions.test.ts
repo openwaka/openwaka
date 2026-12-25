@@ -77,7 +77,7 @@ async function fixture(t: TestContext) {
   }
   t.after(async () => {
     for (const key of opened.keys()) await settle(key);
-    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
+    for (const kind of ["history", "draft"]) await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, `openwaka:teams-${kind}:${orgId}`));
     await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
     await db.delete(tables.user).where(eq(tables.user.id, userId));
   });
@@ -91,7 +91,7 @@ async function fixture(t: TestContext) {
     if (path.endsWith("/pagedmembers")) return Response.json({ members: roster });
     if (path === "/v3/conversations") return Response.json({ id: dm }, { status: available ? 200 : 403 });
     const body = String(init.body);
-    const target = path.startsWith("/v3/conversations/room/") ? "room" : "private";
+    const target = /^\/v3\/conversations\/room(%3B[^/]*)?\//.test(path) ? "room" : "private";
     if (target === "room") hints.push(JSON.parse(body));
     else posts.push({ path, body });
     if (target === "private" && failing > 0) {
@@ -124,7 +124,17 @@ async function fixture(t: TestContext) {
   }
   const card = (index = 0) => JSON.parse(posts[index]!.body).attachments[0].content;
   return { id, dm, botId, adapter, state, ctx, paths, session, from, posts, hints, open, card, settle, incoming, responses, limits, roster,
-    refuseDm() { available = false; },
+    refuseDm(refused = true) { available = !refused; },
+    /** Sends part of the turn's answer. */
+    async answer(value: string) {
+      const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+      const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+      const { SessionKey } = requireEve("#context/keys.js");
+      const context = new ContextContainer();
+      context.set(SessionKey, { sessionId, auth: { current: auth } });
+      await contextStorage.run(context, () => adapter["content.completed"]({ type: "content.completed", scope: { turnId: "turn" },
+        data: { kind: "text", phase: "reply", value } }, { ...ctx.channel, view: emptySessionView() }));
+    },
     /** Turns the room into an external one and returns what identifies the people in it. */
     async addGuest() {
       const guest = { ...from, id: randomUUID(), aadObjectId: randomUUID(), userRole: "guest" };
@@ -289,7 +299,7 @@ test("when a room may no longer have the answer, the person who asked gets it in
   assert.equal(f.posts[0]!.path, "/v3/conversations/direct/activities");
   assert.equal(f.hints.length, 1, "one line covers both parts");
   assert.match((f.hints[0] as { text: string }).text, /^我私下回复你了。 \[打开私聊\]\(https:/);
-  assert.doesNotMatch(JSON.stringify(f.hints), /Secret|42|确认/);
+  assert.doesNotMatch(JSON.stringify(f.hints), /Secret|Second part|确认/);
 
   delete f.state.noted;
   Object.assign(f.id, { teamsFollow: "true" });
@@ -332,6 +342,9 @@ test("an external room learns once that a card or a failure went to the private 
 
 test("an internal room keeps the sign-in card for a team account when only the requester can finish it", async t => {
   const f = await fixture(t);
+  // Teams addresses a channel thread like this. Eve posts to that address and updates the message under the channel alone.
+  f.state.conversationId = f.id.teamsConversationId = "room;messageid=root";
+  f.ctx.channel = f.adapter.createAdapterContext({ state: f.state });
   const link = (extra: Partial<ConnectLink> = {}) => connectLinkUrl({ orgId: f.id.orgId, userId: f.id.userId, memberId: f.id.memberId,
     callbackUrl: "https://example.test/callback", scope: "team", service: "linear", expiresAt: Date.now() + 60_000, ...extra })!;
   const open = (id: string, url: string) => f.open(id, { kind: "sign-in", prompt: "Sign in", signIn: { url, instructions: "Open the link." } } as never);
@@ -344,6 +357,7 @@ test("an internal room keeps the sign-in card for a team account when only the r
   assert.deepEqual(card!.attachments[0]!.content.actions, [{ type: "Action.OpenUrl", title: "连接账号", url }]);
   await f.settle("team");
   assert.equal((f.hints[1] as { text: string }).text, "账号已连接", "the link leaves the room once it was used");
+  assert.ok(f.paths.some(path => path.endsWith("/v3/conversations/room%3Bmessageid%3Droot/activities/root")));
   assert.ok(f.paths.at(-1)!.endsWith("/v3/conversations/room/activities/message-0"));
 
   // These links do not always check who opens them, so the room only learns where the card is.
@@ -372,6 +386,92 @@ test("an internal room keeps the sign-in card for a team account when only the r
   f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
   await open("guest", link());
   assert.deepEqual([f.posts.length, f.hints.length], [1, 0]);
+});
+
+test("a sign-in card the room can no longer have goes to the private chat instead", async t => {
+  const changes: [string, (f: Awaited<ReturnType<typeof fixture>>) => unknown][] = [
+    ["a guest joined", f => f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" })],
+    ["the member list cannot be read", f => { f.roster.length = 0; }],
+  ];
+  for (const [name, change] of changes) await t.test(name, async sub => {
+    const f = await fixture(sub);
+    const url = connectLinkUrl({ orgId: f.id.orgId, userId: f.id.userId, memberId: f.id.memberId,
+      callbackUrl: "https://example.test/callback", scope: "team", service: "linear", expiresAt: Date.now() + 60_000 })!;
+    f.limits.set("room", () => { change(f); });
+    await f.open("team", { kind: "sign-in", prompt: "Sign in", signIn: { url } } as never);
+    assert.equal(f.hints.length, 1, "Teams refused the only post to the room");
+    assert.equal(f.posts.length, 1);
+    assert.equal(f.posts[0]!.path, "/v3/conversations/direct/activities");
+    assert.equal(f.card().actions[0].url, url);
+    await f.settle("team");
+    assert.equal(f.posts[1]!.path, "/v3/conversations/direct/activities/message-1", "the private card is the one on record");
+  });
+});
+
+test("an external room hears again only when something later in the turn could not be delivered", async t => {
+  const f = await fixture(t);
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = f.id.orgId;
+  Object.assign(f.id, { teamsExternalFingerprint: await f.addGuest() });
+  const request = { kind: "approval", prompt: "发送报价邮件？", options } as const;
+  const expected = [/^我私下回复你了。 \[打开私聊\]/, /^我有一条私下的回复给你。/];
+  const check = (name: string) => {
+    assert.equal(f.hints.length, 2, name);
+    for (const [index, line] of expected.entries()) assert.match((f.hints[index] as { text: string }).text, line, name);
+  };
+  await f.open("delivered", request);
+  f.refuseDm();
+  for (const id of ["refused", "refused again"]) await f.open(id, request);
+  f.refuseDm(false);
+  await f.open("delivered later", request);
+  check("cards");
+
+  delete f.state.noted;
+  f.hints.length = 0;
+  await f.open("before a draft", request);
+  f.refuseDm();
+  await f.answer("Secret draft");
+  check("draft");
+  assert.doesNotMatch(JSON.stringify(f.hints), /Secret|草稿/);
+});
+
+test("when the private chat does not take a withheld answer, the room asks the person once to ask again there", async t => {
+  const f = await fixture(t);
+  await f.addGuest();
+  const line = /^请打开和我的私聊，在那里再问我一次。 \[打开私聊\]\(https:\/\/teams\.microsoft\.com\/l\/chat\//;
+  const room = () => f.hints.map(hint => (hint as { text: string }).text);
+  f.refuseDm();
+  await f.answer("Secret total");
+  await f.answer("Second part");
+  assert.deepEqual([f.posts.length, f.hints.length], [0, 1]);
+  assert.match(room()[0]!, line);
+  assert.doesNotMatch(JSON.stringify(f.hints), /Secret|Second part|确认/);
+
+  // The chat opens, but Teams refuses the message.
+  delete f.state.noted;
+  f.posts.length = f.hints.length = 0;
+  f.refuseDm(false);
+  f.failDirect();
+  await f.answer("Secret total");
+  assert.equal(f.hints.length, 1);
+  assert.match(room()[0]!, line);
+  await f.answer("Second part");
+  await f.answer("Third part");
+  assert.match(JSON.parse(f.posts.at(-1)!.body).text, /^我无法确认原会话里都有谁[\s\S]*\n\nThird part$/, "the first part that arrives says why it is there");
+  assert.equal(f.hints.length, 1);
+
+  // Someone who may no longer use Waka in Teams, or who left the room, is not sent anywhere.
+  f.refuseDm();
+  const silent = async (name: string) => {
+    delete f.state.noted;
+    f.hints.length = 0;
+    await f.answer("Secret total");
+    assert.equal(f.hints.length, 0, name);
+  };
+  await db.insert(tables.teamsAccessEntry).values({ connectionId: f.id.teamsConnectionId, email: f.from.email, access: "block" });
+  await silent("blocked");
+  await db.delete(tables.teamsAccessEntry).where(eq(tables.teamsAccessEntry.connectionId, f.id.teamsConnectionId));
+  f.id.teamsUserId = randomUUID();
+  await silent("not in the room");
 });
 
 test("the note about a card and the note about a withheld answer use the person's language", async t => {

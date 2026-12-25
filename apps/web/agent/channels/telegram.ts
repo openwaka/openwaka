@@ -288,13 +288,22 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
     } });
   }
   const run = saved;
+  let handedOver = false;
 
   return handleUpdate(request, {
     ...args,
+    waitUntil(task) {
+      // Eve logs an error before the hand-over, such as a failed member lookup, and ends its task as usual. The question is
+      // no longer saved, so the person has to hear of it.
+      args.waitUntil(run ? task.finally(async () => {
+        if (!handedOver) await say(run.failed).catch(() => console.warn("Could not say that a saved Telegram question did not start"));
+      }) : task);
+    },
     from(address) {
       return {
         ...args.from(address),
         async send(message, options) {
+          handedOver = true;
           const start = async () => {
             const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
             const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));

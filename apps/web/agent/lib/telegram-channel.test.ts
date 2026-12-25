@@ -216,6 +216,29 @@ test("a question that cannot start is not saved any more, and an offer that cann
   assert.ok(turns.length === 1 && !turns[0]!.text.includes(question));
 });
 
+test("someone whose yes meets a database error before the hand-over is asked once to send the question again", async (t) => {
+  for (const answer of ["press", "type"] as const) {
+    const { say, press, link, posts, buttons } = person();
+    await say(question);
+    await link();
+    const [yes] = buttons();
+    const before = posts().length;
+    // The member is found while the answer is read. The lookup Eve waits for, after the question is deleted, fails.
+    let taken = false;
+    const query = db.$client.query.bind(db.$client) as (...args: unknown[]) => Promise<unknown>;
+    const down = t.mock.method(db.$client, "query", ((...args: unknown[]) => {
+      const text = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+      if (/^delete from "chat_state_cache"/i.test(text)) taken = true;
+      else if (taken && text.includes('"telegram_binding"')) return Promise.reject(new Error("The database is down"));
+      return query(...args);
+    }) as never);
+    await (answer === "press" ? press(yes!) : say("yes")).finally(() => down.mock.restore());
+    assert.ok(taken);
+    assert.equal(started(), 0);
+    assert.deepEqual(posts().slice(before).map(({ text }) => text), [used], answer);
+  }
+});
+
 test("without a question the welcome is unchanged, and a photo is asked for again", async () => {
   const quiet = person();
   await quiet.link();

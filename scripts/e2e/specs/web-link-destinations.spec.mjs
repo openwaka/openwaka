@@ -13,7 +13,8 @@ async function shots(t, page, name, caption) {
   for (const [size, viewport] of [["phone", PHONE], ["desktop", DESKTOP]]) {
     await page.setViewportSize(viewport);
     await page.evaluate(() => document.fonts.ready.then(() => true));
-    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits ${size}`);
+    // An open popover moves a moment after the window changes.
+    await t.waitFor(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), { message: `${name} to fit ${size}`, timeout: 10_000 });
     await t.screenshot(page, `${name}-${size}`, { caption, fullPage: false });
   }
 }

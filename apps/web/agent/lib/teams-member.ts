@@ -10,6 +10,7 @@ import { acceptLanguageLocale, isLocale } from "../../lib/locale";
 import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
+import { claimNotice } from "./notice-limit";
 import { withPrivateChatLink } from "./teams-private-chat";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
@@ -372,25 +373,14 @@ export async function teamsInstallerAccess(activity: SenderActivity & { serviceU
     await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, false, access === "listed") ? "allowed" as const : "refused" as const;
 }
 
-/** Whether a notice for this key may be sent now. Each key gets one in 10 minutes. */
-async function claimNotice(...parts: (string | null | undefined)[]) {
-  const key = createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-  const cache = tables.chatStateCache;
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:teams-refusal' AND expires_at <= now()`);
-  const expiresAt = sql`now() + interval '10 minutes'`;
-  const [claimed] = await db.insert(cache).values({
-    keyPrefix: "openwaka:teams-refusal", cacheKey: key, value: "1", expiresAt,
-  }).onConflictDoUpdate({
-    target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt }, setWhere: sql`${cache.expiresAt} <= now()`,
-  }).returning({ key: cache.cacheKey });
-  return !!claimed;
-}
+/** Limits public notices to one in 10 minutes for each key. */
+const claimRefusal = (...key: (string | null | undefined)[]) => claimNotice("openwaka:teams-refusal", 10, ...key);
 
 /** Answers a click on a card that no longer has a record, in the clicker's own private chat. It repeats nothing from the card. */
 export async function noteExpiredCard(activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle) {
   const { tenantId, conversation, replyToId } = activity;
   if (activity.scope !== "personal" || conversation.isGroup || !tenantId || target.conversationId !== conversation.id ||
-      !await teamsSender(activity, target, tenantId).catch(() => null) || !await claimNotice(tenantId, conversation.id, "card", replyToId)) return;
+      !await teamsSender(activity, target, tenantId).catch(() => null) || !await claimRefusal(tenantId, conversation.id, "card", replyToId)) return;
   const { locale } = activity.raw;
   await target.sendActivity({ textFormat: "plain", text: expired[acceptLanguageLocale(typeof locale === "string" ? locale : null) ?? "en"] })
     .catch(() => console.warn("Could not answer an old Teams card"));
@@ -521,7 +511,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     // Limit public notices per room, even if each mention starts a fresh thread. Verified colleagues in an internal room
     // are limited one by one, so the next person also learns why.
     if ((unsupported || !stopping) && !follow &&
-        await claimNotice(link.id, room.room, activity.scope === "personal" ? activity.id : person && !fingerprint ? person.id : null)) {
+        await claimRefusal(link.id, room.room, activity.scope === "personal" ? activity.id : person && !fingerprint ? person.id : null)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
       const locale = isLocale(team?.replyLanguage) ? team.replyLanguage : "en";
       if (denied) captureProductEvent("waka_channel_access_refused", { orgId: link.organizationId, source: "agent" },

@@ -35,6 +35,29 @@ test("Telegram ignores groups and bot senders before resolving bindings", async 
   assert.equal(await telegramIntake({ ...message, from: { id: message.chat.id, isBot: true } }), null);
 });
 
+test("someone who mentions Waka in a Telegram group learns once a day that it works in private chats", async (t) => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: randomUUID() });
+  const original = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) =>
+    String(args[0]).endsWith("/getMe") ? Response.json({ ok: true, result: { username: "TeamBot" } }) : original(...args));
+  const chat = { type: "supergroup" as const, id: "-100" + randomUUID() };
+  const say = (text: string, languageCode?: string, over: Partial<TelegramMessage> = {}) =>
+    telegramIntake({ ...message, chat, text, from: { ...message.from!, languageCode }, ...over });
+  assert.equal(await say("hello @TeamBotany and @other"), null);
+  assert.equal(await say("@TeamBot hi", "en", { from: { id: "1", isBot: true } }), null);
+  const both = await Promise.all([say("@teambot, was steht heute an?", "de"), say("/start@TeamBot", "de")]);
+  assert.deepEqual(both.filter(Boolean), [{ reply: "Ich arbeite nur in privaten Chats. Schreiben Sie mir hier:\nhttps://t.me/TeamBot" }]);
+  assert.equal(await say("@TeamBot again"), null);
+  assert.deepEqual(await say("", "zh-hans", { chat: { type: "group", id: "-" + randomUUID() }, caption: "看看这个 @TeamBot" }),
+    { reply: "我只在私聊里工作，请在这里和我对话：\nhttps://t.me/TeamBot" });
+});
+
+test("a wrong Telegram link code comes with the page that makes a new one", async () => {
+  assert.deepEqual(await telegramIntake({ ...message, text: "/start wrong" }, { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" }), {
+    reply: "This link code is wrong or expired. Get a new one in Waka.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dtelegram",
+  });
+});
+
 test("Telegram confirms the destination before moving the link and resuming the connect callback", async (t) => {
   const sender = randomUUID();
   const send = (text: string) => telegramIntake({ ...message, text, chat: { type: "private", id: sender }, from: { id: sender, isBot: false } });

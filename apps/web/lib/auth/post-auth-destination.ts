@@ -20,9 +20,15 @@ function pathOnly(value: string): string {
   return end === -1 ? value : value.slice(0, end);
 }
 
+/** Decodes each ASCII escape on its own, so a stray % or another malformed escape cannot hide the rest from the check. */
+function decodeAscii(value: string): string {
+  return value.replace(/%([0-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+const namesOtherSite = (value: string) => value.includes("\\") || value.includes("://");
+
 function isInternalPath(value: string): boolean {
-  if (!value.startsWith("/") || value.startsWith("//")) return false;
-  if (value.includes("\\") || value.includes("://")) return false;
+  if (!value.startsWith("/") || value.startsWith("//") || namesOtherSite(value)) return false;
   if (CONTROL.test(value) || /\s/.test(value)) return false;
   const path = pathOnly(value);
   if (path === "/login" || path.startsWith("/login/")) return false;
@@ -32,14 +38,16 @@ function isInternalPath(value: string): boolean {
 /**
  * Allow only site-local paths for post-sign-in redirects.
  * Reject protocol-relative URLs, backslashes, absolute URLs and values that decode to any of these. Drop /login
- * itself to avoid redirect loops.
+ * itself to avoid redirect loops. The query may carry a prompt, so encoded spaces, line breaks and percent signs in it are kept.
  */
 export function sanitizeNextPath(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed || !isInternalPath(trimmed)) return null;
-  const decoded = decodePath(trimmed);
+  const path = pathOnly(trimmed);
+  const decoded = decodePath(path);
   if (!decoded || !isInternalPath(decoded)) return null;
+  if (namesOtherSite(decodeAscii(decodeAscii(trimmed.slice(path.length))))) return null;
   return trimmed;
 }
 

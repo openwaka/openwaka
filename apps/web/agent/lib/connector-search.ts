@@ -28,12 +28,21 @@ function typeNames(schema: unknown): string[] {
   });
 }
 
-/** The top-level arguments an action cannot run without, such as "pageId: string, properties: object". */
+/** The top-level fields every valid input has. Of alternative input forms, only what all of them require. */
+function requiredFields(schema: unknown): Map<string, unknown> {
+  const { required, properties, anyOf, oneOf } = record(schema) ?? {};
+  const fields = record(properties), found = new Map<string, unknown>();
+  if (Array.isArray(required)) for (const name of required) if (typeof name === "string") found.set(name, fields?.[name]);
+  for (const forms of [anyOf, oneOf]) {
+    const [first, ...others] = Array.isArray(forms) ? forms.map(requiredFields) : [];
+    for (const [name, field] of first ?? []) if (others.every(form => form.has(name))) found.set(name, fields?.[name] ?? field);
+  }
+  return found;
+}
+
+/** The arguments an action cannot run without, such as "pageId: string, properties: object". */
 function requiredArguments(action: Action) {
-  const schema = record(action.inputSchema), fields = record(schema?.properties);
-  if (!Array.isArray(schema?.required)) return "";
-  return schema.required.filter((name): name is string => typeof name === "string")
-    .map(name => `${name}: ${typeNames(fields?.[name]).join("|") || "any"}`).join(", ");
+  return [...requiredFields(action.inputSchema)].map(([name, field]) => `${name}: ${typeNames(field).join("|") || "any"}`).join(", ");
 }
 
 // The MCP results name an action `actionId`, the HTTP list `id`.

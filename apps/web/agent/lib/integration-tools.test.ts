@@ -123,6 +123,16 @@ test("action search adds required arguments and usage notes without risking the 
     assert.deepEqual(listed, []);
   });
 
+  await t.test("of alternative input forms, only what all of them require is shown", async () => {
+    const form = (type: string) => ({ type: "object", required: ["pageId", "type", type], properties: { pageId: { type: "string" }, type: { type: "string", const: type }, [type]: { type: "object" } } });
+    const result = await search(
+      hit("forms.edit", { inputSchema: { oneOf: [form("insert_content"), form("replace_content")] } }),
+      hit("forms.move", { inputSchema: { ...schema, required: ["pageId"], anyOf: [{ required: ["title", "rows"] }, { required: ["title", "size"] }] } }),
+      hit("forms.find", { inputSchema: { ...schema, required: undefined, anyOf: [{ required: ["pageId"] }, { required: ["title"] }] } }),
+    );
+    assert.deepEqual(result.required, ["pageId: string, type: string", "pageId: string, title: string", undefined]);
+  });
+
   await t.test("a failed or slow list leaves out only its own arguments", async () => {
     lists.failing = () => Response.json({ success: false, errorCode: "provider_error" }, { status: 502 });
     lists.malformed = () => Response.json({ success: true });

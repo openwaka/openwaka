@@ -7,7 +7,6 @@
     "notion.create_database": ["parent", "title", "description", "is_inline", "initial_data_source", "icon", "cover"],
     "notion.create_page": ["parent", "parentId", "title", "properties", "children", "markdown", "icon", "cover", "template"],
     "notion.delete_block": ["blockId"],
-    "notion.get_current_user": [],
     "notion.get_page": ["pageId"],
     "notion.list_block_children": ["blockId", "pageSize", "startCursor"],
     "notion.list_comments": ["blockId", "pageSize", "startCursor"],

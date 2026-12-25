@@ -237,8 +237,10 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal((await denied.json()).error, "email_verification_required");
 
     await web.stop();
+    // Waka answers a number that is not linked only when it knows its own address, which startWeb sets.
+    const { BETTER_AUTH_URL, ...addressedEnv } = webEnv;
     web = await t.stack.startWeb("whatsapp-deploy", {
-      ...webEnv, RESEND_API_KEY: "re_ready_fixture", RESEND_EMAIL_DOMAIN: "verified.example.test",
+      ...addressedEnv, RESEND_API_KEY: "re_ready_fixture", RESEND_EMAIL_DOMAIN: "verified.example.test",
       WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_DISPLAY_NUMBER: displayNumber,
       WHATSAPP_ACCESS_TOKEN: accessToken, WHATSAPP_APP_SECRET: appSecret, WHATSAPP_VERIFY_TOKEN: verifyToken,
     }, { cleanEnv: true });

@@ -222,7 +222,7 @@ One command runs the Slack, user case, everyday, workflow and core suites and pr
 ```bash
 pnpm evals:scorecard --offline                  # 133 scripted cases, free
 pnpm evals:scorecard --offline core/C01         # one case
-WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live           # 135 real-model cases, costs money
+WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live           # 136 real-model cases, costs money
 WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live --runs 3  # the same three times, then the range
 pnpm evals:scorecard --live core everyday/E05   # some suites or cases
 pnpm evals:scorecard --range <scorecard.json> <scorecard.json> <scorecard.json>

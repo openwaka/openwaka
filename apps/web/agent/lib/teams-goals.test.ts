@@ -808,4 +808,14 @@ test("a personal account's email is masked on a card that others in the room can
     const authorize = approvalCard(goal, { action: "authorize", connectionId: connectionIds[0] }, (await f.onPage(started.id)).ctx);
     await contextStorage.run(new ContextContainer(), async () => assert.deepEqual(accounts(await authorize.approve()), full.slice(0, 1)));
   }
+  // Who reads the card matters, not who will read the goal.
+  const inThread = (threadId: string) => {
+    const ctx = f.makeContext("CPUBLIC"), current = memberAuth("waka-web", f, { webThreadId: threadId });
+    ctx.session.auth = { current, initiator: current } as never;
+    return ctx as unknown as ToolContext;
+  };
+  for (const [ctx, expected] of [[f.context("personal"), full], [inThread(webThreadId(f.memberId)), full], [f.context("groupChat"), masked],
+    [inThread(webConversationThreadId(f.memberId, "goal-" + randomUUID())), masked]] as const) {
+    assert.deepEqual(accounts(await approvalCard(goal, { action: "start", ...plan, connectionIds, visibility: "org" }, ctx).approve()), expected);
+  }
 });

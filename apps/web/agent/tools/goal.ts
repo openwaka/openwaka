@@ -128,7 +128,8 @@ async function review(actor: GoalActor, raw: unknown) {
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
       actor.app === "web" ? goalAccountsNotice[locale] : notice, ...await channelNotice(actor, locale));
     if (input.visibility === "org") lines.push(goalSharedNotice[locale]);
-    const shared = input.visibility === "org" || await cardIsShared(actor);
+    // A card in the person's own chat has no other readers, whoever will read the goal.
+    const shared = (input.visibility === "org" && !inMainChat(actor)) || await cardIsShared(actor);
     for (const id of input.connectionIds ?? []) {
       const account = await selectedAccount(actor, id);
       grants.push(connectorFingerprint(null, account));

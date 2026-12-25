@@ -84,17 +84,18 @@ export function createBrazilFallback(state: State, settings: Pick<WhatsappSettin
     }
 
     const claim = `br-retried:${id}`;
-    const sealed = await state.get<string>(fallbackKey);
-    if (!sealed) {
+    const saved = await state.get<string | Fallback>(fallbackKey);
+    if (!saved) {
       // Check after reading the payload so a concurrent claimant cannot make a notice look terminal.
       if (await state.get(claim)) return "duplicate";
       await state.delete(pendingKey);
       return;
     }
+    // The previous version saved the payload unsealed. Those rows last ten minutes, so the next release can drop that branch.
+    const fallback = typeof saved === "string" ? JSON.parse(openChannelSecret(saved)) as Fallback : saved;
     // Concurrent copies of a signed webhook can both read the payload. Only one may send it.
     if (!await state.setIfNotExists(claim, true, PENDING_TTL)) return "duplicate";
     await state.delete(fallbackKey);
-    const fallback = JSON.parse(openChannelSecret(sealed)) as Fallback;
     const { originalTo, fallbackTo, usedSavedRoute } = fallback;
     if (usedSavedRoute) await state.delete(routeKey(originalTo));
 

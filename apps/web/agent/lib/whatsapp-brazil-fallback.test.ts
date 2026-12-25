@@ -138,6 +138,26 @@ test("concurrent and repeated 131026 statuses replay once, then delivery teaches
   }
 });
 
+// Remove with the branch it covers, one release after messages are saved sealed.
+test("a message the previous version saved unsealed is still replayed", async t => {
+  const { state, values, status, replay } = fixture(t);
+  await state.set("br-fallback:wamid.old", {
+    url, bodyJson: { ...content, to: legacy }, originalTo: legacy, actualTo: legacy, fallbackTo: mobile, usedSavedRoute: false,
+  }, pendingTtl);
+  await status([failed("wamid.old")]);
+  assert.equal(replay.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(String(replay.mock.calls[0].arguments[1]?.body)), { ...content, to: mobile });
+  assert.ok(!values.has("br-fallback:wamid.old"));
+});
+
+test("a saved message that cannot be opened is neither claimed nor deleted", async t => {
+  const { state, values, status, replay } = fixture(t);
+  await state.set("br-fallback:wamid.bad", "not sealed by this deployment", pendingTtl);
+  await status([failed("wamid.bad")]);
+  assert.equal(replay.mock.callCount(), 0);
+  assert.ok(values.has("br-fallback:wamid.bad") && !values.has("br-retried:wamid.bad"));
+});
+
 test("a stale route is removed before replaying the original number and stays cleared on success", async t => {
   const { state, values, send, sends, status, replay } = fixture(t);
   const route = routeFor(legacy);

@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test, type TestContext } from "node:test";
+import { db, tables } from "@waka/db";
+import { and, eq, like, sql } from "drizzle-orm";
+
+import { LOCALES } from "../../lib/locale";
+import { expireFirstQuestions, keepFirstQuestion, linkedReply, offerFirstQuestion, takeFirstQuestion, withdrawFirstQuestionOffer } from "./first-question";
+
+process.env.CHANNEL_SECRET_KEY = "first-question-tests-only";
+const cache = tables.chatStateCache;
+const PREFIX = "openwaka:first-question";
+const rows = () => db.select().from(cache).where(eq(cache.keyPrefix, PREFIX));
+const used = "That question was already answered or is no longer saved. If you still need it, please send it again.";
+const declined = "Okay. Send me a message whenever you need something.";
+
+/** One sender per test, so the only row it adds is its own. */
+async function person(t: TestContext) {
+  await db.delete(cache).where(eq(cache.keyPrefix, PREFIX));
+  const sender = randomUUID();
+  const member = { memberId: randomUUID(), userId: randomUUID(), organizationId: randomUUID() };
+  const ask = (text: string, hasFiles = false) => keepFirstQuestion("telegram", sender, text, hasFiles);
+  const offer = async (memberId = member.memberId) => {
+    const made = await offerFirstQuestion("telegram", sender, { memberId, team: "Bakery", locale: "en" });
+    assert.ok(made && made !== "lost");
+    return made;
+  };
+  const who = (as = member) => ({ member: async () => as, locale: "en" as const });
+  const type = (text: string, extra: { hasFiles?: boolean; sentAt?: number } = {}, as = member) =>
+    takeFirstQuestion("telegram", sender, who(as), { text, hasFiles: false, ...extra });
+  const press = (offerId: string, yes = true, as = member) => takeFirstQuestion("telegram", sender, who(as), { offerId, yes });
+  t.after(() => db.delete(cache).where(eq(cache.keyPrefix, PREFIX)));
+  return { sender, member, ask, offer, type, press };
+}
+
+test("a linked sender sees their last question whole and a yes runs exactly that text once", async (t) => {
+  const { ask, offer, press, type } = await person(t);
+  await ask("What sold best last week?");
+  await ask("  Compare *our* prices\nwith Café Lua  ");
+  const made = await offer();
+  assert.deepEqual(made, {
+    id: made.id, yes: "Do it now", no: "Not now", hint: "Reply YES to do it now, or NO to skip it.",
+    text: "Linked to Bakery. You wrote: \"Compare *our* prices\nwith Café Lua\". Shall I go on with it now?",
+  });
+  assert.match(made.id, /^[0-9a-f]{16}$/);
+  assert.deepEqual(await press(made.id), { run: "Compare *our* prices\nwith Café Lua", failed: used });
+  assert.deepEqual(await rows(), []);
+  assert.deepEqual(await press(made.id), { reply: used, used: true });
+  assert.equal(await type("yes"), null, "a yes after it ran is an ordinary message");
+});
+
+test("the saved question is sealed and belongs to one sender in one chat app", async (t) => {
+  const { sender, member, ask } = await person(t);
+  await ask("Secret plans for Lisbon");
+  const [row] = await rows();
+  assert.ok(row && !JSON.stringify(row).includes("Lisbon") && !JSON.stringify(row).includes(sender));
+  const to = { memberId: member.memberId, team: "Bakery", locale: "en" as const };
+  assert.equal(await offerFirstQuestion("whatsapp", sender, to), null);
+  assert.equal(await offerFirstQuestion("telegram", randomUUID(), to), null);
+  const answer = { member: async () => member, locale: "en" as const };
+  assert.equal(await takeFirstQuestion("imessage", sender, answer, { text: "yes", hasFiles: false }), null);
+  assert.equal(await takeFirstQuestion("telegram", randomUUID(), answer, { text: "yes", hasFiles: false }), null);
+  assert.equal((await rows()).length, 1);
+});
+
+test("a file or more than 500 characters is not kept and replaces the earlier question", async (t) => {
+  const { ask, offer, sender, member } = await person(t);
+  const to = { memberId: member.memberId, team: "Bakery", locale: "en" as const };
+  await ask("x".repeat(500));
+  assert.ok((await offer()).text.includes("x".repeat(500)));
+  for (const lost of [() => ask("x".repeat(501)), () => ask("Summarize this", true), () => ask("", true)]) {
+    await ask("An earlier question");
+    await lost();
+    assert.equal(await offerFirstQuestion("telegram", sender, to), "lost");
+    assert.deepEqual(await rows(), []);
+  }
+  await ask("", true);
+  await ask("A later question");
+  assert.ok((await offer()).text.includes("A later question"));
+});
+
+test("a bare yes or no and text without letters leave the earlier question alone", async (t) => {
+  const { ask, offer } = await person(t);
+  for (const text of ["", "  ", "👍", "123?", "Yes", "no.", "OK!", "好的。", "Não", "Sim, por favor", "Jetzt erledigen", "先不用"]) await ask(text);
+  assert.deepEqual(await rows(), []);
+  await ask("/skill weekly-report");
+  for (const text of ["yes", "👍", "nein"]) await ask(text);
+  assert.ok((await offer()).text.includes("/skill weekly-report"));
+});
+
+test("typed answers count only as the whole message, in any case and all four languages", async (t) => {
+  const { ask, offer, type } = await person(t);
+  for (const text of ["yes", "Y", "SIM", "s", "Ja", "j", "是", "好", "确认", "ok", "Okay.", "sure!", "好的", "可以！", "是的。", "Yes, please", "sim por favor",
+    "ja bitte", "Do it now", "现在就做", "fazer agora", "jetzt erledigen", "yes"]) {
+    await ask("Do the thing");
+    await offer();
+    assert.deepEqual(await type(text), { run: "Do the thing", failed: used }, text);
+  }
+  for (const text of ["no", "N", "não", "na\u0303o", "NAO", "nein", "否", "不", "取消", "No, thanks.", "Not now", "先不用", "Agora não", "nicht jetzt"]) {
+    await ask("Do the thing");
+    await offer();
+    assert.deepEqual(await type(text), { reply: declined, used: false }, text);
+    assert.deepEqual(await rows(), [], text);
+  }
+  for (const [text, hasFiles] of [["yes, and add last month", false], ["What else can you do?", false], ["yes", true], ["", true]] as const) {
+    await ask("Do the thing");
+    await offer();
+    assert.equal(await type(text, { hasFiles }), null, text);
+    assert.deepEqual(await rows(), [], text);
+  }
+});
+
+test("nothing runs without an open offer to this member", async (t) => {
+  const { sender, ask, offer, type, press } = await person(t);
+  const other = { memberId: randomUUID(), userId: randomUUID(), organizationId: randomUUID() };
+  await ask("Do the thing");
+  assert.equal(await type("yes"), null, "no offer yet");
+  const first = await offer();
+  assert.deepEqual(await press("0".repeat(16)), { reply: used, used: true });
+  assert.deepEqual(await press(first.id, true, other), { reply: used, used: true });
+  assert.equal(await type("yes", {}, other), null);
+  // The chat moves to another team: the first team's offer closes and the new one names the new team.
+  await withdrawFirstQuestionOffer("telegram", sender);
+  assert.equal(await type("yes"), null);
+  assert.deepEqual(await press(first.id), { reply: used, used: true });
+  const second = await offer(other.memberId);
+  assert.deepEqual(await press(first.id, true, other), { reply: used, used: true });
+  assert.equal((await rows()).length, 1);
+  assert.deepEqual(await press(second.id, true, other), { run: "Do the thing", failed: used });
+});
+
+test("a yes sent before Waka asked is ignored", async (t) => {
+  const { ask, offer, type } = await person(t);
+  await ask("Do the thing");
+  await offer();
+  const second = Math.floor(Date.now() / 1_000) * 1_000;
+  assert.equal(await type("yes", { sentAt: second - 5_000 }), "early");
+  assert.equal(await type("no", { sentAt: second - 5_000 }), "early");
+  assert.deepEqual(await type("yes", { sentAt: second }), { run: "Do the thing", failed: used });
+});
+
+test("answers that arrive together run the question once", async (t) => {
+  const { ask, offer, press, type } = await person(t);
+  for (let round = 0; round < 5; round++) {
+    await ask("Do the thing");
+    const { id } = await offer();
+    const results = await Promise.all([press(id), press(id), type("yes"), press(id, false)]);
+    const settled = results.filter((result) => result && result !== "early" && ("run" in result || !result.used));
+    assert.equal(settled.length, 1, JSON.stringify(results));
+    assert.deepEqual(await rows(), []);
+  }
+});
+
+test("a question lasts one hour, however often it is offered, and cleanup removes only expired ones", async (t) => {
+  const { sender, member, ask, offer, type, press } = await person(t);
+  const age = (minutes: number) => db.update(cache).set({ expiresAt: sql`${cache.expiresAt} - make_interval(mins => ${minutes})` }).where(eq(cache.keyPrefix, PREFIX));
+  await ask("Do the thing");
+  const { rows: [left] } = await db.execute<{ minutes: number }>(sql`SELECT extract(epoch FROM expires_at - now())::float / 60 AS minutes FROM chat_state_cache WHERE key_prefix = ${PREFIX}`);
+  assert.ok(left!.minutes > 59 && left!.minutes <= 60);
+  await age(59);
+  const { id } = await offer();
+  await age(1);
+  assert.equal(await type("yes"), null);
+  assert.deepEqual(await press(id), { reply: used, used: true });
+  assert.equal(await offerFirstQuestion("telegram", sender, { memberId: member.memberId, team: "Bakery", locale: "en" }), null);
+  const other = "openwaka:first-question-test:" + randomUUID();
+  await db.insert(cache).values({ keyPrefix: other, cacheKey: "kept", value: "1", expiresAt: new Date(0) });
+  t.after(() => db.delete(cache).where(eq(cache.keyPrefix, other)));
+  await keepFirstQuestion("whatsapp", sender, "Still open", false);
+  await expireFirstQuestions();
+  assert.equal((await rows()).length, 1);
+  assert.equal((await db.select().from(cache).where(eq(cache.keyPrefix, other))).length, 1);
+});
+
+test("without an encryption key nothing is kept and the failure names no content", async (t) => {
+  const { ask } = await person(t);
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: "short" });
+  const warn = t.mock.method(console, "warn", () => undefined);
+  await ask("Secret plans for Lisbon");
+  assert.deepEqual(await rows(), []);
+  assert.deepEqual(warn.mock.calls.map(({ arguments: args }) => args), [["Could not keep a question asked before linking"]]);
+});
+
+test("the reply to a link offers the question, says what was not kept, or welcomes as before", async (t) => {
+  const { sender, member, ask } = await person(t);
+  const link = (locale: (typeof LOCALES)[number]) => linkedReply("telegram", sender, { ...member, organizationName: " My\n Bakery " }, locale);
+  const welcome = { orgId: member.organizationId, userId: member.userId };
+  const usual = await link("en");
+  assert.match(usual.text, /^Linked to Waka for My Bakery\. I'm your team's AI assistant\./);
+  assert.deepEqual(usual, { text: usual.text, welcome });
+  await ask("Too long ".repeat(100));
+  assert.deepEqual(await link("en"), {
+    text: usual.text + "\nI couldn't keep your last message because it had a file or was too long. Please send it again.", welcome,
+  });
+  const offers: Record<string, string> = {
+    en: 'Linked to My Bakery. You wrote: "Hi". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.',
+    zh: "已关联「My Bakery」。你刚才说「Hi」，现在接着处理吗？\n回复“是”现在就做，回复“否”跳过。",
+    "pt-BR": "Vinculado à equipe My Bakery. Você escreveu: “Hi”. Posso continuar com isso agora?\nResponda SIM para fazer agora ou NÃO para pular.",
+    de: "Mit dem Team My Bakery verknüpft. Sie haben geschrieben: „Hi“. Soll ich jetzt damit weitermachen?\nAntworten Sie JA, um es jetzt zu erledigen, oder NEIN, um es zu überspringen.",
+  };
+  await ask("Hi");
+  for (const locale of LOCALES) {
+    const { text, offer } = await link(locale);
+    assert.equal(text, offers[locale]);
+    // WhatsApp shows at most 20 characters of a button.
+    assert.ok(offer && offer.yes.length <= 20 && offer.no.length <= 20);
+  }
+  assert.equal((await db.select().from(cache).where(and(eq(cache.keyPrefix, PREFIX), like(cache.value, "%Hi%")))).length, 0);
+});

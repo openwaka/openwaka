@@ -8,6 +8,7 @@ import teams from "../channels/teams";
 import telegram from "../channels/telegram";
 import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
+import { expireFirstQuestions } from "../lib/first-question";
 import { checkPages } from "../lib/page-check";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
@@ -26,6 +27,7 @@ export default defineSchedule({
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
       await expireScheduledBudgets().catch(() => console.warn("Scheduled continuation cleanup unavailable"));
+      await expireFirstQuestions().catch(() => console.warn("Cleanup of questions asked before linking unavailable"));
       await expireEventRuns(syncSubscription).catch(() => console.warn("Event timeout cleanup unavailable"));
       try {
         await dispatchDueReminders(reminderSender(to));

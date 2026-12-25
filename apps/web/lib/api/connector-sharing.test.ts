@@ -202,7 +202,7 @@ test("internal Slack rooms require consent for shared accounts, while external r
       await assert.rejects(run(context), /requires approval/);
       await assert.rejects(run(context, { actionId: read, account: label, scope: "personal" }), /requires approval/);
     });
-    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), /Only a team admin/);
+    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), SIGN_IN);
   }
   assert.deepEqual(await search(teamTask), []);
   for (const scope of ["team", "personal", undefined]) {
@@ -663,7 +663,7 @@ test("the member who connected a team account manages it from chat, and other me
     await assert.rejects(async () => call(), managersOnly);
   }
   for (const who of [owner, admin]) await assert.rejects(async () => tools.connector_connect.execute(target, chat(who)), SIGN_IN);
-  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(owner)), /Only a team admin can authorize a team account/);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(mate)), SIGN_IN, "any member can add one");
   const actor = (who: Person) => ({ organizationId: orgId, userId: who.userId, role: "member" });
   assert.equal((await chatConnectSummary({ orgId, ...owner, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, true);
   assert.equal((await chatConnectSummary({ orgId, ...mate, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, false);
@@ -673,7 +673,6 @@ test("the member who connected a team account manages it from chat, and other me
   assert.equal((await startCatalogOAuth(actor(owner), service, { connectionId: id, scope: "team" })).ok, true);
   const reconnecting = await row();
   assert.deepEqual([reconnecting.status, reconnecting.ownerMemberId, reconnecting.connectedByUserId], ["pending", null, owner.userId]);
-  assert.deepEqual(await startCatalogOAuth(actor(owner), service, { scope: "team" }), { ok: false, status: 403, error: "forbidden_role" }, "adding a team account stays with admins");
 
   // Disconnect, from a direct chat and from a room, where only team accounts are listed.
   await db.update(tables.connection).set({ status: "active", connectedAccountId, providerConfigId: "config", remoteProjectId: "fixture" }).where(eq(tables.connection.id, id));

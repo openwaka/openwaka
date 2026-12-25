@@ -37,7 +37,9 @@ export default defineEval<typeof config>({
             await until(title + " has its next check", async () => (await row()).nextRunAt, f.signal);
             const due = new Date(minute++ * 60000).toISOString();
             await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, goalId);
-            await bounded(f.t.target.dispatchSchedule("reminders"), title + " check", f.signal);
+            const tick = () => bounded(f.t.target.dispatchSchedule("reminders"), title + " check", f.signal);
+            // A stalled runner can time out one claim. The scheduler starts that check on its next tick.
+            await tick().catch(tick);
           };
           /** The request the goal waits on next. A message can have had its own turn before it. An answered one stays open until its step ends. */
           const next = async (answered?: string) => {

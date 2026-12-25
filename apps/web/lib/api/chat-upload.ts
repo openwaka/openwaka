@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { db, fileScopePrefix, MAX_FILE_KEY_BYTES, MAX_FILE_SEGMENT_LENGTH, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType } from "@waka/db";
+import { fileScopePrefix, MAX_FILE_KEY_BYTES, MAX_FILE_SEGMENT_LENGTH, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType, withAdvisoryLocks } from "@waka/db";
 
 import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_PARTS, CHAT_UPLOAD_PART_BYTES, type ChatUpload } from "../chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -18,6 +18,8 @@ const TOO_LARGE = `The file is larger than ${CHAT_UPLOAD_MAX_BYTES / 1024 / 1024
 const LOCK_WAIT_BUDGET_MS = 12_000;
 const LOCK_BACKOFF_BASE_MS = [25, 50, 75, 100, 125, 150, 200] as const;
 const LOCK_JITTER_MS = 40;
+/** Storage work done under the lock: listing the team's files and writing one file of up to CHAT_UPLOAD_MAX_BYTES. */
+const LOCK_HOLD_MS = 60_000;
 
 let lockRetryDelaysForTests: readonly number[] | null = null;
 
@@ -212,31 +214,15 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Serialize upload quota/open-upload checks and writes per organization using a non-blocking
- * `pg_try_advisory_lock` with bounded backoff so waiting requests never pin DB pool connections.
+ * Serialize upload quota/open-upload checks and writes per organization. A busy lock is tried again with bounded
+ * backoff, so waiting requests never pin DB pool connections.
  */
 async function withChatUploadLock<T>(orgId: string, work: () => Promise<T>): Promise<T> {
-  const lockKey = `waka:chat-upload-parts:${orgId}`;
   const testDelays = lockRetryDelaysForTests;
   const deadlineMs = Date.now() + LOCK_WAIT_BUDGET_MS;
   for (let attempt = 0; ; attempt++) {
-    const client = await db.$client.connect();
-    let acquired = false;
-    let releaseError: unknown;
-    try {
-      const res = await client.query<{ locked: boolean }>("SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked", [lockKey]);
-      acquired = res.rows[0]?.locked === true;
-      if (acquired) {
-        return await work();
-      }
-    } finally {
-      if (acquired) {
-        await client.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [lockKey]).catch((err) => {
-          releaseError = err;
-        });
-      }
-      client.release(releaseError instanceof Error ? releaseError : undefined);
-    }
+    const run = await withAdvisoryLocks([`waka:chat-upload-parts:${orgId}`], work, { timeout: LOCK_HOLD_MS, maxWait: LOCK_WAIT_BUDGET_MS });
+    if (run.acquired) return run.value;
     if (testDelays !== null) {
       if (attempt >= testDelays.length) break;
       await sleep(testDelays[attempt]!);
@@ -290,40 +276,41 @@ export async function receiveChatUploadPart(input: {
     });
     return null;
   }
-  return withChatUploadLock(orgId, async () => {
-    const earlier = Array.from({ length: parts - 1 }, (_, index) => partKey(orgId, userId, uploadId, index));
-    const size = earlier.length * CHAT_UPLOAD_PART_BYTES + bytes.byteLength;
-    let data: Buffer;
-    try {
-      if (size > CHAT_UPLOAD_MAX_BYTES) throw new ChatUploadError("too_large", TOO_LARGE);
-      // Each part is copied to its place as it arrives, so the file is held in memory once.
-      data = Buffer.allocUnsafe(size);
-      for (let start = 0; start < earlier.length; start += CHAT_UPLOAD_PART_READS) {
-        await Promise.all(earlier.slice(start, start + CHAT_UPLOAD_PART_READS).map(async (key, index) => {
-          const found = await objects.get(key, undefined, undefined, CHAT_UPLOAD_PART_BYTES).catch((error: unknown) => {
-            throw error instanceof ObjectTooLargeError ? new ChatUploadError("too_large", TOO_LARGE) : error;
-          });
-          if (!found) throw new ChatUploadError("missing_parts", "Some parts of the upload are missing. Attach the file again.");
-          if (found.bytes.byteLength !== CHAT_UPLOAD_PART_BYTES) {
-            throw new ChatUploadError("invalid_input", "The upload part has the wrong size.");
-          }
-          data.set(found.bytes, (start + index) * CHAT_UPLOAD_PART_BYTES);
-        }));
-      }
-      data.set(bytes, size - bytes.byteLength);
-    } finally {
-      if (earlier.length > 0) {
-        await objects.deleteMany(earlier);
-      }
+  // Only this upload uses its parts, so they are read before taking the lock.
+  const earlier = Array.from({ length: parts - 1 }, (_, index) => partKey(orgId, userId, uploadId, index));
+  const size = earlier.length * CHAT_UPLOAD_PART_BYTES + bytes.byteLength;
+  let data: Buffer;
+  try {
+    if (size > CHAT_UPLOAD_MAX_BYTES) throw new ChatUploadError("too_large", TOO_LARGE);
+    // Each part is copied to its place as it arrives, so the file is held in memory once.
+    data = Buffer.allocUnsafe(size);
+    for (let start = 0; start < earlier.length; start += CHAT_UPLOAD_PART_READS) {
+      await Promise.all(earlier.slice(start, start + CHAT_UPLOAD_PART_READS).map(async (key, index) => {
+        const found = await objects.get(key, undefined, undefined, CHAT_UPLOAD_PART_BYTES).catch((error: unknown) => {
+          throw error instanceof ObjectTooLargeError ? new ChatUploadError("too_large", TOO_LARGE) : error;
+        });
+        if (!found) throw new ChatUploadError("missing_parts", "Some parts of the upload are missing. Attach the file again.");
+        if (found.bytes.byteLength !== CHAT_UPLOAD_PART_BYTES) {
+          throw new ChatUploadError("invalid_input", "The upload part has the wrong size.");
+        }
+        data.set(found.bytes, (start + index) * CHAT_UPLOAD_PART_BYTES);
+      }));
     }
-    const hash = createHash("sha256").update(data).digest("hex").slice(0, 24);
-    const folder = fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + inboxPath(hash, "").slice(1);
-    // ObjectFileSystem also checks for a directory marker (key + "/") before creating the file.
-    const filename = cleanUploadName(input.name, MAX_FILE_KEY_BYTES - Buffer.byteLength(folder) - 1);
-    const url = chatUploadUrl(orgId, hash, filename);
-    const path = inboxPath(hash, filename);
-    const targetKey = folder + filename;
-    // Earlier staging parts were already removed above, so quota checks count the final file once without double counting.
+    data.set(bytes, size - bytes.byteLength);
+  } catch (error) {
+    await objects.deleteMany(earlier);
+    throw error;
+  }
+  const hash = createHash("sha256").update(data).digest("hex").slice(0, 24);
+  const folder = fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + inboxPath(hash, "").slice(1);
+  // ObjectFileSystem also checks for a directory marker (key + "/") before creating the file.
+  const filename = cleanUploadName(input.name, MAX_FILE_KEY_BYTES - Buffer.byteLength(folder) - 1);
+  const url = chatUploadUrl(orgId, hash, filename);
+  const path = inboxPath(hash, filename);
+  const targetKey = folder + filename;
+  return withChatUploadLock(orgId, async () => {
+    // Remove the parts first, so quota checks count the file once. Until then a request that found the lock busy can be repeated.
+    await objects.deleteMany(earlier);
     await guardAndSweepUploadQuota({
       orgId,
       userId,

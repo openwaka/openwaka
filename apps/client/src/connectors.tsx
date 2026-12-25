@@ -233,7 +233,7 @@ function Choice<T extends string>(props: { label: string; options: { value: T; l
   );
 }
 
-function ConnectForm(props: { state: ConnectorsState; detail: ConnectorDetail; account: ConnectorAccount | null }) {
+function ConnectForm(props: { state: ConnectorsState; account: ConnectorAccount | null }) {
   const { methods, method, picked, fields, values, scope, busy } = props.state;
   const label = (field: ConnectorField) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);
   return (
@@ -253,7 +253,7 @@ function ConnectForm(props: { state: ConnectorsState; detail: ConnectorDetail; a
           />
         )}
       </Each>
-      <If when={props.detail.canManage && !props.account}>
+      <If when={!props.account}>
         <Choice<Scope> label={t("connectors.scope")} options={[{ value: "personal", label: t("connectors.personal") }, { value: "team", label: t("connectors.team") }]} value={scope()} onChange={(next) => scope.set(next)} />
       </If>
     </View>
@@ -300,7 +300,7 @@ export function ServicePanel(props: { state: ConnectorsState; onAsk?: () => void
                 </Each>
               </If>
               <If when={blocked(detail())}>{(text) => <Text class="pt-3 text-pretty text-base leading-6 text-foreground">{text()}</Text>}</If>
-              <If when={state.methods().length ? state.asked() : null}>{(form) => <ConnectForm state={state} detail={detail()} account={form().account} />}</If>
+              <If when={state.methods().length ? state.asked() : null}>{(form) => <ConnectForm state={state} account={form().account} />}</If>
             </View>
           )}
         </If>

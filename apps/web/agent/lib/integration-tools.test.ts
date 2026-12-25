@@ -787,7 +787,7 @@ test("connector calls see team and own accounts and only send server-selected se
     await assert.rejects(async () => tools.connector_connect.execute({ service: "github", language: "pt-BR" }, ctx), (error) => isConnectionAuthorizationRequiredError(error));
     process.env.CHANNEL_SECRET_KEY ||= "test-channel-secret-key-32chars!!";
     const started = await provider!.startAuthorization({ principal: { type: "user", id: newcomer.userId }, connection: { url: "" }, callbackUrl: "https://waka.test/cb" });
-    assert.match(started.challenge.instructions ?? "", /^Abra o link para conectar sua própria conta/);
+    assert.match(started.challenge.instructions ?? "", /^Abra o link para conectar github e escolha/);
   });
   await t.test("catalog fields are checked before a provider action", async (t) => {
     const events = captureProductEvents(t);
@@ -1821,8 +1821,6 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
     },
   } as unknown as ToolContext;
 
-  await assert.rejects(async () => tools.connector_execute_action.execute(
-    { actionId: "github.read", scope: "team" }, trackedCtx), /team admin/);
   for (const service of ["invalid-service", "a".repeat(65)]) {
     await assert.rejects(async () => tools.connector_connect.execute({ service }, trackedCtx), /Invalid connector service/);
     await assert.rejects(async () => tools.connector_execute_action.execute(
@@ -1839,7 +1837,12 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
     async () => tools.connector_connect.execute({ service: "optional_fields_oauth" }, trackedCtx),
     (error) => isConnectionAuthorizationRequiredError(error),
   );
-  assert.equal(getTokenCalls, 2);
+  // A regular member can add the team's account too.
+  await assert.rejects(
+    async () => tools.connector_execute_action.execute({ actionId: "github.read", scope: "team" }, trackedCtx),
+    (error) => isConnectionAuthorizationRequiredError(error),
+  );
+  assert.equal(getTokenCalls, 3);
 
   // 2. Web-only services (API key and unconfigured custom OAuth): guide to Integrations with direct link, without issuing a chat connect link.
   getTokenCalls = 0;

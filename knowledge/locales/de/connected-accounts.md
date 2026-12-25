@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 0bf6483a3a94
+source: 1f3883793093
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Jedes verbundene Konto gehört zu Ihrem Team. Nutzen können es:
 
 - **Nur ich** (privat). Jedes Mitglied kann eines hinzufügen. Niemand sonst kann es sehen, auch Admins nicht.
 - **Ausgewählte Personen** (geteilt). Der Inhaber wählt bis zu 50 Personen. Andere, auch Admins, sehen das Konto nicht. Ein Entzug gilt sofort.
-- **Ganzes Team** (Teamkonto). Alle Mitglieder und Team-Automatisierungen können es nutzen. Admins können eines hinzufügen, und jedes Mitglied kann sein eigenes Konto in eines umwandeln.
+- **Ganzes Team** (Teamkonto). Alle Mitglieder und Team-Automatisierungen können es nutzen. Jedes Mitglied kann eines hinzufügen oder sein eigenes Konto in eines umwandeln.
 
 Inhaber verwalten Zugriff, Namen, Anmeldung und Tool-Rechte privater und geteilter Konten. Teamkonten verwalten Admins und bis zur erneuten Verbindung durch einen Admin auch die Person, die sie hinzugefügt hat. Tool-Rechte bleiben bei Zugriffsänderungen erhalten.
 

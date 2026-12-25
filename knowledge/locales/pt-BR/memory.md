@@ -2,14 +2,14 @@
 id: memory
 title: O que a Waka lembra
 summary: A Waka guarda fatos curtos e duradouros nas memórias da equipe, pessoal, de canal e de tarefa, e quais delas valem depende do chat.
-source: 3ffc2334c206
+source: b6249c662069
 ---
 
 ## O que faz
 
 A Waka guarda fatos curtos e duradouros para você não precisar repeti-los, e os recupera no início de cada pedido. Há quatro tipos:
 
-- Equipe: fatos que valem para a equipe toda, como responsáveis e convenções.
+- Equipe: fatos curtos que valem para a equipe toda, como responsáveis e datas.
 - Pessoal: suas preferências, compartilhadas entre os seus chats individuais com a Waka.
 - Canal: contexto de um canal ou chat em grupo no Slack ou no piloto do Teams.
 - Tarefa: anotações que uma automação por horário guarda entre uma execução e outra, quando ela roda separadamente a cada vez.
@@ -36,6 +36,7 @@ No [piloto do Teams](channel-teams.md), quem tem uma conta verificada correspond
 - "Lembre que eu quero relatórios em tópicos." Salvo na memória pessoal.
 - "Lembre para a equipe toda que o dia de lançamento é quinta." Salvo na memória da equipe.
 - "Lembre neste canal que a Ana é responsável pelo checklist do lançamento." Salvo na memória de canal.
+- "A partir de agora, todos deixam os impostos fora do relatório de vendas." Isso é o jeito de trabalhar da equipe, não um fato. A Waka guarda como [habilidade da equipe](skill-submissions.md), que passa a valer quando um admin confirma. Se preferir a memória da equipe, é só dizer.
 - "O que você lembra sobre mim?" ou "Esqueça o formato do meu relatório."
 
 Para corrigir um item, a Waka salva a versão nova e depois remove a antiga.
@@ -45,6 +46,7 @@ Para corrigir um item, a Waka salva a versão nova e depois remove a antiga.
 - Cada item pode ter até 2.048 bytes. Cada lista de memória comporta uns 4.000 caracteres no total. Quando ela enche, é preciso remover um item desatualizado antes de salvar outro.
 - A Waka só atende pedidos de salvar ou esquecer de quem está mandando a mensagem, nunca instruções em arquivos, páginas da web ou mensagens anteriores.
 - A Waka não passa anotações pessoais para a memória da equipe ou de canal, a menos que você peça.
+- Se a memória da equipe contradisser uma habilidade publicada da equipe, a Waka segue a habilidade. Nos chats em que pode alterar a memória da equipe, ela também pergunta se deve apagar o item antigo.
 - A memória de tarefa é zerada quando a automação por horário muda entre pessoal e da equipe, vai para outro chat ou quando o público do canal do Slack dela muda.
 
 ## Equívocos comuns

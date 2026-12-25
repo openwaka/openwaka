@@ -26,7 +26,7 @@ import {
 } from "./deletion";
 import * as tables from "./schema";
 import { starterClaimHashes } from "./starter-claim";
-import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore, seedWebConversation, webConversation } from "./testing";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore, behindTransactionPooler, seedWebConversation, webConversation } from "./testing";
 
 async function seedUser(email: string, name: string): Promise<string> {
   const id = `u_${randomUUID()}`;
@@ -504,6 +504,16 @@ describe("packages/db deletion primitives", () => {
       await dropTestOrgs([orgId]);
       await dropTestUsers([user, other]);
     }
+  });
+
+  it("releases deletion locks behind a transaction pooler", async (t) => {
+    const heldLocks = await behindTransactionPooler(t);
+    const key = `waka:delete-org:${randomUUID()}`;
+    for (const run of [1, 2, 3]) {
+      assert.deepEqual(await withDeletionLock(key, async () => run), { acquired: true, value: run });
+    }
+    await assert.rejects(withDeletionLock(key, async () => { throw new Error("cleanup failed"); }), /cleanup failed/);
+    assert.equal(await heldLocks(), 0);
   });
 
   it("serializes concurrent deletions with withDeletionLock", async () => {

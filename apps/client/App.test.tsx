@@ -607,7 +607,7 @@ test("sends a new member's first report to their own Slack chat, and the next on
   expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
 
   // The people of that Slack come next.
-  await app.waitFor("role:button[Turn off]", { state: "gone" });
+  await app.waitFor("role:button[Save, 08:30]", { state: "gone" });
   await app.press("role:button[Continue]");
   await app.waitFor("text:This is just the start");
   await app.press("role:button[Skip, invite later]");
@@ -872,14 +872,14 @@ test("connects with a key only once every required field is filled, and keeps it
   await app.press("id:service-shop");
   await app.type("label:Shop key", "secret");
   await expect(app.press("role:button[Connect]")).rejects.toThrow("disabled");
-  // Only an admin may add an account for the whole team.
-  expect(app.count("role:radio[Whole team]")).toBe(0);
+  // Any member may add an account for the whole team.
+  await app.press("role:radio[Whole team]");
   await app.type("label:Domain", "shop.test");
   await app.press("role:button[Connect]");
   await app.waitFor("text:The service didn't accept this. Check it and try again.");
   await app.press("role:button[Connect]");
   await app.waitFor("role:button[Shop]");
-  const sent = { apiKey: "secret", extra: { domain: "shop.test" }, scope: "personal" };
+  const sent = { apiKey: "secret", extra: { domain: "shop.test" }, scope: "team" };
   expect(saved).toEqual([sent, sent]);
 });
 

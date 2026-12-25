@@ -212,8 +212,10 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "skipped" && (reason === "slack_member_unavailable" || reason === "web_member_unavailable")) await postGoalPaused(reminderId, "access");
   }
+  const errors: unknown[] = [];
   for (const job of jobs) {
     const { occurrenceId, target } = job;
+    // One run that cannot be claimed must not hold up the others. It stays pending, so the next tick tries it again.
     const turn = await startScheduledTurn({
       occurrenceId,
       organizationId: target.organizationId,
@@ -221,11 +223,13 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
       createdByUserId: job.createdByUserId,
       parts: scheduledTriggerParts(job),
       now,
-    });
+    }).catch((error: unknown) => { errors.push(error); return null; });
     if (!turn) continue;
     await dispatchScheduledTurn(send, job, turn);
   }
   await quiet.ask();
+  // Still a failed tick, so that the alert on it fires.
+  if (errors.length) throw errors[0];
 }
 
 export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob,

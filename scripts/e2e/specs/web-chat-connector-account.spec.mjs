@@ -44,11 +44,11 @@ test("web: connecting from chat lets the member name the account, add another, o
     const said = lastUserText(prompt);
     res.setHeader("content-type", "text/event-stream");
     const id = said.includes("Connect my GitHub") ? "connect-first" : said.includes("Connect another GitHub") ? "connect-second"
-      : said.includes("Add one more GitHub") ? "connect-third" : said.includes("Set up GitHub here") ? "connect-admin"
+      : said.includes("Add one more GitHub") ? "connect-third" : said.includes("Set up GitHub here") ? "connect-choice"
       : said.includes("Connect a team GitHub") ? "connect-team" : said.includes("Connect my OneDrive") ? "connect-drive" : null;
     if (!id) return void res.end(reply("intro", "Hi, I'm Waka."));
     const result = toolResult(prompt, id);
-    if (!result) return void res.end(toolCall(id, { service: id === "connect-drive" ? "one_drive" : "e2e_github", language: "en", ...(["connect-second", "connect-third", "connect-team"].includes(id) ? { another: true } : {}), ...(id === "connect-team" ? { scope: "team" } : {}) }));
+    if (!result) return void res.end(toolCall(id, { service: id === "connect-drive" ? "one_drive" : "e2e_github", language: "en", ...(["connect-second", "connect-third", "connect-team"].includes(id) ? { another: true } : {}), ...(id === "connect-choice" ? {} : { scope: id === "connect-team" ? "team" : "personal" }) }));
     res.end(reply(`${id}-done`, `Done ${id}: ${/"account":"([^"]+)"/.exec(result)?.[1] ?? result}`));
   }).listen(0, "127.0.0.1");
   await once(fake, "listening");
@@ -113,7 +113,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     await name.waitFor({ timeout: 30_000 });
     t.assert.equal(new URL(first.url()).pathname.startsWith("/connect/"), true);
     t.assert.equal(await name.inputValue(), "Mia Silva's E2E GitHub");
-    t.assert.equal(await first.getByRole("radio").count(), 0, "a member connects only their own account");
+    t.assert.equal(await first.getByRole("radio").count(), 0, "nothing to pick once the person said it is their own");
     t.assert.deepEqual(await connections(), []);
     await t.screenshot(first, "connect-name-account", { caption: "The chat link stops here: the member names the account before signing in." });
     await name.fill("Work GitHub");
@@ -181,42 +181,42 @@ test("web: connecting from chat lets the member name the account, add another, o
     await drive.close();
     t.assert.deepEqual(page.errors, []);
 
-    // An admin who did not say who it is for picks that on the same page, with the prefilled name following the choice.
-    const boss = await chat(admin);
-    const fourth = await boss.ask("Set up GitHub here");
-    const adminName = fourth.getByLabel("Account name");
-    await adminName.waitFor({ timeout: 30_000 });
+    // A member who did not say who it is for picks that on the same page, with the prefilled name following the choice.
+    const peer = await t.member(admin, team, "Ravi Patel");
+    const other = await chat(peer);
+    const fourth = await other.ask("Set up GitHub here");
+    await fourth.getByLabel("Account name").waitFor({ timeout: 30_000 });
     t.assert.equal(await fourth.getByRole("radio", { name: "Only me" }).isChecked(), true);
     await fourth.getByRole("radio", { name: "Whole team" }).check();
     await fourth.waitForFunction(() => document.querySelector("#connect-account-name")?.value === "Team E2E GitHub", null, { timeout: 30_000 });
-    await t.screenshot(fourth, "connect-admin-choice", { caption: "An admin picks who can use the account next to its name. Everything is prefilled." });
+    await t.screenshot(fourth, "connect-member-choice", { caption: "A member picks who can use the account next to its name. Everything is prefilled." });
     await fourth.getByRole("button", { name: "Continue to E2E GitHub" }).click();
     await fourth.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
-    await boss.replies.filter({ hasText: "Done connect-admin: Team E2E GitHub" }).waitFor({ timeout: 60_000 });
+    await other.replies.filter({ hasText: "Done connect-choice: Team E2E GitHub" }).waitFor({ timeout: 60_000 });
     // The finished card shows what was picked on the page, not the scope the chat started from.
-    await boss.page.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').getByText("Team E2E GitHub · Team account").waitFor({ timeout: 30_000 });
-    const [shared] = await t.query(`SELECT "ownerMemberId" FROM connection WHERE "organizationId" = $1 AND "accountLabel" = 'Team E2E GitHub'`, [team.id]);
-    t.assert.equal(shared.ownerMemberId, null);
+    await other.page.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').getByText("Team E2E GitHub · Team account").waitFor({ timeout: 30_000 });
+    const [shared] = await t.query(`SELECT "ownerMemberId", "connectedByUserId" FROM connection WHERE "organizationId" = $1 AND "accountLabel" = 'Team E2E GitHub'`, [team.id]);
+    t.assert.deepEqual(shared, { ownerMemberId: null, connectedByUserId: peer.userId });
 
     // Signing in to Waka first submits forms too, without leaving the page: the button must still work afterwards.
-    const signedIn = await boss.ask("Connect a team GitHub");
+    const signedIn = await other.ask("Connect a team GitHub");
     const signedOut = await t.page(null);
     await routeSignIn(signedOut);
     await signedOut.goto(signedIn.url());
     await signedIn.close();
-    await signedOut.getByRole("link", { name: "Sign in as an admin" }).click();
+    await signedOut.getByRole("link", { name: "Sign in to Waka" }).click();
     const sentAt = t.mailCursor();
-    await signedOut.getByLabel("Work email").fill(admin.email);
+    await signedOut.getByLabel("Work email").fill(peer.email);
     await signedOut.getByRole("button", { name: "Continue with email", exact: true }).click();
-    await signedOut.getByLabel("Code").fill(await t.latestSignInCode(admin.email, { after: sentAt }));
+    await signedOut.getByLabel("Code").fill(await t.latestSignInCode(peer.email, { after: sentAt }));
     await signedOut.getByLabel("Account name").waitFor({ timeout: 60_000 });
     await signedOut.waitForTimeout(500); // A button that was going to be stuck is by now.
     await signedOut.getByLabel("Account name").fill("Shared GitHub");
     await signedOut.getByRole("button", { name: "Continue to E2E GitHub" }).click({ timeout: 10_000 });
     await signedOut.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
-    await boss.replies.filter({ hasText: "Done connect-team: Shared GitHub" }).waitFor({ timeout: 60_000 });
+    await other.replies.filter({ hasText: "Done connect-team: Shared GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(signedOut.errors, []);
-    t.assert.deepEqual(boss.page.errors, []);
+    t.assert.deepEqual(other.page.errors, []);
   } finally {
     await web?.stop();
     fake.closeAllConnections();

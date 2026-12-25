@@ -4,7 +4,7 @@ import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-
 import { CHARGE_ROW_ID_PREFIX, JOB_ID, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { purgeImessageChatState } from "./imessage-binding";
-import { db as database, transaction, type Database } from "./client";
+import { db as database, transaction, withAdvisoryLocks, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
 import { starterClaimHashes } from "./starter-claim";
@@ -19,13 +19,15 @@ const MEMORY_NODE_ID = "__root__";
 export type EveMemorySlot = "organization" | "personal" | "channel" | "task";
 
 /**
- * Acquire a sorted set of PostgreSQL session advisory locks on a single connection so concurrent
+ * Acquire a sorted set of PostgreSQL advisory locks on a single connection so concurrent
  * multi-org deletions never deadlock or partially delete before detecting contention.
  * Returns `{ acquired: false }` if any lock is currently held, releasing all previously acquired locks.
  */
 // Each deletion pins up to two pool connections (account deletion nests org locks) for its whole run, including
 // external cleanup. Two at a time per process leaves the rest of the shared pool to everyone else.
 const deletionSlots = poolSlots(2, 5_000);
+/** Longer than any request runs. A run cut off before that frees its locks when its connection closes. */
+const DELETION_LOCK_TIMEOUT_MS = 15 * 60_000;
 
 export async function withDeletionLocks<T>(
   lockKeys: readonly string[],
@@ -33,34 +35,13 @@ export async function withDeletionLocks<T>(
 ): Promise<{ acquired: true; value: T } | { acquired: false }> {
   const sorted = [...new Set(lockKeys.filter((k) => k.length > 0))].sort();
   if (sorted.length === 0) return { acquired: true, value: await work() };
-  const held = await deletionSlots(() => lockAndRun(sorted, work));
+  const held = await deletionSlots(() => withAdvisoryLocks(sorted, work, { timeout: DELETION_LOCK_TIMEOUT_MS, maxWait: 10_000 }));
   return held ? held.value : { acquired: false };
-}
-
-async function lockAndRun<T>(sorted: string[], work: () => Promise<T>): Promise<{ acquired: true; value: T } | { acquired: false }> {
-  const client = await database.$client.connect();
-  const acquiredKeys: string[] = [];
-  try {
-    for (const key of sorted) {
-      const res = await client.query<{ locked: boolean }>(
-        "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked",
-        [key],
-      );
-      if (!res.rows[0]?.locked) return { acquired: false };
-      acquiredKeys.push(key);
-    }
-    return { acquired: true, value: await work() };
-  } finally {
-    for (const key of acquiredKeys.reverse()) {
-      await client.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [key]).catch(() => {});
-    }
-    client.release();
-  }
 }
 
 /**
  * Serialize destructive operations on a single organization or user across external cleanup steps
- * without holding an open database transaction across network calls.
+ * without doing the work itself in one database transaction.
  */
 export async function withDeletionLock<T>(
   lockKey: string,

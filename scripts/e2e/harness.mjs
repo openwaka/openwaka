@@ -268,6 +268,22 @@ export function createContext({ stack, runOptions, artifacts }) {
       }
       await context.addCookies(cookies);
       const page = await context.newPage();
+      // The dev server can close a reused connection. Playwright sends the request again only when asked, and the rejection
+      // of a route handler ends the whole run.
+      const handlers = new Map();
+      const retried = (handler) => (route, request) => {
+        const fetch = route.fetch.bind(route);
+        route.fetch = (options) => fetch({ maxRetries: 2, ...options });
+        return handler(route, request);
+      };
+      for (const target of [context, page]) {
+        const route = target.route.bind(target), unroute = target.unroute.bind(target);
+        target.route = (url, handler, options) => {
+          if (!handlers.has(handler)) handlers.set(handler, retried(handler));
+          return route(url, handlers.get(handler), options);
+        };
+        target.unroute = (url, handler) => unroute(url, handlers.get(handler) ?? handler);
+      }
       // Next's navigation insight can cover dialog and sidebar buttons, even with devIndicators disabled.
       const navInsight = page.locator('[data-next-badge][data-insights-only="true"]');
       await page.addLocatorHandler(navInsight, badge => badge.evaluate(element => {

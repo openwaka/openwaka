@@ -112,13 +112,7 @@
     ".next-e2e-web-landing-booking/types/**/*.ts",
     ".next-e2e-web-landing-booking/dev/types/**/*.ts",
     ".next-e2e-web-batch-approval/types/**/*.ts",
-    ".next-e2e-web-batch-approval/dev/types/**/*.ts",
-    ".next-e2e-web-continue-run/types/**/*.ts",
-    ".next-e2e-web-continue-run/dev/types/**/*.ts",
-    ".next-e2e-teams-install/types/**/*.ts",
-    ".next-e2e-teams-install/dev/types/**/*.ts",
-    ".next-e2e-web-telegram/types/**/*.ts",
-    ".next-e2e-web-telegram/dev/types/**/*.ts"
+    ".next-e2e-web-batch-approval/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

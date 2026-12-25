@@ -1,3 +1,5 @@
+import { parseModelCommand } from "../../lib/model-command";
+
 type Call = { toolName: string; input: unknown };
 /** `optional` fields may be left out. When present, they must match. */
 export type Expected = { tool: string; input: Record<string, unknown>; optional?: Record<string, unknown> };
@@ -24,6 +26,12 @@ export function madeOnly(calls: Call[], { tool, input, optional = {} }: Expected
   const made = changes(calls);
   if (made.length !== 1 || made[0].toolName !== tool || !same(made[0].input, input)) return false;
   return Object.entries(made[0].input as object).every(([key, value]) => key in input || key === "language" || (key in optional && same(value, optional[key])));
+}
+
+/** The model level that a run of each task saved in this reply would use, or null for the usual model. */
+export function taskLevels(calls: Call[]) {
+  return calls.filter(({ toolName }) => toolName === "schedule_task")
+    .map(({ input }) => parseModelCommand((input as { instruction: string }).instruction));
 }
 
 /** The reply sends the person to the web console, in English or Chinese. */

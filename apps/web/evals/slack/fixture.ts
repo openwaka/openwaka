@@ -126,7 +126,7 @@ export class Fixture extends SlackApi {
     this.gates.add(this.pause);
     return this.pause;
   }
-  async model(data: { prompt: Fields[]; tools?: Fields[] }, signal: AbortSignal, forward?: () => Promise<Response>) {
+  async model(data: { modelId?: string | null; prompt: Fields[]; tools?: Fields[] }, signal: AbortSignal, forward?: () => Promise<Response>) {
     const start = Date.now();
     const latest = JSON.stringify(data.prompt.filter(item => item.role === "user").at(-1));
     if (this.scriptedControl) forward = undefined;
@@ -145,7 +145,7 @@ export class Fixture extends SlackApi {
         await writeFile(file, content);
       }
     }
-    const call: Model = { active, latest, input: JSON.stringify(data.prompt), tools: (data.tools ?? []).map(item => String(item.name)),
+    const call: Model = { modelId: data.modelId, active, latest, input: JSON.stringify(data.prompt), tools: (data.tools ?? []).map(item => String(item.name)),
       live: !!forward, ms: 0, output: [] };
     const index = this.models.push(call) - 1;
     const pause = this.pause;

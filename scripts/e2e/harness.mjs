@@ -85,6 +85,8 @@ export function seedDocHtml(t, organizationId, userId, title, body) {
 
 export function createContext({ stack, runOptions, artifacts }) {
   const pages = [];
+  /** Account saves that pages have sent and the server has not answered. */
+  const accountSaves = new Set();
   let browser = null;
   const base = stack.webUrl;
 
@@ -116,7 +118,12 @@ export function createContext({ stack, runOptions, artifacts }) {
     return res.json;
   }
 
+  /**
+   * The first page someone opens saves the browser's language and time zone to their account in the background.
+   * Changing the user in the database first would let that save undo the change, so wait for it.
+   */
   async function query(text, params = []) {
+    if (/^\s*UPDATE\s+"user"/i.test(text)) await Promise.all(accountSaves);
     return (await stack.db.query(text, params)).rows;
   }
 
@@ -251,6 +258,8 @@ export function createContext({ stack, runOptions, artifacts }) {
     async page(user, { locale = "en", viewport, touch = false, userAgent, headers, timezoneId, ignoreHTTPSErrors } = {}) {
       browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
       const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, userAgent, timezoneId, ignoreHTTPSErrors, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      // On a busy runner the dev server can take over 20 seconds for one request while it compiles.
+      context.setDefaultTimeout(60_000);
       const url = new URL(base);
       const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
       for (const pair of user?.cookies ?? []) {
@@ -259,6 +268,22 @@ export function createContext({ stack, runOptions, artifacts }) {
       }
       await context.addCookies(cookies);
       const page = await context.newPage();
+      // The dev server can close a reused connection. Playwright sends the request again only when asked, and the rejection
+      // of a route handler ends the whole run.
+      const handlers = new Map();
+      const retried = (handler) => (route, request) => {
+        const fetch = route.fetch.bind(route);
+        route.fetch = (options) => fetch({ maxRetries: 2, ...options });
+        return handler(route, request);
+      };
+      for (const target of [context, page]) {
+        const route = target.route.bind(target), unroute = target.unroute.bind(target);
+        target.route = (url, handler, options) => {
+          if (!handlers.has(handler)) handlers.set(handler, retried(handler));
+          return route(url, handlers.get(handler), options);
+        };
+        target.unroute = (url, handler) => unroute(url, handlers.get(handler) ?? handler);
+      }
       // Next's navigation insight can cover dialog and sidebar buttons, even with devIndicators disabled.
       const navInsight = page.locator('[data-next-badge][data-insights-only="true"]');
       await page.addLocatorHandler(navInsight, badge => badge.evaluate(element => {
@@ -270,6 +295,11 @@ export function createContext({ stack, runOptions, artifacts }) {
       page.errors = [];
       // Label screenshots and recordings with the page user and language, plus viewport width for mobile pages.
       page.label = [user ? (user.name ?? user.email) : "未登录", locale, viewport ? `${viewport.width}px` : null].filter(Boolean).join(" · ");
+      page.on("request", (req) => {
+        if (new URL(req.url()).pathname !== "/api/auth/update-user") return;
+        const save = req.response().catch(() => null).finally(() => accountSaves.delete(save));
+        accountSaves.add(save);
+      });
       page.on("pageerror", (error) => page.errors.push(`pageerror: ${error.message}`));
       page.on("console", (msg) => {
         if (msg.type() === "error" && !/Failed to load resource/.test(msg.text())) page.errors.push(`console: ${msg.text().slice(0, 300)}`);

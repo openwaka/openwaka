@@ -108,6 +108,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
 | `browser_sign_in` | A website the [cloud browser](agent.md#stay-signed-in) stays signed in to for one member: its encrypted state and the hosts it may reach. One row per team, person and site. |
+| `activity_item` | How a member's approvals and goal questions ended, with the first line that was asked, and which items they opened, dismissed or removed on the [Activity page](channels.md#activity-page). Deleted after 12 months or with the membership. |
 | `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
@@ -130,7 +131,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the open approval cards of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 
@@ -205,7 +206,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | Route | Page |
 | --- | --- |
 | `/chat` | Web chat with Waka. |
-| `/activity` | What waits for the member: [approvals, goal questions and task runs](channels.md#activity-page). |
+| `/activity` | What waits for the member and what was handled: [approvals, goal questions and task runs](channels.md#activity-page). |
 | `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |
 | `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals), web goals shared with them or the team, and goals in Slack channels they can open. Admins switch to the team’s goals. |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |

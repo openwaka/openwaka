@@ -12,8 +12,11 @@ const NAMES: Record<string, string> = {
 export const serviceName = (service: string): string => NAMES[service]
   ?? service.split(/[_-]+/).filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
-/** The account's label already says which service it is, as in "Team PostHog". A part of a word does not count: "Inbox" is not Box. */
+/**
+ * The account's label ends with its service, with or without a number, as in "Team PostHog" or "Team PostHog 2". The name elsewhere
+ * does not count, because it can be an ordinary word or another service: "Monday reports", "Notion to Slack". Nor does a part of a word.
+ */
 export function namesService(label: string, service: string): boolean {
   const name = serviceName(service).replaceAll(" ", "[\\s_-]*");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])`, "iu").test(label);
+  return new RegExp(`(?<![\\p{L}\\p{N}])${name}(?:\\s*\\d+)?\\s*$`, "iu").test(label);
 }

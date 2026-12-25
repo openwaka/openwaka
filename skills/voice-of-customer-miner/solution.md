@@ -3,7 +3,7 @@ category: ads-social
 setup: aisa
 featured: true
 order: 9
-audiences: [ecommerce, small-business]
+audiences: [ecommerce, tech]
 ---
 
 ## en
@@ -57,7 +57,7 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 - **Do I need to connect my app store, Amazon or social accounts?**
   No. Waka reads public reviews and comments through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
 - **Which sites can it read?**
-  App Store and Google Play reviews, Amazon product reviews, Google Maps reviews of a place, and comments on Reddit, TikTok, YouTube and Xiaohongshu. Store, Amazon and Maps reviews come with star ratings; comments don't.
+  App Store and Google Play reviews, Amazon product reviews, Google Maps reviews of a place, and comments on Reddit, TikTok and YouTube. Store, Amazon and Maps reviews come with star ratings; comments don't.
 - **Can it compare competitors?**
   Yes. Name two or three products, apps or places, and every theme shows how many items came from each one.
 - **Does it read every review ever written?**
@@ -121,7 +121,7 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 - **需要绑定我的应用商店、亚马逊或社媒账号吗？**
   不需要。Waka 通过内置的 AIsa 数据工具读取公开的评价和评论，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
 - **能看哪些平台？**
-  App Store 和 Google Play 的评价、亚马逊商品评价、Google 地图上店铺的评价，以及 Reddit、TikTok、YouTube 和小红书的评论。商店、亚马逊和地图评价带星级，评论没有。
+  App Store 和 Google Play 的评价、亚马逊商品评价、Google 地图上店铺的评价，以及 Reddit、TikTok 和 YouTube 的评论。商店、亚马逊和地图评价带星级，评论没有。
 - **能和竞品对比吗？**
   可以。说出两三个产品、App 或店铺，每个主题都会列出各自有多少条。
 - **会把所有历史评价都读一遍吗？**
@@ -185,7 +185,7 @@ Veja uma execução real de 7 de dezembro de 2026: o que o pessoal disse sobre o
 - **Preciso conectar minhas contas da loja de apps, da Amazon ou das redes?**
   Não. A Waka lê avaliações e comentários públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
 - **Quais sites ela lê?**
-  Avaliações da App Store e do Google Play, avaliações de produtos na Amazon, avaliações de um lugar no Google Maps e comentários no Reddit, TikTok, YouTube e Xiaohongshu. Avaliações de loja, Amazon e Maps têm estrelas; comentários não.
+  Avaliações da App Store e do Google Play, avaliações de produtos na Amazon, avaliações de um lugar no Google Maps e comentários no Reddit, TikTok e YouTube. Avaliações de loja, Amazon e Maps têm estrelas; comentários não.
 - **Dá para comparar concorrentes?**
   Sim. Diga dois ou três produtos, apps ou lugares, e cada tema mostra quantos itens vieram de cada um.
 - **Ela lê todas as avaliações já escritas?**
@@ -249,7 +249,7 @@ Hier ein echter Lauf vom 7. Dezember 2026: was Menschen im App Store, bei Google
 - **Muss ich meine App-Store-, Amazon- oder Social-Media-Konten verbinden?**
   Nein. Waka liest öffentliche Bewertungen und Kommentare über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
 - **Welche Seiten kann er lesen?**
-  Bewertungen im App Store und bei Google Play, Produktbewertungen auf Amazon, Google-Maps-Bewertungen eines Ortes sowie Kommentare auf Reddit, TikTok, YouTube und Xiaohongshu. Bewertungen aus Stores, von Amazon und Maps kommen mit Sternebewertungen, Kommentare nicht.
+  Bewertungen im App Store und bei Google Play, Produktbewertungen auf Amazon, Google-Maps-Bewertungen eines Ortes sowie Kommentare auf Reddit, TikTok und YouTube. Bewertungen aus Stores, von Amazon und Maps kommen mit Sternebewertungen, Kommentare nicht.
 - **Kann er Wettbewerber vergleichen?**
   Ja. Nennen Sie zwei oder drei Produkte, Apps oder Orte, und jedes Thema zeigt, wie viele Einträge von jedem kamen.
 - **Liest er jede jemals geschriebene Bewertung?**

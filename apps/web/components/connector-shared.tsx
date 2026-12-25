@@ -224,7 +224,6 @@ function ConnectorScopePicker({ value, onChange, scopes, organizationName }: {
 export function ConnectDialog({
   organizationId,
   organizationName,
-  canManageOrg,
   card,
   target,
   takenNames,
@@ -237,7 +236,6 @@ export function ConnectDialog({
 }: {
   organizationId: string | null;
   organizationName?: string;
-  canManageOrg: boolean;
   card: CatalogCard | null;
   /** Names of the accounts this service already shows, so the proposed name for a new one is free. */
   takenNames?: readonly string[];
@@ -593,7 +591,7 @@ export function ConnectDialog({
         ) : null}
       </div>
       <ConnectorScopePicker value={draftScope} onChange={(next) => { setDraftScope(next); setTakenName(null); }}
-        scopes={canManageOrg ? ["personal", "team"] : ["personal"]} organizationName={organizationName} />
+        scopes={["personal", "team"]} organizationName={organizationName} />
     </div>
   ) : connecting ? (
     <div className="flex items-center justify-center gap-3 py-2">

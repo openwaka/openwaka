@@ -1,3 +1,5 @@
+import type { TestContext } from "node:test";
+import type { PoolClient } from "pg";
 import * as tables from "./schema";
 import { inArray } from "drizzle-orm";
 // Test-only helpers. Do not export from index.ts.
@@ -50,3 +52,36 @@ export async function dropTestUsers(ids: Iterable<string>): Promise<void> {
 }
 
 /** Lock a chat for tests. Claims, interruptions, checkpoints and finalization all require the lock. */
+
+/**
+ * Make every connection behave as behind a transaction pooler such as Neon's pooled URL: statements outside a transaction
+ * take turns on two server connections. Answers a function that counts the advisory locks those connections hold.
+ */
+export async function behindTransactionPooler(t: TestContext) {
+  const connect = db.$client.connect.bind(db.$client) as () => Promise<PoolClient>;
+  const servers = [await connect(), await connect()] as const;
+  let turn = 0;
+  t.mock.method(db.$client, "connect", async (callback?: unknown) => {
+    // Pool.query checks its connection out through a callback and runs a single statement.
+    if (callback) return (connect as (callback: unknown) => unknown)(callback);
+    const own = await connect();
+    return new Proxy(own, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (typeof value !== "function") return value;
+        if (key !== "query") return value.bind(target);
+        return (...args: Parameters<PoolClient["query"]>) => {
+          const text = typeof args[0] === "string" ? args[0] : (args[0] as { text: string }).text;
+          const pinned = target.getTransactionStatus() === "T" || /^\s*begin/i.test(text);
+          return (pinned ? target : servers[turn++ % 2]!).query(...args);
+        };
+      },
+    });
+  });
+  t.after(() => servers.forEach(server => server.release(true)));
+  return async () => {
+    const { rows } = await servers[0].query<{ held: number }>(
+      "SELECT count(*)::int AS held FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
+    return rows[0]!.held;
+  };
+}

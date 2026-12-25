@@ -31,7 +31,7 @@ import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
-import { asksEveryone, parseApprovalCardContent, parseChatPromptOptions, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
+import { asksEveryone, parseApprovalCardContent, webReplyPrefix, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
 
 /** What the page around the conversation knows. The conversation itself lays out inside it (ChatPlace). */
 export type GoalPageValue = {
@@ -222,11 +222,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   };
   const open = (item: ResolvedMessagePrompt | null) => !!item && (!item.disabled || !!item.paused);
   const prompts = (chat?.prompts ?? []).map((item, index): ResolvedMessagePrompt | null => {
-    if (!item) {
-      // A batch that was decided shows what it was about, without the choices it had.
-      const batch = messages[index]!.role === "assistant" ? parseChatPromptOptions(textOf(messages[index]!)) : null;
-      return batch && webBatchCard(batch.body) ? { prompt: batch, disabled: true, selectedLabel: null, readOnly: true } : null;
-    }
+    if (!item) return null;
     const seen = { ...item, ...(owner && { owner }), ...(passedBy(index) && { selectedLabel: null }) };
     if (!open(item) || (!owner && !rests(index))) return seen;
     // Nobody here can answer it now: a question reads as words, a card stays without its buttons.

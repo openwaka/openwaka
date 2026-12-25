@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
@@ -449,12 +449,17 @@ export async function goalFailures(id: string, segmentId: string) {
   return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
 }
 
+/** The poll clears nextRunAt when it queues a check, before that check is claimed. Moving localStart then would drop it. */
+const checkQueued = sql`(${reminder.nextRunAt} IS NULL AND EXISTS (SELECT 1 FROM ${reminderOccurrence}
+  WHERE ${reminderOccurrence.reminderId} = ${reminder.id} AND ${reminderOccurrence.status} = 'pending' AND ${reminderOccurrence.scheduledAt} = ${reminder.localStart}))`;
+
 /** Give an active goal without a next check one. `sooner` also brings a later check forward. No check moves back. */
-export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true) {
+export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true, fallback = false) {
   const next = slot(at);
   const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
-      eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt)))
+      eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt),
+      fallback ? not(checkQueued) : undefined))
     .returning({ id: reminder.id });
   return !!changed;
 }
@@ -462,9 +467,10 @@ export async function scheduleGoalCheck(organizationId: string, id: string, at: 
 /**
  * Give a goal without a next check one: in an hour, or later after each failure in a row, up to a day.
  * `missed`: a wake never ran, perhaps for an event that will not come again, so a later check moves up too.
+ * A check that is already queued stays as it is.
  */
 export async function ensureGoalCheck(organizationId: string, id: string, failures = 0, missed = false) {
   const hours = Math.min(2 ** failures, 24);
-  const changed = await scheduleGoalCheck(organizationId, id, new Date(Date.now() + hours * 3600_000), missed);
+  const changed = await scheduleGoalCheck(organizationId, id, new Date(Date.now() + hours * 3600_000), missed, true);
   if (changed) console.warn(`Goal ${missed ? "missed a wake" : "had no next check"}. Scheduled one in ${hours} h.`);
 }

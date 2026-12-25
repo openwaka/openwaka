@@ -37,7 +37,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 2. Admins add public channels (shared ones singly) at setup or in **Chat apps → Slack → Manage → Add to channels**. Or [ask Waka to join](slack-channel-management.md). Private channels need `/invite @Waka`. DMs don’t.
 3. Full members can press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). Schedules continue.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. @mention Waka to resume.
-5. Personal sign-in arrives by DM. Team sign-in, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread.
+5. Sign-in cards open only for you. They, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread.
 6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere name you if known. Waka must belong, as must you in private or shared ones. Outsiders can only post here with automatic posts on.
 7. Ask “Summarize #sales daily.” Waka lists and reads private and shared channels only there or in your DM. So do scheduled automations (verified creator needed for other channels; never DMs). DM history stays in that DM. Internally, ask “Who reacted ✅?” (up to 20 per emoji, sometimes incomplete).
 8. Ask “DM Alice the summary.” and review it. Use handles for namesakes. DMs name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no search or teammate DMs. Only interactive chats there read local history. Group DMs take 2–7 full members including you.

@@ -115,7 +115,11 @@
     ".next-e2e-web-batch-approval/dev/types/**/*.ts",
     ".next-e2e-web-doc-access/types/**/*.ts",
     ".next-e2e-web-doc-access/dev/types/**/*.ts" ".next-e2e-web-chat-connect-later/types/**/*.ts",
-    ".next-e2e-web-chat-connect-later/dev/types/**/*.ts"
+    ".next-e2e-web-chat-connect-later/dev/types/**/*.ts",
+    ".next-e2e-web-imessage/types/**/*.ts",
+    ".next-e2e-web-imessage/dev/types/**/*.ts",
+    ".next-e2e-web-imessage-photon/types/**/*.ts",
+    ".next-e2e-web-imessage-photon/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

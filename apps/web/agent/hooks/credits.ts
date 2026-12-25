@@ -1,7 +1,7 @@
 import { billingEnabled, db, readAvailableCredits, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { call, runs } from "eve/events";
+import { call, calls, runs } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
@@ -9,7 +9,7 @@ import { logEvent } from "../../lib/event-log";
 import { memberScope, record, requireMember } from "../lib/tool-support";
 import { goalMayRun, pauseGoalWithNotice } from "../lib/goals";
 import { finishScheduledRun } from "../lib/scheduled-result";
-import { isSlackGoalWake } from "../lib/slack-auth";
+import { isGoalWake } from "../lib/goal-auth";
 import { creditBlocked } from "../lib/product-events";
 import { turnDimensions } from "../lib/turn-events";
 import {
@@ -18,6 +18,7 @@ import {
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
+  markSilentTurn,
   recordAisaCallCharge,
   recordTurnCharge,
   releaseAisaCredits,
@@ -28,7 +29,7 @@ import {
 async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = false) {
   const auth = ctx.session.auth.current;
   const segmentId = auth?.attributes.scheduledSegmentId;
-  if (isSlackGoalWake(auth) && !heldByJobs) {
+  if (isGoalWake(auth) && !heldByJobs) {
     // Every later wake would fail the same way. One notice says how to continue, so no failure notice follows.
     const { orgId, goalId } = auth!.attributes as Record<string, string>;
     await pauseGoalWithNotice(orgId, goalId, "credits");
@@ -186,6 +187,9 @@ export default defineHook({
       const turnId = event?.data?.turnId;
       if (!billingEnabled() || !scope || !turnId || ctx.session.parent) return;
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
+      if (calls(ctx.view, { name: "no_reply" }).some(silence => silence.turnId === turnId && silence.state === "completed")) {
+        await markSilentTurn(ctx.session.auth, ctx.session.id, turnId);
+      }
     },
   },
 });

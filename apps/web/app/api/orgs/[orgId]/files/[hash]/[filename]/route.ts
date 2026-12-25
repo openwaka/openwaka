@@ -1,5 +1,5 @@
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
-import { byteRange, chatFileHeaders, chatFileKey } from "@/lib/api/chat-file";
+import { byteRange, chatFileHeaders, chatFileKey, conversationFileKey } from "@/lib/api/chat-file";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 
 export async function GET(request: Request, { params }: { params: Promise<{ orgId: string; hash: string; filename: string }> }) {
@@ -9,7 +9,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   if (!/^[a-f0-9]{64}$/.test(hash) || !filename || /[/\\\p{Cc}]/u.test(filename) || filename === "." || filename === "..") {
     return json({ error: "not_found" }, 404);
   }
-  const key = chatFileKey(orgId, ctx.actor.userId, hash, filename);
+  const chatId = new URL(request.url).searchParams.get("chat");
+  const key = chatId === null ? chatFileKey(orgId, ctx.actor.userId, hash, filename)
+    : await conversationFileKey(orgId, ctx.actor.userId, chatId, hash, filename);
+  if (!key) return json({ error: "not_found" }, 404);
   const objects = workspaceBlobStore().objects();
   const headers = chatFileHeaders(filename);
   const rangeHeader = headers["accept-ranges"] ? request.headers.get("range") : null;

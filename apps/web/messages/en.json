@@ -6,6 +6,7 @@
   "ScheduledTasks": {
     "firstRun": "First run {time}",
     "privateWeb": "Private Web chat with Waka",
+    "mainWeb": "Main web chat with Waka",
     "privateChat": "Private {app} chat with Waka",
     "thread": "original thread",
     "current": "this thread",

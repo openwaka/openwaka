@@ -2,12 +2,12 @@
 id: event-triggers
 title: Automatisierungen für Apps, Webhooks, Slack und Teams
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen, Slack-Beiträge oder Teams-Nachrichten reagieren. Prüfen und verwalten Sie jede Automatisierung.
-source: 5f252ad13b74
+source: 1cd84313a1b1
 ---
 
 ## Überblick
 
-Eine [Automatisierung](scheduled-tasks.md) kann starten, wenn etwas passiert: bei einem App-Update, einem Webhook oder einer Nachricht in einem Slack- oder Teams-Kanal. Die Quelle legt fest, wo Waka nachsieht. Ihre Anweisung bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
+Eine [Automatisierung](scheduled-tasks.md) kann starten, wenn etwas passiert: bei einem App-Update, einem Webhook, einer [geänderten Webseite](watch-pages.md) oder einer Nachricht in einem Slack- oder Teams-Kanal. Die Quelle legt fest, wo Waka nachsieht. Ihre Anweisung bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
 
 Es gibt zwei Arten:
 

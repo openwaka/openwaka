@@ -1,6 +1,6 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { approvalWaits } from "../lib/waiting-approvals";
-import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
+import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -169,7 +169,7 @@ const bridge = telegramChannel({
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
       const auth = session.auth.current;
-      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
+      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed", silentEvent(auth.attributes, view, data.turnId));
       const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
@@ -347,7 +347,8 @@ adapter.deliver = async (payload, ctx) => {
   if (!payload.answers?.length && payload.message !== undefined) {
     const typed = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message));
     if (typed.kind === "answer") {
-      return { answers: [typed.answer], context: payload.context };
+      // Eve adds the chat and message IDs of every typed message as context. Without the text, the model would read that as an empty message.
+      return { answers: [typed.answer] };
     }
     if (typed.kind === "ambiguous") {
       await ctx.telegram?.post(typed.hint).catch(() => console.error("Telegram multi-approval hint delivery failed"));

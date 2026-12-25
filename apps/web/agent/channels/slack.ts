@@ -1,6 +1,6 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { approvalWaits, slackCardPlace } from "../lib/waiting-approvals";
-import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
+import { eventRunLive, receiveSlackMessage, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { localizeApprovalOutcome } from "../../lib/approval-copy";
@@ -76,7 +76,8 @@ import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordSchedu
 import { answerScheduledBudget, hasOpenCard, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
-import { goalIssuerPrefix, isSlackGoalWake, sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
+import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
@@ -285,7 +286,7 @@ const CHANNEL_GUIDANCE = "This channel's admin asked you to read every new messa
 // (including a teammate steering) do not own it. Rebuild ownership from its
 // opening delivery on every webhook, including DM-routed cards and cold starts.
 async function slackSessionState(session: SessionReader, auth: NonNullable<MemberAuth["current"]>) {
-  const goalOwner = goalIssuerPrefix(auth.attributes);
+  const goalOwner = goalWakeIssuerPrefix(auth.attributes);
   let active = true; // A session may exist before its first turn.started.
   const deliveries = new Set<string>();
   const interactions = new Map<string, string | undefined>();
@@ -866,7 +867,7 @@ const slack = slackChannel({
           });
         }
         const request = event.data.request;
-        const goalApproval = request.kind === "approval" && isSlackGoalWake(ctx.session.auth.current);
+        const goalApproval = request.kind === "approval" && isGoalWake(ctx.session.auth.current);
         if (goalApproval) await scheduledDelivery(ctx as ChannelEventContext<SlackEventContext>, String(attrs?.scheduledSegmentId));
         const fallback = await interactionLocale(request, attrs);
         const signIn = request.kind === "sign-in" ? request.signIn : undefined;
@@ -1229,7 +1230,7 @@ const slack = slackChannel({
                 await discardSlackTurn(ctx, data.turnId).catch(() => undefined);
               }
             }
-            await settleChatEventRun(auth?.attributes, true);
+            if (auth?.attributes.eventRunId) await settleChatEventRun(auth.attributes, true, silentEvent(auth.attributes, ctx.view, data.turnId));
             state.wakaReviewId = undefined;
             const settled = await next();
             // Billing details stay out of shared channels.
@@ -1401,7 +1402,7 @@ const originalSlackDeliver = slackAdapter.deliver;
 slackAdapter.deliver = async (payload, ctx) => {
   // A goal can start between the webhook's check and admission. Fail closed on a
   // late retained message instead of feeding it to a wake using the creator's accounts.
-  if (payload.message !== undefined && !payload.answers?.length && isSlackGoalWake(ctx.session?.auth.current) &&
+  if (payload.message !== undefined && !payload.answers?.length && isGoalWake(ctx.session?.auth.current) &&
       payload.auth?.issuer?.startsWith("slack:")) return;
   // Check before the native adapter or typed-input resolver can transform a
   // late message into an answer. A retained turn still runs as its original caller.

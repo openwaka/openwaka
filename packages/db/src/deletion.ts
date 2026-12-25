@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
@@ -428,19 +428,24 @@ async function deleteChatStateForMembers(
   input: { memberIds: readonly string[]; waUserIds: readonly string[] },
 ): Promise<void> {
   for (const memberId of input.memberIds) {
-    const thread = webThreadId(memberId);
-    const colonThread = `:${thread}`;
+    // Match exact member boundaries, including drafts that never got a chat row.
+    // Receipt keys put the message ID after the thread instead of before it.
+    const member = memberId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const thread = `web:${member}:(chat|goal-[A-Za-z0-9_-]{24,64})`;
+    const exact = `^${thread}$`;
+    const suffix = `(^|:)${thread}$`;
+    const receipt = `^receipt:${thread}:`;
     await db.execute(sql`
-      DELETE FROM chat_state_cache
-      WHERE key_prefix = 'web' AND (cache_key = ${thread} OR right(cache_key, ${colonThread.length}) = ${colonThread})
+      DELETE FROM chat_state_cache WHERE key_prefix = 'web'
+        AND (cache_key ~ ${suffix} OR cache_key ~ ${receipt} OR cache_key IN (
+          SELECT 'settled:' || trim(both '"' from value) FROM chat_state_cache
+          WHERE key_prefix = 'web' AND cache_key ~ ${receipt}
+        ))
     `);
-    await db.execute(sql`
-      DELETE FROM chat_state_lists
-      WHERE key_prefix = 'web' AND (list_key = ${thread} OR right(list_key, ${colonThread.length}) = ${colonThread})
-    `);
-    await db.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'web' AND thread_id = ${thread}`);
-    await db.execute(sql`DELETE FROM chat_state_queues WHERE key_prefix = 'web' AND thread_id = ${thread}`);
-    await db.execute(sql`DELETE FROM chat_state_subscriptions WHERE key_prefix = 'web' AND thread_id = ${thread}`);
+    await db.execute(sql`DELETE FROM chat_state_lists WHERE key_prefix = 'web' AND list_key ~ ${suffix}`);
+    await db.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'web' AND thread_id ~ ${exact}`);
+    await db.execute(sql`DELETE FROM chat_state_queues WHERE key_prefix = 'web' AND thread_id ~ ${exact}`);
+    await db.execute(sql`DELETE FROM chat_state_subscriptions WHERE key_prefix = 'web' AND thread_id ~ ${exact}`);
   }
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
@@ -607,6 +612,16 @@ async function deleteMemberOrgDatabaseRecords(
   `);
 }
 
+/** Chats of the web goals this user started in teams they have since left, each with the member ID it still carries. */
+export async function formerTeamGoalChats(userId: string, db: Database = database) {
+  return db.select({ organizationId: tables.chat.organizationId, memberId: tables.chat.threadRootId, chatId: tables.chat.id })
+    .from(tables.reminder)
+    .innerJoin(tables.chat, eq(tables.chat.id, tables.reminder.chatId))
+    .leftJoin(tables.member, eq(tables.member.id, tables.chat.threadRootId))
+    .where(and(eq(tables.reminder.createdByUserId, userId), isNotNull(tables.reminder.capMicros),
+      eq(tables.chat.platform, "web"), isNull(tables.member.id)));
+}
+
 /**
  * Delete a user's personal data in kept teams, non-FK temporary auth records (`verification`, `whatsapp_login`),
  * and finally the `user` row itself (cascading `session`, `account`, `member`, `invitation`, channel bindings, and
@@ -637,6 +652,10 @@ export async function deleteUserDatabaseRecords(input: {
         userId: input.userId,
         waUserId: membership.waUserId,
       });
+    }
+    const former = new Map((await formerTeamGoalChats(input.userId, tx)).map((goal) => [goal.memberId, goal]));
+    for (const { organizationId, memberId } of former.values()) {
+      await deleteMemberOrgDatabaseRecords(tx, { organizationId, memberId, userId: input.userId, waUserId: null });
     }
     const keptOrgIds = [...new Set(input.keptMemberships.map((m) => m.organizationId))];
     if (keptOrgIds.length > 0) {
@@ -711,7 +730,7 @@ type KeptMemberCleanupSnapshot = {
   memberId: string;
   waUserId: string | null;
   personalReminders: Array<{ id: string; chatId: string | null }>;
-  chats: Array<{ id: string; platform: string }>;
+  chats: Array<{ id: string; platform: string; threadRootId: string }>;
 };
 
 /** Pre-read one member's private reminders, chats, and WhatsApp link before deleting their personal data in a kept org. */
@@ -731,7 +750,7 @@ export async function loadKeptMemberCleanupSnapshot(
     }),
     db.query.chat.findMany({
       where: { organizationId },
-      columns: { id: true, platform: true },
+      columns: { id: true, platform: true, threadRootId: true },
     }),
   ]);
   return {

@@ -93,7 +93,8 @@ test("a bare yes or no and text without letters leave the earlier question alone
 test("typed answers count only as the whole message, in any case and all four languages", async (t) => {
   const { ask, offer, type } = await person(t);
   for (const text of ["yes", "Y", "SIM", "s", "Ja", "j", "是", "好", "确认", "ok", "Okay.", "sure!", "好的", "可以！", "是的。", "Yes, please", "sim por favor",
-    "ja bitte", "Do it now", "现在就做", "fazer agora", "jetzt erledigen", "yes"]) {
+    "ja bitte", "Do it now", "现在就做", "fazer agora", "jetzt erledigen", "yeah", "Yep!", "Go ahead.", "Claro!", "pode", "Pode, sim", "Gerne", "Ja, gerne!",
+    "继续", "嗯。", "行", "yes"]) {
     await ask("Do the thing");
     await offer();
     assert.deepEqual(await type(text), { run: "Do the thing", failed: used }, text);

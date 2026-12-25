@@ -70,7 +70,8 @@ const copy: Record<Locale, {
 const plain = (text: string) => text.normalize("NFC").toLowerCase().replace(/[,，]/g, "").replace(/\s+/g, " ").trim().replace(/\s*[.!。！]+$/, "");
 const labels = (key: "yes" | "no") => Object.values(copy).map((texts) => plain(texts[key]));
 const YES = new Set(["yes", "y", "sim", "s", "ja", "j", "是", "好", "确认", "ok", "okay", "sure", "好的", "可以", "是的",
-  "yes please", "sim por favor", "ja bitte", ...labels("yes")]);
+  "yes please", "sim por favor", "ja bitte", "yeah", "yep", "go ahead", "claro", "pode", "pode sim", "gerne", "ja gerne", "继续", "嗯", "行",
+  ...labels("yes")]);
 const NO = new Set(["no", "n", "não", "nao", "nein", "否", "不", "取消", "no thanks", ...labels("no")]);
 
 /** True for a yes, false for a no, and null when the whole message is neither. */

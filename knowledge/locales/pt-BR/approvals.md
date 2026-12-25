@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: 420fd2d258ab
+source: f5a639cc0edd
 ---
 
 ## O que faz
@@ -38,7 +38,7 @@ Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada
 - Na web, os botões sob a resposta travam após a escolha ou nova mensagem e voltam ao reconectar se pendentes. Cartões de [comentários do Google](google-comments.md) continuam abertos e só aceitam clique.
 - O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista.
 - No Telegram, os botões só valem no chat privado da conta vinculada e para o pedido original.
-- Slack: inclusive para externos autorizados. Dirija a resposta só à Waka. Sem envio automático, o [Slack Connect](channel-slack.md) manda respostas e posts por DM para revisão. Só o destinatário decide em 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
+- Slack: inclusive para externos autorizados. Dirija a resposta só à Waka. Sem envio automático, respostas e posts no [Slack Connect](channel-slack.md) passam por revisão, na conversa interna em que você pediu ou [na sua DM](slack-notices.md) em até 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
 
 ## Como usar
 
@@ -54,7 +54,7 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 
 - Automações param se exigirem login e recusam ações que exigem aprovação. Peça no chat. As de horário podem fazer consultas pagas da AIsa dentro do orçamento aprovado.
 - Sem aprovação, a automação pessoal por horário pode se cancelar ou, se avulsa, se adiar até 3 vezes em 7 dias sem orçamento AIsa próprio.
-- Sem mensagens brutas codificadas, cabeçalhos ou credenciais. Informe destinatários e texto. Confira endereços e assuntos. Se faltar texto, use **Ver tudo** no Slack ou peça a íntegra.
+- Sem mensagens brutas codificadas, cabeçalhos ou credenciais. Informe destinatários e texto. Se faltar texto, use **Ver tudo** no Slack ou peça a íntegra.
 - Para 2–20 itens por conta, selecione na web, Slack ou Teams, toque nos números no Telegram ou envie números, ALL ou NONE no WhatsApp ou iMessage. A Waka relata falhas e itens pulados. Acesso vencido interrompe a execução. Mudanças exigem nova aprovação.
 - Por repositório GitHub, confira caminhos, branch, mensagem, substituições e exclusões. Conteúdo oculto. Um commit por arquivo escolhido.
 - Aprovar não dá novos acessos.

@@ -2,7 +2,7 @@
 id: link-telegram
 title: Telegram verknüpfen
 summary: Verknüpfen Sie Ihr Telegram-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos und Dokumente zu senden, Freigaben per Schaltfläche zu beantworten und Dateien zurückzuerhalten.
-source: 1c583830fa07
+source: 55ba11fbd55a
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 
 ## Verwendung
 
-- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack oder WhatsApp, Telegram zu verbinden (Waka sendet im Chat eine private Verbinden-Schaltfläche und bestätigt, sobald Sie in Telegram auf Start tippen), oder öffnen Sie Chat-Apps und wählen Sie neben Telegram „Verbinden“. Wählen Sie dann Telegram öffnen, scannen Sie den QR-Code mit Ihrem Telefon oder kopieren Sie den Link auf das Gerät, auf dem Sie Telegram nutzen, und tippen Sie auf Starten (Start). Der Link funktioniert einmal und läuft nach 10 Minuten ab. Funktioniert er nicht mehr, antwortet der Bot mit einem Link, über den Sie einen neuen bekommen. Nach dem Verknüpfen begrüßt der Bot Sie mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Nur-Slack-Mitglieder ohne verknüpftes Web-Konto müssen sich zuerst in der Web-Konsole mit Slack anmelden, womit sie dem Team beitreten, oder dem Team mit der verifizierten E-Mail-Adresse beitreten, die zu ihrem Slack-Profil passt.
+- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack oder WhatsApp, Telegram zu verbinden (Waka sendet im Chat eine private Verbinden-Schaltfläche und bestätigt, sobald Sie in Telegram auf Start tippen), oder öffnen Sie Chat-Apps und wählen Sie neben Telegram „Verbinden“. Wählen Sie dann Telegram öffnen, scannen Sie den QR-Code mit Ihrem Telefon oder kopieren Sie den Link auf das Gerät, auf dem Sie Telegram nutzen, und tippen Sie auf Starten (Start). Der Link funktioniert einmal und läuft nach 10 Minuten ab. Funktioniert er nicht mehr, antwortet der Bot mit einem Link, über den Sie einen neuen bekommen. Nach dem Verknüpfen begrüßt der Bot Sie mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Nur-Slack-Mitglieder ohne verknüpftes Web-Konto müssen sich zuerst in der Web-Konsole mit Slack anmelden, womit sie dem Team beitreten, oder dem Team mit der verifizierten E-Mail-Adresse beitreten, die zu ihrem Slack-Profil passt. Auf Anfrage schickt Waka ihnen den Link.
 - Nach der Verknüpfung zeigt Chat-Apps Chat öffnen, was den Bot öffnet.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Dateien, die Sie senden: Fotos und Dokumente, mit oder ohne Bildunterschrift.

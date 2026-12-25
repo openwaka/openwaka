@@ -19,6 +19,7 @@ import {
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   QUIET_TASK_PREFIX,
+  RUN_NOTICE_PREFIX,
   USAGE_ALERT_PREFIX,
   withDeletionLock,
 } from "./deletion";
@@ -146,9 +147,10 @@ describe("packages/db deletion primitives", () => {
           kind: "weekly", minuteOfDay: 540, weekdays: [1, 2], status: "active", nextRunAt: new Date(),
         }).returning({ id: tables.reminder.id });
         const doc = randomUUID();
+        const told = task!.id + ":archived";
         await db.insert(tables.doc).values({ id: doc, organizationId, createdByUserId: userId, title: "Report" });
-        await db.insert(tables.chatStateCache).values([[QUIET_TASK_PREFIX, task!.id], [DOC_OPENED_PREFIX, doc]].map(([keyPrefix, cacheKey]) => ({ keyPrefix: keyPrefix!, cacheKey: cacheKey!, value: "" })));
-        quiet.push(task!.id, doc);
+        await db.insert(tables.chatStateCache).values([[QUIET_TASK_PREFIX, task!.id], [DOC_OPENED_PREFIX, doc], [RUN_NOTICE_PREFIX, told]].map(([keyPrefix, cacheKey]) => ({ keyPrefix: keyPrefix!, cacheKey: cacheKey!, value: "" })));
+        quiet.push(task!.id, doc, told);
       }
 
       // Seed org files, keep-org files, and Eve memory objects across all 4 slots.
@@ -205,7 +207,7 @@ describe("packages/db deletion primitives", () => {
       const alerts = await db.query.chatStateCache.findMany({ where: { keyPrefix: USAGE_ALERT_PREFIX }, columns: { cacheKey: true } });
       assert.deepEqual(alerts, [{ cacheKey: orgB + ":period:70" }]);
       const left = await db.query.chatStateCache.findMany({ where: { cacheKey: { in: quiet } }, columns: { cacheKey: true } });
-      assert.deepEqual(new Set(left.map(row => row.cacheKey)), new Set(quiet.slice(2)));
+      assert.deepEqual(new Set(left.map(row => row.cacheKey)), new Set(quiet.slice(3)));
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, exclusiveSlackUser)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);

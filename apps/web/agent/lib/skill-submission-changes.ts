@@ -5,7 +5,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { SkillSubmissionContent } from "../../lib/api/skill-submission-types";
 import {
-  describeSkillDraft, hiddenCharacter, pendingSkillSubmissions, skillSubmissionDetail, submitSkillDraft, type SubmissionChannel,
+  describeSkillDraft, hiddenCharacter, pendingSkillSubmissions, removeHidden, skillSubmissionDetail, submitSkillDraft, type SubmissionChannel,
 } from "../../lib/api/skill-submissions";
 import { readSkillUpload, type SkillUpload, type UploadFile } from "../../lib/api/skill-upload";
 import { appBaseURL } from "../../lib/auth/origin";
@@ -73,6 +73,9 @@ const personalLines = ({ shown }: ReturnType<typeof listed>, locale: Locale) =>
 const personalData = (content: SkillSubmissionContent, max: number, locale: Locale) =>
   listed(content.personalData.map(found => personalDataLine(found, locale)), max, locale, CARD_PERSONAL);
 
+const removedLines = (removed: Map<string, number>, max: number, locale: Locale) =>
+  removed.size ? [SKILL_REVIEW_COPY[locale].hiddenRemoved, ...listed([...removed].map(([path, count]) => `${path}: ${count}`), max, locale, CARD_PERSONAL).shown.map(item => ({ item }))] : [];
+
 function replacedLine(content: SkillSubmissionContent, name: string, locale: Locale) {
   const line = replacedSkill(content, name, locale);
   return line ? [line] : [];
@@ -86,7 +89,15 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
     throw new Error("Only an admin can add this skill. Tell the user to ask an admin, or offer to save the draft in their private files under /member instead. Nothing was submitted.");
   }
   if (!path) throw new Error("Pass the folder of the draft.");
-  const read = await readSkillUpload({ files: await draftFiles(path, ctx) });
+  const removed = new Map<string, number>();
+  const read = await readSkillUpload({ files: (await draftFiles(path, ctx)).map(file => ({
+    ...file,
+    async read() {
+      const clean = removeHidden(file.path, await file.read());
+      if (clean.removed) removed.set(file.path, clean.removed);
+      return clean.bytes;
+    },
+  })) });
   if (!read.ok) throw new Error(`The draft cannot be submitted: ${read.reason}.`);
   const { upload } = read;
   const hidden = hiddenCharacter(upload);
@@ -108,6 +119,7 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
       { label: SKILL_REVIEW_COPY[locale].files, to: listed(upload.files.map(file => file.path), max, locale).shown.join(", ") },
       ...replacedLine(content, upload.name, locale),
       ...personalLines(personalData(content, max, locale), locale),
+      ...removedLines(removed, max, locale),
       { label: labels.sendsTo, to: listed(names, max, locale).shown.join(", ") },
     ]),
     pin: [digest(upload), content.revision, admins.map(admin => admin.id)],
@@ -122,6 +134,7 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
         submission: id, skill: upload.name, status: "waiting for an admin",
         ...(sentTo ? { sentTo } : { note: "The admins could not be told. They find it on the Skills page." }),
         ...(upload.skipped.length && { leftOut: upload.skipped }),
+        ...(removed.size && { invisibleCharactersRemoved: Object.fromEntries(removed) }),
         next: "Waka tells this person the decision in their private chat. The team cannot use the skill before that.",
       };
     },

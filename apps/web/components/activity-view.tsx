@@ -2,241 +2,414 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CalendarDays, ExternalLink, MessageCircle } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarDays, Check, CheckCheck, ChevronRight, CircleCheck, Clock, LoaderCircle, MessageCircle, Reply, RotateCw, Target, Undo2, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "cn";
 
 import { ChannelLogo } from "@/components/brand-icons";
 import { CHANNEL_NAMES } from "@/components/channel-card";
+import { useNow } from "@/components/goal-parts";
 import { PageHeader, PageLoadError } from "@/components/page-header";
-import { MetaDot, runStatusKey, useReminderCopy } from "@/components/reminder-parts";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { MetaDot, runStatusKey } from "@/components/reminder-parts";
+import { RevealMore } from "@/components/reveal-more";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WakaMark } from "@/components/waka-mark";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
-import { useActivity } from "@/hooks/use-activity";
+import { useActivity, useActivityHistory, type HistoryStatus } from "@/hooks/use-activity";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
-import { activityCount, type Activity, type ActivityApproval, type ActivityChannel, type ActivityGoal, type ActivityRun } from "@/lib/activity";
+import { useTabParam } from "@/hooks/use-tab-param";
+import { ACTIVITY_SOURCES, type ActivityFeed, type ActivityItem, type ActivityOutcome, type ActivitySource } from "@/lib/activity";
+import { applyChange, byDay, byWait, filterSources, handledItems, placeItem, tryChange, type ActivityState } from "@/lib/activity-feed";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { dismissActivityRun } from "@/lib/api/real-client";
+import { changeActivity } from "@/lib/api/real-client";
 import { plainReasonKey } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
+import { clock, daysBetween, waited } from "@/lib/goal-days";
+import { useLocale, type Locale, type TranslationKey } from "@/lib/i18n";
+import { localeTag } from "@/lib/locale";
 import { loadErrorText } from "@/lib/org-data";
-import { runPath } from "@/lib/run-link";
 
-const opened = (item: "approval" | "goal" | "run") => () => trackProductEvent("waka_activity_action", { action: "open", item });
+type Translate = ReturnType<typeof useLocale>["t"];
+type RowChange = "dismiss" | "remove";
+type RowProps = { item: ActivityItem; now: number; timeZone: string; onOpen: (item: ActivityItem) => void; onChange: (item: ActivityItem, change: RowChange) => void };
 
-const appName = (channel: Exclude<ActivityChannel, "web">) => channel === "teams" ? "Teams" : CHANNEL_NAMES[channel];
+const ANALYTICS_ITEM = { approval: "approval", question: "goal", run: "run" } as const;
 
-/** "20 minutes ago" in the reader's language. */
-function ago(at: string, locale: string, now = Date.now()) {
-  const minutes = Math.min(0, Math.round((Date.parse(at) - now) / 60_000));
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  if (!minutes) return format.format(0, "second");
-  if (minutes > -60) return format.format(minutes, "minute");
-  if (minutes > -24 * 60) return format.format(Math.round(minutes / 60), "hour");
-  return format.format(Math.round(minutes / (24 * 60)), "day");
+const OUTCOMES: Record<ActivityOutcome, { icon: LucideIcon; key: TranslationKey }> = {
+  approved: { icon: Check, key: "activityApproved" },
+  denied: { icon: X, key: "activityDenied" },
+  answered: { icon: Reply, key: "activityAnswered" },
+  expired: { icon: Clock, key: "activityExpired" },
+  withdrawn: { icon: Undo2, key: "activityWithdrawn" },
+  dismissed: { icon: Ban, key: "activityWasDismissed" },
+  done: { icon: CheckCheck, key: "remindersRunStatusCompleted" },
+};
+
+function sourceName(source: ActivitySource, t: Translate) {
+  if (source === "goal") return t("navGoals");
+  if (source === "task") return t("navReminders");
+  if (source === "web") return "DMs";
+  return source === "teams" ? "Teams" : CHANNEL_NAMES[source];
 }
 
-/** The time alone for a run of today, else its date. */
-function useRunTime() {
-  const { locale, formatAt } = useReminderCopy();
-  const zone = useMemberTimeZone();
-  return (at: string) => {
-    const day = (value: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(value);
-    if (day(new Date(at)) !== day(new Date())) return formatAt(at, zone);
-    const time = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(new Date(at));
-    return `${new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(0, "day")} ${time}`;
+function SourceIcon({ source, className }: { source: ActivitySource; className?: string }) {
+  if (source !== "web" && source !== "goal" && source !== "task") return <ChannelLogo id={source} className={className} />;
+  const Icon = source === "web" ? MessageCircle : source === "goal" ? Target : CalendarDays;
+  return <Icon aria-hidden strokeWidth={1.7} className={className} />;
+}
+
+/** "Slack #sales", or the name of the app alone. */
+function placeOf({ source, room }: ActivityItem, t: Translate) {
+  const name = sourceName(source, t);
+  return room ? `${name} ${source === "slack" ? "#" : ""}${room}` : name;
+}
+
+/** Why a run needs a look, null when it went well. */
+function runProblem(run: ActivityItem["run"], t: Translate) {
+  if (!run) return null;
+  const reason = run.reason ? plainReasonKey(run.reason) : "remindersReasonGeneric", approval = reason === "remindersReasonApprovalRequired";
+  if (!approval && (!run.taskOutcome || run.taskOutcome === "completed") && (run.status === "delivered" || run.status === "completed")) return null;
+  const status = t(run.taskOutcome === "partial" ? "remindersTaskPartial" : run.taskOutcome === "blocked" ? "remindersTaskBlocked" : runStatusKey(run.status));
+  if (approval && run.taskOutcome !== "partial") return { status: t("activityNeedsApproval"), reason: t("activityStopped"), text: t("activityStopped") };
+  const why = approval ? t("activityNeedsApproval") : reason === "remindersReasonGeneric" ? null : t(reason).replace(/[.。]$/, "");
+  return { status, reason: why, text: why ? t("activityRunProblem", { status, reason: why }) : status };
+}
+
+/** A question leads while it can be answered. Later the goal's title does, with the question behind it. */
+const leadsWithQuestion = (item: ActivityItem) => item.kind === "question" && Boolean(item.question) && (!item.outcome || item.outcome === "dismissed");
+
+const titleOf = (item: ActivityItem) => leadsWithQuestion(item) ? item.question! : item.title;
+
+function handledDetail(item: ActivityItem, t: Translate) {
+  if (item.kind === "question") return leadsWithQuestion(item) ? item.title : item.question && t("activityAsked", { question: item.question });
+  if (item.kind === "approval") return item.outcome === "expired" ? t("activityNobodyAnswered") : placeOf(item, t);
+  return runProblem(item.run, t)?.text ?? (item.run?.sentTo ? t("activitySentTo", { place: `#${item.run.sentTo}` }) : item.direct ? t("activitySentDirect") : null);
+}
+
+/** "Today", "Yesterday" or the date with its weekday. */
+function dayTitle(at: string, now: number, timeZone: string, locale: Locale) {
+  const tag = localeTag(locale), days = daysBetween(now, at, timeZone);
+  if (days === 0 || days === -1) {
+    const text = new Intl.RelativeTimeFormat(tag, { numeric: "auto" }).format(days, "day");
+    return text.charAt(0).toLocaleUpperCase(tag) + text.slice(1);
+  }
+  const year = (value: number | string) => new Intl.DateTimeFormat("en", { timeZone, year: "numeric" }).format(new Date(value));
+  const text = new Intl.DateTimeFormat(tag, { timeZone, month: "long", day: "numeric", weekday: "short", year: year(at) === year(now) ? undefined : "numeric" }).format(new Date(at));
+  return locale === "zh" ? text.replace(/(\d+)([年月日])/g, "$1 $2 ").trim() : text;
+}
+
+/** The title, and the link that covers the whole row. The row's button lies above it. */
+function RowTitle({ item, className, onOpen }: { item: ActivityItem; className: string; onOpen: (item: ActivityItem) => void }) {
+  const { t } = useLocale();
+  const warm = useWarmLink(item.href ?? "");
+  const title = titleOf(item);
+  if (!item.href && !item.url) return <span className={className}>{title}</span>;
+  const props = {
+    className: cn(className, "outline-hidden after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring focus-visible:after:outline-solid"),
+    title: item.kind === "question" ? t("activityViewGoal") : item.kind === "run" ? t("activityViewRun") : t("activityOpen", { place: placeOf(item, t) }),
+    onClick: () => onOpen(item),
+    // The middle button opens a new tab without a click event.
+    onAuxClick: (event: React.MouseEvent) => { if (event.button === 1) onOpen(item); },
   };
+  if (item.href) return <Link href={item.href} {...props} {...warm}>{title}</Link>;
+  return <a href={item.url!} target="_blank" rel="noreferrer" {...props}>{title}</a>;
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const id = React.useId();
+function RowArrow({ item, className }: { item: ActivityItem; className?: string }) {
+  if (!item.href && !item.url) return <span className={cn("w-4", className)} />;
+  const Icon = item.href ? ChevronRight : ArrowUpRight;
+  return <Icon aria-hidden className={cn("size-4 shrink-0 transition-[translate,color] group-hover/row:text-foreground motion-reduce:transition-none sm:group-hover/row:translate-x-0.5 sm:motion-reduce:group-hover/row:translate-x-0", className)} />;
+}
+
+function UnreadDot({ label, className }: { label: string; className?: string }) {
+  return <span role="img" aria-label={label} className={cn("size-2 shrink-0 rounded-full bg-primary", className)} />;
+}
+
+/** Shows on hover and on keyboard focus in the row, and always where there is no hover. */
+function RowButton({ item, change, className, onChange }: { item: ActivityItem; change: RowChange; className?: string; onChange: RowProps["onChange"] }) {
+  const { t } = useLocale();
+  const label = t(change === "dismiss" ? "activityDismiss" : "membersRemove");
   return (
-    <section aria-labelledby={id}>
-      <h2 id={id} className="mb-3 text-lg/6 font-semibold text-foreground">{title}</h2>
-      <ul className="divide-y divide-divider-subtle rounded-xl border border-border bg-card dark:divide-border">{children}</ul>
-    </section>
+    <button
+      type="button"
+      aria-label={`${label}: ${titleOf(item)}`}
+      onClick={(event) => {
+        // The next row moves under the pointer, so the second click of a double click would hit that one.
+        if (event.detail > 1) return;
+        const row = event.currentTarget.closest("li");
+        // The row leaves with the button. From the keyboard, go on at its neighbor.
+        if (event.detail === 0) (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("a, button")?.focus();
+        onChange(item, change);
+      }}
+      className={cn("relative rounded-md text-2sm font-medium whitespace-nowrap text-count-foreground transition-[opacity,background-color] hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid motion-reduce:transition-none",
+        "sm:h-7 sm:px-2 sm:hover:bg-count sm:[@media(hover:hover)]:opacity-0 sm:group-hover/row:opacity-100 sm:group-has-focus-visible/row:opacity-100", className)}
+    >
+      {label}
+    </button>
   );
 }
 
-/** One item: its icon, text and actions. The actions go below the text on a phone. */
-function Row({ icon, title, badge, meta, actions, children }: {
-  icon: React.ReactNode; title: string; badge?: React.ReactNode; meta: React.ReactNode[]; actions?: React.ReactNode; children?: React.ReactNode;
-}) {
-  const parts = meta.filter(Boolean);
+const rowClass = (item: ActivityItem) => cn("group/row relative grid rounded-md text-muted-foreground transition-colors", (item.href || item.url) && "hover:bg-muted");
+
+function WaitingRow({ item, now, timeZone, onOpen, onChange }: RowProps) {
+  const { t, locale } = useLocale();
+  const problem = runProblem(item.run, t);
+  const [lead, sub] = item.kind === "approval" ? [t("activityNeedsApproval"), placeOf(item, t)]
+    : item.kind === "question" ? [t("activityNeedsAnswer"), leadsWithQuestion(item) ? item.title : null]
+    : [problem?.status ?? t("activityNeedsLook"), problem?.reason];
+  const at = item.at && (item.kind === "run" && daysBetween(item.at, now, timeZone) === 0 ? clock(item.at, timeZone) : waited(item.at, now, locale));
   return (
-    <li className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-5">
-      <div className={children ? "flex min-w-0 flex-1 items-start gap-3" : "flex min-w-0 flex-1 items-start gap-3 sm:items-center"}>
-        {icon}
-        <div className="min-w-0 flex-1">
-          <p className="text-sm/5 font-semibold break-words text-foreground">{title}{badge ? <> {badge}</> : null}</p>
-          <p className="mt-0.5 text-2sm/5 break-words text-muted-foreground">
-            {parts.map((part, index) => <React.Fragment key={index}>{index ? <> <MetaDot /> </> : null}{index === parts.length - 1 ? <span className="whitespace-nowrap">{part}</span> : part}</React.Fragment>)}
-          </p>
-          {children}
-        </div>
+    <li className={cn(rowClass(item), "grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-2 p-3 sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_0.5rem_auto_1rem] sm:gap-x-3")}>
+      <SourceIcon source={item.source} className="mt-px size-5" />
+      <RowTitle item={item} onOpen={onOpen} className="min-w-0 text-md/[22px] font-semibold break-words text-foreground sm:truncate" />
+      {/* On a phone the time stands beside the title and the button beside the second line. */}
+      <div className="flex h-[22px] items-center justify-end gap-1 sm:contents">
+        <span className={cn("text-right text-2sm whitespace-nowrap tabular-nums sm:col-start-5 sm:row-span-2 sm:row-start-1 sm:self-center", locale === "zh" ? "sm:min-w-12" : "sm:min-w-20")}>{at}</span>
+        <RowArrow item={item} className="sm:col-start-6 sm:row-span-2 sm:row-start-1 sm:self-center" />
       </div>
-      {actions ? <div className="flex shrink-0 gap-2 max-sm:flex-row-reverse max-sm:justify-end max-sm:ml-10 max-sm:pl-3">{actions}</div> : null}
+      <p className="col-start-2 mt-0.5 truncate text-2sm">
+        <span className="font-medium text-foreground">{lead}</span>{sub ? <> <MetaDot /> {sub}</> : null}
+      </p>
+      <div className="mt-0.5 flex h-5 items-center justify-end gap-1 sm:contents">
+        {item.unread ? <UnreadDot label={t("activityUnread")} className="sm:col-start-4 sm:row-span-2 sm:row-start-1 sm:self-center" /> : null}
+        <RowButton item={item} change="dismiss" onChange={onChange}
+          className="max-sm:-my-3 max-sm:-mr-3 max-sm:flex max-sm:h-11 max-sm:min-w-11 max-sm:items-end max-sm:justify-end max-sm:px-3 max-sm:pb-3 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:self-center" />
+      </div>
     </li>
   );
 }
 
-function Tile({ children }: { children: React.ReactNode }) {
-  return <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-card text-sidebar-foreground">{children}</span>;
-}
-
-const action = (variant: "outline" | "ghost" = "outline") => `${buttonVariants({ variant })} max-sm:h-10`;
-
-function PageLink({ href, label, title, item }: { href: string; label: string; title: string; item: "approval" | "goal" | "run" }) {
-  const warm = useWarmLink(href);
-  return <Link href={href} aria-label={`${label}: ${title}`} className={action()} onClick={opened(item)} {...warm}>{label}</Link>;
-}
-
-function ApprovalRow({ item }: { item: ActivityApproval }) {
-  const { t, locale } = useReminderCopy();
-  const time = ago(item.at, locale);
-  if (item.channel === "web") {
-    return (
-      <Row icon={<Tile><MessageCircle className="size-[18px]" strokeWidth={1.7} /></Tile>} title={item.title} meta={[t("activityWebChat"), time]}
-        actions={<PageLink href={item.url ?? "/chat"} label={t(item.url ? "activityViewGoal" : "activityOpenChat")} title={item.title} item="approval" />} />
-    );
-  }
-  const label = t("activityOpenIn", { app: appName(item.channel) });
+function HandledRow({ item, now, timeZone, onOpen, onChange }: RowProps) {
+  const { t, locale } = useLocale();
+  const detail = handledDetail(item, t);
+  // A run can be over without having gone well. "Completed" would be wrong then.
+  const outcome = item.outcome === "done" && runProblem(item.run, t) ? { icon: X, key: "activityUnfinished" as const } : OUTCOMES[item.outcome ?? "done"];
+  const at = item.at && (now - Date.parse(item.at) < 60_000 ? t("activityNow") : clock(item.at, timeZone));
   return (
-    <Row
-      icon={<Tile><ChannelLogo id={item.channel} className="size-5" /></Tile>}
-      title={item.title}
-      meta={[appName(item.channel), item.room ? `#${item.room}` : null, time]}
-      actions={item.url ? (
-        <a href={item.url} target="_blank" rel="noreferrer" aria-label={`${label}: ${item.title}`} className={action()} onClick={opened("approval")}>
-          {label}
-          <ExternalLink aria-hidden strokeWidth={1.7} />
-        </a>
-      ) : null}
-    />
+    <li className={cn(rowClass(item), "grid-cols-[1.5rem_auto_minmax(0,1fr)_auto] gap-x-1 px-3 py-2 sm:grid-cols-[1.25rem_minmax(0,auto)_minmax(0,1fr)_auto_0.5rem_auto_auto_1rem] sm:items-center sm:gap-x-3")}>
+      <SourceIcon source={item.source} className="mt-px size-5 sm:m-0" />
+      <RowTitle item={item} onOpen={onOpen} className={cn("col-span-2 min-w-0 text-sm/[22px] break-words sm:col-span-1 sm:truncate", item.unread && "font-medium text-foreground")} />
+      <span className="min-w-12 pl-1 text-right text-2sm/[22px] whitespace-nowrap tabular-nums sm:col-start-7 sm:row-start-1 sm:p-0">{at}</span>
+      {/* On a phone the outcome leads the second line, with the detail behind it. */}
+      <span className={cn("col-start-2 mt-0.5 flex items-center gap-1 text-2sm whitespace-nowrap sm:col-start-6 sm:row-start-1 sm:mt-0 sm:gap-1.5 sm:font-medium", locale === "zh" ? "sm:w-17" : "sm:w-30")}>
+        <outcome.icon aria-hidden className="size-3.5 shrink-0 sm:size-4" />
+        {t(outcome.key)}
+      </span>
+      <span className="col-start-3 mt-0.5 truncate text-2sm sm:row-start-1 sm:mt-0">{detail ? <><span className="sm:hidden"><MetaDot /> </span>{detail}</> : null}</span>
+      <div className="col-start-4 mt-0.5 flex items-center justify-end gap-2 sm:contents">
+        {item.unread ? <UnreadDot label={t(item.kind === "run" ? "activityNewResult" : "activityUnread")} className="sm:col-start-5 sm:row-start-1" /> : null}
+        <RowArrow item={item} className="sm:col-start-8 sm:row-start-1" />
+      </div>
+      <RowButton item={item} change="remove" onChange={onChange} className="hidden sm:-my-1 sm:col-start-4 sm:row-start-1 sm:block" />
+    </li>
   );
 }
 
-function GoalRow({ item }: { item: ActivityGoal }) {
-  const { t } = useReminderCopy();
+function Filters({ feed, source, onSource }: { feed: ActivityFeed; source: ActivitySource | null; onSource: (source: ActivitySource | null) => void }) {
+  const { t } = useLocale();
   return (
-    <Row
-      icon={<WakaMark className="size-10 shrink-0" />}
-      title={item.title}
-      meta={item.app === "web" ? [t("activityWebChat")] : ["Slack", item.direct ? t("goalsDirect") : item.room ? `#${item.room}` : null]}
-      actions={<PageLink href={`/goals/${item.id}`} label={t("activityViewGoal")} title={item.title} item="goal" />}
-    >
-      <p className="mt-2 w-fit max-w-full rounded-2xl rounded-tl-sm bg-muted px-4 py-2 text-md font-medium break-words whitespace-pre-line text-foreground">
-        {item.question}
-      </p>
-    </Row>
-  );
-}
-
-function RunRow({ item, onDismiss }: { item: ActivityRun; onDismiss: (item: ActivityRun) => Promise<void> }) {
-  const { t } = useReminderCopy();
-  const runTime = useRunTime();
-  const [busy, setBusy] = React.useState(false);
-  const key = item.reason ? plainReasonKey(item.reason) : null;
-  const reason = key === "remindersReasonApprovalRequired" ? t("activityNeedsApproval") : key && key !== "remindersReasonGeneric" ? t(key) : null;
-  const label = item.taskOutcome === "partial" ? "remindersTaskPartial" : item.taskOutcome === "blocked" || key === "remindersReasonApprovalRequired" ? "remindersTaskBlocked" : runStatusKey(item.status);
-  return (
-    <Row
-      icon={<Tile><CalendarDays className="size-[18px]" strokeWidth={1.7} /></Tile>}
-      title={item.title}
-      badge={<Badge variant="warning" className="ml-1 align-text-bottom">{t(label)}</Badge>}
-      meta={[reason?.replace(/[.。]$/, ""), runTime(item.at)]}
-      actions={
-        <>
-          <Button variant="ghost" className="text-muted-foreground max-sm:h-10" disabled={busy} aria-label={`${t("activityDismiss")}: ${item.title}`}
-            onClick={() => { setBusy(true); void onDismiss(item).finally(() => setBusy(false)); }}>
-            {t("activityDismiss")}
-          </Button>
-          <PageLink href={runPath(item.taskId, item.id)} label={t("activityViewRun")} title={item.title} item="run" />
-        </>
-      }
-    />
-  );
-}
-
-function Empty() {
-  const { t } = useReminderCopy();
-  return (
-    <div className="flex flex-col items-center py-20 text-center">
-      <svg aria-hidden width="240" height="160" viewBox="0 0 240 160">
-        <g transform="rotate(-8 120 80)"><rect x="42" y="38" width="156" height="60" rx="12" className="fill-muted stroke-border" /></g>
-        <g transform="rotate(5 120 80)">
-          <rect x="42" y="46" width="156" height="64" rx="12" className="fill-card stroke-border" />
-          <rect x="56" y="62" width="32" height="32" rx="8" className="fill-muted" />
-          <rect x="100" y="68" width="76" height="6" rx="3" className="fill-border" />
-          <rect x="100" y="82" width="48" height="6" rx="3" className="fill-muted" />
-        </g>
-        <circle cx="120" cy="116" r="32" className="fill-background" />
-        <WakaMark x="92" y="88" width="56" height="56" />
-        <circle cx="143" cy="136" r="12" className="fill-background" />
-        <circle cx="143" cy="136" r="10" className="fill-success-dot" />
-        <path d="m138.5 136.2 3 3 6-6.2" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <h2 className="mt-6 text-lg/6 font-semibold text-foreground">{t("activityEmpty")}</h2>
-      <p className="mt-1 text-sm/[22px] text-muted-foreground">{t("activityEmptyDesc")}</p>
+    // One line that scrolls sideways on a phone. The first label stands under the page title.
+    <div role="group" aria-label={t("activityFilter")} className="-mx-4 mt-2 flex gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] sm:mx-0 sm:mt-3 sm:-ml-2 sm:flex-wrap sm:gap-1 sm:overflow-visible sm:px-0">
+      {[null, ...filterSources(feed, source)].map((each) => {
+        const name = each ? sourceName(each, t) : t("all"), selected = each === source;
+        const count = each ? feed.waiting.filter((item) => item.source === each).length : feed.waiting.length;
+        const label = count ? t("activityFilterCount", { source: name, count }) : name;
+        return (
+          <button key={each ?? "all"} type="button" aria-pressed={selected} aria-label={label} title={label} onClick={() => onSource(each)}
+            className={cn("inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid sm:h-8",
+              selected ? "bg-sidebar-accent font-semibold text-foreground" : "font-medium text-muted-foreground hover:bg-accent")}>
+            {name}
+            {count ? <span className="text-2sm font-normal text-muted-foreground tabular-nums">{count}</span> : null}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function Lists({ data, onDismiss }: { data: Activity; onDismiss: (item: ActivityRun) => Promise<void> }) {
-  const { t } = useReminderCopy();
+function NothingWaits({ source, others, onShowAll }: { source: ActivitySource | null; others: number; onShowAll: () => void }) {
+  const { t, locale } = useLocale();
+  const name = source ? sourceName(source, t) : "";
+  return (
+    <div className="flex gap-2 rounded-xl border border-dashed border-input bg-card p-4 text-muted-foreground sm:items-center sm:gap-3">
+      <CircleCheck aria-hidden strokeWidth={1.7} className="mt-px size-5 shrink-0 self-start" />
+      <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1">
+          <p className="text-md/[22px] font-medium text-foreground">
+            {source ? t("activityNoneWaitingIn", { source: locale === "zh" && /[a-z]$/i.test(name) ? `${name} ` : name }) : t("activityNoneWaiting")}
+          </p>
+          <p className="mt-0.5 text-2sm">{others ? t("activityOthersWaiting", { count: others }) : t("activityNoneWaitingDesc")}</p>
+        </div>
+        {others ? <Button variant="outline" className="self-start max-sm:h-11 sm:self-center" onClick={onShowAll}>{t("activityShowAll")}</Button> : null}
+      </div>
+    </div>
+  );
+}
+
+/** For a member who never had an item: what will come here. */
+function FirstVisit() {
+  const { t } = useLocale();
+  const id = React.useId();
+  const kinds = [
+    ["web", t("activityEmptyApprovals"), t("activityEmptyApprovalsDesc")],
+    ["goal", t("activityEmptyGoals"), t("activityEmptyGoalsDesc")],
+    ["task", t("navReminders"), t("activityEmptyRunsDesc")],
+  ] as const;
+  return (
+    <section aria-labelledby={id} className="mt-4 max-w-[640px] text-muted-foreground sm:mt-8">
+      <h2 id={id} className="text-lg/6 font-semibold text-foreground">{t("activityEmpty")}</h2>
+      <p className="mt-1 mb-4 text-sm/[22px]">{t("activityEmptyDesc")}</p>
+      <ul className="divide-y divide-divider-subtle rounded-xl border border-dashed border-input bg-card">
+        {kinds.map(([source, title, text]) => (
+          <li key={source} className="flex items-start gap-3 p-4 sm:p-5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-md border border-border text-count-foreground"><SourceIcon source={source} className="size-[18px]" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm/5 font-semibold text-foreground">{title}</p>
+              <p className="mt-0.5 text-2sm">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-2sm">{t("activityEmptyNote")}</p>
+    </section>
+  );
+}
+
+/** Below the history: loads the next page near the end of the screen, or by its button. */
+function HistoryEnd({ status, error, pages, onMore, onRetry }: { status: HistoryStatus; error?: Error; pages: number; onMore: () => void; onRetry: () => void }) {
+  const { t } = useLocale();
+  return (
+    <div role="status" className="mt-4 flex min-h-11 flex-wrap items-center justify-center gap-2 text-center text-2sm text-muted-foreground">
+      {status === "loading" ? <><LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />{t("activityLoading")}</> : null}
+      {status === "end" ? t("activityEnd") : null}
+      {status === "more" ? <><RevealMore key={pages} onReveal={onMore} /><Button variant="ghost" className="max-sm:h-11" onClick={onMore}>{t("activityLoadMore")}</Button></> : null}
+      {status === "error" ? (
+        <>
+          {t("syncError", { error: t(errorCopyKey(error ? loadErrorText(error) : "")) })}
+          <Button variant="outline" size="sm" className="max-sm:h-11" onClick={onRetry}><RotateCw />{t("retry")}</Button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+export function ActivityContent({ feed, source, onSource, history, ...row }: Omit<RowProps, "item"> & {
+  feed: ActivityFeed;
+  source: ActivitySource | null;
+  onSource: (source: ActivitySource | null) => void;
+  history: { pages: ActivityState["pages"]; status: HistoryStatus; error?: Error; loadMore: () => void; retry: () => void };
+}) {
+  const { t, locale } = useLocale();
+  const id = React.useId();
+  if (!feed.waiting.length && !feed.sources.length && !source && !history.pages?.some((page) => page.items.length)) return <FirstVisit />;
+  const waiting = byWait(feed.waiting).filter((item) => !source || item.source === source);
+  const handled = handledItems(history.pages, feed.waiting);
   return (
     <>
-      {data.approvals.length ? <Section title={t("activityApprovals")}>{data.approvals.map((item) => <ApprovalRow key={item.id} item={item} />)}</Section> : null}
-      {data.goals.length ? <Section title={t("activityGoals")}>{data.goals.map((item) => <GoalRow key={item.id} item={item} />)}</Section> : null}
-      {data.runs.length ? <Section title={t("activityRuns")}>{data.runs.map((item) => <RunRow key={item.id} item={item} onDismiss={onDismiss} />)}</Section> : null}
+      <Filters feed={feed} source={source} onSource={onSource} />
+      <section aria-labelledby={`${id}-waiting`} className="mt-6">
+        <h2 id={`${id}-waiting`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityWaiting")}</h2>
+        {waiting.length ? (
+          <ul className="flex flex-col gap-0.5 rounded-xl border border-border bg-card p-1">
+            {waiting.map((item) => <WaitingRow key={item.id} item={item} {...row} />)}
+          </ul>
+        ) : <NothingWaits source={source} others={feed.waiting.length} onShowAll={() => onSource(null)} />}
+      </section>
+      {handled.length ? (
+        <section aria-labelledby={`${id}-handled`} className="mt-8">
+          <h2 id={`${id}-handled`} className="mb-2 text-lg/6 font-semibold text-foreground">{t("activityHandled")}</h2>
+          {byDay(handled, row.timeZone).map(({ day, at, items }) => (
+            <React.Fragment key={day}>
+              {at ? <h3 className="mt-3 mb-1 text-2sm font-medium text-muted-foreground">{dayTitle(at, row.now, row.timeZone, locale)}</h3> : null}
+              {/* The clear border lines the rows up with those in the panel above. */}
+              <ul className="border-x border-transparent px-1">{items.map((item) => <HandledRow key={item.id} item={item} {...row} />)}</ul>
+            </React.Fragment>
+          ))}
+        </section>
+      ) : null}
+      {handled.length || history.status !== "end" ? <HistoryEnd status={history.status} error={history.error} pages={history.pages?.length ?? 0} onMore={history.loadMore} onRetry={history.retry} /> : null}
     </>
   );
 }
 
-/** What waits for the member. The page links to where each item is handled and approves nothing itself. */
+function LoadingRows() {
+  return (
+    <div className="mt-8 rounded-xl border border-border bg-card p-1">
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="flex items-center gap-3 p-3">
+          <Skeleton className="size-5" />
+          <div className="flex-1 space-y-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-3 w-1/2" /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What waits for the member, and what was handled. The page links to where each item is handled and approves nothing itself. */
 export function ActivityView() {
-  const { t } = useReminderCopy();
+  const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
-  const { data, error, reload } = useActivity();
+  const [requested, setRequested] = useTabParam("all", "source");
+  const source = ACTIVITY_SOURCES.find((each) => each === requested) ?? null;
+  const { data, error, reload, update: updateFeed } = useActivity();
+  const history = useActivityHistory(source);
+  const timeZone = useMemberTimeZone();
+  const now = useNow();
   const loaded = data !== undefined;
 
-  const visit = React.useEffectEvent(() => trackProductEvent("waka_activity_opened", {
-    approval_count: data!.approvals.length, goal_count: data!.goals.length, run_count: data!.runs.length,
-  }));
+  const visit = React.useEffectEvent(() => {
+    const count = (kind: ActivityItem["kind"]) => data!.waiting.filter((item) => item.kind === kind).length;
+    trackProductEvent("waka_activity_opened", { approval_count: count("approval"), goal_count: count("question"), run_count: count("run") });
+  });
   React.useEffect(() => { if (loaded) visit(); }, [loaded]);
 
-  async function change(item: ActivityRun, dismissed: boolean) {
-    const res = await dismissActivityRun(orgId!, item.id, dismissed);
-    if (res.status !== 200) {
-      toast.error(t("syncError", { error: t(errorCopyKey(typeof res.body.error === "string" ? res.body.error : `HTTP ${res.status}`)) }));
-      return;
-    }
-    trackProductEvent("waka_activity_action", { action: dismissed ? "dismiss" : "undo", item: "run" });
-    await reload();
-    if (dismissed) {
-      toast(t("activityDismissed", { title: item.title }), {
-        position: "bottom-right", action: { label: t("skillsUndo"), onClick: () => void change(item, false) },
-      });
-    }
+  // An Undo in a toast can come after the filter changed, so it reads the list that shows by then.
+  const updateHistory = React.useRef(history.update);
+  React.useEffect(() => { updateHistory.current = history.update; });
+  const update = (next: (state: ActivityState) => ActivityState) => {
+    void updateFeed((feed) => next({ feed }).feed);
+    void updateHistory.current(next);
+  };
+  const send = async (id: string, change: Parameters<typeof changeActivity>[2]) => {
+    const res = await changeActivity(orgId!, id, change);
+    return res.status === 200 ? null : typeof res.body.error === "string" ? res.body.error : `HTTP ${res.status}`;
+  };
+  const failed = (code: string) => toast.error(t("syncError", { error: t(errorCopyKey(code)) }));
+  const track = (action: "open" | "undo" | RowChange, item: ActivityItem) => trackProductEvent("waka_activity_action", { action, item: ANALYTICS_ITEM[item.kind] });
+
+  function open(item: ActivityItem) {
+    if (!item.outcome) track("open", item);
+    if (!item.unread) return;
+    const at = new Date().toISOString();
+    // The member is on their way to the item, so a failure only brings the dot back.
+    void tryChange(update, (state) => applyChange(state, item, "seen", at), (state) => placeItem(state, item), () => send(item.id, "seen"));
+  }
+
+  async function change(item: ActivityItem, kind: RowChange) {
+    const at = new Date().toISOString();
+    const forward = (state: ActivityState) => applyChange(state, item, kind, at), back = (state: ActivityState) => placeItem(state, item);
+    const refused = await tryChange(update, forward, back, () => send(item.id, kind));
+    if (refused) return failed(refused);
+    track(kind, item);
+    const undo = async () => {
+      const kept = await tryChange(update, back, forward, () => send(item.id, "undo"));
+      if (kept) failed(kept);
+      else track("undo", item);
+    };
+    toast(t(kind === "dismiss" ? "activityDismissed" : "activityRemoved", { title: titleOf(item) }), {
+      classNames: { title: "line-clamp-1", actionButton: "max-sm:!h-11 max-sm:!min-w-11 max-sm:!justify-center" }, action: { label: t("skillsUndo"), onClick: () => void undo() },
+    });
   }
 
   return (
-    <div className="min-w-0 space-y-8" aria-busy={!data && !error}>
-      <PageHeader title={t("navActivity")} description={!data || activityCount(data) ? t("activityDesc") : undefined} />
-      {data ? activityCount(data) ? <Lists data={data} onDismiss={(item) => change(item, true)} /> : <Empty /> : error ? (
-        <PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} />
-      ) : (
-        <div className="divide-y divide-divider-subtle rounded-xl border border-border bg-card dark:divide-border">
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="flex items-center gap-3 p-5">
-              <Skeleton className="size-10 rounded-lg" />
-              <div className="flex-1 space-y-2"><Skeleton className="h-4 w-1/3" /><Skeleton className="h-3 w-1/2" /></div>
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="min-w-0" aria-busy={!data && !error}>
+      <PageHeader title={t("navActivity")} />
+      {data ? (
+        <ActivityContent feed={data} source={source} onSource={(next) => setRequested(next ?? "all")} history={history}
+          now={now} timeZone={timeZone} onOpen={open} onChange={(item, kind) => void change(item, kind)} />
+      ) : error ? (
+        <div className="mt-8"><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></div>
+      ) : <LoadingRows />}
     </div>
   );
 }

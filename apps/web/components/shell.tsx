@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
 import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
-import { activityCount } from "@/lib/activity";
+import { unreadWaiting } from "@/lib/activity-feed";
 import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, useSetupStatus } from "@/components/setup-card";
@@ -214,13 +214,14 @@ function BackToSetupLink() {
 /** How many items wait behind a menu item. Hidden at zero. */
 function NavCount({ count, label, className }: { count: number; label: string; className: string }) {
   if (!count) return null;
-  return <span role="img" aria-label={label} className={cn("ml-auto h-5 min-w-5 rounded-full px-1.5 text-center text-xs/5 font-medium tabular-nums", className)}>{count}</span>;
+  return <span role="img" aria-label={label} className={cn("ml-auto h-5 min-w-5 rounded-full px-1.5 text-center text-xs/5 font-medium tabular-nums", className)}>{count > 99 ? "99+" : count}</span>;
 }
 
+/** The waiting items the member has not opened yet. */
 function ActivityCount() {
   const { t } = useLocale();
-  const count = activityCount(useActivity().data);
-  return <NavCount count={count} label={t("activityCount", { count })} className="bg-border text-sidebar-foreground" />;
+  const count = unreadWaiting(useActivity().data);
+  return <NavCount count={count} label={t("activityCount", { count })} className="bg-primary-hover text-primary-foreground" />;
 }
 
 /** How many goals wait for the member. Amber, like everything that waits on them. */

@@ -358,8 +358,12 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     t.assert.equal(await stay(phone).isChecked(), true);
     await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Waka. The person ticks the box to stay signed in to this website.", fullPage: false });
     await phone.getByRole("button", { name: "Done" }).click();
-    await phone.getByText("Waka is using the browser").waitFor();
+    await phone.getByRole("status").filter({ hasText: "The result goes to the chat where you started the task." }).waitFor();
     t.assert.equal(await phone.getByRole("button", { name: "Skip" }).count(), 0);
+    await t.screenshot(phone, "handed-back-phone", { caption: "Handed back. The page says that it can be closed and where the result goes.", fullPage: false });
+    await phone.setViewportSize({ width: 1280, height: 800 });
+    await t.screenshot(phone, "handed-back-desktop", { caption: "The same page at desktop width.", fullPage: false });
+    await phone.setViewportSize({ width: 390, height: 844 });
 
     // The chat was open all along. It shows what comes next by itself, well before its usual 30 seconds.
     await page.getByText(ORDERS).waitFor({ timeout: 20_000 });
@@ -373,6 +377,11 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     t.assert.match(steps.at(-1), /Reference 4821/);
     t.assert.doesNotMatch(JSON.stringify(fake.requests), /hunter/, "the model never sees what the person typed");
     await phone.getByRole("heading", { name: "This browser is closed" }).waitFor({ timeout: 30_000 });
+    await phone.getByText("The result goes to the chat where the task started").waitFor();
+    await t.screenshot(phone, "closed-phone", { caption: "The browser has closed. The result is in the chat, and nothing here asks to be pressed.", fullPage: false });
+    await phone.setViewportSize({ width: 1280, height: 800 });
+    await t.screenshot(phone, "closed-desktop", { caption: "The same page at desktop width.", fullPage: false });
+    await phone.setViewportSize({ width: 390, height: 844 });
 
     const saved = async () => (await t.query('SELECT site, "stateSealed" FROM browser_sign_in WHERE "organizationId" = $1', [team.id]));
     const [{ site, stateSealed }] = await waitFor(async () => { const rows = await saved(); return rows.length && rows; }, { message: "the sign-in to be stored" });

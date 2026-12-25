@@ -1,7 +1,7 @@
 import { billingEnabled, db, readAvailableCredits, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { call, runs } from "eve/events";
+import { call, calls, runs } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
@@ -18,6 +18,7 @@ import {
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
+  markSilentTurn,
   recordAisaCallCharge,
   recordTurnCharge,
   releaseAisaCredits,
@@ -186,6 +187,9 @@ export default defineHook({
       const turnId = event?.data?.turnId;
       if (!billingEnabled() || !scope || !turnId || ctx.session.parent) return;
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
+      if (calls(ctx.view, { name: "no_reply" }).some(silence => silence.turnId === turnId && silence.state === "completed")) {
+        await markSilentTurn(ctx.session.auth, ctx.session.id, turnId);
+      }
     },
   },
 });

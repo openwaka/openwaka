@@ -217,7 +217,8 @@ export async function tellSubmitter({ organizationId, id }: DecidedSkill, channe
     : [copy.toMember.returned(submission.name, admin), row.returnReason.split("\n").map(line => "> " + line).join("\n"), copy.toMember.next].join("\n\n");
   const { deliverNotice } = await import("../channels/web");
   if (row.channel !== "web" && !channelFailed) {
-    const sent = await deliverPrivately(row.channel, { organizationId, memberId: member.id, userId: member.userId, id }, text).then(() => true, () => false);
+    const sent = await deliverPrivately(row.channel, { organizationId, memberId: member.id, userId: member.userId }, text)
+      .then(message => message && recordSkillDecision(message, { organizationId, id })).then(() => true, () => false);
     if (sent) return;
     console.warn("[skills] Could not tell the member on their channel", row.channel);
   }
@@ -226,10 +227,13 @@ export async function tellSubmitter({ organizationId, id }: DecidedSkill, channe
   await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
 }
 
-async function deliverPrivately(channel: "whatsapp" | "telegram" | "imessage" | "slack" | "teams", member: DecidedSkill & { memberId: string; userId: string }, text: string) {
+/** Sends a message to the member's own chat on this channel. For WhatsApp it returns the message, which Meta can still refuse in a later status. */
+export async function deliverPrivately(
+  channel: "whatsapp" | "telegram" | "imessage" | "slack" | "teams", member: { organizationId: string; memberId: string; userId: string }, text: string,
+) {
   const { memberId } = member;
   switch (channel) {
-    case "slack": return postMemberDm(member, text);
+    case "slack": return void await postMemberDm(member, text);
     case "teams": {
       const room = await privateTeamsRoom(member.organizationId, { id: memberId, userId: member.userId });
       const target = room && teamsTarget(room);
@@ -241,9 +245,7 @@ async function deliverPrivately(channel: "whatsapp" | "telegram" | "imessage" | 
       const [settings, binding] = await Promise.all([readWhatsappSettings(), db.query.whatsappBinding.findFirst({ where: { memberId }, columns: { waUserId: true } })]);
       if (!settings || !binding?.waUserId) throw new Error("whatsapp_not_linked");
       const { deliverWhatsapp } = await import("../channels/whatsapp");
-      const sent = await deliverWhatsapp(whatsappThreadId(settings.phoneNumberId, binding.waUserId), { markdown: text });
-      await recordSkillDecision(sent, { organizationId: member.organizationId, id: member.id });
-      return;
+      return deliverWhatsapp(whatsappThreadId(settings.phoneNumberId, binding.waUserId), { markdown: text });
     }
     case "imessage": {
       const binding = readImessageSettings() && await db.query.imessageBinding.findFirst({ where: { memberId }, columns: { threadId: true } });

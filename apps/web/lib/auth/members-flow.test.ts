@@ -1,6 +1,6 @@
 import { createSlackSenderResolver, scheduledSlackMember, setSlackAccountBlock } from "../../agent/lib/slack-member";
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
-import { db, requireRow, tables, whereSql } from "@waka/db";
+import { createEventTrigger, db, requireRow, tables, whereSql } from "@waka/db";
 
 import { getCurrentAuthEndpointContext } from "@better-auth/core/context";
 import { eq, inArray } from "drizzle-orm";
@@ -91,8 +91,14 @@ describe("organization members through Better Auth", () => {
         name: "Mail", kind: "app", organizationId, ownerMemberId: id, createdByUserId: person.userId,
         appTriggerId: "gmail.on_message_received", appTriggerConfig: {}, appSubscriptionId: action,
       });
+      const watch = await createEventTrigger({ organizationId, userId: person.userId }, {
+        kind: "app", name: "Plans", appTriggerId: "web.page_changed", appTriggerConfig: { url: "https://example.test/", everyMinutes: 60 },
+        baseline: { value: "{}", updatedAt: new Date() },
+      }, { title: "Watch plans", instruction: "Report price changes." });
       if (action === "remove") await auth.api.removeMember({ body: { memberIdOrEmail: id, organizationId }, headers: admin.headers });
       else await auth.api.leaveOrganization({ body: { organizationId }, headers: person.headers });
+      assert.equal(await db.query.eventSource.findFirst({ where: { id: watch.sourceId } }), undefined);
+      assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: watch.sourceId } }), undefined);
       assert.equal(deleted.pop(), "/v1/saas/trigger-subscriptions/" + action);
       const pending = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "app-subscription-delete", cacheKey: action } });
       assert.equal(!!pending, action === "leave");

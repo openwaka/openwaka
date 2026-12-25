@@ -1,6 +1,7 @@
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { claimTeamsEvent, db, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
+import { calls } from "eve/events";
 import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -11,6 +12,7 @@ import { dispatchScheduledTurn, scheduledAuth } from "./scheduled-run";
 import { failureCopy, finishScheduledRun } from "./scheduled-result";
 import { recordScheduledReply } from "./scheduled-delivery";
 import { eventChannelTarget } from "./event-destination";
+import { deliverPrivately } from "./skill-review";
 import { postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
 import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
@@ -38,17 +40,26 @@ async function settle(
   if (run?.failures === 1 && status === "failed" && options?.delivery) {
     const handler = await db.query.eventHandler.findFirst({ where: { id: run.handlerId, deliveryChannel: "chat" },
       columns: { createdByUserId: true, title: true } });
-    if (!handler?.createdByUserId) return;
-    const actor = { organizationId: run.organizationId, userId: handler.createdByUserId };
-    const member = await db.query.member.findFirst({ where: actor, columns: { id: true }, with: { user: { columns: { locale: true } } } });
-    if (!member) return;
-    const notice = failureCopy[emailLocale(member.user.locale)].delivery(handler.title);
-    const recipient = { ...actor, memberId: member.id, title: handler.title };
-    await Promise.allSettled([
-      import("../channels/web").then(web => web.deliverEventScriptReply({ ...recipient, runId: id, output: notice })),
-      postEventDm(recipient, notice),
-    ]);
+    if (handler) await privateEventNotice(id, run.organizationId, handler, "delivery");
   }
+}
+
+/** Tell the creator in web chat, by Slack DM and, if the handler reports to their WhatsApp, Telegram or iMessage chat, there too. */
+export async function privateEventNotice(
+  id: string, organizationId: string, handler: { createdByUserId: string | null; title: string; platform?: string | null }, reason: "delivery" | "page" | "silent",
+) {
+  if (!handler.createdByUserId) return;
+  const actor = { organizationId, userId: handler.createdByUserId };
+  const member = await db.query.member.findFirst({ where: actor, columns: { id: true }, with: { user: { columns: { locale: true } } } });
+  if (!member) return;
+  const notice = failureCopy[emailLocale(member.user.locale)][reason](handler.title);
+  const recipient = { ...actor, memberId: member.id, title: handler.title };
+  const { platform } = handler;
+  await Promise.allSettled([
+    import("../channels/web").then(web => web.deliverEventScriptReply({ ...recipient, runId: id, output: notice })),
+    postEventDm(recipient, notice),
+    (platform === "whatsapp" || platform === "telegram" || platform === "imessage") && deliverPrivately(platform, recipient, notice),
+  ]);
 }
 
 /** Whether a run still waits for its reply. It may have been given up on, or its handler deleted, while it was busy. */
@@ -99,13 +110,18 @@ function deliveryError(reason: unknown) {
   return failures[code] ?? "Could not deliver the event result. Check Chat apps.";
 }
 
-/** Settle a chat delivery. The channel has already marked the reply as delivered or failed. */
+export function silentEvent(attrs: Record<string, unknown>, view: Parameters<typeof calls>[0], turnId: string) {
+  return attrs.pageWatch && calls(view, { turnId, name: "no_reply" }).some(call => call.state === "completed") ? "No output." : undefined;
+}
+
+/** Settle a chat delivery. The channel has already marked the reply as delivered or failed. A delivered reply counts even if the turn was cancelled after it. */
 export async function settleChatEventRun(attrs: Record<string, unknown> | undefined, completed: boolean, output?: string) {
   const { eventRunId, scheduledSegmentId } = attrs ?? {};
   if (typeof eventRunId !== "string" || typeof scheduledSegmentId !== "string") return;
-  const reply = completed && await db.query.message.findFirst({ where: { id: scheduledSegmentId }, columns: { status: true, error: true } });
-  if (reply && reply.error === WHATSAPP_AWAITING_REPLY) return settle(eventRunId, "completed", null, "Queued for WhatsApp delivery.");
-  if (!completed) await finishScheduledRun(scheduledSegmentId, "eve_turn_cancelled");
+  const row = await db.query.message.findFirst({ where: { id: scheduledSegmentId }, columns: { status: true, error: true } });
+  if (row?.error === WHATSAPP_AWAITING_REPLY) return settle(eventRunId, "completed", null, "Queued for WhatsApp delivery.");
+  const reply = (completed || row?.status === "done") && row;
+  if (!reply) await finishScheduledRun(scheduledSegmentId, "eve_turn_cancelled");
   const dm = typeof attrs?.threadId === "string" && attrs.threadId.startsWith("D");
   const error = !reply ? "Event run failed." : reply.status !== "failed" ? null : dm ? SLACK_UNAVAILABLE : deliveryError(reply.error);
   await settle(eventRunId, error ? "failed" : "completed", error, error ? undefined : output, { delivery: completed });
@@ -119,7 +135,7 @@ async function privateDelivery(id: string, job: Job) {
   const { target } = result;
   if (target.platform !== "telegram" && target.platform !== "imessage" && target.platform !== "whatsapp") throw new Error("destination_changed");
   const auth = await scheduledAuth(target, item.visibility, {
-    eventRunId: id, eventTitle: item.title, scheduledOccurrenceId: id, scheduledSegmentId: segmentId, scheduledTurnId: turnId,
+    ...(job.pageWatch && { pageWatch: "true" }), eventRunId: id, eventTitle: item.title, scheduledOccurrenceId: id, scheduledSegmentId: segmentId, scheduledTurnId: turnId,
     scheduledContextMode: "task", scheduledVisibility: item.visibility, scheduledRecipientMemberId: memberId,
     scheduledChatId: chat.id, scheduledPlatform: target.platform, threadId: chat.threadId,
   });
@@ -192,7 +208,7 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   if (item.deliveryChannel === "chat" && job.chat) {
     const { target, auth } = await privateDelivery(id, job);
     const { reminderSender } = await import("../schedules/reminders");
-    return reminderSender(to)({ occurrenceId: id, target, auth, title: item.title, text: eventPrompt(item, payload, job.appAccount) });
+    return reminderSender(to)({ occurrenceId: id, target, auth, title: item.title, text: eventPrompt(item, payload, job.appAccount, job.pageWatch) });
   }
   const channel = item.deliveryChannel === "chat" ? await eventChannelTarget(item, userId, memberId) : null;
   const dm = item.deliveryChannel === "slack_dm" ? await openEventDm({
@@ -206,7 +222,7 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   const auth = memberAuth(target ? "waka-slack" : "waka-web", {
     orgId: item.organizationId, userId: personal ? userId : null, memberId: personal ? memberId : null,
   }, {
-    eventRunId: id, scheduledOccurrenceId: id, scheduledSegmentId: job.segmentId, scheduledTurnId: job.turnId,
+    ...(job.pageWatch && { pageWatch: "true" }), eventRunId: id, scheduledOccurrenceId: id, scheduledSegmentId: job.segmentId, scheduledTurnId: job.turnId,
     scheduledContextMode: "task", scheduledVisibility: channel ? "org" : item.visibility, scheduledRecipientMemberId: memberId,
     scheduledChatId: chat.id, scheduledPlatform: target ? "slack" : "web", threadId: chat.threadId,
     ...(channel ? { slackTeamId: channel.connection.slackTeamId } : dm ? { slackTeamId: dm.slackTeamId, eventHeading: dm.heading } : { webThreadId: chat.threadId, webRecipientUserId: userId, eventTitle: item.title }),
@@ -214,10 +230,10 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   const options = { title: item.title, auth, turnPolicy: "queue" as const };
   if (target) {
     const { default: slack } = await import("../channels/slack");
-    await to(slack, { channelId: target.channelId }).send(eventPrompt(item, payload, job.appAccount), options);
+    await to(slack, { channelId: target.channelId }).send(eventPrompt(item, payload, job.appAccount, job.pageWatch), options);
   } else {
     const { default: web } = await import("../channels/web");
-    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload, job.appAccount), options);
+    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload, job.appAccount, job.pageWatch), options);
   }
 }
 

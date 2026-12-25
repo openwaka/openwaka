@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, grantManualCredits, requireRow, tables, webThreadId } from "@waka/db";
+import { createReminder, db, ensureChat, grantManualCredits, recordAisaAsyncJob, requireRow, tables, webThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -589,6 +589,9 @@ test("live DB revocation, org task support, conversation-mode isolation, billing
   };
   const billedRun = aisaTools(envBilling, [quoteCall], billingRun.session, undefined, { scheduled: true, valid: true, budgetMicros: 500_000 })!.aisa_run;
   await assert.rejects(() => exec(billedRun, input, billingRun.toolCtx), /not have enough credits/);
+  // With an unfinished job, the message says what is left and what is on hold, so the answer in chat can too.
+  await recordAisaAsyncJob({ jobId: "video_task_" + randomUUID(), organizationId: orgId, anchorMessageId: null, heldMicros: BigInt(20_000), readCall: null });
+  await assert.rejects(() => exec(billedRun, input, billingRun.toolCtx), /it needs 30 and the team can use 12 now\. Another 8 are on hold for jobs still running/);
 
   // Fallback outputRef without turnSpend fails closed even against a $0.50 task budget.
   const priorRefOnly: CallObservation = {
@@ -817,12 +820,15 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   assert.equal(typeof deniedEdit === "object" && deniedEdit?.type, "denied");
   await assert.rejects(() => exec(otherTools.update_scheduled_task, { id: teamTask.id, aisaBudgetUsd: 1 }, other.toolCtx), /unchanged/);
 
-  // H7: scheduledRunTools never exposes update_scheduled_task for an explicit positive-budget one-off task,
-  // and even if the budget is raised concurrently before execute, editReminder's locked guard rejects rescheduling.
+  // H7: a run cannot reschedule a one-off task with an explicit positive budget. editReminder's locked guard refuses,
+  // also when the budget is raised right before execute.
   const budgetedRun = await startScheduledRun(who, { aisaBudgetMicros: 500_000, kind: "once" });
   const budgetedRunTools = await scheduledRunTools({ session: budgetedRun.session, now, memo: async (_k: unknown, fn: () => unknown) => fn() } as unknown as DynamicContext);
   assert.ok(budgetedRunTools?.cancel_scheduled_task);
-  assert.equal(budgetedRunTools?.update_scheduled_task, undefined);
+  await assert.rejects(
+    () => exec(budgetedRunTools?.update_scheduled_task as never, { id: budgetedRun.reminderId, schedule: { kind: "once", at: wall(soon) } }, budgetedRun.toolCtx),
+    /explicit AIsa data budget/,
+  );
 
   // Unbudgeted (null) one-off task gets update_scheduled_task, rejects concurrent budget escalation, and caps self-reschedules at 3.
   const unbudgetedRun = await startScheduledRun(who, { aisaBudgetMicros: null, kind: "once" });
@@ -850,8 +856,6 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
     () => exec(unbudgetedRunTools.update_scheduled_task as never, { id: unbudgetedRun.reminderId, schedule: { kind: "once", at: wall(soon) } }, unbudgetedRun.toolCtx),
     /at most 3 times/,
   );
-  const cappedTools = await scheduledRunTools({ session: unbudgetedRun.session, now, memo: async (_k: unknown, fn: () => unknown) => fn() } as unknown as DynamicContext);
-  assert.equal(cappedTools?.update_scheduled_task, undefined);
 });
 
 test("high-budget scheduled runs reject single batches above Message.costMicrosUsd int32 ceiling and splitChargeMicros preserves full charges", async (t) => {

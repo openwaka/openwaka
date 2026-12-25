@@ -42,6 +42,6 @@ test("category boundaries, lane totals and group floors match every recorded cas
     assert.deepEqual(totals(scenarios.filter(s => s.mode === mode)), limits, mode);
   }
   assert.equal(groups.core.total + groups.credit.total, lanes.protocol.total);
-  assert.deepEqual(lanes.protocol, { total: 30, deterministic: 1123, semantic: 0 });
+  assert.deepEqual(lanes.protocol, { total: 30, deterministic: 1127, semantic: 0 });
   assert.deepEqual(groups.live, lanes.live);
 });

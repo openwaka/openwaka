@@ -752,7 +752,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 
   return (
     <Glide scene={scene} className={cn("@container/pane relative", GOAL_NOW[waiting ? "waiting" : goal?.state ?? "active"])} {...chat?.drop}>
-      <div ref={root} className="flex min-h-svh flex-col">
+      <div ref={root} className="flex min-h-[calc(100svh-var(--above,0px))] flex-col">
         {chat?.dropping}
         {page.inline && !talking ? null : <GoalHeader
           title={goal ? goal.title : t("goalsNewTitle")}
@@ -962,18 +962,18 @@ function GoalAsk({ chat }: { chat: Pick<ChatParts, "draft" | "setDraft" | "send"
 }
 
 /** The way back to the list, the goal's name and what can be done with it. */
-export function GoalHeader({ title, badge, actions, scrolled, children }: {
-  title?: React.ReactNode; badge?: React.ReactNode; actions?: React.ReactNode; scrolled: boolean; children?: React.ReactNode;
+export function GoalHeader({ back = "/goals", title, badge, actions, scrolled, children }: {
+  back?: string; title?: React.ReactNode; badge?: React.ReactNode; actions?: React.ReactNode; scrolled: boolean; children?: React.ReactNode;
 }) {
   const { t } = useLocale();
   return (
     <header className="sticky top-0 z-6 bg-background">
       <div className="mx-auto flex h-16 w-full max-w-[1104px] items-center gap-3 px-8 @max-[900px]/pane:h-auto @max-[900px]/pane:min-h-14 @max-[900px]/pane:py-1 @max-[900px]/pane:px-6 @max-[640px]/pane:gap-2 @max-[640px]/pane:px-4">
-        <Link href="/goals" className="-mr-1 flex shrink-0 items-center gap-2 rounded-xs text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @max-[900px]/pane:hidden">
+        <Link href={back} className="-mr-1 flex shrink-0 items-center gap-2 rounded-xs text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @max-[900px]/pane:hidden">
           {t("navGoals")}
           <ChevronRight aria-hidden className="size-3.5 text-subtle-foreground" strokeWidth={1.7} />
         </Link>
-        <Link href="/goals" aria-label={t("goalsBack")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-ml-2 text-muted-foreground @min-[900px]/pane:hidden")}>
+        <Link href={back} aria-label={t("goalsBack")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-ml-2 text-muted-foreground @min-[900px]/pane:hidden")}>
           <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.7} />
         </Link>
         <h1 data-flip="title" className="line-clamp-2 min-w-0 text-sm font-semibold break-words @max-[900px]/pane:line-clamp-3 @max-[900px]/pane:text-md @max-[900px]/pane:leading-5">{title}</h1>

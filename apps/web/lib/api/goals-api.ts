@@ -1,16 +1,17 @@
-import { billingEnabled, changeVisibleGoal, db, goalSpend, listOwnGoals, parseWebThreadId, readCreditUsd, setGoalPeople, tables, visibleGoals, type GoalRow } from "@waka/db";
+import { billingEnabled, changeVisibleGoal, db, goalChannels, goalSpend, goalSpends, listOwnGoals, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
 
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
-import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
+import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
+import { scheduledSlackMember } from "../../agent/lib/slack-member";
 import type { ActivityGoal } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
 import { isWebGoalsEnabled } from "../feature-flags";
-import type { GoalDetail, GoalState, GoalSummary, GoalWatch } from "../goals";
+import { waitsLong, type GoalDetail, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
@@ -27,8 +28,9 @@ async function creatorOf({ organizationId, userId }: OrgActor) {
   const member = await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
   return member ? { organizationId, userId, memberId: member.id } : null;
 }
+type Creator = NonNullable<Awaited<ReturnType<typeof creatorOf>>>;
 
-function stateOf({ status, board }: GoalRow): GoalState {
+function stateOf({ status, board }: Pick<GoalRow, "status" | "board">): GoalState {
   if (status === "completed") return "done";
   if (status === "cancelled") return "stopped";
   if (status === "paused") return "paused";
@@ -42,9 +44,32 @@ const connectionOf = async (organizationId: string) =>
 async function slackOf(organizationId: string) {
   const connection = await connectionOf(organizationId);
   const live = connection && await slackConnectionForTeam(connection.slackTeamId).catch(() => null);
-  return { openUrl: slackOpenUrl(connection), botToken: live?.botToken ?? null, signal: AbortSignal.timeout(SLACK_VERIFICATION_MS) };
+  return { openUrl: slackOpenUrl(connection), botToken: live?.botToken ?? null, teamId: connection?.slackTeamId, signal: AbortSignal.timeout(SLACK_VERIFICATION_MS) };
 }
 type Slack = Awaited<ReturnType<typeof slackOf>>;
+
+/**
+ * The Slack channels with goals of others that this member can open: public ones, and those their linked account is in now.
+ * A group DM is a private chat like a DM. Whatever Slack does not answer in time is left out, so its goals stay hidden.
+ */
+async function openChannels({ organizationId, userId }: Creator, channels: string[]) {
+  if (!channels.length) return [];
+  const { botToken, teamId, signal } = await slackOf(organizationId);
+  if (!botToken || !teamId) return [];
+  const linked = async () => {
+    const user = await db.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
+    return user && (await scheduledSlackMember(botToken, teamId, organizationId, user.email, undefined, signal))?.slackUserId;
+  };
+  let account: ReturnType<typeof linked> | undefined;
+  const open = await Promise.all(channels.map(async (channel) => {
+    const room = await readSlackRoom(botToken, channel, signal);
+    if (room.audience === "unknown" || room.isGroupDm) return false;
+    if (room.isPublic) return true;
+    const [slackUserId, members] = await Promise.all([account ??= linked().catch(() => undefined), slackChannelMembers(botToken, channel, signal)]);
+    return !!slackUserId && !!members?.has(slackUserId);
+  }));
+  return channels.filter((_, index) => open[index]);
+}
 
 async function channelNames({ botToken, signal }: Slack, channelIds: Iterable<string>) {
   const names = await Promise.all([...new Set(channelIds)].map(async (id) => {
@@ -106,6 +131,40 @@ export async function listGoalsForMember(actor: OrgActor) {
   return { goals: rows.map(item => summaryOf(item, creator!, people)), slackUrl: slackOpenUrl(slack), webGoals };
 }
 
+/** The goals others have in Slack channels this member can open. Slack is asked about each channel, so only the Goals page reads this. */
+export async function listChannelGoals(actor: OrgActor) {
+  const creator = await creatorOf(actor);
+  const channels = creator ? await openChannels(creator, await goalChannels(creator)) : [];
+  const rows = channels.length ? await visibleGoals(creator!, undefined, channels) : [];
+  return { goals: rows.map(item => summaryOf(item, creator!, new Map())).filter(goal => goal.app === "slack" && !goal.mine) };
+}
+
+const STAGE: Record<GoalState, number> = { waiting: 0, active: 1, paused: 2, done: 3, stopped: 3 };
+
+/** The team's goals for an admin: those whose title they may see, and of the others only how many each person has. */
+export async function listTeamGoals(actor: OrgActor): Promise<TeamGoals> {
+  const creator = await creatorOf(actor);
+  if (!creator) return { goals: [], private: [] };
+  const channels = await openChannels(creator, await goalChannels(creator));
+  const [rows, untitled] = await Promise.all([visibleGoals(creator, undefined, channels), untitledGoals(creator, channels)]);
+  const [people, spends] = await Promise.all([peopleOf(rows),
+    billingEnabled() ? goalSpends(actor.organizationId, [...rows.map(({ row }) => row.id), ...untitled.map(({ id }) => id)]) : null]);
+  const credits = (ids: string[]) => spends && { creditsUsed: wholeCredits(ids.reduce((sum, id) => sum + (spends.get(id) ?? BigInt(0)), BigInt(0)), readCreditUsd()) };
+  const time = (at: string | null, missing: number) => at ? Date.parse(at) : missing;
+  // What has waited longest, then what is checked next, then what is paused, then what ended.
+  const goals = rows.map(item => ({ ...summaryOf(item, creator, people), ...credits([item.row.id]) })).sort((a, b) => STAGE[a.state] - STAGE[b.state]
+    || (a.state === "waiting" ? time(a.waitingSince, 0) - time(b.waitingSince, 0)
+      : a.state === "active" ? time(a.nextCheckAt, Number.MAX_SAFE_INTEGER) - time(b.nextCheckAt, Number.MAX_SAFE_INTEGER) : 0));
+  const owners = Map.groupBy(untitled, ({ userId }) => userId);
+  return { goals, private: [...owners.values()].map(own => ({
+    name: own[0].name, open: own.length, ...credits(own.map(({ id }) => id)),
+    waitingLong: own.filter((row) => {
+      const board: GoalRow["board"] = row.board;
+      return waitsLong({ state: stateOf(row), waitingSince: board?.waitingSince ?? null });
+    }).length,
+  })).sort((a, b) => b.waitingLong - a.waitingLong || b.open - a.open || a.name.localeCompare(b.name)) };
+}
+
 /** The member's goals that wait for an answer. One that waits on a card is listed with the approvals. */
 export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]> {
   const creator = await creatorOf(actor);
@@ -139,7 +198,7 @@ async function watchesOf({ organizationId, id }: GoalRow): Promise<GoalWatch[]> 
 /** Build the team view from an allowlist before loading any of the private fields. */
 export async function getGoalForMember(actor: OrgActor, id: string): Promise<GoalDetail | null> {
   const creator = await creatorOf(actor);
-  const [item] = creator ? await visibleGoals(creator, id) : [];
+  const [item] = creator ? await visibleGoals(creator, id, await openChannels(creator, await goalChannels(creator, id))) : [];
   if (!item) return null;
   const { row, threadId, platform } = item;
   const { board } = row;
@@ -150,13 +209,14 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
       used: wholeCredits(await goalSpend(actor.organizationId, id), creditUsd), cap: wholeCredits(row.capMicros!, creditUsd),
     } } : {}),
   };
-  if (shared.access === "team") return shared;
+  const slackUrl = async () => ({ slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) });
+  if (shared.access === "team") return platform === "web" ? shared : { ...shared, ...await slackUrl() };
   const own = {
     ...shared, doneWhen: row.instruction,
     log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
   };
   if (platform === "web") return { ...own, conversation: shared.access === "participant" ? threadId : parseWebThreadId(threadId)?.conversation ?? undefined };
-  return { ...own, slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) };
+  return { ...own, ...await slackUrl() };
 }
 
 type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_low";

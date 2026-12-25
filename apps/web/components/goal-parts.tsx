@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { useCredits } from "@/components/starter-reward";
 import { Badge } from "@/components/ui/badge";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
-import { dateLabel, soon } from "@/lib/goal-days";
+import { dateLabel, soon, waited } from "@/lib/goal-days";
 import type { GoalDetail, GoalState, GoalSummary, GoalWatch } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
@@ -56,8 +56,10 @@ export function useGoalWhen() {
   const { t, locale } = useLocale();
   const timeZone = useMemberTimeZone();
   const now = useNow();
-  return (goal: GoalSummary) => {
+  /** `since`: say how long a goal has waited instead of for whom. */
+  return (goal: GoalSummary, since = false) => {
     if (goal.endedAt) return t(goal.state === "done" ? "goalsDoneOn" : "goalsStoppedOn", { time: dateLabel(goal.endedAt, timeZone, locale) });
+    if (since && goal.waitingSince) return t("goalsWaitedFor", { time: waited(goal.waitingSince, now, locale) });
     if (goal.state === "waiting") return t(goal.mine ? "goalsWaiting" : "goalsWaitsFor");
     if (goal.state === "paused") return t("goalsPaused");
     return goal.nextCheckAt ? t("goalsNextCheck", { time: soon(goal.nextCheckAt, now, timeZone, locale) }) : t("goalsActive");

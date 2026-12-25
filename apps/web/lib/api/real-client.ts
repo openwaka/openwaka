@@ -80,8 +80,8 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
-export function fetchOrgGoals(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/goals`);
+export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
+  return getJson(`/api/orgs/${orgId}/goals${scope ? "?scope=" + scope : ""}`);
 }
 
 export function fetchOrgGoal(orgId: string, goalId: string) {

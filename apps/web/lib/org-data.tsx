@@ -88,6 +88,10 @@ export const orgResources = {
     // The menu of every page counts these. A reply that was cut off has no list, so it is a failed read.
     return reply.status === 200 && !reply.body.goals ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
   }),
+  /** The goals others have in Slack channels the member can open. */
+  channelGoals: (orgId: string) => api(`${base(orgId)}/goals?scope=channels`, () => fetchOrgGoals(orgId, "channels")),
+  /** The team's goals. Admins only. */
+  teamGoals: (orgId: string) => api(`${base(orgId)}/goals?scope=team`, () => fetchOrgGoals(orgId, "team")),
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   members: (orgId: string) => api(`${base(orgId)}/members`, () => fetchOrgMembers(orgId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),

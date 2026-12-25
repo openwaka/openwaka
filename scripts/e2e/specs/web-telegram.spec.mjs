@@ -409,6 +409,30 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await dialog.getByRole("link", { name: "打开 Telegram" }).waitFor();
     await page.waitForURL((url) => url.pathname === "/channels" && url.search === "");
     await t.screenshot(page, "connect-telegram", { caption: "A link to Chat apps with connect=telegram opens the Telegram dialog directly." });
+
+    // "After unlink" was asked without a linked account. Linking offers it, and only a press of the button runs it, once.
+    await t.query('UPDATE credit_grant SET "remainingMicros" = 2500000 WHERE "organizationId" = $1', [team.id]);
+    const restart = new URL(await dialog.getByRole("link", { name: "打开 Telegram" }).getAttribute("href")).searchParams.get("start");
+    const beforeOffer = modelCalls.length;
+    t.assert.equal((await webhook(text(sender, `/start ${restart}`))).status, 200);
+    const offer = await findReply(sender, "已关联「Telegram shop」。你刚才说「After unlink」，现在接着处理吗？");
+    const [go, skip] = offer.input.reply_markup.inline_keyboard.flat();
+    t.assert.deepEqual([go.text, skip.text], ["现在就做", "先不用"]);
+    t.assert.equal(modelCalls.length, beforeOffer);
+    const press = (id) => webhook({ callback_query: {
+      id, from: { id: sender, is_bot: false, first_name: "Member" }, data: go.callback_data,
+      message: { message_id: offer.id, date: 1780000000, chat: { type: "private", id: sender }, text: offer.input.text },
+    } });
+    const asked = () => modelCalls.slice(beforeOffer).filter(({ prompt }) => JSON.stringify(prompt).includes("After unlink"));
+    t.assert.equal((await press("cb-first")).status, 200);
+    await waitFor(() => asked().length === 1, { timeout: 60_000, message: "one turn with the question asked before linking" });
+    await waitFor(() => botCalls.some(({ method, input }) => method === "editMessageReplyMarkup" && input.message_id === offer.id));
+    t.assert.equal((await press("cb-again")).status, 200);
+    await waitFor(() => botCalls.some(({ method, input }) => method === "answerCallbackQuery" && input.callback_query_id === "cb-again" &&
+      input.text === "这个问题已经处理过，或者不再保存了。如果还需要，请重新发一次。"));
+    await waitFor(() => botCalls.slice(botCalls.indexOf(offer)).some(({ method, input }) => method === "sendMessage" && input.text === "Hello from Telegram."),
+      { timeout: 60_000, message: "the answer to the question asked before linking" });
+    t.assert.equal(modelCalls.length, beforeOffer + 1);
     t.assert.deepEqual(page.errors, []);
   } finally {
     await web?.stop();

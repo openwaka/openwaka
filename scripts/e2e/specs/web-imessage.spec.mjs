@@ -250,6 +250,24 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       `To chat with Waka, sign in or create an account and link iMessage:\n${web.url}/login?next=%2Fchannels%3Fconnect%3Dimessage`);
     t.assert.deepEqual(sent.slice(before.sent), [signIn]);
     t.assert.equal(modelCalls.length, before.model);
+
+    // Linking again offers that question. The YES that links does not run it; the next YES does, once.
+    const nextReply = (snippet) => waitFor(() => sent.slice(before.sent + 1).find((message) =>
+      message.parts.some((part) => part.type === "text" && part.value.includes(snippet))),
+    { timeout: 60_000, message: `a new iMessage reply containing "${snippet}"` });
+    await card.getByRole("button", { name: "Connect", exact: true }).click();
+    await open.waitFor();
+    t.assert.equal((await webhook(text(await dialog.locator("code").textContent()))).status, 200);
+    await nextReply("Reply YES to link it, or NO to cancel.");
+    t.assert.equal((await webhook(text("YES"))).status, 200);
+    const offer = await nextReply("Are you still there?");
+    t.assert.equal(offer.parts[0].value,
+      `Linked to ${team.name}. You wrote: "Are you still there?". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.`);
+    t.assert.equal(modelCalls.length, before.model);
+    t.assert.equal((await webhook(text("Yes"))).status, 200);
+    await nextReply("Hello from iMessage.");
+    t.assert.equal(modelCalls.length, before.model + 1);
+    t.assert.ok(JSON.stringify(modelCalls.at(-1).prompt).includes("Are you still there?"));
     t.assert.deepEqual(page.errors, []);
   } finally {
     firstReply.resolve();

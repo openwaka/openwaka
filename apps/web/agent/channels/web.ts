@@ -428,7 +428,7 @@ const bridge = chatSdkChannel({
             AND CASE WHEN key_prefix = 'web' AND cache_key LIKE 'prompt:%' THEN value::jsonb ->> 'id' END = ${data.interactionId}`);
           const settled = interaction(ctx.view, data.interactionId);
           await settleTeamsCard(ctx.session.id, data.interactionId, data.response?.text === MESSAGE_FIRST ? "withdrawn" : data.outcome, {
-            prompt: settled?.request.prompt, question: settled?.request.kind === "question",
+            request: settled?.request, response: data.response,
             always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
           });
         }
@@ -796,7 +796,7 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
   }
   if (!gone) return;
   // That session reports no outcome for the card.
-  await settleTeamsCard(sessionId, interactionId, "words" in answer ? "accepted" : "expired", { prompt: request.prompt, question: request.kind === "question" });
+  await settleTeamsCard(sessionId, interactionId, "words" in answer ? "accepted" : "expired", { request, response: "words" in answer ? { text: answer.words } : undefined });
   return "words" in answer ? undefined : "ended";
 }
 

@@ -299,7 +299,17 @@ async function waitsInTeams({ owner: person, botId, sessionId, interactionId, lo
   }, new Date(Date.now() + 24 * 60 * 60_000)).catch(() => console.warn("A waiting approval could not be saved"));
 }
 
-type Settled = { prompt?: string; always?: boolean; question?: boolean };
+/** `answer`: the words or the option that answered a question, when they are known. */
+type Settled = { prompt?: string; always?: boolean; question?: boolean; answer?: string };
+
+type Reply = { readonly [key: string]: unknown };
+
+/** What a settled request leaves on its card. */
+function settledRequest(request?: InteractionRequest, response?: Reply): Settled {
+  const question = request?.kind === "question";
+  const answer = question && (request.options?.find(option => option.id === response?.optionId)?.label ?? response?.text);
+  return { prompt: request?.prompt, question, ...(typeof answer === "string" && { answer }) };
+}
 
 /** Without a `target`, for a card of a goal, the card is updated through the address it was sent to. */
 async function retire(target: TeamsHandle | undefined, item: Ticket, status: string, settled?: Settled) {
@@ -312,7 +322,10 @@ async function retire(target: TeamsHandle | undefined, item: Ticket, status: str
       conversationType: "personal", conversationId: item.dm, bot: { id: item.botId } }, AbortSignal.timeout(target ? 30_000 : 10_000));
   }
   let text: string = copy[item.locale][status === "accepted" ? "connected" : "ended"];
-  if (settled?.question && status === "accepted") text = goalCopy[item.locale].sent;
+  if (settled?.question && status === "accepted") {
+    const answer = Array.from(settled.answer ?? "");
+    text = answer.length ? goalCopy[item.locale].given + (answer.length > 200 ? answer.slice(0, 199).join("") + "…" : settled.answer) : goalCopy[item.locale].sent;
+  }
   else if (!item.login) {
     // Only the requester can answer. Withdrawn and expired requests name nobody.
     const name = await requesterName(item.owner).catch(() => undefined);
@@ -331,7 +344,7 @@ async function retire(target: TeamsHandle | undefined, item: Ticket, status: str
 }
 
 /** Shows on the card of a goal how its request or question ended, wherever that was. Whoever answered does not depend on it. */
-export async function settleGoalCard(sessionId: string, interactionId: string, status: string, settled: Settled) {
+export async function settleGoalCard(sessionId: string, interactionId: string, status: string, { request, response, ...settled }: Settled & { request?: InteractionRequest; response?: Reply }) {
   try {
     const record = cardRecord(digest(sessionId, interactionId));
     const item = await transaction(async tx => {
@@ -341,7 +354,7 @@ export async function settleGoalCard(sessionId: string, interactionId: string, s
       return found;
     });
     // What the owner writes after the answer to a question of the board settles nothing more.
-    if (item?.goal && !(item.goal.asked && item.goal.answered) && await current(item.owner, item.botId)) await retire(undefined, item, status, { prompt: await askedOnBoard(item.goal), ...settled });
+    if (item?.goal && !(item.goal.asked && item.goal.answered) && await current(item.owner, item.botId)) await retire(undefined, item, status, { prompt: await askedOnBoard(item.goal), ...(request && settledRequest(request, response)), ...settled });
   } catch {
     console.warn("Could not update the card of a goal in Teams");
   }
@@ -437,7 +450,7 @@ export const teamsInteractionEvents = {
       const settled = ctx.view && interaction(ctx.view, data.interactionId);
       const decision = item.scheduledCard ? scheduledDecision(data.response?.text) : data.outcome;
       await retire(ctx.channel.teams, item, decision, {
-        prompt: item.scheduledCard ? undefined : settled?.request.prompt,
+        ...(!item.scheduledCard && settledRequest(settled?.request, data.response)),
         always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
       });
     }
@@ -554,7 +567,7 @@ async function answerGoal(item: Ticket & { goal: object }, record: string, data:
     throw error;
   });
   await mark(refused === "paused" ? undefined : refused ? "page" : "teams", taken);
-  if (goal.asked && refused !== "paused") await retire(target, item, refused ? "expired" : "accepted", { prompt: question, question: true });
+  if (goal.asked && refused !== "paused") await retire(target, item, refused ? "expired" : "accepted", { prompt: question, question: true, answer: words });
   return refused && { goal: refused, locale };
 }
 

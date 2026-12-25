@@ -20,29 +20,29 @@ const toggles = {
   "pt-BR": ["Mostrar texto completo", "Mostrar menos"], de: ["Ganzen Text anzeigen", "Weniger anzeigen"],
 } satisfies Record<Locale, [string, string]>;
 
-/** What a card of a goal says besides the request itself. */
+/** What a card of a goal says besides the request itself. Every answered question uses `given` or `sent`. */
 export const goalCopy = {
   en: {
     approval: (goal: string) => `The goal ${goal} needs your approval.`, answer: (goal: string) => `The goal ${goal} needs your answer.`,
-    view: "View goal", hint: "Type your answer", send: "Send answer", sent: "Answer sent.",
+    view: "View goal", hint: "Type your answer", send: "Send answer", sent: "Answer sent.", given: "Answer: ",
     paused: "This goal is paused. Resume it on its page first.", ended: "This goal no longer waits for this.",
     long: "This script is too long to review here. Open the goal to read and approve it.",
   },
   zh: {
     approval: (goal: string) => `目标 ${goal} 需要你批准。`, answer: (goal: string) => `目标 ${goal} 需要你回答。`,
-    view: "查看目标", hint: "输入你的回答", send: "发送回答", sent: "回答已发送。",
+    view: "查看目标", hint: "输入你的回答", send: "发送回答", sent: "回答已发送。", given: "回答：",
     paused: "目标已暂停。请先在目标页面恢复。", ended: "这个目标已不再等待这项处理。",
     long: "脚本太长，无法在这里完整查看。请打开目标页面查看并批准。",
   },
   "pt-BR": {
     approval: (goal: string) => `A meta ${goal} precisa da sua aprovação.`, answer: (goal: string) => `A meta ${goal} precisa da sua resposta.`,
-    view: "Ver meta", hint: "Digite sua resposta", send: "Enviar resposta", sent: "Resposta enviada.",
+    view: "Ver meta", hint: "Digite sua resposta", send: "Enviar resposta", sent: "Resposta enviada.", given: "Resposta: ",
     paused: "Esta meta está pausada. Retome-a primeiro na página dela.", ended: "Esta meta não espera mais por isto.",
     long: "Este script é longo demais para revisar aqui. Abra a meta para ler e aprovar.",
   },
   de: {
     approval: (goal: string) => `Das Ziel ${goal} braucht deine Freigabe.`, answer: (goal: string) => `Das Ziel ${goal} braucht deine Antwort.`,
-    view: "Ziel ansehen", hint: "Antwort eingeben", send: "Antwort senden", sent: "Antwort gesendet.",
+    view: "Ziel ansehen", hint: "Antwort eingeben", send: "Antwort senden", sent: "Antwort gesendet.", given: "Antwort: ",
     paused: "Dieses Ziel ist pausiert. Setze es zuerst auf seiner Seite fort.", ended: "Dieses Ziel wartet nicht mehr darauf.",
     long: "Dieses Skript ist zu lang, um es hier zu prüfen. Öffne das Ziel, um es zu lesen und freizugeben.",
   },

@@ -702,7 +702,7 @@ test("a question takes one of its options or the person's own words, once", asyn
   assert.deepEqual(f.responses.at(-1)!.answers, [{ interactionId: first.interactionId, optionId: "South" }]);
   assert.deepEqual(await page.said(), [clickMessage(first.interactionId, "South")]);
   await first.settle();
-  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer: South$/);
 
   const second = await page.asks({ kind: "question", prompt: "How many orders?", options: [] });
   const open = f.card();
@@ -713,7 +713,7 @@ test("a question takes one of its options or the person's own words, once", asyn
   assert.deepEqual(f.responses.slice(1).map(response => response.answers), [[{ interactionId: second.interactionId, text: "12, without returns" }]]);
   assert.equal((await page.said()).at(-1), "12, without returns");
   await second.settle();
-  assert.match(f.updated()[0]!.text, /Answer sent\.$/);
+  assert.match(f.updated()[0]!.text, /How many orders\?\nAnswer: 12, without returns$/);
 });
 
 test("words for a question on the board become the owner's message with the question they answer", async t => {
@@ -731,7 +731,7 @@ test("words for a question on the board become the owner's message with the ques
   assert.partialDeepStrictEqual(sent, { address: page.threadId, message: "yes", answerText: "", turnPolicy: { mode: "steer", principal: "retain" } });
   assert.match(sent.context!.join("\n"), /as the answer to this question of the goal: "Which store\?"/);
   assert.equal(sent.auth.attributes.webMessageId, (await page.shows()).at(-1)!.id);
-  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer: yes$/);
   // Typed on the page, "yes" would approve a card that is open. The words of this answer never do.
   const { deliver } = Reflect.get(f.web.channel, "adapter"), pending = { interactionId: "other", locale: "en", prompt: "Send it?", options };
   const state = { wakaPendingApprovals: { other: pending }, wakaPromptOrder: ["other"] };
@@ -765,7 +765,7 @@ test("the record of a card holds no text of the goal, and an answer to a questio
   assert.equal(f.state.cards.length, 0);
   await f.click(card.press("Send answer", { answer: "North" }));
   assert.match(f.inbox[0]!.context!.join("\n"), /as the answer to an earlier question of the goal, which now asks: "Which store, north or south\?"/);
-  assert.equal(f.updated()[0]!.text, "Answer sent.");
+  assert.equal(f.updated()[0]!.text, "Answer: North");
 });
 
 test("in a shared goal the answer comes with who reads it", async t => {
@@ -821,7 +821,7 @@ test("an answer that Eve may have taken stays on the page, and the next try is t
   assert.deepEqual([await page.said(), sent()], [["North"], 1]);
   await f.click(store);
   assert.deepEqual([await page.said(), sent()], [["North"], 1]);
-  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer: North$/);
   await page.update("Which year?");
   const year = f.card();
   // Other words are another answer.
@@ -858,7 +858,7 @@ test("an answer that Eve has counts even when noting it fails", async t => {
   await f.click(store).catch(() => undefined);
   broken.mock.restore();
   assert.equal(failed, 1);
-  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer: North$/);
   await f.click(store);
   assert.deepEqual([await page.said(), f.inbox.length, f.posted()], [["North"], 1, []]);
 });
@@ -888,11 +888,11 @@ test("an answer that stopped halfway can be given again after two minutes", asyn
     }
     await page.update("Which store?");
     await answers("North", ["North"]);
-    assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+    assert.match(f.updated()[0]!.text, /Which store\?\nAnswer: North$/);
     const { settle } = await page.asks({ kind: "question", prompt: "Which year?", options: [] });
     await answers("2025", ["North", "2025"]);
     await settle();
-    assert.match(f.updated()[0]!.text, /Which year\?\nAnswer sent\.$/);
+    assert.match(f.updated()[0]!.text, /Which year\?\nAnswer: 2025$/);
   }
   // The owner answers on the page instead.
   const page = await f.begin();
@@ -927,7 +927,7 @@ test("when the session that asked is gone, words start a new one and a button cl
     assert.ok(sent.context!.join().includes(`as the answer to this question of the goal: ${JSON.stringify(question)}`));
     assert.equal(sent.auth.attributes.webMessageId, (await page.shows()).at(-1)!.id);
     const updated = f.updated();
-    assert.deepEqual(updated.map(card => [card.text, card.buttons]), [[question + "\nAnswer sent.", ["View goal"]]]);
+    assert.deepEqual(updated.map(card => [card.text, card.buttons]), [[question + "\nAnswer: About " + question, ["View goal"]]]);
   }
   f.eve.gone = undefined;
   await page.asks({ kind: "approval", prompt: "Send the email?", options });

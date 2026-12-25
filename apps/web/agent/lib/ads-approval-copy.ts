@@ -1,6 +1,7 @@
 import type { Locale } from "../../lib/locale";
 import { cardFieldLines } from "./approval-card-fields";
 import type { AdsCardFacts, PreparedAdsCall } from "./ads-catalog";
+import { ReviewTooLong } from "./review-limit";
 
 type Words = Record<Locale, string>;
 
@@ -140,7 +141,7 @@ export function adsApprovalPrompt(input: AdsPromptInput, channel = "waka-whatsap
     ...cardFieldLines(facts.details.filter(({ key, value }) => key !== "adAccountId" || value !== account?.id), labels.details[locale], locale, show),
   ];
   const prompt = lines.filter(Boolean).join(web ? "\n\n" : "\n");
-  if (!fits(prompt, channel)) throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  if (!fits(prompt, channel)) throw new ReviewTooLong("The approval details exceed this chat's limit.");
   return prompt;
 }
 

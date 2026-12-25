@@ -165,7 +165,7 @@ test("a member asks Waka in comments on a Google Doc", async (t) => {
 
     permissions.push({ type: "anyone", emailAddress: null, domain: null, displayName: null });
     const priced = await ask(PRICE);
-    await priced(/^Waka: I sent you the answer privately/);
+    await priced(/^Waka: I sent you the answer in web chat/);
     await page.reload();
     await replies.filter({ hasText: "now called “Budget 2027”" }).waitFor({ timeout: 60_000 });
     const link = page.getByRole("link", { name: "Review and post" });

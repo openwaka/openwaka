@@ -1,5 +1,6 @@
 import { localeTag, type Locale } from "../../lib/locale";
 import { cardFieldLines, cardValue, type CardField } from "./approval-card-fields";
+import { ReviewTooLong } from "./review-limit";
 import { record } from "./tool-support";
 import { socialCardFacts, type PostPlan, type PreparedSocialCall } from "./social-catalog";
 
@@ -260,7 +261,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
       ]
       : [];
   const prompt = [heading(input, show), action, accounts, removed, ...texts, ...media, ...timing, price, ...details].filter(Boolean).join(web ? "\n\n" : "\n");
-  if (!fits(prompt, channel)) throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  if (!fits(prompt, channel)) throw new ReviewTooLong("The approval details exceed this chat's limit.");
   return prompt;
 }
 

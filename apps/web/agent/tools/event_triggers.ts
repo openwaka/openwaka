@@ -29,6 +29,7 @@ import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { readableSlackSource } from "../lib/slack-event-access";
 import { findTeamsEventChannel } from "../lib/teams-event-access";
 import { TeamsReachError } from "../lib/teams-reach";
+import { deniedApproval, ReviewTooLong } from "../lib/review-limit";
 import { memberScope, requireMember, type MemberAuth } from "../lib/tool-support";
 import { sameMemberConnectorResponder } from "./connectors";
 
@@ -177,11 +178,17 @@ const update = z.object({
 
 // Slack shows a long script in several blocks. The other chat apps cut a long approval, so it moves to web chat.
 const PROMPT_LIMITS: Record<string, number> = { "waka-web": Infinity, "waka-slack": 24_000, "waka-telegram": 3900, "waka-teams": 3900, "waka-imessage": 3000 };
-/** Nobody can approve a script they cannot read in full. */
+function checkPrompt(prompt: string, auth: MemberAuth) {
+  if (prompt.length > (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024)) throw new ReviewTooLong("This automation is too long to review in this chat app.");
+  return prompt;
+}
 function reviewable(prompt: string, auth: MemberAuth) {
-  return prompt.length <= (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024) ? "user-approval" : {
-    type: "denied", reason: "This script is too long to review in this chat app. Nothing changed. Ask the user to continue in Waka's web chat.",
-  } as const;
+  try {
+    checkPrompt(prompt, auth);
+    return "user-approval" as const;
+  } catch (error) {
+    return deniedApproval(error, auth);
+  }
 }
 
 /** A listener reads a channel as the person who sets it up, so only their own chat can create one. */
@@ -242,10 +249,6 @@ export default defineDynamic(async ctx => {
     return input.scriptSource ? withScript(text, input.scriptSource) : text;
   };
   const fingerprint = (input: unknown) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
-  const checkPrompt = (prompt: string, auth: MemberAuth) => {
-    if (reviewable(prompt, auth) !== "user-approval") throw new Error("Review these settings in web chat.");
-    return prompt;
-  };
   const destinationCopy = (destination: Awaited<ReturnType<typeof eventDestination>>, personal = false) =>
     "platform" in destination ? labels.privateApp + " · " + destination.label
       : destination.label + "\n" + (personal ? labels.chat : labels.shared);

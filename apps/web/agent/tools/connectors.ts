@@ -27,8 +27,7 @@ import { updateCommentRequests, updateServiceAccountScope, leaveSharedAccount, p
 import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
 import { appEventExamples } from "../../lib/app-event-examples";
 import { appEventsAvailable } from "../../lib/app-subscriptions";
-import { appBaseURL } from "../../lib/auth/origin";
-import { chatPath, consoleUrl } from "../../lib/org-link";
+import { chatLink, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
@@ -53,6 +52,7 @@ import { LOCALES, type Locale } from "../../lib/locale";
 import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
+import { deniedApproval } from "../lib/review-limit";
 import { channelEvent, commentRun, isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
@@ -493,9 +493,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 
   /** The service's page on Integrations. It asks for a web login, so unlike a sign-in link it can be shown to a room and never expires. */
   function servicePage(id: string, auth: MemberAuth) {
-    const path = chatPath(`/connector/${encodeURIComponent(id)}`, memberScope(auth)?.orgId ?? "", auth.current?.authenticator);
-    const base = appBaseURL(env);
-    return base ? new URL(path, base).href : path;
+    return chatLink(`/connector/${encodeURIComponent(id)}`, memberScope(auth)?.orgId ?? "", auth.current?.authenticator, env);
   }
 
   /** Why this chat cannot show a sign-in link for a service, and what helps instead. Null when it can. */
@@ -1030,7 +1028,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             approvalPrompts.set(callId, prompt);
             return decision;
           } catch (error) {
-            return { type: "denied", reason: (error as Error).message };
+            return deniedApproval(error, session.auth);
           }
         },
         async response(ctx) {
@@ -1171,7 +1169,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), connectorFingerprint(input, account));
             return decision;
           } catch (error) {
-            return { type: "denied", reason: (error as Error).message };
+            return deniedApproval(error, ctx.session.auth);
           }
         },
         async response(ctx) {

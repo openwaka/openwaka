@@ -965,8 +965,10 @@ export async function reminderTools(ctx: DynamicContext) {
     if (actions?.length && visibility === "personal" && row.createdByUserId !== editor) {
       throw new Error("Only the creator can approve actions for a personal task, because its runs use their accounts.");
     }
-    const reviewed = await reviewActions(session, signal, visibility, actions, ends ? [] : held);
-    return { held, reviewed, pin: actionsPin([row.id, row.instruction, visibility, patch.instruction ?? null], reviewed) };
+    // A card in a room with outsiders cannot name the approvals a task has. They stay as they are, or end without a word on what they were.
+    const shown = Boolean(actions?.length) || await verifiedChat(session.auth);
+    const reviewed = shown ? await reviewActions(session, signal, visibility, actions, ends ? [] : held) : [];
+    return { held, reviewed, shown, ended: !actions && (shown ? reviewed.length < held.length : ends && held.length > 0), pin: actionsPin([row.id, row.instruction, visibility, patch.instruction ?? null], reviewed) };
   }
   return {
     schedule_task: defineTool({
@@ -1082,7 +1084,7 @@ export async function reminderTools(ctx: DynamicContext) {
             const update = await prepareReminderUpdate(
               actor,
               row,
-              { ...rest, ...(aisaBudgetMicros !== undefined ? { aisaBudgetMicros } : {}) },
+              { ...rest, actions, ...(aisaBudgetMicros !== undefined ? { aisaBudgetMicros } : {}) },
               reviewedAt,
               { minIntervalMinutes: minInterval },
             );
@@ -1148,7 +1150,7 @@ export async function reminderTools(ctx: DynamicContext) {
         const update = await prepareReminderUpdate(
           actor,
           row,
-          { ...rest, ...(aisaBudgetMicros !== undefined ? { aisaBudgetMicros } : {}) },
+          { ...rest, actions, ...(aisaBudgetMicros !== undefined ? { aisaBudgetMicros } : {}) },
           now,
           { minIntervalMinutes: minInterval },
         );
@@ -1177,13 +1179,13 @@ export async function reminderTools(ctx: DynamicContext) {
             if (actor.teamOnly && locked.visibility !== "org") {
               throw new Error("Scheduled task was not found in this workspace.");
             }
-            await assertLockedReminderUpdateAllowed(tx, actor, locked, patch);
+            await assertLockedReminderUpdateAllowed(tx, actor, locked, { ...patch, actions });
             if (!ctx.approval && needsUpdateApproval(locked, patch)) throw new Error(UPDATE_APPROVAL_REQUIRED);
             if (next?.reviewed.length && (locked.instruction !== row.instruction || locked.visibility !== row.visibility ||
                 (!actions && stableJson(await readTaskConsents(id, tx)) !== stableJson(next.held)))) {
               throw new Error("The task changed in the meantime. Nothing was changed. Request fresh approval.");
             }
-            if (next) await replaceTaskConsents(row, next.reviewed.map(item => item.consent), tx);
+            if (next?.shown) await replaceTaskConsents(row, next.reviewed.map(item => item.consent), tx);
             else if (actions) await clearTaskConsents(id, tx);
             if (!posts || requested === undefined) return;
             const state = postDestinations.get();
@@ -1225,9 +1227,9 @@ export async function reminderTools(ctx: DynamicContext) {
         const moved = changed && (rest.schedule?.kind !== "interval" || rest.schedule.at)
           ? movedNote(scheduleFromColumns(saved), saved.timeZone, reviewedAt, saved.nextRunAt) : undefined;
         const switched = update.patch.visibility === "org" && row.visibility !== "org" && effectiveContextMode(row) !== "task";
-        const ended = next?.held.length && !actions && next.reviewed.length < next.held.length;
         const note = [moved, switched && "A team task runs separately each time, so its contextMode is now task.",
-          ended && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. To approve them again, call update_scheduled_task with actions.`,
+          next?.ended && !next.shown && "This change ended approvals its runs had, so those steps are skipped now. Tell the person that they can approve them again in an internal chat. Do not name the steps here.",
+          next?.ended && next.shown && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. To approve them again, call update_scheduled_task with actions.`,
         ].filter(Boolean).join(" ");
         return { ok: true, task, ...(note && { note }) };
       },

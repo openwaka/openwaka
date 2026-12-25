@@ -79,13 +79,13 @@ Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%2
 
 ### Actions approved with the task
 
-Nobody is there to approve a step during a scheduled run. `schedule_task` and `update_scheduled_task` therefore accept `actions`: up to 10 connector actions, each with an `actionId`, an `account` and `scope`, the `fixed` inputs and the names of the `variable` inputs a run fills in. The card lists them under "After you approve, this task will do the following without asking again:". One **Approve** covers them for this task and account only. Ordinary chats still ask.
+Nobody is there to approve a step during a scheduled run. `schedule_task` and `update_scheduled_task` therefore accept `actions`: up to 10 connector actions, each with an `actionId`, an `account` and `scope`, the `fixed` inputs and the names of the `variable` inputs a run fills in. The card lists them under "After you approve, this task will do the following without asking again, possibly more than once per run:". One **Approve** covers them for this task and account only. Ordinary chats still ask.
 
 **What can be listed.** The server decides, not the model. [`consentRules`](../apps/web/agent/lib/scheduled-consent.ts) is the complete list of actions. For each one it names the target that must be fixed, the inputs a run may fill in, the values some inputs are limited to, and flags that are refused. Every other input is fixed exactly or left out. An action that is not in the list is refused, and still needs approval in chat or its tool set to **Auto**. Check the action's schema before adding a line.
 
 | Kind | Services | Rules |
 | --- | --- | --- |
-| Email and replies | Gmail, Outlook, SendGrid, Resend, Mailgun, Postmark, QQ, NetEase, Zoho, Feishu, Lark, IMAP mailboxes. Replies only in Gmail and Outlook. | Recipients, or the thread or message replied to, are fixed. A run writes the text and, where the service has them, attachments. |
+| Email and replies | Gmail, Outlook, SendGrid, Resend, Mailgun, Postmark, QQ, NetEase, Zoho, Feishu, Lark, IMAP mailboxes. Replies only in Gmail and Outlook. | Recipients are fixed, also for a reply in Gmail, which otherwise goes to whoever wrote last in the thread. For a reply in Outlook, the message is fixed. A run writes the text and, where the service has them, attachments. |
 | Chat messages | Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk, Twilio | The chat or number is fixed, and so is the thread of a reply in Slack or Teams. For a webhook bot, the account itself is one group chat and the card says so. |
 | Sharing | Google Drive, SharePoint | People, group, domain or organization, and what they can do, are fixed. The item may vary. Links that anyone can open are not covered. |
 | Events with guests | Feishu, Lark | Guests are fixed. |
@@ -104,21 +104,23 @@ When someone set a tool to **Ask** explicitly, only a person who manages the acc
 
 **The card.** A call that lists actions always asks, also for a [follow-up](#creating-a-task). The inputs, account, grant and tool setting are pinned, so a change before the save needs a new card. When the card is longer than the chat can show (1,024 characters on WhatsApp), nothing is saved. Waka then offers to approve the task in web chat or save it without the actions.
 
-**During a run.** The trigger message tells the run its approved actions with their exact inputs. [`approvedForTask`](../apps/web/agent/lib/scheduled-consent-run.ts) reads everything again for each call. The task must be active, or be the one-off that is running. The account must be active with the same grant, the approver must still be a member who can use it, and the tool must not be **Off**. Fixed inputs must be equal, and only the listed variable inputs may be added. Any other call is refused like every step that needs approval, and the run reports it.
+**During a run.** The trigger message tells the run its approved actions with their exact inputs. [`approvedForTask`](../apps/web/agent/lib/scheduled-consent-run.ts) reads everything again for each call. The task must be active, or be the one-off that is running. The account must be active with the same grant, the approver must still be a member who can use it, and the tool must not be **Off**. Fixed inputs must be equal, and only the listed variable inputs may be added. Any other call is refused like every step that needs approval, and the run reports it. An approval has no limit within a run, and the card says that a run may use it more than once.
+
+**Who can change them.** Only a person who manages the task: its creator or an admin. A member who may only pause a team task cannot pass `actions`, not even an empty list.
 
 **What ends an approval.** [`endsConsents`](../apps/web/agent/lib/scheduled-consent.ts) decides for edits in chat and in the console. An approval that ends is deleted from [`reminder_tool_consent`](architecture.md#data-model), in the same transaction as the change:
 
 | Change | Approved actions |
 | --- | --- |
 | New instruction or visibility | End, unless the same chat edit lists them again on its card |
-| New schedule or destination by the approver | Stay. A card for the edit shows them again. |
+| New schedule or destination by the approver | Stay. A card for the edit shows them again, except in a room with outsiders. |
 | New schedule or destination by someone else | End |
-| Rename, pause, resume | Stay |
+| Rename, pause, resume, or a save with the same schedule | Stay |
 | `actions: []` in `update_scheduled_task` | End, without a card |
 | Cancel | End |
 | Duplicate | The copy has none |
 | Account disconnected, or the approver leaves the team | End |
-| Account reconnected, or the approver loses access to it | No longer count |
+| Account reconnected, the approver loses access to it, or its tool is set to **Ask** and the approver does not manage it | No longer count |
 
 `list_scheduled_tasks` shows the approved actions of each task in the shape `update_scheduled_task` accepts. They follow the instruction's visibility and are never shown in external rooms.
 

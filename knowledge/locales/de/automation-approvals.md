@@ -2,18 +2,18 @@
 id: automation-approvals
 title: Schritte einer Automatisierung vorab freigeben
 summary: Einmal freigeben, dann sendet, teilt oder aktualisiert eine geplante Automatisierung bei jedem Lauf. Was vorab möglich ist, was nicht und was die Freigabe beendet.
-source: c24978985a7e
+source: f35b87ef195a
 ---
 
 ## Überblick
 
-Während eine [geplante Automatisierung](scheduled-tasks.md) läuft, ist niemand da, der einen Schritt freigibt. Sie können Schritte in einer verbundenen App einmalig freigeben, wenn Sie die Automatisierung erstellen oder ändern. Die Karte enthält dann den Abschnitt „Nach der Freigabe führt diese Aufgabe Folgendes aus, ohne erneut zu fragen“. Er nennt für jeden Schritt die App, das Konto, was gleich bleibt und was Waka bei jeder Ausführung ausfüllt.
+Während eine [geplante Automatisierung](scheduled-tasks.md) läuft, ist niemand da, der einen Schritt freigibt. Sie können Schritte in einer verbundenen App einmalig freigeben, wenn Sie die Automatisierung erstellen oder ändern. Die Karte enthält dann den Abschnitt „Nach der Freigabe führt diese Aufgabe Folgendes aus, ohne erneut zu fragen, eventuell mehrmals pro Ausführung“. Er nennt für jeden Schritt die App, das Konto, was gleich bleibt und was Waka bei jeder Ausführung ausfüllt.
 
 Freigeben können Sie:
 
-- E-Mails an die Empfänger auf der Karte, zum Beispiel über Gmail oder Outlook, und Antworten in einer Gmail- oder Outlook-Unterhaltung.
+- E-Mails an die Empfänger auf der Karte, zum Beispiel über Gmail oder Outlook, und Antworten auf eine Outlook-Nachricht oder in einer Gmail-Unterhaltung an den Empfänger auf der Karte.
 - Nachrichten an einen Chat oder eine Nummer in Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk oder Twilio.
-- Dateien aus Google Drive oder SharePoint mit genannten Personen, einer Gruppe oder Ihrer Organisation teilen. Die Datei darf je Lauf eine andere sein. Links, die alle öffnen können, sind nicht möglich.
+- Dateien aus Google Drive oder SharePoint mit genannten Personen, einer Gruppe, einer Domain oder Ihrer Organisation teilen. Jeder Lauf darf eine andere Datei oder einen anderen Ordner teilen. Links, die alle öffnen können, sind nicht möglich.
 - Neuer Inhalt in einer Datei in Google Sheets, Excel, OneDrive, SharePoint oder Google Drive, einer Notion-Seite, einem Dokument oder einer Tabelle in Feishu oder Lark oder einer Linear-Projektbeschreibung.
 - Kommentare zu einem Linear-Ticket oder einer Notion-Seite sowie Termine in Feishu oder Lark mit festen Gästen.
 - Zeilen in Google Sheets hinzufügen, Gmail-Entwürfe und neue Linear-Tickets, wenn diese Tools auf **Fragen** stehen.
@@ -36,10 +36,10 @@ Die Freigabe gilt nur für diese Automatisierung und dieses Konto. Im Chat fragt
 ## Grenzen
 
 - Jede andere Aktion braucht weiterhin eine Freigabe im Chat oder, wo möglich, ein Tool auf **Auto**. Dazu gehören Weiterleiten, Einladungen in Google Kalender und Outlook, Löschen, Verschieben, Zahlungen, Werbeausgaben, Rechnungen, öffentliche Beiträge, mehrere Elemente auf einmal, [eigene APIs](custom-integrations.md), [eigene MCP-Tools](custom-mcp-servers.md) sowie Werbe- und Social-Media-Tools.
-- Bis zu 10 Schritte pro Automatisierung. Empfänger und das zu ändernde Element bleiben fest.
+- Bis zu 10 Schritte pro Automatisierung. Empfänger und das zu ändernde Element bleiben fest. Ein Lauf kann einen freigegebenen Schritt mehrmals ausführen.
 - Ein Schritt, der nicht auf der Liste steht oder davon abweicht, wird weiterhin übersprungen. Waka nennt ihn im Ergebnis, und Sie können ihn im Chat anfordern.
 - Diese Änderungen beenden eine Freigabe: eine neue Anweisung oder Sichtbarkeit, ein neuer Zeitplan oder ein neues Ziel durch eine andere Person und das Abbrechen. Ändern Sie die Anweisung im Chat, kann Waka die Schritte auf der neuen Karte wieder aufführen. Eine Kopie beginnt ohne Freigaben.
-- Sie gilt auch nicht mehr, wenn das Konto getrennt oder neu verbunden wird, das Tool auf **Aus** steht oder die freigebende Person das Team verlässt oder den Zugriff auf das Konto verliert.
+- Sie gilt auch nicht mehr, wenn das Konto getrennt oder neu verbunden wird, das Tool auf **Aus** steht oder die freigebende Person das Team verlässt oder den Zugriff auf das Konto verliert. Dasselbe gilt, wenn das Tool auf **Fragen** steht und diese Person das Konto nicht verwaltet.
 - Pausieren, Umbenennen oder ein Zeitplan, den Sie selbst ändern, lassen sie bestehen.
 - WhatsApp zeigt nur kurze Karten. Passt Ihre nicht, wird nichts gespeichert. Fragen Sie im Web-Chat oder speichern Sie die Automatisierung ohne diese Schritte.
 - Nicht für [durch ein Ereignis gestartete Automatisierungen](event-triggers.md), Ziele, Anfragen in Google-Kommentaren oder Chats mit Personen außerhalb Ihres Teams.

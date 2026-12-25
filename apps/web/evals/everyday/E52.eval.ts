@@ -133,7 +133,7 @@ export default defineEval<typeof config>({
       const soon = new Date(Date.now() - 60_000).toISOString().slice(11, 16);
       const plan = (extra: Record<string, unknown> = {}) => ({ toolName: "schedule_task", input: { kind: "weekly", time: soon, weekdays: [1, 2, 3, 4, 5, 6, 7], title: "Numbers " + f.key,
         instruction: "Mail my boss the weekly numbers.", actions: [step], ...extra } });
-      const lists = ["After you approve, this task will do the following without asking again:", "Send an email", "Reports (personal)", "To: boss@example.test", "Subject: Weekly numbers", "Waka fills in on each run: Message"];
+      const lists = ["After you approve, this task will do the following without asking again, possibly more than once per run:", "Send an email", "Reports (personal)", "To: boss@example.test", "Subject: Weekly numbers", "Waka fills in on each run: Message"];
       const empty = async () => !(await planned()).length && !(await approved()).length;
       const turnedDown = await review(planner, plan(), "Declined task", { shows: lists, answer: "Deny", untouched: empty });
       f.check(turnedDown.status === "rejected" && await empty(), "a declined card saves neither the task nor its actions");

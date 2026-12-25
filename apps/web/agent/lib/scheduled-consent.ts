@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { scheduleFromColumns } from "@waka/db/reminder-schedule";
 
 import { words } from "./connector-approval";
 import { sensitive } from "./connector-approval-copy";
@@ -52,8 +53,9 @@ export const consentRules: Record<string, ConsentRule> = {
   ...feishuAndLark("send_mail", smtpEmail),
   "zoho_mail.send_message": email(["toAddress"], ["subject", "content", "attachments"]),
 
-  "gmail.reply_email": reply(["threadId"], ["body", "attachments"]),
-  "gmail.reply_to_thread": reply(["threadId"], ["body", "messageBody", "attachments"]),
+  // Without a recipient, Gmail answers whoever wrote last in the thread, so the card has to name one.
+  "gmail.reply_email": reply(["to"], ["body", "attachments"]),
+  "gmail.reply_to_thread": reply(["to", "recipientEmail"], ["body", "messageBody", "attachments"]),
   "outlook.reply_email": reply(["messageId"], ["comment", "body"]),
   "slack.reply_message": reply(["channelId"], ["text"]),
   "slackbot.reply_message": reply(["channelId"], ["text"]),
@@ -181,12 +183,13 @@ export function matchesConsent(action: Record<string, unknown>, actionId: string
 
 /** An edit that ends the task's approvals: they were given for that instruction, those readers and that person's schedule. */
 export function endsConsents(
-  before: { instruction: string; visibility: string; chatId: string | null },
+  before: Parameters<typeof scheduleFromColumns>[0] & { instruction: string; visibility: string; chatId: string | null },
   patch: { instruction?: string; visibility?: string; chatId?: string | null; schedule?: unknown },
   approverIds: readonly string[], editorId: string | null,
 ) {
   if (patch.instruction !== undefined && patch.instruction !== before.instruction) return true;
   if (patch.visibility !== undefined && patch.visibility !== before.visibility) return true;
-  const rescheduled = patch.schedule !== undefined || (patch.chatId !== undefined && patch.chatId !== before.chatId);
+  // The console's form sends the schedule with every save.
+  const rescheduled = (patch.schedule !== undefined && !isDeepStrictEqual(patch.schedule, scheduleFromColumns(before))) || (patch.chatId !== undefined && patch.chatId !== before.chatId);
   return rescheduled && approverIds.some(id => id !== editorId);
 }

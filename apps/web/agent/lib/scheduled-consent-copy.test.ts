@@ -18,7 +18,7 @@ const section = (consents: ShownConsent[], locale: Locale = "en", channel = "wak
 
 test("the card names the action, account, exact contents and what a run fills in", () => {
   assert.deepEqual(section([mail]), [
-    "After you approve, this task will do the following without asking again:",
+    "After you approve, this task will do the following without asking again, possibly more than once per run:",
     "• Gmail · Send an email · work@example.test (personal)",
     "To: boss@example.test / team@example.test",
     "Subject: Weekly report",
@@ -28,7 +28,7 @@ test("the card names the action, account, exact contents and what a run fills in
 });
 
 test("every language has the whole section", () => {
-  assert.equal(section([mail], "zh")[0], "批准后，这个任务会直接做下面的事，不再问你：");
+  assert.equal(section([mail], "zh")[0], "批准后，这个任务每次运行都会直接做下面的事，可能不止一次，不再问你：");
   const seen = new Set<string>();
   for (const locale of LOCALES) {
     const lines = section([mail, share], locale);
@@ -44,6 +44,8 @@ test("every language has the whole section", () => {
 
 test("a shared file says who can open it", () => {
   assert.deepEqual(section([share]).slice(2, 4), ["Who can open it: Everyone in the group named (group)", "What they can do: View (reader)"]);
+  // The domain can be another company's.
+  assert.equal(section([{ ...share, fixed: { type: "domain", role: "reader", domain: "partner.example" } }])[2], "Who can open it: Everyone at the domain named (domain)");
 });
 
 test("an account that is one chat says so, and a changed page keeps the tool's name", () => {

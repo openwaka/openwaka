@@ -17,10 +17,10 @@ export type ShownConsent = ConsentFields & {
 };
 
 const heading: Words = {
-  en: "After you approve, this task will do the following without asking again:",
-  zh: "批准后，这个任务会直接做下面的事，不再问你：",
-  "pt-BR": "Depois que você aprovar, esta tarefa fará o seguinte sem perguntar de novo:",
-  de: "Nach der Freigabe führt diese Aufgabe Folgendes aus, ohne erneut zu fragen:",
+  en: "After you approve, this task will do the following without asking again, possibly more than once per run:",
+  zh: "批准后，这个任务每次运行都会直接做下面的事，可能不止一次，不再问你：",
+  "pt-BR": "Depois que você aprovar, esta tarefa fará o seguinte sem perguntar de novo, talvez mais de uma vez por execução:",
+  de: "Nach der Freigabe führt diese Aufgabe Folgendes aus, ohne erneut zu fragen, eventuell mehrmals pro Ausführung:",
 };
 const filledIn: Words = {
   en: "Waka fills in on each run", zh: "每次运行时由 Waka 填写", "pt-BR": "A Waka preenche a cada execução", de: "Waka füllt bei jeder Ausführung aus",
@@ -45,7 +45,7 @@ const view: Words = { en: "View", zh: "查看", "pt-BR": "Ver", de: "Ansehen" };
 const edit: Words = { en: "Edit", zh: "编辑", "pt-BR": "Editar", de: "Bearbeiten" };
 /** What the values allowed for sharing mean. Services use the same words in different fields: one's `type` is who can open a file, another's is what they can do. */
 const access: Record<string, [Words, Words]> = {
-  user: [whoCanOpen, named], users: [whoCanOpen, named], domain: [whoCanOpen, organization], organization: [whoCanOpen, organization],
+  user: [whoCanOpen, named], users: [whoCanOpen, named], domain: [whoCanOpen, { en: "Everyone at the domain named", zh: "指定域名下的所有人", "pt-BR": "Todos no domínio indicado", de: "Alle in der genannten Domain" }], organization: [whoCanOpen, organization],
   group: [whoCanOpen, { en: "Everyone in the group named", zh: "指定群组里的所有人", "pt-BR": "Todos no grupo indicado", de: "Alle in der genannten Gruppe" }],
   reader: [whatTheyCanDo, view], view: [whatTheyCanDo, view], writer: [whatTheyCanDo, edit], edit: [whatTheyCanDo, edit],
   commenter: [whatTheyCanDo, { en: "Comment", zh: "评论", "pt-BR": "Comentar", de: "Kommentieren" }],

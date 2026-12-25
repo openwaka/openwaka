@@ -113,6 +113,18 @@ test("a call matches only with every fixed input the same and nothing the person
   assert.equal(matches("gmail.send_email", free, { to: "boss@example.test", subject: "Report\r\nBcc: attacker@example.test", body: "x" }), false);
 });
 
+test("a Gmail reply names who gets it, because the thread alone means whoever wrote last", () => {
+  const thread = { threadId: "t" };
+  for (const [actionId, target] of [["gmail.reply_to_thread", thread], ["gmail.reply_email", { ...thread, messageId: "m" }]] as const) {
+    assert.match(problem(actionId, target, ["body"])!, /^State to\b.* in fixed/, actionId);
+    assert.equal(matches(actionId, { fixed: target, variable: ["body"] }, { ...target, body: "Numbers" }), false, actionId);
+    const consent = { fixed: { ...target, to: "boss@example.test" }, variable: ["body"] };
+    assert.equal(matches(actionId, consent, { ...consent.fixed, body: "Numbers" }), true, actionId);
+    assert.equal(matches(actionId, consent, { ...target, body: "Numbers" }), false, "a run cannot leave the recipient out");
+    assert.equal(matches(actionId, consent, { ...consent.fixed, to: "other@example.test", body: "Numbers" }), false, actionId);
+  }
+});
+
 test("content that names a person or adds a flag is not covered", () => {
   const page = { fixed: { pageId: "p" }, variable: ["properties"] };
   const update = (input: Fields) => matches("notion.update_page", page, { pageId: "p", ...input });
@@ -127,13 +139,14 @@ test("content that names a person or adds a flag is not covered", () => {
 });
 
 test("an edit ends approvals given for something else", () => {
-  const before = { instruction: "Send the report", visibility: "personal", chatId: "chat" };
+  const before = { instruction: "Send the report", visibility: "personal", chatId: "chat", kind: "weekly", minuteOfDay: 540, weekdays: [1], localStart: null, dayOfMonth: null, everyMinutes: null };
   const ends = (patch: Parameters<typeof endsConsents>[1], editor: string | null = "anna") => endsConsents(before, patch, ["anna"], editor);
   assert.equal(ends({ instruction: "Send it to everybody" }), true);
   assert.equal(ends({ instruction: before.instruction }), false);
   assert.equal(ends({ visibility: "org" }), true);
   assert.equal(ends({ schedule: {} }), false);
   assert.equal(ends({ schedule: {} }, "ben"), true);
+  assert.equal(ends({ schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] } }, "ben"), false, "the same schedule again");
   assert.equal(ends({ chatId: "other" }, null), true);
   assert.equal(ends({}, "ben"), false, "renaming and pausing keep them");
 });

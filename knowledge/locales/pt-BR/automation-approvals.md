@@ -2,18 +2,18 @@
 id: automation-approvals
 title: Aprovar etapas de uma automação com antecedência
 summary: Aprove uma vez e a automação por horário envia, compartilha ou atualiza algo em cada execução. O que dá para aprovar antes, o que não dá e o que encerra a aprovação.
-source: c24978985a7e
+source: f35b87ef195a
 ---
 
 ## O que faz
 
-Ninguém está presente para aprovar uma etapa quando uma [automação por horário](scheduled-tasks.md) roda. Você pode aprovar etapas em um app conectado uma única vez, ao criar ou alterar a automação. O cartão ganha então a seção “Depois que você aprovar, esta tarefa fará o seguinte sem perguntar de novo”. Para cada etapa, ela mostra o app, a conta, o que não muda e o que a Waka preenche a cada execução.
+Ninguém está presente para aprovar uma etapa quando uma [automação por horário](scheduled-tasks.md) roda. Você pode aprovar etapas em um app conectado uma única vez, ao criar ou alterar a automação. O cartão ganha então a seção “Depois que você aprovar, esta tarefa fará o seguinte sem perguntar de novo, talvez mais de uma vez por execução”. Para cada etapa, ela mostra o app, a conta, o que não muda e o que a Waka preenche a cada execução.
 
 Você pode aprovar:
 
-- E-mails para os destinatários do cartão, por exemplo pelo Gmail ou Outlook, e respostas em uma conversa do Gmail ou Outlook.
+- E-mails para os destinatários do cartão, por exemplo pelo Gmail ou Outlook, e respostas a uma mensagem do Outlook ou, em uma conversa do Gmail, ao destinatário do cartão.
 - Mensagens para um chat ou número no Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk ou Twilio.
-- Compartilhar arquivos do Google Drive ou SharePoint com pessoas indicadas, um grupo ou sua organização. O arquivo pode mudar a cada execução. Links que qualquer pessoa abre não são possíveis.
+- Compartilhar arquivos do Google Drive ou SharePoint com pessoas indicadas, um grupo, um domínio ou sua organização. Cada execução pode compartilhar um arquivo ou uma pasta diferente. Links que qualquer pessoa abre não são possíveis.
 - Novo conteúdo em um arquivo do Google Sheets, Excel, OneDrive, SharePoint ou Google Drive, uma página do Notion, um documento ou planilha do Feishu ou Lark, ou a descrição de um projeto do Linear.
 - Comentários em uma tarefa do Linear ou página do Notion, e eventos do Feishu ou Lark com convidados fixos.
 - Adicionar linhas no Google Sheets, rascunhos do Gmail e novas tarefas no Linear, se essas ferramentas estiverem em **Perguntar**.
@@ -36,10 +36,10 @@ A aprovação vale só para esta automação e esta conta. No chat, a Waka conti
 ## Limites
 
 - Qualquer outra ação ainda precisa de aprovação no chat, ou da ferramenta em **Auto** quando isso é possível. Isso inclui encaminhar, convites do Google Agenda e do Outlook, excluir, mover, pagamentos, gastos com anúncios, notas fiscais, publicações, vários itens de uma vez, [APIs personalizadas](custom-integrations.md), [ferramentas MCP personalizadas](custom-mcp-servers.md) e ferramentas de anúncios ou redes sociais.
-- Até 10 etapas por automação. Os destinatários e o item a alterar ficam fixos.
+- Até 10 etapas por automação. Os destinatários e o item a alterar ficam fixos. Uma execução pode realizar a mesma etapa mais de uma vez.
 - Uma etapa fora da lista, ou diferente dela, continua sendo pulada. A Waka avisa no resultado, e você pode pedi-la no chat.
 - Encerram a aprovação: mudar a instrução ou quem pode ver a automação, outra pessoa mudar o horário ou o destino, e cancelar. Quando você muda a instrução no chat, a Waka pode listar as etapas de novo no novo cartão. Uma cópia começa sem aprovações.
-- Ela também deixa de valer quando a conta é desconectada ou reconectada, a ferramenta passa para **Desativar**, ou quem aprovou sai da equipe ou perde o acesso à conta.
+- Ela também deixa de valer quando a conta é desconectada ou reconectada, a ferramenta passa para **Desativar**, ou quem aprovou sai da equipe ou perde o acesso à conta. O mesmo vale quando a ferramenta passa para **Perguntar** e essa pessoa não gerencia a conta.
 - Pausar, renomear ou mudar você mesmo o horário mantém a aprovação.
 - O WhatsApp só mostra cartões curtos. Se o seu não couber, nada é salvo. Peça no chat na web ou salve a automação sem essas etapas.
 - Não vale para [automações iniciadas por um evento](event-triggers.md), metas, pedidos em comentários do Google nem conversas com pessoas de fora da equipe.

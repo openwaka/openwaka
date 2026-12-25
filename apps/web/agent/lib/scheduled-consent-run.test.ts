@@ -7,6 +7,7 @@ import { createReminder, db, ensureChat, setConnectionToolPolicy, tables, transa
 import { makeTestMember, makeTestUser } from "@waka/db/testing";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { getReminderDetailForOrg, updateReminderForOrg } from "../../lib/api/reminders-api";
 import { cancelTrackedReminder, editTrackedReminder } from "../../lib/reminder-analytics";
 import { connectorTools } from "../tools/connectors";
 import { reminderTools } from "../tools/reminders";
@@ -30,7 +31,7 @@ const catalog = [
 ];
 const report = { actionId: send, fixed: { to: "boss@example.test", subject: "Weekly report" }, variable: ["body"] };
 const call = { actionId: send, input: { to: "boss@example.test", subject: "Weekly report", body: "All good" } };
-const heading = /After you approve, this task will do the following without asking again:/;
+const heading = /After you approve, this task will do the following without asking again, possibly more than once per run:/;
 after(() => db.$client.end());
 
 async function setup(t: TestContext) {
@@ -270,6 +271,109 @@ test("an edit keeps, shows or drops the approvals", async t => {
   const none = await s.update({ id, actions: [] });
   assert.equal(await none.request(), "not-applicable", "taking approvals away needs none");
   await none.unapproved();
+  assert.deepEqual(await s.held(id), []);
+});
+
+test("a member who may only pause a teammate's task cannot change its approved actions", async t => {
+  const s = await setup(t);
+  await s.account("team@example.test", "team");
+  const { id } = await s.saved([report], { visibility: "org" });
+  const held = await s.held(id);
+  const userId = await makeTestUser();
+  t.after(() => db.delete(tables.user).where(eq(tables.user.id, userId)));
+  await makeTestMember(s.f.orgId, userId);
+  const memberId = `m-${s.f.orgId}-${userId}`;
+  const threadId = webThreadId(memberId);
+  await ensureChat({ platform: "web", channelId: threadId, threadRootId: memberId, organizationId: s.f.orgId, chatType: "p2p" });
+  const current = memberAuth("waka-web", { orgId: s.f.orgId, userId, memberId }, { webThreadId: threadId });
+  const chat = { ...s.chat, session: { ...s.chat.session, auth: { current, initiator: current } }, channel: { metadata: { threadId } } };
+  const update = async (input: Record<string, unknown>) => approvalCard((await s.tools(chat)).update_scheduled_task, { id, ...input }, chat);
+  const other = { ...report, fixed: { to: "someone@example.test", subject: "Weekly report" } };
+  for (const input of [{ actions: [] }, { status: "paused", actions: [] }, { status: "paused", actions: [other] }]) {
+    const card = await update(input);
+    assert.match(await card.denial(), /This task is unchanged/, JSON.stringify(input));
+    await assert.rejects(card.unapproved(), /This task is unchanged/, JSON.stringify(input));
+    assert.deepEqual(await s.held(id), held);
+  }
+  assert.equal((await db.query.reminder.findFirst({ where: { id } }))!.status, "active");
+  // An admin who loses the role between the card and the save is stopped by the check on the locked row.
+  const setRole = (role: string) => db.update(tables.member).set({ role }).where(eq(tables.member.id, memberId));
+  await setRole("admin");
+  const late = await update({ status: "paused", actions: [other] });
+  await late.approve();
+  await setRole("member");
+  await assert.rejects(late.execute(), /unchanged|not found/);
+  assert.deepEqual(await s.held(id), held);
+  const pause = await update({ status: "paused" });
+  assert.equal(await pause.request(), "not-applicable");
+  await pause.unapproved();
+  assert.deepEqual(await s.held(id), held, "pausing itself stays possible and keeps them");
+});
+
+test("saving the console's form with the same schedule keeps the approvals", async t => {
+  const s = await setup(t);
+  await s.account("team@example.test", "team");
+  const userId = await makeTestUser();
+  t.after(() => db.delete(tables.user).where(eq(tables.user.id, userId)));
+  await makeTestMember(s.f.orgId, userId);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, userId));
+  const admin = { organizationId: s.f.orgId, userId, role: "admin", source: "web" } as unknown as Parameters<typeof updateReminderForOrg>[0];
+  const at = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 16).replace("T", " ");
+  const none = { time: undefined, weekdays: undefined };
+  for (const schedule of [{}, { ...none, kind: "once", at }, { kind: "monthly", weekdays: undefined, dayOfMonth: 3 }, { ...none, kind: "interval", everyMinutes: 60 }]) {
+    const { id } = await s.saved([report], { visibility: "org", ...schedule });
+    const task = (await getReminderDetailForOrg(admin, id))!;
+    const save = (more: object) => updateReminderForOrg(admin, id, { title: task.title, instruction: task.instruction, schedule: task.schedule, ...more });
+    assert.equal((await save({ title: "Renamed" })).ok, true);
+    assert.equal((await s.held(id)).length, 1, task.schedule!.kind);
+    assert.equal((await save({ schedule: { kind: "weekly", time: "10:30", weekdays: [2] } })).ok, true);
+    assert.deepEqual(await s.held(id), [], task.schedule!.kind);
+  }
+});
+
+test("a person's edit keeps what an admin approved", async t => {
+  const s = await setup(t);
+  const account = await s.account("team@example.test", "team");
+  const { id } = await s.saved([report], { visibility: "org" });
+  const admin = await makeTestUser();
+  t.after(() => db.delete(tables.user).where(eq(tables.user.id, admin)));
+  await makeTestMember(s.f.orgId, admin);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, admin));
+  await s.hold(id, [{ ...(await s.held(id))[0]!, approvedByUserId: admin }]);
+  await s.policy(account, send, "ask");
+  await s.role("member");
+  await (await s.update({ id, status: "paused" })).unapproved();
+  const resume = await s.update({ id, status: "active" });
+  assert.match(await resume.approve(), heading);
+  await resume.execute();
+  assert.equal((await s.held(id))[0]!.approvedByUserId, admin);
+});
+
+test("a room with outsiders never hears what a task was approved to do", async t => {
+  const s = await setup(t);
+  await s.account("team@example.test", "team");
+  const room = { ...s.f.makeContext("CPUBLIC"), getToken: async () => ({}) };
+  const card = await s.create([report], {}, room);
+  await card.approve();
+  const { task: { id } } = await card.execute() as { task: { id: string } };
+  s.f.room.external = true;
+  // The property mock of slackWorkspace restores the environment.
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = s.f.orgId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: s.f.orgId, slackTeamId: room.channel.metadata.teamId, slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto",
+  });
+  const edit = async (input: Record<string, unknown>) => {
+    const update = await approvalCard((await s.tools(room)).update_scheduled_task, { id, ...input }, room);
+    const text = await update.approve();
+    return JSON.stringify([text, await update.execute()]);
+  };
+  const silent = /boss@example\.test|Weekly report|gmail/;
+  const moved = await edit({ schedule: { kind: "weekly", time: "11:00", weekdays: [3] } });
+  assert.doesNotMatch(moved, silent);
+  assert.equal((await s.held(id)).length, 1, "the person who approved them moved the task");
+  const reworded = await edit({ instruction: "Send the numbers." });
+  assert.match(reworded, /ended approvals/);
+  assert.doesNotMatch(reworded, silent);
   assert.deepEqual(await s.held(id), []);
 });
 

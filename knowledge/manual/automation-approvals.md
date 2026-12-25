@@ -13,13 +13,13 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Nobody is there to approve a step while a [scheduled automation](scheduled-tasks.md) runs. You can approve steps in a connected app once, when you create or change the automation. The card then has a section “After you approve, this task will do the following without asking again”. For each step it shows the app, the account, what stays the same and what Waka fills in on each run.
+Nobody is there to approve a step while a [scheduled automation](scheduled-tasks.md) runs. You can approve steps in a connected app once, when you create or change the automation. The card then has a section “After you approve, this task will do the following without asking again, possibly more than once per run”. For each step it shows the app, the account, what stays the same and what Waka fills in on each run.
 
 You can approve:
 
-- Emails to the recipients on the card, for example from Gmail or Outlook, and replies in one Gmail or Outlook conversation.
+- Emails to the recipients on the card, for example from Gmail or Outlook, and replies to one Outlook message, or in one Gmail conversation to the recipient on the card.
 - Messages to one chat or number in Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk or Twilio.
-- Sharing Google Drive or SharePoint files with named people, a group or your organization. The file may differ on each run. Links anyone can open are not possible.
+- Sharing Google Drive or SharePoint files with named people, a group, a domain or your organization. Each run may share a different file or folder. Links anyone can open are not possible.
 - New content in one Google Sheets, Excel, OneDrive, SharePoint or Google Drive file, one Notion page, one Feishu or Lark document or sheet, or one Linear project description.
 - Comments on one Linear issue or Notion page, and Feishu or Lark events with fixed guests.
 - Adding rows in Google Sheets, Gmail drafts and new Linear issues, if those tools are set to **Ask**.
@@ -42,10 +42,10 @@ Your approval counts for this automation and this account only. In chat, Waka st
 ## Limits and boundaries
 
 - Every other action still needs approval in chat, or its tool set to **Auto** where that is possible. This includes forwarding, Google and Outlook calendar invitations, deleting, moving, payments, ad spending, invoices, public posts, several items at once, [custom APIs](custom-integrations.md), [custom MCP tools](custom-mcp-servers.md), and ad or social media tools.
-- Up to 10 steps per automation. Recipients and the item to change stay fixed.
+- Up to 10 steps per automation. Recipients and the item to change stay fixed. A run may take an approved step more than once.
 - A step that is not on the list, or differs from it, is still skipped. Waka names it in its report, and you can ask for it in chat.
 - These end an approval: changing the instruction or who can see the automation, someone else changing its schedule or destination, and cancelling. When you change the instruction in chat, Waka can list the steps again on the new card. A copy starts without approvals.
-- It also stops counting when the account is disconnected or reconnected, its tool is set to **Off**, or the person who approved leaves the team or loses access to the account.
+- It also stops counting when the account is disconnected or reconnected, its tool is set to **Off**, or the person who approved leaves the team or loses access to the account. The same applies when the tool is set to **Ask** and that person does not manage the account.
 - Pausing, renaming or changing the schedule yourself keeps it.
 - WhatsApp shows only short cards. If yours does not fit, nothing is saved. Ask in web chat, or save the automation without these steps.
 - Not for [automations started by an event](event-triggers.md), goals, requests in Google comments, or chats with people outside your team.

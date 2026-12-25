@@ -46,7 +46,7 @@ import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
-import { approvedForTask } from "../lib/scheduled-consent-run";
+import { approvedForTask, approverMayUse } from "../lib/scheduled-consent-run";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
@@ -720,14 +720,15 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
 
   /** The approvals a task keeps through this edit, as its card shows them again. One that no longer counts is dropped. */
   async function keptTaskActions(auth: MemberAuth, consents: TaskConsent[], signal: AbortSignal): Promise<ReviewedTaskAction[]> {
-    const { orgId, userId } = await requireMember(auth);
+    const { orgId } = await requireMember(auth);
     const kept: ReviewedTaskAction[] = [];
     for (const consent of consents) {
       const row = await db.query.connection.findFirst({ where: { id: consent.connectionId, organizationId: orgId }, columns: { provider: true } });
-      const [account] = row ? await listConnectionAccounts(orgId, row.provider, userId, consent.connectionId) : [];
-      if (account?.status !== "active" || account.connectedAccountId !== consent.connectedAccountId) continue;
+      const [account] = row ? await listConnectionAccounts(orgId, row.provider, consent.approvedByUserId, consent.connectionId) : [];
+      // Whoever edits the task, the approval stays that of the person who gave it.
+      if (!account || !await approverMayUse(consent, orgId, account, [consent.actionId])) continue;
       const policy = await readConnectionToolPolicy(account.id, consent.actionId);
-      if (policy === "off" || (policy === "ask" && !await managesAccount(auth, account))) continue;
+      if (policy === "off") continue;
       const { action } = await getAction(consent.actionId, signal);
       const rule = consentRule(consent.actionId);
       if (rule && !consentProblem(rule, consent)) kept.push({ consent, action, account, policy });

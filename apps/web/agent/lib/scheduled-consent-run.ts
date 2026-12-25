@@ -16,7 +16,7 @@ async function consentingTask(auth: MemberAuth) {
 }
 
 /** The person who approved must still be able to use this account themselves, with the grant they saw. */
-async function approverMayUse(consent: TaskConsent, organizationId: string, account: ConnectionAccount, actionIds: string[]) {
+export async function approverMayUse(consent: TaskConsent, organizationId: string, account: ConnectionAccount, actionIds: string[]) {
   const userId = consent.approvedByUserId;
   const member = await db.query.member.findFirst({ where: { organizationId, userId }, columns: { role: true } });
   if (!member) return false;

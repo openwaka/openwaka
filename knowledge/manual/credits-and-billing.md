@@ -26,7 +26,7 @@ Unlock steps in any order. Earned credits stay if you disconnect an app or a mem
 
 ## Availability and prerequisites
 
-Billing is on at openwaka.com. With billing off, usage is unmetered. Credits and Billing are hidden and no top-up is needed. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, you can check usage and the operator adds credits.
+Billing is on at openwaka.com. With billing off, usage is unmetered, and credits and Billing are hidden. Outside services may still charge. Plans, top-ups and invoices require Stripe. Without it, you can check usage and the operator adds credits.
 
 The account menu shows the team balance. In Settings, open Billing. Overview shows rolled-over, monthly plan, top-up and free credits, expiry or reset dates and an estimate based on the last 7 days. Everyone sees the plan, monthly credits and renewal or end date. Admins manage plans, purchases, auto top-ups and invoices.
 
@@ -43,15 +43,15 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - Credits expiring soonest are used first, followed by top-ups and then free credits.
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.
 - Cancelling: the Team plan continues to the end of the period. Plan and rolled-over credits stop then; top-up credits stay. Changing the card or payment method and cancelling go through Stripe's billing portal.
-- Members who run low choose Ask an admin for more, or [ask Waka in chat](change-settings-in-chat.md) and confirm. Waka emails the team's admins who have a verified email address. Each member can send one request every 10 minutes.
+- Members who run low choose Ask an admin for more, or [ask Waka in chat](change-settings-in-chat.md) and confirm. Waka emails team admins with a verified email address. Each member can send one request every 10 minutes.
 - See [Top-ups and Slack alerts for admins](top-ups.md).
 
 ## Limits and boundaries
 
-- At zero credits Waka pauses, including balance checks. Ongoing work stops at the next step with a notice; after a top-up, ask Waka to continue. New requests point admins to Billing (in Teams, a private **Add credits** button) and members to an admin.
+- At zero credits Waka pauses until credits are added, including balance checks. Ongoing work stops at the next step with a notice; after a top-up, ask Waka to continue. New requests point admins to Billing (in Teams, a private **Add credits** button) and members to an admin.
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry after it finishes or add credits.
 - At zero, Waka skips scheduled runs permanently and notifies the task creator.
-- Waka works again once credits are added.
+- Unfinished videos and similar jobs hold credits. Billing shows what you can use now.
 - While a Team renewal invoice is unpaid, Waka grants only a limited temporary grace (10% of the plan's monthly credits, capped at US$25) for up to 7 days and shows a banner with the deadline on Billing. Paying the invoice adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused grace expires. A partial refund or payment dispute limits the remaining credits from that invoice to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.
 - Asking an admin for credits needs email set up on the installation and an admin with a verified email.
 - A team with a pending or active Stripe subscription or an unpaid Pix upgrade invoice cannot be deleted (including via solo-admin account deletion) until the subscription is cancelled on Billing; see [Data and privacy](data-and-privacy.md).

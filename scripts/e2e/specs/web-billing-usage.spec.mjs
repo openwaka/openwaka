@@ -162,6 +162,12 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
     await noCurrency(self);
   }
   await capture(self, "member-routines", "Members see their own costs and personal task names alongside the shared balance.");
+  // A video still being made holds 400 of the team's 5,000 credits.
+  await t.query(`INSERT INTO aisa_async_job ("jobId", "organizationId", status, "heldMicros") VALUES ($1,$2,'pending',1000000)`, [randomUUID(), team.id]);
+  await self.goto("/billing");
+  await self.getByText("You can use 4,600 now.").waitFor();
+  await noCurrency(self);
+  await capture(self, "billing-on-hold", "Billing says what is left to use while an unfinished job holds credits.");
   await self.goto("/account?tab=usage");
   await self.getByRole("heading", { name: "When you work" }).waitFor();
   await self.getByRole("region", { name: "Models" }).waitFor();

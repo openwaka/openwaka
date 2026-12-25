@@ -2,7 +2,7 @@
 id: memory
 title: Was Waka sich merkt
 summary: Waka behält kurze, dauerhafte Fakten im Team-, persönlichen, Kanal- und Aufgaben-Gedächtnis. Welche gelten, hängt vom Chat ab.
-source: 322fddbcbf43
+source: 2f9f234b46eb
 ---
 
 ## Überblick

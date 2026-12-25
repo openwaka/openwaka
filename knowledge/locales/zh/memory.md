@@ -2,7 +2,7 @@
 id: memory
 title: Waka 会记住什么
 summary: Waka 把简短、长期有效的信息存在团队、个人、频道和任务记忆里，具体用哪些取决于在哪个聊天里。
-source: 322fddbcbf43
+source: 2f9f234b46eb
 ---
 
 ## 功能说明

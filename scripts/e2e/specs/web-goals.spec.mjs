@@ -384,7 +384,8 @@ test("goals: from the first sentence to the result", async (t) => {
     const progress = "6 of 10 interviews booked. Five [cafés](https://paperkite.example/cafés) have not replied.";
     await board(goalId, {
       progress, waitingFor: "Robin can only do Saturday. Should I say yes?", waitingSince: hours(-2),
-      plan: PLAN.steps.slice(0, 3).map((step, i) => ({ step, done: i < 1 })), log: [{ at: new Date().toISOString(), text: "Interview 6 booked: Tess, January 6" }, { at: new Date().toISOString(), text: progress }],
+      plan: PLAN.steps.slice(0, 3).map((step, i) => ({ step, done: i < 1 })), log: [{ at: new Date().toISOString(), text: "Interview 6 booked: Tess, January 6" },
+        { at: new Date().toISOString(), text: "名单已交付（https://paperkite.example/p/list）。下一步：发邀请。" }, { at: new Date().toISOString(), text: progress }],
     });
     await page.goto(web.url + "/goals");
     const row = main.getByRole("link", { name: /Should I say yes\?/ });
@@ -398,6 +399,8 @@ test("goals: from the first sentence to the result", async (t) => {
     await chat.getByText("Robin can only do Saturday. Should I say yes? You wanted weekdays only.").waitFor({ timeout: 30_000 });
     t.assert.equal(await chat.getByText(/Robin can only do Saturday/).count(), 1, "what the goal waits for is not said again");
     await chat.getByText("Interview 6 booked: Tess, January 6").waitFor();
+    // An address in a Chinese sentence ends where the address does.
+    t.assert.equal(await chat.getByRole("link", { name: "https://paperkite.example/p/list", exact: true }).getAttribute("href"), "https://paperkite.example/p/list");
     t.assert.equal(await chat.getByRole("link", { name: "cafés", exact: true }).getAttribute("href"), "https://paperkite.example/caf%C3%A9s");
     await facts.getByText("Continues when you decide").waitFor();
     await t.screenshot(page, "question", { caption: "The open question in the conversation, with its answers under it." });

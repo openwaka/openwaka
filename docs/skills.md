@@ -75,6 +75,8 @@ The same files are the ones the console shows: a skill has no table, version or 
 
 Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Waka to load the skill with `eve__skill` before answering. In Slack, start with a mention of the OpenWaka bot, as in `@OpenWaka /weekly-sales-report summarize last week`. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
 
+The Skills page has a button for each [connected chat app](../apps/web/components/skill-channel-links.tsx) of the member. WhatsApp and Telegram open with the command typed in. A Slack link cannot carry text, so **Use in Slack** shows the message, copies it and opens the direct message. The text starts with `@Waka`, because Slack refuses to send a message that starts with a slash.
+
 In Web chat, the [command menu](../apps/web/app/api/orgs/%5BorgId%5D/skill-commands/route.ts) puts `/usage` first for admins. [Dispatch](../apps/web/agent/lib/skill-command.ts) uses the authenticated role to request `usage_balance` with an optional follow-up and a credits-only summary. This takes precedence over a shared `usage` skill. Other members and channels retain the shared command.
 
 Other commands must match a registered built-in, enabled team skill or enabled managed skill available to this team. Unrecognized commands pass through as ordinary messages. Telegram handles its existing `/start` account-linking command first.

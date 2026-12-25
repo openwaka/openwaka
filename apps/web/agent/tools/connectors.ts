@@ -51,6 +51,7 @@ import type { TaskConsent } from "../lib/scheduled-consent-store";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
 import { LOCALES, type Locale } from "../../lib/locale";
+import { chatPath } from "../../lib/org-link";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
 import { channelEvent, commentRun, isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
@@ -527,7 +528,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     requireConnectService(target.service);
     const { displayName, mode } = await inspectConnectable(orgId, target.service, ctx.abortSignal);
     if (mode === "web_only") {
-      const path = `/connector/${encodeURIComponent(target.service)}`;
+      const path = chatPath(`/connector/${encodeURIComponent(target.service)}`, orgId, ctx.session.auth.current?.authenticator);
       const base = appBaseURL(env);
       const url = base ? new URL(path, base).href : path;
       throw new Error(

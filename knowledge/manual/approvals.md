@@ -57,9 +57,9 @@ For one action, reply in your own words in the same chat. “Go ahead, send it�
 
 Say “let me approve first” to get a card for direct app actions.
 
-In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve.
+In shared threads, colleagues can read cards but not answer. Edits in followed Slack threads need no @Waka. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve.
 
-[Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
+Internal [Teams](channel-teams.md) rooms show cards where you ask, even for [posts elsewhere](teams-other-rooms.md). Others come by DM. DM Waka if one is missing. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 
@@ -67,7 +67,7 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. Check recipients and subjects. If shortened, choose **View all** in Slack or ask for the full text.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need approval.
-- Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Commits go one by one.
+- Review GitHub files by repository. Check paths, branch, commit message and overwrites or deletions. Contents are hidden. Commits go one by one.
 - Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.
 
 ## Common misconceptions

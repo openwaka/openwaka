@@ -578,7 +578,7 @@ export const runScheduledTask = defineTool({
   },
 });
 
-/** `allTeam` lists the team tasks every member sees on the Scheduled tasks page. In a shared room it leaves out instructions, which can name private chats. */
+/** `allTeam` lists the team tasks every member sees on the Automations page. In a shared room it leaves out instructions, which can name private chats. */
 export function listScheduledTasksTool(offerTeam: boolean) {
   const schema = z.object({
     ...(offerTeam && { savedResults: z.boolean().optional().describe("List only tasks with refused results and their run IDs for Send again."), allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
@@ -615,7 +615,7 @@ export function listScheduledTasksTool(offerTeam: boolean) {
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {
         tasks: actor.teamOnly ? tasks.map(task => ({ ...task, instruction: undefined })) : tasks, ...now, total,
-        ...(total > tasks.length && { more: "Only the first tasks are listed. The Scheduled tasks page shows all of them." }),
+        ...(total > tasks.length && { more: "Only the first tasks are listed. The Automations page shows all of them." }),
         ...(actor.teamOnly && { note: "Instructions are only shown in a direct chat." }),
       };
     },

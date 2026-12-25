@@ -9,11 +9,15 @@ import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 
-/** The latest user text in an AI Gateway language-model request. */
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
+function messageText(message) {
+  const content = Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
   return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+}
+
+/** The latest user text in an AI Gateway language-model request, skipping mid-turn harness announcements. */
+function lastUserText(prompt) {
+  const user = prompt.filter((message) => message.role === "user" && !messageText(message).includes("Grounding check for this research turn")).at(-1);
+  return user ? messageText(user) : "";
 }
 
 function finish(toolCalls, cost = "0.000080") {
@@ -155,14 +159,14 @@ test("web chat approves a scheduled task and shows its background result on the 
     }, { timeout: 60_000, message: "both web scheduled turns to settle" });
     const delivered = replies.filter({ hasText: result });
     // No reload: the open page rereads the history (every 30 s while visible).
-    await delivered.getByText(`Scheduled task “${title}”`, { exact: true }).waitFor({ timeout: 45_000 });
+    await delivered.getByText(`Automation “${title}”`, { exact: true }).waitFor({ timeout: 45_000 });
     t.assert.equal(await delivered.count(), 1);
     t.assert.equal(await replies.filter({ hasText: "The stock check is scheduled." }).count(), 1);
     t.assert.equal(await input.inputValue(), draft);
     await settlesAtBottom(page);
-    await t.screenshot(page, "scheduled-result-live", { caption: "A scheduled task's result appears in the open chat under a small label, without a reload; the unsent draft stays." });
+    await t.screenshot(page, "scheduled-result-live", { caption: "An automation's result appears in the open chat under a small label, without a reload; the unsent draft stays." });
     await page.reload();
-    await delivered.getByText(`Scheduled task “${title}”`, { exact: true }).waitFor();
+    await delivered.getByText(`Automation “${title}”`, { exact: true }).waitFor();
     t.assert.equal(await delivered.count(), 1);
     t.assert.equal(await replies.filter({ hasText: "Quiet check" }).count(), 0);
     const otherHistory = await fetch(web.url + "/eve/v1/web", { headers: { cookie: teammate.cookie } });
@@ -185,9 +189,9 @@ test("web chat approves a scheduled task and shows its background result on the 
     await zh.locator(".is-assistant").filter({ hasText: result }).first().waitFor({ timeout: 60_000 });
     await makeDue(task.id, 10);
     await tickSchedules();
-    await zh.locator(".is-assistant").getByText(`定时任务「${title}」`, { exact: true }).waitFor({ timeout: 75_000 });
+    await zh.locator(".is-assistant").getByText(`自动任务「${title}」`, { exact: true }).waitFor({ timeout: 75_000 });
     await settlesAtBottom(zh);
-    await t.screenshot(zh, "scheduled-result-live-zh", { caption: "中文用户的定时任务结果同样直接出现在打开着的聊天页，标签为「定时任务」。" });
+    await t.screenshot(zh, "scheduled-result-live-zh", { caption: "中文用户的自动任务结果同样直接出现在打开着的聊天页，标签为「自动任务」。" });
     t.assert.deepEqual(zh.errors, []);
 
     const failedTask = async (title, instruction) => {
@@ -205,7 +209,7 @@ test("web chat approves a scheduled task and shows its background result on the 
     await zh.reload();
     await zh.getByText(zhNotice, { exact: true }).waitFor({ timeout: 60_000 });
     await settlesAtBottom(zh);
-    await t.screenshot(zh, "scheduled-failure-zh", { caption: "定时任务运行出错时，目标聊天收到一条中文提示。" });
+    await t.screenshot(zh, "scheduled-failure-zh", { caption: "自动任务运行出错时，目标聊天收到一条中文提示。" });
 
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", owner.userId]);
     await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);
@@ -1042,7 +1046,7 @@ test("personal scheduled tasks share web chat context without leaking across con
 
     await page.reload();
     const personalBubble = replies.filter({ hasText: personalReply });
-    await personalBubble.getByText("Scheduled task “Personal followup”", { exact: true }).waitFor({ timeout: 30_000 });
+    await personalBubble.getByText("Automation “Personal followup”", { exact: true }).waitFor({ timeout: 30_000 });
     t.assert.equal(await personalBubble.count(), 1);
     t.assert.equal(await replies.filter({ hasText: followUpReply }).count(), 1);
 
@@ -1074,11 +1078,11 @@ test("personal scheduled tasks share web chat context without leaking across con
 
     await page.reload();
     const teamBubble = replies.filter({ hasText: teamReply });
-    await teamBubble.getByText("Scheduled task “Team isolated check”", { exact: true }).waitFor({ timeout: 30_000 });
+    await teamBubble.getByText("Automation “Team isolated check”", { exact: true }).waitFor({ timeout: 30_000 });
     t.assert.equal(await teamBubble.count(), 1);
     t.assert.equal(await replies.filter({ hasText: `LEAKED ${secretCode}` }).count(), 0);
     await t.screenshot(page, "shared-and-isolated-scheduled-chat", {
-      caption: "个人定时任务复用原聊天上下文且并发不串流，团队定时任务保持独立隔离。",
+      caption: "个人自动任务复用原聊天上下文且并发不串流，团队自动任务保持独立隔离。",
     });
     t.assert.deepEqual(page.errors, []);
 

@@ -106,7 +106,7 @@ When someone set a tool to **Ask** explicitly, only a person who manages the acc
 
 **During a run.** The trigger message tells the run its approved actions with their exact inputs. [`approvedForTask`](../apps/web/agent/lib/scheduled-consent-run.ts) reads everything again for each call. The task must be active, or be the one-off that is running. The account must be active with the same grant, the approver must still be a member who can use it, and the tool must not be **Off**. Fixed inputs must be equal, and only the listed variable inputs may be added. Any other call is refused like every step that needs approval, and the run reports it.
 
-**What ends an approval.** [`endsConsents`](../apps/web/agent/lib/scheduled-consent.ts) decides for edits in chat and in the console:
+**What ends an approval.** [`endsConsents`](../apps/web/agent/lib/scheduled-consent.ts) decides for edits in chat and in the console. An approval that ends is deleted from [`reminder_tool_consent`](architecture.md#data-model), in the same transaction as the change:
 
 | Change | Approved actions |
 | --- | --- |
@@ -117,7 +117,8 @@ When someone set a tool to **Ask** explicitly, only a person who manages the acc
 | `actions: []` in `update_scheduled_task` | End, without a card |
 | Cancel | End |
 | Duplicate | The copy has none |
-| Account reconnected or removed, or the approver leaves the team or loses access | No longer count |
+| Account disconnected, or the approver leaves the team | End |
+| Account reconnected, or the approver loses access to it | No longer count |
 
 `list_scheduled_tasks` shows the approved actions of each task in the shape `update_scheduled_task` accepts. They follow the instruction's visibility and are never shown in external rooms.
 

@@ -319,10 +319,11 @@ const TITLE_LIMIT = `Up to ${TITLE_MAX} characters.`;
 const INSTRUCTION_GUIDE = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here. ` +
   "Name an output language only if the person asked for one. Each run already knows which language to write in.";
 
-const taskActions = z.array(taskAction).max(MAX_TASK_ACTIONS).optional().describe(
+const taskActions = (more = "") => z.array(taskAction).max(MAX_TASK_ACTIONS).optional().describe(
   "Connector actions each run needs that would ask for approval. The person approves them once here, for this task only. " +
   "Take names from the action's schema. fixed: exact inputs that stay the same, always including who receives or can open something. " +
-  "variable: names of inputs each run writes, such as body. Unlisted steps that need approval are skipped in runs.",
+  "variable: names of inputs each run writes, such as body. Unlisted steps that need approval are skipped in runs. " +
+  "Never list forwarding, deleting or paying: they need the person in chat each time, so tell them." + more,
 );
 
 type Posts = "slack" | "teams" | undefined;
@@ -339,7 +340,7 @@ function newTaskSchema(minInterval: number, posts: Posts) {
     visibility: visibility.optional(),
     contextMode: contextMode.optional(),
     aisaBudgetUsd: aisaBudgetUsd.optional(),
-    actions: taskActions,
+    actions: taskActions(),
     ...(posts === "teams" && { teamsRoom: z.string().trim().min(1).max(300).optional().describe(
       'Only for an explicit request to post each run as a new message in a Teams channel or group chat. Use "current" for a new post here, or a channel name, "Team › Channel" or an ID from list_teams_rooms. Always a team (org, task mode) task requiring approval. Omit to keep this thread or chat.',
     ) }),
@@ -359,7 +360,7 @@ function updateTaskSchema(minInterval: number, posts: Posts) {
     contextMode: contextMode.optional(),
     schedule: z.object(timingSchema(minInterval)).strict().optional(),
     aisaBudgetUsd: aisaBudgetUsd.nullable().optional(),
-    actions: taskActions,
+    actions: taskActions(" A new instruction or visibility ends the approved actions. In the same call, pass the ones still needed, from list_scheduled_tasks. [] ends them all."),
     ...(posts === "teams" && { teamsRoom: z.string().trim().min(1).max(300).optional().describe(
       'Move an existing Teams team task to post a new message on each run in this channel or group chat ("current") or another one from list_teams_rooms. Cannot move to a private chat or across platforms. Always requires approval.',
     ) }),

@@ -1373,6 +1373,7 @@
   "connectorToolAllOff": "Desativar tudo",
   "connectorToolReadOnly": "Só os administradores da equipe e quem adicionou a conta podem alterar estas permissões.",
   "connectorToolHelp": "Auto também permite automações. Perguntar exige aprovação no chat. Desativar bloqueia o uso em todos os lugares.",
+  "connectorToolAutonomous": "Sua equipe usa o modo Autônomo. As automações só podem enviar mensagens com ferramentas definidas aqui como Auto.",
   "connectorToolMissing": "O serviço não lista mais esta ferramenta",
   "connectorToolDynamic": "Por padrão, convites podem exigir aprovação.",
   "connectorToolEmpty": "Nenhuma ferramenta encontrada",

@@ -1373,6 +1373,7 @@
   "connectorToolAllOff": "Alle aus",
   "connectorToolReadOnly": "Nur Teamadmins und die Person, die das Konto hinzugefügt hat, können diese Berechtigungen ändern.",
   "connectorToolHelp": "Auto erlaubt auch Automatisierungen. Fragen verlangt eine Freigabe im Chat. Aus sperrt das Tool überall.",
+  "connectorToolAutonomous": "Ihr Team nutzt den Modus „Autonom“. Automatisierungen können nur mit Tools Nachrichten senden, die hier auf Auto gesetzt sind.",
   "connectorToolMissing": "Vom Dienst nicht mehr angeboten",
   "connectorToolDynamic": "Einladungen können standardmäßig eine Freigabe erfordern.",
   "connectorToolEmpty": "Keine Tools gefunden",

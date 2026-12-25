@@ -45,11 +45,15 @@ const outgoing = [
   /^(?:posts? ephemeral|requests? (?:a )?payment|(?:creates?|sends?) (?:a )?payment request|(?:grants?|gives?) (?:\w+ )?access)\b/,
   /^(?:emails?|messages?|mail|drafts?|posts?|comments?|tweets?|permissions?|invitations?) (?:send|reply|forward|post|publish|share|invite)$/,
   /^(?:posts?|comments?|tweets?|invitations?|permissions?) (?:create|insert)$/,
+  // A new link that opens a file or folder to others.
+  /^creates? (?:(?:or|reuse|an?|one|the|new|public) )*shar(?:e|ed|ing) links?\b/,
   ...fiscalIssuance,
 ];
 
 // Broad verb matching applies to writes. A destructive resource operation such as posts.delete is not a send.
 const outgoingWriteVerb = /^(?:sends?|resends?|forwards?|repl(?:y|ies)|publish(?:es)?|broadcasts?|notif(?:y|ies)|dispatch(?:es)?|delivers?|tweets?|retweets?|reposts?|invites?|shares?|posts?)\b/;
+// Some services mark replacing a file's content or a sheet's cells as an ordinary write, although the old content is lost.
+const overwritesContent = /^overwrites? (?:(?:an?|the|existing) )*(?:cells?|(?:\w+ ){0,2}files?)\b/;
 const postDraftOrTemplate = /^posts? (?:(?:create|save|update) )?(?:an? |the )?(?:new )?(?:(?:email|message|post|comment) )?(?:draft|template)s?$/;
 
 function eventHasInvitees(input: Record<string, unknown>) {
@@ -79,12 +83,14 @@ function eventHasInvitees(input: Record<string, unknown>) {
   return false;
 }
 
-/** By default destructive catalog entries need approval. For writes, match outgoing operations, including issuing a
- * fiscal document, in catalog IDs, titles or the leading description. A calendar write only becomes an invitation
- * when it has recipients or requests notifications. Reads and ordinary internal writes (including drafts) use the
- * normal path. */
+/** By default destructive catalog entries, and writes that overwrite a file or cells, need approval. For other writes,
+ * match outgoing operations, including issuing a fiscal document, in catalog IDs, titles or the leading description. A
+ * calendar write only becomes an invitation when it has recipients or requests notifications. Reads and ordinary
+ * internal writes (including drafts) use the normal path. */
 export function connectorNeedsApproval(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
-  return action.operationType === "destructive" || outgoingConnectorAction(action, actionId, input);
+  return action.operationType === "destructive" ||
+    action.operationType === "write" && overwritesContent.test(words(action.description)) ||
+    outgoingConnectorAction(action, actionId, input);
 }
 
 function operationLabels(action: Record<string, unknown>, actionId: string) {

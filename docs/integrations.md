@@ -125,7 +125,7 @@ The form and server reject masked values for the client secret, password inputs 
 
 OOMOL provider configs cannot be edited, so `PUT` deletes the old config and creates a new one with the same slug. Before either `PUT` or `DELETE` touches OOMOL, every account authorized through the old app, Private ones included, becomes **expired** with its OOMOL identifiers cleared: the trigger queues their revocation, and a reconnect uses the team's current app (or the deployment's app, or the hosted client) instead of failing with `oauth_application_missing`. Unnamed sign-in attempts on the old app are deleted. OpenWaka then asks OOMOL to disconnect those accounts (best effort) and delete the config. If that delete fails, the app stays and the expired accounts reconnect against it; if creating the replacement fails, the team has no app until an admin saves one. Accounts authorized through the deployment's app are not touched by either.
 
-Where OOMOL declares selectable permissions, the page lists them as options. Each option has a label, a risk level (standard, sensitive or destructive), and may be required, selected by default, or depend on another option. Dependencies are added automatically, required options cannot be cleared, and at most 256 scopes of up to 256 characters are accepted ([connector-oauth-scopes.ts](../apps/web/lib/connector-oauth-scopes.ts)).
+Where OOMOL declares selectable permissions, the page lists them as options. Each option has a label, a risk level (standard, sensitive or destructive), and may be required, selected by default, or depend on another option. Dependencies are added automatically, required options cannot be cleared, and at most 256 scopes of up to 256 characters are accepted ([connector-oauth-scopes.ts](../apps/web/lib/connector-oauth-scopes.ts)). A service can also declare only extra permissions on top of its ordinary ones, as [SharePoint](#sharepoint) does. The page then lists the ordinary ones too, selected, under their raw names, because a saved selection replaces the service's defaults.
 
 ### Microsoft administrator approval
 
@@ -164,6 +164,39 @@ On the service page an admin sees "Using the OAuth application provided by this 
 All teams share one OOMOL provider config per deployment app, created on the first sign-in with a slug derived from the service and the app's values (`waka-deployment-<hash>`). Each team still authorizes its own accounts, as itself. Saving, replacing or removing a team's own app does not touch accounts on the deployment's app. Because the slug changes with any value, editing an entry (for example rotating the secret) creates a new config on the next sign-in: accounts on the old one keep working, and a reconnect moves them to the new one. Removing an entry stops new sign-ins through it; connected accounts keep working, and a reconnect then needs the team's own app. OpenWaka does not delete configs it no longer uses.
 
 The setting is checked when the web server starts and during the Vercel build, like the billing settings. Invalid JSON, a key that is not a service ID, an unknown field, a missing, blank or overlong value, a masked secret, or malformed `scopes`, `extra` or `secretExtra` stops the start with an error naming the entry and field but never a value. Rules that come from the catalog are checked when the service is used: if the service has no OAuth sign-in, needs a value per sign-in, or the entry misses a required field, sets an undeclared one or asks for permissions the service does not offer, the entry is ignored and the service behaves as if the deployment provided no app. Without the setting nothing changes.
+
+### SharePoint
+
+The `sharepoint` service comes from the catalog like any other: the [generic tools](#how-the-agent-uses-connectors), [account access](#who-can-use-an-account), [tool permissions](#tool-permissions) and the [Microsoft approval link](#microsoft-administrator-approval) apply without code of its own. It acts as the signed-in work or school account through Microsoft Graph, so it reaches what that person can open, and everyone who can use the account reaches the same.
+
+An Entra application for it, provided by the deployment or registered by a team, supports work or school accounts, has the Web redirect URI `<BETTER_AUTH_URL>/api/connector-oauth/callback` and these delegated Microsoft Graph permissions:
+
+| Permission | Needed for |
+| --- | --- |
+| `User.Read`, `offline_access` | Signing in and staying signed in |
+| `Files.ReadWrite` | Excel workbooks, reading included |
+| `Sites.Read.All` | Finding sites, libraries and files, downloading files, reading lists |
+| `Sites.ReadWrite.All` | Uploads, replacing files, folders, sharing links, list items |
+| `Files.Read` | Listing Excel tables without write access. Not requested by default |
+| `Sites.Manage.All` | Only creating lists. Not requested by default |
+
+A deployment entry must set the tenant, or it is ignored:
+
+```json
+{
+  "sharepoint": {
+    "clientId": "<application (client) ID>",
+    "clientSecret": "<client secret value>",
+    "extra": { "tenant": "organizations" }
+  }
+}
+```
+
+Without `scopes` it requests the first five permissions. To allow creating lists, set `scopes` to those and `Sites.Manage.All`. Leaving out `Files.ReadWrite` and `Sites.ReadWrite.All` gives a read-only app that cannot read Excel cells. `Sites.*` permissions reach every site the person can open, and Microsoft's default policy for new organizations lets only an administrator approve them.
+
+With the default tool permissions, reads run directly, and so do `upload_file`, `create_folder`, `create_list`, `create_list_item`, `update_list_item` and `add_table_rows`. `create_sharing_link` asks because it opens an item to others. The catalog marks `replace_file` and `update_range` as ordinary writes, and they ask because their descriptions say that they overwrite content. The sharing card shows the link type and who can use the link. Sharing and cell changes take only an item ID, so their cards cannot name the file.
+
+The service has no action that deletes, moves or renames something or changes existing permissions, and no triggers, so it cannot start [app event handlers](scheduled-tasks.md#connected-app-events). OpenWaka passes file content inside the action's input, so uploads suit small files.
 
 ### What is stored
 

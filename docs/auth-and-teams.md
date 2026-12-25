@@ -134,9 +134,10 @@ The session cookie is sent only after the workspace is connected. If a later ste
 
 ### Signing in to the native client
 
-[`apps/client`](../apps/client) has no sign-in form. It opens `/native-sign-in?challenge=…&state=…` in the system browser, where every method above and its bot check already work. After the person confirms, the page asks for a one-time code and opens `waka://signed-in?code=…&state=…`. The client exchanges the code for a session of its own, and sends the session's signed token as `Authorization: Bearer`. The endpoints are in [`native-app-plugin.ts`](../apps/web/lib/auth/native-app-plugin.ts).
+[`apps/client`](../apps/client) has no sign-in form. It opens `/native-sign-in?challenge=…&state=…` in the system browser, where every method above and its bot check already work. After the person confirms, the page asks for a one-time code, opens `waka://signed-in?code=…&state=…`, and shows six digits for the case that this link opens nothing. The client exchanges the code, or the digits that the person types, for a session of its own, and sends the session's signed token as `Authorization: Bearer`. The endpoints are in [`native-app-plugin.ts`](../apps/web/lib/auth/native-app-plugin.ts).
 
-- A code works once, for 2 minutes, and only with the PKCE verifier of the client that asked. Signing out in the browser before the exchange cancels it.
+- A code and its digits work once, for 5 minutes, and only with the PKCE verifier of the client that asked. Five wrong codes end the request, because six digits can be guessed. Asking again on the page replaces both. Signing out in the browser before the exchange cancels them.
+- Whoever sends someone else the address of their own client's request can sign in as that person, once the person confirms and also tells them the digits. The page therefore asks people to continue only when they opened the app themselves.
 - The client keeps its open request across a restart, because the system can close it while the person is in the browser. It exchanges only a code whose `state` is that of this request. Any other link shows an error.
 - The new session starts with the browser's active team and sign-in time. Later, switching teams or signing out in one leaves the other alone.
 - An unsigned session token, as the database stores it, is refused.

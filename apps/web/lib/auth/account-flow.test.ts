@@ -195,37 +195,43 @@ describe("email code sign-in", () => {
     assert.deepEqual(await methods(), { methods: ["slack", "google", "microsoft", "aisa", "email"], legal });
   });
 
-  it("gives the Waka app a session of its own, only for the code and verifier it asked with", async () => {
-    const email = newEmail("native-app");
+  /** A browser that is signed in, and an app that asks it for a session. */
+  async function nativeSignIn(name: string) {
+    const email = newEmail(name);
     const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });
     assert.equal(signedIn.headers.get("set-auth-token"), null, "page scripts must not see the browser's token");
     const cookie = cookieHeader(signedIn);
+    const verifier = randomBytes(32).toString("base64url");
+    const issue = async () => {
+      const response = await post("/native-app/code", { challenge: createHash("sha256").update(verifier).digest("base64url") }, { cookie });
+      assert.equal(response.status, 200, await response.clone().text());
+      return await response.json() as { code: string; digits: string };
+    };
+    return { email, cookie, issue, redeem: (code: string, using = verifier) => post("/native-app/session", { code, verifier: using }) };
+  }
+
+  it("gives the Waka app a session of its own, only for the code and verifier it asked with", async () => {
+    const { email, cookie, issue, redeem } = await nativeSignIn("native-app");
     const team = await createInvitingTeam();
     const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
     await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId: team.id, role: "member" });
     const signedInAt = new Date(Date.now() - 60 * 60 * 1000);
     await db.update(tables.session).set({ createdAt: signedInAt }).where(eq(tables.session.userId, user.id));
-    const verifier = randomBytes(32).toString("base64url");
-    const issue = async () => {
-      const response = await post("/native-app/code", { challenge: createHash("sha256").update(verifier).digest("base64url") }, { cookie });
-      assert.equal(response.status, 200, await response.clone().text());
-      return (await response.json() as { code: string }).code;
-    };
-    const redeem = (code: string, using = verifier) => post("/native-app/session", { code, verifier: using });
     const context = (token: string) => meContext(new Request(`${BASE}/api/me/context`, { headers: { authorization: `Bearer ${token}` } }));
 
-    const anonymous = await post("/native-app/code", { challenge: verifier });
+    const anonymous = await post("/native-app/code", { challenge: randomBytes(32).toString("base64url") });
     assert.equal(anonymous.status, 401);
-    const stolen = await issue();
-    assert.equal((await redeem(stolen, randomBytes(32).toString("base64url"))).status, 400);
-    assert.equal((await redeem(stolen)).status, 400, "a wrong verifier burns the code");
 
-    const code = await issue();
+    const { code, digits } = await issue();
+    const other = randomBytes(32).toString("base64url");
+    assert.equal((await redeem(code, other)).status, 400, "another app may see the link");
+    assert.equal((await redeem(digits, other)).status, 400, "and someone may read the page");
     const redeemed = await redeem(code);
     assert.equal(redeemed.status, 200, await redeemed.clone().text());
     const token = redeemed.headers.get("set-auth-token");
     assert.ok(token);
     assert.equal((await redeem(code)).status, 400, "a code works once");
+    assert.equal((await redeem(digits)).status, 400, "and takes the digits with it");
     const me = await context(token);
     assert.equal(me.status, 200);
     assert.equal((await me.json() as { orgId: string }).orgId, team.id);
@@ -238,8 +244,30 @@ describe("email code sign-in", () => {
 
     const late = await issue();
     assert.equal((await post("/sign-out", {}, { cookie })).status, 200);
-    assert.equal((await redeem(late)).status, 400, "signing out in the browser cancels an unredeemed code");
+    assert.equal((await redeem(late.code)).status, 400, "signing out in the browser cancels an unredeemed code");
     assert.equal((await context(token)).status, 200, "and leaves the app signed in");
+  });
+
+  it("takes the six digits that the page shows, and ends the request after five wrong codes", async () => {
+    const { issue, redeem } = await nativeSignIn("native-digits");
+    const wrong = (digits: string) => String((Number(digits) + 1) % 1_000_000).padStart(6, "0");
+
+    const { digits } = await issue();
+    assert.match(digits, /^\d{6}$/);
+    for (let guess = 1; guess < 5; guess++) assert.equal((await redeem(wrong(digits))).status, 400);
+    const redeemed = await redeem(digits);
+    assert.equal(redeemed.status, 200, await redeemed.clone().text());
+    assert.ok(redeemed.headers.get("set-auth-token"));
+
+    const guessed = await issue();
+    for (let guess = 1; guess <= 5; guess++) assert.equal((await redeem(wrong(guessed.digits))).status, 400);
+    assert.equal((await redeem(guessed.digits)).status, 400);
+    assert.equal((await redeem(guessed.code)).status, 400, "the link goes with it");
+
+    const first = await issue();
+    const second = await issue();
+    assert.equal((await redeem(first.code)).status, 400, "a page that asks again replaces what it showed");
+    assert.equal((await redeem(second.digits)).status, 200);
   });
 
   it("asks self-registered users to name a team, and gives each a separate Default team on a deep link", async () => {

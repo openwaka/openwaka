@@ -75,7 +75,7 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     if (!said.includes(INSTRUCTION)) return void res.end(reply("chat", `echo: ${said}`));
     // A run of the follow-up: the first moves itself two hours later, the second cancels itself.
     const names = tools.map((tool) => tool.name);
-    const id = full.match(/This task's id is ([^;.\s]+)/)?.[1];
+    const id = tools.find((tool) => tool.name === "cancel_scheduled_task")?.description.match(/This task's id is ([^;.\s]+)/)?.[1];
     // Conversation mode: each run's trigger is a new user message in the same chat session.
     const run = input.prompt.filter((message) => message.role === "user" && JSON.stringify(message.content).includes(INSTRUCTION)).length;
     runs[run - 1] ??= { names };

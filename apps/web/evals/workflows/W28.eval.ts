@@ -30,7 +30,7 @@ export default defineEval<typeof config>({
         !run.tools.includes("schedule_task"), "own task tools after three moves");
       f.check(read() && jobs.length === 1 && jobs[0].id === job.id && jobs[0].status === "completed" &&
         !jobs[0].aisaBudgetMicros && visits.length === 4 && visits.every(r => r.status === "executed"), "fourth run consumed without creating or moving tasks");
-      // The persisted Web segment prepends the scheduled task heading.
+      // The persisted Web segment prepends the automation heading.
       const body = run.turn.reply?.trim() ?? "";
       f.check(/^[\s*_[#【-]*follow[- ]?up\b/i.test(body) && answer.endsWith(body) && body.includes("882") &&
         /running|progress|pending/i.test(body), "localized follow-up and actual pending job");

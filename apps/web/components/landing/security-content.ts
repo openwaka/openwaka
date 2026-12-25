@@ -22,7 +22,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Your private conversations, files, personal accounts, memories and personal tasks belong to you. By default, teammates share context in Slack channel and group DM threads. Only the requester can approve an action.",
           "Everyone in a Slack channel can read messages and replies in that channel, including Waka’s. For a private request, send Waka a direct message.",
-          "Members share the team’s files, skills, connected accounts, memory and scheduled tasks.",
+          "Members share the team’s files, skills, connected accounts, memory and automations.",
           "Personal memory is used only in your one-to-one chats. In Slack channels Waka uses team and channel memory, never anyone's personal memory.",
           "A Doc published with Waka is visible to team members only, until its creator or an admin makes it public.",
         ],
@@ -36,7 +36,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Any member can add a personal account. Only that member can see and use it, unless they share it with specific teammates or the whole team.",
           "Everyone on the team can use a team account. Admins and the member who added it manage it. Only its owner manages an account shared with specific teammates.",
-          "Scheduled team tasks use only team accounts, never a personal account, even a shared one.",
+          "Scheduled team automations use only team accounts, never a personal account, even a shared one.",
           "If the kind of account you requested is unavailable, Waka asks before switching between a personal and a team account.",
           "Do not send passwords in chat. Accounts are connected on the Integrations page, and Waka does not save passwords to memory.",
         ],
@@ -49,10 +49,10 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Waka asks before sending email or taking an action a service marks as destructive. It also asks before using a custom MCP tool unless the tool is marked read-only.",
-          "Creating a scheduled task usually requires approval, with an exception for short personal follow-ups. Permanently cancelling a task always requires approval.",
+          "Creating an automation usually requires approval, with an exception for short personal follow-ups. Permanently cancelling an automation also requires approval.",
           "By default, Waka asks before paid lookups exceed US$0.30 per request. If you’ve approved a budget, the remaining amount determines when Waka asks again.",
           "Only the requester can approve an action. That approval applies to that action alone.",
-          "If a scheduled task reaches a step that needs approval, Waka blocks that step.",
+          "If an automation reaches a step that needs approval, Waka blocks that step.",
         ],
       },
       {
@@ -96,9 +96,9 @@ export const SECURITY: Record<Locale, InfoDocument> = {
           "不同团队的工作区彼此独立。每位成员都有自己的个人空间。即使是团队管理员，也无法在 Waka 里查看你的私聊记录、私人文件或个人记忆，更不能使用你的个人账号。",
         ],
         bullets: [
-          "你的私聊、私人文件、个人账号、个人记忆和个人定时任务都归你管理。默认情况下，同事在 Slack 频道和群聊的同一话题里共享上下文。只有发起人能批准操作。",
+          "你的私聊、私人文件、个人账号、个人记忆和个人自动任务都归你管理。默认情况下，同事在 Slack 频道和群聊的同一话题里共享上下文。只有发起人能批准操作。",
           "Slack 频道里的所有人都能看到你发在频道里的消息和 Waka 的回复，包括话题下的跟帖。涉及私人信息时，请私信 Waka。",
-          "团队成员可以共用团队文件、技能、账号、记忆和定时任务。",
+          "团队成员可以共用团队文件、技能、账号、记忆和自动任务。",
           "只有在私聊时，Waka 才会使用你的个人记忆。在 Slack 频道里，Waka 只会参考团队和频道的记忆。",
           "用 Waka 发布的在线文档默认仅团队成员可见。创建者或管理员可以将文档设为公开。",
         ],
@@ -110,7 +110,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "每位成员都可以连接个人账号。除非本人共享给指定同事或整个团队，否则只有本人能查看和使用。",
           "团队账号供所有成员使用，由管理员和添加它的成员管理。共享给指定同事的账号仍由本人管理。",
-          "团队定时任务只能使用团队账号，不会使用个人账号，包括已共享给同事的账号。",
+          "按时间运行的团队自动任务只能使用团队账号，不会使用个人账号，包括已共享给同事的账号。",
           "如果指定类型的账号不可用，Waka 会先征求你的同意，再切换到其他类型的账号。",
           "请在「集成」里连接账号，不要在聊天中发送密码。Waka 不会把密码存入记忆。",
         ],
@@ -121,10 +121,10 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         paragraphs: ["遇到需要审批的操作，Waka 会等你确认。你拒绝后，操作就不会执行。聊天指令无法跳过这些规则。"],
         bullets: [
           "发送邮件、执行服务标记为破坏性的操作，或调用未标明只读的自定义 MCP 工具，都需要审批。",
-          "创建定时任务通常需要审批，短期的个人跟进提醒除外。永久取消定时任务也需要审批。",
+          "创建自动任务通常需要审批，短期的个人跟进提醒除外。永久取消自动任务也需要审批。",
           "默认情况下，一次请求的付费数据查询合计超过 0.30 美元，就需要审批。已批准预算的，按剩余预算判断。",
           "只有发起请求的人能批准操作。每次批准仅对当前操作有效。",
-          "定时任务运行时，如果某一步需要审批，Waka 会阻止这一步。",
+          "自动任务运行时，如果某一步需要审批，Waka 会阻止这一步。",
         ],
       },
       {
@@ -169,7 +169,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Suas conversas privadas, arquivos, contas pessoais, memórias e tarefas pessoais pertencem a você. Por padrão, colegas compartilham o contexto das threads em canais e DMs em grupo do Slack. Só quem fez o pedido pode aprovar uma ação.",
           "As mensagens que você envia em um canal do Slack e as respostas da Waka ficam visíveis para todos no canal. Para tratar de um assunto privado, mande uma mensagem direta.",
-          "A equipe compartilha arquivos, habilidades, contas conectadas, memória e tarefas agendadas de uso coletivo.",
+          "A equipe compartilha arquivos, habilidades, contas conectadas, memória e automações de uso coletivo.",
           "A memória pessoal só é usada nas suas conversas individuais. Em canais do Slack, a Waka usa a memória da equipe e do canal, nunca a memória pessoal de alguém.",
           "Os documentos publicados na Waka ficam visíveis apenas para a equipe. Quem criou o documento ou um administrador pode torná-lo público.",
         ],
@@ -183,7 +183,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Qualquer membro pode conectar uma conta pessoal. Só essa pessoa pode ver e usar a conta, a menos que a compartilhe com colegas específicos ou com toda a equipe.",
           "Todos os membros podem usar as contas da equipe. Os administradores e quem adicionou cada conta a gerenciam. Uma conta compartilhada com colegas específicos continua sendo gerenciada só pela pessoa que a conectou.",
-          "As tarefas agendadas da equipe usam apenas contas da equipe, nunca uma conta pessoal, mesmo que compartilhada.",
+          "As automações agendadas da equipe usam apenas contas da equipe, nunca uma conta pessoal, mesmo que compartilhada.",
           "Se o tipo de conta solicitado não estiver disponível, a Waka pede sua autorização antes de trocar uma conta pessoal por uma da equipe ou vice-versa.",
           "Não envie senhas no chat. As contas são conectadas na página Integrações, e a Waka não guarda senhas na memória.",
         ],
@@ -196,10 +196,10 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "A Waka pede autorização para enviar e-mails, executar ações que o serviço classifica como destrutivas ou usar ferramentas de um servidor MCP personalizado sem a indicação de somente leitura.",
-          "Criar uma tarefa agendada exige aprovação, com exceção de lembretes pessoais de curto prazo. Cancelar uma tarefa em definitivo também exige aprovação.",
+          "Criar uma automação exige aprovação, com exceção de lembretes pessoais de curto prazo. Cancelar uma automação em definitivo também exige aprovação.",
           "Por padrão, a Waka pede autorização para consultas pagas acima de US$ 0,30 por pedido. Se você já aprovou um orçamento, vale o saldo restante.",
           "Só quem fez o pedido pode autorizar a ação. A aprovação vale apenas para aquela ação.",
-          "Se uma etapa de uma tarefa agendada exigir aprovação, a Waka bloqueia essa etapa.",
+          "Se uma etapa de uma automação exigir aprovação, a Waka bloqueia essa etapa.",
         ],
       },
       {
@@ -246,7 +246,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Ihre privaten Chats, Dateien, persönlichen Konten, Erinnerungen und Aufgaben gehören Ihnen. In Slack-Kanälen und Gruppennachrichten teilen Teammitglieder standardmäßig den Kontext eines Threads. Nur die anfragende Person kann eine Aktion freigeben.",
           "Was Sie in einem Slack-Kanal oder -Thread schreiben, und die Antworten von Waka dort, sind für alle im Kanal sichtbar, wie jede Slack-Nachricht. Stellen Sie private Anfragen per Direktnachricht oder in Ihrer Einzelunterhaltung.",
-          "Dem Team gehören: Dateien, Skills, verbundene Konten, Gedächtnis und geplante Aufgaben des Teams.",
+          "Dem Team gehören: Dateien, Skills, verbundene Konten, Gedächtnis und Automatisierungen des Teams.",
           "Das persönliche Gedächtnis wird nur in Ihren Einzelunterhaltungen verwendet. In Slack-Kanälen nutzt Waka das Gedächtnis des Teams und des Kanals, nie das persönliche Gedächtnis einer Person.",
           "Ein mit Waka veröffentlichtes Dokument ist nur für das Team sichtbar, bis die Person, die es erstellt hat, oder ein Admin es öffentlich macht.",
         ],
@@ -260,7 +260,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Private Konten: Jedes Mitglied kann sie hinzufügen. Nur diese Person sieht und nutzt sie, auch Admins nicht, es sei denn, sie teilt das Konto mit bestimmten Teammitgliedern oder dem ganzen Team.",
           "Team-Konten: Alle Mitglieder können sie nutzen. Admins und die Person, die das Konto hinzugefügt hat, verwalten es. Ein mit bestimmten Teammitgliedern geteiltes Konto verwaltet weiterhin nur die Person, die es verbunden hat.",
-          "Geplante Aufgaben des Teams nutzen nur Team-Konten, nie das private Konto einer Person, auch kein geteiltes.",
+          "Zeitgesteuerte Automatisierungen des Teams nutzen nur Team-Konten, nie das private Konto einer Person, auch kein geteiltes.",
           "Waka wechselt nie von selbst auf eine andere Kontoart. Gibt es keines der gewünschten Art, fragt Waka vorher nach.",
           "Senden Sie keine Passwörter im Chat. Konten werden auf der Seite Integrationen verbunden, und Waka speichert keine Passwörter im Gedächtnis.",
         ],
@@ -273,10 +273,10 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Das Senden von E-Mails, Aktionen, die der verbundene Dienst als zerstörerisch kennzeichnet, sowie eigene MCP-Tools, die nicht als schreibgeschützt (nur lesend) markiert sind.",
-          "Das Anlegen einer geplanten Aufgabe (außer einer kurzen persönlichen Erinnerung) sowie das endgültige Abbrechen einer geplanten Aufgabe.",
+          "Das Anlegen einer Automatisierung (außer einer kurzen persönlichen Erinnerung) sowie das endgültige Abbrechen einer Automatisierung.",
           "Kostenpflichtige Abfragen über 0,30 US$ pro Anfrage (Standard) oder über dem freigegebenen Budget.",
           "Nur wer die Anfrage gestellt hat, kann freigeben, und die Freigabe einer Aktion gilt nicht für die nächsten.",
-          "Geplante Aufgaben laufen ohne Person, die freigeben könnte. Eine Aktion mit Freigabepflicht wird deshalb in einem geplanten Lauf abgelehnt.",
+          "Automatisierungen laufen ohne Person, die freigeben könnte. Eine Aktion mit Freigabepflicht wird deshalb in einem solchen Lauf abgelehnt.",
         ],
       },
       {

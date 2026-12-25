@@ -31,7 +31,7 @@ Small lookups run without interrupting you. Waka asks for your approval first wh
 
 Choose **Approve** for this batch only, **Approve up to US$1** (or the amount shown) for a total budget, or **Deny**. You can also ask for a specific amount up to US$100, such as “Use a $3 budget for this research.” Confirm the amount on the card.
 
-The budget applies only to you in this conversation or Slack thread for seven days. It includes earlier spending and pending lookups. Within that budget the default limits no longer apply. If a batch would exceed the balance, Waka shows the amount used and asks again. Changing the budget keeps earlier charges. Scheduled tasks have separate budgets.
+The budget applies only to you in this conversation or Slack thread for seven days. It includes earlier spending and pending lookups. Within that budget the default limits no longer apply. If a batch would exceed the balance, Waka shows the amount used and asks again. Changing the budget keeps earlier charges. Scheduled automations have separate budgets.
 
 ## Limits and boundaries
 
@@ -39,9 +39,9 @@ The budget applies only to you in this conversation or Slack thread for seven da
 - One batch holds at most 20 calls.
 - Video generation and other long-running jobs finish after Waka replies and are charged when they finish, not when they start. Waka sets aside the quoted amount at the start; it counts toward your budget once, and checking progress is free. The team is charged the final cost, which can be lower or higher than the amount set aside. A job that fails or is cancelled is not charged. Credits set aside cannot be spent and do not trigger automatic top-up. If they cover all remaining credits, new requests pause until the jobs finish or credits are added. Billing shows the balance before amounts set aside.
 - If any lookup has no price ceiling, the approval card warns that the actual cost may be higher, even when the estimate is zero.
-- Scheduled tasks cannot answer approvals on the spot. By default, a lookup that would bring the run above US$0.30 is refused in a scheduled run unless you pre-approve a per-run AIsa data budget on that task when creating or editing it. Setting the task's budget to US$0.00 blocks paid or uncapped lookups on it.
+- Automations cannot answer approvals on the spot. By default, a lookup that would bring a scheduled run above US$0.30 is refused unless you pre-approve a per-run AIsa data budget when creating or editing that automation. A budget of US$0.00 blocks paid or uncapped lookups. Automations started by an event cannot make paid lookups.
 - With billing on, Waka refuses a lookup whose quote is more than the team's remaining credits and tells you the team does not have enough credits. When the balance reaches zero, Waka cannot take requests until credits are added. Admins get a link to the Billing page; other members are asked to contact an admin.
-- If a paid call times out, it may still have run and been charged. In chat and in budgeted scheduled runs, Waka blocks retrying the same timed-out call and pauses further paid calls after two uncapped timed-out batches in the same run.
+- If a paid call times out, it may still have run and been charged. In chat and in budgeted automation runs, Waka blocks retrying the same timed-out call and pauses further paid calls after two uncapped timed-out batches in the same run.
 - If you stop Waka while a paid lookup is running, the lookup may still finish and is charged at its actual cost. Waka blocks the same lookup until the first one ends, for up to about four minutes. Running it again after that is charged again.
 - If a service rejects a lookup or a price request, Waka can explain why when the service gives a reason it can share. Otherwise, Waka tells you what it could not verify.
 

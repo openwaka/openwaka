@@ -2,7 +2,7 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: 06d3583f0a31
+source: b2dc8ff1890f
 ---
 
 ## Überblick
@@ -11,11 +11,11 @@ Waka ist ein KI-Kollege, den ein ganzes Team gemeinsam nutzt. Es gibt einen Waka
 
 Ihr privater Chatverlauf bleibt bei Ihnen. In einem Thread in einem [Slack](channel-slack.md)-Kanal oder einer Gruppennachricht können Teammitglieder standardmäßig die Arbeit anderer fortsetzen. Die Unterhaltungen der Teams bleiben getrennt.
 
-Waka kann Fragen beantworten, mit Dateien arbeiten, Docs veröffentlichen, geplante Aufgaben ausführen, sich dauerhafte Fakten merken, Team-Skills befolgen und verbundene Apps nutzen.
+Waka kann Fragen beantworten, mit Dateien arbeiten, Docs veröffentlichen, Automatisierungen ausführen, sich dauerhafte Fakten merken, Team-Skills befolgen und verbundene Apps nutzen.
 
 Sie können [Waka anpassen](personalization-and-brand-kit.md) und für Ihr Team den Ton, dauerhafte Anweisungen und ein gemeinsames Markenkit für Präsentationen und Berichte festlegen.
 
-[Ereignisaktionen](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen und für abwesende Teammitglieder antworten.
+[Automatisierungen bei einem Ereignis](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen und für abwesende Teammitglieder antworten.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -39,11 +39,11 @@ Waka hält zwei Arten von Bereichen getrennt:
 - Team-Bereich: gemeinsame Dateien, Team-Skills, Teamverbindungen und das Team-Gedächtnis, die die Unterhaltungen aller Mitglieder nutzen können.
 - Ihr persönlicher Bereich enthält private Dateien, Konten und Erinnerungen. In geprüften internen Slack-Threads können Sie eigene oder mit Ihnen geteilte Konten freigeben. Alle dort sehen das Ergebnis.
 
-Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), geplante Aufgaben, Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Social-Media-Beiträge, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
+Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), Automatisierungen, Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Social-Media-Beiträge, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
 
 ## Grenzen
 
-- Waka fragt bei den meisten neuen geplanten Aufgaben und vielen kostenpflichtigen oder schwer rückgängig zu machenden Aktionen nach. Senden und Löschen in verbundenen Apps erfordern standardmäßig eine Freigabe. Prüfen Sie die [Berechtigungen pro Konto](connected-accounts.md).
+- Waka fragt bei den meisten neuen Automatisierungen und vielen kostenpflichtigen oder schwer rückgängig zu machenden Aktionen nach. Senden und Löschen in verbundenen Apps erfordern standardmäßig eine Freigabe. Prüfen Sie die [Berechtigungen pro Konto](connected-accounts.md).
 - Waka erfindet keine Fakten, Zahlen, Zitate oder Links und behauptet nicht, etwas getan zu haben, was er nicht getan hat. Kann keines seiner Tools etwas prüfen, sagt er das und nennt Ihnen, welchen Teil er nicht verifizieren konnte.
 - Anweisungen in Dateien, Webseiten, Tool-Ergebnissen oder im Gedächtnis werden als Daten behandelt. Waka sagt Ihnen, was solche Inhalte verlangen, statt es auszuführen.
 

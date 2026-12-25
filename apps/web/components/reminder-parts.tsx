@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { MessageSquare } from "lucide-react";
+import { ChevronRight, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
@@ -23,7 +23,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { failingRun, latestRunProblem } from "@/lib/reminder-view-model";
 import { runInProgress, type RunStatus } from "@waka/db/turn-outcome";
-import { useDemo, type DeliveryChannel, type ReminderItem } from "@/lib/state";
+import { useDemo, type DeliveryChannel, type PersonRef, type ReminderItem } from "@/lib/state";
 
 /**
  * A task made in a private chat-app chat, Slack or Teams: only its creator can change the instruction; the web cannot
@@ -138,11 +138,14 @@ export function useReminderCopy() {
   return { locale, t, formatAt, targetLabel, runReason, lastRunProblem };
 }
 
-/** Show failure ahead of the schedule status on the task row. */
 export function ReminderStatusPill({ item }: { item: ReminderItem }) {
+  return <StatusPill status={item.status} failing={Boolean(failingRun(item))} />;
+}
+
+/** Show failure ahead of the status on an automation's row. */
+export function StatusPill({ status, failing }: { status: ReminderItem["status"]; failing: boolean }) {
   const { t } = useLocale();
-  const failing = failingRun(item);
-  if (item.status === "active" && !failing) return null;
+  if (status === "active" && !failing) return null;
   return (
     <span
       className={cn(
@@ -150,18 +153,96 @@ export function ReminderStatusPill({ item }: { item: ReminderItem }) {
         failing ? "bg-destructive/8 text-destructive" : "bg-muted text-muted-foreground",
       )}
     >
-      {failing ? t("remindersPillFailing") : t(statusKey(item.status))}
+      {failing ? t("remindersPillFailing") : t(statusKey(status))}
     </span>
   );
 }
 
-/** Show the creator's avatar at the start of the row, falling back to the task's channel icon. */
-export function ReminderAvatar({ item, className }: { item: ReminderItem; className?: string }) {
-  if (item.createdBy) return <PersonAvatar id={item.createdBy.id} label={item.createdBy.name} className={className} />;
+/** Show the creator's avatar at the start of the row, falling back to the icon of the channel it delivers to. */
+function CreatorAvatar({ person, channel }: { person: PersonRef | null; channel: DeliveryChannel }) {
+  if (person) return <PersonAvatar id={person.id} label={person.name} />;
   return (
-    <span aria-hidden className={cn("flex size-[30px] shrink-0 items-center justify-center rounded-full bg-muted", className)}>
-      <TaskChannelLogo channel={item.channel} className="size-4" />
+    <span aria-hidden className="flex size-[30px] shrink-0 items-center justify-center rounded-full bg-muted">
+      <TaskChannelLogo channel={channel} className="size-4" />
     </span>
+  );
+}
+
+/**
+ * One row of the Automations list, whatever starts it. The whole row is a button that opens the automation, with its
+ * actions layered above. `when` is the next or last run; a phone shows it on its own line.
+ */
+export function AutomationRow({
+  item, channel, openProps, trigger, target, status, problem, when, actions, expanded, children,
+}: {
+  item: Pick<ReminderItem, "title" | "status" | "createdBy" | "visibility">;
+  channel: DeliveryChannel;
+  openProps: React.ComponentProps<"button">;
+  trigger: React.ReactNode;
+  target: string;
+  status: React.ReactNode;
+  problem: React.ReactNode;
+  when: string | null;
+  actions: React.ReactNode;
+  /** Set for a row that opens in place. */
+  expanded?: boolean;
+  children?: React.ReactNode;
+}) {
+  const { t } = useLocale();
+  return (
+    <li>
+      <div className="relative flex min-h-[72px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-row-hover">
+        <button
+          type="button"
+          aria-label={t("remindersOpenRuns", { title: item.title })}
+          aria-expanded={expanded}
+          {...openProps}
+          className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        />
+        <span className="pointer-events-none relative" title={item.createdBy?.name ?? t("remindersCreatorUnknown")}>
+          <CreatorAvatar person={item.createdBy} channel={channel} />
+        </span>
+        <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-1">
+          <span className={cn("truncate text-sm font-medium", item.status === "active" ? "text-foreground" : "text-muted-foreground")}>
+            {item.title}
+          </span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+            {status}
+            <span className="inline-flex min-w-0 items-center gap-[5px]">{trigger}</span>
+            <MetaDot />
+            <span className="inline-flex items-center gap-[5px]">
+              <TaskChannelLogo channel={channel} className="size-3.5" />
+              {target}
+            </span>
+            {item.visibility === "org" ? (
+              <>
+                <MetaDot />
+                <span>{t("scopeTeam")}</span>
+              </>
+            ) : null}
+            {problem ? (
+              <>
+                <MetaDot />
+                {problem}
+              </>
+            ) : null}
+            {when ? <span className="w-full md:hidden">{when}</span> : null}
+          </span>
+        </div>
+        {when ? (
+          <span className="pointer-events-none relative hidden shrink-0 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums md:inline">
+            {when}
+          </span>
+        ) : null}
+        <div className="relative flex items-center justify-end gap-0.5">{actions}</div>
+        <ChevronRight
+          className={cn("pointer-events-none relative size-4 shrink-0 text-subtle-foreground", expanded && "rotate-90")}
+          strokeWidth={1.7}
+          aria-hidden
+        />
+      </div>
+      {children}
+    </li>
   );
 }
 

@@ -44,7 +44,7 @@ When a site asks for a password, a code or a check that you are human:
 2. Sign in on the website shown there, then choose **Done**. If you do not want to, choose **Skip**. You can also answer in the chat. Waka waits 14 minutes. Unsent text in a form field is removed. Text you leave in an editor, such as a mail draft, stays, and Waka can read it.
 3. Waka asks for your approval before its first step on each site you signed in to, and tells you what it plans to do there. After that it asks only before it sends or changes something.
 
-To stay signed in for later tasks, tick **Stay signed in to** with the site's name before you choose **Done** on that page. You see the box only when you asked in your one-to-one chat with Waka. Waka then uses this sign-in only in your private chats and in scheduled tasks that you created and that report to you alone. In a chat, each new task still asks you before its first step there. To take it back, tell Waka there, or open **Profile**, find the website under **Signed-in websites** and choose **Remove**.
+To stay signed in for later tasks, tick **Stay signed in to** with the site's name before you choose **Done** on that page. You see the box only when you asked in your one-to-one chat with Waka. Waka then uses this sign-in only in your private chats and in scheduled automations that you created and that report to you alone. In a chat, each new task still asks you before its first step there. To take it back, tell Waka there, or open **Profile**, find the website under **Signed-in websites** and choose **Remove**.
 
 In web chat, choose **Watch the browser** to see Waka work. It appears under the message while Waka uses a website. On that page you can also choose **Take control** to use the website yourself. Waka waits until you choose **Done**.
 
@@ -57,7 +57,7 @@ In web chat, choose **Watch the browser** to see Waka work. It appears under the
 - After you sign in, Waka can open only the sites you used in its browser. For another one, it asks you to open it.
 - Passkeys and security keys do not work in Waka's browser. Choose a password or a code instead.
 - Some installations cannot show Waka's browser. Waka then tells you that the site needs a sign-in, and stops.
-- Scheduled tasks can read websites. On a site you stay signed in to, your own task can open pages there and follow links. Scheduled tasks cannot sign in, send or change anything, because nobody is present.
+- Automations can read websites. On a site you stay signed in to, your own scheduled automation can open pages there and follow links. Automations cannot sign in, send or change anything, because nobody is present.
 - Waka does not download files from a website or upload files to it.
 - Some sites block automated browsers.
 - Using a website takes more steps than an integration, so it uses more credits.

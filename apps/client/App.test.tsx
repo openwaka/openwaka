@@ -162,7 +162,8 @@ test("gives the words back when the server did not take them", async () => {
 });
 
 test("says when Stop did not work, for as long as Waka goes on", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working on ", "the report."] });
+  // Waka goes on long enough for a slow phone to press Stop.
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working ", "on ", "the ", "report."] });
   const app = await openChat({ ...server.network, [`DELETE ${SERVER}/eve/v1/web*`]: { status: 503 } });
   await app.type("id:composer", "Report");
   await send(app);

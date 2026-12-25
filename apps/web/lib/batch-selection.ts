@@ -75,12 +75,13 @@ export function selectedIndices(reply: unknown, count: number): number[] | null 
   return indices.every(i => i <= count) && new Set(indices).size === indices.length ? indices.sort((a, b) => a - b) : null;
 }
 
-/** The one-based positions an answered web card sent, from the label its history keeps. Null when nothing was chosen on it. */
-export function answeredIndices(label: string | null | undefined, card: { heading: string; rows: readonly string[] }, options: readonly { label: string }[], locale: Locale) {
+/**
+ * The one-based positions an answered web card sent, from the label its history keeps. Null when nobody chose on the card:
+ * typed words, even "Approve", are a message that voids it and send nothing.
+ */
+export function answeredIndices(label: string | null | undefined, card: { heading: string; rows: readonly string[] }, locale: Locale) {
   const copy = batchCopy(card.heading, locale);
-  if (label === copy.deny || label === options.at(-1)?.label) return [];
-  // Typing the first option instead of using the boxes sends every item.
-  if (label === options[0]?.label) return selectedIndices("all", card.rows.length);
+  if (label === copy.deny) return [];
   return label?.startsWith(copy.sent + " ") ? selectedIndices(label.slice(copy.sent.length), card.rows.length) : null;
 }
 

@@ -66,16 +66,17 @@ describe("ChatApprovalChoices", () => {
 
   it("marks what was sent on an answered batch, in place of its boxes and buttons", () => {
     const cases = [
-      ["Send 3 emails?", ["Approve", "Deny"], "Send items 1, 3", "approved", "Approved (2/3)", ["Approved", "Denied", "Approved"]],
-      ["用 ana@example.test 邮箱发送 3 封邮件？", ["批准", "拒绝"], "发送所选序号 1, 2, 3", "approved", "已批准 (3/3)", ["已批准", "已批准", "已批准"]],
-      ["3 E-Mails senden?", ["Freigeben", "Ablehnen"], "Freigeben", "approved", "Freigegeben (3/3)", ["Freigegeben", "Freigegeben", "Freigegeben"]],
-      ["Enviar 3 e-mails?", ["Aprovar", "Recusar"], "Recusar todos", "declined", "Recusado", []],
-      ["Send 3 emails?", ["Approve", "Deny"], null, "expired", "No longer needed", []],
+      ["Send 3 emails?", "Send items 1, 3", "approved", "Approved (2/3)", ["Approved", "Denied", "Approved"]],
+      ["用 ana@example.test 邮箱发送 3 封邮件？", "发送所选序号 1, 2, 3", "approved", "已批准 (3/3)", ["已批准", "已批准", "已批准"]],
+      ["3 E-Mails senden?", "Auswahl senden: 2", "approved", "Freigegeben (1/3)", ["Abgelehnt", "Freigegeben", "Abgelehnt"]],
+      ["Enviar 3 e-mails?", "Recusar todos", "declined", "Recusado", []],
+      // Waka takes a typed "Approve" as a message, which voids the card and sends nothing.
+      ["Send 3 emails?", "Approve", "expired", "No longer needed", []],
+      ["Send 3 emails?", null, "expired", "No longer needed", []],
     ] as const;
-    for (const [heading, labels, selectedLabel, outcome, status, marks] of cases) {
+    for (const [heading, selectedLabel, outcome, status, marks] of cases) {
       const card = { id: "session.batch", heading, rows: ["ana@example.test", "bo@example.test", "chen@example.test"], intro: "" };
-      const options = labels.map((label, i) => ({ index: i + 1, label, tone: "default" as const }));
-      const html = renderToStaticMarkup(<BatchApprovalChoices card={card} options={options} disabled selectedLabel={selectedLabel} onSelect={() => {}} />);
+      const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled selectedLabel={selectedLabel} onSelect={() => {}} />);
       assert.doesNotMatch(html, /<button|<input/);
       for (const row of card.rows) assert.ok(html.includes(row));
       assert.ok(html.includes(`data-outcome="${outcome}"`), html);

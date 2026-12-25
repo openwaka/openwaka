@@ -208,10 +208,8 @@ export function ChatApprovalCard({
 }
 
 /** Several items in one card, each with its own box. Once answered, marks show which ones were sent and a status replaces the buttons. */
-export function BatchApprovalChoices({ card, options = [], disabled, paused = false, readOnly = false, selectedLabel = null, onSelect }: {
+export function BatchApprovalChoices({ card, disabled, paused = false, readOnly = false, selectedLabel = null, onSelect }: {
   card: NonNullable<ReturnType<typeof webBatchCard>>;
-  /** The choices written under the card, which can be typed instead. */
-  options?: readonly ChatPromptOption[];
   disabled: boolean;
   /** Still open, with its buttons off until the current reply ends. */
   paused?: boolean;
@@ -224,7 +222,7 @@ export function BatchApprovalChoices({ card, options = [], disabled, paused = fa
   const locale = inferApprovalLocale(card.heading);
   const copy = batchCopy(card.heading, locale);
   const settled = disabled && !paused;
-  const sent = settled ? answeredIndices(selectedLabel, card, options, locale) : null;
+  const sent = settled ? answeredIndices(selectedLabel, card, locale) : null;
   const [checked, setChecked] = useState(() => card.rows.map(() => true));
   const selected = checked.flatMap((on, i) => on ? [i + 1] : []);
   function submit(deny: boolean) {

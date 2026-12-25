@@ -1225,7 +1225,7 @@ function AssistantText({
       {resolvedPrompt?.prompt.goal ? (
         <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
       ) : batch && resolvedPrompt ? (
-        <BatchApprovalChoices key={batch.id} card={batch} options={resolvedPrompt.prompt.options} disabled={resolvedPrompt.disabled} paused={resolvedPrompt.paused}
+        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} paused={resolvedPrompt.paused}
           readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard

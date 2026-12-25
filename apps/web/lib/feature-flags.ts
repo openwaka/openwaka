@@ -80,11 +80,6 @@ export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean
   return evaluateBooleanFlag("google-comments", false, { team: { id: organizationId } });
 }
 
-/** Keeps what a stopped scheduled run did, so its creator can continue it in Web chat. */
-export function isResumeRunsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("resume-runs", false, { team: { id: organizationId } });
-}
-
 /** Lets members submit a skill draft to the team's admins. Drafts that already wait can still be decided while this is off. */
 export function isSkillSubmissionsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("skill-submissions", false, { team: { id: organizationId } });

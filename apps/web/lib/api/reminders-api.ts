@@ -17,6 +17,7 @@ import {
   replyTextOf,
   requireRow,
   runOf,
+  scheduledTriggerOf,
   scheduleFromColumns,
   scheduleToInput,
   summarizeTurn,
@@ -34,7 +35,6 @@ import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
-import { isResumeRunsEnabled } from "../feature-flags";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { continuableRuns } from "../stopped-runs";
@@ -418,10 +418,14 @@ const DISMISSED_RUN = "openwaka:activity-dismissed";
 
 /** One run of the member's own task. Null for anyone else's, also for an admin. */
 export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">, runId: string) {
-  return await db.query.reminderOccurrence.findFirst({
+  const run = await db.query.reminderOccurrence.findFirst({
     where: { id: runId, reminder: { organizationId: actor.organizationId, createdByUserId: actor.userId } },
-    columns: { id: true }, with: { reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
-  }) ?? null;
+    columns: { id: true }, with: { message: { columns: { parts: true } }, reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
+  });
+  if (!run) return null;
+  // As the task was called then. Its new title may be private.
+  const title = (run.message && scheduledTriggerOf(readParts(run.message.parts))?.title) ?? run.reminder.title;
+  return { ...run, title };
 }
 
 /** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */
@@ -449,7 +453,7 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   if (!row) return null;
   const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
   const list = runs.get(row.id) ?? [];
-  const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
+  const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
   return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
 }

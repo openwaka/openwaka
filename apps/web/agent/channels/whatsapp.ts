@@ -12,6 +12,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, extractPlainMessageText, type ApprovalUxState } from "../lib/approval-ux";
 import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
+import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
@@ -117,6 +118,7 @@ function createBridge(settings: WhatsappSettings) {
             (text, authorize) => deliverWhatsapp(threadId, text, authorize), scheduledDelivery);
           return;
         }
+        await giveBackContinuedRun({ session, view }, data.turnId, threadId);
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
         const message = notice ? { markdown: notice } : await turnFailureNotice(data);
         if (message) await interactiveDelivery(auth, threadId).post(message);
@@ -264,15 +266,22 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
     const response = await route.handler(request, {
       ...args,
       from(threadId) {
-        const forMember = (memberId: unknown) => {
+        const memberAddress = (memberId: unknown) => {
           if (typeof memberId !== "string" || !memberId) throw new Error("WhatsApp session requires a linked member.");
-          return args.from(JSON.stringify([threadId, memberId]));
+          return JSON.stringify([threadId, memberId]);
         };
         return {
           ...args.from(threadId),
           async send(message, options) {
             const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
-            return answer ?? forMember(options.auth?.attributes.memberId).send(message, { ...options, turnPolicy });
+            if (answer) return answer;
+            const address = memberAddress(options.auth?.attributes.memberId);
+            const send = (chosen: typeof options) => args.from(address).send(message, { ...chosen, turnPolicy });
+            const incoming = options.state?.thread?.currentMessage;
+            // A message that releases a held notice was sent before it, so it is no reply to it.
+            return incoming ? sendReply(options, {
+              channel: "whatsapp", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
+            }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
           },
           async respond(answers, options) {
             const [answer] = answers as readonly { interactionId: string; optionId?: string }[];
@@ -284,7 +293,7 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
               }
               throw new Error("Inactive scheduled continuation");
             }
-            return forMember(options.auth?.attributes.memberId).respond(answers, options);
+            return args.from(memberAddress(options.auth?.attributes.memberId)).respond(answers, options);
           },
         };
       },
@@ -315,7 +324,7 @@ function runtimeAdapter() {
       return handler(payload, { ...context, ...adapter.createAdapterContext(context) });
     }];
   }));
-  return adapter;
+  return { ...adapter, preserveAuthAttributes: [CONTINUED_RUN] };
 }
 
 export const channel: WhatsappChannel = {

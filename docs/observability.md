@@ -30,8 +30,6 @@ The [goal](scheduled-tasks.md#goals) flags `web-goals` and `slack-goals` default
 
 The [Activity page](channels.md#activity-page) flag `activity` defaults to off and uses only `team.id`. It shows **Activity** in the console menu.
 
-The [stopped runs](scheduled-tasks.md#continuing-a-stopped-run) flag `resume-runs` defaults to off and uses only `team.id`. While it is off, no steps of stopped runs are saved and nothing offers to continue one. Records saved earlier expire after 7 days.
-
 The [skill submissions](skills.md#a-members-draft) flag `skill-submissions` defaults to off and uses only `team.id`. While it is off, a member cannot submit a skill draft. Admins can still decide the drafts that already wait.
 
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.
@@ -324,7 +322,7 @@ For active user turns, filter `waka_turn_finished` to `trigger=message`. Report 
 | `waka_activity_opened` | Do members open the [Activity page](channels.md#activity-page), and is anything waiting? One per page visit after its first answer loads. Failed loads and background refreshes are excluded. | `approval_count`, `goal_count`, `run_count` |
 | `waka_activity_action` | Which waiting items do members act on from Activity? `open` is one per click on an item’s link and does not mean it was handled. `dismiss` and `undo` count only changes the server accepted. | `action`, `item` |
 | `waka_scheduled_run_requested` | Accepted Run now that inserted a new manual occurrence. Reused or rejected requests are excluded. | `trigger`, `channel`, `context_mode` |
-| `waka_scheduled_run_continued` | Do creators pick up [stopped runs](scheduled-tasks.md#continuing-a-stopped-run), and after which stop? One per accepted message that continues a run. It does not mean the work was finished. | `stop_reason` (approval, limit, credits, unfinished, error), `channel`, `repeated` (an earlier message already continued this run) |
+| `waka_scheduled_run_continued` | Do creators pick up [stopped runs](scheduled-tasks.md#continuing-a-stopped-run), and after which stop? One per accepted message that continues a run, and per first reply of the creator to a notice in a chat app, even if that reply was about something else. It does not mean the work was finished. | `stop_reason` (approval, limit, credits, unfinished, error), `channel`, `repeated` (an earlier message already continued this run) |
 | `waka_scheduled_problem_reported` | Partial or blocked scheduled report. A completed recovery emits no problem event. Category and occurrence form the deduplication key. Description is excluded. | `problem_class`, `channel`, `trigger` |
 | `waka_scheduled_delivery_changed` | WhatsApp closed-window rejection, reengagement, resend, notice failure and expiry. Repeated webhooks or sweeps without a state change are excluded. Provider acceptance does not confirm receipt. | `from_state`, `to_state`, `reason`, `channel`, `failure_notice` |
 | `waka_scheduled_resend_clicked` | Do members try to recover refused results? Once per click on Send again in the current team, with a fresh event ID. | `channel` |

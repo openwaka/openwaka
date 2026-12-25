@@ -2,7 +2,7 @@ import { db, listConnectionAccounts, readConnectionToolPolicy, type ConnectionAc
 
 import { managesTeamAccount } from "../../lib/api/org-role";
 import { matchesConsent } from "./scheduled-consent";
-import { taskConsents, type TaskConsent } from "./scheduled-consent-store";
+import { listTaskConsents, readTaskConsents, type TaskConsent } from "./scheduled-consent-store";
 import { liveScheduledTask } from "./scheduled-task-row";
 import type { MemberAuth } from "./tool-support";
 
@@ -37,7 +37,7 @@ export async function approvedForTask(auth: MemberAuth, { action, actionId, rawI
   if (account?.status !== "active") return false;
   const task = await consentingTask(auth);
   if (!task || (task.visibility === "org" && account.scope !== "team")) return false;
-  for (const consent of await taskConsents.read(task.id)) {
+  for (const consent of await readTaskConsents(task.id)) {
     if (consent.connectionId !== account.id || consent.connectedAccountId !== account.connectedAccountId || consent.actionId !== actionId) continue;
     // A personal task runs with its creator's accounts, so nobody else can approve for it.
     if (task.visibility === "personal" && consent.approvedByUserId !== task.createdByUserId) continue;
@@ -60,12 +60,12 @@ async function asProposals(consents: TaskConsent[]) {
 
 /** The approved actions of listed tasks, by task. The caller has checked who may see these tasks. */
 export async function approvedActionsOf(reminderIds: string[]) {
-  const held = await taskConsents.list(reminderIds);
+  const held = await listTaskConsents(reminderIds);
   return new Map(await Promise.all([...held].map(async ([id, consents]) => [id, await asProposals(consents)] as const)));
 }
 
 /** Tells a run what its task may do without asking. A call counts only with exactly these fixed inputs, so it has to know them. */
 export async function approvedActionsNote(reminderId: string) {
-  const actions = await asProposals(await taskConsents.read(reminderId));
+  const actions = await asProposals(await readTaskConsents(reminderId));
   return actions.length ? ` These actions are already approved for this task. Run them with connector_execute_action when the instruction calls for them, with exactly the fixed inputs and no other inputs than the variable ones you fill in: ${JSON.stringify(actions)}.` : "";
 }

@@ -54,7 +54,7 @@ import { stableJson } from "../lib/connector-batch";
 import { endsConsents, MAX_TASK_ACTIONS } from "../lib/scheduled-consent";
 import { consentSection } from "../lib/scheduled-consent-copy";
 import { approvedActionsOf } from "../lib/scheduled-consent-run";
-import { taskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
+import { clearTaskConsents, readTaskConsents, replaceTaskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
 import { taskAction, taskActionReview, type ReviewedTaskAction } from "./connectors";
 import { connectorGrant } from "../../lib/connector-approval-target";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
@@ -957,7 +957,7 @@ export async function reminderTools(ctx: DynamicContext) {
   /** The actions its runs may take after this edit, and the plan a card for it pins. */
   async function updatedActions(session: ToolContext["session"], signal: AbortSignal, row: Task,
     patch: Parameters<typeof endsConsents>[1], moves: boolean, actions?: NewTaskInput["actions"]) {
-    const held = await taskConsents.read(row.id);
+    const held = await readTaskConsents(row.id);
     const editor = memberScope(session.auth)?.userId ?? null;
     const ends = endsConsents(row, moves ? { ...patch, chatId: null } : patch, held.map(consent => consent.approvedByUserId), editor);
     const visibility = (patch.visibility ?? row.visibility) === "org" ? "org" : "personal";
@@ -1055,11 +1055,11 @@ export async function reminderTools(ctx: DynamicContext) {
           const row = await createReminder({
             ...task, now, organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: actor.chatId,
           }, tx);
-          if (consents.length) await taskConsents.replace(row.id, consents, tx);
+          if (consents.length) await replaceTaskConsents(row, consents, tx);
           return row;
         });
         if (!created) return { ok: false, error: FOLLOW_UP_LIMIT_MESSAGE } as { ok: false; error: string };
-        captureReminderCreated(created, reminderChatOf(ctx.session.auth.current)?.platform, "agent", "chat");
+        captureReminderCreated(created, reminderChatOf(ctx.session.auth.current)?.platform, "agent", "chat", consents.length);
         const saved = await lookup(actor, created.id);
         const note = ctx.approval && (input.kind !== "interval" || input.at)
           ? movedNote(task.schedule, timeZone, reviewedAt, created.nextRunAt) : undefined;
@@ -1179,11 +1179,11 @@ export async function reminderTools(ctx: DynamicContext) {
             await assertLockedReminderUpdateAllowed(tx, actor, locked, patch);
             if (!ctx.approval && needsUpdateApproval(locked, patch)) throw new Error(UPDATE_APPROVAL_REQUIRED);
             if (next?.reviewed.length && (locked.instruction !== row.instruction || locked.visibility !== row.visibility ||
-                (!actions && stableJson(await taskConsents.read(id, tx)) !== stableJson(next.held)))) {
+                (!actions && stableJson(await readTaskConsents(id, tx)) !== stableJson(next.held)))) {
               throw new Error("The task changed in the meantime. Nothing was changed. Request fresh approval.");
             }
-            if (next) await taskConsents.replace(id, next.reviewed.map(item => item.consent), tx);
-            else if (actions) await taskConsents.clear(id, tx);
+            if (next) await replaceTaskConsents(row, next.reviewed.map(item => item.consent), tx);
+            else if (actions) await clearTaskConsents(id, tx);
             if (!posts || requested === undefined) return;
             const state = postDestinations.get();
             const pinned = state.calls[ctx.callId];

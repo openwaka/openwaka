@@ -1,6 +1,6 @@
 const channel = ["web", "slack", "whatsapp", "telegram", "imessage", "teams"] as const;
 const dimensions = { channel, chat_type: ["p2p", "group"], trigger: ["message", "scheduled", "introduction"] } as const;
-const approval_kind = ["budget", "batch", "goal", "action", "external_post"] as const;
+const approval_kind = ["budget", "batch", "goal", "task_actions", "action", "external_post"] as const;
 const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;
 
 export const events = {
@@ -32,6 +32,6 @@ export const events = {
   waka_browser_live_opened: { waiting: "boolean" },
   waka_browser_handover_finished: { ...dimensions, outcome: ["done", "skipped", "expired", "interrupted"], wait_ms: "duration" },
   waka_browser_sign_in_changed: { ...dimensions, action: ["saved", "removed"] },
-  waka_policy_blocked: { ...dimensions, rule_class: ["tool_policy", "external_paused", "membership_required"] },
+  waka_policy_blocked: { ...dimensions, rule_class: ["tool_policy", "needs_approval", "external_paused", "membership_required"], connector_action: "boolean" },
   waka_credit_blocked: { ...dimensions, reason: ["exhausted", "low_balance_busy", "quote_exceeds_balance", "held_by_pending_jobs"] },
 } as const;

@@ -3,16 +3,17 @@ import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
-import { db, ensureChat, setConnectionToolPolicy, tables, webThreadId, type ToolPolicyMode } from "@waka/db";
+import { createReminder, db, ensureChat, setConnectionToolPolicy, tables, transaction, webThreadId, type ToolPolicyMode } from "@waka/db";
 import { makeTestMember, makeTestUser } from "@waka/db/testing";
 
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { cancelTrackedReminder, editTrackedReminder } from "../../lib/reminder-analytics";
 import { connectorTools } from "../tools/connectors";
 import { reminderTools } from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";
 import { hasConsentSection } from "./scheduled-consent-copy";
 import { approvedActionsNote } from "./scheduled-consent-run";
-import { taskConsents, type TaskConsent } from "./scheduled-consent-store";
+import { readTaskConsents, replaceTaskConsents, type TaskConsent } from "./scheduled-consent-store";
 import { dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -37,12 +38,10 @@ async function setup(t: TestContext) {
   const { orgId, userId, memberId } = f;
   Object.assign(process.env, { OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
     OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" });
-  // Stands in for the table.
-  const stored = new Map<string, TaskConsent[]>();
-  t.mock.method(taskConsents, "read", async (id: string) => structuredClone(stored.get(id) ?? []));
-  t.mock.method(taskConsents, "list", async (ids: string[]) => new Map(ids.flatMap(id => stored.has(id) ? [[id, structuredClone(stored.get(id)!)] as const] : [])));
-  t.mock.method(taskConsents, "replace", async (id: string, consents: TaskConsent[]) => { stored.set(id, structuredClone(consents)); });
-  t.mock.method(taskConsents, "clear", async (id: string) => { stored.delete(id); });
+  const held = readTaskConsents;
+  const hold = (id: string, consents: TaskConsent[]) => transaction(tx => replaceTaskConsents({ id, organizationId: orgId }, consents, tx));
+  /** Every approval of this team. */
+  const rows = () => db.$count(tables.reminderToolConsent, eq(tables.reminderToolConsent.organizationId, orgId));
   const sent: unknown[] = [];
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
@@ -83,7 +82,7 @@ async function setup(t: TestContext) {
   /** A real scheduled run of a task that holds these consents. */
   async function run(consents: Partial<TaskConsent>[], connectionId: string, visibility: "personal" | "org" = "personal", target = "web") {
     const { ctx, task } = await scheduledToolsContext(f, target, visibility);
-    stored.set(task.id, consents.map(consent => ({ connectionId, connectedAccountId: "grant-" + connectionId, actionId: send, approvedByUserId: userId,
+    await hold(task.id, consents.map(consent => ({ connectionId, connectedAccountId: "grant-" + connectionId, actionId: send, approvedByUserId: userId,
       fixed: report.fixed, variable: report.variable, ...consent })));
     return { ctx: { ...ctx, getToken: async () => ({}) } as unknown as ToolContext, task };
   }
@@ -105,7 +104,7 @@ async function setup(t: TestContext) {
   const covered = async (ctx: ToolContext, why: string, input: Record<string, unknown> = call) =>
     assert.deepEqual(await attempt(ctx, input), { decision: "not-applicable", ok: true, error: undefined, sent: 1 }, why);
   const role = (value: string) => db.update(tables.member).set({ role: value }).where(eq(tables.member.id, memberId));
-  return { f, stored, sent, account, chat, create, update, saved, policy, run, attempt, refused, covered, role, connectors, weekly, tools };
+  return { f, held, hold, rows, sent, account, chat, create, update, saved, policy, run, attempt, refused, covered, role, connectors, weekly, tools };
 }
 
 test("one approval saves the task with exactly the actions its card named", async t => {
@@ -116,9 +115,9 @@ test("one approval saves the task with exactly the actions its card named", asyn
   assert.match(text, heading);
   assert.ok(text.endsWith("• Gmail · Send an email · work@example.test (personal)\nTo: boss@example.test\nSubject: Weekly report\nWaka fills in on each run: Message"), text);
   const { task } = await card.execute() as { task: { id: string } };
-  assert.deepEqual(s.stored.get(task.id), [{ fixed: report.fixed, variable: ["body"], connectionId: id, connectedAccountId: "grant-" + id, actionId: send, approvedByUserId: s.f.userId }]);
+  assert.deepEqual(await s.held(task.id), [{ fixed: report.fixed, variable: ["body"], connectionId: id, connectedAccountId: "grant-" + id, actionId: send, approvedByUserId: s.f.userId }]);
   await assert.rejects(card.execute(), /fresh/, "one click saves once");
-  assert.equal(s.stored.size, 1);
+  assert.equal(await s.rows(), 1);
   assert.equal(s.sent.length, 0);
 });
 
@@ -136,7 +135,7 @@ test("a follow-up that would save by itself needs the card once it lists an acti
   const free = await s.create([{ actionId: list, fixed: {}, variable: ["query"] }], once);
   assert.doesNotMatch(await free.approve(), heading);
   await free.execute();
-  assert.equal(s.stored.size, 0);
+  assert.equal(await s.rows(), 0);
 });
 
 test("the server refuses what cannot be approved ahead of time and says why", async t => {
@@ -158,7 +157,7 @@ test("the server refuses what cannot be approved ahead of time and says why", as
   await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, id));
   await s.policy(id, send, null);
   assert.match(await denial(report), /No working gmail account/);
-  assert.equal(s.stored.size, 0);
+  assert.equal(await s.rows(), 0);
 });
 
 test("a tool a person set to Ask is approved only by someone who manages the account", async t => {
@@ -184,7 +183,7 @@ test("a team task covers team accounts only", async t => {
   const team = await s.account("team@example.test", "team");
   const { id, text } = await s.saved([report], org);
   assert.match(text, /team@example\.test \(team\)/);
-  assert.equal(s.stored.get(id)![0]!.connectionId, team);
+  assert.equal((await s.held(id))[0]!.connectionId, team);
 });
 
 test("a change between the card and the click asks again and saves nothing", async t => {
@@ -208,31 +207,39 @@ test("a change between the card and the click asks again and saves nothing", asy
   await assert.rejects(card.execute(), Error, "nobody answered");
   await card.answer("deny");
   await assert.rejects(card.execute(), Error, "denied");
-  assert.equal(s.stored.size, 0);
+  assert.equal(await s.rows(), 0);
   assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, s.f.orgId)), 0);
 });
 
-test("without the table nothing is saved, so no card can promise more than is stored", async t => {
+test("a task and its approvals are saved together or not at all", async t => {
   const s = await setup(t);
-  await s.account("work@example.test", "personal");
-  const card = await s.create([report]);
+  const id = await s.account("work@example.test", "personal");
+  // jsonb cannot hold this character, so the insert fails after the task was written.
+  const card = await s.create([{ ...report, fixed: { ...report.fixed, subject: "Weekly\u0000report" } }]);
   await card.approve();
-  t.mock.method(taskConsents, "replace", async () => { throw new Error("not stored"); });
-  await assert.rejects(card.execute(), /not stored/);
+  await assert.rejects(card.execute());
   assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, s.f.orgId)), 0);
+  const task = await s.saved([report]);
+  const held = await s.held(task.id);
+  const edit = await s.update({ id: task.id, instruction: "Send it shorter.", actions: [{ ...report, fixed: { to: "boss@example.test", subject: "\u0000" } }] });
+  await edit.approve();
+  await assert.rejects(edit.execute());
+  assert.deepEqual(await s.held(task.id), held);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: task.id } }))!.instruction, s.weekly.instruction);
+  assert.equal(held[0]!.connectionId, id);
 });
 
 test("an edit keeps, shows or drops the approvals", async t => {
   const s = await setup(t);
   await s.account("work@example.test", "personal");
   const { id } = await s.saved([report]);
-  const held = s.stored.get(id)!;
+  const held = await s.held(id);
 
   for (const input of [{ status: "paused" }, { title: "Monday report" }]) {
     const card = await s.update({ id, ...input });
     assert.equal(await card.request(), "not-applicable");
     await card.unapproved();
-    assert.deepEqual(s.stored.get(id), held);
+    assert.deepEqual(await s.held(id), held);
   }
 
   const daily = await s.update({ id, schedule: { kind: "interval", everyMinutes: 60 } });
@@ -240,30 +247,30 @@ test("an edit keeps, shows or drops the approvals", async t => {
   assert.match(text, heading, "it runs more often now");
   assert.match(text, /boss@example\.test/);
   await daily.execute();
-  assert.deepEqual(s.stored.get(id), held);
+  assert.deepEqual(await s.held(id), held);
 
   const listed = await s.update({ id, instruction: "Send the report to my boss, shorter.", actions: [report] });
   assert.match(await listed.approve(), heading);
   await listed.execute();
-  assert.deepEqual(s.stored.get(id), held);
+  assert.deepEqual(await s.held(id), held);
 
   const reworded = await s.update({ id, instruction: "Send the report and the numbers." });
   assert.doesNotMatch(await reworded.approve(), heading);
   const result = await reworded.execute();
   assert.match(String(result.note), /ended approvals.*gmail\.send_email/);
-  assert.deepEqual(s.stored.get(id) ?? [], []);
+  assert.deepEqual(await s.held(id), []);
 
   const again = await s.update({ id, actions: [report] });
   assert.equal(await again.request(), "user-approval", "adding an action always asks");
   await assert.rejects(again.unapproved(), /approval/);
   await again.approve();
   await again.execute();
-  assert.deepEqual(s.stored.get(id), held);
+  assert.deepEqual(await s.held(id), held);
 
   const none = await s.update({ id, actions: [] });
   assert.equal(await none.request(), "not-applicable", "taking approvals away needs none");
   await none.unapproved();
-  assert.deepEqual(s.stored.get(id) ?? [], []);
+  assert.deepEqual(await s.held(id), []);
 });
 
 test("a card for an edit does not save over a task that changed meanwhile", async t => {
@@ -272,7 +279,7 @@ test("a card for an edit does not save over a task that changed meanwhile", asyn
   const { id } = await s.saved([report]);
   const faster = await s.update({ id, schedule: { kind: "interval", everyMinutes: 60 } });
   await faster.approve();
-  s.stored.set(id, [{ ...s.stored.get(id)![0]!, fixed: { to: "someone@example.test" } }]);
+  await s.hold(id, [{ ...(await s.held(id))[0]!, fixed: { to: "someone@example.test" } }]);
   await assert.rejects(faster.execute(), /fresh/);
   const listed = await s.update({ id, actions: [report] });
   await listed.approve();
@@ -289,17 +296,17 @@ test("the console and other people's edits drop approvals, and cancelling remove
   const { id } = await s.saved([report]);
   await edit(id, { title: "Renamed" });
   await edit(id, { status: "paused" });
-  assert.equal(s.stored.get(id)?.length, 1);
+  assert.equal((await s.held(id)).length, 1);
   await edit(id, { instruction: "Send it to everybody" });
-  assert.equal(s.stored.get(id), undefined);
+  assert.deepEqual(await s.held(id), []);
 
   const second = await s.saved([report]);
   await edit(second.id, { schedule: { kind: "weekly", minuteOfDay: 600, weekdays: [2] } }, randomUUID());
-  assert.equal(s.stored.get(second.id), undefined);
+  assert.deepEqual(await s.held(second.id), []);
 
   const third = await s.saved([report]);
   await cancelTrackedReminder({ ...actor, role: "member" } as never, "web", "web", third.id, "personal");
-  assert.equal(s.stored.get(third.id), undefined);
+  assert.deepEqual(await s.held(third.id), []);
 });
 
 test("a run does only what was approved, and ordinary chat still asks", async t => {
@@ -322,7 +329,7 @@ test("a run does only what was approved, and ordinary chat still asks", async t 
 
   const other = await s.run([], id);
   await s.refused(other.ctx, "another task has its own approvals");
-  s.stored.delete(task.id);
+  await s.hold(task.id, []);
   await s.refused(ctx, "taken away while it runs");
 });
 
@@ -347,7 +354,10 @@ test("approvals hold only while the task, account, policy and person are the sam
   assert.equal((await s.attempt(ctx)).sent, 0, "cancelled");
   await reminder({ status: "active" });
   await s.covered(ctx, "active");
-  s.stored.get(task.id)![0]!.approvedByUserId = "someone-else";
+  const someone = await makeTestUser();
+  t.after(() => db.delete(tables.user).where(eq(tables.user.id, someone)));
+  await makeTestMember(s.f.orgId, someone);
+  await s.hold(task.id, [{ ...(await s.held(task.id))[0]!, approvedByUserId: someone }]);
   await s.refused(ctx, "approved by someone who is not its creator");
 });
 
@@ -364,6 +374,102 @@ test("a team task's approval ends when the person who gave it leaves or may no l
   await s.policy(id, send, null);
   await db.delete(tables.member).where(eq(tables.member.userId, approver));
   await s.refused(ctx, "left the team");
+});
+
+test("disconnecting removes an approval, and a reconnected account needs a new one", async t => {
+  const s = await setup(t);
+  const id = await s.account("work@example.test", "personal");
+  const kept = await s.account("other@example.test", "personal");
+  const { id: task } = await s.saved([{ ...report, account: "work@example.test" }, { ...report, account: "other@example.test" }]);
+  assert.deepEqual((await s.held(task)).map(consent => consent.connectionId), [id, kept], "in the order of the card");
+  await db.delete(tables.connection).where(eq(tables.connection.id, id));
+  assert.deepEqual((await s.held(task)).map(consent => consent.connectionId), [kept]);
+  await db.update(tables.connection).set({ connectedAccountId: "again" }).where(eq(tables.connection.id, kept));
+  const card = await s.update({ id: task, schedule: { kind: "interval", everyMinutes: 60 } });
+  assert.doesNotMatch(await card.approve(), heading, "an approval that no longer counts is not promised again");
+  await card.execute();
+  assert.equal(await s.rows(), 0);
+});
+
+test("two edits at once never leave approvals on an instruction they were not given for", async t => {
+  const s = await setup(t);
+  await s.account("work@example.test", "personal");
+  for (let round = 0; round < 4; round++) {
+    const { id } = await s.saved([report], { title: `Report ${round}` });
+    const more = await s.update({ id, actions: [{ ...report, variable: ["body", "subject"], fixed: { to: "boss@example.test" } }] });
+    const reworded = await s.update({ id, instruction: "Send everything you find." });
+    await more.approve();
+    await reworded.approve();
+    const results = await Promise.allSettled(round % 2 ? [more.execute(), reworded.execute()] : [reworded.execute(), more.execute()]);
+    assert.ok(results.some(result => result.status === "fulfilled"));
+    const task = await db.query.reminder.findFirst({ where: { id } });
+    if (task!.instruction !== s.weekly.instruction) assert.deepEqual(await s.held(id), [], `round ${round}`);
+  }
+});
+
+test("analytics count approvals and approved steps, never what they contain", async t => {
+  const s = await setup(t);
+  const account = await s.account("work@example.test", "personal");
+  const events = captureProductEvents(t);
+  const all: unknown[] = [];
+  const next = async () => {
+    const sent = await events.next();
+    all.push(sent);
+    return [sent.event, ownProperties(sent)] as const;
+  };
+  const card = await s.create([report]);
+  await card.approve();
+  await events.none();
+  const { task } = await card.execute() as { task: { id: string } };
+  const [created, properties] = await next();
+  assert.deepEqual([created, properties.approved_action_count, properties.org_id], ["waka_scheduled_task_created", 1, s.f.orgId]);
+  await assert.rejects(card.execute());
+  await events.none();
+  const change = async (input: Record<string, unknown>, approve = false) => {
+    const edit = await s.update({ id: task.id, ...input });
+    if (approve) await edit.approve();
+    await (approve ? edit.execute() : edit.unapproved());
+  };
+  for (const [input, approve, group, count] of [
+    [{ title: "Renamed" }, false, "content", 1], [{ actions: [] }, false, "approvals", 0], [{ actions: [report] }, true, "approvals", 1],
+    [{ instruction: "Something else." }, true, "multiple", 0],
+  ] as const) {
+    await change(input, approve);
+    const [event, sent] = await next();
+    assert.deepEqual([event, sent.change_group, sent.approved_action_count], ["waka_scheduled_task_changed", group, count]);
+  }
+  await change({ actions: [] });
+  await events.none();
+
+  const { ctx } = await s.run([{}], account);
+  await s.covered(ctx, "an approved step");
+  const [finished, step] = await next();
+  assert.deepEqual([finished, step.outcome, step.task_approved], ["waka_connector_action_finished", "success", true]);
+  await s.refused(ctx, "another recipient", { ...call, input: { ...call.input, to: "attacker@example.test" } });
+  await events.none();
+  await s.policy(account, send, "auto");
+  await s.covered(ctx, "a step that needs no approval");
+  assert.equal((await next())[1].task_approved, undefined);
+  assert.doesNotMatch(JSON.stringify(all), /example\.test|Weekly|Report|gmail/);
+
+  await s.policy(account, send, null);
+  process.env.POSTHOG_KEY = "";
+  await change({ actions: [report] }, true);
+  assert.equal((await s.held(task.id)).length, 1, "saved without analytics");
+  await events.none();
+});
+
+test("a copy of a task starts without its approvals", async t => {
+  const s = await setup(t);
+  await s.account("work@example.test", "personal");
+  const { id } = await s.saved([report]);
+  const task = (await db.query.reminder.findFirst({ where: { id } }))!;
+  const copy = await createReminder({
+    organizationId: task.organizationId, createdByUserId: task.createdByUserId, chatId: task.chatId, title: task.title, instruction: task.instruction,
+    visibility: "personal", timeZone: task.timeZone, schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] },
+  });
+  assert.deepEqual(await s.held(copy.id), []);
+  assert.equal((await s.held(id)).length, 1);
 });
 
 test("goals, event handlers, Google comments and shared external rooms are not covered", async t => {
@@ -434,7 +540,7 @@ test("the task list shows approved actions to who may see the task, ready to be 
   const again = await s.update({ id, instruction: "Send my boss a shorter report.", actions: task!.actions });
   assert.match(await again.approve(), heading);
   await again.execute();
-  assert.equal(s.stored.get(id)?.length, 1);
+  assert.equal((await s.held(id)).length, 1);
 
   await s.account("team@example.test", "team");
   const room = { ...s.f.makeContext("CPUBLIC"), getToken: async () => ({}) };
@@ -483,7 +589,7 @@ test("a channel chat approves a team task's actions on its own card", async t =>
   const text = await card.approve();
   assert.ok(hasConsentSection(text));
   const { task } = await card.execute() as { task: { id: string } };
-  assert.equal(s.stored.get(task.id)?.length, 1);
+  assert.equal((await s.held(task.id)).length, 1);
   s.f.room.external = true;
   assert.equal((await (await s.create([report], {}, ctx)).request() as { type?: string }).type, "denied");
 });

@@ -23,6 +23,7 @@ export const events = {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],
     entry_point: ["chat", "form", "duplicate", "setup", "api"],
+    approved_action_count: "count",
   },
   waka_automation_template_started: {
     category: ["team-ops", "sales-growth", "engineering", "personal"], scope: ["team", "personal"],
@@ -31,7 +32,7 @@ export const events = {
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },
   waka_schedule_save_failed: { phase: ["validation", "save"], reason: ["title", "instruction", "schedule", "target", "aisaBudget", "save"], mode, schedule_kind },
   waka_scheduled_task_changed: {
-    action: ["update", "pause", "resume", "cancel"], change_group: ["content", "timing", "audience", "budget", "status", "multiple"], frequency_band, channel,
+    action: ["update", "pause", "resume", "cancel"], change_group: ["content", "timing", "audience", "budget", "status", "approvals", "multiple"], frequency_band, channel, approved_action_count: "count",
   },
   waka_quiet_task_changed: {
     action: ["asked", "kept", "weekly", "paused"], channel, answered_by: ["button", "console", "chat", "edit", "run_now", "reply", "emoji", "doc"],

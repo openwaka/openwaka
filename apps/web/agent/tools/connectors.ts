@@ -592,6 +592,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const started = Date.now();
     const finished = (outcome: "success" | "failed" | "unknown") => captureProductEvent("waka_connector_action_finished", actor, {
       provider_class: "catalog", operation_class: operationType === "read" ? "read" : operationType === "destructive" ? "destructive" : "write", scope: account.scope, outcome, duration_ms: Date.now() - started,
+      task_approved: approvedByTask || undefined,
     });
     if (signedIn) captureProductEvent("waka_action_resumed", agentActor(ctx.session.auth.current, ctx.session.id + ":" + ctx.callId + ":sign-in"), {
       ...agentDimensions(ctx.session.auth.current), resume_reason: "sign_in",

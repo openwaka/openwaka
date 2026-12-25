@@ -1,34 +1,34 @@
-import type { Database } from "@waka/db";
+import { asc, eq, inArray } from "drizzle-orm";
+import { db, tables, type Database } from "@waka/db";
 
-import type { ConsentFields } from "./scheduled-consent";
+const table = tables.reminderToolConsent;
 
-/** One action a person approved for every run of a task. `actionId` is the catalog's own ID, never an alias. */
-export type TaskConsent = ConsentFields & {
-  connectionId: string;
-  /** The grant at approval. A reconnect replaces it, and the consent then no longer counts. */
-  connectedAccountId: string;
-  actionId: string;
-  approvedByUserId: string;
-};
+/** One action a person approved for every run of a task. */
+export type TaskConsent = Pick<typeof table.$inferSelect, "connectionId" | "connectedAccountId" | "actionId" | "fixed" | "variable" | "approvedByUserId">;
 
-export type TaskConsentStore = {
-  read(reminderId: string, tx?: Database): Promise<TaskConsent[]>;
-  /** The consents of several tasks in one query, by task. */
-  list(reminderIds: string[]): Promise<Map<string, TaskConsent[]>>;
-  /** Replace all consents of a task, inside the transaction that saves the task. */
-  replace(reminderId: string, consents: TaskConsent[], tx: Database): Promise<void>;
-  clear(reminderId: string, tx: Database): Promise<void>;
-};
+const { connectionId, connectedAccountId, actionId, fixed, variable, approvedByUserId } = table;
+const columns = { connectionId, connectedAccountId, actionId, fixed, variable, approvedByUserId };
 
-/**
- * TODO(schema): there is no table yet, so nothing is stored. Reads find no consent, which keeps every run as it was,
- * and saving one fails before the task is written. Back this with `reminder_tool_consent` once that table is approved.
- */
-export const taskConsents: TaskConsentStore = {
-  async read() { return []; },
-  async list() { return new Map(); },
-  async replace(_reminderId, consents) {
-    if (consents.length) throw new Error("Approving actions for a scheduled task is not available yet. Nothing was saved. Save the task without actions.");
-  },
-  async clear() {},
-};
+/** A task's approvals in the order its card named them. */
+export function readTaskConsents(reminderId: string, tx: Database = db): Promise<TaskConsent[]> {
+  return tx.select(columns).from(table).where(eq(table.reminderId, reminderId)).orderBy(asc(table.id));
+}
+
+/** The approvals of several tasks in one query, by task. */
+export async function listTaskConsents(reminderIds: string[]) {
+  const byTask = new Map<string, TaskConsent[]>();
+  if (!reminderIds.length) return byTask;
+  const rows = await db.select({ reminderId: table.reminderId, ...columns }).from(table).where(inArray(table.reminderId, reminderIds)).orderBy(asc(table.id));
+  for (const { reminderId, ...consent } of rows) byTask.set(reminderId, [...byTask.get(reminderId) ?? [], consent]);
+  return byTask;
+}
+
+export async function clearTaskConsents(reminderId: string, tx: Database) {
+  await tx.delete(table).where(eq(table.reminderId, reminderId));
+}
+
+/** Replace all approvals of a task inside the transaction that saves the task, so its card and its row never differ. */
+export async function replaceTaskConsents(task: { id: string; organizationId: string }, consents: TaskConsent[], tx: Database) {
+  await clearTaskConsents(task.id, tx);
+  if (consents.length) await tx.insert(table).values(consents.map(consent => ({ ...consent, organizationId: task.organizationId, reminderId: task.id })));
+}

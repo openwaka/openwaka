@@ -104,6 +104,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `aisa_async_job` | One asynchronous AIsa job per row: the team that submitted it, its hold, and its final cost once it settles. Deleted 90 days after closing. See [billing.md](billing.md). |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
+| `reminder_tool_consent` | One connector action [approved with a scheduled task](scheduled-tasks.md#actions-approved-with-the-task): account, sign-in at approval, fixed inputs, names of the inputs a run fills in, and who approved. Foreign keys keep the task, account and approver in one team. Deleted when the approval ends or the task is cancelled, and with the task, account, membership or team. |
 | `proactive_routine_state` | The schedule and pause state of a team's two [System routines](scheduled-tasks.md#system-routines), one row per routine. Deleted with the team. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |

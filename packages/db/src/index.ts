@@ -244,6 +244,7 @@ export {
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
   QUIET_TASK_PREFIX,
+  RUN_NOTICE_PREFIX,
   DOC_OPENED_PREFIX,
   withDeletionLock,
   withDeletionLocks,

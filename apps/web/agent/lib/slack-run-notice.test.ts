@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, tables } from "@waka/db";
+import { createReminder, db, ensureChat, RUN_NOTICE_PREFIX, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
@@ -11,11 +11,12 @@ after(() => db.$client.end());
 
 const HOUR = 3_600_000;
 
-/** A member's hourly digest in #partners, and every notice that reaches their DM. */
-async function setup(t: TestContext) {
+/** A member's digest in #partners, hourly unless it is `once`, and every notice that reaches their DM. */
+async function setup(t: TestContext, once = false) {
   const workspace = await slackWorkspace(t);
   const { orgId: organizationId, userId, memberId } = workspace;
   const dms: string[] = [];
+  const dm = { broken: false };
   const { fetch } = globalThis;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
@@ -23,13 +24,15 @@ async function setup(t: TestContext) {
     if (operation !== "chat.postMessage") return fetch(input, init);
     const { channel, text } = Object.fromEntries(new URLSearchParams(String(init?.body)));
     assert.equal(channel, "DCREATOR");
+    if (dm.broken) return Response.json({ ok: false, error: "fatal_error" });
     dms.push(text!);
     return Response.json({ ok: true, channel, ts: "1.1" });
   });
   const chat = await ensureChat({ organizationId, platform: "slack", channelId: "CROOM", threadRootId: memberId, chatType: "group" });
   const start = new Date("2026-09-01T00:00:00Z");
   const task = await createReminder({ organizationId, createdByUserId: userId, chatId: chat.id, visibility: "org", contextMode: "task",
-    title: "R&D digest", instruction: "Summarize", timeZone: "UTC", schedule: { kind: "interval", everyMinutes: 60, start: "2026-09-01T01:00" }, now: start });
+    title: "R&D digest", instruction: "Summarize", timeZone: "UTC", now: start,
+    schedule: once ? { kind: "once", at: "2026-09-01T01:00" } : { kind: "interval", everyMinutes: 60, start: "2026-09-01T01:00" } });
   let slot = start.getTime();
   /** Runs the next slot and returns whether it started. */
   async function tick() {
@@ -42,7 +45,7 @@ async function setup(t: TestContext) {
     }, new Date(slot + 5_000), { reminderIds: [task.id] });
     return { started, dms: dms.slice(length) };
   }
-  return { ...workspace, task, tick };
+  return { ...workspace, task, tick, dm };
 }
 
 test("a task that cannot run tells its creator why, once for each cause until a run succeeds", async t => {
@@ -64,6 +67,43 @@ test("a task that cannot run tells its creator why, once for each cause until a 
   assert.deepEqual(await f.tick(), { started: true, dms: [] });
   f.room.joined = false;
   assert.match((await f.tick()).dms.join(), /because Waka is not in <#CROOM> any more\./);
+});
+
+test("only a notice that arrived counts as told, and each cause gets its own", async t => {
+  const f = await setup(t);
+  f.room.archived = true;
+  f.dm.broken = true;
+  assert.deepEqual(await f.tick(), { started: false, dms: [] });
+  f.dm.broken = false;
+  assert.match((await f.tick()).dms.join(), /<#CROOM> is archived\./, "the run after a notice that did not arrive");
+  assert.deepEqual((await f.tick()).dms, []);
+  await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, RUN_NOTICE_PREFIX));
+  assert.equal((await f.tick()).dms.length, 1, "a task that failed before notices existed");
+  Object.assign(f.room, { archived: false, joined: false });
+  assert.match((await f.tick()).dms.join(), /Waka is not in <#CROOM> any more\./);
+  f.room.archived = true;
+  assert.deepEqual((await f.tick()).dms, [], "both causes were told");
+});
+
+test("a Slack that does not answer is not reported as a guest in the channel", async t => {
+  const f = await setup(t);
+  f.room.unavailable = "ratelimited";
+  const [notice, ...more] = (await f.tick()).dms;
+  assert.deepEqual(more, []);
+  assert.equal(notice!.split("\n\n")[0], "“R&amp;D digest” couldn’t run because Slack didn’t answer when I checked who can read <#CROOM>. I’ll try again at the next run.");
+  const run = await db.query.message.findFirst({ where: { organizationId: f.orgId, status: "failed" } });
+  assert.equal(run?.error, "slack_unavailable");
+  f.room.unavailable = "channel_not_found";
+  assert.match((await f.tick()).dms.join(), /Waka is not in <#CROOM> any more\./, "Slack hides a private channel from an app that was removed");
+});
+
+test("a one-time task that could not run is not offered a new place for its results", async t => {
+  const f = await setup(t, true);
+  f.room.archived = true;
+  const { started, dms } = await f.tick();
+  assert.equal(started, false);
+  assert.deepEqual(dms.map(text => text.split("\n\n")[0]),
+    ["“R&amp;D digest” couldn’t run because <#CROOM> is archived. It won’t run again. If you still need it, ask me here."]);
 });
 
 test("a channel that people from outside joined, or whose readers cannot be checked, is named as the cause", async t => {

@@ -1390,15 +1390,16 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
   });
 }
 
-/** Starts a run of the member's task in the channel. Without `newPostsMode` the channel has no policy of its own. */
-async function startChannelTask(f: Awaited<ReturnType<typeof fixture>>, newPostsMode?: "auto" | "preview") {
+/** Starts a run of the member's one-time or `recurring` task in the channel. Without `newPostsMode` the channel has no policy of its own. */
+async function startChannelTask(f: Awaited<ReturnType<typeof fixture>>, newPostsMode?: "auto" | "preview", recurring = false) {
   const { channelId, threadTs, teamId } = f.ctx.slack;
   const chat = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: channelId + ":" + threadTs, threadRootId: f.memberId, chatType: "group" });
   if (newPostsMode) await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
     slackChannelId: channelId, newPostsMode, threadReplyMode: "auto" });
   const at = new Date(Date.now() - 60_000);
+  const start = at.toISOString().slice(0, 16);
   const reminder = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: chat.id, title: "Digest",
-    instruction: "Check updates", visibility: "org", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
+    instruction: "Check updates", visibility: "org", timeZone: "UTC", schedule: recurring ? { kind: "interval", everyMinutes: 60, start } : { kind: "once", at: start },
     now: new Date(at.getTime() - 60_000) });
   const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
   await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
@@ -1424,24 +1425,38 @@ for (const audience of ["external", "internal"]) {
   });
 }
 
+/** Every notice that reaches the creator's own DM. */
+function creatorDms(t: TestContext) {
+  const dms: string[] = [];
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
+    if (operation === "conversations.open") return Response.json({ ok: true, channel: { id: "DCREATOR" } });
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    if (operation === "chat.postMessage" && fields.channel === "DCREATOR") dms.push(fields.text!);
+    return fetch(input, init);
+  });
+  return dms;
+}
+
+/** Slack's answer once the first message of the thread was deleted. */
+function deleteThread(f: Awaited<ReturnType<typeof fixture>>) {
+  f.ctx.slack.request = async (operation?: string) => operation === "chat.getPermalink" ? { ok: false, error: "message_not_found" } : { ok: true };
+}
+
 for (const [failure, cause] of [
   ["archived", "<#CROOM> is archived"], ["paused", "an admin paused Waka in channels with people from outside"],
-  ["preview", "I couldn’t send you the draft for <#CROOM> to approve"],
+  ["preview", "I couldn’t send you the draft for <#CROOM> to approve"], ["thread", "the thread it replies to in <#CROOM> was deleted"],
+  ["unanswered", "Slack didn’t answer when I checked who can read <#CROOM>"],
 ] as const) {
   test(`a member's channel task that ran but could not deliver tells them why in their DM (${failure})`, async t => {
-    const f = await fixture(t, "en", failure !== "archived", "CROOM", false, true);
+    const internal = ["archived", "thread", "unanswered"].includes(failure);
+    const f = await fixture(t, "en", !internal, "CROOM", false, true);
     process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
     const { channelId } = f.ctx.slack;
-    const { auth, reminder } = await startChannelTask(f, failure === "archived" ? undefined : failure === "preview" ? "preview" : "auto");
-    const { fetch } = globalThis;
-    const dms: string[] = [];
-    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-      const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
-      if (operation === "conversations.open") return Response.json({ ok: true, channel: { id: "DCREATOR" } });
-      const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
-      if (operation === "chat.postMessage" && fields.channel === "DCREATOR") dms.push(fields.text!);
-      return fetch(input, init);
-    });
+    const recurring = failure === "archived";
+    const { auth, reminder } = await startChannelTask(f, internal ? undefined : failure === "preview" ? "preview" : "auto", recurring);
+    const dms = creatorDms(t);
     if (failure === "archived") {
       f.room.archived = true;
       f.ctx.thread.post = async () => {
@@ -1453,6 +1468,8 @@ for (const [failure, cause] of [
     if (failure === "paused") await db.update(tables.slackConnection).set({ allowExternalChannels: false })
       .where(eq(tables.slackConnection.organizationId, f.orgId));
     if (failure === "preview") f.failNext("chat.postMessage");
+    if (failure === "thread") deleteThread(f);
+    if (failure === "unanswered") f.room.unavailable = "ratelimited";
     await f.reply("Team digest");
     await f.settle();
     const { scheduledSegmentId, scheduledOccurrenceId } = auth.attributes as Record<string, string>;
@@ -1461,10 +1478,22 @@ for (const [failure, cause] of [
     assert.equal(refusedResultOf(segment.parts), "Team digest");
     assert.equal(dms.length, 1);
     const [about, link] = dms[0]!.split("\n\n");
-    assert.equal(about, `“Digest” ran, but I couldn’t post the result because ${cause}. The result is saved. To get the results here from now on, reply “Send Digest here”.`);
+    assert.equal(about, `“Digest” ran, but I couldn’t post the result because ${cause}. The result is saved.` +
+      (recurring ? " To get the results here from now on, reply “Send Digest here”." : ""), "a one-time task has no later results to move");
     assert.match(link!, new RegExp(`^<https?://[^|]+/reminders/${reminder.id}\\?tab=runs&run=${scheduledOccurrenceId}&org=${f.orgId}\\|View this run>$`));
   });
 }
+
+test("a channel task that failed in a deleted thread tells its creator in their DM", async t => {
+  const f = await fixture(t, "en", false, "CROOM", false, true);
+  await startChannelTask(f);
+  const dms = creatorDms(t);
+  deleteThread(f);
+  await f.emit("turn.settled", { outcome: "failed", error: { code: "credits_exhausted" } });
+  assert.deepEqual(f.posts, []);
+  assert.equal(dms.length, 1);
+  assert.match(dms[0]!, /out of credits/);
+});
 
 test("Slack reasoning and narration content.completed events reuse turn.started audience while final replies still check live", async t => {
   const f = await fixture(t, "en", false, "CINTERNAL");

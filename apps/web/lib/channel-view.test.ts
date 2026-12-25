@@ -119,6 +119,7 @@ describe("channel presentation", () => {
   it("localizes Teams delivery uncertainty and recipient failures without exposing the code", () => {
     for (const [code, key] of [
       ["slack_task_audience_unavailable", "remindersReasonSlackAudienceUnavailable"],
+      ["slack_unavailable", "remindersReasonSlackUnavailable"],
       ["teams_delivery_unknown", "remindersReasonTeamsDeliveryUnknown"],
       ["teams_recipient_unavailable", "remindersReasonTeamsRecipientUnavailable"],
     ] as const) {

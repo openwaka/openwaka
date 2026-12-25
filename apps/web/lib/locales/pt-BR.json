@@ -972,6 +972,7 @@
   "remindersReasonImessageSendFailed": "Não foi possível enviar o resultado da automação pelo iMessage.",
   "remindersReasonTeamsDeliveryUnknown": "O Teams não confirmou a entrega completa. Confira primeiro o que chegou na conversa original.",
   "remindersReasonSlackAudienceUnavailable": "O Waka não conseguiu publicar na conversa original do Slack. Verifique se ela foi arquivada, se o Waka ainda participa dela e quem pode lê-la.",
+  "remindersReasonSlackUnavailable": "O Slack não respondeu quando o Waka verificou quem pode ler a conversa. Isso costuma ser temporário.",
   "remindersReasonTeamsRecipientUnavailable": "O Waka interrompeu o envio porque não conseguiu verificar quem poderia receber a mensagem. Confira os participantes e as permissões de acesso na conversa original do Teams.",
   "remindersReasonChannelNotConnected": "Este canal não está conectado, então a automação não foi executada.",
   "remindersReasonApprovalRequired": "A automação parou porque uma etapa precisava de aprovação.",

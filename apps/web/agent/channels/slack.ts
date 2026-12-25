@@ -527,13 +527,16 @@ async function scheduledDelivery(ctx: SlackDelivery, segmentId: string) {
   return { recipient: await requireScheduledSlackAudience({ current: auth }, room), internal: teamAudience(room.audience) };
 }
 
+/** Eve drops a post without an error when the first message of its thread was deleted. */
+const threadDeleted = ({ channel: { state } }: SlackDelivery) => "deletedThreadTs" in state && !!state.deletedThreadTs;
+
 /** Where the channel cannot show the notice, the creator gets it in their DM. */
 async function postScheduledFailure(ctx: SlackDelivery, segmentId: string, { markdown, outside, message }: { markdown: string; outside: string; message: string }) {
   try {
     const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
     if (!recipient) {
       await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(internal ? markdown : outside));
-      return true;
+      if (!threadDeleted(ctx)) return true;
     }
   } catch {
     console.warn("Could not deliver scheduled task failure notice", { segmentId });
@@ -575,12 +578,12 @@ export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: st
     await deliverFinalReply("slack", async () => {
       await postCompletedSlackReply(ctx.channel, table ?? text);
       sentId = sentSlackTs();
-      // Eve silently drops posts to a deleted thread.
-      if ("deletedThreadTs" in ctx.channel.state && ctx.channel.state.deletedThreadTs) throw new Error("Missing Slack receipt");
+      if (threadDeleted(ctx)) throw new RefusedDelivery("The Slack thread was deleted");
     }, undefined, agentActor(auth, key), retry);
   } catch (error) {
     if (!eventRunId && !goalId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "slack");
-    return failScheduledRun(segmentId, "slack_send_failed", (_text, notice) => postScheduledFailure(ctx, segmentId, notice), value);
+    return failScheduledRun(segmentId, threadDeleted(ctx) ? "slack_send_failed thread_deleted" : "slack_send_failed",
+      (_text, notice) => postScheduledFailure(ctx, segmentId, notice), value);
   }
   await updateThreadNotice(ctx, stopped);
   await finishScheduledRun(segmentId, null, scheduledDeliveryParts(sentId ?? segmentId, value, []));
@@ -1309,7 +1312,7 @@ const slack = slackChannel({
                 if (recipient) await reviewSlackReply(ctx, data.turnId, "", recipient);
               } catch (error) {
                 await discardSlackTurn(ctx, data.turnId).catch(() => undefined);
-                const reason = error instanceof Error && error.message === "slack_external_paused" ? error.message : "slack_preview_failed";
+                const reason = error instanceof Error && /^slack_(external_paused|unavailable)$/.test(error.message) ? error.message : "slack_preview_failed";
                 if ((await finishScheduledRun(segmentId, reason)).count) await tellRunCreator(segmentId, { ran: true });
               }
             } else if (typeof segmentId !== "string") {

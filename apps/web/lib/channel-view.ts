@@ -40,6 +40,7 @@ const REASON_KEYS = {
   imessage_not_configured: "remindersReasonImessageNotConfigured",
   imessage_send_failed: "remindersReasonImessageSendFailed",
   slack_task_audience_unavailable: "remindersReasonSlackAudienceUnavailable",
+  slack_unavailable: "remindersReasonSlackUnavailable",
   teams_delivery_unknown: "remindersReasonTeamsDeliveryUnknown",
   teams_recipient_unavailable: "remindersReasonTeamsRecipientUnavailable",
 } as const;

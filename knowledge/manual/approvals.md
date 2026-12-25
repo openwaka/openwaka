@@ -49,7 +49,7 @@ Only the requester can decide. Any admin can decide on a [submitted skill](skill
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp has buttons or a numbered list. iMessage always uses numbers.
 - Telegram buttons apply to one request in your linked DM.
-- In Slack, authorized outsiders approve their own requests. Type decisions only to Waka. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
+- In Slack, authorized outsiders approve their own requests. Type decisions only to Waka. [Slack Connect](channel-slack.md) defaults to review in the internal thread you asked in or [your DM](slack-notices.md) within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Edits need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 
@@ -57,15 +57,15 @@ For one action, reply in your own words in the original chat. “Go ahead and se
 
 Say “let me approve first” to get a card for direct app actions.
 
-In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve.
+In shared threads, colleagues can read cards but not answer. Edits in followed Slack threads need no @Waka. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve.
 
-[Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
+Internal [Teams](channel-teams.md) rooms show cards where you ask, even for [posts elsewhere](teams-other-rooms.md). Others come by DM. DM Waka if one is missing. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 
 - Automations stop for sign-in and refuse actions needing approval. Scheduled ones can use paid AIsa lookups within the approved budget.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
-- Give recipients and text. Waka rejects encoded messages, headers and credentials. Check recipients and subjects. If shortened, choose **View all** in Slack or ask for the full text.
+- Give recipients and text. Waka rejects encoded messages, headers and credentials. If shortened, choose **View all** in Slack or ask for the full text.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need new approval.
 - Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Files are committed one by one.
 - Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.

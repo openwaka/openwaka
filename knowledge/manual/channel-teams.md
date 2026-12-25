@@ -45,7 +45,7 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - 👀 means Waka is working on it. After 30 seconds it may send one update.
 - If Waka can’t confirm who is here, try again soon. If an outsider joined, check private chat or ask again there.
 - Send `help` privately or `@Waka help` in a room.
-- Cards arrive in your private chat, with a link in the room. Sign-in for a team account stays in an internal room, where only you can finish it. Approvals list the account, recipients and message (**Show full text** expands it), then who decided. If a card is missing, message Waka privately. Use private chat for personal accounts.
+- In an internal room, approvals and team-account sign-ins stay there. Everyone can read them, only you can answer. Other cards come privately. Approvals list the account, recipients and message (**Show full text** expands it), then who decided. If a card is missing, message Waka privately. Use private chat for personal accounts.
 - Admins can manage [models](model-selection.md) in **Chat apps → Microsoft Teams → Manage** or [internal chat](change-settings-in-chat.md). Auto-join, external apps, file reading and disconnecting are only in **Chat apps**. Ask privately for access lists.
 - Ask for an [automation](scheduled-tasks.md) on a schedule: personal ones in private chats, team ones in internal rooms or a room you name.
 - Waka can use [other rooms and message colleagues](teams-other-rooms.md).

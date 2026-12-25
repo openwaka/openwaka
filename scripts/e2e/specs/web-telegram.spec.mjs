@@ -381,8 +381,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '10 minutes',
       "localStart" = date_trunc('minute', now()) - interval '10 minutes' WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
-    await findReply(sender, "「Telegram test」未能运行，因为团队积分已用完。请联系管理员充值。");
-    const notice = "你的团队积分已用完。请联系管理员充值。";
+    await findReply(sender, `「Telegram test」未能运行，因为团队积分已用完。请联系管理员（${admin.name}）充值。`);
+    const notice = `你的团队积分已用完。请联系管理员（${admin.name}）充值。充值后回来说一声「继续」。`;
     const notices = () => botCalls.filter(({ method, input }) => method === "sendMessage" && Number(input.chat_id) === sender && input.text === notice);
     for (const count of [1, 2]) {
       t.assert.equal((await webhook(text(sender, "积分用完后请回复"))).status, 200);

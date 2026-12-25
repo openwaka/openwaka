@@ -258,7 +258,7 @@ test("Slack room consent applies to the selected batch, then reads follow policy
     const denied = JSON.stringify(await review(action, query, room).request());
     assert.match(denied, /turned off/);
     assert.doesNotMatch(denied, /Store/);
-    await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ ...account, scope: "personal" }, room), /direct chat/);
+    await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ ...account, scope: "personal" }, room), /direct chat.*app_redirect/);
   });
 });
 
@@ -420,7 +420,7 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   let asked: { startAuthorization: (input: unknown) => Promise<{ challenge: { url: string } }> } | undefined;
   const waiting = { ...teams, getToken: async (provider: typeof asked) => { asked = provider; throw new Error("sign-in opened"); } } as unknown as ToolContext;
   const connect = (input: object) => tools.connector_connect.execute({ service: "shop", ...input }, waiting);
-  await assert.rejects(async () => connect({ scope: "personal" }), /direct chat/);
+  await assert.rejects(async () => connect({ scope: "personal" }), /own accounts.*direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat/);
   assert.equal(asked, undefined);
   await assert.rejects(async () => connect({ another: true }), /sign-in opened/);
   const { challenge } = await asked!.startAuthorization({ principal: { type: "user", id: current.principalId }, connection: { url: "" }, callbackUrl: "https://waka.test/cb" });
@@ -437,6 +437,7 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   peer.userRole = "guest";
   assert.equal(await discover(teams), null);
   await assert.rejects(async () => connect({ another: true }), /unavailable/);
+  await assert.rejects(async () => connect({ scope: "personal" }), (error: Error) => /unavailable/.test(error.message) && !/https:/.test(error.message));
   await assert.rejects(async () => action.execute(message, card.approved), /unavailable/);
   assert.equal(calls.length, 1);
   peer.userRole = "member";

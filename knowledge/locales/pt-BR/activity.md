@@ -2,7 +2,7 @@
 id: activity
 title: Atividade: o que depende de você
 summary: Veja em uma página todas as aprovações, perguntas de metas e automações por horário não concluídas que dependem de você e abra o lugar certo para resolver.
-source: 7b92edf0bca1
+source: 44c5afea71d4
 ---
 
 ## O que faz
@@ -20,7 +20,7 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 ## Como usar
 
 1. Abra **Atividade**.
-2. Escolha o botão do item. Uma aprovação abre a mensagem no Slack ou no Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução.
+2. Escolha o botão do item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução.
 3. Resolva por lá. O item sai da lista sozinho.
 4. Para ocultar uma execução que não precisa ver, escolha **Dispensar**. Para trazê-la de volta, escolha **Desfazer** na mensagem que aparece.
 

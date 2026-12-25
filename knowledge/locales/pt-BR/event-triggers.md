@@ -2,7 +2,7 @@
 id: event-triggers
 title: Automações que respondem a apps, webhooks, Slack e Teams
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie cada automação.
-source: 1cd84313a1b1
+source: 1a99397075d4
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez p
 ## Como usar
 
 1. Peça “Quando chegar um pedido, avise se a entrega levar mais de uma semana” ou “Acompanhe pedidos de orçamento em #vendas”. Para um script, peça “Escreva um script que me avise sobre pedidos acima de US$ 500 e ignore os demais”. Confira a origem e as instruções antes de aprovar. A aprovação mostra o script inteiro. Se ele for longo demais para o aplicativo de chat, a Waka pede que você continue no chat na web.
-2. Para um webhook, abra o link de configuração no chat privado na web. Entre na conta e escolha **Mostrar credencial**. Copie os dados para o aplicativo de origem. Se ele não puder assinar as atualizações, peça um link com token compartilhado ao criar o webhook. Mantenha o endereço completo em sigilo.
+2. Para um webhook, abra o link de configuração no seu chat privado com a Waka. Entre na conta e escolha **Mostrar credencial**. Copie os dados para o aplicativo de origem. Se ele não puder assinar as atualizações, peça um link com token compartilhado ao criar o webhook. Mantenha o endereço completo em sigilo.
 3. Peça um teste com um pedido de exemplo. A prévia mostra a resposta ou o resultado do script sem enviar mensagens, acessar a internet nem alterar outros aplicativos. Um teste real exige aprovação.
 4. Em **Automações**, escolha **Nova automação** e depois **Quando algo acontecer** para criar uma que começa com um webhook, inclusive com um script seu. Abra uma linha para ler o script e conferir a última execução. No menu dela, pause, retome ou exclua. **Novo link de configuração** substitui o link anterior. Cada link funciona uma vez em até 30 minutos.
 5. Ao escolher **Script**, abra **Testar script** antes de salvar. Edite o evento de exemplo em JSON e selecione **Executar prévia**. Em até 30 segundos, você verá a saída, um aviso de que o evento seria ignorado ou um erro do Python. A prévia não acessa a internet, envia mensagens, salva execuções nem consome créditos.

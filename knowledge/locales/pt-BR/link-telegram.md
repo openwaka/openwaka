@@ -2,7 +2,7 @@
 id: link-telegram
 title: Vincular o Telegram
 summary: Vincule sua conta do Telegram em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos e documentos, responder aprovações com botões e receber arquivos.
-source: e927a1e09ec2
+source: 3b02baed1905
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 
 ## Como usar
 
-- Para vincular: peça para a Waka no chat da web ou em um chat privado no Slack ou WhatsApp para conectar o Telegram (a Waka envia um botão privado no chat e confirma assim que você tocar em "Start" no Telegram) ou, em "Apps de mensagens", escolha "Conectar" ao lado de Telegram. Depois escolha "Abrir Telegram", escaneie o QR code com o celular ou copie o link para o aparelho onde você usa o Telegram, e toque em "Iniciar" (Start). O link funciona uma vez só e expira em 10 minutos. Se ele não funcionar mais, o bot responde com um link para gerar outro. Depois de vincular, o bot dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros só do Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado igual ao do perfil do Slack.
+- Para vincular: peça para a Waka no chat da web ou em um chat privado no Slack ou WhatsApp para conectar o Telegram (a Waka envia um botão privado no chat e confirma assim que você tocar em "Start" no Telegram) ou, em "Apps de mensagens", escolha "Conectar" ao lado de Telegram. Depois escolha "Abrir Telegram", escaneie o QR code com o celular ou copie o link para o aparelho onde você usa o Telegram, e toque em "Iniciar" (Start). O link funciona uma vez só e expira em 10 minutos. Se ele não funcionar mais, o bot responde com um link para gerar outro. Depois de vincular, o bot dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros só do Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado igual ao do perfil do Slack. A Waka envia o link quando a pessoa pede.
 - Se você pedir algo antes de vincular, a Waka guarda o texto da sua última pergunta por uma hora. Depois da vinculação, ela mostra a pergunta e pede sua confirmação antes de continuar. Arquivos e mensagens longas não são guardados.
 - Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre o bot.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.

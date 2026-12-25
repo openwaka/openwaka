@@ -127,7 +127,7 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 136 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 137 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |
@@ -226,7 +226,7 @@ The [core manifest](../apps/web/evals/core/baseline.json) lists 50 cases and eve
 One command runs the Slack, user case, everyday, workflow and core suites and prints one scorecard: a total score, a score per suite and the result of each case. The [command](../scripts/run-eval-scorecard.mjs) starts each suite's own runner and [scores](../scripts/eval-scorecard.mjs) the results that Eve saves.
 
 ```bash
-pnpm evals:scorecard --offline                  # 136 scripted cases, free
+pnpm evals:scorecard --offline                  # 137 scripted cases, free
 pnpm evals:scorecard --offline core/C01         # one case
 WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live           # 136 real-model cases, costs money
 WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live --runs 3  # the same three times, then the range

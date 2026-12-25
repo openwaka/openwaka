@@ -18,7 +18,8 @@ import { memberScope, requireMember } from "../lib/tool-support";
 const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
   .describe("Language the person is writing in right now; the connect card and instructions use it.");
 
-const CHAT_APP_CONNECT_AUTHENTICATORS = new Set(["waka-web", "waka-slack"]);
+// One-to-one chats only, checked below: the Telegram link does not ask who opens it.
+const CHAT_APP_CONNECT_AUTHENTICATORS = new Set(["waka-web", "waka-slack", "waka-telegram", "waka-whatsapp"]);
 
 function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null): string | null {
   if (!connection) return null;

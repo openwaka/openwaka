@@ -84,7 +84,7 @@ async function setup(t: TestContext) {
 }
 
 test("a member submits a draft with one confirmation, and an admin reads and publishes it in chat", async t => {
-  const { files, member, admin, card, lin } = await setup(t);
+  const { f, files, member, admin, card, lin } = await setup(t);
   files["SKILL.md"] = skillMd("Ask li.lei@acme.co first.");
   const submit = card({ action: "submit_team_skill", path: FOLDER, language: "zh" }, member);
   const text = await submit.approve();
@@ -100,6 +100,7 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   await assert.rejects(card({ action: "list_skill_submissions", submission: id }, member).unapproved(), /Only a team admin/);
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, member).denial(), /Only a team admin/);
 
+  await assert.rejects(card({ action: "list_skill_submissions" }, f.makeContext("CROOM")).unapproved(), /direct chat.*app_redirect.*\/skills\?org=/);
   const waiting = await card({ action: "list_skill_submissions" }, admin).unapproved();
   assert.deepEqual((waiting.waitingForAdmin as { submission: string }[]).map(row => row.submission), [id]);
   const detail = await card({ action: "list_skill_submissions", submission: id }, admin).unapproved() as { files: { path: string; text: string }[] };

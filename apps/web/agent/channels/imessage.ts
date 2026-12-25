@@ -1,4 +1,4 @@
-import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
+import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -95,7 +95,7 @@ async function createBridge(settings: ImessageSettings) {
       async "turn.settled"({ data }, { channel, session, view }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
         const auth = session.auth.current;
-        if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
+        if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed", silentEvent(auth.attributes, view, data.turnId));
         const thread = channel.thread;
         if (data.outcome === "completed") {
           await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));

@@ -2,7 +2,7 @@
 id: console-overview
 title: Waka 控制台
 summary: 带你看一遍 Waka 网页控制台：侧边栏和「设置」里的每个页面、Waka 用什么语言回复，以及哪些设置只有团队管理员能改。
-source: 658b3932c3c9
+source: e92044aef4f1
 ---
 
 ## 功能说明
@@ -28,7 +28,7 @@ source: 658b3932c3c9
 
 新团队会先打开设置页，上面有三步，并写明每一步能得到什么：把 Waka 加到 Slack，或[试点团队](channel-teams.md)的 Microsoft Teams（两个都没有时改为绑定一个聊天应用）、连上一个工具、邀请同事。有些部署要求必须完成前两步：在两步都完成之前，新团队的管理员会看到「对话」「自动任务」「文档」「技能」带锁，点开会回到设置页，「聊天应用」页面也不显示个人聊天应用。只要还有没完成的步骤，侧边栏底部就会有一张「让 Waka 开始上班」卡片，显示已完成几步、还有多少积分待解锁，点开回到设置页；在不强制的部署上，点 × 可以在这个浏览器里为该团队隐藏它。见[快速上手](getting-started.md)。
 
-在「新建任务」里选择「有事件时」，可以让任务由 [Webhook](event-triggers.md) 触发。想关注某个应用或 Slack 频道，请在聊天中告诉 Waka。筛选「系统例行检查」（[说明](proactive-updates.md)）可以查看 Waka 自己会检查什么。
+在「新建任务」里选择「有事件时」，可以让任务由 [Webhook](event-triggers.md) 触发。想关注某个应用、Slack 频道或[网页](watch-pages.md)，请在聊天中告诉 Waka。筛选「系统例行检查」（[说明](proactive-updates.md)）可以查看 Waka 自己会检查什么。
 
 ## 适用范围和前提条件
 

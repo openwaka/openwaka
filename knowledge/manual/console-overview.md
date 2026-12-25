@@ -34,7 +34,7 @@ Settings pages:
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
-In New automation, choose When something happens to start on a [webhook](event-triggers.md). Ask in chat to watch an app or a Slack channel. Filter by [System routines](proactive-updates.md) to see Waka’s own checks.
+In New automation, choose When something happens for a [webhook](event-triggers.md). Ask in chat to watch apps, Slack or a [page](watch-pages.md). Filter by [System routines](proactive-updates.md) for Waka’s own checks.
 
 ## Availability and prerequisites
 

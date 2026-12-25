@@ -1369,16 +1369,16 @@ apps.unlink_title:
   de: "%{app} trennen?"
 
 apps.unlink_body:
-  en: "Waka stops answering you there, and scheduled tasks no longer arrive there."
-  zh: "断开后 Waka 不会再在那里回复你，定时任务也不会再发到那里。"
-  pt-BR: "A Waka deixa de responder por lá, e as tarefas agendadas não chegam mais lá."
-  de: "Waka antwortet Ihnen dort nicht mehr, und geplante Aufgaben kommen dort nicht mehr an."
+  en: "Waka stops answering you there, and results from your automations no longer arrive there."
+  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an."
 
 apps.unlink_history:
-  en: "Waka stops answering you there, and scheduled tasks no longer arrive there. That chat's history with Waka is deleted too."
-  zh: "断开后 Waka 不会再在那里回复你，定时任务也不会再发到那里，那个对话的聊天记录会一并删除。"
-  pt-BR: "A Waka deixa de responder por lá, e as tarefas agendadas não chegam mais lá. O histórico dessa conversa também será apagado."
-  de: "Waka antwortet Ihnen dort nicht mehr, und geplante Aufgaben kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
+  en: "Waka stops answering you there, and results from your automations no longer arrive there. That chat's history with Waka is deleted too."
+  zh: "断开后 Waka 不会再在那里回复你，自动任务的结果也不会再发到那里，那个对话的聊天记录会一并删除。"
+  pt-BR: "A Waka deixa de responder por lá, e os resultados das suas automações não chegam mais lá. O histórico dessa conversa também será apagado."
+  de: "Waka antwortet Ihnen dort nicht mehr, und Ergebnisse Ihrer Automatisierungen kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
 
 apps.personal_about:
   en: "Talk to Waka in your own %{app}"

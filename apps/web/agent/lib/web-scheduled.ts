@@ -1,13 +1,14 @@
-import { db, readParts, scheduledTriggerOf, webThreadId } from "@waka/db";
+import { db, isWebThreadOf, readParts, scheduledTriggerOf } from "@waka/db";
 import type { Delivery } from "eve/sessions";
 
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { emailSenderFromEnv } from "../../lib/email";
 import { renderEmailHtml } from "../../lib/email-layout";
+import { chatPath } from "../../lib/jobs";
 import { sendNotice } from "../../lib/notification-emails";
 import { isLocale, type Locale } from "../../lib/locale";
-import { AUTOMATION_HEADING } from "../../lib/web-chat";
+import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { scheduledRecipient } from "./scheduled-recipient";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
@@ -75,7 +76,7 @@ export async function verifyWebScheduledRun(identity: SessionIdentity, segmentId
   const segment = await scheduledRecipient(identity.orgId, segmentId);
   const userId = segment?.turn.createdByUserId;
   if (!userId || segment.chat.platform !== "web" || segment.chat.channelId !== threadId ||
-      threadId !== webThreadId(segment.chat.threadRootId) ||
+      !isWebThreadOf(segment.chat.threadRootId, threadId) ||
       (identity.userId !== null && identity.userId !== userId) ||
       (identity.memberId !== null && identity.memberId !== segment.chat.threadRootId)) {
     throw new Error("web_member_unavailable");
@@ -95,7 +96,7 @@ export async function settleWebScheduledRun(
   auth: { attributes: Record<string, unknown> },
   error: string | null,
   text: string,
-  append: (message: { id: string; threadId: string; heading?: string; text: string; link?: RunLink | null }) => Promise<void>,
+  append: (message: { id: string; threadId: string; heading?: string; text: string; link?: RunLink | null }) => Promise<unknown>,
   files: readonly DeliveredFile[] = [],
 ) {
   const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
@@ -147,7 +148,7 @@ export async function settleWebScheduledRun(
   try {
     const send = await emailSenderFromEnv();
     if (!send) return;
-    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(notice.run?.path ?? "/chat", authBaseURL()).href };
+    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(notice.run?.path ?? chatPath(threadId), authBaseURL()).href };
     const summary = resultSummary(text);
     await send({
       to: notice.to,

@@ -14,7 +14,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
-import { scheduledReply } from "../../lib/web-chat";
+import { scheduledReply } from "@waka/protocol/web-chat";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
 import { approvalCard } from "./approval-fixture";

@@ -1,9 +1,10 @@
-import { CHARGE_ROW_ID_PREFIX, GOOGLE_COMMENTS, UNATTRIBUTED_CHARGE_CHANNEL, db, memberTimeZone, webThreadId, type Database } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, GOOGLE_COMMENTS, UNATTRIBUTED_CHARGE_CHANNEL, db, isWebThreadOf, memberTimeZone, type Database } from "@waka/db";
 import { readCreditMarkup, roundRatio } from "@waka/db/credits";
 import { sql, type SQL } from "drizzle-orm";
 
 import { captureProductEvent } from "../analytics/product-server";
 import type { UsageRange } from "../billing-model";
+import { chatPath } from "../jobs";
 import { modelDisplayName } from "../model-catalog";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -308,9 +309,8 @@ async function readRecentActivity(actor: OrgActor, charges: SQL, sharedRoom: boo
     }
     if (channelId === UNATTRIBUTED_CHARGE_CHANNEL) return { ...spend, kind: "other", private: false, title: null, href: null };
     const hidden = chatType === "p2p" && (!mine || sharedRoom);
-    // Each member has one web conversation per team, at /chat.
-    const open = !hidden && platform === "web" && member && channelId === webThreadId(member.id);
-    return { ...spend, kind: "chat", private: hidden, title: null, href: open ? "/chat" : null };
+    const open = !hidden && platform === "web" && member && isWebThreadOf(member.id, channelId);
+    return { ...spend, kind: "chat", private: hidden, title: null, href: open ? chatPath(channelId) : null };
   });
 }
 

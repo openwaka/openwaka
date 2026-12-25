@@ -48,15 +48,15 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 ## Limits and boundaries
 
 - Personal ones in Slack require a verified DM. Members can schedule team automations in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team ones only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates one or automatic posting resumes. Paused or unverified external destinations block delivery.
-- Up to 30 active or paused schedules per member in a team when creating from chat.
-- Repeating every N minutes: at least 10 minutes (30 minutes on some self-hosted installations), at most 31 days.
+- Up to 30 active or paused schedules per member and team when created in chat.
+- Repeating every N minutes: at least 10 (30 on some self-hosted installations), at most 31 days.
 - Titles up to 60 characters, instructions 2,000.
-- A follow-up skips the card only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal ones. Waka can confirm the time and chat directly.
-- Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. To switch one from team to personal, supply the full instruction for review.
+- A follow-up skips the card only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal ones. Waka confirms the time and chat.
+- Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. To switch one from team to personal, supply the full instruction for review. Channel and group ones stay team ones.
 - Automations cannot create others or approve actions. Only Auto tools can run. A personal scheduled one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
 - Only the creator manages a personal one. Any member can pause a scheduled team one; other changes need its creator or an admin.
 - Only creators can edit the instructions of those made in WhatsApp, Telegram, iMessage or Slack. They cannot be run manually, and the web app cannot move them. In Slack, creators can move team automations to new posts in joined channels; outside participants can do so only in the original channel. For a DM or another app, create one there and cancel the old one.
-- Teams delivers to the original chat or [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones, which can use team accounts. Only creators edit instructions. No manual runs, and no sent content in history. Members can follow up for seven days.
+- Teams delivers to the original chat or [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones, which can use team accounts. Only creators edit instructions. No manual runs, and no sent content in history. Members can follow up for 7 days.
 
 ## Common misconceptions
 

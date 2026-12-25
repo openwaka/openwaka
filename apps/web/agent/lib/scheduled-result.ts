@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale } from "../../lib/locale";
 import { runPath } from "../../lib/run-link";
+import { ranWeekly } from "../../lib/quiet-tasks";
 import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
@@ -25,6 +26,8 @@ export const failureCopy = {
     replyHereShared: "The person who created the automation can continue it by replying here.",
     replyMention: "The person who created the automation can continue it by replying to this message and mentioning @Waka.",
     viewRun: "View this run",
+    weekly: "I didn’t hear back, so this now runs once a week.",
+    changeBack: "Change it back",
   },
   zh: {
     page: (title: string) => `「${title}」已连续三次无法读取网页。我会继续检查。如果网页改版了，先暂停监控再继续，我会从新版本开始。`,
@@ -45,6 +48,8 @@ export const failureCopy = {
     replyHereShared: "创建这个任务的人直接回复即可继续。",
     replyMention: "创建这个任务的人回复这条消息并 @Waka 即可继续。",
     viewRun: "查看这次运行",
+    weekly: "我没有收到答复，所以现在每周运行一次。",
+    changeBack: "改回原来的时间",
   },
   "pt-BR": {
     page: (title: string) => `Não consegui ler a página de “${title}” em três verificações seguidas. Vou continuar verificando. Se a página foi reformulada, pause e retome o monitoramento para começar pela nova versão.`,
@@ -65,6 +70,8 @@ export const failureCopy = {
     replyHereShared: "Quem criou a automação pode continuá-la respondendo aqui.",
     replyMention: "Quem criou a automação pode continuá-la respondendo a esta mensagem e mencionando @Waka.",
     viewRun: "Ver esta execução",
+    weekly: "Não tive resposta, então agora executo isto uma vez por semana.",
+    changeBack: "Voltar à programação de antes",
   },
   de: {
     page: (title: string) => `Ich konnte die Seite für „${title}“ dreimal in Folge nicht lesen. Ich prüfe sie weiter. Wenn die Seite neu gestaltet wurde, pausieren Sie die Überwachung und setzen Sie sie fort, damit ich mit der neuen Version beginne.`,
@@ -85,6 +92,8 @@ export const failureCopy = {
     replyHereShared: "Wer die Automatisierung erstellt hat, kann sie mit einer Antwort hier fortsetzen.",
     replyMention: "Wer die Automatisierung erstellt hat, kann sie mit einer Antwort auf diese Nachricht fortsetzen, die @Waka erwähnt.",
     viewRun: "Diesen Durchlauf ansehen",
+    weekly: "Ich habe nichts gehört, deshalb läuft das jetzt einmal pro Woche.",
+    changeBack: "Zurück zum bisherigen Zeitplan",
   },
 };
 
@@ -107,6 +116,16 @@ export async function recordApprovalRefused(segmentId: string) {
       WHEN trigger.parts->0->'data'->>'taskOutcome' = 'completed' THEN (trigger.parts->0->'data') - 'taskOutcome' ELSE trigger.parts->0->'data' END)
     FROM message AS segment
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
+      AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
+  `);
+}
+
+/** Kept on the trigger like the outcome. The result can be delivered before this is written. */
+export async function recordToolUse(segmentId: string) {
+  await db.execute(sql`
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,usedTool}', 'true'::jsonb)
+    FROM message AS segment
+    WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
   `);
 }
@@ -166,8 +185,8 @@ export async function markDeliveryUnknown(id: string, channel: string, parts: Me
     .where(whereSql("message", { id, status: "unknown", error: { isNull: true } }));
 }
 
-/** `hint` says where the creator can continue the run. */
-export type RunLink = { label: string; path: string; hint?: string };
+/** `hint` says why to open it, for example that the creator can continue the run there. `stopped`: it leads to an unfinished run. */
+export type RunLink = { label: string; path: string; hint?: string; stopped?: boolean };
 
 /** How the creator can continue the run from the message about it. `mention`: a room where only a mention surely reaches Waka. */
 type ReplyWay = "thread" | "chat" | "mention";
@@ -189,7 +208,8 @@ function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
 }
 
 /**
- * The link to a run that reported unfinished work, for the message that delivers its result. Goals have no run page.
+ * The link for the end of the message that delivers a result: to a run that reported unfinished work, or to a task that
+ * runs once a week because nobody reacted. Goals have no run page.
  * `way`: the channel lets the creator continue by replying to that message.
  */
 export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Promise<RunLink | null> {
@@ -199,25 +219,30 @@ export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Prom
       where: { id: segmentId, role: "assistant" }, columns: {},
       with: { turn: { columns: { parts: true }, with: {
         createdBy: { columns: { locale: true } },
-        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
+        occurrence: { columns: { id: true, reminderId: true, scheduledAt: true, trigger: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
       } } },
     });
     const outcome = run && scheduledTriggerOf(readParts(run.turn.parts))?.taskOutcome;
     const occurrence = run?.turn.occurrence;
-    if (!occurrence || occurrence.reminder.capMicros != null || (outcome !== "partial" && outcome !== "blocked")) return null;
+    if (!occurrence || occurrence.reminder.capMicros != null) return null;
     const copy = failureCopy[emailLocale(run.turn.createdBy?.locale)];
-    const resumable = await keepStoppedRun(segmentId, null);
-    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", way) }) };
+    // Somebody who runs it by hand reacted.
+    const weekly = occurrence.trigger === "schedule" && await ranWeekly(occurrence.reminderId, occurrence.scheduledAt) ? copy.weekly : null;
+    if (outcome !== "partial" && outcome !== "blocked") return weekly ? { hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
+    const resumable = await keepStoppedRun(segmentId, null) ? resumeHint(copy, occurrence.reminder.visibility === "org", way) : null;
+    // The run's page also has the button that brings the usual schedule back.
+    const hint = [weekly, resumable].filter(Boolean).join(" ");
+    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), stopped: true, ...(hint && { hint }) };
   } catch {
     // The result matters more than its link.
     return null;
   }
 }
 
-/** The same link as text to add to the message, empty for a finished run. */
+/** The same link as text to add to the message, empty when there is nothing to say, and whether the run stopped part-way. */
 export async function unfinishedRunLine(segmentId: string, markdown = false, way?: ReplyWay) {
   const link = await unfinishedRunLink(segmentId, way);
-  return link ? linkLine(link, markdown) : "";
+  return { line: link ? linkLine(link, markdown) : "", stopped: !!link?.stopped };
 }
 
 const openRun = (id: string) => db.query.message.findFirst({

@@ -953,20 +953,20 @@ for (const shared of [false, true]) for (const named of [false, true]) test("mai
   const choices = await goal.execute({ action: "read", service: "shop" }, main);
   assert.deepEqual(choices, { goals: [], accounts: [{ connectionId, scope: "personal", label: "Store" }] });
   const input = { action: "start", title: "Orders", doneWhen: "All confirmed", plan: ["Review orders"],
-    capCredits: 50, visibility: "org", connectionIds: named ? [choices.accounts[0].connectionId] : [] };
+    capCredits: 50, visibility: shared ? "org" : "personal", connectionIds: named ? [choices.accounts[0].connectionId] : [] };
   const card = approvalCard(goal, input, main);
   await assert.rejects(card.unapproved);
   const prompt = await card.approve();
   assert.equal(prompt.includes("shop · Store"), named);
-  assert.match(prompt, /whole team/);
-  await assert.rejects(card.execute({ ...input, visibility: "personal" }), /changed/);
+  assert.equal(/whole team/.test(prompt), shared);
+  await assert.rejects(card.execute({ ...input, visibility: shared ? "personal" : "org" }), /changed/);
   const fresh = approvalCard(goal, input, main);
   await fresh.approve();
   const result = await fresh.execute();
   const row = await db.query.reminder.findFirst({ where: { organizationId: f.orgId }, with: { chat: true } });
   assert.ok(row?.chat);
   assert.equal(result.path, "/goals/" + row.id);
-  assert.equal(row.visibility, "org");
+  assert.equal(row.visibility, input.visibility);
   assert.notEqual(row.chat.channelId, webThreadId(f.memberId));
   assert.equal((await goal.execute({ action: "read" }, main)).goals[0].path, result.path);
   for (const request of [{ action: "pause" }, { action: "accounts", service: "shop" }, { action: "authorize", connectionId }]) {

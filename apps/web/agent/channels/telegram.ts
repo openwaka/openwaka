@@ -84,10 +84,10 @@ export async function deliverScheduledTelegram(
     await withholdScheduledRun(segmentId, "telegram_not_linked", text);
     return;
   }
-  const runLine = await unfinishedRunLine(segmentId, false, "chat");
+  const { line, stopped } = await unfinishedRunLine(segmentId, false, "chat");
   try {
     const { id } = await deliverFinalReply("telegram", async () => {
-      const sent = await post(text + runLine);
+      const sent = await post(text + line);
       if (!sent.id) throw new Error("Telegram returned no message ID");
       return sent;
     }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : "scheduled");
@@ -95,7 +95,7 @@ export async function deliverScheduledTelegram(
       type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
     };
     await finishScheduledRun(segmentId, null, [part]);
-    await updateStopNotice(auth.attributes.scheduledOccurrenceId, noticeThread(telegramContinuationToken({ chatId })), !!runLine);
+    await updateStopNotice(auth.attributes.scheduledOccurrenceId, noticeThread(telegramContinuationToken({ chatId })), stopped);
   } catch (error) {
     if (!eventRunId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "telegram");
     await failScheduledRun(segmentId, "telegram_send_failed", async (notice) => {

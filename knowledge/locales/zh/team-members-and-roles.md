@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: 团队成员和角色
 summary: 如何查找同事的邮箱或 Slack ID、加入团队、邀请和移除成员、管理角色及切换团队。
-source: d48573523abe
+source: 16679ee7f16b
 ---
 
 ## 功能说明
@@ -14,7 +14,7 @@ source: d48573523abe
 - 成员可查看团队账号的工具权限，由管理员和最近一次连接该账号的成员设置。你自己账号的工具权限只有你能设置。
 - 成员：在网页聊天和自己关联的聊天应用里使用 Waka，查看成员列表和团队设置，添加和[共享](connected-accounts.md)自己的账号，管理自己的自动任务。
 - 每个人都可以查看团队余额和自己的用量，只有管理员能查看团队用量明细。详见[积分和账单](credits-and-billing.md)。
-- 只有管理员能决定 Waka 是否[代答不在岗同事的问题](proactive-updates.md)，开关在「成员」的「设置」标签页。
+- 只有管理员能决定 Waka 是否[代答不在岗同事的问题](proactive-updates.md)、是否[操作网站](use-websites.md)，开关在「成员」的「设置」标签页。
 - 所有成员都能查看[沟通风格和工作区指令](personalization-and-brand-kit.md)，也能协助整理品牌资料。只有管理员能修改风格和指令。
 
 在 [Microsoft Teams](channel-teams.md) 已验证的内部群聊或频道中，可以按姓名或邮箱查找当前会话的参与者。Waka 会显示姓名，以及已提供的邮箱。私聊、外部会话、无法核实参与者的会话和自动任务均不支持此查询。

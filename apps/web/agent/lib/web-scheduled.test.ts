@@ -63,8 +63,9 @@ function languageFor(current: ReturnType<typeof memberAuth>) {
   return languageInstruction({ session: { auth: { current } }, memo: (_key: unknown, run: () => unknown) => run() } as unknown as DynamicContext);
 }
 
-test("ambiguous input uses the team reply language, then the account locale", async () => {
-  const fallback = "If the user's latest message has no clear language (only a file, image, link, number or emoji), reply in ";
+test("ambiguous input keeps the conversation's language, then uses the team reply language, then the account locale", async () => {
+  const fallback = "If the user's latest message has no clear language (only a file, image, link, number or emoji), "
+    + "keep the language of the conversation so far. If that isn't clear either, reply in ";
   for (const [replyLanguage, language] of [["zh", "Simplified Chinese"], ["auto", "Brazilian Portuguese"], [null, "Brazilian Portuguese"]]) {
     await db.update(tables.organization).set({ replyLanguage }).where(eq(tables.organization.id, orgId)).returning().then(([row]) => requireRow(row));
     assert.equal((await languageFor(auth))?.content, fallback + language + ".");

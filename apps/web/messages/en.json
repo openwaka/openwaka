@@ -587,7 +587,7 @@
         },
         {
           "q": "What files can Waka handle?",
-          "a": "Send images, PDFs and other files on the web or in Slack, Telegram or WhatsApp. Web chat accepts up to 10 files per message, each up to 25 MB. For transcription, send a voice note through one of the chat apps."
+          "a": "Send images, PDFs and other files on the web or in Slack, Telegram or WhatsApp. Web chat accepts up to 10 files per message, each up to 100 MB. For transcription, send a voice note through one of the chat apps."
         },
         {
           "q": "Which services can Waka connect to?",

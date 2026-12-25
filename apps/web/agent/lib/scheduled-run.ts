@@ -18,9 +18,10 @@ import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
-import { SHARED_GOAL_RULES, webGoalRoom } from "./web-conversation";
+import { whoReads, SHARED_GOAL_RULES, TEAM_AUDIENCE, webGoalRoom } from "./web-conversation";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
+import { quietTasks } from "./quiet-question";
 import { waitingInChat } from "./scheduled-budget";
 import { readTeamsDestination } from "./teams-scheduled";
 import { telegramAuth } from "./telegram-auth";
@@ -205,7 +206,8 @@ type Dispatch = (input: {
  */
 export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds }: { reminderIds?: string[] } = {}) {
   const jobs: ScheduledRunJob[] = [];
-  const { outcomes } = await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job) });
+  const quiet = quietTasks(now);
+  const { outcomes } = await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
   // The poll pauses a goal whose creator left the team, and only then skips with this reason.
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "skipped" && (reason === "slack_member_unavailable" || reason === "web_member_unavailable")) await postGoalPaused(reminderId, "access");
@@ -223,6 +225,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
     if (!turn) continue;
     await dispatchScheduledTurn(send, job, turn);
   }
+  await quiet.ask();
 }
 
 export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob,
@@ -247,8 +250,8 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       await db.update(tables.message).set({ status: "done", finishedAt: new Date() }).where(eq(tables.message.id, turn.segmentId));
       return false;
     }
-    const owner = (auth.attributes as Record<string, string>).webGoalOwner;
-    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. Everyone in this goal can read results. Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
+    const { webGoalOwner: owner, webAudience } = auth.attributes as Record<string, string>;
+    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. ${whoReads(webAudience === TEAM_AUDIENCE)} Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
     const text = shared + scheduledTriggerText(job) + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
     await send({ occurrenceId, target, title: job.title, text, auth });
     if (job.goal && takenOver(job.goal.board)) await goalLogGiven(job.reminderId);

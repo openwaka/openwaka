@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
-source: f41c6f738504
+source: 690f43ae1db2
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps ([Modus Standard](approval-modes.md)).
 - Änderungen an Tool-Rechten im Chat, Kontonamen, Zugriff und [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams sowie dem Trennen von Konten.
 - [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
-- Im Pilotprojekt Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
+- Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
 - Neuen Automatisierungen außer persönlichen einmaligen für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven.
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
 - Endgültigem Abbruch oder Sofortstart einer Automatisierung und erneutem Senden eines gespeicherten Ergebnisses.

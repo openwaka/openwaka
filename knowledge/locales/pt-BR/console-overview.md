@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: e92044aef4f1
+source: 09999a9ed67d
 ---
 
 ## O que faz
@@ -41,13 +41,13 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.
 - Só admins criam, importam, editam, ativam, desativam ou excluem habilidades da equipe, publicam [as enviadas por membros](skill-submissions.md) e ativam ou desativam as incluídas.
 - Equipe: escolha seu [modelo pessoal](model-selection.md). Só admins alteram configurações comuns, transferem administração ou excluem a equipe.
-- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) na aba "Configurações".
+- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md) na aba "Configurações".
 - Cobrança: todos veem saldo e plano e podem pedir créditos ao admin. Só admins alteram plano, compram créditos, configuram recarga automática e veem faturas. Uso mostra consumo pessoal e, para admins, o da equipe.
 - Perfil → Contexto pessoal: edite as notas que a Waka usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
 
 ## Limites
 
-- O chat na web aceita texto e arquivos anexados de até 25 MB cada. Só o WhatsApp transcreve áudios.
+- O chat na web aceita texto e arquivos anexados de até 100 MB cada. Só o WhatsApp transcreve áudios.
 - Tudo o que você vê é da equipe atual.
 - O console não configura o WhatsApp, o Telegram, o iMessage nem o próprio app do Slack; isso é feito por quem administra a sua instalação. Quando um app não está configurado, os membros veem "Ainda não disponível — fale com seu administrador".
 - Excluir uma equipe na página "Equipe" ou excluir sua conta em "Perfil" é imediato e permanente e exige verificação secundária; veja [Dados e privacidade](data-and-privacy.md) para os métodos de verificação, regras de admin único e bloqueios de cobrança.
@@ -56,4 +56,4 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 
 - "Admins veem um console diferente." Admins veem as mesmas páginas, com controles extras, como "Convidar pessoas", as configurações da equipe e as mudanças de plano.
 - "A página Documentos guarda todos os meus arquivos." Ela lista os Docs publicados. Os arquivos que a Waka guarda para você ou para a equipe são acessados pela Waka no chat.
-- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. Lembretes, acompanhamentos e outras automações que continuam uma conversa usam o idioma dessa conversa. Automações da equipe e automações executadas separadamente a cada vez usam o idioma de resposta da equipe ou, se não houver um definido, o idioma da automação. O texto de scripts é enviado como está. As mensagens fixas da Waka no Slack e as mensagens sem idioma claro, como só um link, um arquivo ou um emoji, usam o idioma de resposta da equipe ou, se não houver, o seu próprio idioma.
+- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. Lembretes, acompanhamentos e outras automações que continuam uma conversa usam o idioma dessa conversa. Automações da equipe e automações executadas separadamente a cada vez usam o idioma de resposta da equipe ou, se não houver um definido, o idioma da automação. O texto de scripts é enviado como está. Se a sua mensagem não tiver um idioma claro, como só um número, um link, um arquivo ou um emoji, a Waka mantém o idioma da conversa. Em uma conversa nova, essas mensagens usam o idioma de resposta da equipe ou, se não houver, o seu próprio idioma, assim como as mensagens fixas da Waka no Slack.

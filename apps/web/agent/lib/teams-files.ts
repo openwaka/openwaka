@@ -3,7 +3,7 @@ import type { MessagePart } from "eve/channels";
 import { teamsChannel, type TeamsAttachment, type TeamsChannelCredentials, type TeamsMessageActivity } from "eve/channels/teams";
 
 import { cleanUploadName } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
 import { teamsFileRequest } from "./teams-file-auth";
 
 const downloadInfo = "application/vnd.microsoft.teams.file.download.info";
@@ -73,7 +73,7 @@ export async function teamsPrivateContent(activity: TeamsMessageActivity, creden
   if (!files.length) return activity.text;
   const parts: MessagePart[] = activity.text ? [{ type: "text", text: activity.text }] : [];
   const signal = AbortSignal.timeout(30_000);
-  let remaining = CHAT_UPLOAD_MAX_BYTES;
+  let remaining = TEAMS_FILES_MAX_BYTES;
   let received = 0;
   for (const [index, file] of files.slice(0, CHAT_UPLOAD_MAX_FILES).entries()) {
     if (signal.aborted || !remaining) break;

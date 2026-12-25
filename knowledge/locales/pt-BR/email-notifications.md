@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-mails da Waka
 summary: Quais e-mails a Waka envia (códigos de acesso, convites, mudanças de equipe e conta, cobrança, automações, contas expiradas), quem recebe cada um e em qual idioma.
-source: 2e63b2fa4b35
+source: 6f5a285d092a
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ E-mails para você:
 - Um convite quando um admin convida você para uma equipe.
 - Quando um admin remove você de uma equipe, quando sua função muda entre Admin e Membro, ou quando uma equipe de que você faz parte é excluída.
 - Quando alguém aceita um convite que você enviou.
-- Para uma automação sua que roda por horário e entrega no chat web: o início de cada novo resultado e um aviso com o link da execução quando ela falha.
+- Para uma automação sua que roda por horário e entrega no chat web: o início de cada novo resultado, um aviso com o link da execução quando ela falha e uma pergunta se você ainda precisa dela quando parece que ninguém lê os resultados.
 - Quando uma das suas próprias contas conectadas expira e precisa ser reconectada.
 
 E-mails para os admins da equipe:
@@ -43,7 +43,7 @@ Os e-mails de cobrança vão para até cinco dos admins mais antigos da equipe c
 - Não é possível desativar e-mails individualmente. Códigos de acesso, convites e e-mails de cobrança são necessários para usar a Waka.
 - O e-mail da automação contém cerca dos primeiros 400 caracteres do resultado, então essa parte fica guardada na sua caixa de entrada. O resultado completo continua no chat web.
 - Os e-mails são enviados uma vez, quando as coisas acontecem. Se o envio falhar, a Waka não tenta de novo e a ação em si continua valendo.
-- A Waka não envia e-mails de marketing, sequências de boas-vindas nem lembretes de inatividade.
+- A Waka não envia e-mails de marketing, sequências de boas-vindas nem lembretes para você voltar.
 
 ## Equívocos comuns
 

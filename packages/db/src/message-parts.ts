@@ -87,6 +87,8 @@ export type ScheduledTriggerData = {
   taskOutcome?: ScheduledTaskOutcome;
   /** The run tried something that needs the person's approval, which nobody can give during a run. */
   approvalRefused?: boolean;
+  /** The run called a tool other than those for silence, problem reports and memory. Absent on runs from before this mark. */
+  usedTool?: boolean;
   reminderId: string;
   title: string;
   instruction: string;

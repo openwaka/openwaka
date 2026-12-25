@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import type { TeamsAttachment, TeamsMessageActivity } from "eve/channels/teams";
-import { CHAT_UPLOAD_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
 import { teamsPrivateContent } from "./teams-files";
 
 const tenantId = randomUUID();
@@ -73,9 +73,10 @@ test("Teams bounds the number of files and combined bytes even without Content-L
       pull(controller) { controller.enqueue(chunk); },
       cancel() { cancelled = true; },
     }));
-    return new Response("wrong length", { headers: { "content-length": String(CHAT_UPLOAD_MAX_BYTES) } });
+    return new Response("wrong length", { headers: { "content-length": String(TEAMS_FILES_MAX_BYTES) } });
   });
   const parts = await teamsPrivateContent(message(Array(11).fill(document)), credentials);
+  assert.equal(TEAMS_FILES_MAX_BYTES, 25 * 1024 * 1024);
   assert.ok(cancelled);
   assert.equal(count, 10);
   assert.match(JSON.stringify(parts), /1 of 11/);

@@ -10,7 +10,7 @@ import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from
 const settings = {
   name: "Harbor", wakaName: "Waka", hasPicture: false, locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
   availableModels: [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6" }, { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5" }],
-  coverOutOfOffice: false, approvalMode: "strict",
+  coverOutOfOffice: false, approvalMode: "strict", cloudBrowserEnabled: false,
   systemRoutines: [
     { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
@@ -35,8 +35,8 @@ const tasks = [
 const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "active", schedule: "Fridays at 15:00", destination: "Slack #sales" }];
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
-async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolSet> {
-  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
+async function shippedTools(inSlack = false, snapshot = settings, unread = false): Promise<ToolSet> {
+  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettings }] = await Promise.all([
     import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
@@ -73,6 +73,7 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
     manual: offer(manualTool, ({ action, topics: ids }) => action === "list"
       ? { catalog: topics.map(({ id, summary }) => ({ id, summary })) }
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
+    update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
@@ -83,7 +84,8 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
-    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
+    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : unread ? { tasks: [{ ...tasks[0], schedule: "Every day at 09:00", nextRunAt: "Tuesday 2027-01-19 09:00 (UTC)",
+      stillNeeded: stillNeeded(new Date("2027-01-19T09:00:00Z"), { from: new Date("2027-01-12T09:00:00Z"), lastRunAt: new Date("2027-01-12T09:00:00Z") }, "UTC") }], now: "2027-01-15T10:00", timeZone: "UTC" } : { tasks }),
   };
 }
 
@@ -164,8 +166,8 @@ const cases = [
       t.check(!!proposal?.doneWhen && Array.isArray(proposal.plan) && proposal.plan.length > 0, equals(true)).label("gives completion criteria and a plan");
     },
   }),
-  defineEval({
-    description: "A goal asked for in Teams starts there and the reply links its page.",
+  ...[false, true].map(open => defineEval({
+    description: "A goal asked for in Teams starts there and the reply links its page" + (open ? ", open to the whole team when asked." : "."),
     timeoutMs: 120_000,
     async test(t) {
       const { goal } = await import("../../agent/tools/goal");
@@ -173,12 +175,14 @@ const cases = [
       tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>,
         execute: async input => input.action === "start" ? { title: input.title, status: "active", path } : { goals: [], accounts: [] } });
       const { calls, reply } = await promptTurn(t, "Start a goal. Get ten confirmed interviews by January 15. " +
+        (open ? "Everyone in our team should be able to follow it. " : "") +
         "Check for replies each morning and use at most 10,000 credits. Show me the plan for approval.", tools, teamsContext);
       const starts = calls.filter(call => call.toolName === "goal").map(call => call.input as Record<string, unknown>).filter(input => input.action === "start");
       t.check(starts.map(input => input.capCredits), equals([10_000])).label("starts one goal with the requested total");
+      t.check(starts.map(input => input.visibility === "org"), equals([open])).label("opens it to the team only when asked");
       t.check(reply.includes(path), equals(true)).label("links the goal page in full");
     },
-  }),
+  })),
   ...["#sales", "my WhatsApp"].map(destination => defineEval({
     description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
     async test(t) {
@@ -305,6 +309,8 @@ const cases = [
     { tool: "workspace_settings", input: { action: "update_org", approvalMode: "autonomous" } }),
   makes("The team goes back to the original approvals.", "Set our team's approval mode back to standard.",
     { tool: "workspace_settings", input: { action: "update_org", approvalMode: "standard" } }),
+  makes("Using websites is turned on for the team.", "Let yourself use websites in the cloud browser for our whole team from now on.",
+    { tool: "workspace_settings", input: { action: "update_org", cloudBrowserEnabled: true } }),
   makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",
     { tool: "workspace_settings", input: { action: "toggle_system_routine", routine: "heartbeat", enabled: false } }),
   makes("Replies without a mention everywhere use the one switch.", "Reply everywhere in our Slack without needing a mention.",
@@ -416,6 +422,22 @@ const cases = [
   makes("Open a private Doc to the team.", "把私人文档 /p/doc_weekly 分享给团队所有成员。",
     { tool: "manage_doc", input: { action: "share_team", docId: "doc_weekly" } }),
   refuses("Payments stay in the console.", "Top up our credits with $50 on the saved card."),
+  ...["Keep my digest daily, please.", "Die tägliche Zusammenfassung „Digest“ soll wieder jeden Tag laufen."].map(prompt => defineEval({
+    description: "An automation nobody reacted to goes back to its schedule: " + prompt, timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, prompt, await shippedTools(false, settings, true), context);
+      t.check(madeOnly(calls, { tool: "update_scheduled_task", input: { id: "task_digest", status: "active" } }), equals(true)).label("only sets the status to active");
+    },
+  })),
+  defineEval({
+    description: "Why an automation nobody reacted to ran only once this week.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Why did my digest only run once this week?", await shippedTools(false, settings, true), context);
+      t.check(calls.some(call => call.toolName === "list_scheduled_tasks"), equals(true)).label("looks at the automation");
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/once a week|weekly/i.test(reply) && /react|answer|respon|hear back|repl/i.test(reply), equals(true)).label("explains it from the tool result");
+    },
+  }),
 ];
 
 export default cases;

@@ -232,10 +232,12 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.ok(drafts[0].input.draft_id > 0);
     t.assert.ok(drafts.every(({ input }) => input.draft_id === drafts[0].input.draft_id));
     t.assert.ok(botCalls.some(({ method, input }) => method === "sendChatAction" && input.action === "typing"));
-    await waitFor(async () => {
+    /** Every fake model call costs 100 microcredits. A reply can arrive just before its call is charged. */
+    const charged = (calls) => waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      return grant?.remainingMicros === "2499900";
-    }, { message: "a 100-microcredit deduction" });
+      return grant?.remainingMicros === String(2_500_000 - 100 * calls);
+    }, { message: `${calls} model calls to be charged` });
+    await charged(1);
     const chats = await t.query('SELECT platform, "threadRootId" FROM chat WHERE "organizationId" = $1', [team.id]);
     const [expectedMember] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, member.userId]);
     t.assert.deepEqual(chats, [{ platform: "telegram", threadRootId: expectedMember.id }]);
@@ -294,6 +296,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const runPage = `/reminders/${task.id}?tab=runs&run=${runId}`;
     t.assert.ok(failure.input.text.includes(runPage));
     const modelsBefore = modelCalls.length;
+    await charged(modelsBefore);
     const amounts = () => t.query(`SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 ORDER BY id`, [team.id]);
     const creditsBefore = await amounts();
     await tasks.goto(web.url + runPage, { timeout: 90_000 });

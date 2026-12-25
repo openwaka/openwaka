@@ -8,11 +8,14 @@ import {
   resolveTimeZone,
   nextSlotAfter,
   parseScheduleInput,
+  runsMoreThanWeekly,
   runsPerDay,
   scheduleFromColumns,
   scheduleToColumns,
   slotsBetween,
   wallToInstant,
+  weeklySlot,
+  weeklySlots,
   type Schedule,
 } from "./reminder-schedule.ts";
 
@@ -162,5 +165,45 @@ describe("schedule slots", () => {
       sh(2026, 11, 4, 10, 0).toISOString(),
     ]);
     assert.equal(nextSlotAfter(once, SH, sh(2026, 11, 4, 10, 0)), null);
+  });
+});
+
+describe("the weekly pace", () => {
+  const daily: Schedule = { kind: "weekly", minuteOfDay: 9 * 60, weekdays: [1, 2, 3, 4, 5, 6, 7] };
+  const iso = (slot: Date | null) => slot?.toISOString();
+
+  it("runs at the first original slot a week after the last run", () => {
+    const pace = { from: sh(2026, 11, 10, 9, 0), lastRunAt: sh(2026, 11, 9, 9, 0) };
+    assert.equal(iso(weeklySlot(daily, SH, sh(2026, 11, 9, 9, 0), pace)), iso(sh(2026, 11, 9, 9, 0)), "before the pace starts");
+    assert.equal(iso(weeklySlot(daily, SH, sh(2026, 11, 10, 9, 0), pace)), iso(sh(2026, 11, 16, 9, 0)));
+    assert.equal(iso(weeklySlot(daily, SH, sh(2026, 11, 16, 9, 0), pace)), iso(sh(2026, 11, 16, 9, 0)));
+    // A week after a Friday run that failed on Monday is the next Friday.
+    const workdays: Schedule = { kind: "weekly", minuteOfDay: 9 * 60, weekdays: [1, 2, 3, 4, 5] };
+    assert.equal(iso(weeklySlot(workdays, SH, sh(2026, 11, 16, 9, 0), { ...pace, lastRunAt: sh(2026, 11, 6, 9, 0) })), iso(sh(2026, 11, 16, 9, 0)));
+    assert.equal(iso(weeklySlot(daily, SH, sh(2026, 11, 10, 9, 0), { ...pace, lastRunAt: null })), iso(sh(2026, 11, 10, 9, 0)), "a task without a run waits for none");
+  });
+
+  it("keeps the local time across a clock change in either direction", () => {
+    const at = (month: number, day: number) => wallToInstant({ year: 2026, month, day, hour: 9, minute: 0 }, NY);
+    for (const [last, next] of [[at(3, 4), at(3, 11)], [at(10, 28), at(11, 4)]] as const) {
+      const pace = { from: last, lastRunAt: last };
+      assert.equal(iso(weeklySlot(daily, NY, new Date(last.getTime() + 1), pace)), iso(next));
+    }
+    // An interval counts real time.
+    const hourly: Schedule = { kind: "interval", everyMinutes: 60, start: "2026-03-01T00:30" };
+    const last = nextSlotAfter(hourly, NY, at(3, 4))!;
+    assert.equal(weeklySlot(hourly, NY, new Date(last.getTime() + 1), { from: last, lastRunAt: last })!.getTime() - last.getTime(), 7 * 86_400_000);
+  });
+
+  it("lists the slots a task will really run at", () => {
+    const list = weeklySlots(daily, SH, sh(2026, 11, 8, 9, 0), sh(2026, 11, 30, 9, 0), sh(2026, 11, 10, 9, 0));
+    assert.deepEqual(list.map(iso), [8, 9, 16, 23, 30].map(day => iso(sh(2026, 11, day, 9, 0))));
+  });
+
+  it("concerns only schedules with more than one slot a week", () => {
+    const interval = (days: number): Schedule => ({ kind: "interval", everyMinutes: days * 1440, start: "2026-11-01T09:00" });
+    assert.deepEqual([daily, { ...daily, weekdays: [1, 4] }, interval(1 / 24), interval(3.5)].map(schedule => runsMoreThanWeekly(schedule as Schedule)), [true, true, true, true]);
+    assert.deepEqual([{ ...daily, weekdays: [1] }, interval(4), interval(7), { kind: "monthly", minuteOfDay: 540, dayOfMonth: 1 }, { kind: "once", at: "2026-11-04T10:00" }]
+      .map(schedule => runsMoreThanWeekly(schedule as Schedule)), [false, false, false, false, false]);
   });
 });

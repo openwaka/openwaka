@@ -29,7 +29,7 @@ const note = text.max(500);
 const progress = note.describe("Where the goal stands, in one or two plain sentences for the person, such as 7 of 10 interviews booked. This conversation already keeps your notes and sources.");
 const waitingFor = note.describe("Only what the person must decide or do before you can continue. Leave it out while you wait for a reply from someone else, a date or your next check.");
 const result = text.max(3000).describe("The complete answer the person asked for, or a link to it. This is the message they get, so do not just say it is done.");
-const visibility = z.enum(["personal", "org"]).optional().describe("Web and Teams starts only. Default personal. Use org only if asked to share progress and the result with the whole team.");
+const visibility = z.enum(["personal", "org"]).optional().describe("Web and Teams starts only. Default personal. Use org only if asked to let the whole team read the goal: its conversation, files and result.");
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read"), service: text.optional() }),
   z.object({ action: z.enum(["pause", "resume", "stop"]) }),
@@ -135,7 +135,7 @@ async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
   const input = parseToolInput(actionSchema, raw), { orgId, userId, memberId } = sessionIdentity({ current });
   if (input.action !== "read" && input.action !== "check") throw new Error("Only the goal's owner can do this. A colleague can use read, and check to bring the next check forward.");
   const room = await webGoalRoom({ orgId, userId, memberId }, String(current.attributes.webThreadId));
-  if (!room || !userId || !memberId) throw new Error("This person is no longer in the goal.");
+  if (!room?.participant || !userId || !memberId) throw new Error("This person is no longer in the goal.");
   return { input, id: room.id, actor: { organizationId: orgId, userId, memberId } };
 }
 

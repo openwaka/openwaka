@@ -27,6 +27,7 @@ export type Notice =
   | { kind: "goal_shared"; owner: string; title: string; path: string; /** The goal is offered to this person, who is already in it. */ offer?: true }
   | { kind: "goal"; title: string; state: "waiting" | "paused" | "finished"; path: string }
   | { kind: "task_failed"; task: string; detail: string; path: string }
+  | { kind: "task_unread"; task: string; detail: string; path: string }
   | { kind: "connector_expired"; service: string; account: string; team: string }
   | { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
   | { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
@@ -137,6 +138,11 @@ function en(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "View this run", path: notice.path }, reason: "You received this because you created this automation.",
     };
+    case "task_unread": return {
+      subject: `Do you still need “${notice.task}”?`, title: ["Do you still need ", { accent: notice.task }, "?"],
+      paragraphs: [notice.detail],
+      action: { label: "Keep or pause it", path: notice.path }, reason: "You received this because you created this automation.",
+    };
     case "skill_submitted": return {
       subject: `${notice.member} submitted the skill ${notice.skill}`, title: [{ accent: notice.skill }, " is waiting for you"],
       paragraphs: [`${notice.member} submitted the skill ${notice.skill} for ${notice.team} on Waka. The team can use it once an admin publishes it.`],
@@ -240,6 +246,11 @@ function zh(notice: Notice): Content {
       subject: `你的自动任务「${notice.task}」未能完成`, title: [{ accent: `「${notice.task}」` }, "未能完成"],
       paragraphs: [notice.detail],
       action: { label: "查看这次运行", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+    };
+    case "task_unread": return {
+      subject: `还需要「${notice.task}」吗？`, title: ["还需要", { accent: `「${notice.task}」` }, "吗？"],
+      paragraphs: [notice.detail],
+      action: { label: "保持不变或暂停", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
     };
     case "skill_submitted": return {
       subject: `${notice.member}提交了技能 ${notice.skill}`, title: [{ accent: notice.skill }, " 等你发布"],
@@ -345,6 +356,11 @@ function pt(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Ver esta execução", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
     };
+    case "task_unread": return {
+      subject: `Você ainda precisa de “${notice.task}”?`, title: ["Você ainda precisa de ", { accent: notice.task }, "?"],
+      paragraphs: [notice.detail],
+      action: { label: "Manter ou pausar", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
+    };
     case "skill_submitted": return {
       subject: `${notice.member} enviou a habilidade ${notice.skill}`, title: [{ accent: notice.skill }, " aguarda você"],
       paragraphs: [`${notice.member} enviou a habilidade ${notice.skill} para ${notice.team} na Waka. A equipe pode usá-la depois que um administrador publicar.`],
@@ -448,6 +464,11 @@ function de(notice: Notice): Content {
       subject: `Ihre Automatisierung „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
       paragraphs: [notice.detail],
       action: { label: "Diesen Durchlauf ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
+    };
+    case "task_unread": return {
+      subject: `Brauchen Sie „${notice.task}“ noch?`, title: ["Brauchen Sie ", { accent: notice.task }, " noch?"],
+      paragraphs: [notice.detail],
+      action: { label: "Beibehalten oder pausieren", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
     };
     case "skill_submitted": return {
       subject: `${notice.member} hat den Skill ${notice.skill} eingereicht`, title: [{ accent: notice.skill }, " wartet auf Sie"],

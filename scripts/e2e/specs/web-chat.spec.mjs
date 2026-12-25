@@ -397,6 +397,10 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await secondTab.goto(web.url + "/chat");
     const secondInput = secondTab.getByRole("textbox", { name: "Message Waka" });
     const secondMessage = "#e2e second tab";
+    // Saving this reply takes two seconds, so the page asks for its history before the reply is in it.
+    await t.query(`CREATE FUNCTION slow_reply() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$`);
+    await t.query(`CREATE TRIGGER slow_reply BEFORE INSERT ON chat_state_lists FOR EACH ROW
+      WHEN (NEW.value::text LIKE '%echo: ${secondMessage}%') EXECUTE FUNCTION slow_reply()`);
     await secondInput.fill(secondMessage);
     await secondInput.press("Enter");
     await waitFor(async () => {
@@ -411,6 +415,9 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.getByRole("button", { name: "Send" }).waitFor();
     await secondTab.locator(".is-assistant", { hasText: `echo: ${secondMessage}` }).waitFor({ timeout: 30_000 });
     await secondTab.getByRole("button", { name: "Send" }).waitFor();
+    await secondTab.waitForTimeout(1_000);
+    t.assert.equal(await secondTab.locator(".is-assistant", { hasText: `echo: ${secondMessage}` }).count(), 1, "a reply that was shown stays");
+    await t.query("DROP FUNCTION slow_reply CASCADE");
     t.assert.equal(modelRequests.filter((request) => lastUserText(request.prompt) === secondMessage).length, 1);
     await secondTab.close();
 

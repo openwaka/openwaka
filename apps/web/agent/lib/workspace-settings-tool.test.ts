@@ -200,6 +200,33 @@ test("an admin changes the approval mode in chat after a card, and members only 
   assert.equal(await mode(), "strict");
 });
 
+test("the cloud browser is switched in chat by an admin with a card, and only where the installation offers it", async t => {
+  const { ctx, peerCtx, f, tool, org, card } = await setup(t);
+  const before = process.env.WAKA_FLAG_CLOUD_BROWSER;
+  t.after(() => { process.env.WAKA_FLAG_CLOUD_BROWSER = before ?? ""; });
+  const read = async (context: unknown) => (await tool.execute({ action: "get_settings" }, context)).cloudBrowserEnabled;
+  const change = { action: "update_org", cloudBrowserEnabled: true, language: "en" };
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "someone-else";
+  assert.equal(await read(ctx), undefined);
+  assert.match(await card(change).denial(), /does not offer the cloud browser/);
+
+  process.env.WAKA_FLAG_CLOUD_BROWSER = f.orgId;
+  assert.deepEqual([await read(ctx), await read(peerCtx)], [false, false]);
+  assert.match(await card(change, peerCtx).denial(), /Only a team admin/);
+  const review = card(change);
+  await assert.rejects(review.unapproved, /requires approval/);
+  assert.equal(await review.approve(), "Change settings for the whole team?\nUse websites in a cloud browser · Off → On");
+  assert.equal((await org()).cloudBrowserEnabled, false);
+  assert.equal((await review.execute()).cloudBrowserEnabled, true);
+  assert.equal((await org()).cloudBrowserEnabled, true);
+
+  const off = card({ ...change, cloudBrowserEnabled: false });
+  assert.match(await off.approve(), /On → Off$/);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "";
+  await assert.rejects(async () => off.execute(), /does not offer the cloud browser/);
+  assert.equal((await org()).cloudBrowserEnabled, true);
+});
+
 test("a stored model that was retired counts as its successor", async t => {
   const { ctx, f, tool, card } = await setup(t);
   await db.update(tables.organization).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.organization.id, f.orgId));

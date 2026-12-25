@@ -223,6 +223,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
     WAKA_SITES_ORGS: orgId, WAKA_SITES_VERCEL_TOKEN: "fixture", WAKA_SITES_VERCEL_TEAM_ID: "fixture", WAKA_SITES_NEON_API_KEY: "fixture", WAKA_SITES_NEON_ORG_ID: "fixture",
   });
+  await db.update(tables.organization).set({ cloudBrowserEnabled: true }).where(eq(tables.organization.id, orgId));
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
   await db.insert(tables.connection).values({
     organizationId: orgId, provider: "shopify", accountLabel: "Store", ownerMemberId: null, connectedByUserId: userId,

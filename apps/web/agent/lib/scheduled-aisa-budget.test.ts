@@ -817,12 +817,15 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   assert.equal(typeof deniedEdit === "object" && deniedEdit?.type, "denied");
   await assert.rejects(() => exec(otherTools.update_scheduled_task, { id: teamTask.id, aisaBudgetUsd: 1 }, other.toolCtx), /unchanged/);
 
-  // H7: scheduledRunTools never exposes update_scheduled_task for an explicit positive-budget one-off task,
-  // and even if the budget is raised concurrently before execute, editReminder's locked guard rejects rescheduling.
+  // H7: a run cannot reschedule a one-off task with an explicit positive budget. editReminder's locked guard refuses,
+  // also when the budget is raised right before execute.
   const budgetedRun = await startScheduledRun(who, { aisaBudgetMicros: 500_000, kind: "once" });
   const budgetedRunTools = await scheduledRunTools({ session: budgetedRun.session, now, memo: async (_k: unknown, fn: () => unknown) => fn() } as unknown as DynamicContext);
   assert.ok(budgetedRunTools?.cancel_scheduled_task);
-  assert.equal(budgetedRunTools?.update_scheduled_task, undefined);
+  await assert.rejects(
+    () => exec(budgetedRunTools?.update_scheduled_task as never, { id: budgetedRun.reminderId, schedule: { kind: "once", at: wall(soon) } }, budgetedRun.toolCtx),
+    /explicit AIsa data budget/,
+  );
 
   // Unbudgeted (null) one-off task gets update_scheduled_task, rejects concurrent budget escalation, and caps self-reschedules at 3.
   const unbudgetedRun = await startScheduledRun(who, { aisaBudgetMicros: null, kind: "once" });
@@ -850,8 +853,6 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
     () => exec(unbudgetedRunTools.update_scheduled_task as never, { id: unbudgetedRun.reminderId, schedule: { kind: "once", at: wall(soon) } }, unbudgetedRun.toolCtx),
     /at most 3 times/,
   );
-  const cappedTools = await scheduledRunTools({ session: unbudgetedRun.session, now, memo: async (_k: unknown, fn: () => unknown) => fn() } as unknown as DynamicContext);
-  assert.equal(cappedTools?.update_scheduled_task, undefined);
 });
 
 test("high-budget scheduled runs reject single batches above Message.costMicrosUsd int32 ceiling and splitChargeMicros preserves full charges", async (t) => {

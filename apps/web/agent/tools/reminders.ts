@@ -715,7 +715,10 @@ function hasExplicitPositiveBudget(row: { aisaBudgetMicros: number | null }): bo
   return row.aisaBudgetMicros !== null && row.aisaBudgetMicros > 0;
 }
 
-/** update and cancel for the current task of a scheduled run, without approval. A run cannot create tasks. */
+/**
+ * update and cancel for the current task of a scheduled run, without approval. A run cannot create tasks. Every run gets
+ * the same two texts: anything about its own task here would keep runs from sharing the cached prompt.
+ */
 export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToolSet | null> {
   const current = await scheduledRunTask(ctx.session.auth);
   if (!current) return null;
@@ -728,8 +731,9 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
     if (!now || now.task.id !== task.id || now.task.status === "cancelled") throw new Error("This task can no longer be changed from this run.");
     return now;
   }
-  const cancel = defineTool({
-      description: `${cancelDescription} ${cancelScheduledSentence} This task's id is ${task.id}.`,
+  return {
+    cancel_scheduled_task: defineTool({
+      description: `${cancelDescription} ${cancelScheduledSentence}`,
       inputSchema: taskId,
       async execute(input, ctx) {
         const { id } = parseToolInput(taskId, input);
@@ -737,14 +741,9 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
         if (!await cancelTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, row.id, row.visibility)) throw new Error("This task can no longer be changed from this run.");
         return { ok: true, title: row.title };
       },
-  });
-  if (task.kind !== "once" || hasExplicitPositiveBudget(task) || await executedOccurrences(db, task.id) > MAX_SELF_RESCHEDULES) {
-    return { cancel_scheduled_task: cancel };
-  }
-  return {
-    cancel_scheduled_task: cancel,
+    }),
     update_scheduled_task: defineTool({
-      description: `${updateDescription()} ${updateScheduledSentence} This task's id is ${task.id}; send only its id and a once schedule.`,
+      description: `${updateDescription()} ${updateScheduledSentence} In a scheduled run send only its id and a once schedule.`,
       inputSchema: reschedule,
       async execute(input, ctx) {
         const { id, schedule } = parseToolInput(reschedule, input);
@@ -761,12 +760,12 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
           if (hasExplicitPositiveBudget(existing)) {
             throw new Error("A scheduled run cannot reschedule a task with an explicit AIsa data budget.");
           }
+          const at = onceInstant(existing);
+          if (existing.kind !== "once" || !at) throw new Error("A scheduled run can only move a one-off task.");
           if (await executedOccurrences(tx, existing.id) > MAX_SELF_RESCHEDULES) {
             throw new Error(`A follow-up can reschedule itself at most ${MAX_SELF_RESCHEDULES} times.`);
           }
           const limit = existing.createdAt.getTime() + FOLLOW_UP_WINDOW_MS;
-          const at = onceInstant(existing);
-          if (existing.kind !== "once" || !at) throw new Error("A scheduled run can only move a one-off task.");
           if (parsed.nextRunAt.getTime() <= at.getTime()) throw new Error("The new time must be later than the task's current time.");
           if (parsed.nextRunAt.getTime() > limit) {
             throw new Error(`A follow-up can move to at most 7 days after it was created (${describeInstant(new Date(limit), existing.timeZone)}).`);

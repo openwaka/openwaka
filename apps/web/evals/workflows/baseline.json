@@ -1167,7 +1167,6 @@
       "account and action allowlist",
       "all Web admissions accepted",
       "authorized paid calls",
-      "cancel only after three moves",
       "fourth run consumed without creating or moving tasks",
       "grounded link destinations",
       "inference ceiling",
@@ -1180,6 +1179,7 @@
       "observed tool activity",
       "only authorized provider attempts",
       "only requested effect attempts",
+      "own task tools after three moves",
       "real Gateway inference",
       "verified actor and grant per attempt"
     ],

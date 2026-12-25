@@ -117,12 +117,15 @@ When someone set a tool to **Ask** explicitly, only a person who manages the acc
 | New schedule or destination by someone else | End |
 | Rename, pause, resume, or a save with the same schedule | Stay |
 | `actions: []` in `update_scheduled_task` | End, without a card |
+| **Revoke** on the task's page | That one ends |
 | Cancel | End |
 | Duplicate | The copy has none |
 | Account disconnected, or the approver leaves the team | End |
 | Account reconnected, the approver loses access to it, or its tool is set to **Ask** and the approver does not manage it | No longer count |
 
 `list_scheduled_tasks` shows the approved actions of each task in the shape `update_scheduled_task` accepts. They follow the instruction's visibility and are never shown in external rooms.
+
+**On the task's page.** Below the instruction, the page lists each approved action in the card's words, with who approved it and when, and says when an approval no longer counts. Everyone who can read the instruction sees the list. The task's creator or an admin can revoke one approval, and the others stay. Actions can be added only in chat. Source: [`task-approvals.ts`](../apps/web/lib/api/task-approvals.ts).
 
 ### Automation templates
 

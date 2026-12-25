@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Aprovar etapas de uma automação com antecedência
 summary: Aprove uma vez e a automação por horário envia, compartilha ou atualiza algo em cada execução. O que dá para aprovar antes, o que não dá e o que encerra a aprovação.
-source: f35b87ef195a
+source: b8bdba642a73
 ---
 
 ## O que faz
@@ -22,16 +22,17 @@ A aprovação vale só para esta automação e esta conta. No chat, a Waka conti
 
 ## Disponibilidade e pré-requisitos
 
-- Peça no chat na web, no seu WhatsApp, Telegram ou iMessage vinculado, ou em uma conversa interna do Slack ou do Teams. A página Automações não permite adicionar etapas aprovadas.
+- Peça no chat na web, no seu WhatsApp, Telegram ou iMessage vinculado, ou em uma conversa interna do Slack ou do Teams. A página Automações mostra as etapas aprovadas, mas não permite adicioná-las.
 - Uma automação pessoal usa as suas contas, e uma da equipe só [contas da equipe](connected-accounts.md). Só quem criou uma automação pessoal pode aprovar etapas para ela.
+- Quem pode ler a instrução de uma automação vê as etapas aprovadas. Só quem a criou ou um admin pode revogá-las.
 - Se alguém colocou uma ferramenta em **Perguntar** de propósito, só quem gerencia a conta pode aprová-la aqui.
 
 ## Como usar
 
 1. Diga o que deve acontecer em cada execução e para quem, por exemplo “Toda segunda às 9h, envie o resumo de vendas para anna@example.com pelo meu Gmail” ou “Toda noite, escreva os pedidos do dia na planilha Vendas”.
 2. Confira no cartão a conta, os destinatários ou o arquivo e as partes que a Waka preenche. Depois escolha **Aprovar**.
-3. Para ver as etapas aprovadas, pergunte “O que minhas automações podem fazer sem perguntar?”
-4. Para retirar uma aprovação, diga “Remova as etapas aprovadas do meu relatório semanal”. A automação continua.
+3. Para ver as etapas aprovadas, abra a automação na página Automações. **Etapas aprovadas** mostra cada uma, quem aprovou e quando. Ou pergunte “O que minhas automações podem fazer sem perguntar?”
+4. Para retirar uma aprovação, escolha **Revogar** ao lado dela. Para retirar todas, diga “Remova as etapas aprovadas do meu relatório semanal”. A automação continua.
 
 ## Limites
 

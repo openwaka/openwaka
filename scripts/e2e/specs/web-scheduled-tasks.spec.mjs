@@ -334,3 +334,62 @@ test("web: Teams tasks name their destination and preserve shared chat restricti
     t.assert.deepEqual(mobile.errors, []);
   }
 }, { timeout: 150_000 });
+
+test("web: a task's page shows its approved steps and revokes one", async (t) => {
+  const creator = await t.user("Approvals Creator");
+  const team = await t.team(creator, "Approvals Team");
+  const member = await t.user("Approvals Member");
+  await joinAsMember(t, member, team);
+  const chatId = t.uid("approvals-chat-"), taskId = t.uid("approvals-task-"), plainId = t.uid("approvals-plain-"), accountId = t.uid("approvals-account-");
+  await t.query(`insert into chat (id, "organizationId", platform, "channelId", "chatType") values ($1, $2, 'whatsapp', $3, 'group')`, [chatId, team.id, t.uid("whatsapp:e2e:")]);
+  for (const [id, title] of [[taskId, "Weekly sales email"], [plainId, "Daily summary"]]) {
+    await t.query(`insert into reminder (id, "organizationId", "createdByUserId", "chatId", visibility, "contextMode", title, instruction, "timeZone", kind, "minuteOfDay", weekdays, status, "nextRunAt", "updatedAt")
+      values ($1, $2, $3, $4, 'org', 'task', $5, 'Read last week''s orders and email a short summary to my boss.', 'UTC', 'weekly', 540, '{1}', 'active', now() + interval '3 days', now())`, [id, team.id, creator.userId, chatId, title]);
+  }
+  await t.query(`insert into connection (id, "organizationId", provider, "accountLabel", status, "connectedAccountId", "remoteProjectId", "providerConfigId", "remoteUserId", "updatedAt")
+    values ($1, $2, 'gmail', 'sales@harbor.example', 'active', 'grant-1', 'e2e', 'e2e', $2, now())`, [accountId, team.id]);
+  for (const [to, grant] of [["boss@harbor.example", "grant-1"], ["finance@harbor.example", "grant-before-reconnect"]]) {
+    await t.query(`insert into reminder_tool_consent (id, "organizationId", "reminderId", "connectionId", "connectedAccountId", "actionId", fixed, variable, "approvedByUserId", "approvedAt")
+      values ($1, $2, $3, $4, $5, 'gmail.send_email', $6::jsonb, '{body}', $7, '2026-12-21T09:00:00Z')`,
+    [t.uid("consent-"), team.id, taskId, accountId, grant, JSON.stringify({ to, subject: "Weekly sales summary" }), creator.userId]);
+  }
+
+  const page = await t.page(creator);
+  await page.goto(`/reminders/${taskId}`);
+  const steps = page.getByRole("region", { name: "Approved steps" });
+  await steps.waitFor({ timeout: 60_000 });
+  t.assert.equal(await steps.getByRole("listitem").count(), 2);
+  const [boss, finance] = ["boss", "finance"].map((name) => steps.getByRole("listitem").filter({ hasText: `${name}@harbor.example` }));
+  t.assert.match(await boss.innerText(), /Gmail · Send an email · sales@harbor\.example \(team\)\s+To: boss@harbor\.example\s+Subject: Weekly sales summary\s+Waka fills in on each run: Message\s+Approved by Approvals Creator on /);
+  t.assert.ok(!(await boss.innerText()).includes("no longer counts"));
+  t.assert.match(await finance.innerText(), /no longer counts/, "the account was connected again after this approval");
+  await t.screenshot(page, "approved-steps", { caption: "The task page lists the steps its runs take without asking: account, recipient, what stays the same, who approved it and when. One no longer counts, because the account was connected again." });
+
+  await boss.getByRole("button", { name: /^Revoke/ }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByText("Revoke this approval?").waitFor();
+  await t.screenshot(page, "revoke-approved-step", { caption: "Revoking says what happens: runs skip the step and the rest of the task goes on." });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  t.assert.equal(await steps.getByRole("listitem").count(), 2);
+  await boss.getByRole("button", { name: /^Revoke/ }).click();
+  await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+  await boss.waitFor({ state: "detached" });
+  t.assert.equal(await steps.getByRole("listitem").count(), 1);
+  const left = await t.query(`select fixed->>'to' as "to" from reminder_tool_consent where "reminderId" = $1`, [taskId]);
+  t.assert.deepEqual(left.map((row) => row.to), ["finance@harbor.example"]);
+
+  const reader = await t.page(member, { locale: "zh", viewport: { width: 390, height: 844 } });
+  await reader.goto(`/reminders/${taskId}`);
+  const zh = reader.getByRole("region", { name: "已批准的步骤" });
+  await zh.waitFor({ timeout: 60_000 });
+  t.assert.match(await zh.innerText(), /发送给：finance@harbor\.example[\s\S]*Approvals Creator 于 .* 批准/);
+  t.assert.equal(await zh.getByRole("button").count(), 0, "a member who does not manage the task only reads");
+  t.assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "no horizontal scroll at 390px");
+  await t.screenshot(reader, "approved-steps-phone-zh", { caption: "手机上的中文页面。不能管理这个任务的成员只能看，没有“撤销”按钮。" });
+
+  await page.goto(`/reminders/${plainId}`);
+  await page.getByText("Read last week's orders", { exact: false }).waitFor();
+  await page.waitForLoadState("networkidle");
+  t.assert.equal(await page.getByRole("heading", { name: "Approved steps" }).count(), 0, "a task without approvals shows nothing");
+  t.assert.deepEqual([...page.errors, ...reader.errors], []);
+});

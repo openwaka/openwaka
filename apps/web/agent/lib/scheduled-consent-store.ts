@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, tables, type Database } from "@waka/db";
 
 const table = tables.reminderToolConsent;
@@ -21,6 +21,11 @@ export async function listTaskConsents(reminderIds: string[]) {
   const rows = await db.select({ reminderId: table.reminderId, ...columns }).from(table).where(inArray(table.reminderId, reminderIds)).orderBy(asc(table.id));
   for (const { reminderId, ...consent } of rows) byTask.set(reminderId, [...byTask.get(reminderId) ?? [], consent]);
   return byTask;
+}
+
+/** Removes one approval of a task. False when it is already gone. */
+export async function removeTaskConsent(reminderId: string, id: string, tx: Database) {
+  return (await tx.delete(table).where(and(eq(table.reminderId, reminderId), eq(table.id, id))).returning({ id: table.id })).length > 0;
 }
 
 export async function clearTaskConsents(reminderId: string, tx: Database) {

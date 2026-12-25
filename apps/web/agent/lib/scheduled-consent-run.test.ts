@@ -9,6 +9,7 @@ import { makeTestMember, makeTestUser } from "@waka/db/testing";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { getReminderDetailForOrg, updateReminderForOrg } from "../../lib/api/reminders-api";
+import { listTaskApprovals, revokeTaskApproval } from "../../lib/api/task-approvals";
 import { cancelTrackedReminder, editTrackedReminder } from "../../lib/reminder-analytics";
 import { connectorTools } from "../tools/connectors";
 import { reminderTools } from "../tools/reminders";
@@ -708,4 +709,50 @@ test("a channel chat approves a team task's actions on its own card", async t =>
   assert.equal((await s.held(task.id)).length, 1);
   s.f.room.external = true;
   assert.equal((await (await s.create([report], {}, ctx)).request() as { type?: string }).type, "denied");
+});
+
+test("the task page shows what was approved and takes one approval away", async t => {
+  const s = await setup(t);
+  const account = await s.account("team@example.test", "team");
+  await s.policy(account, add, "ask");
+  await s.role("admin");
+  const { id } = await s.saved([report, { actionId: add, fixed: {}, variable: ["body"] }], { visibility: "org" });
+  await s.role("member");
+  const creator = { organizationId: s.f.orgId, userId: s.f.userId, role: "member" };
+  const other = await makeTestUser();
+  t.after(() => db.delete(tables.user).where(eq(tables.user.id, other)));
+  await makeTestMember(s.f.orgId, other);
+  const teammate = { organizationId: s.f.orgId, userId: other, role: "member" };
+  const list = async (actor: { organizationId: string; userId: string; role: string } = creator, locale: "en" | "zh" = "en") => (await listTaskApprovals(actor, id, locale))!;
+
+  const [mail, draftStep, ...more] = await list(teammate);
+  assert.equal(more.length, 0);
+  assert.equal(mail!.title, "Gmail · Send an email · team@example.test (team)");
+  assert.deepEqual(mail!.details, ["To: boss@example.test", "Subject: Weekly report", "Waka fills in on each run: Message"]);
+  assert.deepEqual([mail!.approvedBy, mail!.counts], ["Member", true]);
+  assert.ok(Math.abs(Date.now() - Date.parse(mail!.approvedAt)) < 60_000);
+  assert.match(draftStep!.title, /Create email draft/i, "named by the service's own tool");
+  assert.equal(draftStep!.counts, false, "set to Ask, and the person who approved no longer manages the account");
+  assert.match((await list(creator, "zh"))[0]!.details[0]!, /^发送给：/);
+
+  assert.equal(await revokeTaskApproval(teammate, id, mail!.id), "forbidden");
+  const second = await s.saved([report], { visibility: "org" });
+  assert.equal(await revokeTaskApproval(creator, second.id, mail!.id), "not_found", "the approval of another task");
+  assert.equal((await list()).length, 2);
+  const events = captureProductEvents(t);
+  assert.equal(await revokeTaskApproval(creator, id, mail!.id), "revoked");
+  const sent = await events.next(), properties = ownProperties(sent);
+  assert.deepEqual([sent.event, properties.change_group, properties.approved_action_count], ["waka_scheduled_task_changed", "approvals", 1]);
+  assert.deepEqual((await list()).map(row => row.id), [draftStep!.id]);
+  assert.equal(await revokeTaskApproval(creator, id, mail!.id), "not_found", "already gone");
+  await events.none();
+
+  await db.update(tables.connection).set({ connectedAccountId: "again" }).where(eq(tables.connection.id, account));
+  assert.equal((await listTaskApprovals(creator, second.id, "en"))![0]!.counts, false, "connected again");
+
+  const personal = await s.account("me@example.test", "personal");
+  const own = await s.saved([{ ...report, account: "me@example.test", scope: "personal" }]);
+  assert.equal((await s.held(own.id))[0]!.connectionId, personal);
+  assert.equal(await listTaskApprovals({ ...teammate, role: "admin" }, own.id, "en"), null, "a personal task is its creator's");
+  assert.equal(await revokeTaskApproval({ ...teammate, role: "admin" }, own.id, (await s.held(own.id))[0]!.connectionId), "not_found");
 });

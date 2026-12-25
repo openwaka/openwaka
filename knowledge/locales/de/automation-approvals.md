@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Schritte einer Automatisierung vorab freigeben
 summary: Einmal freigeben, dann sendet, teilt oder aktualisiert eine geplante Automatisierung bei jedem Lauf. Was vorab möglich ist, was nicht und was die Freigabe beendet.
-source: f35b87ef195a
+source: b8bdba642a73
 ---
 
 ## Überblick
@@ -22,16 +22,17 @@ Die Freigabe gilt nur für diese Automatisierung und dieses Konto. Im Chat fragt
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Bitten Sie Waka im Web-Chat, in Ihrem verknüpften WhatsApp, Telegram oder iMessage oder in einem internen Chat in Slack oder Teams. Auf der Seite Automatisierungen lassen sich keine freigegebenen Schritte hinzufügen.
+- Bitten Sie Waka im Web-Chat, in Ihrem verknüpften WhatsApp, Telegram oder iMessage oder in einem internen Chat in Slack oder Teams. Die Seite Automatisierungen zeigt freigegebene Schritte, kann aber keine hinzufügen.
 - Eine persönliche Automatisierung nutzt Ihre Konten, eine des Teams nur [Teamkonten](connected-accounts.md). Bei einer persönlichen kann nur die Person Schritte freigeben, die sie erstellt hat.
+- Wer die Anweisung einer Automatisierung lesen kann, sieht auch ihre freigegebenen Schritte. Widerrufen können sie nur die Person, die sie erstellt hat, und Admins.
 - Wurde ein Tool bewusst auf **Fragen** gestellt, kann es hier nur freigeben, wer das Konto verwaltet.
 
 ## Verwendung
 
 1. Sagen Sie, was bei jedem Lauf passieren soll und wer es bekommt, zum Beispiel „Sende jeden Montag um 9 Uhr die Verkaufsübersicht von meinem Gmail-Konto an anna@example.com“ oder „Trage jeden Abend die Bestellungen des Tages in die Tabelle Verkauf ein“.
 2. Prüfen Sie auf der Karte das Konto, die Empfänger oder die Datei und die Teile, die Waka ausfüllt. Wählen Sie dann **Freigeben**.
-3. Freigegebene Schritte sehen Sie später mit der Frage „Was dürfen meine Automatisierungen ohne Rückfrage tun?“
-4. Um eine Freigabe zurückzunehmen, schreiben Sie „Entferne die freigegebenen Schritte aus meinem Wochenbericht“. Die Automatisierung bleibt bestehen.
+3. Um freigegebene Schritte später zu sehen, öffnen Sie die Automatisierung auf der Seite Automatisierungen. **Freigegebene Schritte** nennt jeden Schritt, wer ihn freigegeben hat und wann. Oder fragen Sie „Was dürfen meine Automatisierungen ohne Rückfrage tun?“
+4. Um eine Freigabe zurückzunehmen, wählen Sie daneben **Widerrufen**. Um alle zu entfernen, schreiben Sie „Entferne die freigegebenen Schritte aus meinem Wochenbericht“. Die Automatisierung bleibt bestehen.
 
 ## Grenzen
 

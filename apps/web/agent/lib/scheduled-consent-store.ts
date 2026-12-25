@@ -13,6 +13,8 @@ export type TaskConsent = ConsentFields & {
 
 export type TaskConsentStore = {
   read(reminderId: string, tx?: Database): Promise<TaskConsent[]>;
+  /** The consents of several tasks in one query, by task. */
+  list(reminderIds: string[]): Promise<Map<string, TaskConsent[]>>;
   /** Replace all consents of a task, inside the transaction that saves the task. */
   replace(reminderId: string, consents: TaskConsent[], tx: Database): Promise<void>;
   clear(reminderId: string, tx: Database): Promise<void>;
@@ -24,6 +26,7 @@ export type TaskConsentStore = {
  */
 export const taskConsents: TaskConsentStore = {
   async read() { return []; },
+  async list() { return new Map(); },
   async replace(_reminderId, consents) {
     if (consents.length) throw new Error("Approving actions for a scheduled task is not available yet. Nothing was saved. Save the task without actions.");
   },

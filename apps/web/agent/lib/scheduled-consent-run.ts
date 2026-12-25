@@ -43,21 +43,31 @@ export async function approvedForTask(auth: MemberAuth, { action, actionId, rawI
     if (consent.connectionId !== account.id || consent.connectedAccountId !== account.connectedAccountId || consent.actionId !== actionId) continue;
     // A personal task runs with its creator's accounts, so nobody else can approve for it.
     if (task.visibility === "personal" && consent.approvedByUserId !== task.createdByUserId) continue;
-    if (matchesConsent(kind, actionId, consent, input) && await approverMayUse(consent, task.organizationId, account, [actionId, rawId])) return true;
+    if (matchesConsent(kind, action, actionId, consent, input) && await approverMayUse(consent, task.organizationId, account, [actionId, rawId])) return true;
   }
   return false;
 }
 
-/** Tells a run what its task may do without asking. A call counts only with exactly these fixed inputs, so it has to know them. */
-export async function approvedActionsNote(reminderId: string) {
-  const consents = await taskConsents.read(reminderId);
-  if (!consents.length) return "";
+/** Approved actions as `schedule_task` and `update_scheduled_task` take them. One whose account is gone is left out. */
+async function asProposals(consents: TaskConsent[]) {
+  if (!consents.length) return [];
   const rows = await db.query.connection.findMany({
     where: { id: { in: consents.map(consent => consent.connectionId) } }, columns: { id: true, accountLabel: true, ownerMemberId: true },
   });
-  const actions = consents.flatMap(({ connectionId, actionId, fixed, variable }) => {
+  return consents.flatMap(({ connectionId, actionId, fixed, variable }) => {
     const row = rows.find(({ id }) => id === connectionId);
-    return row?.accountLabel ? [{ actionId, account: row.accountLabel, scope: row.ownerMemberId ? "personal" : "team", fixed, variable }] : [];
+    return row?.accountLabel ? [{ actionId, account: row.accountLabel, scope: row.ownerMemberId ? "personal" as const : "team" as const, fixed, variable }] : [];
   });
+}
+
+/** The approved actions of listed tasks, by task. The caller has checked who may see these tasks. */
+export async function approvedActionsOf(reminderIds: string[]) {
+  const held = await taskConsents.list(reminderIds);
+  return new Map(await Promise.all([...held].map(async ([id, consents]) => [id, await asProposals(consents)] as const)));
+}
+
+/** Tells a run what its task may do without asking. A call counts only with exactly these fixed inputs, so it has to know them. */
+export async function approvedActionsNote(reminderId: string) {
+  const actions = await asProposals(await taskConsents.read(reminderId));
   return actions.length ? ` These actions are already approved for this task. Run them with connector_execute_action when the instruction calls for them, with exactly the fixed inputs and no other inputs than the variable ones you fill in: ${JSON.stringify(actions)}.` : "";
 }

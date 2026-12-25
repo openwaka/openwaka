@@ -16,7 +16,7 @@ import { taskConsents, type TaskConsent } from "./scheduled-consent-store";
 import { dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const send = "gmail.send_email", list = "gmail.list_messages", add = "gmail.add_label", trash = "gmail.trash_message", draft = "gmail.send_draft";
 const object = (names: string[]) => ({ type: "object", properties: Object.fromEntries(names.map(name => [name, {}])), additionalProperties: false });
@@ -40,6 +40,7 @@ async function setup(t: TestContext) {
   // Stands in for the table.
   const stored = new Map<string, TaskConsent[]>();
   t.mock.method(taskConsents, "read", async (id: string) => structuredClone(stored.get(id) ?? []));
+  t.mock.method(taskConsents, "list", async (ids: string[]) => new Map(ids.flatMap(id => stored.has(id) ? [[id, structuredClone(stored.get(id)!)] as const] : [])));
   t.mock.method(taskConsents, "replace", async (id: string, consents: TaskConsent[]) => { stored.set(id, structuredClone(consents)); });
   t.mock.method(taskConsents, "clear", async (id: string) => { stored.delete(id); });
   const sent: unknown[] = [];
@@ -418,6 +419,52 @@ test("the run is told the exact inputs, and a task without approvals gets no ext
   assert.match(note, /"to":"boss@example\.test"/);
   assert.match(note, /"account":"work@example\.test"/);
   assert.equal(await approvedActionsNote(randomUUID()), "");
+});
+
+test("the task list shows approved actions to who may see the task, ready to be approved again", async t => {
+  const s = await setup(t);
+  await s.account("work@example.test", "personal");
+  const { id } = await s.saved([report]);
+  const list = async (ctx: unknown = s.chat, input = {}) =>
+    ((await (await s.tools(ctx)).list_scheduled_tasks.execute(input, ctx as ToolContext)) as { tasks: { id: string; actions?: unknown[] }[] }).tasks;
+  const [task] = await list();
+  assert.equal(task!.id, id);
+  assert.deepEqual(task!.actions, [{ actionId: send, account: "work@example.test", scope: "personal", fixed: report.fixed, variable: ["body"] }]);
+  // The same list goes back into an update unchanged.
+  const again = await s.update({ id, instruction: "Send my boss a shorter report.", actions: task!.actions });
+  assert.match(await again.approve(), heading);
+  await again.execute();
+  assert.equal(s.stored.get(id)?.length, 1);
+
+  await s.account("team@example.test", "team");
+  const room = { ...s.f.makeContext("CPUBLIC"), getToken: async () => ({}) };
+  const card = await s.create([{ ...report, account: "team@example.test", scope: "team" }], {}, room);
+  await card.approve();
+  const team = await card.execute() as { task: { id: string } };
+  const shown = await list(room);
+  assert.deepEqual(shown.map(row => row.id), [team.task.id], "a personal task never appears in a room");
+  assert.equal(shown[0]!.actions?.length, 1);
+  assert.equal((await list(room, { allTeam: true })).some(row => row.actions), false, "hidden where the instruction is");
+  await s.update({ id, actions: [] }).then(update => update.unapproved());
+  assert.equal((await list()).find(row => row.id === id)!.actions, undefined);
+  const listed = (await s.tools(room)).list_scheduled_tasks;
+  s.f.room.external = true;
+  const outside = await Promise.resolve(listed.execute({}, room as unknown as ToolContext)).catch(() => ({ tasks: [] })) as { tasks: { actions?: unknown[] }[] };
+  assert.equal(outside.tasks.some(row => row.actions), false);
+});
+
+test("a card too long for the chat tells Waka what to offer", async t => {
+  const s = await setup(t);
+  await s.account("work@example.test", "personal");
+  Object.assign(process.env, { WHATSAPP_PHONE_NUMBER_ID: "100", WHATSAPP_DISPLAY_NUMBER: "100",
+    WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test", WHATSAPP_AI_REGION_RESTRICTION: "false" });
+  await db.insert(tables.whatsappBinding).values({ memberId: s.f.memberId, waUserId: "5511987650042", boundAt: new Date(), teamNumber: "100" });
+  const current = whatsappAuth(s.f, { waUserId: "5511987650042" });
+  const whatsapp = { ...s.chat, session: { ...s.chat.session, auth: { current, initiator: current } } };
+  const long = { ...report, fixed: { ...report.fixed, cc: Array.from({ length: 40 }, (_, i) => `colleague-${i}@example.test`) } };
+  const reason = await (await s.create([long], {}, whatsapp)).denial();
+  assert.match(reason, /at most 1024.*nothing was saved.*web chat.*without actions/);
+  assert.match(await (await s.create([long])).approve(), /colleague-39@example\.test/, "the web chat shows it in full");
 });
 
 test("a scheduled run cannot approve actions for a task", async t => {

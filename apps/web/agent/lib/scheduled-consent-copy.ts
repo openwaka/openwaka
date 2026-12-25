@@ -70,7 +70,7 @@ function accessLine(value: unknown, locale: Locale): [string, string] | null {
 function consentLines({ kind, action, actionId, account, fixed, variable }: ShownConsent, locale: Locale, channel: string) {
   const show = (text: string) => cardText(text, channel);
   const colon = locale === "zh" ? "：" : ": ";
-  const name = kind === "forward" ? forwardName[locale] : kind === "change" || kind === "read" ? connectorToolName(action, actionId) : actionNames[kind][locale];
+  const name = kind === "forward" ? forwardName[locale] : kind === "change" || kind === "update" || kind === "read" ? connectorToolName(action, actionId) : actionNames[kind][locale];
   const owner = account.sharedBy ? sharedByNames[locale](account.sharedBy) : scopeNames[account.scope][locale];
   return [
     `• ${show(formatProviderName(account.provider))} · ${show(name)} · ${show(`${account.label} (${owner})`)}`,

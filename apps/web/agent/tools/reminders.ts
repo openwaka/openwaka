@@ -49,10 +49,11 @@ import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa
 import { chatAudience, teamRefusal, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, optionalReviewResponse, pinReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
-import { reviewPrompt } from "../lib/connector-approval-copy";
+import { reviewLimit } from "../lib/connector-approval-copy";
 import { stableJson } from "../lib/connector-batch";
 import { endsConsents, MAX_TASK_ACTIONS } from "../lib/scheduled-consent";
 import { consentSection } from "../lib/scheduled-consent-copy";
+import { approvedActionsOf } from "../lib/scheduled-consent-run";
 import { taskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
 import { taskAction, taskActionReview, type ReviewedTaskAction } from "./connectors";
 import { connectorGrant } from "../../lib/connector-approval-target";
@@ -434,6 +435,14 @@ function actionsPin(task: unknown[], reviewed: ReviewedTaskAction[]) {
   return stableJson([task, reviewed.map(({ consent, account, policy }) => [consent, connectorGrant(account), policy])]);
 }
 
+/** A person approves only what they can read in full. */
+function requireWholeCard(prompt: string, channel: string) {
+  const limit = reviewLimit(channel);
+  if (prompt.length > limit) {
+    throw new Error(`This card has ${prompt.length} characters and this chat shows at most ${limit}, so nothing was saved. Offer the person a choice: ask for this task in the web chat, where the whole card fits, or save it here without actions, and then its runs skip the steps that need approval.`);
+  }
+}
+
 async function reviewActions(session: ToolContext["session"], signal: AbortSignal, visibility: "org" | "personal",
   proposals: z.infer<typeof taskAction>[] | undefined, held: TaskConsent[] = []) {
   if (!proposals?.length && !held.length) return [];
@@ -626,7 +635,7 @@ export function listScheduledTasksTool(offerTeam: boolean) {
     ...(offerTeam && { savedResults: z.boolean().optional().describe("List only tasks with refused results and their run IDs for Send again."), allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
   }).strict();
   return defineTool({
-    description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
+    description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks. actions: what a task's runs may do without asking, in the shape update_scheduled_task takes.",
     inputSchema: schema,
     async execute(input, ctx) {
       const { allTeam, savedResults } = parseToolInput(schema, input) as { allTeam?: boolean; savedResults?: boolean };
@@ -653,7 +662,10 @@ export function listScheduledTasksTool(offerTeam: boolean) {
       }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
       const paces = await quietPaces(rows);
-      const tasks = rows.map(row => view(row, undefined, paces.get(row.id))), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
+      // What runs may do names people and accounts, so it stays where the instruction does, and out of external rooms.
+      const hidden = allTeam && actor.teamOnly;
+      const approved = hidden || !await verifiedChat(ctx.session.auth) ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
+      const tasks = rows.map(row => ({ ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {
@@ -981,7 +993,7 @@ export async function reminderTools(ctx: DynamicContext) {
             else currentRoom = await reminderRoom(scope.orgId, destination, destination, liveRoom);
             if (listsActions(parsedInput)) {
               reviewedActions.set(callId, reviewed);
-              reviewPrompt(createPrompt(parsedInput, callId), session.auth.current!.authenticator);
+              requireWholeCard(createPrompt(parsedInput, callId), session.auth.current!.authenticator);
               await pinReview("task-actions-target", await settingsActor(session.auth), session, callId, actionsPin([task.visibility], reviewed));
               return "user-approval";
             }
@@ -1115,7 +1127,7 @@ export async function reminderTools(ctx: DynamicContext) {
             });
             if (reviewed.length || actions?.length) {
               reviewedActions.set(callId, reviewed);
-              reviewPrompt(updatePrompt(parseToolInput(updateTask, toolInput), callId), session.auth.current!.authenticator);
+              requireWholeCard(updatePrompt(parseToolInput(updateTask, toolInput), callId), session.auth.current!.authenticator);
               await pinReview("task-actions-target", await settingsActor(session.auth), session, callId, pin);
             }
             return "user-approval";

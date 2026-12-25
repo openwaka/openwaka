@@ -1,13 +1,13 @@
 ---
 id: use-websites
 title: Waka eine Website bedienen lassen
-summary: In einem Pilotversuch öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Wenn nötig, melden Sie sich dort selbst an. Bevor Waka etwas absendet oder ändert, fragt es Sie.
-source: 5546a86d1f9c
+summary: Sobald ein Team-Admin es einschaltet, öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Sie melden sich dort selbst an, und Waka fragt, bevor es etwas absendet oder ändert.
+source: 488730aa5278
 ---
 
 ## Überblick
 
-Manche Dienste haben keine Integration mit Waka. In diesem Pilotversuch kann Waka deren Website für Sie bedienen, und zwar in einem Browser in der Cloud, nicht auf Ihrem Computer. Waka öffnet Seiten, sucht, folgt Links, wählt aus Listen aus und füllt Formulare aus. Danach berichtet es, was es gefunden hat.
+Manche Dienste haben keine Integration mit Waka. Waka kann deren Website für Sie bedienen, und zwar in einem Browser in der Cloud, nicht auf Ihrem Computer. Waka öffnet Seiten, sucht, folgt Links, wählt aus Listen aus und füllt Formulare aus. Danach berichtet es, was es gefunden hat.
 
 Wenn Sie sich auf der Website anmelden müssen, schickt Waka Ihnen einen Link zu seinem Browser. Sie melden sich dort selbst an, und Waka setzt die Aufgabe fort.
 
@@ -15,7 +15,9 @@ Bevor Waka ein Formular absendet, etwas bestellt oder bucht oder sonst etwas auf
 
 ## Verfügbarkeit und Voraussetzungen
 
-Der Pilotversuch ist standardmäßig ausgeschaltet. Wer Ihre Installation betreibt, schaltet ihn für ausgewählte Teams ein. Wenn Waka sagt, dass es eine Website so nicht bedienen kann, nimmt Ihr Team nicht teil.
+Die Nutzung von Websites ist standardmäßig ausgeschaltet. Ein Team-Admin schaltet sie für das ganze Team ein: unter **Einstellungen → Mitglieder** den Tab **Einstellungen** öffnen und **Websites in einem Cloud-Browser nutzen** einschalten. Admins können Waka auch [im Chat](change-settings-in-chat.md) darum bitten. Andere Mitglieder sehen, ob sie eingeschaltet ist. Fehlt der Schalter, bietet Ihre Installation die Funktion Ihrem Team nicht an.
+
+Das verbraucht mehr Credits als eine Integration, weil eine Website mehr Schritte braucht. Gesonderte Kosten entstehen nicht.
 
 Die Funktion steht in Einzelchats und in Slack- oder Teams-Räumen zur Verfügung, die nur Ihr Team lesen kann. In Räumen mit Gästen oder Personen aus anderen Unternehmen ist sie nicht verfügbar.
 
@@ -54,7 +56,7 @@ Im Web-Chat können Sie mit **Browser ansehen** zusehen, wie Waka arbeitet. Der 
 - Automatisierungen können Websites lesen. Auf einer Website, auf der Sie angemeldet bleiben, kann Ihre eigene Automatisierung nach Zeitplan Seiten öffnen und Links folgen. Automatisierungen können sich nicht anmelden und nichts absenden oder ändern, weil niemand anwesend ist.
 - Waka lädt keine Dateien von einer Website herunter und keine Dateien dorthin hoch.
 - Manche Websites sperren automatisierte Browser.
-- Eine Website zu bedienen braucht mehr Schritte als eine Integration und verbraucht daher mehr Credits.
+- Wenn ein Admin die Funktion ausschaltet, benutzt Waka keine Websites mehr, auch nicht in einer laufenden Aufgabe. Websites, auf denen Sie angemeldet bleiben, werden behalten, aber nicht verwendet. Sie können sie weiterhin ansehen und entfernen. Nach 30 Tagen ohne Nutzung werden sie gelöscht.
 
 ## Häufige Irrtümer
 

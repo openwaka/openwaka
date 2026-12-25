@@ -1185,6 +1185,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"] });
   assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(dynamicContext(teamAuth))), ["api_stock_get"]);
   process.env.WAKA_FLAG_CLOUD_BROWSER = orgId;
+  await db.update(tables.organization).set({ cloudBrowserEnabled: true }).where(eq(tables.organization.id, orgId));
   assert.ok(await dynamicEvaluate(dynamicBrowser)(dynamicContext(dm.command.auth)));
   assert.equal(await dynamicEvaluate(dynamicBrowser)(dynamicContext(teamAuth)), null);
   await assert.rejects(browserMember({ current: teamAuth }), /not available in this chat/);

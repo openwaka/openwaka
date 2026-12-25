@@ -4,12 +4,12 @@ import * as official from "@eve/agent-browser/tools";
 import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolModelOutput } from "eve/tools";
 import { z } from "zod";
 
+import { isCloudBrowserEnabled } from "../../lib/api/team-settings";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { readLiveBrowser, saveLiveBrowser, type LiveBrowser } from "../../lib/browser-live";
 import { hasBrowserSignIn, openBrowserSignIn, refreshBrowserSignIn, saveBrowserSignIn, type SignInOwner } from "../../lib/browser-sign-in";
 import { logEvent } from "../../lib/event-log";
-import { isCloudBrowserEnabled } from "../../lib/feature-flags";
 import { liveBrowserAddress } from "./browser-address";
 import { ASK_FIRST, SIGN_IN_FILE } from "./browser-guard";
 import { BROWSER_BINARY } from "./browser-runtime";

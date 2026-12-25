@@ -5,7 +5,7 @@ import { captureProductEvent } from "../analytics/product-server";
 import { resolveRequestUserId } from "../auth/session-user";
 import { liveBrowserTicket, readLiveBrowser } from "../browser-live";
 import { deliverChatConnectCallback } from "../chat-connect-callback";
-import { isCloudBrowserEnabled } from "../feature-flags";
+import { isCloudBrowserEnabled } from "./team-settings";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const actionSchema = z.object({ action: z.enum(["watch", "done", "skipped"]) }).strict();

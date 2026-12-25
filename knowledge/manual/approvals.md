@@ -22,7 +22,7 @@ Decline to cancel. Waka asks before:
 - Renaming, disconnecting or changing access to accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - Custom MCP tools unless marked read-only.
-- In the pilot, [website](use-websites.md) changes, and the first step on a site you signed in to.
+- [Website](use-websites.md) changes, and the first step on a site you signed in to.
 - Scheduling automations, except personal one-off follow-ups in this chat due within 7 days without a custom AIsa budget if you have fewer than 5 active one-offs.
 - In chat, changing an automation’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
 - Cancelling, running now or resending a saved result.

@@ -223,9 +223,9 @@ export type McpServerList = { canManage: boolean; servers: { id: string; name: s
 export type CustomApiList = { canManage: boolean; apis: { id: string; name: string; baseUrl: string }[] };
 /**
  * `GET /api/orgs/{orgId}/browser-sign-ins`: the websites Waka stays signed in to for the member. `DELETE …/{id}` signs it out of one.
- * Without `available`, Waka has no browser of its own here.
+ * `offered` says that an admin may let Waka use websites here, and `available` that one has.
  */
-export type SignedInSites = { available: boolean; signIns: { id: string; site: string; lastUsedAt: string }[] };
+export type SignedInSites = { offered: boolean; available: boolean; signIns: { id: string; site: string; lastUsedAt: string }[] };
 
 /** `GET /api/orgs/{orgId}/automation-templates`: work to give Waka, in the request's language. `setupPrompt` starts one. */
 export type TemplateList = { items: { id: string; title: string; summary: string; suggestedCadence: string; setupPrompt: string; recommendedTools: string[] }[] };

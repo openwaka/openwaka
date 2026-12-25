@@ -18,7 +18,7 @@ import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
-import { SHARED_GOAL_RULES, webGoalRoom } from "./web-conversation";
+import { whoReads, SHARED_GOAL_RULES, TEAM_AUDIENCE, webGoalRoom } from "./web-conversation";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { quietTasks } from "./quiet-question";
@@ -250,8 +250,8 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       await db.update(tables.message).set({ status: "done", finishedAt: new Date() }).where(eq(tables.message.id, turn.segmentId));
       return false;
     }
-    const owner = (auth.attributes as Record<string, string>).webGoalOwner;
-    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. Everyone in this goal can read results. Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
+    const { webGoalOwner: owner, webAudience } = auth.attributes as Record<string, string>;
+    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. ${whoReads(webAudience === TEAM_AUDIENCE)} Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
     const text = shared + scheduledTriggerText(job) + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
     await send({ occurrenceId, target, title: job.title, text, auth });
     if (job.goal && takenOver(job.goal.board)) await goalLogGiven(job.reminderId);

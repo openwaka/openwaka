@@ -360,7 +360,7 @@ const bridge = chatSdkChannel({
       const attrs = ctx.session.auth.current?.attributes;
       if (attrs?.webParticipant && typeof attrs.webThreadId === "string") {
         const room = await webGoalRoom(sessionIdentity({ current: ctx.session.auth.current! }), attrs.webThreadId);
-        const member = room && await webMemberById(String(attrs.memberId));
+        const member = room?.participant && await webMemberById(String(attrs.memberId));
         if (member) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), ownerOnly(room.owner, member.locale));
         return;
       }
@@ -458,7 +458,7 @@ const bridge = chatSdkChannel({
       }
       if (!auth || typeof auth.attributes.webThreadId !== "string") return;
       const room = auth.attributes.webParticipant ? await webGoalRoom(sessionIdentity({ current: auth }), auth.attributes.webThreadId) : null;
-      if (auth.attributes.webParticipant && !room) return retire(); // Removed from the goal.
+      if (auth.attributes.webParticipant && !room?.participant) return retire(); // Removed from the goal.
       const error = data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled";
       const files = calls(ctx.view, { turnId: data.turnId }).flatMap(call => {
         if (call.state !== "completed" || (call.name !== "send_file" && call.name !== "export_doc_pdf")) return [];
@@ -590,7 +590,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const web = parseWebThreadId(thread.id);
   const room = web?.conversation ? await webGoalRoom(member, thread.id) : null;
-  if (web?.memberId !== member.memberId && (!room || click)) return;
+  if (web?.memberId !== member.memberId && (!room?.participant || click)) return;
   if (web?.conversation && !room?.participant) await state.set(`present:${thread.id}`, true, 120_000);
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
@@ -1307,6 +1307,8 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
       return Response.json({ error: "owner_only" }, { status: 403 });
     }
     if (room.status !== "active") return Response.json({ error: room.status === "paused" ? "goal_paused" : "goal_finished" }, { status: 409 });
+    // The rest of the team only reads along.
+    if (!room.participant) return Response.json({ error: "not_in_goal" }, { status: 409 });
   }
   await state.connect();
   const goal = parseWebThreadId(threadId)?.conversation;

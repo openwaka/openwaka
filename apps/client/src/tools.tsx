@@ -24,8 +24,8 @@ const host = (url: string) => URL.canParse(url) ? new URL(url).hostname : url;
 type AddedList = { items: Added[]; canAdd: boolean; none?: string };
 const READ: Record<Exclude<Kind, "tools">, () => Promise<AddedList>> = {
   sites: async () => {
-    const { available, signIns } = await get<SignedInSites>(await teamPath("browser-sign-ins"));
-    return { canAdd: available, none: t("tools.sites_none"), items: signIns.map(({ id, site }) => ({ id, name: site, about: t("tools.site_about"), remove: { path: `browser-sign-ins/${id}`, text: t("tools.sites_remove") } })) };
+    const { offered, available, signIns } = await get<SignedInSites>(await teamPath("browser-sign-ins"));
+    return { canAdd: available, none: t(offered ? "tools.sites_off" : "tools.sites_none"), items: signIns.map(({ id, site }) => ({ id, name: site, about: t("tools.site_about"), remove: { path: `browser-sign-ins/${id}`, text: t("tools.sites_remove") } })) };
   },
   // A key reaches the team's API with settings that need the console, which also takes one away.
   apis: async () => {

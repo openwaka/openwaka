@@ -305,7 +305,7 @@ test("only long URL-safe goal IDs select a private conversation under the signed
   }
 });
 
-test("without Slack, web goals have separate chats, a private default and an exact team view", async t => {
+test("without Slack, web goals have separate chats and a private default, and an open one shows the team everything and lets it change nothing", async t => {
   const w = await workspace(t);
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, w.orgId));
   process.env.WAKA_FLAG_SLACK_GOALS = "0";
@@ -343,15 +343,12 @@ test("without Slack, web goals have separate chats, a private default and an exa
   assert.equal((await events.next()).properties.action, "visibility");
   w.as(w.bob);
   assert.ok(await menu());
-  const keys = ["access", "app", "id", "title", "state", "steps", "visibility", "waitingSince", "nextCheckAt", "endedAt", "mine", "owner", "progress"];
   const { body } = await w.list();
-  assert.equal(body.goals.length, 1);
-  assert.deepEqual(Object.keys(body.goals[0]).sort(), keys.sort());
+  assert.deepEqual(body.goals.map(goal => [goal.id, goal.access, goal.waitingFor]), [[id, "team", "Private approval"]]);
   const shared = (await w.read(id)).goal;
-  assert.deepEqual(Object.keys(shared).sort(), [...keys, "plan", "result", "credits"].sort());
+  assert.deepEqual([shared.mine, shared.access, shared.visibility, shared.state, shared.people], [false, "team", "org", "waiting", []]);
+  assert.deepEqual([shared.conversation, shared.doneWhen, shared.waitingFor, shared.log?.[0].text], [actor.threadId, "Private criteria", "Private approval", "Booked one"]);
   assert.deepEqual(Object.keys(shared.owner), ["name"]);
-  assert.deepEqual([shared.mine, shared.visibility, shared.state], [false, "org", "waiting"]);
-  assert.doesNotMatch(JSON.stringify(shared), /Private|Reworded|goal-/);
   for (const action of ["stop", "pause", "resume", "visibility"]) {
     assert.equal((await w.change(id, action === "visibility" ? { action, visibility: "personal" } : { action }))[0], 404);
   }
@@ -428,14 +425,16 @@ test("participants get the conversation independently of team visibility and onl
   assert.equal((await w.change(id, { action: "pause" }))[0], 404);
   w.as(third);
   const team = (await w.read(id)).goal;
-  assert.equal(team.access, "team");
-  assert.ok(!("people" in team) && !("conversation" in team));
+  assert.deepEqual([team.access, team.conversation, team.people], ["team", actor.threadId, [{ memberId: colleague, name: "Bob" }]]);
+  assert.equal((await w.change(id, people([`m-${w.orgId}-${third}`])))[0], 404, "nobody adds themselves");
   w.as(w.ada);
   await changeGoal(actor, id, { action: "finish", result: "Done" });
   assert.equal((await w.read(id)).goal.people?.length, 1);
   assert.equal((await w.change(id, people([])))[0], 200);
   w.as(w.bob);
   assert.equal((await w.read(id)).goal.access, "team");
+  w.as(outsider);
+  assert.equal((await w.read(id)).status, 404);
   w.as(w.ada);
   assert.equal((await w.change(id, people([colleague])))[0], 200);
   assert.equal(sent.length, 2);
@@ -614,14 +613,13 @@ test("a goal that was taken over leads to the one before it, for those who can o
     const actor = { app: "web" as const, organizationId: w.orgId, memberId: `m-${w.orgId}-${to}`, userId: to, threadId: row!.chat!.channelId };
     return { id: row!.id, actor };
   };
-  // The team sees the report of the first goal. Only Bob was added to its conversation.
-  const { row: { id: first } } = await w.begin("Book calls", "org", [ids.bob]);
+  const { row: { id: first } } = await w.begin("Book calls", "personal", [ids.bob]);
   assert.equal((await w.seen(w.bob, first)).earlier, undefined);
   const { id: second, actor } = await handOver(first, w.ada, w.bob);
   assert.equal((await w.seen(w.bob, second)).earlier, first);
   await w.by(w.bob, second, { action: "people", memberIds: [ids.ada, ids.cleo] });
   assert.equal((await w.seen(w.ada, second)).earlier, first);
-  assert.equal((await w.seen(w.cleo, first)).access, "team");
+  assert.equal(await w.seen(w.cleo, first), undefined);
   assert.ok(!("earlier" in await w.seen(w.cleo, second)), "Cleo was not in the first conversation");
 
   await goalLogGiven(second);
@@ -637,6 +635,8 @@ test("a goal that was taken over leads to the one before it, for those who can o
   assert.ok(!("earlier" in await w.seen(w.cleo, second)));
   await w.by(w.ada, first, { action: "people", memberIds: [] });
   assert.ok(!("earlier" in await w.seen(w.bob, second)), "Bob can no longer open it");
+  await w.by(w.ada, first, { action: "visibility", visibility: "org" });
+  assert.equal((await w.seen(w.bob, second)).earlier, first, "the whole team can");
 });
 
 test("without credits left, taking over needs a new cap and changes nothing before it has one", async t => {
@@ -794,7 +794,7 @@ test("an admin finds every goal that waits longer than a day, and private ones o
   const short = await w.goal(w.ada, "Waits 2 hours", "COPEN");
   await w.wait(short, 2, "Secret question");
   await w.wait(long, 30, "Secret question");
-  await w.wait(longest, 72, "Secret question");
+  await w.wait(longest, 72, "Open question");
   await w.spend(long.row, 12);
 
   const dm = await w.goal(w.ada, "Secret raise");
@@ -819,11 +819,12 @@ test("an admin finds every goal that waits longer than a day, and private ones o
     ["Checked soon", "active", "Ada", 0], ["Checked later", "active", "Ada", 0], ["Paused", "paused", "Bob", 0], ["Ended", "done", "Ada", 0],
   ]);
   assert.deepEqual(body.goals.map(goal => !!goal.waitingSince), [true, true, true, false, false, false, false]);
+  assert.equal(body.goals[0].waitingFor, "Open question");
   assert.deepEqual(body.private, [
     { name: "Ada", open: 3, creditsUsed: 12, waitingLong: 1 },
     { name: "Carla", open: 1, creditsUsed: 0, waitingLong: 0 },
   ]);
-  assert.doesNotMatch(text, /Secret/, "neither a title, question, step, progress nor result of a private goal, nor what a visible one asks");
+  assert.doesNotMatch(text, /Secret/, "neither a title, question, step, progress nor result of a private goal, nor what one in a Slack channel asks");
   assert.equal(queries.mock.callCount(), 1, "one query for the credits of all goals");
   assert.deepEqual(w.asked.filter(call => call.startsWith("conversations.info")).sort(), ["COPEN", "CLOSED", "GROUP"].map(id => "conversations.info " + id).sort(), "each channel once, a direct message never");
   for (const { row } of [dm, closed, group]) assert.equal((await w.read(row.id)).status, 404);

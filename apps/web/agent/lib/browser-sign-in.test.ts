@@ -66,7 +66,7 @@ test("a sign-in is stored only when the person ticked the box, encrypted, and sh
   assert.deepEqual([more.length, row.organizationId, row.userId, row.site, row.allowedHosts], [0, f.orgId, f.userId, SITE, [SITE]]);
   assert.match(row.stateSealed, /^v1:/);
   const listed = await list();
-  assert.deepEqual(JSON.parse(listed.text), { available: true, signIns: [{ id: row.id, site: SITE, lastUsedAt: row.lastUsedAt.toISOString() }] });
+  assert.deepEqual(JSON.parse(listed.text), { offered: true, available: true, signIns: [{ id: row.id, site: SITE, lastUsedAt: row.lastUsedAt.toISOString() }] });
   assert.doesNotMatch(JSON.stringify([result, row, listed, commands, logged]), new RegExp(COOKIE));
   assert.equal(existsSync(file), false, "the file in memory is gone");
 
@@ -130,24 +130,27 @@ test("nobody else can use, list or remove it: a teammate, an admin, another team
     theirs.session.auth.current = theirs.session.auth.initiator = memberAuth("waka-web", { orgId: f.orgId, userId, memberId }, { webThreadId: webThreadId(memberId) });
     await call(tools.open, look, theirs);
     assert.deepEqual([page().url, page().signedIn], [ACCOUNT, undefined]);
-    assert.deepEqual(await list(userId), { status: 200, text: '{"available":true,"signIns":[]}' });
+    assert.deepEqual(await list(userId), { status: 200, text: '{"offered":true,"available":true,"signIns":[]}' });
     assert.equal(await remove(id, userId), 404);
     change(null);
   }
   assert.equal((await list(stranger)).status, 404);
   assert.equal(await remove(id, stranger), 404);
   assert.equal(await hasBrowserSignIn({ ...owner, organizationId: "another-team" }, SITE), false);
+  const setSwitch = (cloudBrowserEnabled: boolean) => db.update(tables.organization).set({ cloudBrowserEnabled }).where(eq(tables.organization.id, f.orgId));
+  await setSwitch(false);
+  assert.match((await list()).text, /^\{"offered":true,"available":false,"signIns":\[\{.*shop\.example/, "they can still see it when an admin switches the browser off");
   process.env.WAKA_FLAG_CLOUD_BROWSER = "";
-  assert.equal((await list()).text, '{"available":false,"signIns":[]}', "the team no longer has the feature");
-  assert.equal((await rows()).length, 1);
+  assert.match((await list()).text, /^\{"offered":false,"available":false,"signIns":\[\{.*shop\.example/, "and when the installation no longer offers it");
 
   process.env.WAKA_FLAG_CLOUD_BROWSER = f.orgId;
+  await setSwitch(true);
   await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
   assert.deepEqual(await rows(), [], "it goes when they leave the team");
   await assert.rejects(call(tools.open, look, web), /current workspace member/);
   assert.equal((await list()).status, 404);
   await makeTestMember(f.orgId, f.userId);
-  assert.equal((await list()).text, '{"available":true,"signIns":[]}', "and does not come back with them");
+  assert.equal((await list()).text, '{"offered":true,"available":true,"signIns":[]}', "and does not come back with them");
 });
 
 test("a room with other people can neither save nor use it, a one-to-one Slack chat can", async t => {
@@ -261,8 +264,31 @@ test("in their one-to-one chat the person lists and removes a website, and in a 
   assert.deepEqual(await websites(), [SITE, "mail.example"]);
   assert.equal((await remove("Shop.example")).removed, SITE);
   assert.deepEqual((await rows()).map(({ site }) => site), ["mail.example"]);
-  process.env.WAKA_FLAG_CLOUD_BROWSER = "";
-  assert.equal(await websites(), undefined);
+});
+
+test("while the team has the browser off, a saved sign-in is not used but its owner still sees and removes it", async t => {
+  const { web, change, call, commands, rows, list, remove, signIn, save, switchBrowser } = await setup(t);
+  await save();
+  change(signedIn(ticked));
+  const [{ stateSealed }] = await rows();
+  await switchBrowser(false);
+  commands.length = 0;
+  await assert.rejects(call(tools.open, look), /not available in this chat/);
+  await assert.rejects(signIn(web), /not available in this chat/, "what they sign in to now is not kept either");
+  assert.doesNotMatch(commands.join(), /guard (load|collect)/);
+  assert.deepEqual((await rows()).map(row => row.stateSealed), [stateSealed], "switching it off deletes and changes nothing");
+
+  assert.match((await list()).text, /shop\.example/);
+  assert.deepEqual((await call(userSettings, { action: "get" })).signedInWebsites, [SITE]);
+  assert.equal((await call(userSettings, { action: "remove_signed_in_website", website: SITE })).removed, SITE);
+  await save();
+  assert.equal(await remove((await rows())[0].id), 200);
+  assert.deepEqual(await rows(), []);
+
+  await save();
+  await switchBrowser(true);
+  change(null);
+  await assert.rejects(call(tools.open, look), /Ask them before/, "back on, it is used again as before");
 });
 
 test("a removed or unused sign-in is not loaded, and a running browser does not bring it back", async t => {

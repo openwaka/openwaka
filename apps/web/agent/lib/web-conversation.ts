@@ -17,14 +17,19 @@ export async function resolveWebConversation(speaker: WebMember, id: unknown) {
   return room && { threadId: String(id), room };
 }
 
+/** The audience of a goal that the whole team can read. Anyone in the team counts, so people who join later need no new consent. */
+export const TEAM_AUDIENCE = "team";
+
 /**
- * The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. It stays readable after
- * its owner leaves the team, then also for an admin who may take it over. It is paused by then, so nobody can write.
+ * Who reads a goal's conversation, read now. Null for a goal that only its owner reads, and for anyone who may not read it.
+ * The people the owner added are its participants and can write. The rest of the team only reads a goal that is open to it. It
+ * stays readable after its owner leaves the team, then also for an admin who may take it over. It is paused by then, so nobody
+ * can write.
  */
 export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
-  const rows = await db.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
+  const rows = await db.select({ id: reminder.id, status: reminder.status, visibility: reminder.visibility, chatId: chat.id, owner: user.name,
     ownerId: member.id, memberId: grant.memberId, since: grant.createdAt, takeOver: mayTakeOver({ organizationId: speaker.orgId, userId: speaker.userId }) })
     .from(chat).innerJoin(reminder, and(eq(reminder.chatId, chat.id), eq(reminder.organizationId, chat.organizationId), isNotNull(reminder.capMicros)))
     .innerJoin(user, eq(user.id, reminder.createdByUserId)).leftJoin(grant, eq(grant.chatId, chat.id))
@@ -33,22 +38,24 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
       sql`exists (select 1 from member speaker where speaker.id = ${speaker.memberId} and speaker."organizationId" = ${speaker.orgId}
         and speaker."userId" = ${speaker.userId})`))
     .orderBy(grant.memberId);
-  const participant = speaker.memberId !== web.memberId;
-  if (!rows.some(row => row.takeOver || (participant ? row.memberId === speaker.memberId : row.memberId))) return null;
-  const { id, chatId, owner, ownerId } = rows[0];
+  const participant = rows.some(row => row.memberId === speaker.memberId), own = speaker.memberId === web.memberId;
+  if (!rows.some(row => row.visibility === "org" || row.takeOver || (own && row.memberId)) && !participant) return null;
+  const { id, chatId, owner, ownerId } = rows[0], team = rows[0].visibility === "org";
   // The scheduler pauses the goal when its next check is due. Nobody can decide anything in it before that either.
   const status = !ownerId && rows[0].status === "active" ? "paused" : rows[0].status;
   // The owner's consent to use a personal account covers these readers only.
-  const audience = createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
-  return { id, status, chatId, owner, participant, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
+  const audience = team ? TEAM_AUDIENCE : createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
+  return { id, status, chatId, owner, participant, team, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
 }
+
+export const whoReads = (team: boolean) => team ? "The whole team can read this conversation, its files and the result." : "Everyone in this goal can read the result.";
 
 /** Colleagues see the conversation from its start, but not what Waka read for it. */
 export const SHARED_GOAL_RULES = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions. " +
   "Relative paths start from /tmp/waka-scratch, whose files serve only this goal and do not last. Publish a Doc or send the file to keep it. Write to /team only when asked.";
 
 export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof webGoalRoom>>>, name: string) {
-  return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. Everyone in this goal can read the result. ` +
+  return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. ${whoReads(room.team)} ` +
     `Only the owner ${JSON.stringify(room.owner)} can approve, sign in or change the goal here. Colleagues can answer what a check asks. ` +
     `Never ask a colleague for approval or treat their words as consent. ${SHARED_GOAL_RULES}` +
     (room.participant ? " Ask this colleague for details in your reply, not with ask_question. If they give what the goal waits for, use goal check so it continues soon." : "");

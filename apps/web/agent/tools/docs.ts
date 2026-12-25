@@ -59,7 +59,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocDataNames, resolveDocData } from "../lib/doc-live-data";
 import { isGoalWake } from "../lib/goal-auth";
-import { webGoalRoom } from "../lib/web-conversation";
+import { TEAM_AUDIENCE, webGoalRoom } from "../lib/web-conversation";
 import { reminderChatOf } from "../lib/identity";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-approval-copy";
@@ -365,12 +365,19 @@ export async function readBoundedWorkspaceFile(
 
 class StoredSourceVerificationError extends Error {}
 
+/** Only the people of the goal read this conversation, so its new Docs are for them. A goal open to the whole team publishes as elsewhere. */
+const namedReaders = (auth: MemberAuth) => {
+  const audience = auth.current?.attributes.webAudience;
+  return !!audience && audience !== TEAM_AUDIENCE;
+};
+
 /** Who can open a new Doc from a shared goal: its people now. The creator needs no grant. Undefined in every other chat. */
 async function goalReaders(auth: MemberAuth) {
   const { webAudience, webThreadId } = auth.current?.attributes ?? {};
   if (!webAudience) return;
   const identity = await requireMember(auth);
   const room = await webGoalRoom(identity, String(webThreadId));
+  if (room?.team && !namedReaders(auth)) return;
   return room?.memberIds.filter(id => id !== identity.memberId) ?? [];
 }
 
@@ -600,7 +607,7 @@ export function publishDocTool(
         } catch (error) {
           return { type: "denied", reason: (error as Error).message };
         }
-        const validationError = validatePublishArgs(args, !!session.auth.current?.attributes.webAudience);
+        const validationError = validatePublishArgs(args, namedReaders(session.auth));
         if (validationError) {
           return { type: "denied", reason: validationError };
         }

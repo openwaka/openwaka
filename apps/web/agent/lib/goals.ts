@@ -96,6 +96,20 @@ const disclosure = {
   de: "Alle im Kanal oder Gruppenchat können lesen, was ich finde.",
 };
 
+const peopleDisclosure = {
+  en: "Everyone in this goal can read what I find.",
+  zh: "加入这个目标的人都能看到我查到的内容。",
+  "pt-BR": "Todos nesta meta poderão ler o que eu encontrar.",
+  de: "Alle an diesem Ziel Beteiligten können lesen, was ich finde.",
+};
+
+const teamDisclosure = {
+  en: "The whole team can read what I find.",
+  zh: "全团队都能看到我查到的内容。",
+  "pt-BR": "Toda a equipe poderá ler o que eu encontrar.",
+  de: "Das ganze Team kann lesen, was ich finde.",
+};
+
 /** The Teams group chat or channel that gets the result, or null for a goal that reports to its owner alone. */
 export function goalRoom(postTo: string | undefined) {
   const place = postTo ? readTeamsDestination(postTo) : null;
@@ -104,12 +118,10 @@ export function goalRoom(postTo: string | undefined) {
 
 /** Who reads the results, for a card. A colleague can join while the card waits, and then its approval must be given again. */
 export async function channelNotice(actor: GoalActor, locale: Locale, postTo = actor.postTo) {
-  if (actor.app === "web") return [...goalRoom(postTo) ? [disclosure[locale]] : [], ...await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId) ? [{
-    en: "Everyone in this goal can read what I find.",
-    zh: "加入这个目标的人都能看到我查到的内容。",
-    "pt-BR": "Todos nesta meta poderão ler o que eu encontrar.",
-    de: "Alle an diesem Ziel Beteiligten können lesen, was ich finde.",
-  }[locale]] : []];
+  if (actor.app === "web") {
+    const room = await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId);
+    return [...goalRoom(postTo) ? [disclosure[locale]] : [], ...room ? [(room.team ? teamDisclosure : peopleDisclosure)[locale]] : []];
+  }
   return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
 }
 

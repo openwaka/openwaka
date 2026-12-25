@@ -117,7 +117,7 @@ const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--wa
  * A click or the words under a card go on with the turn that asked. What a check writes has no message in its ID, so neither has what
  * follows an answer to it. While the goal is `paused`, words are a message of their own.
  * Pages of several members share `all`. Each says who its `viewer` is, and a `shared` history names who wrote what. Its owner knows the
- * conversation by a short name, everyone else by its full address. Whoever is `removed` finds nothing there. While it is `quiet`, a history
+ * conversation by a short name, everyone else by its full address. Whoever is `removed` finds nothing there, and a `reader` cannot write. While it is `quiet`, a history
  * is not answered, so only what the member does can show that. One that is `late` waits for that promise. A talk nobody goes on with is `dropped`.
  */
 async function talks(page, answer, { all = new Map(), viewer } = {}) {
@@ -133,6 +133,7 @@ async function talks(page, answer, { all = new Map(), viewer } = {}) {
     if (request.method() === "DELETE" && !new URL(request.url()).searchParams.has("messageId")) asked.dropped = true;
     if (request.method() === "GET") await asked.late;
     if (viewer && asked.removed === viewer.memberId) return route.fulfill({ status: 404 });
+    if (viewer && posted && asked.reader === viewer.memberId) return route.fulfill({ status: 409, json: { error: "not_in_goal" } });
     if (!posted) {
       const { messages, goalId, running } = asked, handled = new URL(request.url()).searchParams.getAll("watch").filter((id) => id !== running);
       return route.fulfill({ json: { messages: messages.map(seen), handled, ...(goalId && { goalId }), ...(running && { running: { messageId: running, elapsedMs: 1_000 } }) } });
@@ -161,7 +162,7 @@ async function talks(page, answer, { all = new Map(), viewer } = {}) {
 }
 
 test("goals: from the first sentence to the result", async (t) => {
-  const { ada, bob, seed, spend, board, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
+  const { ada, bob, members, seed, spend, board, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
   try {
     const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
     const PLAN = { title: "Book ten café interviews", cap: 3000, doneWhen: "Ten interviews have a confirmed time", steps: ["Pick 30 cafés", "Write the invitation", "Invite in batches", "Fill the open slots"] };
@@ -496,13 +497,14 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.deepEqual(await t.query('SELECT status FROM reminder WHERE id=$1', [goalId]), [{ status: "active" }]);
 
     // Everyone in the team, after one question that says what they get. And back.
-    const teammate = await t.page(bob, { viewport: { width: 1440, height: 900 } });
+    const teammate = await visitorPage(t, bob, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" }), readable = new Map();
+    await talks(teammate, () => null, { all: readable, viewer: { memberId: members.get(bob) } });
     await teammate.goto(`${web.url}/goals/${goalId}`);
     await teammate.getByText("Goal not found").waitFor({ timeout: 60_000 });
     await facts.getByRole("radio", { name: /Whole team/ }).click();
-    await dialog.getByText("not what counts as done, the chat or what Waka asks you").waitFor();
+    await dialog.getByText("Everyone in your team can read the whole conversation and its files").waitFor();
     t.assert.equal(await page.locator("aside input[value=personal]").isChecked(), true, "nothing changes before the answer");
-    await t.screenshot(page, "share", { caption: "Sharing says exactly what others will see.", fullPage: false });
+    await t.screenshot(page, "share", { caption: "Sharing says that the team reads the whole conversation.", fullPage: false });
     await dialog.getByRole("button", { name: "Show it to the team" }).click();
     await t.waitFor(async () => facts.getByRole("radio", { name: /Whole team/ }).isChecked(), { message: "the goal to be shared" });
     await board(goalId, { waitingFor: "Is 40 minutes fine?", waitingSince: hours(-1) });
@@ -542,16 +544,19 @@ test("goals: from the first sentence to the result", async (t) => {
     await shared.waitFor({ timeout: 30_000 });
     await shared.getByText(/^Ada · /).waitFor();
     t.assert.equal(await goalsLink(teammate).getByLabel(/waiting for you/).count(), 0, "it waits for its owner only");
+    readable.set(conversation, { ...talk, shared: true, messages: talk.messages.map((message) => message.role === "user" && !message.by ? { ...message, by: { memberId: members.get(ada), name: "Ada" } } : message) });
     await shared.click();
-    const other = teammate.getByRole("main");
+    const other = teammate.getByRole("main"), told = teammate.getByRole("log");
     await other.getByText("Ada’s goal").waitFor({ timeout: 30_000 });
-    await teammate.getByRole("log").getByText("6 of 10 interviews booked. Five").waitFor();
-    await teammate.getByRole("complementary", { name: "Plan and credits" }).getByText("Continues when Ada decides").waitFor();
+    for (const text of ["Weekdays are better", "Interview 5 booked", "Noted: Let me ask: Saturday or Sunday?"]) await told.getByText(text).last().waitFor();
+    const plan = teammate.getByRole("complementary", { name: "Plan and credits" });
+    for (const text of ["Continues when Ada decides", PLAN.doneWhen, "They read everything here but can’t write."]) await plan.getByText(text).waitFor();
     t.assert.equal(await other.getByText("Waiting for an answer", { exact: true }).filter({ visible: true }).count(), 2, "the badge and what a screen reader hears");
-    for (const secret of ["Is 40 minutes fine?", PLAN.doneWhen, "Weekdays are better", "Interview 5 booked"]) t.assert.equal(await other.getByText(secret).count(), 0, secret);
-    t.assert.equal(await other.getByRole("textbox").count(), 0);
-    t.assert.deepEqual(await buttonsIn(other), ["cafés", "Copy"], "a member controls nothing on it, and a link asks before it leaves, as in the main chat");
-    await t.screenshot(teammate, "team-goal", { caption: "A teammate’s goal reads as a report." });
+    await other.getByText("To write here, ask Ada to add you.", { exact: true }).waitFor();
+    t.assert.equal(await other.getByRole("textbox").or(other.getByRole("radio")).count(), 0);
+    t.assert.equal(await other.getByText(/You can give it too|reads what you write/).count(), 0, "nobody asks them for the answer");
+    t.assert.deepEqual([...new Set(await other.locator("button:enabled:visible").evaluateAll((all) => all.map((button) => button.ariaLabel ?? button.innerText)))].sort(), ["Copy"], "a member controls nothing on it");
+    await looks(t, teammate, "team-goal", "A teammate reads the whole goal and cannot write.");
     await board(goalId, { waitingFor: null, waitingSince: null });
     await facts.getByRole("radio", { name: /Only me/ }).click();
     await t.waitFor(async () => (await t.query("SELECT visibility FROM reminder WHERE id=$1", [goalId]))[0].visibility === "personal", { message: "the goal to be private again" });
@@ -1043,10 +1048,10 @@ test("goals: people the owner chose", async (t) => {
     await owner.page.reload();
     await see(/^Whole team/).click({ timeout: 30_000 });
     await team_.getByRole("button", { name: "Show it to the team" }).click();
-    await owner.facts.getByText(/^Bob can also read the chat\.\s*Change$/).waitFor();
+    await owner.facts.getByText(/^Bob can also write\.\s*Change$/).waitFor();
     t.assert.equal(await see(/^Whole team/).isChecked(), true);
     t.assert.deepEqual([await visibility(), await people()], ["org", [by.bob.memberId]]);
-    await t.screenshot(owner.page, "people-and-team", { caption: "The whole team sees the overview, and the chosen people stay.", fullPage: false });
+    await t.screenshot(owner.page, "people-and-team", { caption: "The whole team reads everything, and the chosen people can write.", fullPage: false });
     await owner.facts.getByRole("button", { name: "Change", exact: true }).click();
     await dialog.getByRole("checkbox", { name: /Cleo/ }).check();
     await dialog.getByRole("button", { name: "Save" }).click();
@@ -1085,22 +1090,21 @@ test("goals: people the owner chose", async (t) => {
     await see(/^Only me/).click();
     await team_.getByRole("button", { name: "Remove access" }).click();
     await t.waitFor(async () => !(await people()).length, { message: "the people to be removed" });
-    await owner.facts.getByText(/can also read the chat/).waitFor({ state: "detached" });
+    await owner.facts.getByText(/can also write/).waitFor({ state: "detached" });
     t.assert.deepEqual(changes, [{ action: "people", memberIds: [] }, { action: "visibility", visibility: "personal" }]);
-    t.assert.equal(await see(/^Whole team/).isChecked(), true, "the team still sees it");
+    t.assert.equal(await see(/^Whole team/).isChecked(), true, "the team still reads it");
     await t.waitFor(() => focused(see(/^Whole team/)), { message: "the focus after nobody is left" });
 
-    // Whoever was removed keeps what the team sees after their next request.
+    // Whoever was removed still reads along with the team, and learns that with their next message.
     const refused = guest.main.getByRole("alert");
-    [talk.removed, talk.quiet] = [by.bob.memberId, true];
+    talk.reader = by.bob.memberId;
     await guest.box.fill("Still here?");
     await guest.box.press("Enter");
-    await Promise.race([guest.box.waitFor({ state: "detached" }), refused.waitFor()]);
+    await guest.main.getByText("To write here, ask Ada to add you.").waitFor();
+    delete talk.reader;
     t.assert.equal(await refused.count(), 0, "nothing went wrong with the message");
-    await guest.facts.getByText("Pick 30 cafés").waitFor();
-    t.assert.equal(await guest.main.getByText("Understood. I only offer weekdays.").count(), 0);
-    delete talk.removed;
-    delete talk.quiet;
+    t.assert.equal(await guest.box.count(), 0);
+    await guest.main.getByText("Understood. I only offer weekdays.").waitFor();
 
     // Chosen people take the place of the whole team.
     [fail, changes.length] = [null, 0];
@@ -1174,6 +1178,17 @@ test("goals: people the owner chose", async (t) => {
     await team_.getByText("Bob will lose access to this chat right away.").waitFor();
     await team_.getByRole("button", { name: "Remove access" }).click();
     await t.waitFor(async () => !(await people()).length, { message: "Bob to be removed" });
+    // While the team reads it, someone who is removed only stops writing.
+    await invite(by.bob.memberId);
+    await t.query("UPDATE reminder SET visibility='org' WHERE id=$1", [goal]);
+    await setStatus("active");
+    await owner.page.reload();
+    await owner.facts.getByRole("button", { name: "Change", exact: true }).click({ timeout: 30_000 });
+    await dialog.getByRole("checkbox", { name: /Bob/ }).uncheck();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await team_.getByText("Bob can no longer write here. The goal is open to the whole team, so they can still read it.").waitFor();
+    await team_.getByRole("button", { name: "Remove access" }).click();
+    await t.waitFor(async () => !(await people()).length, { message: "Bob to stop writing" });
 
     // Alone in the team there is nobody to choose, so the choice leads to the invitation.
     await t.query('DELETE FROM member WHERE "organizationId"=$1 AND id<>$2', [team.id, by.ada.memberId]);
@@ -1489,7 +1504,14 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await t.screenshot(page, name, { caption, ...options });
   };
   try {
+    // What Bob and Waka wrote about his web goal, as others in the team read it.
+    const written = new Map([["goal-" + "b".repeat(32), { shared: true, messages: [
+      { id: "m1", role: "user", by: { memberId: members.get(bob), name: "Bob" }, metadata: { at: hours(-6) }, parts: [{ type: "text", text: "Start with the pricing page" }] },
+      { id: "reply:m1:1", role: "assistant", metadata: { at: hours(-6) }, parts: [{ type: "text", text: "I check the pricing page first." }] },
+    ] }]]);
+    const reads = (reader, user) => talks(reader, () => null, { all: written, viewer: { memberId: members.get(user) } });
     const page = await t.page(ada, { timezoneId: "UTC" });
+    await reads(page, ada);
     const main = page.getByRole("main");
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
     const chat = page.getByRole("log");
@@ -1532,7 +1554,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     const website = await seed(bob, {
       title: "Launch the new website", conversation: "goal-" + "b".repeat(32), visibility: "org", next: hours(5), spent: 215, cap: 500,
       board: {
-        doneWhen: "PRIVATE condition", progress: "14 pages checked, 9 to go", log: [{ at: hours(-4), text: "PRIVATE log entry" }],
+        doneWhen: "All 23 pages are live.", progress: "14 pages checked, 9 to go", log: [{ at: hours(-4), text: "The pricing page is live" }],
         plan: Array.from({ length: 12 }, (_, i) => ({ step: `Step number ${i + 1}`, done: i < 6 })),
       },
     });
@@ -1629,19 +1651,21 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     t.assert.equal(await main.getByText("## Help center").count(), 0, "the history does not repeat the result");
     await shot(page, "slack-done", "A finished goal ends with its result.");
 
-    // A teammate's goal: a report. An admin can change its cap, and nothing else.
+    // A teammate's goal that is open to the team, with its conversation. An admin can change its cap, and nothing else.
     await page.goto(`${web.url}/goals/${website}`);
     await main.getByText("Bob’s goal").waitFor({ timeout: 30_000 });
+    for (const text of ["Start with the pricing page", "I check the pricing page first.", "The pricing page is live"]) await chat.getByText(text).waitFor();
+    await facts.getByText("All 23 pages are live.").waitFor();
     await facts.getByText("5 earlier steps done").click();
     t.assert.equal(await main.getByRole("listitem").filter({ hasText: "Step number" }).count(), 12);
-    t.assert.doesNotMatch(await main.innerText(), /PRIVATE/);
+    await main.getByText("To write here, ask Bob to add you.").waitFor();
     t.assert.equal(await main.getByRole("textbox").count(), 0);
     t.assert.deepEqual((await main.getByRole("button").allInnerTexts()).filter(Boolean), ["Change cap"]);
     await main.getByRole("button", { name: "Change cap" }).click();
     await cap.fill("900");
     await page.keyboard.press("Enter");
     await facts.getByText("215 / 900").waitFor();
-    await shot(page, "team-goal", "What a teammate shares, for an admin.");
+    await shot(page, "team-goal", "What a teammate opened to the team, for an admin.");
     // Out of credits, a higher cap from an admin is not enough: the goal goes on when its owner says so.
     const credits = (status, cap) => t.query('UPDATE reminder SET status=$2, "capMicros"=$3 WHERE id=$1', [website, status, cap * CREDIT]);
     await credits("paused", 215);
@@ -1699,6 +1723,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     // A phone: the plan folds into one line that opens over the conversation.
     await t.query("UPDATE reminder SET status='active',\"nextRunAt\"=$2 WHERE id=$1", [invoices, hours(44)]);
     const phone = await t.page(ada, { viewport: PHONE, timezoneId: "UTC" });
+    await reads(phone, ada);
     const small = phone.getByRole("main");
     await phone.goto(web.url + "/goals");
     await small.getByRole("link", { name: /Approve the follow-up email/ }).waitFor({ timeout: 30_000 });

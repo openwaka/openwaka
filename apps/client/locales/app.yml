@@ -1806,6 +1806,12 @@ tools.sites_none:
   pt-BR: "A Waka ainda não abre sites aqui"
   de: "Waka kann hier noch keine Websites öffnen"
 
+tools.sites_off:
+  en: "A team admin can let Waka use websites in the web console"
+  zh: "团队管理员可以在网页控制台里允许 Waka 使用网站"
+  pt-BR: "Um administrador da equipe pode permitir que a Waka use sites no console web"
+  de: "Ein Team-Admin kann Waka in der Web-Konsole erlauben, Websites zu nutzen"
+
 tools.sites_ask:
   en: "Sign in to this website for me: "
   zh: "帮我登录这个网站："

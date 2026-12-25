@@ -502,7 +502,7 @@ Each room gets one attempt per hour, and each tenant 20 per hour across all room
 | Verified private chat | Direct chat | Member and team | Personal, shared and team |
 | Verified internal group chat or channel | Internal room | Team only | Team only |
 | Personal scheduled run in a private chat | Direct chat | Member and team | As for any personal run |
-| Team scheduled run in a group chat or channel | Internal room | Team only | Team only. Actions that need approval are refused |
+| Team scheduled run in a group chat or channel | Internal room | Team only | Team only. Actions that need approval are refused unless [approved with the task](scheduled-tasks.md#actions-approved-with-the-task) |
 | External room, guest, removed member, disabled pilot, failed or timed-out check | Unverified | Scratch directory | None |
 
 Verified conversations can use [Docs](agent.md#tools), team skills, custom MCP servers, [workspace instructions and the brand kit](agent.md#workspace-personalization), [settings from chat](agent.md#settings-from-chat), the [credit balance](billing.md#billing-page) and [event handlers](scheduled-tasks.md#event-handlers). Members can start [goals](scheduled-tasks.md#goals) here. A goal runs in its own web conversation and [reports back to Teams](scheduled-tasks.md#goal-messages-in-teams). The settings, credit balance, event handler and goal tools are for interactive turns only. [AIsa Ads](integrations.md#aisa-ads) and [AIsa Social](integrations.md#aisa-social) tools are not offered in Teams.

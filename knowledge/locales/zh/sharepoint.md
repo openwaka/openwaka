@@ -2,7 +2,7 @@
 id: sharepoint
 title: 使用 SharePoint
 summary: 连接微软工作账号后，Waka 可以查找和读取 SharePoint 文件、填写列表和 Excel 表格、创建共享链接。了解哪些操作要审批，以及 Waka 做不到什么。
-source: 750c5cd0956c
+source: 3aac010cd1d5
 ---
 
 ## 功能说明
@@ -46,7 +46,7 @@ source: 750c5cd0956c
 - 保存到 SharePoint 适合小文件，主要是笔记、CSV 这类文本。Office 文档和较大的文件，请让 Waka 发给你，再自己上传。
 - 新文件不会替换同名文件。Waka 会停下，或用新名称保存。替换文件后，只有文档库保留版本历史时，才能恢复之前的内容。
 - 对 Excel 工作簿的修改会立即保存。别人锁定工作簿时，修改会失败。
-- Waka 不能监测 SharePoint 里的新文件或文件变化。可以用[定时任务](scheduled-tasks.md)定期检查。定时任务不能创建共享链接、替换文件或修改单元格，除非你把这些工具设为**自动**。
+- Waka 不能监测 SharePoint 里的新文件或文件变化。可以用[定时任务](scheduled-tasks.md)定期检查。定时任务不能创建共享链接、替换文件或修改单元格，除非你把这些工具设为**自动**。你也可以[提前批准](automation-approvals.md)它更新一个指定的文件或工作簿，或创建共享链接。
 
 ## 常见误解
 

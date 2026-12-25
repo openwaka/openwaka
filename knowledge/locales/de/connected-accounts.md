@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 3b8681f107bb
+source: e16dab0f91d2
 ---
 
 ## Überblick
@@ -45,7 +45,7 @@ Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben od
 - In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Das gilt auch für Automatisierungen dort. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
-- **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung. **Auto** erlaubt Einzelaktionen, auch geplante. Mehrfachversand, erster persönlicher Zugriff im Slack-Thread und Aktionen, die Sie [erst freigeben](approvals.md) möchten, brauchen Freigabe.
+- **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung, außer bei [vorab freigegebenen Schritten](automation-approvals.md). **Auto** erlaubt Einzelaktionen, auch geplante. Mehrfachversand, erster persönlicher Zugriff im Slack-Thread und Aktionen, die Sie [erst freigeben](approvals.md) möchten, brauchen Freigabe.
 - Bitten Sie Waka im internen Chat (Teams nur privat), Erstattungen im Teamshop zu sperren. Nur Kontoverwalter können Änderungen bestätigen.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.
 

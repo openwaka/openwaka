@@ -84,18 +84,19 @@ const question = ({ names: { title, name }, created, locale }: Card, shown = (te
 /** The address tells two people with the same name apart. */
 const address = ({ names: { name, email } }: Card) => email !== name && email ? [email] : [];
 
-function slackCard(card: Card, reader: Recipient) {
+function slackCard(card: Card, readerEmail: string, notice?: string) {
   const { request, locale } = card;
   const copy = DOC_ACCESS_COPY[locale];
   const value = JSON.stringify(request);
   return slackMessage(escapeSlackTextChunk(question(card)), [
     section(question(card)),
     ...address(card).map(email => ({ type: "context", elements: [plain(email)] })),
+    ...(notice ? [section(notice)] : []),
     { type: "actions", elements: [
       { type: "button", action_id: ALLOW, style: "primary", text: plain(copy.allow, 75), value },
       { type: "button", action_id: DECLINE, text: plain(copy.decline, 75), value },
       // Someone who only uses Waka in Slack cannot sign in to the page.
-      ...(isSlackPlaceholderEmail(reader.user.email) ? [] : [{ type: "button", action_id: DOC_ACCESS_ACTIONS + "open", text: plain(copy.open, 75), url: pageUrl(request.docId) }]),
+      ...(isSlackPlaceholderEmail(readerEmail) ? [] : [{ type: "button", action_id: DOC_ACCESS_ACTIONS + "open", text: plain(copy.open, 75), url: pageUrl(request.docId) }]),
     ] },
   ]);
 }
@@ -149,7 +150,7 @@ export async function announceDocRequest(userId: string, docId: string) {
       const chat = new URL(withOrg("/chat", organizationId), authBaseURL()).href;
       return deliver(person, {
         web: () => deliverDocAccess(person.id, { docId, asked, request, text }),
-        slack: slackCard(card, person),
+        slack: slackCard(card, person.user.email),
         teams: teamsCard(card, person.id),
         text: [text, ...address(card).map(literal), `${DOC_ACCESS_COPY[card.locale].answer}: ${chat}`].join("\n\n"),
         notice: locale => ({
@@ -203,11 +204,16 @@ export async function handleDocAccessAction(payload: NonNullable<ReturnType<type
     const member = await resolveSlackMember(user.id, connection.slackTeamId, false, true);
     locale = member ? await memberLocale(member.userId) : await slackTeamLocale(connection.organizationId);
     if (!member) return void await say(DOC_ACCESS_COPY[locale].forbidden);
-    const { state, names } = await answerDocRequest(
-      { organizationId: member.orgId, userId: member.userId }, docRequestSchema.parse(JSON.parse(value)), action === ALLOW ? "allow" : "decline", "slack", later);
+    const request = docRequestSchema.parse(JSON.parse(value));
+    const { state, names, created = false } = await answerDocRequest(
+      { organizationId: member.orgId, userId: member.userId }, request, action === ALLOW ? "allow" : "decline", "slack", later);
     const text = docAccessText(state, names, locale);
-    if (!settlesDocRequest(state)) return void await say(text);
-    await deliverSlackSignInResponseUrl(responseUrl, { text: escapeSlackTextChunk(text), blocks: [section(text)] }, fetchSlack);
+    const replaceCard = (card: Parameters<typeof deliverSlackSignInResponseUrl>[1]) => deliverSlackSignInResponseUrl(responseUrl, card, fetchSlack);
+    if (settlesDocRequest(state)) return void await replaceCard({ text: escapeSlackTextChunk(text), blocks: [section(text)] });
+    if (!names || state === "forbidden") return void await say(text);
+    // A second press can have found the request taken meanwhile and removed the buttons, so they are put back.
+    const reader = await db.query.user.findFirst({ where: { id: member.userId }, columns: { email: true } });
+    await replaceCard(slackCard({ request, names, created, locale }, reader?.email ?? "", text));
   } catch {
     console.warn("[docs] Could not finish the answer to a Slack request card");
     await say(DOC_ACCESS_COPY[locale].failed);

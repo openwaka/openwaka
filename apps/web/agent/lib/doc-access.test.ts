@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { db, DOC_REQUEST_PREFIX, listDocAccessMembers, mergeMember, publishDoc, tables, transaction } from "@waka/db";
+import { db, DOC_REQUEST_PREFIX, docDataConfirmation, listDocAccessMembers, mergeMember, publishDoc, tables, transaction } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 
 import { claimDocRequest, decideDocRequest } from "../../lib/api/doc-access-requests";
-import { DOC_ACCESS_COPY } from "../../lib/doc-access-copy";
+import { DOC_ACCESS_COPY, docAccessText } from "../../lib/doc-access-copy";
+import { LOCALES } from "../../lib/locale";
 import { docAccessMessage, WEB_CHAT_INTRO } from "../../lib/web-chat";
 import docAccess from "../channels/doc-access";
 import { cardWorkspace, channelRoute, laterTasks, type Json } from "./card-fixture";
@@ -176,6 +177,57 @@ test("a creator who only uses Slack gets a card without the page link", async t 
   assert.doesNotMatch(textOf(w.slackCard()), /\/p\//);
   await w.press(w.slackButton("allow"));
   assert.deepEqual(await w.readers(docId), [w.linMember]);
+  // They cannot open the page the answer names, so it also says that they can ask here.
+  assert.match(w.slackCalls.findLast(call => call.operation === "response_url")!.body.text, /or ask me here/);
+  const here = { en: "ask me here", zh: "在这里告诉我", "pt-BR": "para mim aqui", de: "mich hier darum" };
+  for (const locale of LOCALES) {
+    for (const state of ["live", "allowed", "ended"] as const) assert.ok(docAccessText(state, { title: "Q3 plan", name: "Lin" }, locale).includes(here[locale]), `${locale} ${state}`);
+  }
+});
+
+test("a Slack card that a second press emptied gets its buttons back when the first one could not share the Doc", async t => {
+  const w = await fixture(t);
+  // The team's data can be confirmed by whoever shares the Doc. Grace's own account can be shown only by her.
+  for (const [ownerMemberId, state] of [[null, "live"], [w.memberId(w.grace), "owner"]] as const) {
+    const [account] = await db.insert(tables.connection).values({
+      organizationId: w.orgId, provider: "crm", remoteUserId: randomUUID(), accountLabel: state, ownerMemberId,
+    }).returning();
+    const publisher = ownerMemberId ? w.grace : w.ada;
+    const data: NonNullable<Parameters<typeof publishDoc>[0]["data"]> = [{
+      name: "orders", memberId: w.memberId(publisher), connectionId: account!.id, customApiId: null, mcpServerId: null, operation: "crm.list", input: {},
+      selection: { rows: "", fields: ["id"] }, refreshMinutes: 60,
+    }];
+    const html = Buffer.from("<!doctype html><html><head><title>T</title></head><body>Board</body></html>");
+    const { doc: { id: docId } } = await publishDoc({
+      actor: { organizationId: w.orgId, userId: publisher }, blobs: new MemoryBlobStore(), title: "Board", source: html, bytes: html, assets: [],
+      sourceFormat: "html", visibility: "specific", data, confirmData: await docDataConfirmation(null, data, "specific", []),
+    });
+    await db.update(tables.doc).set({ createdByUserId: w.ada }).where(eq(tables.doc.id, docId));
+    await w.ask(docId);
+    const allow = w.slackButton("allow");
+    const cards = () => w.slackCalls.filter(call => call.operation === "response_url").map(({ body }) => body);
+    const { first } = await db.transaction(async tx => {
+      // Nobody can share the Doc while this lock is held.
+      await tx.select({ id: tables.doc.id }).from(tables.doc).where(eq(tables.doc.id, docId)).for("update");
+      const pressed = w.press(allow);
+      while ((await db.query.chatStateCache.findFirst({ where: { cacheKey: docId } }))!.value !== "allowed") await sleep(10);
+      await w.press(allow);
+      assert.equal(cards().at(-1)!.text, DOC_ACCESS_COPY.en.ended);
+      return { first: pressed };
+    });
+    await first;
+    const card = cards().at(-1)!;
+    assert.equal(card.replace_original, true);
+    assert.deepEqual(card.blocks.slice(0, -1).map((block: Json) => block.text?.text ?? block.elements[0].text),
+      [DOC_ACCESS_COPY.en.toCreator("Lin", "Board"), w.lin + "@example.test", docAccessText(state, { title: "Board", name: "Lin" }, "en")]);
+    const buttons = card.blocks.at(-1).elements as Json[];
+    assert.deepEqual(buttons.map(button => button.text.text), ["Allow viewing", "Don't allow", "Open document"]);
+    assert.equal(buttons[0]!.value, allow.value);
+    assert.deepEqual(await w.readers(docId), []);
+    // The buttons work, so the card is right about them.
+    await w.press(buttons[1]!);
+    assert.equal(cards().at(-1)!.text, DOC_ACCESS_COPY.en.declined("Lin", "Board"));
+  }
 });
 
 test("Teams counts only a press by the person the card was sent to", async t => {

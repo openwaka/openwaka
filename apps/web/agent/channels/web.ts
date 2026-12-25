@@ -3,6 +3,7 @@ import { answering, approvalShown, installApprovalSteering } from "../lib/approv
 import { approvalWaits } from "../lib/waiting-approvals";
 import { rejectedApproval } from "../lib/product-events";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
@@ -88,6 +89,8 @@ import { memberAuth } from "../lib/whatsapp-auth";
 // in its workflow. Stream to the browser here and write the durable reply from the workflow.
 const quiet = async () => {};
 const RECEIPT_TTL = 24 * 60 * 60 * 1000;
+/** How long a finished reply's response stays open for the reply to be saved. */
+const REPLY_SAVE_WAIT_MS = 5_000;
 const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** The turn that took in this person's latest message, kept until it settles. `since` is when it took that message in. */
 type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; memberId?: string; messageId?: string; since?: number; shared?: boolean };
@@ -425,15 +428,16 @@ const bridge = chatSdkChannel({
     committed: quiet,
     async "turn.settled"({ data }, ctx) {
       clearTrackedInteractions(ctx.channel.state as ApprovalUxState);
-      const threadId = ctx.session.auth.current?.attributes.webThreadId;
-      if (typeof threadId === "string") await retireWebTurn(threadId, ctx.session.id, data.turnId);
+      const auth = ctx.session.auth.current;
+      const threadId = auth?.attributes.webThreadId;
+      const retire = async () => { if (typeof threadId === "string") await retireWebTurn(threadId, ctx.session.id, data.turnId); };
+      if (typeof auth?.attributes.scheduledSegmentId === "string") await retire();
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
       }
-      const auth = ctx.session.auth.current;
       if (!auth || typeof auth.attributes.webThreadId !== "string") return;
       const room = auth.attributes.webParticipant ? await webGoalRoom(sessionIdentity({ current: auth }), auth.attributes.webThreadId) : null;
-      if (auth.attributes.webParticipant && !room) return; // Removed from the goal.
+      if (auth.attributes.webParticipant && !room) return retire(); // Removed from the goal.
       const error = data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled";
       const files = calls(ctx.view, { turnId: data.turnId }).flatMap(call => {
         if (call.state !== "completed" || (call.name !== "send_file" && call.name !== "export_doc_pdf")) return [];
@@ -496,13 +500,18 @@ const bridge = chatSdkChannel({
           appendReply(threadId, id, text, { heading, link }), files);
         return;
       }
-      const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
-        ? await webMemberById(auth.attributes.memberId) : null;
-      const memberId = auth.attributes.memberId;
-      const notice = (member && room && goalClosed(room.status, member.locale)) || (member && await webCreditNotice(data, member, auth.attributes.webIntroduction === "true", { view: ctx.view, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
-        (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
-      const body = [text, notice].filter(Boolean).join("\n\n");
-      if (body) await appendReply(auth.attributes.webThreadId, replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId), body);
+      // The reply is saved while the turn still counts as running, so a page that opens in between waits for it.
+      try {
+        const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
+          ? await webMemberById(auth.attributes.memberId) : null;
+        const memberId = auth.attributes.memberId;
+        const notice = (member && room && goalClosed(room.status, member.locale)) || (member && await webCreditNotice(data, member, auth.attributes.webIntroduction === "true", { view: ctx.view, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
+          (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
+        const body = [text, notice].filter(Boolean).join("\n\n");
+        if (body) await appendReply(auth.attributes.webThreadId, replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId), body);
+      } finally {
+        await retire();
+      }
     },
     async "session.ended"({ data }, ctx) {
       clearTrackedInteractions(ctx.channel.state as ApprovalUxState);
@@ -538,8 +547,15 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
   await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
   // thread.post would append a second copy when the stream finishes.
-  await web.stream(thread.id, replyText(delivery, member, intro, run, "room" in accepted ? accepted.room : undefined));
+  await web.stream(thread.id, untilSaved(delivery, replyText(delivery, member, intro, run, "room" in accepted ? accepted.room : undefined)));
 });
+
+/** A finished reply's text ends before the workflow has saved it, and the page reads its history as soon as this response closes. */
+async function* untilSaved(delivery: Delivery, reply: ReturnType<typeof replyText>) {
+  if (!(yield* reply)) return;
+  const settled = `settled:${delivery.sessionId}:${delivery.deliveryId}`;
+  for (const until = Date.now() + REPLY_SAVE_WAIT_MS; Date.now() < until && !await state.get(settled);) await sleep(50);
+}
 
 async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>, open?: GoalCheck) {
   const member = await webMemberById(message.author.userId);
@@ -891,6 +907,7 @@ async function webCreditNotice(
  * The text of one delivery as it streams: reply and narration text, then the open question or approval as numbered
  * options (a typed number or label answers it), or the failure notice. Each text part opens with a hidden marker, and
  * a later narration or cut-off part is closed by another once Eve completes it, so the page drops it as history does.
+ * Returns whether the turn has settled.
  */
 export async function* replyText(
   delivery: Delivery,
@@ -899,7 +916,7 @@ export async function* replyText(
   scheduled = false,
   /** The goal a colleague writes in. No owner when their words answer a check: its next card is the owner's and is in history. */
   room?: { owner?: string; threadId: string },
-): AsyncGenerator<string> {
+): AsyncGenerator<string, boolean | void> {
   const textParts = new Set<string>();
   const shown = new Map<string, string>();
   const open = new Map<string, InteractionRequest>();
@@ -910,6 +927,7 @@ export async function* replyText(
   let started = false;
   let replied = false;
   let withdrawn = false;
+  let settled = false;
   let notice: string | null = null;
 
   function* write(partId: string, delta: string) {
@@ -976,6 +994,7 @@ export async function* replyText(
       if (event.data.outcome === "withdrawn") withdrawn = true;
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
+      settled = true;
       const goal = room && event.data.outcome === "cancelled" ? await webGoalRoom(member, room.threadId) : null;
       // The answer to a check can finish the goal, which ends that check. It was worked on.
       const finished = !room?.owner && goal?.status === "completed";
@@ -996,6 +1015,7 @@ export async function* replyText(
   if (tail) {
     yield* write("tail", tail);
   }
+  return settled;
 }
 
 type Prompt = Pick<InteractionRequest, "kind" | "title" | "prompt" | "options" | "link" | "signIn">;

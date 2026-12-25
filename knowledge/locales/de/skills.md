@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: be091348aa86
+source: 96a4df5b76dc
 ---
 
 ## Überblick
@@ -43,6 +43,8 @@ Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese 
 
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
+Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Waka schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien. Soll er für alle auf der Seite „Skills“ erscheinen, bitten Sie Waka, ihn bei den Admins [einzureichen](skill-submissions.md). Sagen Sie nur, dass Sie das jede Woche machen, bietet Waka eventuell eine Automatisierung an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Waka sieht alles auf dem Bildschirm.
+
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
 
 „Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat zustimmen. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
@@ -53,6 +55,7 @@ Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein g
 - Ein importierter Skill gehört sofort zum Team, ohne Prüfung. Admins sollten seine Dateien vor dem Import prüfen.
 - Importe sind begrenzt auf einen Skill pro Upload, ein ZIP von 4 MB, 100 Dateien, 1 MB pro Datei und 5 MB pro Skill.
 - Änderungen gelten ab der nächsten Antwort von Waka.
+- Eine Bildschirmaufnahme darf bis zu 25 MB groß sein. Waka folgt dem, was auf dem Bildschirm passiert, hört aber vielleicht nicht, was Sie sagen. Schreiben Sie wichtige gesprochene Hinweise in Ihre Nachricht.
 
 ## Häufige Irrtümer
 

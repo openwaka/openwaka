@@ -18,7 +18,7 @@ import { readModelSettings, saveModelSettings } from "../../lib/api/model-settin
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
 import { listSkillsForOrg, setSkillEnabledForOrg } from "../../lib/api/skills-api";
-import { setCoverOutOfOffice } from "../../lib/api/team-settings";
+import { cloudBrowserSwitch, setCloudBrowserEnabled, setCoverOutOfOffice } from "../../lib/api/team-settings";
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
 import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
@@ -38,7 +38,7 @@ import { workspaceDirectory } from "../lib/workspace";
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
   disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
-  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
+  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice", "cloudBrowserEnabled"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
@@ -57,6 +57,7 @@ const inputSchema = z.object({
   timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
   defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
+  cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Waka may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
   skill: z.string().optional().describe("toggle_managed_skill, toggle_team_skill: exact name from get_settings."),
@@ -129,14 +130,15 @@ async function team(actor: Actor) {
 }
 
 async function readSettings(actor: Actor) {
-  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills] = await Promise.all([
+  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills, cloudBrowser] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
-    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()),
+    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()), cloudBrowserSwitch(actor.organizationId),
   ]);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
     name, wakaName: wakaName ?? DEFAULT_WAKA_NAME, hasPicture: logo !== null, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice,
+    ...(cloudBrowser !== null && { cloudBrowserEnabled: cloudBrowser }),
     systemRoutines: routines?.items.map(({ kind, title, status, pauseReason, nextEligibleAt }) => ({ routine: kind, title, enabled: status === "active", pauseReason, nextCheck: nextEligibleAt })) ?? [],
     ...(model.multiModelEnabled ? {
       defaultModel: model.workspaceDefaultModel, deploymentDefaultModel: model.deployment.workspace,
@@ -190,6 +192,8 @@ const INVALID_PROFILE: Record<string, string> = {
   time_zone_invalid: "The time zone must be an IANA name such as Europe/Berlin.",
 };
 
+const NO_BROWSER = "This installation does not offer the cloud browser to this team. Nothing changed.";
+
 async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<Change> {
   requireAdmin(actor);
   const current = await team(actor);
@@ -224,7 +228,10 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
   }
   const changesProfile = Object.keys(patch).length > 0;
   const cover = input.coverOutOfOffice === current.coverOutOfOffice ? undefined : input.coverOutOfOffice;
-  if (!changesProfile && !model && cover === undefined) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
+  const hadBrowser = input.cloudBrowserEnabled === undefined ? undefined : await cloudBrowserSwitch(actor.organizationId);
+  if (hadBrowser === null) throw new Error(NO_BROWSER);
+  const browser = input.cloudBrowserEnabled === hadBrowser ? undefined : input.cloudBrowserEnabled;
+  if (!changesProfile && !model && cover === undefined && browser === undefined) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
   return {
     heading: "team",
     lines: labels => [
@@ -240,9 +247,11 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
         { label: labels.affected, to: String(model.affected) },
       ] : []),
       ...(cover !== undefined ? [{ label: labels.coverOutOfOffice, from: cover ? labels.off : labels.on, to: cover ? labels.on : labels.off }] : []),
+      ...(browser !== undefined ? [{ label: labels.cloudBrowser, from: browser ? labels.off : labels.on, to: browser ? labels.on : labels.off }] : []),
     ],
-    pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover],
+    pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover, browser],
     async apply() {
+      if (browser !== undefined && !await setCloudBrowserEnabled(actor, browser)) throw new Error(NO_BROWSER);
       if (changesProfile) {
         const { updateTeamProfile } = await teamApi();
         await updateTeamProfile(actor, patch);
@@ -250,10 +259,10 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
       if (cover !== undefined) await setCoverOutOfOffice(actor, cover);
       if (model) {
         const saved = await saveModelSettings(actor, { workspaceDefaultModel: model.stored });
-        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile || cover !== undefined ? " The other settings were saved." : ""}`);
+        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile || cover !== undefined || browser !== undefined ? " The other settings were saved." : ""}`);
       }
-      const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, ...rest } = await readSettings(actor);
-      return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
+      const { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, cloudBrowserEnabled, ...rest } = await readSettings(actor);
+      return { name, wakaName, hasPicture, locale, timeZone, coverOutOfOffice, ...(cloudBrowserEnabled !== undefined && { cloudBrowserEnabled }), ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
     },
   };
 }

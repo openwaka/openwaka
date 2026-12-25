@@ -65,7 +65,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Sole admins with other console members must promote another admin or delete the team first.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (even cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, retry later. Confirmed deletion cancels open checkouts and unpaid top-up invoices.
 - Waka can’t erase messages sent to chat apps, or external telemetry.
-- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. In the [pilot](use-websites.md), website sign-ins are kept only if you choose.
+- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. [Website sign-ins](use-websites.md) are kept only if you choose.
 
 ## Common misconceptions
 

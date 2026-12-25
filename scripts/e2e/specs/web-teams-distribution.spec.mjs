@@ -37,3 +37,26 @@ test("Teams upload tickets still open the private upload flow", async t => {
   await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === path);
   t.assert.equal(await page.locator("#teams-title").count(), 0);
 });
+
+test("The privacy policy and terms cover Teams and have no pricing link, as the Teams Store requires", async t => {
+  for (const [locale, prefix, width] of [["en", "", 1280], ["zh", "/zh", 390], ["pt-BR", "/pt-br", 1280], ["de", "/de", 375]]) {
+    const page = await t.page(null, { locale, viewport: { width, height: 900 } });
+    const pricing = page.locator('a[href*="/pricing"]');
+    for (const name of ["privacy", "terms"]) {
+      await page.goto(prefix + "/" + name);
+      await page.getByRole("main").getByText(/Microsoft Teams/).first().waitFor();
+      if (width < 1024) {
+        await page.locator('header button[aria-haspopup="dialog"]').click();
+        await page.getByRole("dialog").locator('a[href$="/integrations"]').waitFor();
+      }
+      t.assert.equal(await pricing.count(), 0, `${locale} ${name}`);
+      await t.screenshot(page, `legal-${name}-${locale}`, { caption: `${name} in ${locale} at ${width}px: the header has no pricing link.` });
+    }
+    await page.goto(prefix + "/privacy#other-channels");
+    await page.locator("#other-channels").scrollIntoViewIfNeeded();
+    await t.screenshot(page, "legal-teams-" + locale, { caption: `What the privacy policy says about Microsoft Teams in ${locale}.` });
+    await page.goto(prefix + "/support");
+    t.assert.ok(await pricing.count() > 0, "other pages keep the link");
+    t.assert.deepEqual(page.errors, []);
+  }
+}, { timeout: 120_000 });

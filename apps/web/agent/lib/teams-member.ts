@@ -9,6 +9,7 @@ import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { acceptLanguageLocale, isLocale } from "../../lib/locale";
 import { withOrg } from "../../lib/org-link";
 import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
+import { teamsAiNotice } from "../../lib/teams-ai";
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
 import { claimNotice } from "./notice-limit";
@@ -388,42 +389,62 @@ export async function noteExpiredCard(activity: TeamsMessageActivity | TeamsInvo
 }
 
 const unlinked = {
-  en: (url: string) => `Hi, I’m Waka. Your Microsoft organization isn’t connected to Waka yet. To set it up, a Microsoft 365 admin can sign up or sign in here: ${url}\n\nNot an admin? Send them this link.`,
-  zh: (url: string) => `你好，我是 Waka。你的 Microsoft 组织还没有连接 Waka。请由 Microsoft 365 管理员在这里注册或登录并完成设置：${url}\n\n如果你不是管理员，请把链接转给管理员。`,
-  "pt-BR": (url: string) => `Olá, sou a Waka. Sua organização da Microsoft ainda não está conectada à Waka. Para configurar, um administrador do Microsoft 365 pode criar uma conta ou entrar aqui: ${url}\n\nNão é administrador? Envie este link a quem administra.`,
-  de: (url: string) => `Hallo, ich bin Waka. Deine Microsoft-Organisation ist noch nicht mit Waka verbunden. Zum Einrichten kann sich ein Microsoft-365-Admin hier registrieren oder anmelden: ${url}\n\nDu bist kein Admin? Leite diesen Link weiter.`,
+  en: {
+    welcome: "Hi, I’m Waka, your AI coworker. In Microsoft Teams I can:\n1. Summarize documents and draft replies.\n2. Turn a discussion into action items.\n3. Send reminders and reports on schedule.",
+    reply: "Hi, I’m Waka. Your Microsoft organization isn’t connected to Waka yet.",
+    setup: (url: string) => `To set it up, a Microsoft Teams or Global admin can sign up or sign in here: ${url}\n\nNot an admin? Send them this link.`,
+  },
+  zh: {
+    welcome: "你好，我是 Waka，你的 AI 同事。在 Microsoft Teams 里，我可以：\n1. 总结文档、起草回复。\n2. 把讨论整理成待办事项。\n3. 按时发送提醒和报告。",
+    reply: "你好，我是 Waka。你的 Microsoft 组织还没有连接 Waka。",
+    setup: (url: string) => `使用前，请由 Microsoft Teams 管理员或全局管理员在这里注册或登录并完成设置：${url}\n\n如果你不是管理员，请把链接转给管理员。`,
+  },
+  "pt-BR": {
+    welcome: "Olá, sou a Waka, sua colega de trabalho com IA. No Microsoft Teams, eu posso:\n1. Resumir documentos e redigir respostas.\n2. Transformar uma conversa em próximos passos.\n3. Enviar lembretes e relatórios na hora marcada.",
+    reply: "Olá, sou a Waka. Sua organização da Microsoft ainda não está conectada à Waka.",
+    setup: (url: string) => `Para configurar, um administrador do Microsoft Teams ou administrador global pode criar uma conta ou entrar aqui: ${url}\n\nNão é administrador? Envie este link a quem administra.`,
+  },
+  de: {
+    welcome: "Hallo, ich bin Waka, dein KI-Teammitglied. In Microsoft Teams kann ich:\n1. Dokumente zusammenfassen und Antworten entwerfen.\n2. Aus einer Diskussion eine Aufgabenliste machen.\n3. Erinnerungen und Berichte nach Zeitplan senden.",
+    reply: "Hallo, ich bin Waka. Deine Microsoft-Organisation ist noch nicht mit Waka verbunden.",
+    setup: (url: string) => `Zum Einrichten kann sich ein Microsoft-Teams-Admin oder globaler Admin hier registrieren oder anmelden: ${url}\n\nDu bist kein Admin? Leite diesen Link weiter.`,
+  },
 };
-const UNLINKED_REPLIES_PER_HOUR = 20;
+const UNLINKED_REPLIES_PER_HOUR = { room: 30, tenant: 200 };
 
-// Each room is answered once an hour and each tenant at most 20 times, so a tenant nobody has linked cannot
-// drive unbounded messages, directory reads or rows. Only hashes are stored.
-async function claimUnlinkedReply(tenant: string, room: string) {
+// Every install and every message to Waka is answered once. The hourly limits keep a tenant nobody has linked from
+// driving unbounded messages, directory reads or rows. Only hashes are stored.
+async function claimUnlinkedReply(tenant: string, room: string, activityId: string) {
   const cache = tables.chatStateCache;
   const keyPrefix = "openwaka:teams-unlinked";
   const hash = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
   const tenantKey = hash(tenant);
+  const roomKey = hash(tenant, room) + ":";
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${keyPrefix} AND expires_at <= now()`);
   return transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${keyPrefix + tenantKey}, 0))`);
-    const recent = await tx.$count(cache, and(eq(cache.keyPrefix, keyPrefix), eq(cache.value, tenantKey), gt(cache.expiresAt, sql`now()`)));
-    if (recent >= UNLINKED_REPLIES_PER_HOUR) return false;
-    const expiresAt = sql`now() + interval '1 hour'`;
-    const [claimed] = await tx.insert(cache).values({ keyPrefix, cacheKey: hash(tenant, room), value: tenantKey, expiresAt })
-      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt }, setWhere: sql`${cache.expiresAt} <= now()` })
-      .returning({ key: cache.cacheKey });
+    const recent = await tx.select({ key: cache.cacheKey }).from(cache)
+      .where(and(eq(cache.keyPrefix, keyPrefix), eq(cache.value, tenantKey), gt(cache.expiresAt, sql`now()`)));
+    if (recent.length >= UNLINKED_REPLIES_PER_HOUR.tenant ||
+        recent.filter(({ key }) => key.startsWith(roomKey)).length >= UNLINKED_REPLIES_PER_HOUR.room) return false;
+    const [claimed] = await tx.insert(cache).values({
+      keyPrefix, cacheKey: roomKey + hash(activityId), value: tenantKey, expiresAt: sql`now() + interval '1 hour'`,
+    }).onConflictDoNothing().returning({ key: cache.cacheKey });
     return !!claimed;
   });
 }
 
-// No Waka team has linked this tenant. Point an internal employee who addressed Waka to setup.
-async function replyUnlinked(activity: TeamsMessageActivity, target: TeamsHandle, tenant: string, respond: (text: string) => Promise<unknown>) {
+type UnlinkedActivity = SenderActivity & { id?: string; raw: TeamsMessageActivity["raw"] };
+
+// No Waka team has linked this tenant. Point an internal employee who installed or addressed Waka to setup.
+async function replyUnlinked(activity: UnlinkedActivity, target: TeamsHandle, tenant: string, notice: "welcome" | "reply") {
   const settings = readTeamsSettings();
   const from = inboundAccount.safeParse(activity.raw.from ?? activity.from).data;
   if (!settings || (settings.allowedTenants && !settings.allowedTenants.includes(tenant.toLowerCase())) || !await teamsOpenToNewTeams() ||
       teamsSharedChannel(activity.raw) || !from || (from.tenantId !== undefined && from.tenantId !== tenant) || outsideRole(from)) return;
   const room = activity.conversation.id.split(";messageid=")[0]!;
   // Claim first: directory reads are limited too.
-  if (!await claimUnlinkedReply(tenant, room) || !await senderProfile(target, room, tenant, activity.from)) return;
+  if (!await claimUnlinkedReply(tenant, room, activity.id || String(activity.raw.timestamp)) || !await senderProfile(target, room, tenant, activity.from)) return;
   if (activity.scope !== "personal") {
     const roster = activity.scope === "channel"
       ? await channelConnectorRoster(target, room, teamsVerificationDeadline()) : await readMembers(target, room, "members");
@@ -431,7 +452,16 @@ async function replyUnlinked(activity: TeamsMessageActivity, target: TeamsHandle
     if (!people.success || !people.data.every(person => kind(person, tenant) === "internal")) return;
   }
   const locale = acceptLanguageLocale(typeof activity.raw.locale === "string" ? activity.raw.locale : null) ?? "en";
-  await respond(unlinked[locale](settings.appOrigin + "/setup?app=teams"));
+  const copy = unlinked[locale];
+  const text = [copy[notice], copy.setup(settings.appOrigin + "/setup?app=teams"), ...(notice === "welcome" ? [teamsAiNotice[locale]] : [])];
+  await target.sendActivity({ textFormat: "plain", text: text.join("\n\n") });
+}
+
+/** Greets an organization that installed Waka before any Waka team linked it. True when no team has. */
+export async function welcomeUnlinked(activity: UnlinkedActivity, target: TeamsHandle, tenant: string) {
+  if (await installedRoom(tenant, activity.conversation.id)) return false;
+  await replyUnlinked(activity, target, tenant, "welcome").catch(() => console.warn("Could not welcome an unlinked Teams organization"));
+  return true;
 }
 
 const followCopy = {
@@ -453,7 +483,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
   const follow = !stopping && activity.scope !== "personal" && !activity.isBotMentioned;
   if (!link) {
-    if (!stopping && !follow) await replyUnlinked(activity, target, activity.tenantId, respond)
+    if (!stopping && !follow) await replyUnlinked(activity, target, activity.tenantId, activity.text.trim().toLowerCase() === "help" ? "welcome" : "reply")
       .catch(() => console.warn("Could not answer an unlinked Teams organization"));
     return null;
   }

@@ -16,7 +16,7 @@ import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { LocalePicker } from "@/components/locale-picker";
 import { getPathname, Link as LocaleLink, usePathname } from "@/i18n/navigation";
 import type { Locale } from "@/lib/locale";
-import { OPENWAKA_REPOSITORY_URL, PRICING_PATH, SECURITY_PATH } from "@/lib/landing-path";
+import { isLegalPath, OPENWAKA_REPOSITORY_URL, PRICING_PATH, SECURITY_PATH } from "@/lib/landing-path";
 import { rememberLocale } from "@/lib/locale-preference";
 import { captureEntryClick } from "@/lib/analytics/client";
 
@@ -87,7 +87,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   const trustHref = localized(SECURITY_PATH);
   const directLinks = [
     { href: "/integrations", label: copy.nav.integrations },
-    { href: PRICING_PATH, label: copy.nav.pricing },
+    ...(isLegalPath(pathname) ? [] : [{ href: PRICING_PATH, label: copy.nav.pricing }]),
     ...(menus.resources.partners ? [menus.resources.partners] : []),
   ];
   /** A menu page as a drawer link: its address in the page's language, marked when it is the current page. */

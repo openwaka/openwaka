@@ -15,13 +15,30 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
     manifestVersion: "1.25",
-    version: fileConsent ? "1.5.0" : "1.4.7",
+    version: fileConsent ? "1.5.0" : "1.4.8",
     supportsChannelFeatures: "tier1",
     id: packageId ?? appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
     description: {
-      short: "Ask Waka, your AI assistant, questions and schedule tasks in Teams.",
-      full: `${teamsAiNotice.en} After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. With consent at installation, Waka verifies channel members in this team and receives messages even without a mention to answer follow-ups for seven days after its last reply. Waka caches up to 20 recent channel posts for 24 hours to understand new questions. Review approvals in your private chat. Attach files or paste images in private chat for Waka to read. Accept a private file offer to save it to OneDrive.`,
+      // The Teams Store listing must use the same text.
+      short: "Your AI coworker in Microsoft Teams for documents, files and scheduled tasks.",
+      full: [
+        "Waka is an AI coworker for agencies, e-commerce brands and software teams that work in Microsoft Teams. Ask for a draft, a summary or a recurring report and get it in the same conversation.",
+        "**What you can do**",
+        "- Message Waka privately, attach a document or image, and ask for a summary or a draft.\n" +
+        "- Mention @Waka in an internal channel or group chat to turn a discussion into action items.\n" +
+        "- Schedule reminders and reports. Waka posts them in the conversation where you set them up.\n" +
+        "- Review sensitive actions in your private chat before Waka runs them.",
+        "**Before you start**",
+        `- You need a Waka account. [Sign up or sign in](${origin}/login).\n` +
+        `- One-time setup by an admin: a Waka team admin who is also a Microsoft Teams Administrator or Global Administrator must [connect your organization](${origin}/setup?app=teams) before anyone can use Waka.\n` +
+        "- On openwaka.com, requests use your team's credits, which are managed on the web, outside Teams.",
+        "**Good to know**",
+        "- Waka is for people in your organization. Guests can't use it, and shared channels and chats with external participants aren't supported.\n" +
+        "- With consent at installation, Waka receives all new messages in that team or group chat, including those without a mention, so it can answer follow-ups. It keeps up to 20 recent messages per conversation for 24 hours, and reads earlier ones only when someone asks or an automation needs them.\n" +
+        "- " + teamsAiNotice.en,
+        `[Get help](${origin}/support)`,
+      ].join("\n\n"),
     },
     developer: { name: "OpenWaka", websiteUrl: origin, privacyUrl: origin + "/privacy", termsOfUseUrl: origin + "/terms" },
     icons: { color: "color.png", outline: "outline.png" },

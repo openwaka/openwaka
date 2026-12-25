@@ -327,6 +327,29 @@ describe("legal and support pages", () => {
     );
   });
 
+  it("states in every language what Teams data Waka receives, how long it is kept and how it is deleted", () => {
+    for (const locale of LOCALES) {
+      const { sections } = getInfoDocument("privacy", locale);
+      const bullets = (id: string) => sections.find((item) => item.id === id)!.bullets!.filter((text) => text.includes("Microsoft Teams"));
+      const [account, messages] = bullets("other-channels");
+      assert.match(account!, /email address|邮箱|e-mail/, `${locale} account details`);
+      assert.match(messages!, /do not mention it|没有提及它|não a mencionam/, `${locale} unmentioned messages`);
+      for (const fact of [/\b20\b/, /\b24\b/]) assert.match(messages!, fact, `${locale} excerpt limits`);
+      assert.match(bullets("retention").join(" "), /immediately delete|立即删除|excluímos imediatamente/, `${locale} deletion`);
+    }
+  });
+
+  it("has no pricing link around the privacy policy and terms, which the Teams Store links to", () => {
+    for (const locale of LOCALES) {
+      const { Landing, Product } = MESSAGES[locale];
+      const messages = { landing: Landing as unknown as LandingCopy, product: Product as unknown as ProductMessages };
+      const links = (path: "/privacy" | "/terms" | "/support") => footerColumns(messages, locale, path).flatMap((column) => column.links.map((link) => link.href));
+      for (const path of ["/privacy", "/terms"] as const) assert.ok(!links(path).some((href) => href.includes("/pricing")), `${locale} ${path}`);
+      assert.ok(links("/support").some((href) => href.includes("/pricing")));
+    }
+    assert.match(readFileSync(new URL("../components/landing/landing-nav.tsx", import.meta.url), "utf8"), /isLegalPath\(pathname\) \? \[\]/);
+  });
+
   it("states in every language how Slack data is used, who processes it and when it is deleted", () => {
     assert.equal(SLACK_BOT_SCOPES.length, 28);
     for (const locale of LOCALES) {

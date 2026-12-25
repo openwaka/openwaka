@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
@@ -32,6 +33,7 @@ const catalog = [
 const report = { actionId: send, fixed: { to: "boss@example.test", subject: "Weekly report" }, variable: ["body"] };
 const call = { actionId: send, input: { to: "boss@example.test", subject: "Weekly report", body: "All good" } };
 const heading = /After you approve, this task will do the following without asking again, possibly more than once per run:/;
+const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
 after(() => db.$client.end());
 
 async function setup(t: TestContext) {
@@ -367,6 +369,7 @@ test("a room with outsiders never hears what a task was approved to do", async t
     const text = await update.approve();
     return JSON.stringify([text, await update.execute()]);
   };
+  const held = await s.held(id);
   const silent = /boss@example\.test|Weekly report|gmail/;
   const moved = await edit({ schedule: { kind: "weekly", time: "11:00", weekdays: [3] } });
   assert.doesNotMatch(moved, silent);
@@ -374,6 +377,15 @@ test("a room with outsiders never hears what a task was approved to do", async t
   const reworded = await edit({ instruction: "Send the numbers." });
   assert.match(reworded, /ended approvals/);
   assert.doesNotMatch(reworded, silent);
+  assert.deepEqual(await s.held(id), []);
+  // Moved by someone who did not approve them: what the note says is what was saved.
+  const other = await makeTestUser();
+  t.after(() => db.delete(tables.user).where(eq(tables.user.id, other)));
+  await makeTestMember(s.f.orgId, other);
+  await s.hold(id, held.map(consent => ({ ...consent, approvedByUserId: other })));
+  const reposted: string = await contextStorage.run(new ContextContainer(), () => edit({ slackChannel: "current" }));
+  assert.match(reposted, /ended approvals/);
+  assert.doesNotMatch(reposted, silent);
   assert.deepEqual(await s.held(id), []);
 });
 

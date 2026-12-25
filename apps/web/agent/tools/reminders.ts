@@ -1186,7 +1186,7 @@ export async function reminderTools(ctx: DynamicContext) {
               throw new Error("The task changed in the meantime. Nothing was changed. Request fresh approval.");
             }
             if (next?.shown) await replaceTaskConsents(row, next.reviewed.map(item => item.consent), tx);
-            else if (actions) await clearTaskConsents(id, tx);
+            else if (actions || next?.ended) await clearTaskConsents(id, tx);
             if (!posts || requested === undefined) return;
             const state = postDestinations.get();
             const pinned = state.calls[ctx.callId];

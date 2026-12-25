@@ -2,7 +2,7 @@
 id: slack-goals
 title: 在 Slack 里持续跟进目标
 summary: 让 Waka 连续几天推进一件事，在同一个话题里查看进展、批准操作并设置积分总上限。
-source: d2bf851f8b51
+source: fbd2ab409091
 ---
 
 ## 功能说明

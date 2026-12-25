@@ -22,6 +22,8 @@ type Credentials = { accessKeyId: string; secretAccessKey: string; sessionToken?
 type Auth = ToolContext["session"]["auth"];
 
 export const SCRATCH_WORKSPACE = "/tmp/waka-scratch";
+/** Long tool results of an internal shared chat. They can come from one member's account, so they stay out of the team's files. */
+export const SHARED_RESULTS = "/tmp/waka-results";
 const TEAM_SKILLS_PATH = `/team${SKILLS_DIR}`;
 const TEAM_SKILLS_REFUSAL = "Only an admin can change team skills. Tell the user to ask an admin, or offer to save it in their private files under /member instead.";
 
@@ -231,10 +233,13 @@ export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace,
   }
 }
 
-/** Files here belong to this session's sandbox only. They are never stored for the team or a member. A goal with colleagues works here. */
+/**
+ * Files here belong to this session's sandbox only. They are never stored for the team or a member. A goal with colleagues works here.
+ * Results from the time the room was internal go away, as the team's files do.
+ */
 export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
   const result = await sandbox.run({
-    command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
+    command: `rm -rf ${SHARED_RESULTS} && test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
   });
   if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
   return SCRATCH_WORKSPACE;

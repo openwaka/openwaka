@@ -1,6 +1,6 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { approvalWaits, slackCardPlace } from "../lib/waiting-approvals";
-import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
+import { eventRunLive, receiveSlackMessage, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { localizeApprovalOutcome } from "../../lib/approval-copy";
@@ -1199,7 +1199,7 @@ const slack = slackChannel({
                 await discardSlackTurn(ctx, data.turnId).catch(() => undefined);
               }
             }
-            await settleChatEventRun(auth?.attributes, true);
+            if (auth?.attributes.eventRunId) await settleChatEventRun(auth.attributes, true, silentEvent(auth.attributes, ctx.view, data.turnId));
             state.wakaReviewId = undefined;
             const settled = await next();
             // Billing details stay out of shared channels.

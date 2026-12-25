@@ -12,6 +12,8 @@ it("rounds balances down and spend to nearest, while showing positive sub-credit
   assert.equal(formatCredits("3750", "en", price), "1");
   assert.equal(formatCredits("3750", "en", price, { markup: "1", rounding: "nearest" }), "2");
   assert.equal(formatCredits("1", "en", price, { markup: "1.25", rounding: "nearest" }), "<1");
+  assert.equal(formatCredits("75000", "en", price, { rounding: "ceil" }), "30");
+  assert.equal(formatCredits("75001", "en", price, { rounding: "ceil" }), "31");
   assert.equal(formatCredits("25000001", "pt-BR", price), "10.000");
   assert.equal(formatCredits("9007199254740993", "en", "0.000001"), "9,007,199,254,740,993");
   assert.equal(formatCredits(3_000, "en", price, { markup: "1.25", rounding: "nearest" }), "2");

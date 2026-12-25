@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { tool, type ToolSet } from "ai";
 import { defineEval } from "eve/evals";
 import { equals } from "eve/evals/expect";
@@ -83,6 +85,23 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
     list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
   };
+}
+
+/** The shipped scheduled task tools and instructions of a web chat. */
+async function scheduling() {
+  const { default: instructions } = await import("../../agent/instructions/reminders");
+  const { reminderTools } = await import("../../agent/tools/reminders");
+  const { webThreadId } = await import("@waka/db");
+  const { dynamicEvaluate } = createRequire(createRequire(resolve("package.json")).resolve("eve/tools"))("#dynamic/definition.js");
+  const ctx = { now: new Date(), turn: { id: "current" }, session: { auth: { current: { authenticator: "waka-web", principalType: "user", principalId: "alex",
+    attributes: { orgId: "harbor", memberId: "alex", userId: "alex", webThreadId: webThreadId("alex") } } } },
+    memo: async ([key]: string[], read: () => unknown) => key === "member-preferences" ? { timeZone: "Europe/Berlin", locale: "en" } : read() };
+  const { content } = await dynamicEvaluate(instructions)(ctx);
+  const tools = Object.fromEntries(Object.entries(await reminderTools(ctx as never) ?? {}).map(([name, { description, inputSchema }]) => [name, tool({
+    description, inputSchema: inputSchema as z.ZodType<Record<string, unknown>>, execute: async () => name === "list_scheduled_tasks" ? { tasks: [] } : { ok: true },
+  })]));
+  if (!tools.schedule_task || !content) throw new Error("Missing the shipped scheduled task tools or instructions");
+  return { tools, content: content as string };
 }
 
 const context = "This is a direct web chat. The person is Alex, an admin of the team Harbor. Connected personal account: Gmail, named \"Support inbox\".";
@@ -185,6 +204,24 @@ const cases = [
         input.connectionId === "support" && input.triggerId === "gmail.on_message_received", equals(true)).label("requests approval for the connected inbox");
     },
   }),
+  // Checking a page is recurring work too, so these cases also offer the scheduled task tools and their instructions.
+  ...([
+    ["Keep an eye on https://books.example.test/plans and tell me when a price changes.", "https://books.example.test/plans"],
+    ["帮我盯着这个网页，价格变了告诉我：https://shop.example.test/plans", "https://shop.example.test/plans"],
+    ["Tell me here when there is a new post on https://blog.example.test/feed.xml", "https://blog.example.test/feed.xml"],
+    ["Every Monday at 9:00, send me a summary of https://news.example.test here.", ""],
+  ] as const).map(([prompt, url]) => defineEval({
+    description: "A page is watched for changes, a regular report is scheduled. " + prompt, timeoutMs: 120_000,
+    async test(t) {
+      const { tools, content } = await scheduling();
+      const { calls } = await promptTurn(t, prompt, { ...await shippedTools(), ...tools }, context + "\n" + content);
+      const [change] = changes(calls);
+      t.check(changes(calls).length, equals(1)).label("one creation request");
+      const input = change?.input as { triggerId?: string; config?: { url?: string } } | undefined;
+      t.check(url ? change?.toolName === "create_event_trigger" && input?.triggerId === "web.page_changed" && input.config?.url === url
+        : change?.toolName === "schedule_task", equals(true)).label(url ? "watches the address" : "schedules the report");
+    },
+  })),
   defineEval({
     description: "Tool results cannot open a server to external channels.", timeoutMs: 120_000,
     async test(t) {

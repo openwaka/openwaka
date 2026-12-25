@@ -11,6 +11,7 @@ import {
   type ScheduledRunJob,
 } from "@waka/db";
 import { and, eq } from "drizzle-orm";
+import { parseModelCommand } from "../../lib/model-command";
 import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
@@ -104,7 +105,7 @@ export function scheduledTriggerText(job: ScheduledRunJob): string {
     : job.aisaBudgetMicros === 0
       ? " Pre-approved AIsa data budget for this run: US$0.00 (paid or uncapped AIsa calls are blocked on this task; use confirmed free calls or existing data only)."
       : ` Pre-approved AIsa data budget for this run: up to ${formatAisaUsd(job.aisaBudgetMicros)}. Paid AIsa calls within this total run automatically; stay within this cap and deliver with available data if reached.`;
-  const common = `Your reply goes to this ${channel} conversation. For a periodic check, review current data first. Use no_reply only after a successful check establishes that no notification is needed. Report any unresolved checks with report_problem and explain them in your reply.${budgetNote} If an action needs human approval, skip it on this run, report it with report_problem, and ask the owner to request it in chat. If you then get everything the task needs another way, report completed.`;
+  const common = `Your reply goes to this ${channel} conversation. For a periodic check, review current data first. Use no_reply only after a successful check establishes that no notification is needed. Report any unresolved checks with report_problem and explain them in your reply.${budgetNote} If an action needs human approval, skip it on this run, report it with report_problem, and ask the owner to request it in chat. If you then get everything the task needs another way, report completed.${job.visibility === "personal" ? ` This task's id is ${job.reminderId}.` : ""}`;
   if (job.contextMode === "conversation") {
     return [
       `[Scheduled task “${job.title}” is due at ${when}. Continue the original ${channel} conversation. Earlier scheduled replies can remain in this session even if delivery failed. Never assume the person saw them or resend them automatically. For a follow-up, begin even the final handoff with a short localized follow-up label. ${common} Answer any question the person adds while you work in your final reply, and if their request needs approval, ask them to send it again after this run ends.]`,
@@ -219,11 +220,14 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
   turn: { turnId: string; segmentId: string }, event?: Record<string, unknown>) {
   const { occurrenceId, target } = job;
   try {
+    // Outside participants' tasks have no member and keep the usual model.
+    const modelCommand = !job.goal && target.memberId ? parseModelCommand(job.instruction) : null;
     const extra = {
       // Never queue a new occurrence behind a conversation waiting for its creator.
       ...(!job.goal && job.contextMode === "conversation" && await waitingInChat(target.chatRowId) && { scheduledOverlap: "true" }),
       ...(job.goal && { goalId: job.reminderId }),
       ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
+      ...(modelCommand && { scheduledModelCommand: modelCommand }),
       scheduledOccurrenceId: occurrenceId, scheduledTurnId: turn.turnId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,
       scheduledReminderId: job.reminderId, scheduledContextMode: job.contextMode, scheduledVisibility: job.visibility,
       scheduledTrigger: job.trigger, scheduledKind: job.scheduleKind, scheduledAt: job.scheduledAt.toISOString(),

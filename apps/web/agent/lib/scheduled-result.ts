@@ -267,11 +267,11 @@ export async function withholdScheduledRun(id: string, error: string, text: stri
   return finishScheduledRun(id, error, resultParts(await openRun(id), text));
 }
 
-/** `deliver` gets the whole notice as text, and as Markdown or in parts for channels that show a link as its label. `stopped`: it is about a run that was kept. */
+/** `deliver` gets the whole notice as text, and as Markdown or in parts for channels that show a link as its label. `outside`: the Markdown without the names of admins. `stopped`: it is about a run that was kept. */
 export async function failScheduledRun(
   id: string,
   error: string,
-  deliver: (text: string, notice: { markdown: string; message: string; link: RunLink | null; stopped: boolean }) => Promise<unknown>,
+  deliver: (text: string, notice: { markdown: string; outside: string; message: string; link: RunLink | null; stopped: boolean }) => Promise<unknown>,
   refusedText?: string,
   way?: ReplyWay,
 ) {
@@ -289,8 +289,7 @@ export async function failScheduledRun(
       (await goalFailures(run.turn.occurrence.reminderId, id))[0] === reason) return;
   const locale = emailLocale(run.turn.createdBy.locale);
   const copy = failureCopy[locale];
-  // A Teams room can include outsiders.
-  const admins = reason === "credits_exhausted" ? await adminsForCredits(run.organizationId, locale, run.chat.platform !== "teams") : "";
+  const admins = async (named: boolean) => reason === "credits_exhausted" ? adminsForCredits(run.organizationId, locale, named) : "";
   const title = trigger.title.trim().replace(/\s+/g, " ");
   const format = reason === "credits_exhausted" ? copy.credits
     : reason === "low_balance_busy" ? copy.lowBalanceBusy
@@ -304,9 +303,11 @@ export async function failScheduledRun(
   const resumable = stopped && reason !== "credits_exhausted" && reason !== "low_balance_busy";
   const link = occurrence && occurrence.reminder.capMicros == null
     ? { organizationId: run.organizationId, label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", way) }) } : null;
-  const message = format(title, admins);
+  // A Teams room can include outsiders.
+  const message = format(title, await admins(run.chat.platform !== "teams"));
+  const linked = (text: string) => text + (link ? linkLine(link, true) : "");
   try {
-    await deliver(message + (link ? linkLine(link, false) : ""), { markdown: message + (link ? linkLine(link, true) : ""), message, link, stopped });
+    await deliver(message + (link ? linkLine(link, false) : ""), { markdown: linked(message), outside: linked(format(title, await admins(false))), message, link, stopped });
   } catch {
     console.warn("Could not deliver scheduled task failure notice", { segmentId: id });
   }

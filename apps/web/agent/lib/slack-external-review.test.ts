@@ -1353,6 +1353,40 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
   });
 }
 
+/** Starts a run of the member's task in the channel. Without `newPostsMode` the channel has no policy of its own. */
+async function startChannelTask(f: Awaited<ReturnType<typeof fixture>>, newPostsMode?: "auto" | "preview") {
+  const { channelId, threadTs, teamId } = f.ctx.slack;
+  const chat = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: channelId + ":" + threadTs, threadRootId: f.memberId, chatType: "group" });
+  if (newPostsMode) await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
+    slackChannelId: channelId, newPostsMode, threadReplyMode: "auto" });
+  const at = new Date(Date.now() - 60_000);
+  const reminder = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: chat.id, title: "Digest",
+    instruction: "Check updates", visibility: "org", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
+    now: new Date(at.getTime() - 60_000) });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
+  const { auth } = jobs[0]!;
+  f.tool.session.auth.current = auth;
+  f.tool.session.auth.initiator = auth;
+  await f.emit("turn.started");
+  return { auth, reminder };
+}
+
+for (const audience of ["external", "internal"]) {
+  test(`a channel task that ran out of credits names the admins only inside the team (${audience})`, async t => {
+    const external = audience === "external";
+    const f = await fixture(t, "en", external, "CROOM", false, true);
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+    const { name } = (await db.query.user.findFirst({ where: { id: f.userId } }))!;
+    await startChannelTask(f, external ? "auto" : undefined);
+    await f.emit("turn.settled", { outcome: "failed", error: { code: "credits_exhausted" } });
+    const notice = JSON.stringify([f.posts, f.writes()]);
+    assert.match(notice, /out of credits/);
+    assert.equal(notice.includes(name), !external);
+  });
+}
+
 for (const [failure, cause] of [
   ["archived", "<#CROOM> is archived"], ["paused", "an admin paused Waka in channels with people from outside"],
   ["preview", "I couldn’t send you the draft for <#CROOM> to approve"],
@@ -1360,20 +1394,8 @@ for (const [failure, cause] of [
   test(`a member's channel task that ran but could not deliver tells them why in their DM (${failure})`, async t => {
     const f = await fixture(t, "en", failure !== "archived", "CROOM", false, true);
     process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
-    const { channelId, threadTs, teamId } = f.ctx.slack;
-    const chat = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: channelId + ":" + threadTs, threadRootId: f.memberId, chatType: "group" });
-    if (failure !== "archived") await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
-      slackChannelId: channelId, newPostsMode: failure === "preview" ? "preview" : "auto", threadReplyMode: "auto" });
-    const at = new Date(Date.now() - 60_000);
-    const reminder = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: chat.id, title: "Digest",
-      instruction: "Check updates", visibility: "org", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
-      now: new Date(at.getTime() - 60_000) });
-    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-    await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
-    const { auth } = jobs[0]!;
-    f.tool.session.auth.current = auth;
-    f.tool.session.auth.initiator = auth;
-    await f.emit("turn.started");
+    const { channelId } = f.ctx.slack;
+    const { auth, reminder } = await startChannelTask(f, failure === "archived" ? undefined : failure === "preview" ? "preview" : "auto");
     const { fetch } = globalThis;
     const dms: string[] = [];
     t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {

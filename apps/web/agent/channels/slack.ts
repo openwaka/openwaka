@@ -527,10 +527,11 @@ async function scheduledDelivery(ctx: SlackDelivery, segmentId: string) {
 }
 
 /** Where the channel cannot show the notice, the creator gets it in their DM. */
-async function postScheduledFailure(ctx: SlackDelivery, segmentId: string, { markdown, message }: { markdown: string; message: string }) {
+async function postScheduledFailure(ctx: SlackDelivery, segmentId: string, { markdown, outside, message }: { markdown: string; outside: string; message: string }) {
   try {
-    if (!(await scheduledDelivery(ctx, segmentId)).recipient) {
-      await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(markdown));
+    const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
+    if (!recipient) {
+      await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(internal ? markdown : outside));
       return true;
     }
   } catch {

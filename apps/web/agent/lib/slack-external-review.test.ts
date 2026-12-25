@@ -1220,6 +1220,27 @@ test("automatic Slack Connect replies use the original thread without a review",
   assert.equal(f.posts.length + f.writes().length, 1);
 });
 
+for (const role of ["member", "admin"]) {
+  test(`where Slack Connect replies need no review, only the ${role} who asked learns that credits ran out`, async t => {
+    const f = await fixture(t, "en", true, "CROOM", false, true);
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+    process.env.WAKA_BILLING = "1";
+    const adminId = await makeTestUser();
+    t.after(() => dropTestUsers([adminId]));
+    await db.update(tables.user).set({ name: "Avery" }).where(eq(tables.user.id, adminId));
+    await db.insert(tables.member).values({ id: "m-" + adminId, organizationId: f.orgId, userId: adminId, role: "admin" });
+    await db.update(tables.member).set({ role }).where(eq(tables.member.id, f.memberId));
+    await db.insert(tables.slackChannelPolicy).values({
+      organizationId: f.orgId, slackTeamId: f.ctx.slack.teamId, slackChannelId: "CROOM", threadReplyMode: "auto",
+    });
+    await f.emit("turn.started");
+    await f.settle("cancelled");
+    f.privateOnly();
+    assert.equal(f.notices.length, 1);
+    assert.match(f.notices[0].text, role === "admin" ? /out of credits.*\/billing/ : /out of credits.*\(.*Avery.*\)/);
+  });
+}
+
 for (const mode of ["auto", "preview", "paused"]) {
   test(`scheduled Slack Connect posts respect the new posts setting (${mode})`, async t => {
     const f = await fixture(t, "en", true, "CROOM", false, true);

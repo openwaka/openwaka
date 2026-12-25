@@ -1340,7 +1340,8 @@ const slack = slackChannel({
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);
           const { channelId, threadTs } = ctx.channel.slack;
           if (threadTs) await giveBackContinuedRun(ctx, data.turnId, noticeThread(slackContinuationToken({ channelId, threadTs })));
-          if ((await checkReplyAudience(ctx)).review || isExternalSlackSender({ current: auth })) {
+          const { review, internal } = await checkReplyAudience(ctx);
+          if (review || isExternalSlackSender({ current: auth })) {
             if (!quietFollow(auth?.attributes)) {
               const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view, sessionId: ctx.session.id }) ??
                 await turnFailureNotice(data);
@@ -1354,7 +1355,8 @@ const slack = slackChannel({
           if (quietFollow(auth?.attributes)) return await next({ ...event, data: { ...data, outcome: "cancelled", error: undefined } });
           const credits = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view, sessionId: ctx.session.id });
           if (credits) {
-            await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(credits));
+            // It names admins or links to Billing, also in a shared channel that replies without a review.
+            await (internal ? postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(credits)) : privateSlackNotice(ctx, credits));
             return await next();
           }
           const notice = await turnFailureNotice(data);

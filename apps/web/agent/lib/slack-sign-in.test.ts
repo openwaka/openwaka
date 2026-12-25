@@ -166,7 +166,7 @@ describe("Slack sign-in cards and response_url settlement", () => {
       const room = slackSignInOpenCard({ ...link, locale, interactionId: "int-3", requester: "U123" });
       assert.doesNotMatch(JSON.stringify(room), /https?:|Open the link/);
       assert.match(JSON.stringify(room.blocks), /<@U123>/);
-      const modal = JSON.stringify(slackSignInModal({ ...link, locale, slackUserId: "U123" }));
+      const modal = JSON.stringify(slackSignInModal({ ...link, locale, slackUserId: "U123", expiresAt: 0 }));
       assert.match(modal, /https:\/\/waka\.test\/connect\/abc/);
       // Slack refuses an empty button value.
       assert.doesNotMatch(modal, /"value":""/);
@@ -491,6 +491,11 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     const connected = await tools.connector_connect.execute!({ service: "linear" }, shared);
     assert.deepEqual(connected, { ok: true, status: "already_connected", service: "linear",
       accounts: [{ name: "Team Shared Linear", scope: "team", status: "active" }] });
+    // The same call, resumed after someone picked the team on the page: only the key without a scope holds that sign-in.
+    const picked = await tools.connector_connect.execute!({ service: "linear" }, { ...makeSlackCtx("C123:1700.1"),
+      getToken: async (_: unknown, options: { authKey: string }) => ({ token: options.authKey.startsWith("connector:linear:choose:new:") ? teamId : null }),
+    } as unknown as ToolContext);
+    assert.deepEqual(picked, { ok: true, status: "connected", service: "linear", account: "Team Shared Linear", scope: "team" });
 
     // Shared Slack channel: team connect still reports team account name.
     const sharedTeam = await tools.connector_connect.execute!(

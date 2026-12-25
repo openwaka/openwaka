@@ -1200,16 +1200,17 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const connected = scoped.filter((item) => item.status !== "expired");
           if (connected.length && !input.another) {
             // Resumed after the sign-in this call started: report the account it connected, and let eve settle that sign-in.
-            const target = { service: input.service, scope, chooseScope, callId: ctx.callId };
+            const target = { service: input.service, scope, callId: ctx.callId };
             let fresh: ConnectionAccount | undefined;
             if (!chatConnectBlocked(ctx)) {
               const getToken = ctx.getToken.bind(ctx);
-              const finished = await finishedSignIn(getToken, target);
+              // Someone who left the scope open picked it on the page, so the account now has a scope the call never named.
+              const finished = (!input.scope && await finishedSignIn(getToken, { ...target, chooseScope: true })) || await finishedSignIn(getToken, target);
               fresh = connected.find((item) => item.id === finished);
               added = Boolean(fresh);
               if (!fresh) {
                 for (const item of connected) {
-                  if (await finishedSignIn(getToken, { ...target, scope: item.scope, chooseScope: false, connectionId: item.id }) === item.id) {
+                  if (await finishedSignIn(getToken, { ...target, scope: item.scope, connectionId: item.id }) === item.id) {
                     fresh = item;
                     break;
                   }

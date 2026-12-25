@@ -1,7 +1,7 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture, schedule } from "./fixture";
-import { begin, execute, has, openSignIn, post, preview, question, reject, resume } from "./flows";
+import { begin, click, execute, has, openSignIn, post, preview, question, reject, resume } from "./flows";
 import { bounded, until } from "./observe";
 
 export default defineEval<typeof config>({
@@ -37,7 +37,11 @@ export default defineEval<typeof config>({
       const { openConnectLink } = await import("../../lib/connect-link");
       const link = openConnectLink((await openSignIn(f, card))?.pathname.split("/").at(-1) ?? "");
       f.check(link?.userId === f.alice.user && link.chooseScope === true, "only the requester gets the link, and picks there who can use the account");
-      await f.click(card, "waka_sign_in:cancel");
+      const open = structuredClone(card);
+      await f.sql("UPDATE chat_state_cache SET value = jsonb_set(value::jsonb, '{expiresAt}', '0')::text WHERE key_prefix = 'slack-sign-in-link'");
+      f.check(!await openSignIn(f, card) && !has(card, "waka_sign_in:open") && JSON.stringify(card.blocks).includes("link expired"),
+        "a card pressed after its link ran out says so");
+      await click(f, open, "waka_sign_in:cancel");
       await bounded(signIn.session.nextTurn(), "personal sign-in cancelled", f.signal);
       const team = await f.account("linear", "team");
       const alice = await f.account("linear", "alice");

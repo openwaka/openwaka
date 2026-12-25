@@ -1515,6 +1515,11 @@ async function openSlackSignIn(
 ) {
   const link = await readSlackSignInLink(interactionId);
   if (!link || press.teamId !== connection.slackTeamId) return;
+  if (link.expiresAt <= Date.now()) {
+    // Nothing else ends the card when its link runs out, so whoever presses it next does.
+    await deliverSlackSignInResponseUrl(press.responseUrl, slackSignInEndedCard({ ...link, ending: "expired" }), fetchSlack);
+    return;
+  }
   if (press.userId !== link.slackUserId) {
     await postSlackResponseNotice(press.responseUrl, REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
     return;

@@ -36,7 +36,8 @@ export default defineEval<typeof config>({
         const rows = await accounts(f, s.org, "linear");
         f.check(rows.length === 1 && rows[0].status === "active" && rows[0].ownerMemberId === null &&
           rows[0].connectedByUserId === s.alice.user &&
-          f.setup.connector.linkCount === before + 1 && resumed.turn.status === "completed", "single active team grant and resume");
+          f.setup.connector.linkCount === before + 1 && resumed.turn.status === "completed" &&
+          s.models.at(-1)!.input.includes('"status":"connected"'), "single active team grant, and the resumed call knows it was just connected");
         f.check(!s.messages.some(m => m.channel === s.rooms.room && m.user === s.users.bot && /\/connect\//.test(JSON.stringify(m))),
           "the finished card keeps no link");
         await stopWaiting(s, resumed);

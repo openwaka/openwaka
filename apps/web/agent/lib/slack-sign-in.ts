@@ -35,6 +35,8 @@ const SETTLED_CARD_PREFIX = "slack-sign-in-settled";
 const LINK_PREFIX = "slack-sign-in-link";
 const RESPONSE_URL_TTL_MS = 35 * 60 * 1000;
 const SETTLED_CARD_TTL_MS = 60 * 60 * 1000;
+/** Kept long after the link itself expired, so that pressing an old card can still say so. */
+const LINK_ROW_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type SlackSignInCancelPayload = {
   channelId: string;
@@ -255,6 +257,7 @@ export function slackSignInOpenCard(input: {
 /** A room card's link, kept on the server because anyone in the room can read what the card itself holds. */
 export type SlackSignInLink = {
   slackUserId: string; url: string; locale: Locale; scope: SignInScope; service: string; instructions?: string;
+  expiresAt: number;
   /** The dialog last opened for the person, to finish along with the card. */
   viewId?: string;
 };
@@ -272,9 +275,10 @@ export function slackSignInEndedModal(locale: Locale, ended: SlackSignInCardPayl
   return modalView(locale, ended.blocks);
 }
 
-export async function storeSlackSignInLink(interactionId: string, link: SlackSignInLink): Promise<void> {
+export async function storeSlackSignInLink(interactionId: string, input: Omit<SlackSignInLink, "expiresAt">): Promise<void> {
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND expires_at <= now()`);
-  const expiresAt = new Date(Date.now() + CONNECT_LINK_TTL_MS).toISOString();
+  const link: SlackSignInLink = { ...input, expiresAt: Date.now() + CONNECT_LINK_TTL_MS };
+  const expiresAt = new Date(Date.now() + LINK_ROW_TTL_MS).toISOString();
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES (${LINK_PREFIX}, ${interactionId}, ${JSON.stringify(link)}, ${expiresAt})

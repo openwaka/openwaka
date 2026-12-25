@@ -290,8 +290,8 @@ test("charges the member's web chat and notifies only once after a committed thr
   await spend("usage90", 180);
   await spend("usage100", 91);
   assert.deepEqual(notify.mock.calls.slice(1).map(call => call.arguments), [
-    { level: 70, remainingMicros: "270", usedMicros: "631", baselineMicros: "901" },
-    { level: 90, remainingMicros: "90", usedMicros: "811", baselineMicros: "901" },
+    { level: 70, remainingMicros: "270", baselineMicros: "901" },
+    { level: 90, remainingMicros: "90", baselineMicros: "901" },
     { level: 100, remainingMicros: "0" },
   ].map(alert => [{ organizationId: orgId, alertOnly: true, alert }]));
   const chats = await db.query.chat.findMany({ where: { organizationId: orgId }, columns: { platform: true, channelId: true, threadRootId: true } });

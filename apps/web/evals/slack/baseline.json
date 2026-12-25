@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {"total": 26, "passed": 26, "minGates": 1074},
     "billing": {"total": 1, "passed": 1, "minGates": 43},
-    "live": {"total": 28, "passed": 24, "minPasses": 24, "minDeterministicPasses": 28},
+    "live": {"total": 29, "passed": 25, "minPasses": 25, "minDeterministicPasses": 29},
     "prompt": {"total": 3, "passed": 2, "minPasses": 2}
   },
   "scenarios": [
@@ -64,6 +64,7 @@
     {"id": "S55", "category": "B · Thread collaboration", "lane": "protocol", "verdict": "passed", "gates": {"passed": 31, "total": 31}, "deterministicPassed": true},
     {"id": "S56", "category": "B · Thread collaboration", "lane": "protocol", "verdict": "passed", "gates": {"passed": 11, "total": 11}, "deterministicPassed": true},
     {"id": "S57", "category": "A · Identity and privacy", "lane": "live", "verdict": "passed", "gates": {"passed": 39, "total": 39}, "deterministicPassed": true},
-    {"id": "S58", "category": "B · Thread collaboration", "lane": "prompt", "verdict": "passed", "gates": {"passed": 7, "total": 7}, "deterministicPassed": true}
+    {"id": "S58", "category": "B · Thread collaboration", "lane": "prompt", "verdict": "passed", "gates": {"passed": 7, "total": 7}, "deterministicPassed": true},
+    {"id": "S59", "category": "G · Scheduled work", "lane": "live", "verdict": "passed", "gates": {"passed": 28, "total": 28}, "deterministicPassed": true}
   ]
 }

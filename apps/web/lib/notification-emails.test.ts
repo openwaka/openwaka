@@ -30,6 +30,8 @@ const NOTICES: Notice[] = [
   { kind: "task_failed", task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
   { kind: "task_unread", task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
   { kind: "skill_submitted", team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
+  { kind: "account_connected", accountKind: "ads", team: "Tea <Co>", member: "Ana <x>", service: "Meta Ads", account: "Work <inbox>", again: false },
+  { kind: "account_connected", accountKind: "social", team: "Tea <Co>", member: "Ana <x>", service: "TikTok", account: "@acme", again: true },
   { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
   { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },
   { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: "Add <an> example" },

@@ -1,3 +1,4 @@
+import type { AccountKind } from "./connected-account-copy";
 import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
 import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
@@ -86,6 +87,16 @@ const GOAL_PLAN = /<!--waka-goal:[\w-]+\.([\w-]+)--> *\n/;
 /** Opens the message that holds a skill waiting for this admin. The page shows the live draft in its place. */
 export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
 export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
+
+/** Opens the message that tells an admin about an ad or social account someone connected. The page adds the Disconnect button. */
+export const connectedAccountMarker = (kind: AccountKind, id: string) => `<!--waka-connected-account:${kind}:${id}-->`;
+export function connectedAccountOf(text: string): { kind: AccountKind; id: string } | undefined {
+  const [, kind, id] = /^<!--waka-connected-account:(ads|social):(\w+)-->/.exec(text.trimStart()) ?? [];
+  return id ? { kind: kind as AccountKind, id } : undefined;
+}
+
+/** A card for this admin that is not part of the conversation. */
+export const isAdminCard = (text: string) => skillReviewId(text) !== undefined || connectedAccountOf(text) !== undefined;
 
 /** The session of the browser that works right now, from a reply as it streams. */
 export const workingBrowser = (text: string) => /<!--waka-browser:([^>]*)-->$/.exec(text)?.[1];
@@ -477,7 +488,7 @@ export function withAsides<T extends { id: string; text: string; colleague: bool
 }
 
 /** A result or card that Waka posts in the chat without being asked there. */
-const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skillReviewId(text) !== undefined;
+const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isAdminCard(text);
 
 /**
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { createEventTrigger, db, eventTriggers, listConnectionAccounts } from "@waka/db";
+import { createEventTrigger, db, eventTriggers, isBuiltInSource, listConnectionAccounts } from "@waka/db";
 import { z } from "zod";
 import { chatConnectSummary } from "../../lib/api/catalog-connection";
 import { appProject, createSubscription, syncSubscription } from "../../lib/app-subscriptions";
@@ -27,9 +27,10 @@ export async function listAppTriggers(actor: Actor, service: string) {
 }
 
 export async function planAppTrigger(actor: Actor, input: AppInput, reuse = false) {
-  if (!process.env.OOMOL_WEBHOOK_SECRET?.trim()) throw new Error("Set up the project webhook before creating app triggers.");
   const { sources } = await eventTriggers(actor);
   const existing = input.sourceId && sources.find(s => s.id === input.sourceId && s.canManage && s.kind === "app" && (!s.personal || actor.privateChat));
+  if (isBuiltInSource(existing || { appTriggerId: input.triggerId })) throw new Error("Create a separate page watch in chat without a source ID or goal.");
+  if (!process.env.OOMOL_WEBHOOK_SECRET?.trim()) throw new Error("Set up the project webhook before creating app triggers.");
   if (input.sourceId && !existing) throw new Error("App source unavailable.");
   const connectionId = existing ? existing.connectionId : input.connectionId;
   const triggerId = existing ? existing.appTriggerId : input.triggerId;

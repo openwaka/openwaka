@@ -139,7 +139,7 @@ test("the range compares only cases that every run graded", () => {
 
 test("a selection names suites or cases that their runner accepts", () => {
   assert.deepEqual(plan([], true).map(item => [item.suite, item.ids.length, item.expected.length]), [["slack", 0, 32], ["user-cases", 0, 32], ["everyday", 0, 24], ["workflows", 0, 24], ["core", 0, 24]]);
-  assert.equal(plan([], false).flatMap(item => item.expected).length, 133);
+  assert.equal(plan([], false).flatMap(item => item.expected).length, 134);
   assert.deepEqual(plan(["core/C31", "core/C29"], true), [{ suite: "core", ids: ["C31", "C29"], expected: ["core/C31", "core/C29"] }]);
   for (const names of [["other"], ["core/C01"], ["core/"], ["slack/S01"], ["core", "core"], ["core", "core/C29"], ["core/C29", "core"], ["core/C29", "core/C29"]])
     assert.throws(() => plan(names, true), names.join(" "));

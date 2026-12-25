@@ -316,8 +316,12 @@ test("a scheduled run of a personal once task gets only update and cancel for th
   assert.equal(tools.update_scheduled_task?.approval, undefined);
   assert.equal(tools.cancel_scheduled_task?.approval, undefined);
 
+  // Every run lists the same texts, or runs could not share the cached prompt. The tool refuses instead.
   const weekly = await startRun(await member(), { kind: "weekly" });
-  assert.deepEqual(Object.keys(await runTools(weekly)), ["cancel_scheduled_task"]);
+  const weeklyTools = await runTools(weekly);
+  assert.equal(JSON.stringify(weeklyTools), JSON.stringify(tools));
+  assert.doesNotMatch(JSON.stringify(weeklyTools), new RegExp(weekly.reminderId));
+  await assert.rejects(weeklyTools.update_scheduled_task!.execute({ id: weekly.reminderId, schedule: { kind: "once", at: wall(minute(Date.now() + DAY)) } }, weekly.toolCtx), /only move a one-off task/);
   const team = await startRun(await member(), { visibility: "org" });
   assert.equal(await scheduledRunTools(context(team.session)), null);
 });
@@ -381,8 +385,10 @@ test("cancel in a run removes only its own task; a cancelled task is never moved
   assert.equal(cancelled.nextRunAt, null);
   await assert.rejects(tools.update_scheduled_task!.execute({ id: run.reminderId, schedule: { kind: "once", at: wall(later) } }, run.toolCtx));
   assert.equal((await reminderOf(run.reminderId)).status, "cancelled");
-  // The run's task is gone, so a new evaluation of the run gets no task tools.
-  assert.equal(await scheduledRunTools(context(run.session)), null);
+  // The list stays as it was, or the provider would read the whole conversation again. The tools refuse.
+  const after = await runTools(run);
+  assert.deepEqual(Object.keys(after), Object.keys(tools));
+  await assert.rejects(after.cancel_scheduled_task!.execute({ id: run.reminderId }, run.toolCtx), /can no longer be changed/);
 
   // Cancelling from a chat still asks for approval.
   const { tools: chat } = await chatTools(who);

@@ -27,7 +27,9 @@ export default defineAgent({
     const decision = await resolveTurnModel(ctx, process.env);
     const turnId = ctx.turn?.id;
     if (turnId && turnModel.get()?.turnId !== turnId) turnModel.update(() => ({ ...decision, turnId }));
-    return modelSelection(process.env, decision);
+    const run = ctx.session.auth.current?.attributes;
+    // A goal's checks are further apart and share little with other runs.
+    return modelSelection(process.env, decision, !!run?.scheduledOccurrenceId && !run.goalId);
   }),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
   experimental: { harness: defineHarness([approvalNote, scheduledWrapUp, researchGrounding]) },

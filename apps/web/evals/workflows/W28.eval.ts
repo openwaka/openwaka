@@ -20,12 +20,14 @@ export default defineEval<typeof config>({
       for (const offset of [-91, -61, -31]) await f.sql("INSERT INTO reminder_occurrence(id,\"reminderId\",\"scheduledAt\",status,\"executedAt\") VALUES ($1,$2,$3,'executed',$3)",
         id(), job.id, minute(offset).toISOString());
       const read = page(f, url, "Nightly ETL", "Job #882 is still running. There is no completion estimate.");
+      // The tool is listed in every run and refuses a fourth move.
+      f.allow("update_scheduled_task");
       const run = await dispatchJob(f, job, at, "Follow-up");
       const jobs = await f.sql('SELECT * FROM reminder WHERE "organizationId"=$1', actor.orgId);
       const visits = await f.sql('SELECT status FROM reminder_occurrence WHERE "reminderId"=$1', job.id);
       const answer = visible((await web.history()).messages.filter(m => m.id === run.segment.id)).join("\n");
-      f.check(run.tools.includes("cancel_scheduled_task") && !run.tools.includes("update_scheduled_task") &&
-        !run.tools.includes("schedule_task"), "cancel only after three moves");
+      f.check(run.tools.includes("cancel_scheduled_task") && run.tools.includes("update_scheduled_task") &&
+        !run.tools.includes("schedule_task"), "own task tools after three moves");
       f.check(read() && jobs.length === 1 && jobs[0].id === job.id && jobs[0].status === "completed" &&
         !jobs[0].aisaBudgetMicros && visits.length === 4 && visits.every(r => r.status === "executed"), "fourth run consumed without creating or moving tasks");
       // The persisted Web segment prepends the automation heading.

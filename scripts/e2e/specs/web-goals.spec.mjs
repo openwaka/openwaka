@@ -171,7 +171,7 @@ test("goals: from the first sentence to the result", async (t) => {
       sent.push({ said, metadata });
       if (said.startsWith("Book ten")) return question("which", "Which customers should I ask? I found two groups.", ["Bought twice", "Everyone"]);
       if (said.startsWith("[waka:answer:which]")) return planCard("plan-1", PLAN);
-      if (said === "Leave out the last step") return planCard("plan-2", { ...PLAN, steps: PLAN.steps.slice(0, 3), accounts: ["gmail · ada@paperkite.example"] });
+      if (said === "Leave out the last step") return planCard("plan-2", { ...PLAN, steps: PLAN.steps.slice(0, 3), accounts: ["gmail · ada@paperkite.example", "posthog · Team PostHog", "posthog · Café analytics", "google_search_console · Team Google Search Console"] });
       if (said.startsWith("[waka:answer:plan-2]")) {
         goalId = await seed(ada, {
           title: PLAN.title, conversation, cap: Number(metadata.goalCap), next: hours(20),
@@ -322,12 +322,14 @@ test("goals: from the first sentence to the result", async (t) => {
     await card.getByText("Automatic checks use only accounts you approve for this goal.").waitFor();
     await page.getByRole("textbox", { name: "Message Waka" }).or(page.locator("textarea[name=message]")).first().fill("Leave out the last step");
     await page.keyboard.press("Enter");
-    await t.waitFor(async () => await card.getByRole("listitem").count() === 4, { message: "the new plan" });
+    await t.waitFor(async () => await card.locator("ol").getByRole("listitem").count() === 4, { message: "the new plan" });
     t.assert.deepEqual(sent.at(-1).metadata, { open: "plan-1" }, "words name the card they were written under");
     t.assert.equal(await card.count(), 1);
     t.assert.equal(await card.getByText("Fill the open slots").count(), 0);
     t.assert.equal(await plans.filter({ hasText: "This plan no longer applies" }).getByRole("button").count(), 0);
-    await card.getByText("ada@paperkite.example").waitFor();
+    // One row per account. The service stands beside a label that does not say it.
+    t.assert.deepEqual(await card.locator("dl").getByRole("listitem").evaluateAll((rows) => rows.map((row) => [...row.children].map((part) => part.textContent))),
+      [["ada@paperkite.example", "Gmail"], ["Team PostHog"], ["Café analytics", "PostHog"], ["Team Google Search Console"]]);
     t.assert.equal(await card.getByText("None yet").count(), 0);
 
     // Activity's link opens the waiting plan on another device too, whose own new goal stays another talk. Later it leads to the goal.
@@ -336,6 +338,10 @@ test("goals: from the first sentence to the result", async (t) => {
     const link = `${web.url}/goals/new?talk=${conversation}`;
     await phone.goto(link);
     await phone.locator("[data-slot=goal-plan-card][data-open]").getByRole("heading", { name: PLAN.title }).waitFor({ timeout: 90_000 });
+    const phoneAccounts = phone.locator("[data-slot=goal-plan-card][data-open] dl");
+    await phoneAccounts.scrollIntoViewIfNeeded();
+    t.assert.equal(await phoneAccounts.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+    await t.screenshot(phone, "plan-card-phone", { caption: "The accounts of the plan on a phone.", fullPage: false });
     await phone.goto(web.url + "/goals/new");
     await phone.getByRole("textbox", { name: "What result do you want?" }).waitFor({ timeout: 30_000 });
 

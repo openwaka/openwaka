@@ -30,6 +30,7 @@ Emails to team admins:
 
 - When someone joins the team with the invite link.
 - When a team connected account expires.
+- When someone connects an [ad](ad-campaigns.md) or [social media](social-media.md) account for the team and Waka cannot tell you by Slack DM.
 - Billing: payment received (plan credits or a top-up), a failed renewal, a reminder about a day before an unpaid renewal's grace period ends, a subscription that ended, top-up invoices and reminders, budget and usage alerts, and members' requests for more credits.
 
 ## Availability and prerequisites

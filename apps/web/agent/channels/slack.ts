@@ -655,6 +655,8 @@ function senderProfile(key: string, lookup: () => Promise<SlackUserInfo>) {
 // Eve's synchronous card renderer receives a session view but no channel state. Scope the
 // pending locales to each render, including answer previews and settlement after a replay.
 const renderingApprovals = new AsyncLocalStorage<ApprovalUxState["wakaPendingApprovals"]>();
+/** The DM Slack opened for a card that Eve addressed by user ID, which no link to the card accepts. */
+const openedDms = new WeakMap<object, string>();
 
 const COLLEAGUE_WAITING: Record<Locale, (user?: string, card?: string) => string> = {
   en: (user, card) => `I'm waiting for ${user ?? "someone else"} to finish a step here.${card ? ` <${card}|See it>` : ""} If yours can't wait, mention me in a new thread.`,
@@ -1068,6 +1070,7 @@ const slack = slackChannel({
         await renderingApprovals.run(state.wakaPendingApprovals, next);
         const cards = (ctx.channel.state as { interactionCards?: { channelId: string; ts: string; requests: { interactionId: string }[] }[] }).interactionCards;
         const card = cards?.find(card => card.ts && card.requests.some(item => item.interactionId === event.data.interactionId));
+        if (card && !/^[CDG]/.test(card.channelId)) card.channelId = openedDms.get(state) ?? card.channelId;
         if ((request.kind === "approval" || request.kind === "budget") && card) {
           approvalShown(state, ctx.session, event.data.interactionId, fallback);
           approvalPresentation(attrs, "slack", event.data.interactionId);
@@ -1478,6 +1481,7 @@ slackAdapter["interaction.opened"] = async (event, ctx) => {
     if (toReviewer && operation === "chat.postMessage" && response.ok === true &&
         typeof response.channel === "string" && response.channel.startsWith("D")) {
       resolvedDmChannelId = response.channel;
+      openedDms.set(ctx.state, response.channel);
     }
     return response;
   };

@@ -100,7 +100,8 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
       return Response.json({ ok: false, error: "channel_not_found" });
     }
     switch (operation) {
-      case "chat.getPermalink": return Response.json({ ok: true, permalink });
+      // Slack links to a message by its channel, never by the ID of the person in a DM.
+      case "chat.getPermalink": return Response.json(/^[CDG]/.test(fields.channel) ? { ok: true, permalink } : { ok: false, error: "channel_not_found" });
       case "chat.postMessage":
         if (fields.channel === channelId && channelId !== "DPREVIEW") {
           for (const [, docId] of (fields.markdown_text ?? "").matchAll(/\/p\/([a-f0-9-]+)/g)) {

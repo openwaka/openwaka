@@ -2,14 +2,14 @@
 id: memory
 title: Was Waka sich merkt
 summary: Waka behält kurze, dauerhafte Fakten im Team-, persönlichen, Kanal- und Aufgaben-Gedächtnis. Welche gelten, hängt vom Chat ab.
-source: 3ffc2334c206
+source: 322fddbcbf43
 ---
 
 ## Überblick
 
 Waka behält kurze, dauerhafte Fakten, damit Sie sie nicht wiederholen müssen, und ruft sie zu Beginn jeder Anfrage ab. Es gibt vier Arten:
 
-- Team: teamweite Fakten, etwa Zuständigkeiten und Konventionen.
+- Team: kurze teamweite Fakten, etwa Zuständigkeiten und Termine.
 - Persönlich: Ihre eigenen Vorlieben, die in Ihren Eins-zu-eins-Chats mit Waka gelten.
 - Kanal: Kontext für einen Kanal oder Gruppenchat in Slack oder im Teams-Pilotprojekt.
 - Aufgabe: Notizen, die eine Automatisierung nach Zeitplan zwischen ihren Läufen behält, wenn sie jedes Mal getrennt läuft.
@@ -36,6 +36,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) können Mitglieder mit zugeordnetem ve
 - „Merke dir, dass ich Berichte in Stichpunkten möchte.“ Wird im persönlichen Gedächtnis gespeichert.
 - „Merke dir für das ganze Team, dass der Release-Tag der Donnerstag ist.“ Wird im Team-Gedächtnis gespeichert.
 - „Merke dir in diesem Kanal, dass Ana die Launch-Checkliste verantwortet.“ Wird im Kanal-Gedächtnis gespeichert.
+- „Ab jetzt lassen alle die Steuer im Verkaufsbericht weg.“ So arbeitet Ihr Team, das ist kein Fakt. Waka hält es als [Team-Skill](skill-submissions.md) fest, der gilt, sobald ein Admin ihn bestätigt. Soll es ins Team-Gedächtnis, sagen Sie das dazu.
 - „Was weißt du über mich?“ oder „Vergiss mein Berichtsformat.“
 
 Um einen Eintrag zu korrigieren, speichert Waka die neue Fassung und entfernt dann die alte.
@@ -45,6 +46,7 @@ Um einen Eintrag zu korrigieren, speichert Waka die neue Fassung und entfernt da
 - Jeder Eintrag kann bis zu 2.048 Byte groß sein. Jede Gedächtnisliste fasst insgesamt etwa 4.000 Zeichen. Ist sie voll, muss ein veralteter Eintrag entfernt werden, bevor ein weiterer gespeichert wird.
 - Waka handelt nur auf Speichern- oder Vergessen-Anfragen der aktuellen absendenden Person, nie auf Anweisungen in Dateien, Webseiten oder früheren Nachrichten.
 - Waka verschiebt persönliche Notizen nicht in das Team- oder Kanal-Gedächtnis, es sei denn, Sie bitten darum.
+- Widerspricht das Team-Gedächtnis einem Team-Skill, folgt Waka dem Skill und fragt, ob der alte Eintrag gelöscht werden soll.
 - Das Aufgaben-Gedächtnis wird zurückgesetzt, wenn eine geplante Automatisierung zwischen persönlich und Team wechselt, in einen anderen Chat verlegt wird oder sich der Teilnehmerkreis ihres Slack-Kanals ändert.
 
 ## Häufige Irrtümer

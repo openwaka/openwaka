@@ -994,6 +994,7 @@
   "remindersResultSaved": "Ergebnis gespeichert. Erneutes Senden wiederholt den Lauf nicht und kostet kein Guthaben.",
   "remindersResultUnknown": "Das Ergebnis ist möglicherweise ganz oder teilweise angekommen. Prüfen Sie den Chat.",
   "remindersResendFailed": "Das Ergebnis konnte nicht gesendet werden. Prüfen Sie das Ziel und Ihre Zugriffsrechte.",
+  "remindersResendReview": "Der Entwurf liegt in der Slack-DM der Person, die die Aufgabe erstellt hat. Er wird nach der Freigabe gepostet.",
   "remindersRunStatusExecuted": "Ausgeführt",
   "remindersRunStatusClaimed": "Läuft",
   "remindersRunStatusSucceeded": "Ausgeführt",

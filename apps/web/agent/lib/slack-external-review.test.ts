@@ -1495,6 +1495,29 @@ test("a channel task that failed in a deleted thread tells its creator in their 
   assert.match(dms[0]!, /out of credits/);
 });
 
+test("sending a result again whose draft never arrived sends the creator a new draft", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.members.push("USENDER");
+  const { auth, reminder } = await startChannelTask(f, "preview");
+  creatorDms(t);
+  f.failNext("chat.postMessage");
+  await f.reply("Team digest");
+  await f.settle();
+  const { scheduledSegmentId, scheduledOccurrenceId } = auth.attributes as Record<string, string>;
+  const segment = () => db.query.message.findFirst({ where: { id: scheduledSegmentId }, columns: { status: true, error: true, parts: true } });
+  const resend = () => resendResult({ organizationId: f.orgId, userId: f.userId, role: "member" }, reminder.id, scheduledOccurrenceId!);
+  f.failNext("chat.postMessage");
+  assert.deepEqual(await resend(), { ok: true, status: "failed" });
+  assert.equal(refusedResultOf((await segment())!.parts), "Team digest", "the result stays saved while no draft arrives");
+  assert.deepEqual(await resend(), { ok: true, status: "awaiting_approval" });
+  assert.deepEqual(await segment(), { status: "done", error: null, parts: [] });
+  f.privateOnly();
+  await (await f.click(post)).finished;
+  assert.equal(f.writes().length, 1);
+  assert.match(f.writes()[0].fields.markdown_text, /^Team digest/);
+});
+
 test("Slack reasoning and narration content.completed events reuse turn.started audience while final replies still check live", async t => {
   const f = await fixture(t, "en", false, "CINTERNAL");
   const infoCallsBefore = f.all("conversations.info").length;

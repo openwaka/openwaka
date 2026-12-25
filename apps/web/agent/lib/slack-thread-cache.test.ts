@@ -258,6 +258,8 @@ test("hydrates complete threads once, keeps truncated has_more threads unhydrate
     repliesCalls++;
     const params = new URLSearchParams(String(init?.body ?? ""));
     if (params.get("ts") === oldRoot) {
+      // Answer late enough for the second caller to find this request in flight, not its saved result.
+      await new Promise(resolve => setTimeout(resolve, 250));
       return new Response(JSON.stringify({
         ok: true,
         messages: [

@@ -8,6 +8,11 @@ export function localeTag(locale: Locale): string { return locale === "zh" ? "zh
 export function shortDay(date: Date, timeZone: string, locale: Locale): string {
   return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : localeTag(locale), { day: "numeric", month: "short", timeZone }).format(date);
 }
+/** How often something repeats, in its largest whole unit: "10 minutes", "1 hour", "7 days". */
+export function intervalText(minutes: number, locale: Locale): string {
+  const [value, unit] = minutes % 1440 === 0 ? [minutes / 1440, "day"] : minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];
+  return new Intl.NumberFormat(localeTag(locale), { style: "unit", unit, unitDisplay: "long" }).format(value);
+}
 export function htmlLanguage(locale: Locale): string { return locale === "zh" ? "zh-Hans" : locale; }
 
 export const LOCALE_COOKIE_KEY = "waka_locale";

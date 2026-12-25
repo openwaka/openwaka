@@ -1,7 +1,7 @@
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 
-import { webThreadId } from "./chat";
+import { parseWebThreadId, webConversationThreadId } from "./chat";
 import type { Database } from "./client";
 import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
@@ -87,7 +87,8 @@ export async function mergeMember(
   const chat = tables.chat;
   const chats = await tx.select().from(chat).where(and(eq(chat.organizationId, organizationId), eq(chat.threadRootId, from.memberId)));
   for (const row of chats) {
-    const channelId = row.channelId === webThreadId(from.memberId) ? webThreadId(to.memberId) : row.channelId;
+    const web = parseWebThreadId(row.channelId);
+    const channelId = web?.memberId === from.memberId ? webConversationThreadId(to.memberId, web.conversation) : row.channelId;
     const existing = await tx.query.chat.findFirst({
       where: { organizationId, platform: row.platform, channelId, threadRootId: to.memberId }, columns: { id: true },
     });

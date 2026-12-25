@@ -62,7 +62,7 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
     if (token) {
       const { sendSetup } = await import("../tools/event_triggers");
       const { setupUrl, ...status } = await sendSetup(owner, created.sourceId, token);
-      return { ...created, ...status, sentToPrivateWebChat: !!setupUrl };
+      return { ...created, ...status, sentToMainWebChat: !!setupUrl };
     }
     return created;
   } };

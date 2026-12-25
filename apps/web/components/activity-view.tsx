@@ -99,7 +99,7 @@ function ApprovalRow({ item }: { item: ActivityApproval }) {
   if (item.channel === "web") {
     return (
       <Row icon={<Tile><MessageCircle className="size-[18px]" strokeWidth={1.7} /></Tile>} title={item.title} meta={[t("activityWebChat"), time]}
-        actions={<PageLink href="/chat" label={t("activityOpenChat")} title={item.title} item="approval" />} />
+        actions={<PageLink href={item.url ?? "/chat"} label={t(item.url ? "activityViewGoal" : "activityOpenChat")} title={item.title} item="approval" />} />
     );
   }
   const label = t("activityOpenIn", { app: appName(item.channel) });
@@ -124,7 +124,7 @@ function GoalRow({ item }: { item: ActivityGoal }) {
     <Row
       icon={<WakaMark className="size-10 shrink-0" />}
       title={item.title}
-      meta={["Slack", item.direct ? t("goalsDirect") : item.room ? `#${item.room}` : null]}
+      meta={item.app === "web" ? [t("activityWebChat")] : ["Slack", item.direct ? t("goalsDirect") : item.room ? `#${item.room}` : null]}
       actions={<PageLink href={`/goals/${item.id}`} label={t("activityViewGoal")} title={item.title} item="goal" />}
     >
       <p className="mt-2 w-fit max-w-full rounded-2xl rounded-tl-sm bg-muted px-4 py-2 text-md font-medium break-words whitespace-pre-line text-foreground">

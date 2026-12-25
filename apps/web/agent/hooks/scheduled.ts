@@ -5,7 +5,7 @@ import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
 import { startSteps, stepRequested, stepSettled, stepsOf, stepsRecovered, stepsWaiting, trackSteps } from "../lib/run-steps";
 import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp, recordToolUse } from "../lib/scheduled-result";
-import { isSlackGoalWake } from "../lib/slack-auth";
+import { isGoalWake } from "../lib/goal-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
 import { keepStoppedRun } from "../lib/stopped-run";
@@ -70,7 +70,7 @@ export default defineHook({
       const auth = ctx.session.auth.current;
       const segmentId = auth?.attributes.scheduledSegmentId;
       if (typeof segmentId !== "string") return;
-      if (isSlackGoalWake(auth) && !ctx.session.parent) await settleGoal(ctx.session.auth, event.data.outcome !== "completed");
+      if (isGoalWake(auth) && !ctx.session.parent) await settleGoal(ctx.session.auth, event.data.outcome !== "completed");
       // Channels claim failures in failScheduledRun so the handler that wins can send the notice.
       // Web and Teams settle delivery and quiet turns in their channel handlers.
       if (event.data.outcome === "completed" && auth?.authenticator !== "waka-web" && auth?.authenticator !== "waka-teams") {
@@ -81,7 +81,7 @@ export default defineHook({
       if (stepsOf(segmentId)?.steps.some(step => !NOT_WORK.test(step.name))) await recordToolUse(segmentId);
       // Before the session ends, because its steps go with it.
       if (!ctx.session.parent) await keepStoppedRun(segmentId, event.data.outcome === "completed" ? null : event.data.error?.code ?? "eve_turn_cancelled");
-      // Task-mode runs retire their own session. Goals share the interactive Slack thread.
+      // Task-mode runs retire their own session. Goals share their interactive thread.
       if (isIsolatedScheduledAuth(auth)) ctx.end("Scheduled run settled.");
     },
     async "interaction.settled"({ data }, ctx) {
@@ -98,7 +98,7 @@ export default defineHook({
           return;
         }
         const id = auth.attributes.scheduledSegmentId;
-        if (isSlackGoalWake(auth) && typeof id === "string") {
+        if (isGoalWake(auth) && typeof id === "string") {
           await recordScheduledOutcome(id, "partial");
           await finishScheduledRun(id, null);
           await settleGoal(ctx.session.auth);
@@ -116,7 +116,8 @@ export default defineHook({
       // The posted approval completes the scheduler receipt. Eve keeps the call and the turn open.
       const onlyApprovals = data.awaiting.length > 0 &&
         data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval");
-      if (isSlackGoalWake(auth) && onlyApprovals) return;
+      if (isGoalWake(auth) && (onlyApprovals || (auth.authenticator === "waka-web" &&
+          data.awaiting.every(({ interactionId }) => ["approval", "question"].includes(interaction(ctx.view, interactionId)?.request.kind ?? ""))))) return;
       // Web chat shows the card, and the comment says so.
       if (commentRun(ctx.session.auth) && onlyApprovals) return;
       const segment = auth.attributes.scheduledSegmentId;

@@ -4,7 +4,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
-import { listGoals, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
+import { claimGoalGrants, listGoals, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createReminder, db, ensureChat, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
 import { approvedAlways } from "../../lib/connector-approval-target";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
@@ -16,7 +16,8 @@ import { goalActor, goalMayRun } from "./goals";
 import slack from "../channels/slack";
 import goalsHook from "../hooks/goals";
 import scheduledHook from "../hooks/scheduled";
-import { isSlackGoalWake, slackSessionAddress } from "./slack-auth";
+import { isGoalWake } from "./goal-auth";
+import { slackSessionAddress } from "./slack-auth";
 import { needsUserApproval } from "./tool-support";
 import { scheduledAuth, scheduledSessionAddress, dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
@@ -448,7 +449,7 @@ async function goalWake(f: Awaited<ReturnType<typeof slackWorkspace>>, event: bo
   const connection = await db.query.slackConnection.findFirst({ where: { organizationId } });
   assert.ok(connection);
   const goal = await db.query.reminder.findFirst({ where: { organizationId, capMicros: { isNotNull: true } } }) ??
-    await startGoal({ organizationId, userId, memberId, teamId: connection.slackTeamId, threadId },
+    await startGoal({ app: "slack", organizationId, userId, memberId, teamId: connection.slackTeamId, threadId },
       { title: "Reply", instruction: "Review an order", capMicros: BigInt(10000), plan: ["Check"] });
   type Auth = Awaited<ReturnType<typeof scheduledAuth>>;
   const received: Auth[] = [];
@@ -481,7 +482,7 @@ async function goalWake(f: Awaited<ReturnType<typeof slackWorkspace>>, event: bo
   assert.ok(current);
   const extra = current.attributes as Record<string, string>;
   const target = { platform: "slack" as const, organizationId, userId, memberId, threadId, chatRowId: extra.scheduledChatId };
-  assert.ok(isSlackGoalWake(current));
+  assert.ok(isGoalWake(current));
   assert.equal(scheduledSessionAddress("slack", threadId, current, connection), slackSessionAddress(threadId, connection, owner.attributes));
   return { current, owner, extra, target, eventRunId };
 }
@@ -580,7 +581,7 @@ test("Eve queues DM text and other wakes behind the card, and a shared channel c
   const threadId = "CPUBLIC:123.456";
   await assert.rejects(scheduledAuth({ ...target, threadId }, "org", { ...extra, threadId, goalId: "goal" }), /slack_member_unavailable/);
   const shared = (await scheduledToolsContext(f, threadId)).ctx.session.auth.current;
-  assert.equal(isSlackGoalWake(shared), false);
+  assert.equal(isGoalWake(shared), false);
   assert.match(JSON.stringify(needsUserApproval({ current: shared })), /denied/);
 });
 
@@ -642,5 +643,77 @@ for (const named of [false, true]) test("Shared goal uses only creator-approved 
     assert.equal(await goalMayRun({ current }), false);
     assert.equal((await listGoals(actor))[0].status, "paused");
     assert.equal(calls.length, 2);
+  });
+});
+
+for (const named of [false, true]) test("main web chat transfers only grants on the start card, reviewed: " + named, async t => {
+  const { f, ctx, action, calls, connectionId, review } = await setup(t, true);
+  process.env.WAKA_FLAG_WEB_GOALS = f.orgId;
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, f.orgId));
+  const mainAuth = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const main = { ...ctx, session: { ...ctx.session, auth: { current: mainAuth, initiator: mainAuth } } };
+  const evaluate = eve("#dynamic/definition.js").dynamicEvaluate(goals);
+  const { goal } = await evaluate(main);
+  const choices = await goal.execute({ action: "read", service: "shop" }, main);
+  assert.deepEqual(choices, { goals: [], accounts: [{ connectionId, scope: "personal", label: "Store" }] });
+  const input = { action: "start", title: "Orders", doneWhen: "All confirmed", plan: ["Review orders"],
+    capCredits: 50, visibility: "org", connectionIds: named ? [choices.accounts[0].connectionId] : [] };
+  const card = approvalCard(goal, input, main);
+  await assert.rejects(card.unapproved);
+  const prompt = await card.approve();
+  assert.equal(prompt.includes("shop · Store"), named);
+  assert.match(prompt, /whole team/);
+  await assert.rejects(card.execute({ ...input, visibility: "personal" }), /changed/);
+  const fresh = approvalCard(goal, input, main);
+  await fresh.approve();
+  const result = await fresh.execute();
+  const row = await db.query.reminder.findFirst({ where: { organizationId: f.orgId }, with: { chat: true } });
+  assert.ok(row?.chat);
+  assert.equal(result.path, "/goals/" + row.id);
+  assert.equal(row.visibility, "org");
+  assert.notEqual(row.chat.channelId, webThreadId(f.memberId));
+  assert.equal((await goal.execute({ action: "read" }, main)).goals[0].path, result.path);
+  for (const request of [{ action: "pause" }, { action: "accounts", service: "shop" }, { action: "authorize", connectionId }]) {
+    const refused = await goal.execute(request, main);
+    assert.ok(refused.error);
+    assert.equal(refused.goals[0].path, result.path);
+    assert.equal(refused.accounts, undefined);
+  }
+  process.env.WAKA_FLAG_WEB_GOALS = "0";
+  assert.equal(await evaluate(main), null);
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+  const current = jobs[0].auth;
+  assert.equal(current.principalId, f.userId);
+  assert.equal(scheduledSessionAddress("web", row.chat.channelId, current), row.chat.channelId);
+  const wake = { ...ctx, session: { ...ctx.session, id: randomUUID(), auth: { current, initiator: current } } } as unknown as ToolContext;
+  const actor = await goalActor(wake.session.auth);
+  assert.ok(actor?.wakeId);
+  assert.deepEqual(await claimGoalGrants({ ...actor, userId: "other" }), []);
+  assert.ok((await evaluate(wake)).goal);
+  await contextStorage.run(new ContextContainer(), async () => {
+    await goalsHook.events["turn.started"]!({} as never, wake as never);
+    assert.deepEqual(await claimGoalGrants(actor), []);
+    const lookup = { actionId: read, scope: "personal" as const };
+    if (!named) {
+      await assert.rejects(async () => action.execute(lookup, wake), /No account|not connected|account is available/);
+      assert.equal(calls.length, 0);
+      return;
+    }
+    await action.execute(lookup, wake);
+    const owner = memberAuth("waka-web", f, { webThreadId: actor.threadId });
+    const outbound = review(action, message, wake);
+    assert.equal(await outbound.request(), "user-approval");
+    const pending = [{ interactionId: outbound.interactionId }];
+    assert.equal(activeStepAdmission({ auth: owner, answers: pending }, current, pending), "answer");
+    assert.equal(activeStepAdmission({ auth: { ...current, issuer: "next" }, message: "check", turnPolicy: "queue" }, current, pending), "queue");
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    t.mock.timers.tick(26 * 3_600_000);
+    assert.equal((await outbound.respond({}, mainAuth)).status, "rejected");
+    assert.equal((await outbound.respond({}, { ...owner, principalId: "peer" })).status, "rejected");
+    assert.equal((await outbound.respond({}, owner)).status, "allowed");
+    await action.execute(message, outbound.approved);
+    await assert.rejects(async () => action.execute(message, outbound.approved), /fresh approval/);
+    assert.equal(calls.length, 2, "one read and one approved send");
   });
 });

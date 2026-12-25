@@ -19,6 +19,7 @@ import {
   isValidDocAttachmentName,
   listDocs,
   listDocAccessMembers,
+  parseWebThreadId,
   publishDoc,
   readDoc,
   readDocCarryForwardAttachments,
@@ -1194,7 +1195,7 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
       if (auth?.authenticator === "waka-web" && reader.userId === null) {
         const { webRecipientUserId, webThreadId } = auth.attributes;
         if (!webRecipientUserId || typeof webRecipientUserId !== "string" || !webThreadId ||
-            webThreadId !== auth.attributes.threadId || webThreadId !== ctx.channel?.metadata.threadId) {
+            !parseWebThreadId(webThreadId) || webThreadId !== auth.attributes.threadId || webThreadId !== ctx.channel?.metadata.threadId) {
           throw new Error("Web chat has no verified file recipient.");
         }
       }

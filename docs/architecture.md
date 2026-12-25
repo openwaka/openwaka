@@ -24,17 +24,17 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-23 12:58 UTC · Stale after 2026-12-24 12:58 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-24 17:33 UTC · Stale after 2026-12-25 17:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (900) | All (1,302) |
+| Severity | Production (906) | All (1,308) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
-| 🟡 Moderate | 7 | 11 |
+| 🟡 Moderate | 8 | 12 |
 | 🔵 Low | 4 | 4 |
-| **Total advisories** | **11** | **15** |
+| **Total advisories** | **12** | **16** |
 
-The full scan includes development dependencies. It matched **10 package versions**, including **8 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
+The full scan includes development dependencies. It matched **11 package versions**, including **9 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
 <!-- npm-audit:end -->
 
 [Affected versions and fixes](dependencies.md#npm-advisories) · [Full catalog](dependencies.md) · [How the report is updated](testing.md#dependency-catalog)
@@ -72,7 +72,7 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 
 | Channel | Endpoint | Sender resolved by | Reply |
 | --- | --- | --- | --- |
-| Web chat | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session cookie and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. One conversation per member: thread `web:{memberId}:chat`. | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
+| Web chat | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session cookie and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. Each member has a main chat and a [private thread per web goal](channels.md#web-chat). | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
 | WhatsApp | `GET`/`POST /eve/v1/whatsapp` | The sender's `WhatsappBinding` ([`whatsapp-intake.ts`](../apps/web/agent/lib/whatsapp-intake.ts)). A one-time link code links an account; an unlinked sender gets a sign-in link; unsupported regions get a notice. | One message per completed reply through the WhatsApp Cloud API ([`whatsapp.ts`](../apps/web/agent/channels/whatsapp.ts)). Files go out with `send_file`. |
 | Telegram | `POST /eve/v1/telegram` | The sender's `TelegramBinding`, private chats only ([`telegram-intake.ts`](../apps/web/agent/lib/telegram-intake.ts)); `/start <code>` links an account. Approval buttons are accepted from linked members only. | One Telegram message per completed reply. |
 | iMessage | `POST /eve/v1/imessage` | The sender's `ImessageBinding`, 1:1 chats only ([`imessage-intake.ts`](../apps/web/agent/lib/imessage-intake.ts)). Webhooks come from one provider, [Linq](https://linqapp.com) or [Photon](https://photon.codes), and are signed. A one-time link code plus a YES reply links a phone number or Apple ID. | One message per completed reply through the provider's API ([`imessage.ts`](../apps/web/agent/channels/imessage.ts)). Approvals are typed replies. |
@@ -205,7 +205,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/activity` | What waits for the member: [approvals, goal questions and task runs](channels.md#activity-page). |
-| `/goals`, `/goals/{id}` | The member’s own [Slack goals](scheduled-tasks.md#slack-goals). |
+| `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals) and web goals shared with the team. |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |

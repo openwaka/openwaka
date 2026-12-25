@@ -32,7 +32,8 @@ import {
   type SlackAgentSessionState,
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
-import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress } from "./slack-auth";
+import { goalWakeIssuerPrefix } from "./goal-auth";
+import { checkSlackScheduledMember, slackSessionAddress } from "./slack-auth";
 import { readCurrentSlackChannelHistory } from "./slack-channel-history";
 import { createSlackMemberResolver, createSlackSenderResolver, placeholderEmail } from "./slack-member";
 import {
@@ -1664,7 +1665,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
   }
   assert.equal((await deliver("And last week")).length, 1);
   const creator = sends[0].auth;
-  const goal = await startGoal({ organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
+  const goal = await startGoal({ app: "slack", organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
     teamId, threadId: channel + ":" + root }, { title: "Weekly report", instruction: "Prepare a draft",
     plan: ["Read"], capMicros: BigInt(100) });
   const [question] = await deliver("How far along are we?", true, colleague);
@@ -2133,7 +2134,7 @@ test("a signed creator click reaches a goal in the original DM thread after a co
   const f = await slackWorkspace(t);
   const { session, channel: { metadata: { teamId, threadTs, channelId } } } = f.makeContext("DCREATOR");
   const owner = session.auth.current;
-  const wake = { ...owner, issuer: goalIssuerPrefix(owner.attributes) + "wake" };
+  const wake = { ...owner, issuer: goalWakeIssuerPrefix(owner.attributes) + "wake" };
   const pending: Promise<unknown>[] = [];
   const received: unknown[] = [];
   const routes = {

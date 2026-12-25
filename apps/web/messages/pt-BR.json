@@ -6,6 +6,7 @@
   "ScheduledTasks": {
     "firstRun": "Primeira execução {time}",
     "privateWeb": "Conversa privada com o Waka no Chat na web",
+    "mainWeb": "Conversa principal com o Waka no Chat na web",
     "privateChat": "Conversa privada com o Waka no {app}",
     "thread": "tópico original",
     "current": "neste tópico",

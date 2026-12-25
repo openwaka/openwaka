@@ -24,6 +24,7 @@ export type Notice =
   | { kind: "grace_ending"; team: string; deadline: Date }
   | { kind: "subscription_ended"; team: string }
   | { kind: "credits_added"; team: string; credits: string; source: "plan" | "top_up" }
+  | { kind: "goal"; title: string; state: "waiting" | "paused" | "finished"; path: string }
   | { kind: "task_failed"; task: string; detail: string; path: string }
   | { kind: "task_unread"; task: string; detail: string; path: string }
   | { kind: "connector_expired"; service: string; account: string; team: string }
@@ -121,6 +122,11 @@ function en(notice: Notice): Content {
         : `The top-up payment for ${notice.team} was received and ${notice.credits} credits were added.`],
       action: { label: "View billing", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal": {
+      const subject = { waiting: "Your goal needs your input", paused: "Your goal is paused", finished: "Your goal is complete" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Open goal", path: notice.path }, reason: "You received this because you started this goal." };
+    }
     case "task_failed": return {
       subject: `Your automation “${notice.task}” did not finish`, title: [{ accent: notice.task }, " did not finish"],
       paragraphs: [notice.detail],
@@ -220,6 +226,11 @@ function zh(notice: Notice): Content {
         : `已收到 ${notice.team} 的充值付款，${notice.credits} 积分已到账。`],
       action: { label: "查看积分", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal": {
+      const subject = { waiting: "目标需要你回复", paused: "目标已暂停", finished: "目标已完成" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "查看目标", path: notice.path }, reason: "你收到这封邮件，是因为这个目标由你发起。" };
+    }
     case "task_failed": return {
       subject: `你的自动任务「${notice.task}」未能完成`, title: [{ accent: `「${notice.task}」` }, "未能完成"],
       paragraphs: [notice.detail],
@@ -319,6 +330,11 @@ function pt(notice: Notice): Content {
         : `O pagamento da recarga de ${notice.team} foi recebido e ${notice.credits} créditos foram adicionados.`],
       action: { label: "Ver cobrança", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal": {
+      const subject = { waiting: "Sua meta precisa da sua resposta", paused: "Sua meta foi pausada", finished: "Sua meta foi concluída" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Ver meta", path: notice.path }, reason: "Você recebeu este e-mail porque iniciou esta meta." };
+    }
     case "task_failed": return {
       subject: `Sua automação “${notice.task}” não foi concluída`, title: [{ accent: notice.task }, " não foi concluída"],
       paragraphs: [notice.detail],
@@ -418,6 +434,11 @@ function de(notice: Notice): Content {
         : `Die Zahlung für das Aufladen von ${notice.team} ist eingegangen und ${notice.credits} Credits wurden gutgeschrieben.`],
       action: { label: "Abrechnung ansehen", path: "/billing" }, reason: admin(notice.team),
     };
+    case "goal": {
+      const subject = { waiting: "Ihr Ziel wartet auf Ihre Antwort", paused: "Ihr Ziel wurde pausiert", finished: "Ihr Ziel ist erreicht" }[notice.state];
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Ziel öffnen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Ziel gestartet haben." };
+    }
     case "task_failed": return {
       subject: `Ihre Automatisierung „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
       paragraphs: [notice.detail],

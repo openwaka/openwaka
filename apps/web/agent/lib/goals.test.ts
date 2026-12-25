@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
-  changeGoal, changeOwnGoal, db, goalSpend, grantManualCredits, listGoals, listOwnGoals,
+  changeGoal, changeVisibleGoal, db, goalSpend, grantManualCredits, listGoals, listOwnGoals,
   pollDueReminders, readOwnGoal, startGoal, tables,
 } from "@waka/db";
 import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
@@ -159,34 +159,37 @@ test("creator controls work across threads, list all statuses newest first and e
   const creator = { organizationId, userId, memberId };
   const add = (threadId: string) => startGoal({ ...actor, threadId },
     { title: "Orders", instruction: "All received", plan: ["Check"], capMicros: BigInt(1000) });
-  assert.equal((await changeOwnGoal(creator, row.id, { action: "pause" })).status, "paused");
-  assert.equal((await changeOwnGoal(creator, row.id, { action: "cap", capMicros: BigInt(5000) })).status, "paused");
-  assert.equal((await changeOwnGoal(creator, row.id, { action: "resume" })).status, "active");
-  await changeOwnGoal(creator, row.id, { action: "stop" });
-  await assert.rejects(changeOwnGoal(creator, row.id, { action: "resume" }));
+  assert.equal((await changeVisibleGoal(creator, row.id, { action: "pause" })).status, "paused");
+  assert.equal((await changeVisibleGoal(creator, row.id, { action: "cap", capMicros: BigInt(5000) })).status, "paused");
+  assert.equal((await changeVisibleGoal(creator, row.id, { action: "resume" })).status, "active");
+  await changeVisibleGoal(creator, row.id, { action: "stop" });
+  await assert.rejects(changeVisibleGoal(creator, row.id, { action: "resume" }));
   const completed = await add(actor.threadId);
   const plan = [{ step: "Check", done: true }];
   await changeGoal(actor, completed.id, { action: "update", plan, progress: "All done" });
   await changeGoal(actor, completed.id, { action: "finish", result: "All done" });
   assert.equal((await readOwnGoal(creator, completed.id))?.board?.log.length, 1);
   const paused = await add("CPRIVATE:123.456");
-  await changeOwnGoal(creator, paused.id, { action: "pause" });
+  await changeVisibleGoal(creator, paused.id, { action: "pause" });
   const active = await add("CPUBLIC:123.456");
   assert.deepEqual((await listOwnGoals(creator)).map(r => r.id), [active.id, paused.id, completed.id, row.id]);
   assert.equal(await readOwnGoal(creator, ""), null);
   await assert.rejects(listOwnGoals({ ...creator, organizationId: "different" }));
   await db.delete(tables.member).where(eq(tables.member.id, memberId));
   await assert.rejects(readOwnGoal(creator, row.id));
-  await assert.rejects(changeOwnGoal(creator, active.id, { action: "pause" }));
+  await assert.rejects(changeVisibleGoal(creator, active.id, { action: "pause" }));
 });
 
 test("one approved DM goal continues its session without a reply and reschedules beyond ordinary follow-up limits", async t => {
   const { ctx, actor, goal, row, read, tick } = await fixture(t);
   assert.match(await approvalCard(goal, proposal, ctx).denial(), /current goal/);
   assert.equal(await db.query.reminder.findFirst({ where: { id: row.id, ...visibleReminderWhere(actor) } }), undefined);
+  await db.update(tables.reminder).set({ instruction: "!deep " + row.instruction }).where(eq(tables.reminder.id, row.id));
   for (let i = 1; i <= 5; i++) {
     const [job] = await tick((await read()).nextRunAt!);
     assert.ok(job);
+    // Only a scheduled task picks its model level in the instruction.
+    assert.equal("scheduledModelCommand" in job.auth.attributes, false);
     assert.equal((await read()).status, "active");
     const conn = { id: "installed", allowTeamAccountsInChannels: true };
     assert.equal(scheduledSessionAddress("slack", actor.threadId, job.auth, conn), slackSessionAddress(actor.threadId, conn, ctx.session.auth.current.attributes));
@@ -267,8 +270,8 @@ test("marked-up model, tool, child and late charges share one cap and one notice
   assert.equal(posts.length, 1);
   assert.equal(posts[0][1], "DCREATOR");
   assert.equal((await readOwnGoal(actor, row.id))?.spentMicros, BigInt(2500));
-  await assert.rejects(changeOwnGoal(actor, row.id, { action: "cap", capMicros: BigInt(2500) }));
-  assert.equal((await changeOwnGoal(actor, row.id, { action: "cap", capMicros: BigInt(5000) })).status, "active");
+  await assert.rejects(changeVisibleGoal(actor, row.id, { action: "cap", capMicros: BigInt(2500) }));
+  assert.equal((await changeVisibleGoal(actor, row.id, { action: "cap", capMicros: BigInt(5000) })).status, "active");
   await recordTurnCharge({ ...model, chargeId: "model:another", costMicrosUsd: 2000 });
   assert.equal(await goalMayRun(auth), false);
   const increase = approvalCard(goal, { action: "cap", capCredits: 3 }, ctx);
@@ -364,7 +367,7 @@ test("shared-thread starts serialize across creators, peers can read, only admin
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, other.memberId));
   assert.deepEqual(await listOwnGoals(other), []);
   assert.equal(await readOwnGoal(other, row.id), null);
-  await assert.rejects(changeOwnGoal(other, row.id, change));
+  await assert.rejects(changeVisibleGoal(other, row.id, change));
   assert.equal((await changeGoal(other, row.id, change)).status, "paused");
   for (const action of ["resume", "stop", "finish"] as const) await assert.rejects(changeGoal(other, row.id, action === "finish" ? { action, result: "Done" } : { action }));
   assert.equal((await changeGoal(owner, row.id, { action: "resume" })).status, "active");
@@ -407,13 +410,16 @@ test("losing access pauses the goal and says so once, before and after dispatch"
   assert.deepEqual(await Promise.all([goalMayRun({ current: job.auth }), goalMayRun({ current: job.auth })]), [false, false]);
   assert.equal(await status(), "paused");
   assert.equal(posts.length, 1);
+  assert.match(posts[0][2], /can no longer use it here/);
+  // The notice speaks the goal's language, as its card does.
+  await db.update(tables.reminder).set({ title: "核对首页标题" }).where(eq(tables.reminder.id, row.id));
   f.room.peer = "USENDER";
   await changeGoal(actor, row.id, { action: "resume" });
   f.room.peer = "UOTHER";
   assert.deepEqual(await tick((await read()).nextRunAt!), []);
   assert.equal(await status(), "paused");
   assert.equal(posts.length, 2);
-  assert.match(posts[1][2], /can no longer use it here/);
+  assert.match(posts[1][2], /已无法在这里使用/);
 });
 
 test("a team without credits pauses the goal with one notice", async t => {

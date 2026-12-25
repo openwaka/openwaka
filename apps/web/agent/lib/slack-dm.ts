@@ -153,6 +153,11 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
   }
 }
 
+/** A name someone chose, on one line and without Markdown, links or mentions. */
+export function escapeSlackText(text: string) {
+  return text.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
+}
+
 type EventRecipient = { organizationId: string; memberId: string; userId: string; title: string };
 
 /**
@@ -170,7 +175,7 @@ async function eventRecipient({ organizationId, memberId, userId, title }: Event
   const person = await scheduledSlackMember(botToken, slackTeamId, organizationId, user.email, undefined, signal);
   if (person?.id !== memberId) throw new Error("slack_member_unavailable");
   const { slackUserId } = person;
-  const name = title.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
+  const name = escapeSlackText(title);
   const recipient = { botToken, slackTeamId, slackUserId, heading: "**" + AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](name) + "**" };
   const opened = await requestSlack({ botToken, signal }, "conversations.open", { users: slackUserId });
   const openedId = (opened.channel as { id?: unknown } | undefined)?.id;

@@ -35,11 +35,11 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
   - to a member removed by someone else, and to a member whose role changes between admin and member;
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
-  - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md)).
+  - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires. This one goes by Slack DM first, and by email only to people Slack did not reach ([details](integrations.md#expired-account-notices)).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
-Without Resend, nothing is emailed. Invitations are still created; the Members page shows a link to copy and send privately. In non-production builds without a sender, the code that would have been emailed is written to the server log. Production without a sender answers `503 SIGN_IN_CODE_NOT_SENT`.
+Without Resend, nothing is emailed. Expired-account notices still go out in Slack. Invitations are still created; the Members page shows a link to copy and send privately. In non-production builds without a sender, the code that would have been emailed is written to the server log. Production without a sender answers `503 SIGN_IN_CODE_NOT_SENT`.
 
 Local scripts and tests can mint a code without email: `pnpm --filter @waka/web sign-in-code <email>` ([sign-in-code.ts](../apps/web/lib/auth/sign-in-code.ts)). It refuses to run in production or against a non-local `DATABASE_URL`.
 

@@ -4,7 +4,7 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AtSign,
   Banknote,
@@ -25,6 +25,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,7 +35,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchConnectorCatalog } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
-import { SectionCount, ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
+import {
+  authMarks, ConnectDialog, loadServiceAccounts, SectionCount, ServiceIcon, type AccountRow, type CatalogCard, type ConnectionScope,
+} from "@/components/connector-shared";
 import { AddCustom, CustomList, useMcpServers, useCustomApis } from "@/components/mcp-servers";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
@@ -58,9 +61,22 @@ type CatalogListItem = {
   accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
 };
 
+type ExpiredAccount = {
+  id: string;
+  service: string;
+  displayName: string;
+  iconUrl: string | null;
+  label: string;
+  scope: ConnectionScope;
+  canManage: boolean;
+  manager: string | null;
+};
+
 type CatalogList = {
   runtime: "ready" | "unconfigured";
   canManage: boolean;
+  /** Missing from a server of the previous version during a deploy. */
+  expired?: ExpiredAccount[];
   categories: CatalogCategory[];
   services: CatalogListItem[];
 };
@@ -192,6 +208,9 @@ export function ConnectorView() {
       <div className="mb-7">
         <PageHeader actions={addCustom} title={t("connectorTitle")} />
       </div>
+      {catalog?.expired?.length ? (
+        <NeedsAttention key={organizationId} organizationId={organizationId} canManageOrg={canManageOrg} accounts={catalog.expired} reload={() => setRevision((value) => value + 1)} />
+      ) : null}
       <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <TabsList className="max-w-full flex-wrap *:transition-colors group-data-[orientation=horizontal]/tabs:h-auto max-sm:w-full max-[24rem]:*:gap-1 max-[24rem]:*:px-1.5 max-[24rem]:*:text-[13px]">
           <TabsTrigger value="all">
@@ -270,6 +289,102 @@ export function ConnectorView() {
       </div>
     </Tabs>
   );
+}
+
+/** Accounts whose sign-in expired, above the tabs so no search or filter hides them. Reconnecting opens the service page's own dialog here. */
+function NeedsAttention({ organizationId, canManageOrg, accounts, reload }: {
+  organizationId: string | null;
+  canManageOrg: boolean;
+  accounts: ExpiredAccount[];
+  reload: () => void;
+}) {
+  const { t } = useLocale();
+  const router = useRouter();
+  const [loading, setLoading] = React.useState<string | null>(null);
+  const [dialog, setDialog] = React.useState<{ card: CatalogCard; account: AccountRow } | null>(null);
+
+  const reconnect = async ({ id, service }: ExpiredAccount) => {
+    if (!organizationId || loading) return;
+    setLoading(id);
+    const { body, error } = await loadServiceAccounts(organizationId, service);
+    setLoading(null);
+    if (!body) {
+      toast.error(t("connectorLoadError"), { description: t(errorCopyKey(error)) });
+      return;
+    }
+    const account = body.accounts.find((row) => row.id === id);
+    if (account?.status === "expired" && account.canManage && authMarks(body.service).length > 0) setDialog({ card: body.service, account });
+    // It changed since the list was read, or the service needs setup first. The service page says which.
+    else router.push(`/connector/${encodeURIComponent(service)}`);
+  };
+  const close = () => {
+    setDialog(null);
+    reload();
+  };
+
+  return (
+    <>
+      <ExpiredAccounts accounts={accounts} loading={loading} onReconnect={(account) => void reconnect(account)} />
+      {dialog ? (
+        <ConnectDialog
+          key={dialog.account.id}
+          organizationId={organizationId}
+          canManageOrg={canManageOrg}
+          card={dialog.card}
+          target={{ connectionId: dialog.account.id, label: dialog.account.label, scope: dialog.account.scope, adminApproval: dialog.account.adminApproval }}
+          canManage
+          onClose={close}
+          onDone={close}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function ExpiredAccounts({ accounts, loading, onReconnect }: {
+  accounts: ExpiredAccount[];
+  loading: string | null;
+  onReconnect: (account: ExpiredAccount) => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <section aria-labelledby="connector-attention" className="mb-8 space-y-3">
+      <div className="flex items-center gap-2">
+        <h2 id="connector-attention" className="text-base font-semibold text-foreground">{t("connectorAttention")}</h2>
+        <SectionCount count={accounts.length} />
+      </div>
+      <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        {accounts.map((account) => (
+          <li key={account.id} className="relative flex items-center gap-3.5 px-4 py-3.5 hover:bg-row-hover dark:hover:bg-accent">
+            <ServiceIcon name={account.displayName} url={account.iconUrl} />
+            <div className="min-w-0 flex-1 space-y-1">
+              <Link
+                href={`/connector/${encodeURIComponent(account.service)}/${encodeURIComponent(account.id)}`}
+                prefetch={false}
+                className="block truncate text-[15px] font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:underline"
+              >
+                {account.displayName} · {account.label}
+              </Link>
+              <p className="text-[13px] text-muted-foreground">
+                <span className="font-medium text-warning">{t("connectorStatusExpired")}</span> · {whoReconnects(account, t)}
+              </p>
+            </div>
+            {account.canManage ? (
+              <Button type="button" variant="outline" size="sm" className="relative z-10 shrink-0" disabled={loading !== null} onClick={() => onReconnect(account)}>
+                {t("connectorReconnectAction")}
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function whoReconnects({ scope, canManage, manager }: ExpiredAccount, t: ReturnType<typeof useLocale>["t"]): string {
+  if (scope === "personal") return canManage ? t("connectorReconnectOnlyYou") : t("connectorReconnectPerson", { name: manager ?? "" });
+  if (canManage) return t("connectorReconnectYouOrAdmin");
+  return manager ? t("connectorReconnectPersonOrAdmin", { name: manager }) : t("connectorReconnectAdmin");
 }
 
 function TabCount({ value }: { value: number }) {

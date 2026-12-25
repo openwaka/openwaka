@@ -40,6 +40,8 @@ Services arrive in Popular order, the same for every team. [connector-popularity
 
 Each service includes totals for active, reconnecting and expired accounts, broken down by scope in `accounts.team` and `accounts.personal`. The [catalog](../apps/web/components/connector-view.tsx) shows active counts on one card per service in both **All** and **Connected**. The [service page](../apps/web/components/connector-accounts.tsx) groups all visible accounts by scope, including expired and reconnecting accounts, newest first within each group.
 
+The catalog response also has `expired`: each expired account the member can see, with `canManage` and, when someone else has to reconnect it, that person's name in `manager`. The console lists them under **Needs attention** above the tabs, outside search and category filters. Only a member who can manage the account gets **Reconnect**, which opens the same dialog as the service page. An admin does not see a private or shared account here either.
+
 Instances share the OOMOL summaries and connectability results in the Next.js Data Cache with one-hour revalidation. The list reads account counts for the current member on each request. See [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts).
 
 ### Who can use an account
@@ -78,7 +80,16 @@ Every account belongs to one team. Its owner chooses who can use it on the accou
 
 A service can have several accounts (for example two shops). Each has an account name, 1 to 40 characters, unique per team and service across all of them. The agent picks an account by name and scope, and asks when more than one matches.
 
-An account is **active** when it can run actions, **reconnecting** while a sign-in is in progress (an attempt is abandoned after one hour), and **expired** when the service rejected the sign-in or the attempt did not finish. An expired account is reconnected from the console; the account name and scope are kept.
+An account is **active** when it can run actions, **reconnecting** while a sign-in is in progress (an attempt is abandoned after one hour), and **expired** when the service rejected the sign-in or the attempt did not finish. An expired account is reconnected from the console; the account name and scope are kept. The people who can fix it [are told once](#expired-account-notices).
+
+### Expired account notices
+
+[`notifyConnectorExpired`](../apps/web/lib/notification-emails.ts) runs when [`markConnectionExpired`](../packages/db/src/connector.ts) moves an account from active to expired. That update succeeds for one caller only, so retries and parallel calls send nothing more until the account is reconnected and fails again.
+
+- **Who.** The owner of a private or shared account, and nobody else. For a team account, up to five of the team's earliest verified admins.
+- **Where.** Each person gets a DM from Waka in Slack, in their saved language, through the same [recipient checks](../apps/web/agent/lib/slack-dm.ts) as other Slack DMs. Nothing is posted in a channel. Someone Slack cannot match, or whose message Slack does not confirm, gets the email instead. A person who got the DM gets no email. If Slack accepts a message but its answer is lost, that person gets both.
+- **What.** The service, account and team names, what stops working, and a link to `/connector`. The page needs a sign-in and the link carries no token, so forwarding it gives nobody access. The provider's error is never included.
+- Without Slack and without email, nothing is sent; the account still shows under **Needs attention**.
 
 In a [shared web goal](security.md#shared-web-goals) a colleague can use only team accounts. The owner's first interactive use of a personal account asks for consent and warns that everyone in the conversation can see the result. The owner's next message after a change to the group asks again. Automatic checks keep using the [accounts approved for the goal](scheduled-tasks.md#goals).
 
@@ -218,7 +229,7 @@ Rules enforced in code:
 - Enabled Slack Connect rooms can only use active `team` accounts with `allowExternalChannels = true` (off by default, and also disabled when `allowTeamAccountsInChannels` is false); they never fall back to personal accounts, omit `connector_connect` / `connector_disconnect`, and omit connector tools altogether when no external-enabled active team account exists. Unverified rooms have no connector access. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
 - By default, outgoing and destructive actions wait for the person's [approval](security.md#actions-that-need-a-members-approval). Scheduled runs can use single actions with an effective Auto setting.
 - When connecting by service alone, the selected scope's sole expired account (in either scope when an admin left it open) is reconnected with its original ID and label. Multiple expired accounts require a choice. Active or reconnecting accounts take precedence. Setting `another` explicitly starts a new connection. On resume, the tool checks both new-account and reconnect authorization keys for the same call.
-- If OOMOL reports the sign-in as expired, the account is marked expired. The next attempt requests a reconnect from an eligible user. When email is configured, the call that marks it expired also emails the account's owner (a personal or shared account) or the team's admins (a team account) a link to reconnect it on `/integrations`.
+- If OOMOL reports the sign-in as expired, the account is marked expired. The next attempt requests a reconnect from an eligible user. The call that marks it expired also sends the [notice](#expired-account-notices).
 - A [repository batch](../apps/web/agent/lib/connector-approval-copy.ts) accepts only `github.create_or_update_file` and `github.delete_file` in one repository. Each selected path runs serially as its own commit. The preview distinguishes creation, replacement (existing file SHA) and deletion. It omits file content, including Base64, but the approval pins the complete input. Non-message batches show common fields once and differences on each row.
 - Before sign-in, review or execution, catalog actions check required top-level input fields and unexpected keys in closed objects. A batch identifies the first invalid item by position. Open and pattern-defined keys remain available. Local rejections do not emit a provider execution outcome.
 - A missing permission returns the declared action scopes when available and directs the requester to an authorized account or reconnection in Integrations. If the team uses its own OAuth app, an admin first enables the required permission in the service’s connection settings. One of [the account’s managers](#who-can-use-an-account) then reconnects it.

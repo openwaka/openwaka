@@ -32,9 +32,11 @@ Emails to team admins:
 - When a team connected account expires.
 - Billing: payment received (plan credits or a top-up), a failed renewal, a reminder about a day before an unpaid renewal's grace period ends, a subscription that ended, top-up invoices and reminders, budget and usage alerts, and members' requests for more credits.
 
+When a connected account expires and your team uses Waka in Slack, Waka sends you a Slack direct message with a Reconnect link instead. You get the email only if that message cannot be delivered.
+
 ## Availability and prerequisites
 
-Emails need email to be set up on the installation; on the hosted service at openwaka.com it is. Without it, Waka sends no email and everything else keeps working: invitations become links to copy, and the notices listed here are simply not sent.
+Emails need email to be set up on the installation; on the hosted service at openwaka.com it is. Without it, Waka sends no email and everything else keeps working: invitations become links to copy, and the notices listed here are simply not sent, except expired accounts in Slack.
 
 Billing emails go to up to five of the team's earliest admins with a verified email address. Emails go only to real addresses, never to placeholder accounts created for chat apps.
 

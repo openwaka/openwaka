@@ -153,9 +153,24 @@ type CatalogListItem = {
   accounts: AccountCounts & Record<ConnectionAccessScope, AccountCounts>;
 };
 
+/** An account the member can see whose sign-in expired, for the top of the integrations page. */
+type ExpiredAccount = {
+  id: string;
+  service: string;
+  displayName: string;
+  iconUrl: string | null;
+  label: string;
+  scope: ConnectionScope;
+  /** The current member can reconnect it. */
+  canManage: boolean;
+  /** Who else can: the owner of an account shared with the member, or the member who added a team account. */
+  manager: string | null;
+};
+
 export type CatalogList = {
   runtime: "ready" | "unconfigured";
   canManage: boolean;
+  expired: ExpiredAccount[];
   categories: CatalogCategoryCount[];
   services: CatalogListItem[];
 };
@@ -619,7 +634,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
   const config = oomolTeamConfigFromEnv();
   const client = teamClient(config);
   const canManage = isOrgAdminRole(actor.role);
-  if (!client) return { runtime: "unconfigured", canManage, categories: [], services: [] };
+  if (!client) return { runtime: "unconfigured", canManage, expired: [], categories: [], services: [] };
   try {
     await confirmPending(actor, (service) => client.getService(service, { locale: "en" }));
     const scope = catalogCacheKey(config ? [config.baseUrl, config.organizationName, config.apiKey] : []);
@@ -630,10 +645,17 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
     const [connectableIds, rows] = await Promise.all([
       cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
-      db.query.connection.findMany({ where: accountWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
+      db.query.connection.findMany({
+        where: accountWhere(actor),
+        with: {
+          memberAccess: { columns: { memberId: true }, limit: 1 },
+          owner: { columns: { userId: true }, with: { user: { columns: { name: true, email: true } } } },
+        },
+      }),
     ]);
     const connectable = new Set(connectableIds);
-    const accounts = countAccounts(rows, new Date());
+    const now = new Date();
+    const accounts = countAccounts(rows, now);
     // Any named account keeps its service visible, even during a reconnect or when new connections are unavailable.
     const visible = catalog.filter((item) => connectable.has(item.service) || accounts.has(item.service));
     const categories = countCategories(visible);
@@ -648,10 +670,33 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
         categoryIds: item.categories.map((category) => category.id),
         accounts: accounts.get(item.service) ?? emptyCatalogCounts(),
       }));
-    return { runtime: "ready", canManage, categories, services };
+    const expired = await expiredAccounts(actor, rows.filter((row) => isAccountRow(row) && connectionAccountStatus(row, now) === "expired"), services);
+    return { runtime: "ready", canManage, expired, categories, services };
   } catch (error) {
     return failure(error, actor.organizationId);
   }
+}
+
+type OwnedConnectionRow = ConnectionRow & { owner: { userId: string; user: { name: string; email: string } } | null };
+
+/** `rows` are accounts the actor can already see, so this names nobody the service page does not. */
+async function expiredAccounts(actor: OrgActor, rows: OwnedConnectionRow[], services: CatalogListItem[]): Promise<ExpiredAccount[]> {
+  const displayName = (user: { name: string; email: string }) => user.name.trim() || user.email.split("@")[0]!;
+  const addedBy = rows.flatMap((row) => row.ownerMemberId === null && row.connectedByUserId && !canManageAccount(actor, row) ? [row.connectedByUserId] : []);
+  // Someone who left the team can no longer reconnect the account they added.
+  const members = addedBy.length ? await db.query.member.findMany({
+    where: { organizationId: actor.organizationId, userId: { in: addedBy } }, columns: { userId: true }, with: { user: { columns: { name: true, email: true } } },
+  }) : [];
+  return rows.flatMap((row) => {
+    const service = services.find((item) => item.service === row.provider);
+    if (!service) return [];
+    const canManage = canManageAccount(actor, row);
+    const manager = canManage ? null : (row.owner ?? members.find((member) => member.userId === row.connectedByUserId))?.user;
+    return [{
+      id: row.id, service: row.provider, displayName: service.displayName, iconUrl: service.iconUrl, label: row.accountLabel ?? "",
+      scope: row.ownerMemberId ? "personal" as const : "team" as const, canManage, manager: manager ? displayName(manager) : null,
+    }];
+  }).sort((left, right) => left.displayName.localeCompare(right.displayName) || left.label.localeCompare(right.label));
 }
 
 async function toCard(

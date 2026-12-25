@@ -810,6 +810,42 @@ test("each person's account list says who shares what, without naming other team
   assert.deepEqual(room.accounts.map((account) => account.label), ["Company"]);
 });
 
+test("the integrations page lists expired accounts to the people who can see them, and says who can reconnect each", async (t) => {
+  const { orgId, id, owner, mate, peer, admin, share, connect } = await setup(t);
+  await withCatalog(t);
+  const team = await connect(null, "Company");
+  const status = (target: string, value: "active" | "pending" | "expired") => db.update(tables.connection).set({ status: value }).where(eq(tables.connection.id, target));
+  const list = async (who: Person, role = "member") => {
+    const body = await listConnectorCatalog({ organizationId: orgId, userId: who.userId, role });
+    assert.ok(!("ok" in body));
+    return body.expired;
+  };
+  const seen = async (who: Person, role?: string) => (await list(who, role)).map((row) => [row.label, row.scope, row.canManage, row.manager]);
+  assert.deepEqual(await list(owner), []);
+
+  // A private account shows to its owner only, admins included.
+  await status(id, "expired");
+  assert.deepEqual(await seen(owner), [[label, "personal", true, null]]);
+  for (const [who, role] of [[admin, "admin"], [mate, "member"], [peer, "member"]] as const) assert.deepEqual(await list(who, role), []);
+
+  // A teammate it is shared with learns whom to ask, and nothing about the others who have it.
+  await share(mate, peer);
+  assert.deepEqual(await seen(mate), [[label, "personal", false, "Olivia"]]);
+  assert.doesNotMatch(JSON.stringify(await list(mate)), new RegExp(`${peer.memberId}|${peer.userId}|${owner.memberId}|${owner.userId}`));
+  assert.deepEqual(await list(admin, "admin"), []);
+
+  await status(team, "expired");
+  assert.deepEqual(await seen(admin, "admin"), [["Company", "team", true, null]]);
+  assert.deepEqual(await seen(owner), [["Company", "team", true, null], [label, "personal", true, null]]);
+  assert.deepEqual(await seen(mate), [["Company", "team", false, "Olivia"], [label, "personal", false, "Olivia"]]);
+
+  // A reconnect in progress needs nobody, and someone who left the team can no longer fix what they added.
+  await status(id, "pending");
+  assert.deepEqual((await seen(mate)).map(([name]) => name), ["Company"]);
+  await db.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+  assert.deepEqual(await seen(mate), [["Company", "team", false, null]]);
+});
+
 test("access changes send one event each with only categories and counts", async (t) => {
   const { owner, mate, peer, share, patch } = await setup(t);
   const events = captureProductEvents(t);

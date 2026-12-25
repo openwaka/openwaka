@@ -612,7 +612,7 @@ test("connector calls see team and own accounts and only send server-selected se
             ["sent", "declined", "failed", "not_started", "declined", "not_started"]);
           assert.equal(selectors.length, before + 2);
           // The SDK can deliver separate analytics batches out of order.
-          const captured = [await events.next(), await events.next(), await events.next()];
+          const captured = [await events.next(), await events.next(), await events.next(), await events.next()];
           const sent = captured.find(e => e.event === "waka_connector_action_finished" && e.properties.outcome === "success");
           const failed = captured.find(e => e.event === "waka_connector_action_finished" && e.properties.outcome === "failed");
           const expired = captured.find(e => e.event === "waka_connection_reauth_required");
@@ -620,6 +620,8 @@ test("connector calls see team and own accounts and only send server-selected se
           assert.deepEqual([sent.event, sent.properties.scope, sent.properties.outcome], ["waka_connector_action_finished", "personal", "success"]);
           assert.deepEqual([failed.event, failed.properties.operation_class, failed.properties.outcome], ["waka_connector_action_finished", "write", "failed"]);
           assert.deepEqual([expired.event, expired.properties.reason], ["waka_connection_reauth_required", code === "credential_expired" ? "expired" : "revoked"]);
+          const notified = captured.find(e => e.event === "waka_connection_expired_dm_finished");
+          assert.deepEqual([notified?.properties.scope, notified?.properties.outcome], ["personal", "disconnected"]);
           await events.none();
           assert.equal((await db.query.connection.findFirst({ where: { id: mine.id } }))?.status, "expired");
         } finally {

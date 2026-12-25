@@ -60,7 +60,7 @@ function event(input: Partial<Omit<EventItem, "source">> & { id: string; source?
     visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, canManage: true,
     ...input,
     source: {
-      id: "source", name: "Store", kind: "webhook", appTriggerId: null, connectionId: null, missingSubscription: false,
+      id: "source", name: "Store", kind: "webhook", appTriggerId: null, appTriggerConfig: null, lastCheckAt: null, connectionId: null, missingSubscription: false,
       lastEventAt: null, lastError: null, slackChannelId: null, canManage: true, ...input.source,
     },
   };
@@ -121,6 +121,15 @@ describe("one list of schedules and events", () => {
     assert.deepEqual(state({ connectionId: "c", lastError: "Access has changed." }), { problem: "eventAppAccess" });
     assert.deepEqual(state({ connectionId: "c", lastError: "Could not pause." }), { problem: "eventAppPauseFailed" });
     assert.deepEqual(state({ kind: "webhook", lastError: "Ignored" }), {});
+  });
+
+  it("says why a watched page could not be read, never that an account is missing", () => {
+    const state = (lastError: string | null) => sourceState(event({ id: "a", source: {
+      kind: "app", appTriggerId: "web.page_changed", appTriggerConfig: { url: "https://example.test/pricing", everyMinutes: 60 }, lastError } }).source);
+    assert.deepEqual(state(null), {});
+    assert.deepEqual(state("Sign-in required or access blocked (HTTP 403)."), { problem: "eventPageLogin" });
+    assert.deepEqual(state("The page timed out."), { problem: "eventPageTimeout" });
+    assert.deepEqual(state("Page not found (HTTP 404)."), { problem: "eventReadFailed" });
   });
 });
 

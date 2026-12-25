@@ -1,6 +1,6 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { approvalWaits } from "../lib/waiting-approvals";
-import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
+import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -164,7 +164,7 @@ const bridge = telegramChannel({
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
       const auth = session.auth.current;
-      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
+      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed", silentEvent(auth.attributes, view, data.turnId));
       const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));

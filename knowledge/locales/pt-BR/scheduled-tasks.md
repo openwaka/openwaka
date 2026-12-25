@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Automações por horário e follow-ups
 summary: Automações são trabalhos que a Waka começa sozinha. Agende lembretes ou relatórios, escolha o destino e pause, retome ou cancele.
-source: 24bc62beaff5
+source: ff6536be9c90
 ---
 
 ## O que faz
@@ -26,6 +26,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 ## Como usar
 
 - Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka mostra os detalhes e salva depois que você aprovar.
+- Amostra: peça uma amostra à Waka no app em que a automação é executada. Para mantê-la privada, use um chat direto.
 - Confira a próxima execução, o fuso e o destino no cartão ao criar, retomar, mover ou reagendar uma automação. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma automação recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Em acompanhamentos sem cartão, a Waka pode confirmar o horário e a conversa privada na resposta.
 - Listar: "Quais automações eu tenho?" Ou “Mostre todas as automações da equipe”. Conversas compartilhadas não mostram as instruções das automações por horário.
 - Edite, pause ou retome uma automação no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao aprovar o canal, você mantém a automação e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
@@ -38,7 +39,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Se uma execução parar ou deixar algo por fazer, a mensagem traz o link dessa execução. Ela também avisa quando falta uma aprovação.
 - Em Execuções, cada execução tem um único status. Se aparecer “Parcialmente concluída” ou “Bloqueada”, veja na mensagem o que a Waka não conseguiu verificar.
 - Exportar CSV inclui as últimas 50 execuções e também a selecionada, se for mais antiga. No chat web, o histórico mostra os nomes dos arquivos entregues, inclusive PDFs exportados. No Slack e em chats privados de outros apps, mostra apenas o status e o motivo, sem mensagens nem nomes de arquivos.
-- Editar outro campo preserva o orçamento exato. Use até seis casas decimais em USD. A cópia de uma automação única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
+- A cópia de uma automação única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
 
 ## Limites
 

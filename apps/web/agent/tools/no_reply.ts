@@ -24,9 +24,10 @@ const followUpsOnly: typeof noReply = {
 };
 
 // Someone who writes to Waka or answers it during a scheduled run gets a reply, even when the check itself finds nothing.
-const scheduled = (answered: boolean): typeof noReply => ({
+const scheduled = (unresolved: boolean, answered: boolean): typeof noReply => ({
   ...noReply,
   execute(input, ctx) {
+    if (unresolved) throw new Error("You reported a problem that is not resolved. Explain it in your final reply.");
     if (answered || ctx.session.auth.steeredBy?.some(({ attributes }) => attributes.slackFollow !== "true" && attributes.teamsFollow !== "true")) {
       throw new Error("Someone wrote to you during this run. Answer them in your final reply. Text sent alongside a tool call does not reach them.");
     }
@@ -38,13 +39,12 @@ const scheduled = (answered: boolean): typeof noReply => ({
 export default defineDynamic((ctx) => {
   const attrs = ctx.session.auth.current?.attributes;
   if (!attrs?.scheduledOccurrenceId) return hearsFollowUps(ctx.session.auth) ? followUpsOnly : null;
-  // An unresolved check requires an explanation in the same channel. A later verified recovery may be silent.
+  // An unresolved check requires an explanation in the same channel. A later verified recovery may be silent. It is
+  // refused when called, because without it in the list the provider re-reads the whole conversation in the middle of a run.
   const report = ctx.turn && ctx.view && calls(ctx.view, { turnId: ctx.turn.id, name: "report_problem" })
     .findLast(call => call.state === "completed");
-  if (report) {
-    const input = report.input;
-    if (!input || typeof input !== "object" || !("outcome" in input) || input.outcome !== "completed") return null;
-  }
+  const input = report?.input;
+  const unresolved = !!report && !(input && typeof input === "object" && "outcome" in input && input.outcome === "completed");
   // In a web goal conversation words answer a request, which Eve does not count as a message in `steeredBy`.
-  return scheduled(Boolean(attrs.webThreadId && isGoalWake(ctx.session.auth.current) && ctx.turn && ctx.view && interactions(ctx.view).some(item => item.turnId === ctx.turn!.id && item.answer && item.answer.text !== MESSAGE_FIRST)));
+  return scheduled(unresolved, Boolean(attrs.webThreadId && isGoalWake(ctx.session.auth.current) && ctx.turn && ctx.view && interactions(ctx.view).some(item => item.turnId === ctx.turn!.id && item.answer && item.answer.text !== MESSAGE_FIRST)));
 });

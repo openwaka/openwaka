@@ -264,6 +264,10 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.equal(offer.parts[0].value,
       `Linked to ${team.name}. You wrote: "Are you still there?". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.`);
     t.assert.equal(modelCalls.length, before.model);
+    // The fake sees the offer a moment before Waka knows it was accepted. A YES in between does not count.
+    await waitFor(async () => (await t.query(`SELECT 1 FROM chat_state_cache
+      WHERE key_prefix = 'openwaka:first-question' AND value LIKE $1 AND value LIKE '%"at"%'`, [`%${memberId}%`])).length,
+    { message: "the offer to be marked as sent" });
     t.assert.equal((await webhook(text("Yes"))).status, 200);
     await nextReply("Hello from iMessage.");
     t.assert.equal(modelCalls.length, before.model + 1);

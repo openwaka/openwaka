@@ -59,6 +59,20 @@ export function SceneStack({
   );
 }
 
+/**
+ * Brings the selected chip into its row when the demo moves on to a scene whose chip is past the row's edge. It scrolls
+ * the row sideways and never the page. The row is not laid out on a desktop, where the sidebar lists the scenes.
+ */
+function keepChipInView(chip: HTMLButtonElement | null) {
+  const row = chip?.parentElement;
+  if (!chip || !row || row.clientWidth === 0) return;
+  const edge = 16;
+  const box = chip.getBoundingClientRect();
+  const frame = row.getBoundingClientRect();
+  const move = box.left - edge < frame.left ? box.left - edge - frame.left : box.right + edge > frame.right ? box.right + edge - frame.right : 0;
+  if (move !== 0) row.scrollBy({ left: move, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
 /** On a phone the sidebar is hidden; its scenes become a row of chips above the conversation. */
 export function SceneChips({
   scenes,
@@ -79,6 +93,7 @@ export function SceneChips({
       {scenes.map((s, index) => (
         <button
           key={s.chat}
+          ref={index === scene ? keepChipInView : undefined}
           type="button"
           aria-pressed={index === scene}
           onClick={() => pick(index)}

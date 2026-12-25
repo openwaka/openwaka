@@ -121,11 +121,11 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("gives every app two or three scenes, each with a label and a message", () => {
+  it("gives every app two to four scenes, each with a label and a message", () => {
     for (const locale of LOCALES) {
       for (const app of DEMO_APPS) {
         const scenes = scenesOf(locale, app);
-        assert.ok(scenes.length >= 2 && scenes.length <= 3, `${locale}/${app} has ${scenes.length} scenes`);
+        assert.ok(scenes.length >= 2 && scenes.length <= 4, `${locale}/${app} has ${scenes.length} scenes`);
         assert.equal(new Set(scenes.map((scene) => scene.chat)).size, scenes.length, `${locale}/${app} scene names are unique`);
         for (const scene of scenes) assert.ok(scene.label.trim() && scene.messages.length > 0, `${locale}/${app}/${scene.chat}`);
       }

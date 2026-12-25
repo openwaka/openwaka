@@ -204,6 +204,46 @@
                 ]
               }
             ]
+          },
+          {
+            "chat": "客户周报",
+            "label": "Mia 在 Slack 里让 Waka 做三个客户上周的投放周报。Waka 发来一份表格，并指出哪个客户的成本涨了，Leo 接着追问原因。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:05",
+                "mention": true,
+                "text": "帮我把 Aurora、Willow 和 Harbor 上周的投放周报做出来吧，10 点开始和客户开会。"
+              },
+              {
+                "kind": "waka",
+                "time": "09:11",
+                "text": "三份都做好了，放在同一份表格里，每个客户一页。Aurora 的花费比前一周多 6%，成交单数涨了 14%。Willow 的每单成本从 24 美元降到 19 美元。Harbor 要留意：每单成本从 22 美元涨到了 31 美元。",
+                "file": {
+                  "name": "客户周报.xlsx",
+                  "size": "46 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙏",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:14",
+                "text": "Harbor 的成本是哪里涨上去的？"
+              },
+              {
+                "kind": "waka",
+                "time": "09:15",
+                "text": "主要是「再营销 · 购物车」这个广告系列。它上周花了 2,300 美元，是前一周的两倍，成交反而少了 12 单。就在 Harbor 那一页的第一行。"
+              }
+            ]
           }
         ]
       },

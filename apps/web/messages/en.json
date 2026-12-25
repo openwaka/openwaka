@@ -204,6 +204,46 @@
                 ]
               }
             ]
+          },
+          {
+            "chat": "client-reports",
+            "label": "Slack channel sample. Mia asks Waka for last week’s ad reports for three clients. Waka shares one spreadsheet and points out the client whose costs rose, and Leo asks why in the thread.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:05",
+                "mention": true,
+                "text": "Can you build last week’s ad reports for Aurora, Willow and Harbor? Client calls start at 10."
+              },
+              {
+                "kind": "waka",
+                "time": "09:11",
+                "text": "All three are in one spreadsheet, a tab per client. Aurora’s purchases rose 14% on 6% more spend. Willow’s cost per purchase fell from $24 to $19. Harbor needs a look: its cost per purchase rose from $22 to $31.",
+                "file": {
+                  "name": "Weekly client reports.xlsx",
+                  "size": "46 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙏",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:14",
+                "text": "What pushed Harbor’s cost up?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:15",
+                "text": "One campaign. “Retargeting · Cart” spent $2,300, twice the week before, and brought in 12 fewer purchases. It’s the first row on Harbor’s tab."
+              }
+            ]
           }
         ]
       },

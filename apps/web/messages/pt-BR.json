@@ -204,6 +204,46 @@
                 ]
               }
             ]
+          },
+          {
+            "chat": "relatorios-clientes",
+            "label": "No Slack, Mia pede à Waka os relatórios de anúncios de três clientes da semana passada. A Waka envia uma planilha e aponta o cliente cujo custo subiu, e Leo pergunta o motivo na mesma conversa.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:05",
+                "mention": true,
+                "text": "Pode montar os relatórios de anúncios da semana passada da Aurora, da Willow e da Harbor? As reuniões com os clientes começam às 10h."
+              },
+              {
+                "kind": "waka",
+                "time": "09:11",
+                "text": "Os três estão na mesma planilha, uma aba por cliente. Na Aurora, as compras subiram 14% com 6% a mais de investimento. Na Willow, o custo por compra caiu de US$ 24 para US$ 19. A Harbor pede atenção: o custo por compra subiu de US$ 22 para US$ 31.",
+                "file": {
+                  "name": "Relatórios semanais dos clientes.xlsx",
+                  "size": "46 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙏",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:14",
+                "text": "O que fez o custo da Harbor subir?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:15",
+                "text": "Uma campanha. “Remarketing · Carrinho” gastou US$ 2.300, o dobro da semana anterior, e trouxe 12 compras a menos. Está na primeira linha da aba da Harbor."
+              }
+            ]
           }
         ]
       },

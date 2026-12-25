@@ -204,6 +204,46 @@
                 ]
               }
             ]
+          },
+          {
+            "chat": "kundenberichte",
+            "label": "Beispiel für einen Slack-Kanal. Mia bittet Waka um die Anzeigenberichte der letzten Woche für drei Kunden. Waka teilt eine Tabelle und weist auf den Kunden mit gestiegenen Kosten hin, und Leo fragt im Thread nach dem Grund.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "09:05",
+                "mention": true,
+                "text": "Können Sie die Anzeigenberichte der letzten Woche für Aurora, Willow und Harbor erstellen? Die Kundentermine beginnen um 10 Uhr."
+              },
+              {
+                "kind": "waka",
+                "time": "09:11",
+                "text": "Alle drei stehen in einer Tabelle, ein Blatt pro Kunde. Bei Aurora stiegen die Käufe um 14 % bei 6 % mehr Ausgaben. Bei Willow sanken die Kosten pro Kauf von 24 $ auf 19 $. Harbor sollten Sie sich ansehen: Die Kosten pro Kauf stiegen von 22 $ auf 31 $.",
+                "file": {
+                  "name": "Wöchentliche Kundenberichte.xlsx",
+                  "size": "46 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🙏",
+                    "count": 2
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "09:14",
+                "text": "Warum sind die Kosten bei Harbor gestiegen?"
+              },
+              {
+                "kind": "waka",
+                "time": "09:15",
+                "text": "Wegen einer Kampagne. „Retargeting · Warenkorb“ hat 2.300 $ ausgegeben, doppelt so viel wie in der Vorwoche, und 12 Käufe weniger gebracht. Sie steht in der ersten Zeile von Harbors Blatt."
+              }
+            ]
           }
         ]
       },

@@ -78,11 +78,11 @@ Start in [web chat](docs/channels.md#web-chat) with a file or a question. In [Ch
   </thead>
   <tbody>
     <tr>
-      <td><strong>Catch up in Slack</strong><br><sub><a href="docs/channels.md">Chat</a> · <a href="docs/scheduled-tasks.md">Scheduled tasks</a></sub></td>
+      <td><strong>Catch up in Slack</strong><br><sub><a href="docs/channels.md">Chat</a> · <a href="docs/scheduled-tasks.md">Automations</a></sub></td>
       <td>Summarize this thread. Who agreed to do what, and what’s still undecided? Remind me here tomorrow at 10 AM to check on the open items.</td>
     </tr>
     <tr>
-      <td><strong>Monday sales report</strong><br><sub><a href="docs/scheduled-tasks.md">Scheduled tasks</a> · <a href="docs/integrations.md#setup">Integrations</a></sub></td>
+      <td><strong>Monday sales report</strong><br><sub><a href="docs/scheduled-tasks.md">Automations</a> · <a href="docs/integrations.md#setup">Integrations</a></sub></td>
       <td>Every Monday at 9 AM New York time, compare last week’s Stripe payments and Google Ads spend with the week before. Reply in this Slack thread with a spreadsheet.</td>
     </tr>
     <tr>
@@ -112,7 +112,7 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 
 ### Team features
 
-- **[Approvals](docs/security.md#actions-that-need-a-members-approval)** — Outgoing and destructive connector actions, MCP tools that are not read-only, paid lookups over the budget, most new scheduled tasks and session spending wait for a member. A scheduled run cannot approve anything, so those actions are refused there.
+- **[Approvals](docs/security.md#actions-that-need-a-members-approval)** — Outgoing and destructive connector actions, MCP tools that are not read-only, paid lookups over the budget, most new automations and session spending wait for a member. A scheduled run cannot approve anything, so those actions are refused there.
 - **[Built-in skills](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint and PDF, plus research on ad libraries, Amazon categories, B2B leads, influencer outreach, competitor sites, keywords, social trends, demand signals, customer reviews, account tracking, Chinese social content and AI search visibility.
 - **[Memory](docs/agent.md#conversation-memory)** — Team, personal and channel memory, so what one member teaches Waka helps the team without exposing private facts.
 - **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.6. Optionally your own OpenAI-compatible endpoint, set with `WAKA_MODEL_BASE_URL`.
@@ -121,19 +121,19 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 - **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese, Brazilian Portuguese or German in **Profile**. Waka replies in the language of your latest message.
 
 <details>
-<summary><strong>See the web chat, scheduled tasks and an approval</strong></summary>
+<summary><strong>See the web chat, automations and an approval</strong></summary>
 
 <p align="center">
-  <img src="docs/images/web-chat.png" width="860" alt="Web chat with Waka: an answer about an order, then a scheduled task's result delivered into the conversation" />
+  <img src="docs/images/web-chat.png" width="860" alt="Web chat with Waka: an answer about an order, then an automation's result delivered into the conversation" />
 </p>
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="The Scheduled tasks page with three tasks" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="The Automations page with two scheduled automations and one that a webhook starts" /></td>
     <td width="45%"><img src="docs/images/approval.png" alt="Sample approval: Waka exports 30 delisted products to a sheet and waits for Mia to confirm the deletion" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>Scheduled tasks</sub></td>
+    <td align="center"><sub>Automations</sub></td>
     <td align="center"><sub>An approval before a destructive action (sample)</sub></td>
   </tr>
 </table>
@@ -209,7 +209,7 @@ For settings, services and limits, see the [Docker Compose guide](docker/README.
 | I want to… | Guides |
 | --- | --- |
 | Get my team started | [Product docs](https://openwaka.com/docs) · [First steps](knowledge/manual/getting-started.md) · [Chat channels](docs/channels.md) · [Accounts and roles](docs/auth-and-teams.md) |
-| Automate work | [Integrations and MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Scheduled tasks](docs/scheduled-tasks.md) |
+| Automate work | [Integrations and MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Automations](docs/scheduled-tasks.md) |
 | Manage a deployment | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [Environment variables](docs/deploy/env.md) · [Billing](docs/billing.md) |
 | Review data access | [Security and approvals](docs/security.md) · [Privacy and telemetry](docs/privacy.md) · [Observability](docs/observability.md) |
 | Work on the code | [CONTRIBUTING.md](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Agent and sandbox](docs/agent.md) · [Testing](docs/testing.md) · [AGENTS.md](AGENTS.md) |
@@ -229,7 +229,7 @@ Docker works for [local development](CONTRIBUTING.md#set-up), and [Docker Compos
 | AI Gateway | The project uses OIDC. `WAKA_MODEL` selects a gateway model. | Set `AI_GATEWAY_API_KEY`, or point `WAKA_MODEL_BASE_URL` at an OpenAI-compatible endpoint ([limits](docs/deploy/env.md)). Other direct provider access is unsupported. |
 | OIDC | Grants AI Gateway access, assumes the AWS role for S3 and identifies the plan for scheduling. | Unavailable. |
 | Storage | Amazon S3 stores team and member files, skills and published Docs. | Use a local directory or a development S3 bucket with AWS credentials. |
-| Scheduled tasks | Vercel Schedules checks for tasks even when your computer is off. | Tasks run while the dev server is up. |
+| Scheduled automations | Vercel Schedules checks for due ones even when your computer is off. | They run while the dev server is up. |
 | Sign-in protection | BotID checks and WAF [rate limits by IP](docs/auth-and-teams.md#rate-limiting-and-bot-protection). | Vercel protections are unavailable. |
 
 </details>

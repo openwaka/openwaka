@@ -91,10 +91,27 @@ An admin can ask Waka to make a skill from a conversation ("turn the way we just
 - For an archive or repository holding several skills, ask which one to install, and install only that one.
 - Share a skill by zipping its folder and sending it with `send_file`, which works only in WhatsApp; elsewhere the console's download does the same.
 
-Only an admin's chat can write `/team/skills`; reading it is open to every turn. For anyone else (a member, or a team-scoped run that acts for no member) a write is refused, and the model is told to tell the user to ask an admin or to offer to save the skill in their private files under `/member`. The check is `canChangeTeamSkills` in [workspace.ts](../apps/web/agent/lib/workspace.ts), which looks up the member's current role on each call, and it is enforced in two places:
+Only an admin's chat can write `/team/skills`; reading it is open to every turn. For anyone else (a member, or a team-scoped run that acts for no member) a write is refused, and the model is told to tell the user to ask an admin, or to offer to save it in their private files under `/member`. Where the member can [submit a draft to the admins](#a-members-draft), the refusal says that first. The check is `canChangeTeamSkills` in [workspace.ts](../apps/web/agent/lib/workspace.ts), which looks up the member's current role on each call, and it is enforced in two places:
 
 - `write_file` and `edit_file` go through `withWorkspace`, which refuses a path at or under `/team/skills` with "Only an admin can change team skills. …" before the file is touched.
 - On Vercel the sandbox's S3 credentials deny writing and deleting under `{orgId}/team/skills/` unless the member is an admin (`teamSkillsWritable` in [sandbox-credentials.ts](../packages/db/src/sandbox-credentials.ts)), so `bash` (`rm`, `mv`, redirects) fails there too. A role change remounts the spaces with new credentials on the next tool call.
+
+### A member's draft
+
+A member who is not an admin can hand a finished draft to the admins from any verified internal chat. Nobody on the team can use it until an admin publishes it.
+
+The flag `skill-submissions` turns this on per team and is off by default. Set [`WAKA_FLAG_SKILL_SUBMISSIONS`](deploy/env.md#model-and-agent) or target the team in Vercel Flags. While it is off, `submit_team_skill` refuses a member before anything is stored and tells the model to send them to an admin. The tool's description is the same either way, because it is part of the cached prompt. Turning the flag off does not strand anything: admins can still publish or return the drafts already waiting. The [user manual article](../knowledge/manual/skill-submissions.md) is `beta`, so the manual tool and the docs site leave it out until the feature ships.
+
+1. `workspace_settings` with `submit_team_skill` reads the draft folder from the chat's workspace, applies the [import checks and limits](#in-the-console) and shows the member an approval card: name, purpose, files, any personal data found, and the admins who will get it. Characters that show nothing or change the reading direction are removed from the text files, except where emoji or a script such as Persian or Hindi needs one ([`removeHidden`](../apps/web/lib/api/skill-submissions.ts)). The card lists how many were removed from each file, and the files in the workspace stay as they are. One in a file name, or written as an escape in the description, is refused instead. A draft that changed after the card needs a new approval. An admin has nobody to ask, so Waka publishes their draft directly.
+2. Approval freezes the files as `{orgId}/meta/skill-submissions/{id}.zip` and adds a `skill_submission` row. A newer draft of the same skill by the same member replaces the one still waiting.
+3. [Every admin is told](../apps/web/agent/lib/skill-review.ts): a card in web chat, and a card in their Slack DM or private Teams chat where Waka can reach them there. An admin reached in neither gets an email. If telling them fails, the draft still waits on the Skills page.
+4. An admin publishes it or returns it with a reason of up to 500 characters, on a card, on the Skills page under Waiting to publish, or in a direct chat with `review_skill_submission`. The role is read again at that moment.
+5. The first decision counts. The row is locked until the skill is written, so a second admin is told who decided. Every other card loses its buttons and names the admin and the outcome. The card of someone who is no longer an admin loses the draft too, but does not say who decided or why.
+6. The member gets the outcome, with the reason quoted, in a private chat on the app they submitted from. If that fails, it goes to web chat and email. That includes a WhatsApp message that Meta accepts and refuses in a later status, because the member last wrote more than 24 hours ago.
+
+What an admin reads is what gets published: `SKILL.md` as written, frontmatter included, the full text of every other file, and the changed lines when the team already has a skill of that name. `SKILL.md` is never rendered for review, because a rendered page leaves out text that the model still reads. The admin is also told when the team's current skill is switched off, which publishing does not change, and when the name is that of a skill Waka provides, which the team's version then replaces. A broken team folder of the same name blocks publishing until it is repaired or deleted. Publishing requires the team's skill to be the one the admin compared with. If it changed since, the admin sees the new comparison and decides again. Slack and Teams cards that cannot hold everything say so and link to the Skills page. So does the confirmation in a direct chat, which is cut to [the app's length limit](../apps/web/agent/lib/settings-approval-copy.ts), and the member's own card says how many files it leaves out. A click on a Teams card whose record is gone gets a reply with a link to the Skills page. Waka also lists email addresses and phone numbers left in the draft, masked, with file and line. This is a pattern check. It does not find names, and it does not block publishing.
+
+The frozen files are deleted with the decision. The row stays with the team so that older cards keep reading their state from it. When the member leaves, admins can still publish the draft. [Service](../apps/web/lib/api/skill-submissions.ts), [chat actions](../apps/web/agent/lib/skill-submission-changes.ts), [cards](../apps/web/agent/lib/skill-review-cards.ts), [tests](../apps/web/agent/lib/skill-review.test.ts)
 
 ### In the console
 
@@ -106,6 +123,7 @@ The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a tea
 | --- | --- |
 | Browse team and provided skills, read `SKILL.md` and other files, download a skill as `<name>.zip` | Any member |
 | Import a skill from a ZIP, folder, or public GitHub repository | Admins |
+| Read, download, publish or return a [member's draft](#a-members-draft) (`GET /api/orgs/{orgId}/skill-submissions`, `POST /eve/v1/skill-review`) | Admins |
 | Edit a text file of a skill | Admins |
 | Turn a skill off or on | Admins |
 | Delete a skill | Admins |
@@ -133,7 +151,7 @@ Before confirmation the dialog shows the skill's name, description, files, ignor
 - Dot-files and dot-folders, `__MACOSX`, `.git`, `node_modules`, `__pycache__`, `.pyc` files and symlinks are skipped and reported. Files under `scripts/` and files marked executable in the ZIP or Git tree are stored as executable.
 - The server backs up an existing package in memory (up to 5 MB), writes the incoming files with `SKILL.md` last, and removes obsolete files and directories. If a path changes between file and directory, the old path must be cleared first. A failed write restores the original contents and modes. A successful replacement cannot be undone.
 - A simultaneous console change to the same skill returns a conflict. Each storage write is separate, so a reader can see an overwrite in progress.
-- A skill joins the team immediately, with no review.
+- An imported skill joins the team immediately, with no review.
 
 **Edit.** An admin can edit any text file of a skill (up to 1 MB). The file is saved only if it has not changed since it was opened; otherwise the editor reports a conflict and offers to copy the edit and reload. Saving `SKILL.md` re-runs the format checks, including that `name` still matches the folder. The editor cannot add or remove files.
 

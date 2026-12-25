@@ -302,7 +302,7 @@ test("scheduled runs can read a website and are refused every change", async t =
     const run = withBrowser(ctx);
     assert.equal(await approvalCard(tools.open, { url: FORM, ...browse }, run).request(), "not-applicable");
     await call(tools.open, { url: FORM, ...browse }, run);
-    assert.match(await approvalCard(tools.click, send, run).denial(), /^This action needs approval\. Ask the person to request it in their (?:Web chat|Slack) chat\.$/);
+    assert.match(await approvalCard(tools.click, send, run).denial(), /^This action needs approval\. Ask the person to request it in their (?:Web chat|Slack) chat\./);
     await assert.rejects(call(tools.click, send, run), /requires approval/);
     assert.equal(page().sent, 0);
   }

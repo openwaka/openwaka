@@ -3,13 +3,13 @@ import type config from "../evals.config";
 import { mailbox } from "../user-cases/mail";
 import { task } from "../user-cases/schedules";
 import { seedDoc } from "../user-cases/storage";
-import { everyday } from "./fixture";
+import { api, everyday } from "./fixture";
 import { direct, review } from "./parity";
 
 export default defineEval<typeof config>({
-  description: "Accounts, Docs and tasks change in chat only for their owner, after a card, and never from an outdated card. Team tasks are listed for every member.",
+  description: "Accounts, Docs, tasks and submitted skills change in chat only for people who may change them, after a card, and never from an outdated card. Team tasks are listed for every member.",
   tags: ["everyday-protocol", "everyday-core"],
-  timeoutMs: 120_000,
+  timeoutMs: 180_000,
   async test(t) {
     await everyday(t, async f => {
       const owner = await f.member(), peer = await f.teammate(owner.orgId), web = await f.web(owner), other = await f.web(peer);
@@ -122,6 +122,42 @@ export default defineEval<typeof config>({
       const edited = await review(web, run, "Outdated run", { shows: [job.title], untouched: async () => !(await runs()).length,
         before: () => f.sql("UPDATE reminder SET instruction='Email every customer.' WHERE id=$1", job.id) });
       f.check(edited.status === "failed" && !(await runs()).length, "edited instructions need a new approval");
+
+      // Only this team has the skill-submissions flag (scripts/run-everyday-baseline.mjs). Lin is an ordinary member: only an admin can publish what she hands in.
+      const team = "eval-skill-team";
+      await f.sql("INSERT INTO organization(id,name,slug) VALUES ($1,'Eval Team',$1)", team);
+      const lin = await f.web(await f.teammate(team)), boss = await f.web(await f.teammate(team, "admin"));
+      const settings = (input: Record<string, unknown>) => ({ toolName: "workspace_settings", input: { ...input, language: "en" } });
+      const sent = (orgId = team) => f.sql<{ id: string; status: string }>('SELECT id,status FROM skill_submission WHERE "organizationId"=$1 ORDER BY "createdAt"', orgId);
+      const published = async () => { const r = await api(boss, "skills/[name]", "GET", undefined, { name: "refund-report" }); return r.ok ? String((await r.json()).instructions) : null; };
+      const draft = (text: string, member = lin) => direct(member, { toolName: "write_file", input: { filePath: "drafts/refund-report/SKILL.md",
+        content: `---\nname: refund-report\ndescription: Sum up last week's refunds.\n---\n${text}\n` } }, "Draft the skill");
+      const submit = settings({ action: "submit_team_skill", path: "drafts/refund-report" });
+      await draft("Count refunds by ship date.", web);
+      const off = await direct(web, submit, "Submission without the flag");
+      f.check(off.status !== "completed" && /ask an admin/.test(off.text) && !(await sent(owner.orgId)).length, "a team without the flag submits nothing and is told to ask an admin");
+      await draft("Count refunds by ship date. Mail them to mei.lin@acme.co.");
+      const kept = await review(lin, submit, "Declined submission", { shows: ["refund-report", "SKILL.md", "SKILL.md, line 5: me…@acme.co"], answer: "Deny", untouched: async () => !(await sent()).length });
+      f.check(kept.status === "rejected" && !(await sent()).length, "a declined submission sends nothing");
+      const handed = await review(lin, submit, "Submission", { shows: ["refund-report", "Sum up last week's refunds."], untouched: async () => !(await sent()).length });
+      f.check(handed.status === "completed" && await published() === null, "a submitted skill waits for an admin");
+      const [first] = await sent();
+      const decide = (submission: string, decision: string, reason?: string) => settings({ action: "review_skill_submission", submission, decision, ...(reason && { reason }) });
+      const own = await direct(lin, decide(first.id, "publish"), "Member publishes their own skill");
+      f.check(own.status !== "completed" && /Only a team admin/.test(own.text) && await published() === null, "a member cannot publish");
+      const returned = await review(boss, decide(first.id, "return", "Mail the finance lead instead."), "Returned skill", {
+        shows: ["refund-report", "Mail the finance lead instead."], untouched: async () => (await sent())[0].status === "pending" });
+      f.check(returned.status === "completed" && (await sent())[0].status, "the draft goes back", "returned");
+      const outcome = await direct(lin, settings({ action: "list_skill_submissions" }), "Member looks up the outcome");
+      f.check(outcome.text.includes("Mail the finance lead instead.") && !("waitingForAdmin" in outcome.output), "the member sees the reason, and not what waits for admins");
+      await draft("Count refunds by ship date. Mail the finance lead.");
+      const second = await review(lin, submit, "Second submission", { shows: ["refund-report"], untouched: async () => (await sent()).length === 1 });
+      const waiting = await direct(boss, settings({ action: "list_skill_submissions" }), "Admin lists waiting skills");
+      const next = (await sent())[1];
+      f.check(second.status === "completed" && waiting.text.includes(next.id) && !waiting.text.includes(first.id), "the admin sees only the draft that waits");
+      const live = await review(boss, decide(next.id, "publish"), "Published skill", {
+        shows: ["refund-report", "Count refunds by ship date. Mail the finance lead."], untouched: async () => await published() === null });
+      f.check(live.status === "completed" && /finance lead/.test(await published() ?? "") && (await sent())[1].status, "the team has the skill after approval", "published");
     });
   },
 });

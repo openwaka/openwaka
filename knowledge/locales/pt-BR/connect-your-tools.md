@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 17b9bb6d8f80
+source: 00400f2a40f1
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Qualquer membro pode conectar uma conta privada e depois compartilhá-la com pes
 
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 
-1. Em Integrações no console, busque por nome ou filtre por categoria. Ordene por popularidade ou nome. Serviços em uso ficam em Conectados.
+1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou, se for admin, para a equipe.
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.
 4. Peça no chat web os pedidos de ontem da sua loja, por exemplo. Depois de adicionar a conta de um app como Gmail ou Notion, a página sugere eventos que a Waka pode [acompanhar](event-triggers.md). Escolha um para editar e enviar no chat web. No chat, a Waka pode sugerir isso uma vez.
@@ -38,12 +38,12 @@ A Microsoft pode dizer que um administrador precisa aprovar a Waka, por exemplo 
 
 Complete campos extras, listas com um item por linha e segredos novamente ao substituir. No QuickBooks Online use `production` com chaves de produção e `sandbox` com chaves de desenvolvimento.
 
-No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados, e as tarefas agendadas neles, usam contas existentes da equipe. Salas externas usam só contas da equipe com o selo **External**, depois que um admin permitir.
+No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados, e as automações neles, usam contas existentes da equipe. Salas externas usam só contas da equipe com o selo **External**, depois que um admin permitir.
 
 ## Limites
 
 - Serviços do catálogo que exigem chave de API ou credenciais são conectados na página "Integrações"; um link do chat não consegue adicioná-los.
-- Se a Waka não reconhecer o serviço, confira o nome em Integrações. Peça outro link se o seu expirou ou já foi usado. Tarefas agendadas nunca enviam links de login.
+- Se a Waka não reconhecer o serviço, confira o nome em Integrações. Peça outro link se o seu expirou ou já foi usado. Automações nunca enviam links de login.
 - A Waka só usa ações oferecidas pelo serviço. Envios e ações destrutivas pedem aprovação por padrão. Veja as [permissões por conta](connected-accounts.md).
 - Se uma alteração passar do tempo limite, a Waka não tem como saber se ela foi feita. Ela confere o resultado antes de tentar de novo.
 - No catálogo, chaves de API e credenciais vão para o provedor de integração que cuida do login e das ações. A Waka não as guarda.

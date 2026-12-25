@@ -3,6 +3,18 @@
     "limitError": "Das Limit pro Abrechnungszeitraum muss mindestens eine Aufladung abdecken ({price}).",
     "thresholdError": "Wählen Sie einen Schwellenwert unter der Anzahl der Credits im gewählten Paket."
   },
+  "ScheduledTasks": {
+    "firstRun": "Erste Ausführung {time}",
+    "privateWeb": "Privater Chat mit Waka über Web-Chat",
+    "privateChat": "Privater Chat mit Waka über {app}",
+    "thread": "ursprünglicher Thread",
+    "current": "dieser Thread",
+    "post": "neuer Beitrag im Kanal",
+    "teamsPost": "bei jeder Ausführung eine neue Teams-Nachricht",
+    "group": "Gruppenchat",
+    "channel": "Kanal",
+    "preview": "Zuerst zur Prüfung per Slack-Direktnachricht an die Person, die die Automatisierung erstellt hat"
+  },
   "Landing": {
     "signIn": "Anmelden",
     "openConsole": "Konsole öffnen",
@@ -18,6 +30,14 @@
       "empty": "Keine passenden Artikel. Versuchen Sie eine andere Suche oder wenden Sie sich unten an den Support."
     },
     "seeMore": "Demo ansehen",
+    "liveDemo": {
+      "book": "Live-Demo buchen",
+      "otherTimes": "Weitere Termine ansehen",
+      "video": "Video ansehen",
+      "title": ["So erledigt Waka", "Ihre Aufgabe."],
+      "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In einem 30-minütigen Videogespräch zeigen wir Ihnen den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
+      "contact": "Vertrieb kontaktieren"
+    },
     "tagline": "Ein KI-Kollege für Ihr Team, im Web und in Ihren Chat-Apps",
     "byAisa": "Entwickelt von AIsa",
     "nav": {
@@ -423,7 +443,7 @@
       "report": {
         "line": "Mo, 9:00 Uhr · Ihr Wochenbericht ist fertig",
         "title": "Shop-Bericht, Woche 3 im November",
-        "meta": "Geplante Aufgabe · Montags um 9:00 Uhr"
+        "meta": "Automatisierung · Montags um 9:00 Uhr"
       },
       "more": "Mehr",
       "memory": {
@@ -573,8 +593,8 @@
           "a": "Verbinden Sie Ihren Shop, Ihre Werbekonten, Ihr E-Mail-Postfach, Ihr CRM, Analytics oder Dokumenten-Tools unter „Integrationen“. Melden Sie sich an oder hinterlegen Sie einen API-Schlüssel, und trennen Sie die Verbindung jederzeit wieder. Für interne Tools fügen Sie einen eigenen MCP-Server hinzu. Waka hat zudem über AIsa integrierten Zugriff auf Webrecherche sowie Unternehmens-, E-Commerce-, SEO-, Finanz- und Social-Media-Daten."
         },
         {
-          "q": "Wie funktionieren geplante Aufgaben?",
-          "a": "Sagen Sie Waka im Web-Chat, in WhatsApp, Telegram oder Slack, was wann erledigt werden soll. Sie können auch „Geplante Aufgaben“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
+          "q": "Wie funktionieren Automatisierungen?",
+          "a": "Sagen Sie Waka im Web-Chat, in WhatsApp, Telegram oder Slack, was wann erledigt werden soll. Sie können auch „Automatisierungen“ in der Konsole nutzen. Führen Sie eine Aufgabe einmalig, täglich, werktags, wöchentlich, monatlich oder bis zu alle 10 Minuten aus. Eine Aufgabe kann auch starten, wenn etwas passiert, etwa wenn in Ihrem verbundenen Gmail-Konto eine neue E-Mail eingeht. Die Ergebnisse gehen zurück an die ursprüngliche Unterhaltung. WhatsApp erlaubt Antworten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht."
         },
         {
           "q": "Kann Waka unseren Team-Prozessen folgen?",
@@ -632,7 +652,7 @@
             "blurb": "Team-Vorlieben speichern und Abläufe wiederverwenden"
           },
           "scheduled": {
-            "menu": "Geplante Aufgaben",
+            "menu": "Automatisierungen",
             "blurb": "Wiederkehrende Berichte einrichten"
           }
         },
@@ -723,7 +743,7 @@
           },
           {
             "k": "Wann Waka arbeitet",
-            "v": "Wenn Sie fragen oder nach Ihrem festgelegten Zeitplan"
+            "v": "Wenn Sie fragen, nach Ihrem Zeitplan oder wenn etwas passiert"
           }
         ]
       },
@@ -756,7 +776,7 @@
       },
       "approvals": {
         "title": "Sie geben sensible Aktionen frei.",
-        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er eine E-Mail sendet, Daten löscht, eine Zahlung anfordert oder eine wiederkehrende Aufgabe einrichtet. Eine Chat-Anweisung kann diese Regeln nicht außer Kraft setzen, und eine geplante Aufgabe kann sich nicht selbst freigeben."
+        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er eine E-Mail sendet, Daten löscht, eine Zahlung anfordert oder eine wiederkehrende Aufgabe einrichtet. Eine Chat-Anweisung kann diese Regeln nicht außer Kraft setzen, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
       },
       "team": {
         "title": "Was wird geteilt und was bleibt privat?",
@@ -804,7 +824,7 @@
         },
         {
           "q": "Was kann Waka noch nicht?",
-          "a": "Telegram unterstützt nur private Chats. Für die Zusammenarbeit in der Gruppe erwähnen Sie @Waka in Slack. Der Web-Chat akzeptiert Dateien, kann aber keine Audio-Anhänge transkribieren. Waka startet, wenn Sie fragen oder wenn eine Aufgabe fällig ist. Externe Ereignisse können keine Aufgabe auslösen."
+          "a": "Telegram unterstützt nur private Chats. Für die Zusammenarbeit in der Gruppe erwähnen Sie @Waka in Slack. Der Web-Chat akzeptiert Dateien, kann aber keine Audio-Anhänge transkribieren."
         },
         {
           "q": "Was kostet Waka?",
@@ -1190,9 +1210,9 @@
         "features": [
           "Für das erste Team, das Sie erstellen: {freeSteps}. Sie verfallen nie.",
           "Keine Kreditkarte erforderlich",
-          "Unbegrenzt viele Teammitglieder",
+          "Bis zu 100 Teammitglieder",
           "Chatten im Web sowie in Slack, Telegram und WhatsApp. Der KI-Chat in WhatsApp unterstützt Nummern aus Brasilien, der Türkei, der EU und dem EWR.",
-          "Integrierte Skills, Integrationskatalog, eigene MCP-Server, geplante Aufgaben und gemeinsame Docs"
+          "Integrierte Skills, Integrationskatalog, eigene MCP-Server, Automatisierungen und gemeinsame Docs"
         ],
         "steps": {
           "signup": "{credits} Credits zum Start",
@@ -1211,7 +1231,7 @@
         "ctaStart": "Team wählen · {price}/Monat",
         "ctaSignedIn": "Abrechnung öffnen · {price}/Monat",
         "features": [
-          "Fügen Sie beliebig viele Teammitglieder ohne Zusatzkosten hinzu",
+          "Bis zu 100 Teammitglieder ohne Zusatzkosten",
           "Nicht genutzte Tarif-Credits werden für einen Monat übertragen",
           "Admins können den Tarif in der Abrechnung ändern oder kündigen",
           "Zahlung in US-Dollar per Karte. In Brasilien Zahlung in Reais per Karte oder Pix.",
@@ -1228,7 +1248,8 @@
           "Quellcode auf GitHub unter der OpenWaka-Lizenz",
           "Bereitstellung mit eigenem Vercel-Konto, eigener Postgres-Datenbank und eigenem S3-Speicher",
           "Nutzen Sie eigene API-Schlüssel und zahlen Sie Anbieter für Hosting, Modelle und Tools direkt",
-          "Unbegrenzt viele Teams, Mitglieder und eigene Skills"
+          "Ein Team pro Bereitstellung; für mehrere Teams ist eine kommerzielle Lizenz erforderlich",
+          "Bis zu 100 Mitglieder und unbegrenzt viele eigene Skills"
         ]
       }
     },
@@ -1309,7 +1330,7 @@
         },
         {
           "title": "Was bei 0 Credits passiert",
-          "body": "Waka pausiert, bis ein Admin Credits hinzufügt. Geplante Aufgaben, die bei einem Guthaben von 0 Credits verpasst wurden, werden nicht nachträglich ausgeführt."
+          "body": "Waka pausiert, bis ein Admin Credits hinzufügt. Zeitgesteuerte Automatisierungen, die bei einem Guthaben von 0 Credits verpasst wurden, werden nicht nachträglich ausgeführt."
         }
       ]
     },
@@ -1318,7 +1339,7 @@
       "items": [
         {
           "q": "Wofür werden Credits verwendet?",
-          "a": "Credits decken die Modellnutzung für Antworten, Tool-Aufrufe und geplante Aufgaben ab. Kostenpflichtige Web- und E-Commerce-Datenabfragen verbrauchen ebenfalls Credits. Wenn eine Freigabe erforderlich ist, zeigt Waka die geschätzten Kosten vorab an. Für das Verbinden von Konten oder eigenen MCP-Servern berechnet Waka keine Zusatzgebühren."
+          "a": "Credits decken die Modellnutzung für Antworten, Tool-Aufrufe und Automatisierungen mit KI ab. Kostenpflichtige Web- und E-Commerce-Datenabfragen verbrauchen ebenfalls Credits. Wenn eine Freigabe erforderlich ist, zeigt Waka die geschätzten Kosten vorab an. Für das Verbinden von Konten oder eigenen MCP-Servern berechnet Waka keine Zusatzgebühren."
         },
         {
           "q": "Verfallen nicht genutzte Credits?",
@@ -1326,7 +1347,7 @@
         },
         {
           "q": "Bezahle ich pro Teammitglied?",
-          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten unbegrenzt viele Teammitglieder. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Telegram und WhatsApp."
+          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten bis zu 100 Teammitglieder, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Telegram und WhatsApp."
         },
         {
           "q": "Kann ich meine monatlichen Credits ändern oder kündigen?",
@@ -1448,7 +1469,7 @@
       },
       {
         "title": "Organisation verknüpfen",
-        "body": "Ein Waka-Teamadmin mit der Microsoft-Rolle „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
+        "body": "Ein Waka-Teamadmin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
       },
       {
         "title": "App installieren und testen",

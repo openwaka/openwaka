@@ -25,7 +25,7 @@ Any member can connect a private account and later share it with specific teamma
 
 You can also start from Integrations on the public website. Choosing a service opens a draft request in web chat after sign-in. Edit or discard it. Waka can use your account only after you authorize access.
 
-1. Open Integrations in the web console. Search for the service, or narrow the list by category (such as E-commerce, Marketing or Finance) and sort by Popular or by name. Services you already use appear under Connected.
+1. In Integrations, search for the service or pick a category, such as E-commerce or Finance. Popular lists the most widely used services first. Or sort by name. Scroll down for more. Services you already use appear under Connected.
 2. Open the service and choose Add account. Pick who can use it (only you, or the whole team if you are an admin) and give the account a name.
 3. Connect it in one of the ways the service offers:
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
@@ -45,12 +45,12 @@ Microsoft may ask for an administrator’s approval, for example for OneDrive. C
 
 Fill in any other app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
 
-In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups, and scheduled tasks there, can use existing team accounts. External rooms use only **External** team accounts, once an admin allows it.
+In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups, and automations there, can use existing team accounts. External rooms use only **External** team accounts, once an admin allows it.
 
 ## Limits and boundaries
 
 - Catalog services that need an API key or entered credentials are connected on the Integrations page; a chat link cannot add them.
-- If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. Scheduled tasks never send sign-in links.
+- If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. Automations never send sign-in links.
 - Only actions offered by the service are available. Outgoing and destructive actions ask by default. Check each [account’s tool permissions](connected-accounts.md).
 - If a change times out, Waka cannot tell whether it happened. It checks the result before trying again.
 - For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.

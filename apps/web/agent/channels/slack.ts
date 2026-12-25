@@ -68,9 +68,9 @@ import {
 import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { deliverFinalReply } from "../lib/final-reply";
+import { deliverFinalReply, RefusedDelivery } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
-import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -125,6 +125,8 @@ import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
+import { SKILL_RETURN_VIEW } from "../lib/skill-review-cards";
+import { handleSkillAction, submitSkillReturn } from "../lib/skill-review-slack";
 import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
@@ -416,6 +418,8 @@ type ReviewState = SlackChannelState & {
   wakaReviewId?: string;
   wakaReaction?: { timestamp: string; name: string };
   wakaInternal?: boolean;
+  /** The line written before the turn's first tool call. Null once that call is made, so later working notes stay out of the thread. */
+  wakaOpening?: string | null;
 };
 
 // Mark the message being answered until the turn settles. Best effort, and only in verified internal rooms.
@@ -431,7 +435,25 @@ function externalTurn(ctx: { channel: { state: ReviewState } }) {
   return ctx.channel.state.wakaExternal;
 }
 
-async function scheduledDelivery(ctx: ChannelEventContext<SlackEventContext>, segmentId: string) {
+// Slow work opens with one line on what Waka will check. Eve would show it only as a typing status, which is easy to miss.
+// Post it once the first tool is known, because a question card is the whole message.
+async function postOpening(ctx: ChannelEventContext<SlackEventContext>, tool: string) {
+  const state = ctx.channel.state as ReviewState;
+  const opening = state.wakaOpening;
+  state.wakaOpening = null;
+  if (!opening || tool === "ask_question") return;
+  try {
+    // Unlike checkReplyAudience, record nothing: a failed lookup may cost this line, but must not send the answer to review.
+    const room = await chatAudience(ctx.session.auth);
+    if (!teamAudience(room.audience) || slackNeedsReview(room)) return;
+    const { text, table } = await slackReplyMarkdown(ctx, opening, true);
+    await postCompletedSlackReply(ctx.channel, table ?? text);
+  } catch {
+    console.warn("Could not post the opening line");
+  }
+}
+
+async function scheduledDelivery(ctx: SlackDelivery, segmentId: string) {
   const auth = ctx.session.auth.current;
   const target = slackDeliveryTarget(auth?.attributes, ctx.channel.slack);
   if (!auth || !target || auth.attributes.slackTeamId !== ctx.channel.state.installationTeamId) throw new Error("slack_thread_unavailable");
@@ -440,10 +462,30 @@ async function scheduledDelivery(ctx: ChannelEventContext<SlackEventContext>, se
   return { recipient: await requireScheduledSlackAudience({ current: auth }, room), internal: teamAudience(room.audience) };
 }
 
-async function postScheduledFailure(ctx: ChannelEventContext<SlackEventContext>, segmentId: string, text: string) {
+async function postScheduledFailure(ctx: SlackDelivery, segmentId: string, text: string) {
   if (!(await scheduledDelivery(ctx, segmentId)).recipient) {
     await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(text));
   }
+}
+
+/** A saved reply goes through the same formatting, transport and receipt as a new one. */
+export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: string, value: string, internal: boolean, key: string) {
+  const auth = ctx.session.auth.current!;
+  const { eventHeading, eventRunId, goalId } = auth.attributes;
+  const { text, table } = await slackReplyMarkdown(ctx,
+    eventHeading ? eventHeading + "\n\n" + value : value + await unfinishedRunLine(segmentId, true), internal);
+  const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
+  try {
+    await deliverFinalReply("slack", async () => {
+      await postCompletedSlackReply(ctx.channel, table ?? text);
+      // Eve silently drops posts to a deleted thread.
+      if ("deletedThreadTs" in ctx.channel.state && ctx.channel.state.deletedThreadTs) throw new Error("Missing Slack receipt");
+    }, undefined, agentActor(auth, key), retry);
+  } catch (error) {
+    if (!eventRunId && !goalId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "slack");
+    return failScheduledRun(segmentId, "slack_send_failed", (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown), value);
+  }
+  await finishScheduledRun(segmentId, null, scheduledDeliveryParts(segmentId, value, []));
 }
 
 // Once a turn requires review, a subsequent directory lookup cannot make its output public.
@@ -477,7 +519,9 @@ async function checkReplyAudience(ctx: ChannelEventContext<SlackEventContext>, t
   return { review: state.wakaExternal, internal: !state.wakaExternal && state.wakaInternal === true };
 }
 
-async function slackReplyMarkdown(ctx: ChannelEventContext<SlackEventContext>, value: string, internal: boolean, footer = "") {
+type SlackDelivery = { channel: SlackEventContext; session: { auth: MemberAuth } };
+
+async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: boolean, footer = "") {
   const { orgId, slackTeamId } = ctx.session.auth.current?.attributes ?? {};
   // Slack Connect can allow automatic delivery without granting directory access.
   const mentions = internal && !externalTurn(ctx) && !isExternalSlackSender(ctx.session.auth) &&
@@ -733,6 +777,7 @@ const slack = slackChannel({
         state.wakaInternal = false;
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
+        state.wakaOpening = undefined;
         await checkReplyAudience(ctx, event.data.turnId);
         // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
         if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
@@ -1011,8 +1056,10 @@ const slack = slackChannel({
           });
         }
       },
-      async "call.requested"(_event, ctx, next) {
-        if (!externalTurn(ctx)) await next();
+      async "call.requested"(event, ctx, next) {
+        if (externalTurn(ctx)) return;
+        await postOpening(ctx, event.data.capability.name);
+        await next();
       },
       async "call.progress"(_event, ctx, next) {
         if (!externalTurn(ctx)) await next();
@@ -1049,7 +1096,15 @@ const slack = slackChannel({
             data.value === "") {
           // Non-posting events (reasoning/narration/empty) only update typing status;
           // reuse turn.started's audience check instead of hitting Slack directory APIs every step.
-          if (!scheduled && !externalTurn(ctx)) await next();
+          if (scheduled || externalTurn(ctx)) return;
+          const state = ctx.channel.state as ReviewState;
+          // A followed message may still end in no_reply, so it gets no opening line.
+          if (state.wakaInternal && ctx.session.auth.current?.attributes.slackFollow !== "true" && state.wakaOpening === undefined && data.kind === "text" && !data.interrupted &&
+              typeof data.value === "string" && data.value.trim()) {
+            state.wakaOpening = data.value;
+            return;
+          }
+          await next();
           return;
         }
         if (data.interrupted) {
@@ -1094,25 +1149,26 @@ const slack = slackChannel({
           );
           return;
         }
-        const { eventRunId, eventHeading } = auth.attributes;
+        const { eventRunId } = auth.attributes;
         if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
         try {
           const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
+          await recordScheduledOutcome(segmentId, undefined, true);
           if (recipient) {
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
-            const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + data.value : data.value, internal);
-            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text),
-              undefined, agentActor(auth, ctx.session.id + ":" + data.partId), eventRunId && !eventHeading ? "rate-limit" : undefined);
+            return await postScheduledSlackResult(ctx, segmentId, data.value, internal, ctx.session.id + ":" + data.partId);
           }
-          await finishScheduledRun(segmentId, null, recipient ? [] : scheduledDeliveryParts(segmentId, data.value, []));
+          await finishScheduledRun(segmentId, null);
         } catch (error) {
           const reason = error instanceof Error && /^slack_[a-z_]+$/.test(error.message) ? error.message : "slack_send_failed";
           if (reason === "slack_send_failed") {
-            await failScheduledRun(segmentId, reason, text => postScheduledFailure(ctx, segmentId, text));
-          } else {
+            await failScheduledRun(segmentId, reason, (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown));
+          } else if (reason.startsWith("slack_preview_")) {
             await finishScheduledRun(segmentId, reason);
+          } else {
+            await withholdScheduledRun(segmentId, reason, data.value);
           }
         }
       },
@@ -1156,7 +1212,7 @@ const slack = slackChannel({
           if (auth && typeof segmentId === "string") {
             await settleChatEventRun(auth.attributes, false);
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
-            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", text => postScheduledFailure(ctx, segmentId, text));
+            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown));
             return;
           }
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);
@@ -1492,6 +1548,7 @@ const routes = slack.routes.map((route) => {
           delete trigger.action_token;
           routedBody = JSON.stringify(payload);
         }
+        if (form && payload?.type === "view_submission" && payload.view?.callback_id === SKILL_RETURN_VIEW) return submitSkillReturn(payload, connection, task => args.waitUntil(task));
         if (form && payload?.type === "block_actions") {
           const action = payload.actions?.[0];
           if (action?.action_id && SLACK_ACCESS_ACTIONS.has(action.action_id)) {
@@ -1511,6 +1568,10 @@ const routes = slack.routes.map((route) => {
               })
                 .catch(() => console.warn("Slack outside access action failed")));
             }
+            return new Response("ok");
+          }
+          if (action?.action_id?.startsWith("waka_skill_")) {
+            args.waitUntil(handleSkillAction(payload, connection, task => args.waitUntil(task)).catch(() => console.warn("Slack skill review failed")));
             return new Response("ok");
           }
           if (action?.action_id === "scheduled_continue" || action?.action_id === "scheduled_stop-here") {

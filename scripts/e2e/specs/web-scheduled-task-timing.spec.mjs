@@ -23,6 +23,8 @@ test("web: every day of a future week includes all high-frequency task runs", as
   }
   await t.screenshot(page, "weekly-intervals", { caption: "Each day of the UTC week contains 144 ten-minute runs and 48 thirty-minute runs." });
   t.assert.deepEqual(page.errors, []);
+  // Specs share a database, and others count the runs of a tick: do not leave these tasks to come due.
+  await t.query('DELETE FROM reminder WHERE "organizationId" = $1', [team.id]);
 }, { timeout: 90_000 });
 
 test("web: duplicating a future task preserves its instant while the browser is abroad", async (t) => {
@@ -45,9 +47,68 @@ test("web: duplicating a future task preserves its instant while the browser is 
   t.assert.equal(await dialog.locator('input[type="datetime-local"]').inputValue(), at);
   await dialog.getByText(zone, { exact: false }).waitFor();
   await t.screenshot(page, "copy-time", { caption: "The copy retains the future Los Angeles time while the browser uses Shanghai time." });
-  await dialog.getByRole("button", { name: "Create task" }).click();
+  await dialog.getByRole("button", { name: "Create automation" }).click();
   await dialog.waitFor({ state: "hidden" });
   const { items } = await t.api(user, path);
   t.assert.equal(items.find((item) => item.title === "Customer follow-up (copy)")?.nextRunAt, reminder.nextRunAt);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 90_000 });
+
+test("web: preview follows the draft and the task zone across the spring clock change", async t => {
+  const user = await t.user("Planner");
+  const team = await t.team(user, "Calendar");
+  const zone = "America/New_York";
+  await t.query('UPDATE "user" SET "timeZone" = $1 WHERE id = $2', [zone, user.userId]);
+  const page = await t.page(user, { timezoneId: "Asia/Shanghai", viewport: { width: 1360, height: 900 } });
+  await page.clock.setFixedTime(new Date("2027-03-14T06:30:00Z"));
+  await page.goto("/reminders");
+  await page.getByRole("button", { name: "New automation", exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").fill("Morning report");
+  await dialog.getByLabel("What should Waka do?").fill("Summarize yesterday's orders.");
+  const repeat = async name => {
+    await dialog.getByRole("combobox", { name: "Repeats" }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  const line = dialog.locator('p[aria-live="polite"]');
+  const check = async when => {
+    await line.getByText(when + " → Private Web chat with Waka", { exact: true }).waitFor();
+    t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  };
+  await repeat("Once");
+  await dialog.locator("#reminder-at").fill("2027-03-14T02:30");
+  await check("First run 14 Mar 03:30 (America/New_York)");
+  await t.screenshot(page, "create-once", { caption: "New York skips 02:30. The task will run at 03:30 in the private web chat." });
+  await repeat("Every N minutes");
+  await check("First run 14 Mar 03:30 (America/New_York)");
+  await dialog.locator("#reminder-every").fill("90");
+  await check("First run 14 Mar 04:00 (America/New_York)");
+  await repeat("Monthly");
+  await dialog.locator("#reminder-day").fill("31");
+  await check("First run 31 Mar 09:00 (America/New_York)");
+  await repeat("Weekly");
+  await check("First run 15 Mar 09:00 (America/New_York)");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await check("First run 15 Mar 09:00 (America/New_York)");
+  await t.screenshot(page, "create-weekly-phone", { caption: "The weekly preview wraps on a phone without hiding the destination." });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  const path = `/api/orgs/${team.id}/reminders`;
+  const { reminder } = await t.api(user, path, {
+    method: "POST", body: { title: "Morning report", instruction: "Summarize yesterday's orders.", platform: "web",
+      schedule: { kind: "weekly", weekdays: [1], time: "09:00" } },
+  });
+  await t.query('UPDATE "user" SET "timeZone" = $1 WHERE id = $2', ["Europe/Berlin", user.userId]);
+  await page.goto(`/reminders/${reminder.id}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await check("Next: 15 Mar 09:00 (America/New_York)");
+  await dialog.locator("#reminder-time").fill("10:15");
+  await check("Next: 15 Mar 10:15 (America/New_York)");
+  await t.screenshot(page, "edit-phone", { caption: "Editing keeps New York time even after the member switches to Berlin." });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.getByRole("button", { name: "More actions" }).last().click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await check("First run 15 Mar 09:00 (Europe/Berlin)");
+  await t.screenshot(page, "duplicate-weekly", { caption: "A new weekly copy uses the member's current time zone." });
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });

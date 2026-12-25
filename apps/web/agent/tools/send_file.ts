@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { calls, type CallObservation } from "eve/events";
+import type { CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput } from "eve/tools";
 import { z } from "zod";
 
@@ -8,6 +8,7 @@ import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from ".
 import { requireSlackDeliveryTarget } from "../lib/slack-auth";
 import { recordWakaSlackPost } from "../lib/slack-thread-cache";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
+import { assertGroundedFileLinks, safeSessionCalls } from "../lib/research-grounding";
 import { localEvalWebChat } from "../lib/eval-environment";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { teamsDestination } from "../lib/teams-scheduled";
@@ -17,7 +18,10 @@ import { SCRATCH_WORKSPACE, waitForWorkspaceWriters, workspaceDirectory } from "
 
 type Delivery = { filename: string; url: string } | { sent: string } | void;
 
-export function fileSender(previous: readonly Pick<CallObservation, "state" | "output">[] = []) {
+export function fileSender(
+  previous: readonly Pick<CallObservation, "state" | "output">[] = [],
+  sessionCalls: readonly Pick<CallObservation, "name" | "input" | "output" | "state">[] = [],
+) {
   const confirmed = new Map(previous.flatMap(call =>
     call.state === "completed" && call.output && typeof call.output === "object" &&
     "receipt" in call.output && typeof call.output.receipt === "string"
@@ -42,6 +46,12 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
       const defaultLimit = auth?.authenticator === "waka-slack" ? SLACK_FILE_LIMIT : CHAT_FILE_LIMIT;
       const sharedTeamsRoom = teams?.teamsConversationType === "channel" || teams?.teamsConversationType === "groupChat";
       const upload = await workspaceUpload(sandbox, file, ctx.abortSignal, sharedTeamsRoom ? 100 * 1024 * 1024 : defaultLimit);
+      assertGroundedFileLinks({
+        filename: upload.filename,
+        bytes: Buffer.from(upload.data),
+        calls: sessionCalls,
+        messages: ctx.messages,
+      });
       ctx.abortSignal.throwIfAborted();
       const attrs = auth?.attributes;
       async function deliver(target: unknown, post: () => Promise<Delivery>) {
@@ -144,4 +154,7 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
   });
 }
 
-export default defineDynamic(ctx => fileSender(ctx.turn ? calls(ctx.view, { turnId: ctx.turn.id, name: "send_file" }) : []));
+export default defineDynamic(ctx => fileSender(
+  ctx.turn ? safeSessionCalls(ctx.view, { turnId: ctx.turn.id, name: "send_file" }) : [],
+  safeSessionCalls(ctx.view),
+));

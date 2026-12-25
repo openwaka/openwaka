@@ -1,8 +1,8 @@
 ---
 id: approvals
 title: Freigaben
-summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: fb948f9f29fc
+summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
+source: 2ef9731a72b2
 ---
 
 ## Überblick
@@ -16,26 +16,26 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Änderungen an Tool-Rechten im Chat, Kontonamen, Zugriff und [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams sowie dem Trennen von Konten.
 - [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
 - Im Pilotprojekt Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
-- Aufgabenplanung außer persönlichen Einzelaufgaben für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven Einzelaufgaben.
+- Neuen Automatisierungen außer persönlichen einmaligen für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven.
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
-- Endgültigem Abbruch oder Sofortstart einer Aufgabe.
+- Endgültigem Abbruch oder Sofortstart einer Automatisierung und erneutem Senden eines gespeicherten Ergebnisses.
 - Öffentliche Docs aktualisieren (Version prüfen, Link sofort aktuell), [Docs](online-docs.md) umbenennen, wiederherstellen, löschen oder den Zugriff ändern (Warnung bei öffentlichen Links).
 - [Live-Daten](sites.md) hinzufügen oder ändern. Felder und Personen mit Zugriff prüfen.
 - Eine [Website mit Anmeldung](sites-with-sign-in.md) veröffentlichen oder ändern, Daten ändern, Kunden hinzufügen oder entfernen.
-- Daten über 0,30 USD je Anfrage (Standard) oder über dem Chat- oder Aufgabenbudget. Waka warnt vor Mehrkosten. Einmal freigeben, ablehnen oder ein Chatbudget für 7 Tage setzen. Budgetänderungen immer bestätigen.
-- [Ereignisregeln](event-triggers.md) im Chat erstellen, ändern, fortsetzen, live testen oder löschen.
+- Daten über 0,30 USD je Anfrage (Standard) oder über dem Chat- oder Laufbudget. Waka warnt vor Mehrkosten. Einmal freigeben, ablehnen oder ein Chatbudget für 7 Tage setzen. Budgetänderungen immer bestätigen.
+- [Automatisierungen bei einem Ereignis](event-triggers.md) im Chat erstellen, ändern, fortsetzen, live testen oder löschen.
 
 Im Chat nach meist 25 Minuten **Freigeben** oder **Stoppen** wählen (Team-, sonst Kontosprache). Kostenlimits sind optional. Konto und Umfang prüfen. Kontowechsel oder Neuverbindung hebt offene Freigaben auf.
 
-Läuft Ihre [geplante Aufgabe](scheduled-tasks.md) im selben privaten Chat im Web, in WhatsApp, Telegram oder Slack, liest Waka neue Nachrichten mit. Bitten Sie nach dem Lauf erneut um Aktionen, die eine Freigabe brauchen.
+Läuft Ihre [Automatisierung](scheduled-tasks.md) im selben privaten Chat im Web, in WhatsApp, Telegram oder Slack, liest Waka neue Nachrichten mit. Bitten Sie nach dem Lauf erneut um Aktionen, die eine Freigabe brauchen.
 
-Nur wer die Aufgabe erstellt hat, kann mit **Fortsetzen** die volle Zeit erneut nutzen. Bei **Hier aufhören**, nach 24 Stunden ohne Antwort oder ohne sichere Rückfrage sendet Waka die Ergebnisse und nennt Lücken. Andere Nachrichten im selben Chat bei offener Karte beenden den Lauf. Dann antwortet Waka. In Gruppen und iMessage entfällt die Karte.
+Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit erneut nutzen. Bei **Hier aufhören**, nach 24 Stunden ohne Antwort oder ohne sichere Rückfrage sendet Waka die Ergebnisse und nennt Lücken. Andere Nachrichten im selben Chat bei offener Karte beenden den Lauf. Dann antwortet Waka. In Gruppen und iMessage entfällt die Karte.
 
 ## Verfügbarkeit und Voraussetzungen
 
 Nur wer anfragt, entscheidet. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben.
 
-- Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut.
+- Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
 - WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
 - Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
 - Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
@@ -52,8 +52,8 @@ Im [Teams-Pilotprojekt](channel-teams.md) kommen Anmeldung und Freigaben, auch f
 
 ## Grenzen
 
-- Geplante Aufgaben stoppen bei Anmeldung und verweigern freigabepflichtige Aktionen. Im Chat erneut fragen. Bezahlte AIsa-Abfragen im genehmigten Budget sind erlaubt.
-- Ohne Freigabe kann der Lauf die eigene persönliche Aufgabe abbrechen oder eine Einzelaufgabe verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
+- Automatisierungen stoppen bei Anmeldung und verweigern freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
+- Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
 - Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, Betreff prüfen, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.
 - GitHub je Repository prüfen (Pfade, Branch, Commit-Text, Ersetzungen, Löschungen). Inhalte ausgeblendet. Ein Commit je gewählter Datei.
@@ -63,6 +63,5 @@ Im [Teams-Pilotprojekt](channel-teams.md) kommen Anmeldung und Freigaben, auch f
 ## Häufige Irrtümer
 
 - Standardmäßig fragt Waka erst beim Versand von Entwürfen.
-- Nur Anfragende entscheiden.
 - **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und privaten Teams-Chat. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
-- „Meine Aufgabe wartet auf Freigabe.“ Fragen Sie nach dem Lauf erneut.
+- „Meine Automatisierung wartet auf Freigabe.“ Fragen Sie nach dem Lauf erneut.

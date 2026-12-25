@@ -118,6 +118,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), model and exceptions to the switch for replies without an @mention, scoped to the connected team and workspace. |
 | `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`, `imessage`) and destination. [Scheduled Slack destinations](scheduled-tasks.md#delivery) can be threads, DMs or top-level channels and use a member ID or, for team-owned external tasks, the installation ID as their thread root. |
 | `Message` | Rows for scheduled-run segments (trigger and result) and per-turn charge rows carrying `costMicrosUsd`. Used by run history and usage views. Chat transcripts themselves live in `chat_state_*`. |
+| `skill_submission` | A team skill a member [submitted to the admins](skills.md#a-members-draft): name, description, the app they asked on, status (`pending`, `published`, `returned`, `replaced`), who decided and the reason for a return. The files are in object storage until the decision. Deleted with the team. |
 | `Doc` | A published document or Site with a title, visibility (`specific`, `team` or `public`) and an optional creator. Team service publications have no user ID. |
 | `DocVersion` | An immutable version with a number, size, SHA-256 of the stored HTML, source format and source fingerprint. |
 | `DocVersionSource` | One [live data](#live-data-in-docs) source of one version: what a member approved, its schedule and the last rows. Deleting the version, the member or the account deletes the row. |
@@ -128,7 +129,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 
@@ -209,7 +210,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
-| `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
+| `/reminders`, `/reminders/{id}` | [Automations](scheduled-tasks.md), started by a schedule or an event, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations and out-of-office cover. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |

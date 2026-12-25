@@ -332,6 +332,11 @@ test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram 
     await slackPopup.waitForURL(/\/connect\/done\?.*state=connected.*svc=slack/, { timeout: 30_000 });
     await t.screenshot(slackPopup, "slack-connect-done", { caption: "After Slack OAuth approval, /connect/done displays the connected state with Slack icon." });
 
+    // Choosing another workspace while Slack is connected: a new link alone would not help, so the page says what to do.
+    await slackPopup.goto(web.url + "/connect/done?state=failed&service=Slack&svc=slack&code=wrong_workspace");
+    await slackPopup.getByText("To switch, disconnect Slack in Chat apps first").waitFor({ timeout: 30_000 });
+    await t.screenshot(slackPopup, "slack-wrong-workspace", { caption: "Choosing another workspace while Slack is connected says to disconnect first." });
+
     // Original admin web chat automatically resumes, confirms Slack is connected, and updates the connect card to settled state!
     await adminReplies.filter({ hasText: "Slack workspace Chat Connect Workspace is now connected." }).waitFor({ timeout: 60_000 });
     await adminPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').first().waitFor({ timeout: 30_000 });

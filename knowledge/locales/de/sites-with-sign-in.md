@@ -2,7 +2,7 @@
 id: sites-with-sign-in
 title: Websites mit Anmeldung
 summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail anmelden und Daten eingeben. Erfahren Sie, wer was sieht und wie Sie sie ändern, wiederherstellen oder löschen.
-source: 6e5099d5037d
+source: 18121c1b761f
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 ## Verfügbarkeit und Voraussetzungen
 
 - Websites mit Anmeldung müssen für Ihr Team eingeschaltet sein. Wenn Waka sagt, dass es keine erstellen kann, wenden Sie sich an die Person, die Ihre Installation betreibt.
-- Fragen Sie im Direktchat mit Waka oder in einem Raum, den nur Ihr Team lesen kann. In Räumen mit Gästen oder anderen Firmen, in geplanten Aufgaben und in Ereignisregeln lassen sich diese Websites weder erstellen noch ändern.
+- Fragen Sie im Direktchat mit Waka oder in einem Raum, den nur Ihr Team lesen kann. In Räumen mit Gästen oder anderen Firmen und in Automatisierungen lassen sich diese Websites weder erstellen noch ändern.
 - Wer die Website erstellt hat und die Team-Admins können sie ändern, wiederherstellen, teilen oder löschen und ihre Kunden und Daten im Chat verwalten.
 
 ## Verwendung
@@ -35,7 +35,7 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 **Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
 
-**Nachrichten erhalten.** Die Website kann in den Chat schreiben, in dem Sie um sie gebeten haben, zum Beispiel wenn ein Kunde eine Lieferung freigibt. Sagen Sie Waka, worüber Sie informiert werden möchten. Wenn Sie keine Nachrichten mehr möchten, löschen Sie die Ereignisregel. Die Website läuft weiter und lässt sich weiterhin ändern.
+**Nachrichten erhalten.** Die Website kann in den Chat schreiben, in dem Sie um sie gebeten haben, zum Beispiel wenn ein Kunde eine Lieferung freigibt. Sagen Sie Waka, worüber Sie informiert werden möchten. Wenn Sie keine Nachrichten mehr möchten, löschen Sie die Automatisierung dafür. Die Website läuft weiter und lässt sich weiterhin ändern.
 
 **Frühere Version wiederherstellen.** Öffnen Sie die Website auf der Seite Docs, wählen Sie unter **Versionsverlauf** eine Version und dann **Diese Version wiederherstellen**. Sie können auch Waka darum bitten. Nur die Website selbst wird zurückgesetzt. Die gespeicherten Daten bleiben, wie sie jetzt sind. Das dauert bis zu zwei Minuten.
 

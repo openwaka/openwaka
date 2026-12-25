@@ -3,7 +3,7 @@ import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { deliverFinalReply, fetchFinalReply } from "./final-reply";
+import { deliverFinalReply, fetchFinalReply, recordSlackReplyPart, RefusedDelivery } from "./final-reply";
 
 const telegram = "https://api.telegram.invalid/bottest/sendMessage";
 const slack = "https://slack.invalid/api/chat.postMessage";
@@ -31,6 +31,42 @@ test("Slack surfaces an exhausted 429 without handing another retry to Eve", asy
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "retry-after": "0" } }));
   await assert.rejects(deliverFinalReply("slack", () => fetchFinalReply(slack, { method: "POST" })), /rate limited/);
   assert.equal(fetch.mock.callCount(), 2);
+  await assert.rejects(deliverFinalReply("slack", () => post(slack), undefined, undefined, "scheduled"), RefusedDelivery);
+  assert.equal(fetch.mock.callCount(), 4, "a scheduled post also gets one retry");
+});
+
+test("a scheduled post retries a 429 once, and nothing that may have arrived", async t => {
+  let answers: number[] = [];
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: answers.shift(), headers: { "retry-after": "0" } }));
+  t.mock.method(console, "warn", () => {});
+  const send = (channel: "slack" | "telegram" | "whatsapp", url: string) => deliverFinalReply(channel, async () => {
+    const response = await post(url);
+    if (!response.ok) throw new Error("Refused");
+    return response.status;
+  }, undefined, undefined, "scheduled");
+  for (const [channel, url] of [["slack", slack], ["telegram", telegram], ["whatsapp", whatsapp]] as const) {
+    answers = [429, 200];
+    assert.equal(await send(channel, url), 200);
+    answers = [429, 429];
+    await assert.rejects(send(channel, url), RefusedDelivery);
+    answers = [429, 503];
+    await assert.rejects(send(channel, url), error => !(error instanceof RefusedDelivery), "the second attempt may have arrived");
+    answers = [503];
+    await assert.rejects(send(channel, url), error => !(error instanceof RefusedDelivery));
+  }
+  assert.equal(fetch.mock.callCount(), 21);
+});
+
+test("Slack errors that can follow a partial success do not count as a refusal", async t => {
+  t.mock.method(console, "warn", () => {});
+  for (const [error, refused] of [["is_archived", true], ["internal_error", false], ["fatal_error", false]] as const) {
+    t.mock.method(globalThis, "fetch", async () => Response.json({ ok: false, error }));
+    await assert.rejects(deliverFinalReply("slack", async () => {
+      const response = await post(slack);
+      recordSlackReplyPart("chat.postMessage", await response.json());
+      throw new Error(error);
+    }, undefined, undefined, "scheduled"), thrown => thrown instanceof RefusedDelivery === refused, error);
+  }
 });
 
 test("retries only the failed chunk, after Retry-After capped at three seconds", async (t) => {

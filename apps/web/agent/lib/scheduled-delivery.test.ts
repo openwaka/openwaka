@@ -1,4 +1,4 @@
-import { db, readParts, requireRow, runOf, scheduledTriggerParts, scheduledTriggerOf, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
+import { db, readParts, refusedResultOf, requireRow, runOf, scheduledTriggerParts, scheduledTriggerOf, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -278,7 +278,7 @@ test("WhatsApp queues one localized failure notice through the existing template
   const deliver = async (text: string) => { messages.push(text); return { messageId: "failure-text" }; };
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
-  assert.deepEqual(messages, ["A tarefa “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos."]);
+  assert.deepEqual(messages, ["A automação “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos."]);
   assert.equal((await readRun(run.id)).status, "failed");
   assert.equal((await readRun(run.id)).error, "credits_exhausted");
 });
@@ -294,7 +294,7 @@ test("WhatsApp records a failure with no template and does not retry a failed no
     throw graphError(text === "A result" ? 131026 : 131047);
   }, delivery);
   assert.deepEqual(messages, [
-    "A result", `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
+    "A result", `Waka couldn’t deliver the result of “${title}”. Try again or check the automation.`,
   ]);
   assert.equal((await readRun(run.id)).error, "whatsapp_send_failed http=400");
   assert.deepEqual(delivery.notices, []);
@@ -320,4 +320,48 @@ test("WhatsApp reengages on a late closed-window status for a failure notice exa
   assert.equal(delivery.notices.length, 1);
   assert.deepEqual(messages, [`「${title}」运行时出错，未能完成。请重试或查看任务。`]);
   assert.equal((await readRun(run.id)).error, "gateway_error");
+});
+
+test("a stopped run and a run that reports a gap carry the link to the run", async t => {
+  t.mock.property(process, "env", { ...process.env, BETTER_AUTH_URL: "https://waka.example" });
+  const run = async (outcome?: "partial") => {
+    const created = await createRun();
+    const { turnId } = await readRun(created.id);
+    const [task] = await db.insert(tables.reminder).values({ organizationId, createdByUserId: userId, chatId, title, instruction: "Check stock.",
+      kind: "once", localStart: new Date(), timeZone: "UTC", status: "active", visibility: "personal" }).returning();
+    const [occurrence] = await db.insert(tables.reminderOccurrence).values({ reminderId: task!.id, scheduledAt: new Date(), status: "executed", messageId: turnId }).returning();
+    if (outcome) await recordScheduledOutcome(created.id, outcome);
+    return { ...created, url: `https://waka.example/reminders/${task!.id}?tab=runs&run=${occurrence!.id}` };
+  };
+  await db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId));
+  const sent: string[] = [];
+  const send = async (text: string) => { sent.push(text); return { messageId: "sent-" + sent.length }; };
+  const refused = await run();
+  const delivery = fakeDelivery();
+  await recordScheduledReply(refused.auth, threadId, resultText, async (value, authorize) => {
+    if (value === resultText) throw graphError(100);
+    assert.match(value, /saved the result/);
+    return rejectText(value, authorize);
+  }, delivery);
+  assert.equal(delivery.notices.length, 1);
+  assert.equal(refusedResultOf((await readRun(refused.id)).parts), resultText);
+  await deliverPendingScheduledResults(member, waUserId, threadId, send, delivery.state);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!, /saved the result/);
+  assert.equal(refusedResultOf((await readRun(refused.id)).parts), resultText);
+  const unlinked = await run();
+  await recordScheduledReply(unlinked.auth, threadId, resultText, async (_value, authorize) => {
+    await authorize("another-number");
+    throw new Error("sent to another number");
+  }, fakeDelivery());
+  const withheld = await readRun(unlinked.id);
+  assert.deepEqual([withheld.error, refusedResultOf(withheld.parts)], ["whatsapp_not_linked", resultText]);
+  sent.length = 0;
+  const [failed, partial, whole] = [await run(), await run("partial"), await run()];
+  await notifyWhatsappScheduledFailure(failed.auth, threadId, "approval_required", send, fakeDelivery());
+  await recordScheduledReply(partial.auth, threadId, "Two of three.", send, fakeDelivery(null));
+  await recordScheduledReply(whole.auth, threadId, "All done.", send, fakeDelivery(null));
+  assert.deepEqual(sent, [`“${title}” stopped because it needs your approval.\n\nView this run: ${failed.url}`,
+    `Two of three.\n\nView this run: ${partial.url}`, "All done."]);
+  assert.doesNotMatch(JSON.stringify((await readRun(partial.id)).parts), /waka\.example/, "the run page shows the reply without a link to itself");
 });

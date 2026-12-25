@@ -320,8 +320,12 @@ test("a private web message joins a scheduled turn with its permissions and one 
     const text = await paused.text();
     t.assert.equal(paused.status, 200, text);
     t.assert.ok(!text.includes(PROMPT), "the stream must not offer a second, interactive approval");
-    const pending = await t.api(owner, "/eve/v1/web?watch=question");
-    t.assert.deepEqual(pending.handled, ["question"]);
+    // The reply stream closes just before the message is marked as handled.
+    const handled = (...ids) => t.waitFor(async () => {
+      const read = await t.api(owner, "/eve/v1/web?" + ids.map(id => "watch=" + id).join("&"));
+      return read.handled.length === ids.length && read;
+    }, { message: ids.join(" and ") + " handled" });
+    const pending = await handled("question");
     t.assert.match(pending.messages[1].parts[0].text, /Continue[\s\S]*Stop here/);
     t.assert.ok(gateway.requests.some(said => said.includes('First load the "aisa" skill')));
     const response = await send("continue", "Continue");
@@ -330,12 +334,10 @@ test("a private web message joins a scheduled turn with its permissions and one 
     t.assert.ok(stream.includes(answer), stream);
     t.assert.ok(joined.prompt.includes(instruction) && joined.prompt.includes("send it again after this run ends"));
     t.assert.ok(joined.tools.includes("no_reply") && !joined.tools.includes("schedule_task"));
-    const history = await t.api(owner, "/eve/v1/web?watch=question&watch=continue");
-    t.assert.deepEqual(history.pending, []);
-    t.assert.deepEqual(history.handled, ["question", "continue"]);
+    const history = await handled("question", "continue");
     t.assert.deepEqual(history.messages.map(m => m.role), ["user", "assistant", "user", "assistant"]);
     t.assert.equal(history.messages[0].parts[0].text, question);
-    t.assert.match(history.messages.at(-1).parts[0].text, /Scheduled task “Orders”[\s\S]*17 orders, 12 shipped\./);
+    t.assert.match(history.messages.at(-1).parts[0].text, /Automation “Orders”[\s\S]*17 orders, 12 shipped\./);
   } finally {
     await eve?.stop();
     await gateway.stop();

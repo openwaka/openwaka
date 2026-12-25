@@ -17,8 +17,9 @@ import type { StateAdapter } from "chat";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
+import { RefusedDelivery } from "./final-reply";
 import { sessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "./scheduled-result";
 import { record } from "./tool-support";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
 import type { createBrazilFallback } from "./whatsapp-brazil-fallback";
@@ -28,6 +29,9 @@ const WINDOW_CLOSED = "whatsapp_window_closed";
 const REENGAGEMENT_CODE = 131047;
 const TEMPLATE_NOT_FOUND = 132001;
 const RESULT_TTL = 7 * 24 * 60 * 60 * 1_000;
+/** A decided skill submission. Its WhatsApp message to the member is remembered by message ID. */
+export type DecidedSkill = { organizationId: string; id: string };
+const skillDecisionKey = (messageId: string) => "skill-decision:" + messageId;
 const TEMPLATE_LANGUAGES = { en: "en", zh: "zh_CN", "pt-BR": "pt_BR", de: "de" } as const;
 
 type Delivery = {
@@ -53,26 +57,32 @@ export async function recordScheduledReply(
   if (typeof scheduledSegmentId !== "string" || typeof waUserId !== "string") return;
   const identity = sessionIdentity({ current: auth });
   const eventTitle = typeof auth.attributes.eventTitle === "string" ? auth.attributes.eventTitle : undefined;
+  // A result released from the WhatsApp window hold may already include the run link.
+  const line = await unfinishedRunLine(scheduledSegmentId);
+  const message = text.endsWith(line) ? text : text + line;
   let sent;
   try {
-    sent = await deliver(text, async (recipient) => {
+    sent = await deliver(message, async (recipient) => {
       if (recipient !== waUserId) throw new Error("whatsapp_not_linked");
       await verifyScheduledRun(identity, scheduledSegmentId, waUserId, threadId);
     }, true);
   } catch (error) {
     const reason = await sendFailure(error);
     if (reason === WINDOW_CLOSED) {
-      await handleClosedWindow(scheduledSegmentId, "unknown", { delivery, text, waUserId, eventTitle });
+      await handleClosedWindow(scheduledSegmentId, "unknown", { delivery, text: message, waUserId, eventTitle });
     } else if (reason.startsWith("whatsapp_send_failed")) {
-      await notifyWhatsappScheduledFailure(auth, threadId, reason, deliver, delivery);
+      if (auth.attributes.eventRunId || reason.startsWith("whatsapp_send_failed http=4")) {
+        await notifyWhatsappScheduledFailure(auth, threadId, reason, deliver, delivery, text);
+      } else await markDeliveryUnknown(scheduledSegmentId, "whatsapp");
     } else {
-      await finishScheduledRun(scheduledSegmentId, reason);
+      await withholdScheduledRun(scheduledSegmentId, reason, text);
     }
     return;
   }
   const { messageId } = sent;
+  if (!messageId) return markDeliveryUnknown(scheduledSegmentId, "whatsapp");
   const parts = [sentPart(messageId, text)];
-  if (delivery.templateName) parts.push(resultPart(text, { eventTitle }));
+  if (delivery.templateName) parts.push(resultPart(message, { eventTitle }));
   await finishScheduledRun(scheduledSegmentId, null, parts);
   const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
   // A status webhook (window closed or Brazil retry) can arrive before Graph's successful response is recorded.
@@ -85,6 +95,7 @@ export async function notifyWhatsappScheduledFailure(
   error: string,
   deliver: SendText,
   delivery: Delivery,
+  refusedText?: string,
 ) {
   const { scheduledSegmentId: id, waUserId } = auth.attributes;
   if (typeof id !== "string" || typeof waUserId !== "string") return;
@@ -103,11 +114,11 @@ export async function notifyWhatsappScheduledFailure(
     if (!delivery.templateName) return;
     await db
       .update(tables.message)
-      .set({ parts: [resultPart(text, { messageId: sent.messageId })] })
+      .set({ parts: sql`${JSON.stringify(boundRow([resultPart(text, { messageId: sent.messageId })]))}::jsonb || ${tables.message.parts}` })
       .where(and(eq(tables.message.id, id), eq(tables.message.status, "failed")));
     const ref = { id, waUserId, failure: true } as const;
     await recordScheduledMessage(sent.messageId, ref, delivery.state, delivery);
-  });
+  }, refusedText);
 }
 
 export async function recordWindowClosedStatuses(
@@ -133,6 +144,8 @@ export async function recordWindowClosedStatuses(
         if (closed) await state.set(`scheduled-window-closed:${item.id}`, true, RESULT_TTL);
         // Any failed status for a notice means the member can no longer be expected to reply to it.
         if (!closed && delivery.templateName) await state.set(`scheduled-notice-failed:${item.id}`, true, RESULT_TTL);
+        const decided = closed && await state.get<DecidedSkill>(skillDecisionKey(item.id));
+        if (decided) await (await import("./skill-review")).tellSubmitter(decided, true);
         const ref = await state.get<ScheduledSend>(`scheduled-message:${item.id}`);
         if (ref && (closed || (typeof ref !== "string" && "notice" in ref))) {
           const original = await state.get<string>(`br-scheduled-original:${item.id}`);
@@ -141,6 +154,12 @@ export async function recordWindowClosedStatuses(
       }
     }
   }
+}
+
+/** Meta can accept a message and refuse it in a later status, when the member last wrote more than 24 hours ago. Throws if it already did. */
+export async function recordSkillDecision({ messageId, state }: TextReceipt & Pick<Delivery, "state">, decided: DecidedSkill) {
+  await state.set(skillDecisionKey(messageId), decided, RESULT_TTL);
+  if (await state.get(`scheduled-window-closed:${messageId}`)) throw new Error(WINDOW_CLOSED);
 }
 
 async function linkScheduledRetry(
@@ -257,8 +276,10 @@ async function handleClosedWindow(
   const user = run.turn.createdBy;
   const text = reply.text ?? resultOf(run.parts)?.text;
   const canSendNotice = title && user && text && run.createdAt >= resultCutoff();
+  // A window notice occupies the first part. Its lifetime is independent of a refused result.
+  const saved = !reply.failure ? sql`'[]'::jsonb` : messageId ? sql`parts - 0` : tables.message.parts;
   const hold = (tx: Pick<typeof db, "update">, notice?: true) => tx.update(tables.message).set({
-      parts: canSendNotice ? JSON.parse(JSON.stringify(boundRow([resultPart(text, reply.failure ? { failureNotice: true } : { eventTitle, notice })]))) : [],
+      parts: sql`${JSON.stringify(canSendNotice ? boundRow([resultPart(text, reply.failure ? { failureNotice: true } : { eventTitle, notice })]) : [])}::jsonb || ${saved}`,
       status: "failed",
       ...(!reply.failure && { error: canSendNotice ? WHATSAPP_AWAITING_REPLY : WINDOW_CLOSED }),
       ...(status === "unknown" && { finishedAt: new Date() }),
@@ -323,7 +344,7 @@ async function clearPendingResults(where: Where<"message">, reason: "notice_fail
   const cleared = await db.update(tables.message).set({ parts: [], error: WINDOW_CLOSED })
     .where(whereSql("message", { ...pendingResult, ...where })).returning(deliveryScope);
   for (const row of cleared) deliveryChanged(row, "awaiting_reply", to, reason);
-  const notices = await db.update(tables.message).set({ parts: [] })
+  const notices = await db.update(tables.message).set({ parts: sql`parts - 0` })
     .where(whereSql("message", { ...pendingFailure, ...where })).returning(deliveryScope);
   for (const row of notices) deliveryChanged(row, "awaiting_reply", to, reason, true);
 }
@@ -370,7 +391,7 @@ export async function deliverPendingScheduledResults(
     const { count } = await db
       .update(tables.message)
       .set(
-        result.failureNotice ? { parts: [] } : { status: "unknown", error: null, finishedAt: null, parts: [] },
+        result.failureNotice ? { parts: sql`parts - 0` } : { status: "unknown", error: null, finishedAt: null, parts: [] },
       )
       .where(whereSql("message", { id: run.id, ...(result.failureNotice ? pendingFailure : pendingResult) }))
       .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
@@ -383,16 +404,17 @@ export async function deliverPendingScheduledResults(
       sent = await deliver(text);
     } catch (error) {
       const reason = await sendFailure(error);
-      if (result.failureNotice || reason === "whatsapp_send_failed") {
+      if (result.failureNotice || (reason.startsWith("whatsapp_send_failed") && !reason.startsWith("whatsapp_send_failed http=4"))) {
         // A send without a receipt is ambiguous. The existing claim prevents replay.
-        deliveryChanged(scope, "awaiting_reply", reason === "whatsapp_send_failed" ? "unknown" : "failed", "send_failed", result.failureNotice);
+        if (!result.failureNotice) await markDeliveryUnknown(run.id, "whatsapp");
+        deliveryChanged(scope, "awaiting_reply", !result.failureNotice || reason === "whatsapp_send_failed" ? "unknown" : "failed", "send_failed", result.failureNotice);
       } else if (reason.startsWith("whatsapp_send_failed http=")) {
         await failScheduledRun(run.id, reason, async (text) => {
           deliveryChanged(scope, "awaiting_reply", "failed", "send_failed");
           await checkScheduledRecipient({ ...member, orgId: member.organizationId, waUserId, threadId });
           await deliver(text);
-        });
-      } else if ((await finishScheduledRun(run.id, reason)).count) {
+        }, result.text);
+      } else if ((await withholdScheduledRun(run.id, reason, result.text)).count) {
         deliveryChanged(scope, "awaiting_reply", "failed", "send_failed");
       }
       continue;
@@ -408,9 +430,11 @@ export async function deliverPendingScheduledResults(
 }
 
 async function sendFailure(error: unknown): Promise<string> {
-  const { WhatsAppApiError } = await import("@chat-adapter/whatsapp");
-  if (error instanceof WhatsAppApiError) {
-    return error.errorCode === REENGAGEMENT_CODE ? WINDOW_CLOSED : `whatsapp_send_failed http=${error.status}`;
+  if (error instanceof RefusedDelivery) error = error.cause;
+  // The bridge and the workflow can load different copies of the adapter.
+  if (error instanceof Error && error.name === "WhatsAppApiError" && "status" in error && typeof error.status === "number") {
+    if ("errorCode" in error && error.errorCode === REENGAGEMENT_CODE) return WINDOW_CLOSED;
+    return `whatsapp_send_failed http=${error.status}`;
   }
   return error instanceof Error && /^whatsapp_[a-z_]+$/.test(error.message) ? error.message : "whatsapp_send_failed";
 }

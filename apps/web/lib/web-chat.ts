@@ -10,6 +10,9 @@ import type { Locale } from "./locale";
  */
 export const WEB_CHAT_INTRO = "[waka:intro]";
 
+/** How long after a message the chat keeps saying Waka is working on it. A turn asks to continue after 25 minutes by default. */
+export const MAX_REPLY_WAIT_MS = 30 * 60_000;
+
 /**
  * The message a click on a card sends: which request, and the words on the button. The web channel answers that request by
  * its ID and ignores the words. The page never shows them as something the person wrote, and reads the choice from them after a reload.
@@ -75,6 +78,10 @@ export function browserMarker(sessionId: string) {
   return `\n\n<!--waka-browser:${encodeURIComponent(sessionId)}-->`;
 }
 
+/** Opens the message that holds a skill waiting for this admin. The page shows the live draft in its place. */
+export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
+export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
+
 /** The session of the browser that works right now, from a reply as it streams. */
 export const workingBrowser = (text: string) => /<!--waka-browser:([^>]*)-->$/.exec(text)?.[1];
 
@@ -100,6 +107,19 @@ export async function stopWebSend(messageId: string, isCurrent: () => boolean, s
   throw new Error("Stop unavailable");
 }
 
+/**
+ * The run a message is about to continue, or null when this member cannot continue it. After any other error the run is
+ * still attached, only without its title: the server checks it again when the message arrives.
+ */
+export async function loadContinuedRun(orgId: string, runId: string, signal: AbortSignal, request = fetch): Promise<{ title?: string; continuedAt?: string | null } | null> {
+  try {
+    const response = await request(`/api/orgs/${encodeURIComponent(orgId)}/runs/${encodeURIComponent(runId)}`, { cache: "no-store", signal });
+    if (response.status === 404) return null;
+    if (response.ok) return await response.json();
+  } catch { /* As for any other error. */ }
+  return {};
+}
+
 /** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
 export function withoutNarration(streamed: string): string {
   const text = streamed.replace(BROWSER, "");
@@ -122,23 +142,21 @@ export function webReplyPrefix(messageId: string) {
 }
 
 /**
- * The line above a scheduled task's result in web chat (agent/lib/web-scheduled.ts), in the member's language.
- * The chat page finds it again with scheduledReply.
+ * The line above an automation's result in web chat and in a Slack DM, in the member's language, whatever started the
+ * run. It also keeps text in a script's output from becoming buttons. The chat page finds it again with scheduledReply.
  */
-export const SCHEDULED_HEADING = {
-  en: (title: string) => `Scheduled task “${title}”`,
-  zh: (title: string) => `定时任务「${title}」`,
-  "pt-BR": (title: string) => `Tarefa agendada “${title}”`,
-  de: (title: string) => `Geplante Aufgabe „${title}“`,
+export const AUTOMATION_HEADING = {
+  en: (title: string) => `Automation “${title}”`,
+  zh: (title: string) => `自动任务「${title}」`,
+  "pt-BR": (title: string) => `Automação “${title}”`,
+  de: (title: string) => `Automatisierung „${title}“`,
 } as const;
 
-/** The line above a script handler's output (agent/channels/web.ts). It also keeps text in the output from becoming buttons. */
-export const EVENT_HEADING = {
-  en: (title: string) => `Event handler “${title}”`,
-  zh: (title: string) => `事件处理器「${title}」`,
-  "pt-BR": (title: string) => `Resposta a evento “${title}”`,
-  de: (title: string) => `Ereignisaktion „${title}“`,
-} as const;
+/** What comes before and after the title in headings saved before scheduled tasks and event handlers had one name. */
+const EARLIER_HEADINGS = [
+  ["Scheduled task “", "”"], ["定时任务「", "」"], ["Tarefa agendada “", "”"], ["Geplante Aufgabe „", "“"],
+  ["Event handler “", "”"], ["事件处理器「", "」"], ["Resposta a evento “", "”"], ["Ereignisaktion „", "“"],
+] as const;
 
 /** Above what Waka writes in web chat about a request in a file comment. */
 export const COMMENT_HEADING = {
@@ -148,14 +166,13 @@ export const COMMENT_HEADING = {
   de: (file: string) => `Kommentar in „${file}“`,
 } as const;
 
-/** A history reply split into its scheduled-task, event or comment heading and the reply under it; null for any other reply. */
+/** A history reply split into its automation or comment heading and the reply under it; null for any other reply. */
 export function scheduledReply(text: string): { heading: string; body: string } | null {
   const end = text.indexOf("\n");
   const line = end === -1 ? text : text.slice(0, end);
-  const scheduled = [...Object.values(SCHEDULED_HEADING), ...Object.values(EVENT_HEADING), ...Object.values(COMMENT_HEADING)].some((heading) => {
-    const [before, after] = heading("\0").split("\0");
-    return line.length > before.length + after.length && line.startsWith(before) && line.endsWith(after);
-  });
+  const headings = [...Object.values(AUTOMATION_HEADING), ...Object.values(COMMENT_HEADING)].map((heading) => heading("\0").split("\0"));
+  const scheduled = [...headings, ...EARLIER_HEADINGS].some(([before, after]) =>
+    line.length > before.length + after.length && line.startsWith(before) && line.endsWith(after));
   if (!scheduled) return null;
   // The heading went through markdown, which escapes punctuation in the title.
   return { heading: line.replace(/\\([!-/:-@[-`{-~])/g, "$1"), body: end === -1 ? "" : text.slice(end + 1).trimStart() };
@@ -373,7 +390,8 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   let paragraphStart = bodyEnd - 1;
   while (paragraphStart > 0 && lines[paragraphStart - 1]!.trim() !== "") paragraphStart--;
   const lastParagraph = lines.slice(paragraphStart, bodyEnd).join("\n").trim();
-  const asksQuestion = QUESTION_ENDING.test(lastParagraph);
+  // Its marker says that Waka is asking. Without one, only the text can.
+  const asksQuestion = !!answer(0) || QUESTION_ENDING.test(lastParagraph);
   const hasRecommended = items.some((item) => RECOMMENDED_MARKER.test(item.label));
   if (!asksQuestion && !hasRecommended) return null;
 
@@ -403,6 +421,12 @@ export function matchTypedPromptOption(text: string, options: readonly ChatPromp
   return null;
 }
 
+/** Whether this text picks an option of the open prompt, read as Eve reads it: "1." and "01" are numbers too. */
+export function answersPrompt(text: string, options: readonly ChatPromptOption[]): boolean {
+  const reply = text.trim().toLowerCase();
+  return options.some(({ index, label, answer }) => label.toLowerCase() === reply || answer?.optionId.toLowerCase() === reply || index === Number(reply));
+}
+
 export type PromptHistoryEntry = {
   /** Option label clicked by the user, or null if shown without a button click. */
   selectedLabel: string | null;
@@ -418,6 +442,9 @@ export type ResolvedMessagePrompt = {
   paused?: boolean;
 };
 
+/** A result or card that Waka posts in the chat without being asked there. */
+const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skillReviewId(text) !== undefined;
+
 /**
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own
  * does not move the conversation on, nor does a click on a scheduled run's or a comment's card with the reply to it.
@@ -429,7 +456,7 @@ export function conversationEnd(messages: readonly { role: string; text: string 
       /<!--waka-comment-(?:card|waiting):/.test(text) && encodeURIComponent(readPromptAnswers(text)[0] ?? "") === click.interactionId));
   };
   return messages.findLastIndex((message, at) => !(message.role === "assistant"
-    ? scheduledReply(message.text) || answersOwnCard(at - 1) : answersOwnCard(at)));
+    ? arrivesOnItsOwn(message.text) || answersOwnCard(at - 1) : answersOwnCard(at)));
 }
 
 /**
@@ -471,7 +498,7 @@ export function resolveChatMessagePrompt(input: {
     if (!later.length || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
   }
 
-  const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
+  const next = later.find((candidate) => candidate.role === "user" || !arrivesOnItsOwn(candidate.text));
   const inferredSelected = isOpen || record?.selectedLabel ? null
     : prompt.settledLabel ? prompt.settledLabel
     : clicked ? clicked.label

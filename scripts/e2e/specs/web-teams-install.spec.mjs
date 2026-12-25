@@ -54,7 +54,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     const connection = page.getByRole("region", { name: "Connection", exact: true }), access = page.getByRole("region", { name: "Access", exact: true });
     await page.goto(web.url + "/channels");
     await card(page).getByRole("button", { name: "Connect", exact: true }).waitFor({ timeout: 60_000 });
-    await page.getByText(/sign in as a Microsoft Global Administrator/).waitFor();
+    await page.getByText(/sign in as a Microsoft Teams Administrator or Global Administrator/).waitFor();
     await page.getByText("WhatsApp", { exact: true }).first().waitFor();
     await t.screenshot(page, "teams-start", { caption: "A team admin sees the sign-in requirement before connecting." });
     const start = await page.request.post(web.url + path + "/install", { headers: { origin }, maxRedirects: 0 });
@@ -73,13 +73,13 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await page.waitForURL(web.url + "/channels/teams");
     await connection.getByText(tenant, { exact: false }).waitFor();
     await connection.getByText(/· by Morgan Lee$/).waitFor();
-    await connection.getByText(/Download the package for your Teams admin/).waitFor();
-    await connection.getByRole("link", { name: "Download Teams app package (.zip)" }).waitFor();
+    await connection.getByText(/each team or group chat owner approves access to new messages/).waitFor();
+    await connection.getByRole("link", { name: "Download package (ZIP)" }).waitFor();
     t.assert.ok(await page.getByText(/AI.*Check important information.*report.*@/).isVisible());
     const zip = await page.request.get(web.url + path + "/manifest");
     t.assert.equal(zip.status(), 200);
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
-    await t.screenshot(page, "teams-connected", { caption: "The settings page shows the organization ID, who connected it and the package download." });
+    await t.screenshot(page, "teams-connected", { caption: "The settings page shows the organization ID, who connected it and the three steps to install the app." });
     const autoJoin = access.getByRole("switch", { name: "Let people join Waka from Teams" });
     const onHint = access.getByText(/when they first use Waka in Teams/);
     const offHint = access.getByText(/Only existing members of this Waka team/);
@@ -161,9 +161,9 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await consentButton.waitFor();
     t.assert.equal((await t.query('SELECT "graphFilesAppId" FROM teams_connection WHERE "organizationId" = $1', [team.id]))[0].graphFilesAppId, null);
     for (const [locale, download, autoJoinLabel] of [
-      ["zh", "下载 Teams 应用包 (.zip)", "允许通过 Teams 加入 Waka"],
-      ["pt-BR", "Baixar pacote do Teams (.zip)", "Permitir a entrada na Waka pelo Teams"],
-      ["de", "Teams-App-Paket herunterladen (.zip)", "Beitritt zu Waka über Teams erlauben"],
+      ["zh", "下载安装包（ZIP）", "允许通过 Teams 加入 Waka"],
+      ["pt-BR", "Baixar pacote (ZIP)", "Permitir a entrada na Waka pelo Teams"],
+      ["de", "Paket herunterladen (ZIP)", "Beitritt zu Waka über Teams erlauben"],
     ]) {
       const mobile = await signedIn(admin, locale, 390);
       await mobile.goto(web.url + "/channels/teams");

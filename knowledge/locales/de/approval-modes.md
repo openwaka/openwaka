@@ -2,7 +2,7 @@
 id: approval-modes
 title: Freigabemodi
 summary: Ein Admin legt fest, wann Waka vor Änderungen in verbundenen Konten fragt: Standard, Autonom, Streng oder Manuell. Was die Modi bedeuten und was immer eine Freigabe braucht.
-source: 8f58956d3d20
+source: 38c9724b70aa
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Der Freigabemodus ist eine Einstellung für das ganze Team. Er legt fest, wann W
 
 Lesen funktioniert in jedem Modus gleich. Ein Team, das nie einen Modus gewählt hat, nutzt Standard.
 
-**Was immer eine Freigabe braucht.** Sofern niemand das Tool auf Auto gesetzt hat, fragt Waka in jedem Modus, bevor es etwas löscht, veröffentlicht, Dateien oder Zugriff teilt, eine Zahlung anfordert, eine Rechnung sendet, einen Steuerbeleg ausstellt, eine Kampagne versendet, einen ganzen Kanal erwähnt oder an 10 oder mehr Personen schreibt. Waka fragt auch, wenn es nicht erkennt, welche Art von Nachricht ein Tool sendet.
+**Was immer eine Freigabe braucht.** Sofern niemand das Tool auf Auto gesetzt hat, fragt Waka in jedem Modus, bevor es etwas löscht, veröffentlicht, Dateien oder Zugriff teilt, eine Zahlung anfordert, eine Rechnung sendet, einen Steuerbeleg ausstellt, eine Kampagne versendet, einen ganzen Kanal erwähnt oder an 10 oder mehr Personen schreibt. Waka fragt auch, wenn es nicht sieht, wer eine Nachricht erhält: bei einem gespeicherten Entwurf, einer Antwort an alle, einer Kontaktliste, einer Gruppe oder einem Team oder bei einem geänderten Termin, dessen Gäste benachrichtigt, aber nicht genannt werden. Dasselbe gilt, wenn es nicht erkennt, welche Art von Nachricht ein Tool sendet.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -41,7 +41,7 @@ Der neue Modus gilt ab der nächsten Anfrage.
 - [Automatisierungen](scheduled-tasks.md) können nicht nachfragen und führen daher nur aus, was keine Freigabe braucht. Im Modus Autonom dürfen sie nicht mehr senden als im Modus Standard. Nach einem Wechsel zu Streng oder Manuell können sie nur mit Tools auf Auto etwas ändern. Stellen Sie diese Tools vor dem Wechsel ein.
 - Der Modus gilt nur für verbundene Konten. Für Slack-Nachrichten, Docs, Websites, Anzeigen, Social Media, [eigene Integrationen](custom-integrations.md) und kostenpflichtige Daten gelten weiter [eigene Freigaben](approvals.md).
 - Mehrere Aktionen auf einer Karte, externe Kanäle und die erste Nutzung eines persönlichen Kontos in einem Slack-Thread brauchen weiterhin eine Freigabe, auch im Modus Autonom.
-- Waka zählt die Empfänger, die es sehen kann. Eine Gruppenadresse zählt als ein Empfänger.
+- Waka zählt die Empfänger, die es sehen kann. Eine Gruppen-E-Mail-Adresse oder ein Gruppenchat zählt als ein Empfänger.
 
 ## Häufige Irrtümer
 

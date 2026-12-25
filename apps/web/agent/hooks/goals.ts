@@ -1,9 +1,22 @@
 import { defineHook, type HookContext } from "eve/hooks";
 
-import { trackGoalApproval } from "../lib/goals";
+import { receiveGoalGrants, trackGoalApproval } from "../lib/goals";
 
-const track = (_event: unknown, ctx: HookContext) => trackGoalApproval(ctx.session.auth, ctx.view)
+const track = ({ data }: { data: { interactionId: string } }, ctx: HookContext) => trackGoalApproval(ctx.session.auth, ctx.view, data.interactionId)
   .catch(() => console.warn("Goal approval status could not be saved."));
 
-/** Shows on the Goals page that an approval card waits in the goal's Slack thread. */
-export default defineHook({ events: { "interaction.opened": track, "interaction.settled": track } });
+export default defineHook({ events: {
+  async "turn.started"(_event, ctx) {
+    if (!ctx.session.parent) await receiveGoalGrants(ctx.session.auth);
+  },
+  async "interaction.opened"(event, ctx) {
+    // Cover every Eve interaction, including sign-in, questions and budgets. The web
+    // channel renders one localized refusal instead of making the request actionable.
+    if (ctx.session.auth.current?.attributes.webParticipant) {
+      ctx.cancel("Only the goal owner can approve here.");
+      return;
+    }
+    return track(event, ctx);
+  },
+  "interaction.settled": track,
+} });

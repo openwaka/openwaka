@@ -1,5 +1,6 @@
 import type { MessagePart } from "eve/channels";
 
+import { shareConversationFile } from "../../lib/api/chat-file";
 import { chatUploadUrl, parseChatUploadUrl, readChatUpload } from "../../lib/api/chat-upload";
 import { CHAT_UPLOAD_MAX_FILES } from "../../lib/chat-upload-limits";
 
@@ -36,7 +37,7 @@ export function webUploadRefs(raw: unknown, orgId: string): Ref[] {
  * inbox (another member's link finds nothing there) and sent as a file part, so Eve stages it and shows images and
  * PDFs to the model as for a chat-app attachment. A note tells the model where each file is kept.
  */
-export async function webUploadContent(text: string, refs: Ref[], member: { orgId: string; userId: string }) {
+export async function webUploadContent(text: string, refs: Ref[], member: { orgId: string; userId: string }, sharedChatId?: string) {
   const parts: MessagePart[] = text ? [{ type: "text", text }] : [];
   const shown: WebUpload[] = [];
   const notes: string[] = [];
@@ -47,6 +48,11 @@ export async function webUploadContent(text: string, refs: Ref[], member: { orgI
       continue;
     }
     parts.push({ type: "file", data: file.bytes, mediaType: file.mediaType, filename: ref.filename });
+    if (sharedChatId) {
+      const copy = await shareConversationFile(member.orgId, sharedChatId, { data: file.bytes, filename: ref.filename });
+      shown.push({ ...copy, mediaType: file.mediaType });
+      continue;
+    }
     shown.push({ url: ref.url, filename: ref.filename, mediaType: file.mediaType });
     notes.push(`${ref.filename} is saved in the member's workspace at ${file.path.slice("/workspace/".length)}.`);
   }

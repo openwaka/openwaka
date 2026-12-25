@@ -13,6 +13,7 @@ import {
   fetchOrgBillingUsage,
   fetchOrgGoal,
   fetchOrgGoals,
+  fetchOrgMembers,
   fetchOrgReminder,
   fetchReminderRoom,
   reminderDetailUrl,
@@ -86,8 +87,13 @@ export const orgResources = {
   activity: (orgId: string) => api(`${base(orgId)}/activity`, () => fetchOrgActivity(orgId)),
   eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
   eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
-  goals: (orgId: string) => api(`${base(orgId)}/goals`, () => fetchOrgGoals(orgId)),
+  goals: (orgId: string) => api(`${base(orgId)}/goals`, async () => {
+    const reply = await fetchOrgGoals(orgId);
+    // The menu of every page counts these. A reply that was cut off has no list, so it is a failed read.
+    return reply.status === 200 && !reply.body.goals ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }),
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
+  members: (orgId: string) => api(`${base(orgId)}/members`, () => fetchOrgMembers(orgId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
   reminderRoom: (orgId: string, reminderId: string) => api(reminderRoomUrl(orgId, reminderId), () => fetchReminderRoom(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
@@ -243,7 +249,7 @@ function orgResourcesForHref(href: string, orgId: string | null, role: string | 
   if (path === "/members") return [membersResource(orgId, role === "admin")];
   if (path === "/skills") return [orgResources.skills(orgId)];
   if (path === "/activity") return [orgResources.activity(orgId)];
-  if (path === "/goals") return [orgResources.goals(orgId)];
+  if (path === "/goals" || path === "/goals/new") return [orgResources.goals(orgId)];
   if (path === "/reminders") return [orgResources.eventHandlers(orgId)];
   const detail = path.match(/^\/(goals|reminders|skills)\/([^/]+)$/);
   if (detail) {

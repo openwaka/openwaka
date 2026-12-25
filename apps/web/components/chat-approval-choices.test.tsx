@@ -56,6 +56,13 @@ describe("ChatApprovalChoices", () => {
     for (const row of rows) assert.ok(html.includes(row));
   });
 
+  it("shows a batch that nobody can decide now without anything to press", () => {
+    const card = { id: "batch", heading: "Send 2 emails?", rows: ["To: ana@example.test", "To: bo@example.test"], intro: "" };
+    const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled readOnly onSelect={() => {}} />);
+    assert.doesNotMatch(html, /<button|<input/);
+    for (const text of [card.heading, ...card.rows]) assert.ok(html.includes(text));
+  });
+
   it("shows each message's paragraphs under its recipient, and break tags in a message as text", () => {
     const card = { id: "batch", heading: "Send 2 emails?", intro: "", rows: [
       "ana@example.test — Quote<br>Hi Ana,<br><br>\\<br\\> 1. \\<b\\>Ready\\</b\\><br><br>Best,<br>Sam", "bo@example.test — Quote — Short note",

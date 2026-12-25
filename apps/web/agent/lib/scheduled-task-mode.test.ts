@@ -60,10 +60,10 @@ function chatTools() {
 }
 
 /** Creates a task due a minute ago and dispatches it, returning the run Eve would receive. */
-async function dueRun(input: { visibility: "personal" | "org"; contextMode?: "conversation" | "task" | null }) {
+async function dueRun(input: { visibility: "personal" | "org"; contextMode?: "conversation" | "task" | null; instruction?: string }) {
   const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
   const reminder = await createReminder({
-    organizationId: orgId, createdByUserId: userId, chatId, title: "Vendor check", instruction: "Check the vendor's release notes.",
+    organizationId: orgId, createdByUserId: userId, chatId, title: "Vendor check", instruction: input.instruction ?? "Check the vendor's release notes.",
     visibility: input.visibility, timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
     ...(input.contextMode ? { contextMode: input.contextMode } : {}),
     now: new Date(at.getTime() - 60_000),
@@ -189,6 +189,19 @@ test("an existing personal task continues its conversation; a task-mode run gets
   const team = await dueRun({ visibility: "org" });
   assert.equal((team.sent.auth.attributes as Record<string, unknown>).scheduledContextMode, "task");
   assert.equal(scheduledSessionAddress("web", threadId, team.sent.auth), JSON.stringify([threadId, team.occurrenceId]));
+});
+
+test("a dispatched run signs the model level of its saved instruction and leaves the instruction as written", async () => {
+  for (const mode of [{ visibility: "personal", contextMode: "conversation" }, { visibility: "personal", contextMode: "task" }, { visibility: "org" }] as const) {
+    for (const [instruction, level] of [
+      ["!deep Compare the suppliers.", "deep"], ["Compare the suppliers. !fast", "fast"], ["Compare the suppliers.", undefined],
+      ["> !deep\nTranslate the line above.", undefined], ["Explain `!deep`.", undefined], ["!fast or !deep", undefined],
+    ] as const) {
+      const { sent } = await dueRun({ ...mode, instruction });
+      assert.equal((sent.auth.attributes as Record<string, unknown>).scheduledModelCommand, level, instruction);
+      assert.ok(sent.text.endsWith("Instruction: " + instruction));
+    }
+  }
 });
 
 test("recent runs list the last three finished runs only, without the current, running, unknown or unstarted ones", async () => {

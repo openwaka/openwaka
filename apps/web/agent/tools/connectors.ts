@@ -41,7 +41,7 @@ import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { formatProviderName } from "../lib/connected-summary";
 import { goalAccounts } from "../lib/goals";
-import { isSlackGoalWake } from "../lib/slack-auth";
+import { isGoalWake } from "../lib/goal-auth";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
@@ -62,6 +62,8 @@ const execution = z.object({
     .describe("Connection label for routing only. Never report it as a verified sender address."),
   scope: z.enum(["personal", "team"]).optional().describe("Use personal for my own account or inbox, team for our shared account or support inbox. In internal Slack rooms omission prefers the team when both match."),
   input: z.record(z.string(), z.unknown()).optional(),
+  askFirst: z.boolean().optional()
+    .describe("Set true when the person asked to approve or check this before it runs, and again when they change it after seeing the card. Shows an approval card even if the tool would not ask."),
   language,
 }).strict();
 
@@ -144,15 +146,17 @@ function requireEnabled(mode: ToolPolicyMode | null | undefined, account: Connec
   if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account${hideLabel ? "" : ` "${account.label}"`}. An account manager must enable it in Integrations or in chat before it can run.`);
 }
 
-async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false) {
+/** Why an action needs approval. "requested" means nothing else asks, only the person who wants to approve this one first. */
+async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false): Promise<"rule" | "requested" | false> {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   const mode = resolveConnectorToolPolicy(override, action, input.actionId, input.input);
   if (account) requireEnabled(mode, account, id, !!consent);
-  if (consent && roomApprovals.get()[consent.key] !== consent.grant) return true;
+  if (consent && roomApprovals.get()[consent.key] !== consent.grant) return "rule";
   // Others can write in the file around a comment, so a change made from one is shown first unless the person set the tool to Auto.
-  if (comment && !override && action.operationType !== "read") return true;
-  return mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask");
+  if (comment && !override && action.operationType !== "read") return "rule";
+  if (mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask")) return "rule";
+  return input.askFirst ? "requested" : false;
 }
 
 async function verifiedPolicyMember(auth: MemberAuth) {
@@ -236,7 +240,9 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
     if (scope === "personal") throw new Error("Personal connections require a direct chat.");
     return "external-team";
   }
-  if (interactiveSlackRoom(auth, room) || isSlackGoalWake(auth.current)) {
+  const attrs = auth.current?.attributes;
+  const webOwner = attrs?.webAudience && !attrs.webParticipant;
+  if (interactiveSlackRoom(auth, room) || webOwner || isGoalWake(auth.current)) {
     if (!personalAccountsOnly) return "mixed";
     if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
     return "personal";
@@ -252,9 +258,9 @@ const roomApprovals = defineState<Record<string, string>>("waka.connector.roomAp
 
 // Eve scopes state to the thread. A reconnect can replace the grant under the same connection ID.
 function roomConsent(auth: MemberAuth, audience: ConnectorAudience, account: ConnectionAccount | null): RoomConsent | undefined {
-  if (isSlackGoalWake(auth.current)) return;
+  if (isGoalWake(auth.current)) return;
   if ((audience === "mixed" || audience === "personal") && account?.scope === "personal") {
-    return { key: JSON.stringify([auth.current!.principalId, account.id]), grant: connectorFingerprint(null, account) };
+    return { key: JSON.stringify([auth.current!.principalId, account.id, ...(auth.current!.attributes.webAudience ? [auth.current!.attributes.webAudience] : [])]), grant: connectorFingerprint(null, account) };
   }
 }
 
@@ -321,10 +327,14 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     const { orgId, userId } = await requireMember(auth);
     if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
     const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
-    if (!isSlackGoalWake(auth.current)) return visible;
-    if (audience === "direct") return visible.filter(account => !isBorrowed(account));
+    if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
+    if (auth.current?.authenticator === "waka-slack" && audience === "direct") return visible.filter(account => !isBorrowed(account));
     // The conversation's personal-account consent never grants a goal access.
     const consent = goalAccounts.get();
+    if (auth.current?.authenticator === "waka-web") {
+      return visible.filter(account => !isBorrowed(account) && consent.id === auth.current!.attributes.goalId &&
+        consent.grants.includes(connectorFingerprint(null, account)));
+    }
     return visible.filter(account => account.scope === "team" || (account.isOwner &&
       consent.id === auth.current!.attributes.goalId && consent.grants.includes(connectorFingerprint(null, account))));
   }
@@ -472,6 +482,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (current?.attributes.scheduledOccurrenceId) {
       return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
     }
+    if (current?.attributes.webAudience) return "Connect accounts privately on the Integrations page.";
     if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
       return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
@@ -542,7 +553,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
     action: Record<string, unknown>, signedIn = false, consent?: RoomConsent): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
-    if (sharedTeamsChat(ctx.session.auth) || consent || isSlackGoalWake(ctx.session.auth.current)) {
+    if (sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current)) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
       const visible = await accounts(ctx.session.auth, account.provider, account.scope);
       if (!visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
@@ -933,7 +944,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             if (!required || !account || account.status === "expired") return "not-applicable";
             if (account.status !== "active") throw new Error("Finish the sign-in already in progress.");
             const language = await approvalLocale(input.language, session.auth);
-            const canAlwaysApprove = !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
+            const canAlwaysApprove = required === "rule" && !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
               && await managesAccount(session.auth, account);
             const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove }, session.auth.current?.authenticator, action);
@@ -1518,7 +1529,7 @@ export default defineDynamic(async (ctx) => {
   const tools = connectorTools(process.env, ctx.session, {
     scheduled: Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),
   });
-  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth))) return tools;
+  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth) && !ctx.session.auth.current?.attributes.webAudience)) return tools;
   return {
     connector_search_actions: tools.connector_search_actions,
     connector_list_actions: tools.connector_list_actions,

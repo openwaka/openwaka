@@ -14,16 +14,17 @@ export default defineEval<typeof config>({
       const actor = await f.member(), session = await webSession(actor), tools = connectorTools()!;
       const box = await mailbox(f, actor, "Mail");
       const destinations = ["east@example.test", "west@example.test"];
-      for (const [label, name, input, consent] of [
+      for (const [label, name, input, consent, askFirst] of [
         ["read", "fetch_emails", { query: "billing" }, false],
         ["draft", "create_draft", message(1).input, false],
+        ["draft on request", "create_draft", message(1).input, true, true],
         ["private hold", "create_calendar_event", { event: { attendees: [], sendUpdates: "none" } }, false],
         ["nested invite", "create_calendar_event", { event: { attendees: destinations.map(email => ({ email })) } }, true],
         ["notification", "create_calendar_event", { sendUpdates: "externalOnly" }, true],
         ["fiscal issuance", "issue_invoice", { to: destinations[0] }, true],
         ["delete", "delete_message", { id: "draft" }, true],
       ] as const) {
-        const op = tool(f, session, tools[action], { actionId: "gmail." + name, input, scope: "personal", account: box.account });
+        const op = tool(f, session, tools[action], { actionId: "gmail." + name, input, scope: "personal", account: box.account, askFirst });
         f.check(await op.request(), label + " policy", consent ? "user-approval" : "not-applicable");
         if (label === "nested invite") f.check(destinations.every(email => op.prompt().includes(email)), "all destinations visible");
       }

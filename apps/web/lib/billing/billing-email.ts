@@ -1,21 +1,19 @@
 import { readCreditUsd, type CreditUsageAlert } from "@waka/db/credits";
 
-import type { SpendSummary } from "../api/billing-usage";
+import type { WorkSummary } from "../api/billing-usage";
 import { appBaseURL } from "../auth/origin";
 import { captureEntitlement } from "./entitlement-event";
-import { spendLines } from "./spend-summary";
+import { balanceLine, leftHeading, workLine } from "./usage-alert-copy";
 import { formatCredits } from "../credits";
 import { emailSenderFromEnv } from "../email";
 import { renderEmailHtml } from "../email-layout";
 import { notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
-import { emailLocale, localeTag, type Locale } from "../locale";
+import { emailLocale, type Locale } from "../locale";
 
 export const billingMessages = {
   en: {
-    subjects: { 70: "Waka credits: 70% used", 90: "Waka credits: 90% used", 100: "Your Waka team is out of credits" },
+    emptySubject: "Your Waka team is out of credits",
     remaining: (team: string, amount: string) => `${team} has ${amount} Waka credits remaining.`,
-    used: (team: string, used: string, total: string) => `${team} has used ${used} of the ${total} credits it had after the last top-up.`,
-    runOut: (date: string) => `At the last 7 days' pace, the balance runs out around ${date}.`,
     billing: "View billing",
     limitSubjects: { 80: "80% of your automatic top-up budget used", 100: "Automatic top-up has reached its billing-period limit" },
     limitBodies: {
@@ -34,10 +32,8 @@ export const billingMessages = {
     reason: (team: string) => `You received this because you are an admin of ${team}.`,
   },
   zh: {
-    subjects: { 70: "Waka 积分已使用 70%", 90: "Waka 积分已使用 90%", 100: "你的团队已用完 Waka 积分" },
+    emptySubject: "你的团队已用完 Waka 积分",
     remaining: (team: string, amount: string) => `${team} 的 Waka 积分还剩 ${amount}。`,
-    used: (team: string, used: string, total: string) => `${team} 上次充值后共有 ${total} 积分，已用 ${used} 积分。`,
-    runOut: (date: string) => `按最近 7 天的用量，余额预计在 ${date}前后用完。`,
     billing: "查看积分",
     limitSubjects: { 80: "自动充值预算已用到 80%", 100: "自动充值已达本账单周期上限" },
     limitBodies: {
@@ -56,10 +52,8 @@ export const billingMessages = {
     reason: (team: string) => `你收到这封邮件，是因为你是 ${team} 的管理员。`,
   },
   "pt-BR": {
-    subjects: { 70: "Créditos Waka: 70% usados", 90: "Créditos Waka: 90% usados", 100: "Sua equipe está sem créditos Waka" },
+    emptySubject: "Sua equipe está sem créditos Waka",
     remaining: (team: string, amount: string) => `${team} tem ${amount} créditos Waka restantes.`,
-    used: (team: string, used: string, total: string) => `${team} já usou ${used} dos ${total} créditos que tinha após a última recarga.`,
-    runOut: (date: string) => `No ritmo dos últimos 7 dias, o saldo acaba por volta de ${date}.`,
     billing: "Ver cobrança",
     limitSubjects: { 80: "80% do orçamento de recargas automáticas utilizado", 100: "Limite de recargas automáticas atingido neste período" },
     limitBodies: {
@@ -78,10 +72,8 @@ export const billingMessages = {
     reason: (team: string) => `Você recebeu este e-mail porque é administrador de ${team}.`,
   },
   de: {
-    subjects: { 70: "Waka-Guthaben: 70 % verbraucht", 90: "Waka-Guthaben: 90 % verbraucht", 100: "Ihrem Waka-Team ist das Guthaben ausgegangen" },
+    emptySubject: "Ihrem Waka-Team ist das Guthaben ausgegangen",
     remaining: (team: string, amount: string) => `${team} hat noch ${amount} Waka-Credits.`,
-    used: (team: string, used: string, total: string) => `${team} hat ${used} der ${total} Credits verbraucht, die nach dem letzten Aufladen verfügbar waren.`,
-    runOut: (date: string) => `Beim Verbrauch der letzten 7 Tage ist das Guthaben etwa am ${date} aufgebraucht.`,
     billing: "Abrechnung ansehen",
     limitSubjects: { 80: "80 % des Budgets für automatisches Aufladen verbraucht", 100: "Automatisches Aufladen hat das Limit des Abrechnungszeitraums erreicht" },
     limitBodies: {
@@ -101,32 +93,16 @@ export const billingMessages = {
   },
 } as const;
 
-/** Billing emails use their subject as the heading, one line of detail and a button. */
-function billingHtml(locale: Locale, subject: string, line: string, action: { label: string; url: string }, reason: string, spend?: ReturnType<typeof spendLines> | null) {
+/** Billing emails use their subject as the heading, a line or two of detail and a button. */
+function billingHtml(locale: Locale, subject: string, paragraphs: string[], action: { label: string; url: string }, reason: string) {
   return renderEmailHtml({
-    locale, subject, preheader: line, title: [subject], paragraphs: [line, ...(spend ? [spend.work] : [])], action, reason,
-    quote: spend?.groups.map(({ heading, rows }) => ({ label: heading, text: rows.join("\n") })),
+    locale, subject, preheader: paragraphs[0], title: [subject], paragraphs, action, reason,
   });
 }
 
 const billingAdminRecipients = teamAdminRecipients;
 
-type UsageNotice = CreditUsageAlert & { runOutAt?: string | null; spend?: SpendSummary | null };
-
-/** Credits used and left, then when they run out at the current pace. Credits only, never money. */
-function usageLine(team: string, notice: UsageNotice, locale: Locale) {
-  const copy = billingMessages[locale];
-  const credits = (micros: string, rounding?: "nearest") => formatCredits(micros, locale, readCreditUsd(), { rounding });
-  const remaining = copy.remaining(team, credits(notice.remainingMicros));
-  if (notice.level === 100) return remaining;
-  const date = (value: string) => new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "long", timeZone: "UTC" }).format(new Date(value));
-  const { runOutAt } = notice;
-  return [
-    copy.used(team, credits(notice.usedMicros, "nearest"), credits(notice.baselineMicros)),
-    remaining,
-    runOutAt && copy.runOut(date(runOutAt)),
-  ].filter(Boolean).join(locale === "zh" ? "" : " ");
-}
+type UsageNotice = CreditUsageAlert & { runOutAt?: string | null; work?: WorkSummary | null };
 
 export async function emailBillingAdmins(
   organizationId: string, notice: UsageNotice | { limitLevel: 80 | 100 } | { invoiceUrl: string; kind?: "automatic" | "reminder" | "renewal" },
@@ -145,17 +121,19 @@ export async function emailBillingAdmins(
       url: notice.invoiceUrl,
       label: copy.invoice,
     } : {
-      subject: "limitLevel" in notice ? copy.limitSubjects[notice.limitLevel] : copy.subjects[notice.level],
-      line: "limitLevel" in notice ? copy.limitBodies[notice.limitLevel](org.name) : usageLine(org.name, notice, locale),
+      subject: "limitLevel" in notice ? copy.limitSubjects[notice.limitLevel] : notice.level === 100 ? copy.emptySubject : leftHeading(notice, locale),
+      // An automatic top-up may still refill an empty balance, so the email does not say that work has paused.
+      line: "limitLevel" in notice ? copy.limitBodies[notice.limitLevel](org.name)
+        : notice.level === 100 ? copy.remaining(org.name, formatCredits(notice.remainingMicros, locale, readCreditUsd()))
+          : balanceLine(notice.remainingMicros, notice.runOutAt, locale),
       url: new URL("/billing", appBaseURL()).href,
       label: copy.billing,
     };
-    const spend = "level" in notice && notice.spend ? spendLines(notice.spend, locale) : null;
-    const details = spend ? [spend.work, ...spend.groups.map(({ heading, rows }) => [heading, ...rows.map(row => "• " + row)].join("\n"))] : [];
+    const paragraphs = [...("level" in notice && notice.work ? [workLine(notice.work, locale)] : []), line];
     try {
       await send({
-        to: user.email, subject, text: [line, ...details, `${label}: ${url}`].join("\n\n"),
-        html: billingHtml(locale, subject, line, { label, url }, copy.reason(org.name), spend),
+        to: user.email, subject, text: [...paragraphs, `${label}: ${url}`, copy.reason(org.name)].join("\n\n"),
+        html: billingHtml(locale, subject, paragraphs, { label, url }, copy.reason(org.name)),
       });
     } catch {
       console.error("[billing] Failed to send billing email", organizationId);
@@ -181,7 +159,7 @@ export async function emailCreditRequest(organizationId: string, requester: stri
     try {
       await send({
         to: user.email, subject, text: `${line}\n\n${copy.billing}: ${url}`,
-        html: billingHtml(locale, subject, line, { label: copy.billing, url }, copy.reason(org.name)),
+        html: billingHtml(locale, subject, [line], { label: copy.billing, url }, copy.reason(org.name)),
       });
       return user.name.trim() || user.email;
     } catch {

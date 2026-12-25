@@ -47,6 +47,25 @@ export const chat = pgTable("chat", {
   uniqueIndex("chat_organizationId_platform_channelId_threadRootId_key").on(table.organizationId, table.platform, table.channelId, table.threadRootId),
 ]);
 
+// A conversation can admit specific members independently of team-wide summary visibility.
+// The chat key fixes the tenant for member lookups. Writers check membership in that team
+// because Better Auth has no unique (id, organizationId) pair on member.
+export const chatParticipant = pgTable("chat_participant", {
+  chatId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  addedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.chatId, table.memberId] }),
+  foreignKey({
+    columns: [table.chatId, table.organizationId],
+    foreignColumns: [chat.id, chat.organizationId],
+    name: "chat_participant_chat_fkey",
+  }).onDelete("cascade"),
+  index("chat_participant_organizationId_memberId_idx").on(table.organizationId, table.memberId),
+]);
+
 export const chatStateCache = pgTable("chat_state_cache", {
   keyPrefix: text("key_prefix").notNull(),
   cacheKey: text("cache_key").notNull(),

@@ -6,6 +6,7 @@
   "ScheduledTasks": {
     "firstRun": "首次运行 {time}",
     "privateWeb": "Waka 网页私聊",
+    "mainWeb": "Waka 网页主聊天",
     "privateChat": "与 Waka 的 {app} 私聊",
     "thread": "原消息串",
     "current": "本消息串",

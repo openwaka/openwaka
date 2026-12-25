@@ -9,7 +9,7 @@ import { GET as list } from "../../app/api/orgs/[orgId]/goals/route";
 import { GET as read, PATCH as change } from "../../app/api/orgs/[orgId]/goals/[goalId]/route";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import type { GoalDetail, GoalSummary, TeamGoals } from "../goals";
+import { goalLinkPath, type GoalDetail, type GoalSummary, type TeamGoals } from "../goals";
 import { invalidateSlackConnections } from "../slack-connection";
 import { changeGoalForMember } from "./goals-api";
 import { resolveMeContext } from "./me-context";
@@ -405,7 +405,7 @@ test("participants get the conversation independently of team visibility and onl
   assert.equal((await events.next()).properties.action, "people");
   assert.deepEqual(sent.map(mail => mail.to), [["bob@example.test"]]);
   assert.equal(sent[0].subject, "Ada hat ein Ziel mit Ihnen geteilt");
-  assert.ok(sent[0].text.includes(input.title) && sent[0].text.includes("/goals/" + id));
+  assert.ok(sent[0].text.includes(input.title) && sent[0].text.includes(goalLinkPath(w.orgId, id)));
   const own = (await w.read(id)).goal;
   assert.equal(own.access, "owner");
   assert.deepEqual(own.people, [{ memberId: colleague, name: "Bob" }]);
@@ -497,7 +497,7 @@ test("an offer changes nothing about the goal, and ends with a decline, a take-b
   assert.equal(w.mails.length, 1);
   assert.equal(w.mails[0].subject, "Ada wants to hand a goal over to you");
   assert.match(w.mails[0].to[0], /^bob-/);
-  assert.ok(w.mails[0].text.includes("/goals/" + id));
+  assert.ok(w.mails[0].text.includes(goalLinkPath(w.orgId, id)));
   for (const user of [w.ada, w.cleo, outside]) assert.deepEqual(await w.by(user, id, accept), [409, "conflict"]);
   for (const user of [w.cleo, outside]) assert.deepEqual(await w.by(user, id, offer(null)), [409, "conflict"]);
   await w.by(w.ada, id, { action: "visibility", visibility: "personal" });

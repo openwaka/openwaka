@@ -239,7 +239,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const goalLink = fullPrompt.match(/https:\/\/localhost\/goals\/[\w-]+/)?.[0];
+      const goalLink = fullPrompt.match(/https:\/\/localhost\/goals\/[\w-]+\?org=[\w-]+/)?.[0];
       const delta = input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
@@ -487,7 +487,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const goalReply = await waitFor(() => posts.find(p => p.text?.startsWith("Goal started: ")), { message: "the turn continues after the card", timeout: 40_000 });
     t.assert.equal(goalReply.path, goalPath);
     const [goalRow] = await goalRows();
-    t.assert.equal(goalReply.text, "Goal started: https://localhost/goals/" + goalRow.id);
+    t.assert.equal(goalReply.text, `Goal started: https://localhost/goals/${goalRow.id}?org=${team.id}`);
     t.assert.deepEqual([goalRow.status, goalRow.scheduled, goalRow.platform], ["active", true, "web"]);
     t.assert.ok(goalRow.channelId.startsWith("web:" + goalRow.threadRootId + ":goal-"), "the goal has a web conversation of its own");
     const due = new Date((Math.floor(Date.now() / 60_000) - 1) * 60_000).toISOString();
@@ -495,7 +495,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     const goalPost = await waitFor(() => posts.find(p => p.text?.includes(goalResult)), { message: "the result in the thread where the goal started", timeout: 60_000 });
     t.assert.equal(goalPost.path, goalPath);
-    t.assert.equal(goalPost.text, "The goal **Shelf count** is done.\n\n" + goalResult + "\n\n[Open goal](https://localhost/goals/" + goalRow.id + ")");
+    t.assert.equal(goalPost.text, "The goal **Shelf count** is done.\n\n" + goalResult + "\n\n[Open goal](https://localhost/goals/" + goalRow.id + "?org=" + team.id + ")");
     t.assert.equal((await goalRows())[0].status, "completed");
     const goalDecisions = () => t.posthog.events.filter(e => e.event === "waka_approval_resolved" && e.properties.approval_kind === "goal");
     await waitFor(() => goalDecisions().length, { message: "the goal start to be counted" });

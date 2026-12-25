@@ -4,6 +4,7 @@ import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
+import { goalLinkPath } from "../../lib/goals";
 import type { Locale } from "../../lib/locale";
 import { sendNotice } from "../../lib/notification-emails";
 import { formatCredits } from "../../lib/credits";
@@ -125,7 +126,7 @@ export function currentBoard(board: GoalRow["board"]) {
   return { plan, progress, waitingFor, result, ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They see only the result, not this conversation or files sent here, and cannot open a private Doc. Link only a Doc they can open. If the content is not for the whole team, write it in the result instead of a Doc for the team." }) };
 }
 
-export const goalUrl = (id: string) => new URL(`/goals/${id}`, authBaseURL()).href;
+export const goalUrl = (organizationId: string, id: string) => new URL(goalLinkPath(organizationId, id), authBaseURL()).href;
 
 export async function goalView(row: GoalRow) {
   const { id, title, instruction, status, board, nextRunAt } = row;
@@ -191,12 +192,12 @@ export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "f
     const member = await db.query.member.findFirst({ where: { organizationId: owner.organizationId, id: owner.memberId, userId: owner.userId },
       columns: {}, with: { user: { columns: { email: true, locale: true } } } });
     if (!member) return;
-    if (!present) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: `/goals/${id}` });
+    if (!present) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: goalLinkPath(goal.organizationId, id) });
     if (board && postTo) {
       const { postTeamsGoal } = await import("./teams-goals");
       const news = state === "waiting" ? board.approval ? "approval" : "answer"
         : state === "finished" ? state : reason === "cap" || reason === "credits" ? reason : "paused";
-      await postTeamsGoal(owner, postTo, news, { title: goal.title, board, url: goalUrl(id), locale: await goalCardLocale(owner.userId, goal.title) });
+      await postTeamsGoal(owner, postTo, news, { title: goal.title, board, url: goalUrl(goal.organizationId, id), locale: await goalCardLocale(owner.userId, goal.title) });
     }
   } catch {
     console.warn("Goal notice unavailable.");

@@ -12,6 +12,7 @@ import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
 import { goalPlan } from "../../lib/goal-plan";
+import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
@@ -190,7 +191,7 @@ test("waiting starts once per question or approval, recent presence suppresses m
   assert.equal(emails.length, 3);
   assert.notEqual(emails[0].subject, emails[2].subject);
   for (const mail of emails) {
-    assert.ok(mail.html.includes("/goals/" + id));
+    assert.ok(mail.html.includes(goalLinkPath(orgId, id)));
     assert.doesNotMatch(mail.text, /How many|What day|scheduled task/);
   }
 });
@@ -313,7 +314,7 @@ for (const [reason, text] of [["access", /no longer use/], ["credits", /out of c
     assert.equal(emails.length, reason === "access" ? 0 : 1);
     if (reason !== "access") {
       assert.deepEqual(await history(true), []);
-      assert.ok(emails[0].html.includes("/goals/" + row.id));
+      assert.ok(emails[0].html.includes(goalLinkPath(orgId, row.id)));
     }
   });
 }

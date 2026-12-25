@@ -1102,8 +1102,13 @@ test("goals: people the owner chose", async (t) => {
     await owner.facts.getByText(/^Bob\s*Change$/).waitFor();
     t.assert.equal(await visibility(), "personal", "the chosen people take the place of the team");
     t.assert.deepEqual([await see(/./).count(), await see(/^People I choose/).isChecked()], [3, true]);
+    // The link in the email opens in the goal's team, also when another one is open.
+    await t.team(bob, "Copper Fox");
     await guest.page.goto(`${web.url}/goals/${goal}`);
+    await gone.waitFor({ timeout: 30_000 });
+    await guest.page.goto(`${web.url}/goals/${goal}?org=${team.id}`);
     await guest.main.getByText("This goal has ended, so you can’t write here anymore.").waitFor({ timeout: 30_000 });
+    t.assert.equal(guest.page.url(), `${web.url}/goals/${goal}`);
     await guest.main.getByText(/Finished .*, 400 credits used/).waitFor();
     t.assert.equal(await guest.main.getByRole("textbox").count(), 0);
     await guest.facts.getByText("They read everything here.", { exact: true }).waitFor();

@@ -12,7 +12,7 @@ import { captureProductEvent } from "../analytics/product-server";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
 import { isWebGoalsEnabled } from "../feature-flags";
-import { waitsLong, type GoalDetail, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
+import { goalLinkPath, waitsLong, type GoalDetail, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
@@ -282,7 +282,7 @@ async function handOver(actor: OrgActor, creator: Creator, id: string, change: z
   const result = await offerGoal(creator, id, change.memberId);
   if (result.error) return { ok: false, error: result.error };
   await bestEffortNotice(() => sendNotice(result.recipients, {
-    kind: "goal_shared", offer: true, owner: result.owner, title: result.title, path: `/goals/${id}`,
+    kind: "goal_shared", offer: true, owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
   }));
   return done("offer");
 }
@@ -300,7 +300,7 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
     if (result.error) return { ok: false, error: result.error };
     captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action: "people" });
     await bestEffortNotice(() => sendNotice(result.recipients, {
-      kind: "goal_shared", owner: result.owner, title: result.title, path: `/goals/${id}`,
+      kind: "goal_shared", owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
     }));
     return { ok: true };
   }

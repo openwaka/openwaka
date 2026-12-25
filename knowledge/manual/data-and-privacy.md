@@ -17,7 +17,7 @@ In [Slack](channel-slack.md) channels and group DMs, teammates share thread hist
 
 Private, even from admins:
 
-- Direct chats.
+- Direct chats and your [Activity](activity.md) page.
 - Slack listeners, private automations, files and memory. Only direct chats use personal memory.
 - Accounts you have not [shared](connected-accounts.md).
 
@@ -31,7 +31,7 @@ Shared with your team:
 
 ## Availability and prerequisites
 
-Applies across chats. Files and memory need storage.
+Files and memory need storage.
 
 See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their own notice. Analytics and telemetry exports default to off.
 
@@ -48,7 +48,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Leave a team on Profile. An admin can remove you on Members. Both remove your WhatsApp, Telegram and iMessage links for it.
 - To delete a team, an admin chooses Delete team on Team, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
 - On Profile, choose Delete account, review the impact and verify. Kept teams erase your private chats, files, memory, automations, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain, anonymized. Teams where you are the only console member are deleted.
-- Deletion is immediate and permanent. Verify with a 6-digit email code (except WhatsApp-only accounts), your password if set without email, or a sign-in within 15 minutes (plus DELETE for accounts).
+- Deletion is immediate and final. Verify with a 6-digit email code (except WhatsApp-only accounts), your password if set without email, or a sign-in within 15 minutes (plus DELETE for accounts).
 
 ## Limits and boundaries
 

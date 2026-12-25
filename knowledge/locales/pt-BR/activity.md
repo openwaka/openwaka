@@ -2,7 +2,7 @@
 id: activity
 title: Atividade: o que aguarda você e o que foi resolvido
 summary: Veja em uma página as aprovações, perguntas de metas e automações por horário que aguardam você e como as anteriores terminaram. Abra cada item onde ele é resolvido, dispense ou remova.
-source: aaf171778f6e
+source: d0e3bd8df753
 ---
 
 ## O que faz
@@ -31,6 +31,7 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 ## Limites
 
 - Não é possível aprovar nesta página. Use os botões do cartão ou responda no próprio chat. Veja [Aprovações](approvals.md).
+- Só você vê a sua página. Nem admins podem abri-la.
 - Uma aprovação aguarda até ser respondida, retirada ou perder a validade. Um cartão do Teams e a prévia para um canal externo do Slack expiram após 24 horas.
 - Uma execução aguarda por 7 dias ou até a automação ser executada de novo. Depois passa para **Resolvidos**. Uma execução que concluiu só parte do trabalho vai direto para lá.
 - **Resolvidos** alcança até 12 meses atrás. Aprovações e perguntas de antes de a página guardá-las não aparecem.

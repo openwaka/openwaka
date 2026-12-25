@@ -2,7 +2,7 @@
 id: activity
 title: Aktivität: was auf Sie wartet und was erledigt ist
 summary: Sehen Sie auf einer Seite, welche Freigaben, Fragen zu Zielen und geplanten Automatisierungen auf Sie warten und wie frühere endeten. Öffnen, ausblenden oder entfernen Sie jeden Eintrag.
-source: aaf171778f6e
+source: d0e3bd8df753
 ---
 
 ## Überblick
@@ -31,6 +31,7 @@ Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Inst
 ## Grenzen
 
 - Auf dieser Seite können Sie nichts freigeben. Nutzen Sie die Schaltflächen der Karte oder antworten Sie im jeweiligen Chat. Siehe [Freigaben](approvals.md).
+- Nur Sie sehen Ihre Seite. Auch Admins können sie nicht öffnen.
 - Eine Freigabe wartet, bis sie beantwortet, zurückgezogen oder ungültig ist. Eine Teams-Karte und die Vorschau für einen externen Slack-Kanal laufen nach 24 Stunden ab.
 - Ein Durchlauf wartet 7 Tage oder bis die Automatisierung erneut läuft. Danach steht er unter **Erledigt**. Ein Durchlauf, der nur einen Teil erledigt hat, steht sofort dort.
 - **Erledigt** reicht 12 Monate zurück. Freigaben und Fragen aus der Zeit, bevor die Seite sie behielt, fehlen.

@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Automatisierungen nach Zeitplan und Nachfassen
 summary: Automatisierungen startet Waka von selbst. Erinnerungen oder regelmäßige Berichte planen, das Ziel der Ergebnisse wählen und Automatisierungen pausieren, fortsetzen oder abbrechen.
-source: 24bc62beaff5
+source: ff6536be9c90
 ---
 
 ## Überblick
@@ -26,6 +26,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 ## Verwendung
 
 - Erstellen: „Fasse jeden Werktag um 9 Uhr die gestern offenen Tickets zusammen.“ Waka zeigt die Details und speichert, nachdem Sie freigegeben haben.
+- Beispiel: Bitten Sie Waka in der App, in der die Automatisierung läuft, um ein Beispielergebnis. Soll es privat bleiben, nutzen Sie einen Direktchat.
 - Prüfen Sie beim Erstellen, Fortsetzen, Verschieben oder Ändern des Zeitplans auf der Karte den nächsten Termin, die Zeitzone und das Ziel. Beim Erstellen, Bearbeiten oder Kopieren in der Web-App stehen diese Angaben über der Schaltfläche zum Speichern. Ist der Termin einer wiederkehrenden Automatisierung bei der Freigabe schon vorbei, nennt Waka den nächsten. Bei „Jetzt ausführen“ zeigt die Karte das Ziel. Bei Rückfragen ohne Karte kann Waka Zeit und privaten Chat direkt bestätigen.
 - Auflisten: „Welche Automatisierungen habe ich?“ Oder „Zeige alle Team-Automatisierungen“. Gemeinsame Chats zeigen die Anweisungen geplanter Automatisierungen nicht.
 - Ändern, pausieren oder starten Sie die Automatisierung im Chat erneut. Bitten Sie Waka in Slack etwa „Sende meinen Wochenbericht künftig an #vertrieb“. Nach der Freigabe bleiben Automatisierung und Verlauf erhalten. Das neue Ziel hat ein eigenes Aufgabengedächtnis. Waka muss dem Kanal angehören, bei privaten oder geteilten Kanälen auch Sie.
@@ -38,7 +39,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Stoppt ein Lauf oder bleibt etwas unerledigt, enthält die Nachricht einen Link zu diesem Lauf. Fehlt eine Freigabe, steht das ebenfalls dort.
 - Unter „Läufe“ sehen Sie pro Lauf einen Status. Bei „Teilweise erledigt“ oder „Blockiert“ steht in der Nachricht, was Waka nicht prüfen konnte.
 - „CSV exportieren“ umfasst die letzten 50 Läufe und zusätzlich den ausgewählten Lauf, falls er älter ist. Im Web-Chat zeigt der Verlauf die Namen zugestellter Dateien einschließlich exportierter PDFs. Bei Slack und privaten Chats in anderen Apps erscheinen nur Status und Grund. Nachrichten und Dateinamen bleiben verborgen.
-- Beim Ändern anderer Felder bleibt das Budget exakt erhalten. Sie können bis zu sechs Nachkommastellen in USD angeben. Eine Kopie einer zukünftigen einmaligen Automatisierung behält den ursprünglichen Zeitpunkt. Prüfen Sie bei der Zeitumstellung die angezeigte Zeitzone.
+- Eine Kopie einer zukünftigen einmaligen Automatisierung behält den ursprünglichen Zeitpunkt. Prüfen Sie bei der Zeitumstellung die angezeigte Zeitzone.
 
 ## Grenzen
 

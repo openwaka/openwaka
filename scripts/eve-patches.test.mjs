@@ -12,7 +12,7 @@ const eveRoot = dirname(webRequire.resolve("eve/package.json"));
 const eveModule = (relPath) => pathToFileURL(join(eveRoot, relPath)).href;
 
 test("Patch 1 (web_fetch): accepts http:// URLs while preserving SSRF guard and rejecting non-HTTP schemes", async () => {
-  const { requestPublicUrl } = await import(eveModule("dist/src/execution/web-fetch/request.js"));
+  const { requestPublicUrl } = await import(eveModule("dist/src/public/tools/web-fetch.js"));
 
   await assert.rejects(
     () => requestPublicUrl("ftp://example.com/file.txt", { headers: {}, maxResponseSize: 1024 }),

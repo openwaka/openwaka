@@ -425,3 +425,36 @@ test("app trigger approved in chat receives a signed event and shows its source 
   t.assert.equal(replacement.triggerId, original.triggerId);
   t.assert.deepEqual(replacement.config, original.config);
 }, { timeout: 240_000 });
+
+test("a page watch shows its site, interval, last check and read error", async t => {
+  const owner = await t.user("Reese");
+  const team = await t.team(owner, "Sales");
+  const source = randomUUID(), handler = randomUUID();
+  const url = "https://example.test/pricing";
+  await t.query(`INSERT INTO event_source(id,"organizationId","createdByUserId",name,kind,"appTriggerId","appTriggerConfig","lastError","updatedAt")
+    VALUES ($1,$2,$3,'Standard plans','app','web.page_changed',$4,'Page not found (HTTP 404).',now())`,
+    [source, team.id, owner.userId, JSON.stringify({ url, everyMinutes: 1440 })]);
+  await t.query(`INSERT INTO event_handler(id,"organizationId","sourceId","createdByUserId",title,instruction,"updatedAt")
+    VALUES ($1,$2,$3,$4,'Pricing alerts','Tell me when a price changes.',now())`, [handler, team.id, source, owner.userId]);
+  await t.query(`INSERT INTO chat_state_cache(key_prefix,cache_key,value) VALUES ('web.page_changed',$1,'{}')`, [source]);
+  const listing = await t.api(owner, "/api/orgs/" + team.id + "/event-triggers");
+  t.assert.equal(listing.items[0].source.missingSubscription, false);
+  const page = await t.page(owner);
+  page.setDefaultTimeout(60_000);
+  await openEvents(page, false, "Pricing alerts");
+  const row = eventRow(page, "Pricing alerts");
+  await row.getByText("When example.test changes, checked every 1 day", { exact: true }).waitFor();
+  await row.getByText(/^Last check: .*\d/).filter({ visible: true }).waitFor();
+  await row.getByText("Source error", { exact: true }).waitFor();
+  await row.getByText("Could not read this page. (HTTP 404)", { exact: true }).waitFor();
+  t.assert.equal(await row.getByRole("link", { name: url }).getAttribute("href"), url);
+  await shot(t, page, "page-watch", "A page watch shows the site, how often it is checked, the last check and why the page could not be read.");
+  await act(page, "Pricing alerts", "Pause");
+  await page.getByText("Paused “Pricing alerts”", { exact: true }).waitFor();
+  await act(page, "Pricing alerts", "Delete");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByText("Deleted “Pricing alerts”", { exact: true }).waitFor();
+  await row.waitFor({ state: "detached" });
+  t.assert.equal((await t.query("SELECT 1 FROM chat_state_cache WHERE cache_key=$1", [source])).length, 0);
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 180_000 });

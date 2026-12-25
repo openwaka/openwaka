@@ -485,7 +485,7 @@ const bridge = chatSdkChannel({
             }
           }
           const status = failure ? "failed" : "completed";
-          const result = await finishEventRun(eventRunId, status, failure ?? undefined, undefined, { sync: syncSubscription });
+          const result = await finishEventRun(eventRunId, status, failure ?? undefined, auth.attributes.pageWatch && !failure && !text.trim() ? "No output." : undefined, { sync: syncSubscription });
           await finishScheduledRun(scheduledSegmentId, failure);
           if (result) captureProductEvent("waka_event_run_finished", {
             orgId: result.organizationId, key: eventRunId, source: "agent",

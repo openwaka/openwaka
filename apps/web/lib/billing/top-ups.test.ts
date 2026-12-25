@@ -1,4 +1,4 @@
-import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, sealChannelSecret, tables } from "@waka/db";
+import { db, grantManualCredits, grantStripeCredits, readCreditBalance, recordAisaAsyncJob, requireRow, sealChannelSecret, tables } from "@waka/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -188,7 +188,7 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
 /** An alert as recordTurnCharge builds it, for a team that had 10,000 micros after its last top-up. */
 function usageAlert(level: 70 | 90 | 100): CreditUsageAlert {
   if (level === 100) return { level, remainingMicros: "0" };
-  return { level, remainingMicros: "1000", usedMicros: String(level * 100), baselineMicros: "10000" };
+  return { level, remainingMicros: String((100 - level) * 100), baselineMicros: "10000" };
 }
 
 async function notify(organizationId: string, extra: { alert?: CreditUsageAlert; alertOnly?: boolean } = {}) {
@@ -532,7 +532,7 @@ it("holds a chat warning with a 70% alert only when no auto top-up pack is confi
     autoTopUpMode: null, autoTopUpAmountMicros: null, autoTopUpThresholdMicros: null, autoTopUpMonthlyLimitMicros: null,
   }).where(eq(tables.organization.id, org.organizationId));
   assert.equal((await alert(70)).status, 200);
-  assert.deepEqual(subjects, ["Waka credits: 70% used"]);
+  assert.deepEqual(subjects, ["Waka credits: 30% left"]);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
 });
 
@@ -1135,6 +1135,25 @@ it("shows the team trial to both roles, including a spent grant, without treatin
   assert.deepEqual((await read(member)).teamTrial, { ...trial, remainingMicros: "0" });
   await db.update(tables.creditGrant).set({ expiresAt: new Date(0) }).where(eq(tables.creditGrant.id, grant.id));
   assert.equal((await read(member)).teamTrial, undefined);
+});
+
+it("shows both roles what is left to spend while an unfinished job holds part of the balance", async (t) => {
+  const { organizationId } = await team();
+  const members = [await memberOf(organizationId, "admin"), await memberOf(organizationId, "member")];
+  t.after(() => setSessionResolverForTests());
+  const read = async (id: string): Promise<BillingReport> => {
+    setSessionResolverForTests(async () => id);
+    return (await getOrgBilling(new Request(baseUrl + "/api/orgs/" + organizationId + "/billing"), organizationId)).json();
+  };
+  for (const id of members) assert.equal("availableMicros" in await read(id), false);
+  const jobId = "video_task_" + randomUUID();
+  await recordAisaAsyncJob({ jobId, organizationId, anchorMessageId: null, heldMicros: BigInt(2_000_000), readCall: null });
+  for (const id of members) {
+    const { balanceMicros, availableMicros } = await read(id);
+    assert.deepEqual({ balanceMicros, availableMicros }, { balanceMicros: "25000000", availableMicros: "23000000" });
+  }
+  await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, jobId));
+  for (const id of members) assert.equal("availableMicros" in await read(id), false);
 });
 
 it("reads the account menu's balance from the database without calling Stripe", async (t) => {

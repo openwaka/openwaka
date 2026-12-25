@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture } from "./fixture";
 import { begin, card, click, has, post, resume } from "./flows";
-import { dispatchTask } from "./tasks";
+import { dispatchTask, seedTask } from "./tasks";
 
 export default defineEval<typeof config>({
   description: "Post to a joined channel and deliver approved team schedules as new posts, with private review in Slack Connect.",
@@ -81,6 +82,20 @@ export default defineEval<typeof config>({
         f.check(posts.some(m => m.files) && result.turn.toolCalls.some(c => c.name === "send_file" && c.status === "completed"),
           "approved attachment delivered at channel level " + name);
       }
+
+      await f.sql("INSERT INTO slack_channel_policy(id,organization_id,slack_team_id,slack_channel_id,default_model) VALUES ($1,$2,$3,$4,'google/gemini-3.8-flash')",
+        randomUUID(), f.org, f.team, f.rooms.room);
+      const modelOf = async (task: Parameters<typeof dispatchTask>[1], age?: number) => {
+        f.script = () => "Suppliers compared.";
+        return (await (await dispatchTask(f, task, age)).observe()).call.modelId;
+      };
+      const task = (level: string) => seedTask(f, f.rooms.room, sent.root, level + " suppliers",
+        { instruction: `!${level} Compare the suppliers.` });
+      const deep = await task("deep");
+      f.check(await modelOf(deep), "a task that names the deep level calls the deep model, not its channel's", "anthropic/claude-opus-5.6");
+      f.check(await modelOf(await task("fast")), "a task that names the fast level calls the fast model", "anthropic/claude-haiku-5.5");
+      await f.sql('UPDATE organization SET "deepModel"=$1 WHERE id=$2', process.env.WAKA_MODEL, f.org);
+      f.check(await modelOf(deep, 0), "the next run calls the model the admin picked since, without a task edit", process.env.WAKA_MODEL);
     });
   },
 });

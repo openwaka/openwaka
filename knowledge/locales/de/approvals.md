@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
-source: b128635f9113
+source: 29c3e66dbcba
 ---
 
 ## Überblick
@@ -35,7 +35,7 @@ Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit
 
 Nur wer anfragt, entscheidet. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben.
 
-- Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut.
+- Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
 - WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
 - Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
 - Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
@@ -61,6 +61,5 @@ Im [Teams-Pilotprojekt](channel-teams.md) kommen Anmeldung und Freigaben, auch f
 ## Häufige Irrtümer
 
 - Standardmäßig fragt Waka erst beim Versand von Entwürfen.
-- Nur Anfragende entscheiden.
 - **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und privaten Teams-Chat. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
 - „Meine Automatisierung wartet auf Freigabe.“ Fragen Sie nach dem Lauf erneut.

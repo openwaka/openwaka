@@ -286,6 +286,9 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
         {onTopUp ? <Button onClick={onTopUp}><Plus aria-hidden />{copy.topUp}</Button> : null}
         {!admin ? <Button variant="outline" disabled={asking} onClick={() => void askAdmins()}>{copy.askAdmin}</Button> : null}
       </div>
+      {report.availableMicros !== undefined ? (
+        <p className="text-2sm text-muted-foreground">{fill(copy.onHold, { available: format.credits(report.availableMicros) })}</p>
+      ) : null}
       <div role="img" aria-label={barLabel} className="flex h-2.5 bg-muted">
         {segments.map((segment) => (
           <span key={segment.key} title={`${segment.label}: ${segment.amount}`} className={`block h-full shadow-[inset_-2px_0_0_var(--card)] ${segment.color}`} style={{ width: segment.width }} />

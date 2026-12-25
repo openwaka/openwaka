@@ -38,7 +38,7 @@ export function barrier() {
 export type Active = { sessionId: string; turnId: string; userId: string };
 export type Trace = Active & { event: string; outcome: string; tool?: string; costUsd?: number; inputTokens?: number; outputTokens?: number };
 export type Tool = { toolName: string; input: Fields };
-export type Model = { input: string; latest: string; tools: string[]; output: Fields[]; active: Active; ms: number; live: boolean };
+export type Model = { modelId?: string | null; input: string; latest: string; tools: string[]; output: Fields[]; active: Active; ms: number; live: boolean };
 export type Script = (call: Model, index: number) => string | Tool[];
 export function scripted(result: string | Tool[]) {
   const parts: Fields[] = result === "" ? [] : typeof result === "string" ? [

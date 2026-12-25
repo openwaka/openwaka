@@ -1543,9 +1543,53 @@ test("sending a result again whose draft never arrived sends the creator a new d
   assert.deepEqual(await resend(), { ok: true, status: "awaiting_approval" });
   assert.deepEqual(await segment(), { status: "done", error: null, parts: [] });
   f.privateOnly();
+  assert.doesNotMatch(f.all("chat.postMessage").at(-1)!.blocks, /attachments/);
   await (await f.click(post)).finished;
   assert.equal(f.writes().length, 1);
   assert.match(f.writes()[0].fields.markdown_text, /^Team digest/);
+});
+
+for (const [locale, notice, card] of [
+  ["en", "The text is saved, but the attachments aren’t. To get them, run the task again.", "The attachments weren't saved. To get them, run the task again."],
+  ["zh", "文字已保存，附件没有保存，需要的话请重新运行任务。", "附件没有保存，需要的话请重新运行任务。"],
+  ["pt-BR", "O texto está salvo, mas os anexos não.", "Os anexos não foram salvos."],
+  ["de", "Der Text ist gespeichert, die Anhänge sind es nicht.", "Die Anhänge wurden nicht gespeichert."],
+] as const) {
+  test(`a draft that never arrived says its attachments are gone, and so does the one sent again (${locale})`, async t => {
+    const f = await fixture(t, locale, true, "CROOM", false, true);
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+    const { auth, reminder } = await startChannelTask(f, "preview");
+    const dms = creatorDms(t);
+    await f.stage();
+    f.failNext("chat.postMessage");
+    await f.reply("Team digest");
+    await f.settle();
+    assert.equal(dms.length, 1);
+    assert.ok(dms[0]!.includes(notice), dms[0]);
+    const resend = () => resendResult({ organizationId: f.orgId, userId: f.userId, role: "member" }, reminder.id, String(Reflect.get(auth.attributes, "scheduledOccurrenceId")));
+    f.failNext("chat.postMessage");
+    assert.deepEqual(await resend(), { ok: true, status: "failed" });
+    assert.deepEqual(await resend(), { ok: true, status: "awaiting_approval" });
+    const draft = f.all("chat.postMessage").at(-1)!;
+    assert.ok(draft.text.startsWith(card), "the loss is still known after a second draft that did not arrive");
+    assert.ok(draft.blocks.includes(card));
+  });
+}
+
+test("a result sent again to a group DM with outsiders can be posted from its draft", async t => {
+  const f = await fixture(t, "en", true, "GROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  f.room.joined = false; // Slack reports no membership for a group DM.
+  const { auth, reminder } = await startChannelTask(f, "preview");
+  creatorDms(t);
+  f.failNext("chat.postMessage");
+  await f.reply("Team digest");
+  await f.settle();
+  assert.deepEqual(await resendResult({ organizationId: f.orgId, userId: f.userId, role: "member" }, reminder.id,
+    String(Reflect.get(auth.attributes, "scheduledOccurrenceId"))), { ok: true, status: "awaiting_approval" });
+  await (await f.click(post)).finished;
+  assert.deepEqual(f.told(), []);
+  assert.deepEqual(f.writes().map(({ fields }) => [fields.channel, fields.thread_ts, fields.markdown_text]), [["GROOM", "123.456", "Team digest"]]);
 });
 
 test("Slack reasoning and narration content.completed events reuse turn.started audience while final replies still check live", async t => {

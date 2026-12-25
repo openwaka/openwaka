@@ -10,7 +10,7 @@ import { chatAudience, requireScheduledSlackAudience, teamAudience } from "./cha
 import { scheduledAuth } from "./scheduled-run";
 import { finishScheduledRun, markDeliveryUnknown, unfinishedRunLine } from "./scheduled-result";
 import { requireSlackDeliveryTarget, slackThreadTarget } from "./slack-auth";
-import { reviewSlackPost } from "./slack-external-review";
+import { ATTACHMENTS_LOST, reviewSlackPost } from "./slack-external-review";
 import { slackWebhookContext } from "./slack-webhook";
 import { teamsHandle } from "./teams-directory";
 import { deliverTeamsRun, teamsReplyWay, teamsRun } from "./teams-scheduled";
@@ -54,7 +54,7 @@ function channelContext<T>(channel: object, state: object) {
   return adapter.createAdapterContext({ state: { ...structuredClone(adapter.state), ...state } });
 }
 
-async function prepare({ task, audience, segmentId, turnId, text, runId }: Claim) {
+async function prepare({ task, audience, segmentId, turnId, text, runId, failure }: Claim) {
   const resolved = await resolveScheduledTarget(task);
   if (!resolved.ok) return;
   const { target } = resolved;
@@ -77,9 +77,10 @@ async function prepare({ task, audience, segmentId, turnId, text, runId }: Claim
       const recipient = await requireScheduledSlackAudience(session.auth, room);
       if (recipient) return async () => {
         // The creator reviews the saved text like the draft that did not arrive.
-        const draft = await reviewSlackPost({ ...recipient, orgId: target.organizationId, connectionId: connection.id, teamId, channelId },
-          connection.botToken, text, threadTs).catch(() => undefined);
-        if (!draft) return void await finishScheduledRun(segmentId, "slack_preview_failed");
+        const attachmentsLost = !!failure.error?.endsWith(ATTACHMENTS_LOST);
+        const draft = await reviewSlackPost({ ...recipient, orgId: target.organizationId, connectionId: connection.id, teamId, channelId,
+          post: false, attachmentsLost }, connection.botToken, text, threadTs).catch(() => undefined);
+        if (!draft) return void await finishScheduledRun(segmentId, "slack_preview_failed" + (attachmentsLost ? ATTACHMENTS_LOST : ""));
         await db.update(tables.message).set({ status: "done", parts: [] }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
         return "awaiting_approval" as const;
       };

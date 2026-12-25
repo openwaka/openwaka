@@ -2,7 +2,7 @@
 id: slack-notices
 title: Karten, Entwürfe und Hinweise in Slack
 summary: Wo Freigabekarten, Entwürfe und private Hinweise von Waka in Slack erscheinen, was eine Schaltfläche bewirkt hat und warum Waka nicht geantwortet oder nichts gepostet hat.
-source: e2848171bbc2
+source: 4f62a262646a
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Sie müssen nichts einrichten. In einem Kanal, den nur Ihr Team lesen kann, blei
 - **Sehen, was eine Schaltfläche bewirkt hat.** Eine Zeile ersetzt den Entwurf in Ihrer DM: veröffentlicht, mit Link, oder verworfen. Konnte Waka nicht posten, nennt Waka den Grund, und der Entwurf bleibt. Beheben Sie die Ursache, laden Sie zum Beispiel @Waka in den Kanal ein, und klicken Sie erneut.
 - **Weiterarbeiten, während Waka auf jemanden wartet.** Wenn Sie Waka in einem Thread erwähnen, in dem jemand anderes noch einen Schritt erledigen muss, sagt Waka, wer das ist. Wenn es eilt, erwähnen Sie Waka in einem neuen Thread.
 - **Stoppen oder stummschalten.** Gibt es keine Antwort, die Waka stoppen kann, oder verfolgt Waka den Thread nicht, sagt Waka Ihnen das nach `!stop` oder `!mute`. Automatisierungen und Ziele laufen weiter. Pausieren können Sie sie auf den jeweiligen Seiten.
-- **Herausfinden, warum eine Automatisierung nichts gepostet hat.** Kann eine [Automatisierung](scheduled-tasks.md) nicht laufen oder nicht in ihrem Slack-Kanal posten, erhält die Person, die sie erstellt hat, eine DM mit dem Grund und einem Link zum Lauf. Sollen die Ergebnisse künftig in diese DM kommen, antworten Sie wie in der Nachricht vorgeschlagen. Kam ein Entwurf nicht in der DM an, sendet Waka mit **Erneut senden** im Lauf einen neuen.
+- **Herausfinden, warum eine Automatisierung nichts gepostet hat.** Kann eine [Automatisierung](scheduled-tasks.md) nicht laufen oder nicht in ihrem Slack-Kanal posten, erhält die Person, die sie erstellt hat, eine DM mit dem Grund und einem Link zum Lauf. Sollen die Ergebnisse künftig in diese DM kommen, antworten Sie wie in der Nachricht vorgeschlagen. Kam ein Entwurf nicht in der DM an, sendet Waka mit **Erneut senden** im Lauf einen neuen. Anhänge werden nicht gespeichert. Führen Sie die Automatisierung erneut aus, wenn Sie sie brauchen.
 
 ## Grenzen
 

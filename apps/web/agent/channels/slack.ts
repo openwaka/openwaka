@@ -1291,7 +1291,7 @@ const slack = slackChannel({
           }
           await finishScheduledRun(segmentId, null);
         } catch (error) {
-          const reason = error instanceof Error && /^slack_[a-z_]+$/.test(error.message) ? error.message : "slack_send_failed";
+          const reason = error instanceof Error && /^slack_[a-z_]+( attachments_lost)?$/.test(error.message) ? error.message : "slack_send_failed";
           if (reason === "slack_send_failed") {
             await failScheduledRun(segmentId, reason, (_text, notice) => postScheduledFailure(ctx, segmentId, notice));
           } else if ((await withholdScheduledRun(segmentId, reason, data.value)).count) {

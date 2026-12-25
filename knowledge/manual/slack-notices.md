@@ -26,7 +26,7 @@ You do not need to set anything up. In a channel that only your team can read, a
 - **See what a button did.** One line replaces the draft in your DM: posted, with a link, or discarded. If Waka could not post, it tells you why and the draft stays. Fix the cause, for example invite @Waka to the channel, and press the button again.
 - **Continue while Waka waits for a colleague.** If you mention Waka in a thread where someone else still has to finish a step, Waka says who. If it cannot wait, mention Waka in a new thread.
 - **Stop or mute.** If there is no reply to stop, or Waka does not follow the thread, `!stop` and `!mute` tell you so. Automations and goals keep running. Pause them on their own pages.
-- **Find out why an automation did not post.** If an [automation](scheduled-tasks.md) cannot run or post in its Slack channel, its creator gets a DM with the reason and a link to the run. To get the results in that DM from now on, reply as the message suggests. If a draft did not reach the DM, **Send again** on the run sends a new one.
+- **Find out why an automation did not post.** If an [automation](scheduled-tasks.md) cannot run or post in its Slack channel, its creator gets a DM with the reason and a link to the run. To get the results in that DM from now on, reply as the message suggests. If a draft did not reach the DM, **Send again** on the run sends a new one. Its attachments are not saved, so run the automation again if you need them.
 
 ## Limits and boundaries
 

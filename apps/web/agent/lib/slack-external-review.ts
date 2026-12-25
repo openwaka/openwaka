@@ -37,6 +37,9 @@ export const SLACK_EXT_REVIEW_ACTION_IDS = new Set([
   SLACK_EXT_REVIEW_POST_ACTION_ID, SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID, SLACK_EXT_REVIEW_REJECT_ACTION_ID,
 ]);
 
+/** Ends the failure reason of a run whose text was saved without its files and Docs. */
+export const ATTACHMENTS_LOST = " attachments_lost";
+
 type Context = ChannelEventContext<SlackEventContext>;
 type FileRef = { key: string; filename: string };
 type DocRef = { id: string; title: string; version: number; visibility: string; url: string };
@@ -50,7 +53,8 @@ type Review = {
   slackUserId: string;
   channelId: string;
   threadTs: string; // Empty for a top-level channel post.
-  post?: true; // An explicitly targeted post, including replies outside the original thread.
+  post?: boolean; // An explicitly targeted post, including replies outside the original thread.
+  attachmentsLost?: boolean; // A saved result sent again. Its files and Docs went with the draft that did not arrive.
   locale: Locale;
   text: string;
   files: FileRef[];
@@ -79,6 +83,7 @@ const copy = {
     failed: "I couldn't send the review to your DM. Nothing was posted. Please try again.",
     stale: "A Doc changed after the preview. Nothing was posted. Please request a fresh review.",
     retry: "I couldn't post the draft. You can retry from the review card.",
+    attachmentsLost: "The attachments weren't saved. To get them, run the task again.",
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
     adminHint: (admins: string) => `To post directly, ask an admin (${admins}) to change it in Chat apps → Slack.`,
     valid: "Valid for 24 hours.",
@@ -114,6 +119,7 @@ const copy = {
     failed: "无法私信你审核草稿，群里没有发送任何内容。请重试。",
     stale: "文档在预览后有改动，未发送。请重新发起审核。",
     retry: "草稿发送失败，请在审核卡片上重试。",
+    attachmentsLost: "附件没有保存，需要的话请重新运行任务。",
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
     adminHint: (admins: string) => `想直接发送，请找管理员（${admins}）在「聊天应用 → Slack」里开启。`,
     valid: "24 小时内有效。",
@@ -149,6 +155,7 @@ const copy = {
     failed: "Não consegui enviar a prévia por mensagem direta. Nada foi publicado. Tente de novo.",
     stale: "Um documento mudou após a prévia. Nada foi publicado. Peça uma nova revisão.",
     retry: "Não consegui publicar o rascunho. Tente novamente pelo cartão de revisão.",
+    attachmentsLost: "Os anexos não foram salvos. Para obtê-los, execute a tarefa de novo.",
     partial: "Só parte do rascunho foi publicada. Confira a conversa antes de enviar mais conteúdo.",
     adminHint: (admins: string) => `Para publicar direto, peça a um admin (${admins}) que altere isso em Apps de mensagem → Slack.`,
     valid: "Válido por 24 horas.",
@@ -184,6 +191,7 @@ const copy = {
     failed: "Ich konnte den Entwurf nicht zur Prüfung per Direktnachricht senden. Es wurde nichts veröffentlicht. Bitte versuchen Sie es erneut.",
     stale: "Ein Dokument wurde seit der Vorschau geändert. Es wurde nichts gepostet. Bitte fordern Sie eine neue Prüfung an.",
     retry: "Ich konnte den Entwurf nicht veröffentlichen. Sie können es über die Vorschaukarte erneut versuchen.",
+    attachmentsLost: "Die Anhänge wurden nicht gespeichert. Um sie zu erhalten, führen Sie die Aufgabe erneut aus.",
     partial: "Nur ein Teil des Entwurfs wurde veröffentlicht. Prüfen Sie den Thread, bevor Sie weitere Inhalte senden.",
     adminHint: (admins: string) => `Für direktes Posten einen Admin (${admins}) bitten, es unter Chat-Apps → Slack zu ändern.`,
     valid: "24 Stunden gültig.",
@@ -513,10 +521,10 @@ async function preview(id: string, review: Review, api: SlackApi): Promise<{ url
     await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
   const { name, permalink } = upgraded ? await reviewDestination(review, api) : {};
   const offer = upgraded && !review.channelId.startsWith("D") ? await directPostingOffer(review, api.token) : undefined;
-  const warning = upgraded
+  const warning = (review.attachmentsLost ? labels.attachmentsLost + "\n" : "") + (upgraded
     ? (review.docs.length ? labels.docWarning + " " : "") +
       (review.threadTs ? labels.warning(review.channelId, permalink) : labels.newPost(review.channelId))
-    : (review.docs.length ? labels.legacyDocWarning : labels.legacyWarning)(review.channelId);
+    : (review.docs.length ? labels.legacyDocWarning : labels.legacyWarning)(review.channelId));
   // The why and who-to-ask go in small grey text under the destination so the card stays short.
   const note = [upgraded && labels.note, offer?.admins && labels.adminHint(offer.admins), labels.valid].filter(Boolean)
     .join(review.locale === "zh" ? "" : " ");
@@ -668,10 +676,12 @@ async function queueReview(review: Review, api: SlackApi, ctx?: Context) {
 }
 
 // A separate post must never consume files or Docs staged for the reply in the originating thread.
-export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review, "eventRunId" | "orgId" | "connectionId" | "teamId" | "channelId">,
+// A task's saved result goes back to its own thread as the reply it was: `post` is false.
+export async function reviewSlackPost(
+  target: SlackReviewRecipient & Pick<Review, "eventRunId" | "orgId" | "connectionId" | "teamId" | "channelId" | "post" | "attachmentsLost">,
   botToken: string, text: string, threadTs = "", askedIn?: { channelId: string; threadTs?: string; askedTs?: string }) {
   const api = slackApi(botToken);
-  const review: Review = { ...target, text, locale: await memberLocale(target.userId), threadTs, post: true,
+  const review: Review = { post: true, ...target, text, locale: await memberLocale(target.userId), threadTs,
     files: [], docs: [], dmChannelId: "", messages: [], previews: [] };
   try {
     const queued = await queueReview(review, api);
@@ -740,7 +750,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
       await removeFiles(orgId, staged.files);
       if (userId) await removeDocs(orgId, userId, staged.docs);
     }
-    if (recipient) throw new Error("slack_preview_failed");
+    if (recipient) throw new Error("slack_preview_failed" + (text && (staged.files.length || staged.docs.length) ? ATTACHMENTS_LOST : ""));
     await privateSlackNotice(ctx, copy[locale].failed);
   }
 }

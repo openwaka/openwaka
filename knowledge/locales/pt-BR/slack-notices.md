@@ -2,7 +2,7 @@
 id: slack-notices
 title: Cartões, rascunhos e avisos no Slack
 summary: Onde aparecem no Slack os cartões de aprovação, os rascunhos e os avisos privados da Waka, o que um botão fez e por que ela não respondeu ou não publicou.
-source: e2848171bbc2
+source: 4f62a262646a
 ---
 
 ## O que faz
@@ -20,7 +20,7 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 - **Saber o que um botão fez.** Uma linha substitui o rascunho na sua DM: publicado, com o link, ou descartado. Se a Waka não conseguiu publicar, ela explica o motivo e o rascunho continua lá. Resolva a causa, por exemplo convidando @Waka para o canal, e clique de novo.
 - **Continuar enquanto a Waka espera um colega.** Se você mencionar a Waka em uma conversa em que outra pessoa ainda precisa concluir uma etapa, ela diz quem é. Se for urgente, mencione a Waka em uma nova conversa.
 - **Parar ou silenciar.** Se não houver resposta que a Waka possa interromper, ou se ela não estiver acompanhando a conversa, `!stop` e `!mute` avisam você. Automações e metas continuam. Você pode pausá-las nas páginas delas.
-- **Descobrir por que uma automação não publicou.** Se uma [automação](scheduled-tasks.md) não puder rodar ou publicar no canal do Slack, quem a criou recebe uma DM com o motivo e o link da execução. Para receber os resultados nessa DM a partir de agora, responda como a mensagem sugere. Se um rascunho não chegou à DM, **Enviar novamente** na execução envia um novo.
+- **Descobrir por que uma automação não publicou.** Se uma [automação](scheduled-tasks.md) não puder rodar ou publicar no canal do Slack, quem a criou recebe uma DM com o motivo e o link da execução. Para receber os resultados nessa DM a partir de agora, responda como a mensagem sugere. Se um rascunho não chegou à DM, **Enviar novamente** na execução envia um novo. Os anexos não são salvos; se precisar deles, execute a automação de novo.
 
 ## Limites
 

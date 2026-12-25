@@ -10,11 +10,12 @@ import { escapeSlackTextChunk } from "./approval-ux";
 import { oneLine } from "./quiet-question";
 import { readSlackRoom } from "./slack-channel-meta";
 import { postMemberDm } from "./slack-dm";
+import { ATTACHMENTS_LOST } from "./slack-external-review";
 
 type Cause = "archived" | "absent" | "paused" | "outside" | "unanswered" | "unverified" | "preview" | "thread" | "refused";
 
 const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
-  notRun: (task: string, cause: string) => string; notSent: (task: string, cause: string) => string; saved: string; move: (task: string) => string;
+  notRun: (task: string, cause: string) => string; notSent: (task: string, cause: string) => string; saved: string; textSaved: string; move: (task: string) => string;
   retry: string; again: string; view: string;
 }> = {
   en: {
@@ -30,6 +31,7 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
     notRun: (task, cause) => `“${task}” couldn’t run because ${cause}.`,
     notSent: (task, cause) => `“${task}” ran, but I couldn’t post the result because ${cause}.`,
     saved: "The result is saved.",
+    textSaved: "The text is saved, but the attachments aren’t. To get them, run the task again.",
     move: task => `To get the results here from now on, reply “Send ${task} here”.`,
     retry: "I’ll try again at the next run.",
     again: "It won’t run again. If you still need it, ask me here.",
@@ -48,6 +50,7 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
     notRun: (task, cause) => `「${task}」没能运行，因为${cause}。`,
     notSent: (task, cause) => `「${task}」已跑完，但结果没能发出，因为${cause}。`,
     saved: "结果已保存。",
+    textSaved: "文字已保存，附件没有保存，需要的话请重新运行任务。",
     move: task => `想以后把结果发到这里，回复「把 ${task} 改发到这里」。`,
     retry: "下次运行时我会再试。",
     again: "它不会再运行。如果还需要，请在这里重新告诉我。",
@@ -66,6 +69,7 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
     notRun: (task, cause) => `“${task}” não pôde ser executada porque ${cause}.`,
     notSent: (task, cause) => `“${task}” foi executada, mas não consegui enviar o resultado porque ${cause}.`,
     saved: "O resultado está salvo.",
+    textSaved: "O texto está salvo, mas os anexos não. Para obtê-los, execute a tarefa de novo.",
     move: task => `Para receber os resultados aqui a partir de agora, responda “Envie ${task} aqui”.`,
     retry: "Vou tentar de novo na próxima execução.",
     again: "Ela não será executada de novo. Se ainda precisar, peça aqui.",
@@ -84,6 +88,7 @@ const copy: Record<Locale, Record<Cause, (channel: string) => string> & {
     notRun: (task, cause) => `„${task}“ konnte nicht laufen: ${cause}.`,
     notSent: (task, cause) => `„${task}“ ist gelaufen, aber ich konnte das Ergebnis nicht senden: ${cause}.`,
     saved: "Das Ergebnis ist gespeichert.",
+    textSaved: "Der Text ist gespeichert, die Anhänge sind es nicht. Um sie zu erhalten, führen Sie die Aufgabe erneut aus.",
     move: task => `Wenn Sie die Ergebnisse künftig hier erhalten möchten, antworten Sie „Sende ${task} hierher“.`,
     retry: "Beim nächsten Durchlauf versuche ich es wieder.",
     again: "Sie läuft nicht noch einmal. Wenn Sie das Ergebnis noch brauchen, bitten Sie mich hier darum.",
@@ -162,7 +167,7 @@ export async function tellRunCreator(segmentId: string, { ran, message }: { ran:
       const next = occurrence.reminder.status === "completed" ? !ran && labels.again
         : cause !== "unanswered" ? labels.move(task) : !ran && labels.retry;
       about = [ran ? labels.notSent(task, why) : labels.notRun(task, why),
-        refusedResultOf(run.parts) !== undefined && labels.saved, next].filter(Boolean).join(" ");
+        refusedResultOf(run.parts) !== undefined && (reason.endsWith(ATTACHMENTS_LOST) ? labels.textSaved : labels.saved), next].filter(Boolean).join(" ");
     }
     if (!about) return;
     // Somebody Waka knows only from Slack cannot open the run's page.

@@ -35,7 +35,6 @@ import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
-import { isResumeRunsEnabled } from "../feature-flags";
 import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
@@ -458,7 +457,7 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   if (!row) return null;
   const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId), quietPaces([row])]);
   const list = runs.get(row.id) ?? [];
-  const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
+  const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
   return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0, paces.get(row.id));
 }

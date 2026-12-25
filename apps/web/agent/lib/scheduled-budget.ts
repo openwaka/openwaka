@@ -140,9 +140,11 @@ async function openCards({ channel, orgId, userId }: { channel: string; orgId: s
   });
 }
 
-/** Whether this person has an open card in the thread, also one of a run in its own session. */
-export async function hasOpenCard(sender: { channel: string; orgId: string; userId: string }, threadId: string) {
-  return (await openCards(sender, threadId)).length > 0;
+/** Whether this person has an open card in the thread or, without one, anywhere in the app, also one of a run in its own session. */
+export async function hasOpenCard(auth: SessionAuthContext | null, threadId?: string) {
+  const { orgId, userId } = auth?.attributes ?? {};
+  return !!auth && typeof orgId === "string" && typeof userId === "string" &&
+    (await openCards({ channel: auth.authenticator, orgId, userId }, threadId)).length > 0;
 }
 
 /**

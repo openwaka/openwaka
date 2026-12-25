@@ -9,7 +9,9 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
+import { updateStopNotice } from "../../lib/stopped-runs";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
+import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
@@ -38,14 +40,15 @@ export async function deliverScheduledImessage(
     await withholdScheduledRun(segmentId, "imessage_not_linked", text);
     return;
   }
-  const message = text + await unfinishedRunLine(segmentId);
+  const { line, stopped } = await unfinishedRunLine(segmentId, false, "chat");
   try {
-    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: message }), undefined, agentActor(auth, key));
+    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: text + line }), undefined, agentActor(auth, key));
     if (!messageId) throw new Error("Missing iMessage receipt");
     const part: MessagePart = {
       type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
     };
     await finishScheduledRun(segmentId, null, [part]);
+    await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, stopped);
   } catch (error) {
     // Linq propagates the HTTP status. Photon wraps its API error in a Chat SDK AdapterError.
     const status = error instanceof Error && "status" in error ? error.status :
@@ -107,11 +110,14 @@ async function createBridge(settings: ImessageSettings) {
         if (!thread) return;
         const segmentId = auth?.attributes.scheduledSegmentId;
         if (auth && typeof segmentId === "string") {
-          await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (notice) => {
-            if (await verifyImessageScheduledRun(auth, segmentId, "failed")) await deliverImessage(thread.id, notice);
-          });
+          await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (notice, { stopped }) => {
+            if (!await verifyImessageScheduledRun(auth, segmentId, "failed")) return;
+            await deliverImessage(thread.id, notice);
+            await updateStopNotice(auth.attributes.scheduledOccurrenceId, thread.id, stopped);
+          }, undefined, "chat");
           return;
         }
+        await giveBackContinuedRun({ session, view }, data.turnId, thread.id);
         if (!await currentImessageLink(auth)) return;
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
         if (notice) await deliverImessage(channel.thread.id, { markdown: notice });
@@ -235,14 +241,22 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
     ...args,
     from(threadId) {
       // One Eve session per linked member, so a handle that moves to another team starts a new one.
-      const forMember = (memberId: unknown) => {
+      const memberAddress = (memberId: unknown) => {
         if (typeof memberId !== "string" || !memberId) throw new Error("iMessage session requires a linked member.");
-        return args.from(JSON.stringify([threadId, memberId]));
+        return JSON.stringify([threadId, memberId]);
       };
       return {
         ...args.from(threadId),
-        send: (message, options) => forMember(options.auth?.attributes.memberId).send(message, options),
-        respond: (answers, options) => forMember(options.auth?.attributes.memberId).respond(answers, options),
+        async send(message, options) {
+          const address = memberAddress(options.auth?.attributes.memberId);
+          const send = (chosen: typeof options) => args.from(address).send(message, chosen);
+          const incoming = options.state?.thread?.currentMessage;
+          // Intake admits only one-to-one chats.
+          return incoming ? sendReply(options, {
+            channel: "imessage", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
+          }, () => privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
+        },
+        respond: (answers, options) => args.from(memberAddress(options.auth?.attributes.memberId)).respond(answers, options),
       };
     },
   });
@@ -266,7 +280,7 @@ function runtimeAdapter() {
       return handler(payload, { ...context, ...adapter.createAdapterContext(context) });
     }];
   }));
-  return adapter;
+  return { ...adapter, preserveAuthAttributes: [CONTINUED_RUN] };
 }
 
 export const channel: ImessageChannel = {

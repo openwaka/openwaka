@@ -70,7 +70,7 @@ async function setup(t: TestContext, { schedule = EVERY_DAY, timeZone = "UTC", t
     const segmentId = scheduledSegmentId!, slot = scheduledAt!;
     const { tool = true, text = `Sales are up: https://waka.example/p/${task.id}`, failed } = run;
     const ts = `${Date.parse(slot) / 1_000 + 30}.000100`;
-    const line = await unfinishedRunLine(segmentId, true);
+    const { line } = await unfinishedRunLine(segmentId, true);
     if (tool) await recordToolUse(segmentId);
     await finishScheduledRun(segmentId, failed ? "model_error" : null, text && !failed ? scheduledDeliveryParts(ts, text, []) : []);
     if (!failed) runs.push({ at: slot, ts, line });

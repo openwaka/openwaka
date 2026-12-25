@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { sessions } from "eve/server";
 
@@ -52,7 +52,6 @@ before(async () => {
     { id: randomUUID(), organizationId: otherOrgId, userId, role: "admin" },
   ]);
 });
-beforeEach(() => { process.env.WAKA_FLAG_RESUME_RUNS = orgId; });
 after(async () => {
   setSessionResolverForTests();
   await clearStoppedRuns({ orgId });
@@ -94,7 +93,8 @@ async function dueRun(visibility: "personal" | "org" = "personal", title = "Week
     url: `https://waka.example/reminders/${task.id}?tab=runs&run=${runId}` };
 }
 
-const rows = () => db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, PREFIX));
+const rows = async () => (await db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, PREFIX)))
+  .filter(({ value }) => value.includes(orgId));
 
 async function open(user: string, org: string, runId: string) {
   setSessionResolverForTests(async () => user);
@@ -139,10 +139,10 @@ test("a refused run that then resolves every gap is finished", async () => {
   const refuse = (id: string) => run.call(id, "send_email", {}, { outcome: "rejected", cause: { policy: "approval" }, output: { message: refusal.reason } });
   await refuse("send");
   await run.report("completed");
-  assert.equal(await run.inside(() => unfinishedRunLine(run.segmentId)), "");
+  assert.deepEqual(await run.inside(() => unfinishedRunLine(run.segmentId)), { line: "", stopped: false });
   // Another refusal is a new gap, and does not soften a task reported as blocked.
   await refuse("again");
-  assert.match(await run.inside(() => unfinishedRunLine(run.segmentId)), /View this run/);
+  assert.match((await run.inside(() => unfinishedRunLine(run.segmentId))).line, /View this run/);
   await run.report("blocked");
   await refuse("last");
   const segment = await db.query.message.findFirst({ where: { id: run.segmentId }, columns: {}, with: { turn: { columns: { parts: true } } } });
@@ -351,39 +351,31 @@ test("the notice says why in each language, with a link; continuing is offered o
     "pt-BR": "A automação “Weekly sales report” parou porque uma etapa precisa de aprovação.",
     de: "„Weekly sales report“ wurde angehalten, weil ein Schritt eine Freigabe braucht.",
   } as const;
-  const notice = async (reason: string, visibility?: "org", inThread?: boolean) => {
+  const notice = async (reason: string, visibility?: "org", way?: "thread" | "chat" | "mention") => {
     const run = await dueRun(visibility);
     const got: { text: string; markdown: string }[] = [];
-    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); }, undefined, inThread);
+    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); }, undefined, way);
     assert.equal(got.length, 1);
     return { ...got[0]!, run };
   };
   for (const locale of ["zh", "pt-BR", "de", "en"] as const) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
     const copy = failureCopy[locale];
-    process.env.WAKA_FLAG_RESUME_RUNS = orgId;
     const on = await notice("approval_required");
     assert.equal(on.text, `${expected[locale]}\n\n${copy.resume} ${copy.viewRun}: ${on.run.url}`);
     assert.equal(on.markdown, `${expected[locale]}\n\n${copy.resume} [${copy.viewRun}](${on.run.url})`);
     // Others in the team read a team task's notice too, and only its creator can continue it.
     const shared = await notice("approval_required", "org");
     assert.equal(shared.text, `${expectedShared[locale]}\n\n${copy.resumeShared} ${copy.viewRun}: ${shared.run.url}`);
-    const inThread = await notice("approval_required", undefined, true);
+    const inThread = await notice("approval_required", undefined, "thread");
     assert.equal(inThread.markdown, `${expected[locale]}\n\n${copy.reply} [${copy.viewRun}](${inThread.run.url})`);
-    const sharedThread = await notice("approval_required", "org", true);
+    const sharedThread = await notice("approval_required", "org", "thread");
     assert.equal(sharedThread.markdown, `${expectedShared[locale]}\n\n${copy.replyShared} [${copy.viewRun}](${sharedThread.run.url})`);
-    process.env.WAKA_FLAG_RESUME_RUNS = "";
-    const off = await notice("approval_required");
-    assert.equal(off.text, `${expected[locale]}\n\n${copy.viewRun}: ${off.run.url}`);
-    assert.equal(await off.run.record(), null);
-    const offThread = await notice("approval_required", undefined, true);
-    assert.equal(offThread.markdown, `${expected[locale]}\n\n[${copy.viewRun}](${offThread.run.url})`);
   }
-  process.env.WAKA_FLAG_RESUME_RUNS = orgId;
   for (const reason of ["credits_exhausted", "low_balance_busy", "web_send_failed"]) {
-    for (const inThread of [false, true]) {
-      const { text } = await notice(reason, undefined, inThread);
-      assert.doesNotMatch(text, /continue it|Reply/, reason);
+    for (const way of [undefined, "thread", "chat", "mention"] as const) {
+      const { text } = await notice(reason, undefined, way);
+      assert.doesNotMatch(text, /continue it|Reply|@Waka/, reason);
       assert.match(text, /View this run: https/);
     }
   }
@@ -396,26 +388,8 @@ test("a run that belongs to no scheduled task, such as a request in a file comme
   await run.report("partial");
   await db.delete(tables.reminderOccurrence).where(eq(tables.reminderOccurrence.id, run.runId));
   await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
-  assert.equal(await run.inside(() => unfinishedRunLine(run.segmentId)), "");
+  assert.deepEqual(await run.inside(() => unfinishedRunLine(run.segmentId)), { line: "", stopped: false });
   assert.deepEqual((await rows()).filter((row) => row.cacheKey === run.runId), []);
-});
-
-test("with the flag off nothing is kept, the page offers no Continue and an old link opens nothing", async () => {
-  process.env.WAKA_FLAG_RESUME_RUNS = "";
-  const run = await dueRun();
-  await run.report("blocked");
-  assert.equal(await run.inside(() => unfinishedRunLine(run.segmentId)), `\n\nView this run: ${run.url}`);
-  await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
-  assert.equal(await run.record(), null);
-  process.env.WAKA_FLAG_RESUME_RUNS = orgId;
-  const kept = await dueRun();
-  await kept.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
-  const detail = async (user = userId) => (await getReminderDetailForOrg({ organizationId: orgId, userId: user, role: "member" }, kept.taskId))?.runs[0]?.continuable;
-  assert.equal(await detail(), true);
-  process.env.WAKA_FLAG_RESUME_RUNS = "";
-  assert.equal(await detail(), undefined);
-  assert.equal((await open(userId, orgId, kept.runId)).status, 404);
-  assert.equal(await continueRun(ada, kept.runId, "m1"), null);
 });
 
 test("only the creator can continue; anyone else gets the same answer as for a run that does not exist", async () => {
@@ -423,7 +397,6 @@ test("only the creator can continue; anyone else gets the same answer as for a r
   await run.call("a", "send_email", { to: "secret@example.test" }, { outcome: "completed", output: {} });
   await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
   assert.deepEqual(await open(userId, orgId, run.runId), { status: 200, body: { title: "Weekly sales report", continuedAt: null } });
-  process.env.WAKA_FLAG_RESUME_RUNS = "1";
   const missing = await open(bobId, orgId, "no-such-run");
   assert.deepEqual(missing, { status: 404, body: { error: "not_found" } });
   assert.deepEqual(await open(bobId, orgId, run.runId), missing, "an admin of the team");
@@ -518,7 +491,7 @@ test("the latest notice in a thread wins and names the creator's other stopped t
   assert.deepEqual((await readStopNotice(ada, thread))?.earlier?.at(-1), first.runId);
   const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
   assert.match(text, /Task: "Payroll"/);
-  assert.match(text, /Other tasks of theirs also stopped in this thread: .*ask which one/);
+  assert.match(text, /Other tasks of theirs also stopped in this conversation: .*ask which one/);
   assert.ok(text.includes('"Invoices"') && text.includes('"Ads check"'));
   // Once a reply used a notice, the next notice starts afresh.
   await stop("Refunds");
@@ -539,7 +512,7 @@ test("a shared room gets the title the task had when it ran, not a later one", a
   }
   const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
   assert.match(text, /Task: "Payroll"/);
-  assert.match(text, /Other tasks of theirs also stopped in this thread: "Invoices"/);
+  assert.match(text, /Other tasks of theirs also stopped in this conversation: "Invoices"/);
   assert.doesNotMatch(text, /My raise/);
 });
 
@@ -572,7 +545,7 @@ test("a finished run settles only its own task's unanswered notices in that thre
   assert.doesNotMatch(text, /Payroll/);
 });
 
-test("a notice continues nothing once its task is deleted, it expires or the flag is off; a cancelled task still can", async () => {
+test("a notice continues nothing once its task is deleted or it expires; a cancelled task still can", async () => {
   const stop = async () => {
     const run = await dueRun("org");
     await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
@@ -589,11 +562,6 @@ test("a notice continues nothing once its task is deleted, it expires or the fla
   assert.equal(await expired.reply(), null, "the run expired");
   await saveStopNotice(expired.runId, "slack:C2:1");
   assert.equal(await readStopNotice(ada, "slack:C2:1"), null, "a run that is not kept leaves no notice");
-
-  const off = await stop();
-  process.env.WAKA_FLAG_RESUME_RUNS = "";
-  assert.equal(await off.reply(), null);
-  process.env.WAKA_FLAG_RESUME_RUNS = orgId;
 
   const cancelled = await stop();
   assert.ok(await cancelReminder(cancelled.taskId, "org"));

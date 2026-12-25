@@ -101,6 +101,7 @@ const failures: Record<string, string> = {
   channel_archived: "The Slack channel is archived.",
   not_in_channel: "Check that Waka and the creator still belong to the Slack channel.",
   slack_task_audience_unavailable: "Could not verify Slack channel access or membership.",
+  slack_unavailable: "Slack did not answer the check of who can read the channel. This is usually temporary.",
   slack_external_paused: "Posting to external Slack channels is paused.",
   slack_preview_failed: "Could not deliver the Slack preview.",
 };

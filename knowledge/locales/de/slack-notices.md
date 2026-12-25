@@ -1,0 +1,37 @@
+---
+id: slack-notices
+title: Karten, Entwürfe und Hinweise in Slack
+summary: Wo Freigabekarten, Entwürfe und private Hinweise von Waka in Slack erscheinen, was eine Schaltfläche bewirkt hat und warum Waka nicht geantwortet oder nichts gepostet hat.
+source: 4f62a262646a
+---
+
+## Überblick
+
+Waka antwortet dort, wo Sie gefragt haben. Wenn der nächste Schritt an anderer Stelle liegt oder Waka Ihren Wunsch nicht erfüllen kann, erhalten Sie an derselben Stelle einen kurzen Hinweis. Meist sehen nur Sie ihn.
+
+## Verfügbarkeit und Voraussetzungen
+
+Sie müssen nichts einrichten. In einem Kanal, den nur Ihr Team lesen kann, bleiben Freigabekarten und Entwürfe im Thread. Können Personen außerhalb Ihres Teams den Kanal lesen oder kann Waka das nicht prüfen, kommen sie in Ihre DM mit Waka. Ausnahme: In einem Slack-Connect-Kanal, für den ein Admin automatische Antworten eingeschaltet hat, erscheinen Karten und Antworten im Thread, wo alle sie sehen können.
+
+## Verwendung
+
+- **Eine Karte in Ihrer DM öffnen.** Folgen Sie dem Link im Hinweis, den Waka in dem Thread hinterlässt, in dem Sie gefragt haben. Andere sehen weder den Hinweis noch die Karte.
+- **In einem Kanal mit externen Personen posten.** Bitten Sie in einem internen Kanal: „Poste diese Zusammenfassung in #partner-launch.“ Die Karte mit dem Text erscheint im selben Thread, und nur Sie können sie freigeben. **Alles ansehen** zeigt den Rest eines langen Textes. Danach antwortet Waka dort mit einem Link zum Beitrag.
+- **Sehen, was eine Schaltfläche bewirkt hat.** Eine Zeile ersetzt den Entwurf in Ihrer DM: veröffentlicht, mit Link, oder verworfen. Konnte Waka nicht posten, nennt Waka den Grund, und der Entwurf bleibt. Beheben Sie die Ursache, laden Sie zum Beispiel @Waka in den Kanal ein, und klicken Sie erneut.
+- **Weiterarbeiten, während Waka auf jemanden wartet.** Wenn Sie Waka in einem Thread erwähnen, in dem jemand anderes noch einen Schritt erledigen muss, sagt Waka, wer das ist. Wenn es eilt, erwähnen Sie Waka in einem neuen Thread.
+- **Stoppen oder stummschalten.** Gibt es keine Antwort, die Waka stoppen kann, oder verfolgt Waka den Thread nicht, sagt Waka Ihnen das nach `!stop` oder `!mute`. Automatisierungen und Ziele laufen weiter. Pausieren können Sie sie auf den jeweiligen Seiten.
+- **Herausfinden, warum eine Automatisierung nichts gepostet hat.** Kann eine [Automatisierung](scheduled-tasks.md) nicht laufen oder nicht in ihrem Slack-Kanal posten, erhält die Person, die sie erstellt hat, eine DM mit dem Grund und einem Link zum Lauf. Sollen die Ergebnisse künftig in diese DM kommen, antworten Sie wie in der Nachricht vorgeschlagen. Kam ein Entwurf nicht in der DM an, sendet Waka mit **Erneut senden** im Lauf einen neuen. Anhänge werden nicht gespeichert. Führen Sie die Automatisierung erneut aus, wenn Sie sie brauchen.
+
+## Grenzen
+
+- Ein Entwurf in Ihrer DM gilt 24 Stunden. Danach teilt Waka mit, dass er abgelaufen ist und nicht veröffentlicht wurde. Bitten Sie bei Bedarf um einen neuen.
+- Slack kann private Hinweise entfernen, zum Beispiel wenn Sie die App neu öffnen. Die Karte bleibt in Ihrer DM mit Waka.
+- Können Sie Waka in einem Kanal nicht nutzen, nennt der Hinweis, was hilft, etwa eine Einladung durch einen Admin.
+- Fehlt Waka eine Slack-Berechtigung, nennt Waka die Admins, die Sie fragen können, und verlinkt Chat-Apps. Dort kann ein Admin Slack erneut verbinden.
+- Dasselbe Problem mit einer Automatisierung meldet Waka nur einmal, bis ein Lauf gelingt. Der Entwurf einer Automatisierung kommt nur in die DM der Person, die sie erstellt hat, ohne Hinweis im Kanal.
+- Nimmt Slack auch die DM nicht an, steht das Problem im Verlauf der Automatisierung.
+
+## Häufige Irrtümer
+
+- „Waka hat mich ignoriert.“ Suchen Sie im Thread nach einem Hinweis, den nur Sie sehen, und schauen Sie in Ihre DM mit Waka. In einem Thread, den Waka nicht verfolgt, erwähnen Sie @Waka.
+- „Waka postet den Entwurf, wenn ich nichts tue.“ Nein. Ohne Ihre Freigabe wird er nie veröffentlicht.

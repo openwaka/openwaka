@@ -77,7 +77,8 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
     reason = "request_failed";
   }
   console.warn(`Slack conversation metadata unavailable (${reason})`);
-  return { audience: "unknown" };
+  // Slack's answer for a private channel that Waka was removed from. Any other failure says nothing about membership.
+  return { audience: "unknown", ...(reason === "channel_not_found" && { isMember: false }) };
 }
 
 /**

@@ -11,7 +11,7 @@ import { emailLocale } from "../locale";
 import type { teamAdminRecipients } from "../notification-emails";
 import { slackConnectionForTeam } from "../slack-connection";
 import { creditDm } from "./credit-dm";
-import { claimUsageAlert, clearLowCreditNotice, holdLowCreditNotice } from "./low-credit-notice";
+import { claimUsageAlert, clearLowCreditNotice, holdLowCreditNotice, recordAdminsTold } from "./low-credit-notice";
 import { findCurrentSubscription } from "./stripe";
 import { configuredAutoTopUp, lockTeamBilling, teamBillingTransaction } from "./top-ups";
 
@@ -74,6 +74,7 @@ export async function scheduleCreditDms(organizationId: string, admins: Admins, 
   const finish = async (outcome: "all" | "partial" | "none" | "disconnected", balance?: bigint) => {
     if (hold && outcome === "all") await clearLowCreditNotice(organizationId, started);
     else if (hold) await holdLowCreditNotice(organizationId, hold, balance);
+    else if (kind === "empty" && outcome === "all") await recordAdminsTold(organizationId);
     captureProductEvent("waka_credit_dm_finished", { orgId: organizationId, source: "system" }, { kind, outcome });
   };
   if (!workspace) return finish("disconnected");

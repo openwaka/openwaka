@@ -11,7 +11,7 @@ import dynamicAds, { adsTools } from "../tools/ads";
 import { adsRequest } from "./ads-client";
 import { aisaApiConfigFromEnv, orgProfileId, pickProfile, resetAisaCachesForTests } from "./aisa-api";
 import { buildAdsCatalog, prepareAdsCall } from "./ads-catalog";
-import { slackRoomFixture } from "./slack-room-fixture";
+import { captureSlackDms, slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -651,7 +651,13 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
   const member = makeSession(memberUserId, memberMemberId);
   assert.equal((await run(tools.ads_connect, member, { platform: "meta" }, "call-connect-member")).status, "admin_required");
   const room = await adminRoom(t);
-  assert.equal((await run(tools.ads_connect, room, { platform: "meta" }, "call-connect-room")).status, "direct_chat_required");
+  const dms = captureSlackDms(t);
+  const privately = await run(tools.ads_connect, room, { platform: "meta", language: "zh" }, "call-connect-room");
+  assert.deepEqual([privately.status, privately.sessionId], ["link_sent_privately", "cs_1"]);
+  assert.match(String(privately.openUrl), /^https:\/\/slack\.com\/app_redirect\?/);
+  assert.doesNotMatch(JSON.stringify(privately), /connect\.example\.test/, "the link never reaches the room");
+  assert.deepEqual(dms.map(([operation, to]) => [operation, to]), [["post", "USENDER"]]);
+  assert.match(dms[0][2], /\[为团队连接 Meta.*\]\(https:\/\/connect\.example\.test\/s\/cs_1\)[^]*当前登录的是哪个 Meta/);
 
   const link = await run(tools.ads_connect, admin, { platform: "meta" }, "call-connect");
   assert.deepEqual([link.status, link.signInUrl, link.sessionId], ["sign_in_required", "https://connect.example.test/s/cs_1", "cs_1"]);

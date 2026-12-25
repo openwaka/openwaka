@@ -418,7 +418,11 @@ test("Teams rooms allow Slack settings but keep invitation lists and private tas
 
     const invited = workspace_settings.execute({ action: "list_invitations" }, ctx);
     if (direct) assert.deepEqual((await invited).invitations.map((item: { email: string }) => item.email), ["ana@example.test"]);
-    else await assert.rejects(invited, /only in a direct chat/, scope);
+    else {
+      await assert.rejects(invited, /only in a direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/members\?org=/, scope);
+      const access = approvalCard(workspace_settings, { action: "set_teams_access", emails: ["ana@example.test"], teamsAccess: "allow" }, ctx);
+      assert.match(await access.denial(), /only in a private chat.*https:\/\/teams\.microsoft\.com\/l\/chat.*\/channels\?org=/, scope);
+    }
     const slack = await dynamicEvaluate(slackSettings)(ctx);
     const general = (await slack.slack_channel_settings.execute({}, ctx)).otherChannels[0];
     assert.equal(general.name, "general");

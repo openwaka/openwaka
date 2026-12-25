@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { Locale } from "../../lib/locale";
-import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName } from "../lib/ads-approval-copy";
+import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName, adsSignInDm } from "../lib/ads-approval-copy";
 import { adsCallFingerprint, adsCardFacts, adsOperationDetail, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
 import {
   adsRequest,
@@ -16,9 +16,10 @@ import {
   type AdsConnection,
 } from "../lib/ads-client";
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
-import { chatAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/chat-audience";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
+import { postSignInDm } from "../lib/slack-dm";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import {
   CALL_FAILED,
@@ -33,7 +34,7 @@ import {
 } from "../lib/tool-support";
 
 const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
-  .describe("The language the person is writing in, for the approval card.");
+  .describe("The language the person is writing in, for the approval card or private message.");
 const connectionId = z.string().regex(CONNECTION_ID).describe("A connection (adc_...) from ads_list_connections.");
 const executeInput = z.object({
   operationId: z.string().trim().min(1).max(120),
@@ -54,10 +55,11 @@ const connectInput = z.object({
   adAccountIds: z.array(z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(50).optional()
     .describe("Limit the connection to these platform ad account IDs."),
   force: z.boolean().optional().describe("Start a new sign-in even when the platform is already connected."),
+  language,
 }).strict();
 const disconnectInput = z.object({ connectionId, language }).strict();
 
-const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect in a direct chat with Waka.";
+const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect.";
 const DISCONNECT_DIRECT_ONLY = "A team admin disconnects ad accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 
 const ADMIN_ONLY = {
@@ -359,8 +361,9 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     }),
     ...(!options?.scheduled ? {
       ads_connect: defineTool({
-        description: "Connect an ad platform account (Meta, Google, TikTok, LinkedIn, Pinterest, Reddit or Microsoft) for the team. Team admins only, in a direct chat with Waka. " +
-          "Returns a private sign-in link for the admin. After they say they finished, call again with the sessionId to confirm the connection.",
+        description: "Connect an ad platform account (Meta, Google, TikTok, LinkedIn, Pinterest, Reddit or Microsoft) for the team. " +
+          "Team admins only. In a direct chat it returns a private sign-in link for the admin. In an internal Slack channel it sends the link to the admin's own Slack DM instead. " +
+          "After they say they finished, call again with the sessionId to confirm the connection. Pass language (the language the person is writing in).",
         inputSchema: connectInput,
         toModelOutput: output,
         async execute(input, ctx) {
@@ -370,7 +373,10 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (!await isTeamAdmin(scope)) {
             return { ok: false, status: "admin_required", error: "Only a team admin can connect the team's ad accounts. Ask a team admin to do it." };
           }
-          if ((await chatAudience(auth)).audience !== "direct") {
+          // Only the admin who asked gets the link, in their own DM, never the room.
+          const direct = (await chatAudience(auth)).audience === "direct";
+          const slack = direct ? null : await liveInternalSlackChat(auth).catch(() => null);
+          if (!direct && !slack) {
             return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the ad account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
@@ -408,10 +414,20 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             if (typeof result?.authUrl !== "string" || !result.authUrl.startsWith("https://") || typeof result.connectSessionId !== "string") {
               throw new Error(`AIsa Ads did not return a sign-in link. ${CALL_FAILED}`);
             }
+            const started = { platform: input.platform, platformName: adsPlatformName(input.platform), sessionId: result.connectSessionId,
+              ...(typeof result.expiresAt === "string" && { expiresAt: result.expiresAt }) };
+            if (slack) {
+              const sent = await postSignInDm(slack, adsSignInDm(input.platform, result.authUrl, await approvalLocale(input.language, auth)), ctx.abortSignal);
+              if (!sent) {
+                return { ok: false, status: "dm_failed", error: "The private message with the sign-in link could not be confirmed. Ask the admin to check their DM with Waka, or to message Waka directly to connect the ad account." };
+              }
+              return {
+                ok: true, status: "link_sent_privately", ...started, ...sent,
+                hint: "The sign-in link is in the admin's own Slack DM with Waka. Say so here and give them openUrl to open that DM. When they say they finished, call ads_connect with sessionId to confirm.",
+              };
+            }
             return {
-              ok: true, status: "sign_in_required", platform: input.platform, platformName: adsPlatformName(input.platform),
-              signInUrl: result.authUrl, sessionId: result.connectSessionId,
-              ...(typeof result.expiresAt === "string" && { expiresAt: result.expiresAt }),
+              ok: true, status: "sign_in_required", ...started, signInUrl: result.authUrl,
               hint: "Send this link only to the admin in this direct chat. When they say they finished, call ads_connect with sessionId to confirm.",
             };
           } catch (error) {

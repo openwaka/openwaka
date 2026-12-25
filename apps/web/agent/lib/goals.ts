@@ -11,6 +11,7 @@ import { formatCredits } from "../../lib/credits";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
+import { adminsForCredits } from "./credit-notice";
 import { isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
@@ -156,10 +157,10 @@ const pauseNotice = {
     de: "Ich habe das Ziel am Kreditlimit pausiert. Nenne mir hier ein höheres Limit, damit ich weitermachen kann.",
   },
   credits: {
-    en: "I paused this goal because your team is out of credits. After an admin adds credits, say “Resume” in this thread.",
-    zh: "团队积分已用完，目标已暂停。管理员充值后，请在本话题说“继续”。",
-    "pt-BR": "Pausei a meta porque sua equipe está sem créditos. Depois que um administrador adicionar créditos, diga “Retome” aqui.",
-    de: "Ich habe das Ziel pausiert, weil das Team keine Credits mehr hat. Schreib hier „Fortsetzen“, sobald ein Admin Credits aufgeladen hat.",
+    en: "I paused this goal because your team is out of credits. {admins} After a top-up, say “Resume” in this thread.",
+    zh: "团队积分已用完，目标已暂停。{admins}充值后，请在本话题说“继续”。",
+    "pt-BR": "Pausei a meta porque sua equipe está sem créditos. {admins} Depois da recarga, diga “Retome” aqui.",
+    de: "Ich habe das Ziel pausiert, weil das Team keine Credits mehr hat. {admins} Schreiben Sie nach dem Aufladen hier „Fortsetzen“.",
   },
   access: {
     en: "I paused this goal because the person who started it can no longer use it here. If they get access back, they can say “Resume” in this thread.",
@@ -264,13 +265,15 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
     const threadId = goal.chat.channelId;
     const locale = goal.createdByUserId ? await goalCardLocale(goal.createdByUserId, goal.title) : "en";
     const messageId = `pause:${id}:${goal.scheduleVersion}`;
+    const admins = reason === "credits" ? await adminsForCredits(organizationId, locale) : "";
+    const notice = pauseNotice[reason][locale].replace("{admins}", () => admins);
     if (goal.chat.platform === "web") {
-      await postGoalReply({ app: "web", organizationId, threadId }, pauseNotice[reason][locale], messageId);
+      await postGoalReply({ app: "web", organizationId, threadId }, notice, messageId);
       await notifyWebGoal(id, "paused", reason);
       return;
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
-    const text = [pauseNotice[reason][locale], ...reason === "access" && !threadId.startsWith("D") ? [startAgain[locale]] : []].join("\n\n");
+    const text = [notice, ...reason === "access" && !threadId.startsWith("D") ? [startAgain[locale]] : []].join("\n\n");
     if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, text, messageId);
   } catch {
     console.warn("Goal pause notice delivery failed.");

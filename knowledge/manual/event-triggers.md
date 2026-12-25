@@ -39,7 +39,7 @@ If access fails, Waka stops delivery and alerts you once in web chat and your li
 ## How to use it
 
 1. Ask in a linked internal chat. Check the source, destination, instructions and full script before approving. For a long script, continue in web chat.
-2. For a webhook, open the setup link in your private web chat. Sign in and choose **Reveal credential**. Copy the details into the sending app. If it cannot sign updates, ask for a link with a shared token when creating the webhook. Keep that entire address private.
+2. For a webhook, open the setup link in your private chat with Waka. Sign in and choose **Reveal credential**. Copy the details into the sending app. If it cannot sign updates, ask for a link with a shared token when creating the webhook. Keep that entire address private.
 3. Ask Waka to try a sample order. A preview shows the reply or the script’s result without sending it, reaching the internet, or changing other apps. A real test needs your approval.
 4. In **Automations**, choose **New automation**, then **When something happens** to create one for a webhook, with your own script if you have one. Open a row to read its script and last run. Its menu can pause, resume or delete it. **New setup link** replaces the previous link. Each link works once within 30 minutes.
 5. For **Script**, open **Test script**. Edit the sample JSON and choose **Run preview**. This offline test shows output or errors within 30 seconds. It saves and sends nothing and uses no credits.

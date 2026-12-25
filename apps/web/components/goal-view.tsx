@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import type { UIMessage } from "ai";
@@ -19,6 +20,7 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalPaneSkeleton } from "@/components/workbench-loading";
 import { useGoals } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
+import { isOrgAdminRole } from "@/lib/api/org-role";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { headline } from "@/lib/goal-days";
@@ -244,7 +246,7 @@ function GoalFrame({ title, children }: { title?: string; children: React.ReactN
 /** A goal a teammate shows the whole team: how far it is and what came of it. It has no conversation, so it reads as a report. */
 function SharedGoal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; reload: () => Promise<unknown> }) {
   const { t, locale } = useLocale();
-  const { role } = useWorkbenchOrg();
+  const admin = isOrgAdminRole(useWorkbenchOrg().role);
   const when = useGoalWhen();
   const [cap, setCap] = React.useState(false);
   const [unfolded, setUnfolded] = React.useState(false);
@@ -257,7 +259,7 @@ function SharedGoal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; 
     : t(capped || goal.state === "waiting" ? "goalsTickOwner" : "goalsTickPaused", { name });
   return (
     <div className={cn("@container/pane", GOAL_NOW[capped ? "waiting" : goal.state])}>
-      <GoalHeader title={goal.title} badge={<GoalBadge state={goal.state} theirs capped={capped} className="@max-[900px]/pane:hidden" />} scrolled={false} />
+      <GoalHeader back={admin ? "/goals?tab=team" : undefined} title={goal.title} badge={<GoalBadge state={goal.state} theirs capped={capped} className="@max-[900px]/pane:hidden" />} scrolled={false} />
       <div className="mx-auto w-full max-w-[752px] px-8 pt-5 pb-16 text-sm @max-[640px]/pane:px-4">
         <div className="flex items-center gap-2 text-muted-foreground">
           <PersonAvatar id={name} label={name} className="size-6 text-xs" />{t("goalsOwner", { name })}
@@ -272,7 +274,12 @@ function SharedGoal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; 
         <div className="mt-10">
           <GoalRoute steps={goal.plan} ended={ended} over={goal.state === "done"} tick={next} end={t(goal.state === "done" ? "goalsDone" : "goalsFinish")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
         </div>
-        {goal.credits ? <div className="mt-10 max-w-[280px]"><GoalCredits credits={goal.credits} onEdit={role === "admin" && !ended ? () => setCap(true) : undefined} /></div> : null}
+        {goal.credits ? <div className="mt-10 max-w-[280px]"><GoalCredits credits={goal.credits} onEdit={admin && goal.app === "web" && !ended ? () => setCap(true) : undefined} /></div> : null}
+        {goal.slackUrl ? (
+          <a href={goal.slackUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "outline" }), "mt-10")}>
+            <ExternalLink aria-hidden strokeWidth={1.7} />{t("goalsOpenThread")}
+          </a>
+        ) : null}
       </div>
       {goal.credits ? (
         <GoalCapDialog open={cap} credits={goal.credits} busy={busy} onClose={() => setCap(false)} onSave={async (capCredits) => {

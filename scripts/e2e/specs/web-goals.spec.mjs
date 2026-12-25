@@ -17,13 +17,18 @@ async function workspace(t, env = {}) {
   const bob = await t.member(ada, team, "Bob");
   const memberOf = async (user) => (await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, user.userId]))[0].id;
   const members = new Map([[ada, await memberOf(ada)], [bob, await memberOf(bob)]]);
-  const channels = { CRESEARCH: "customer-research", CSUPPORT: "support" };
-  const fake = await startFakeSlack({ teamId: "TGOALS", handleRequest: async (req, res) => {
+  /** A channel with `people` is private, and those are the emails of who is in it. */
+  const channels = { CRESEARCH: { name: "customer-research" }, CSUPPORT: { name: "support" }, CLEGAL: { name: "legal", people: [] } };
+  // One Slack workspace belongs to one team, and the tests share a database.
+  const teamId = "TGOALS" + randomUUID().slice(0, 8).toUpperCase();
+  const fake = await startFakeSlack({ teamId, handleRequest: async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
-    const fields = new URLSearchParams(body), channel = fields.get("channel"), name = channels[channel];
+    const fields = new URLSearchParams(body), channel = fields.get("channel"), email = fields.get("email"), room = channels[channel];
     const answers = {
-      "conversations.info": name && { channel: { id: channel, name, is_channel: true, is_private: false, is_shared: false, is_member: true } },
+      "conversations.info": room && { channel: { id: channel, name: room.name, is_channel: true, is_private: !!room.people, is_shared: false, is_member: true } },
+      "conversations.members": room && { members: ["UBOT", ...(room.people ?? []).map((each) => "U:" + each)] },
+      "users.lookupByEmail": { user: { id: "U:" + email, team_id: teamId, is_restricted: false, profile: { email } } },
       "conversations.list": { channels: [] },
       "chat.getPermalink": { permalink: `https://paperkite.slack.com/archives/${channel}/p${fields.get("message_ts")?.replace(".", "")}` },
     };
@@ -55,13 +60,35 @@ async function workspace(t, env = {}) {
   }
   const board = (id, patch) => t.query("UPDATE reminder SET board = jsonb_strip_nulls(board || $2::jsonb) WHERE id=$1", [id, JSON.stringify(patch)]);
   const web = await t.stack.startWeb("slack-configured", { ...fake.env, WAKA_FLAG_SLACK_GOALS: "1", ...env });
-  return { ada, bob, team, members, seed, spend, board, web, async close() { await web.stop(); await fake.close(); } };
+  return { ada, bob, team, members, channels, seed, spend, board, web, async close() { await web.stop(); await fake.close(); } };
+}
+
+async function addToSlack(page, web) {
+  await page.goto(web.url + "/channels");
+  await page.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
+  await page.getByRole("link", { name: "Allow" }).click();
+  await goalsLink(page).waitFor({ timeout: 60_000 });
 }
 
 const nav = (page) => page.locator('[data-sidebar="menu"]').getByRole("link");
 const goalsLink = (page) => nav(page).filter({ hasText: "Goals" });
 async function fits(t, page, name) {
   t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits its screen`);
+}
+
+/** Both themes, on a computer and on a phone. */
+async function looks(t, page, name, caption) {
+  const size = page.viewportSize();
+  for (const [width, viewport] of [["1440", { width: 1440, height: 900 }], ["390", PHONE]]) {
+    await page.setViewportSize(viewport);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      await fits(t, page, `${name}-${width}-${theme}`);
+      await t.screenshot(page, `${name}-${width}-${theme}`, { caption });
+    }
+  }
+  await page.evaluate(() => document.documentElement.classList.remove("dark"));
+  await page.setViewportSize(size);
 }
 
 const sse = (...parts) => [...parts.map((part) => JSON.stringify(part)), "[DONE]"].map((part) => `data: ${part}\n\n`).join("");
@@ -1113,7 +1140,7 @@ test("goals: people the owner chose", async (t) => {
 }, { timeout: 240_000, billing: true });
 
 test("goals: Slack goals, a teammate's goal, phones and languages", async (t) => {
-  const { ada, bob, team, members, seed, web, close } = await workspace(t);
+  const { ada, bob, team, members, channels, seed, web, close } = await workspace(t);
   const shot = async (page, name, caption, options) => {
     await fits(t, page, name);
     await t.screenshot(page, name, { caption, ...options });
@@ -1123,10 +1150,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     const main = page.getByRole("main");
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
     const lead = page.locator("[data-lead]");
-    await page.goto(web.url + "/channels");
-    await page.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
-    await page.getByRole("link", { name: "Allow" }).click();
-    await goalsLink(page).waitFor({ timeout: 60_000 });
+    await addToSlack(page, web);
     t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Chat apps"]);
 
     const interviews = await seed(ada, {
@@ -1175,7 +1199,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await t.query(`INSERT INTO event_handler (id,"organizationId","sourceId","reminderId",title,instruction,match)
       VALUES ($1,$2,$3,$4,'Invoices','Continue the goal.','{"threadId":["secret-thread"]}')`, [randomUUID(), team.id, source, invoices]);
 
-    // The list, in order: what waits, the rest of mine, the team's, and what ended.
+    // The list, in order: what waits, the rest of mine, and what ended. An admin has the team's goals under Team.
     await page.getByRole("button", { name: "Skip for now" }).click();
     await goalsLink(page).click();
     await page.getByRole("heading", { name: "1 goal is waiting for you", level: 1 }).waitFor({ timeout: 60_000 });
@@ -1185,16 +1209,14 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
       [0, ["Approve the follow-up email to the 12 people", "Book ten customer interviews, waiting for 3 hours", "Answer"]],
       [1, ["Collect the overdue invoices", "6 of 9 invoices paid", "Checks"]],
       [2, ["Compare office suppliers", "3 of 5 quotes received", "Paused"]],
-      [3, ["Launch the new website", "Bob · 14 pages checked, 9 to go", "Checks"]],
-      [4, ["Launch the new help center", "Finished"]],
-      [5, ["Find a venue for the offsite", "Stopped"]],
+      [3, ["Launch the new help center", "Finished"]],
+      [4, ["Find a venue for the offsite", "Stopped"]],
     ]) for (const part of parts) t.assert.ok(listed[index].includes(part), `${part} in ${listed[index]}`);
-    t.assert.equal(listed.length, 6);
-    t.assert.deepEqual(await main.getByRole("region").evaluateAll((all) => all.map((each) => each.querySelector("h2")?.textContent)), ["Team", "Ended"]);
+    t.assert.equal(listed.length, 5);
     t.assert.match(await page.getByRole("link", { name: "Open Slack" }).getAttribute("href"), /^https:\/\/slack\.com\/app_redirect\?app=AE2E/);
     t.assert.equal(await page.getByRole("link", { name: "New goal" }).count(), 0, "goals in web chat are off for this team");
     await goalsLink(page).getByLabel("1 goal is waiting for you").waitFor();
-    await shot(page, "list", "What waits comes first, then the member’s other goals, the team’s, and what ended.");
+    await shot(page, "list", "What waits comes first, then the member’s other goals, and what ended.");
 
     // The server already draws the menu item on a later load, and nothing moves while the page fills in.
     const html = await (await page.request.get(web.url + "/goals")).text();
@@ -1319,7 +1341,8 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await retry.click();
     await main.getByRole("link", { name: /Approve the follow-up email/ }).waitFor();
 
-    // Without goals in web chat, someone with none learns how to start one in Slack.
+    // Without goals in web chat, someone with none, and in none of the channels that have one, learns how to start one in Slack.
+    channels.CRESEARCH.people = channels.CSUPPORT.people = [];
     await t.query('UPDATE reminder SET visibility=\'personal\', "createdByUserId"=$2 WHERE id=$1', [website, ada.userId]);
     const empty = await t.page(bob);
     await empty.goto(web.url + "/goals");
@@ -1327,6 +1350,8 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await shot(empty, "empty-slack", "What a goal is, and a message to copy into Slack.");
     await empty.getByRole("button", { name: "Copy" }).click();
     await empty.getByText("Copied", { exact: true }).waitFor();
+    delete channels.CRESEARCH.people;
+    delete channels.CSUPPORT.people;
     await t.query('UPDATE reminder SET visibility=\'org\', "createdByUserId"=$2 WHERE id=$1', [website, bob.userId]);
 
     // A phone: the plan folds into one line that opens over the conversation.
@@ -1376,3 +1401,142 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await close();
   }
 }, { timeout: 200_000, billing: true });
+
+test("goals: the team's goals for an admin, and a channel's goals for whoever is in it", async (t) => {
+  const { ada, bob, team, members, channels, seed, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
+  const texts = async (locator) => (await locator.allInnerTexts()).map((text) => text.replaceAll(/\s*\n\s*/g, " | "));
+  const plan = (done, count) => Array.from({ length: count }, (_, i) => ({ step: `Step ${i + 1}`, done: i < done }));
+  const secret = { doneWhen: "PRIVATE condition", plan: [{ step: "PRIVATE step", done: false }], progress: "PRIVATE progress" };
+  try {
+    const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+    const main = page.getByRole("main");
+    const tab = (name) => main.getByRole("tab", { name, exact: true });
+    const heading = (name) => main.getByRole("heading", { name, level: 1 });
+    await addToSlack(page, web);
+    await page.getByRole("button", { name: "Skip for now" }).click();
+
+    // Nobody has a goal yet: the first one begins under Mine, and Team is one line.
+    await goalsLink(page).click();
+    await heading("What result do you want?").waitFor({ timeout: 60_000 });
+    t.assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, "the switch leaves the empty page as tall as the screen");
+    await looks(t, page, "team-mine-empty", "An admin without a goal of their own.");
+    await tab("Team").click();
+    await heading("No goals in progress").waitFor({ timeout: 30_000 });
+    await looks(t, page, "team-none", "The team has no goals yet.");
+
+    const cleo = await t.member(ada, team, "Karoline-Magdalena von Hohenlohe-Schillingsfürst");
+    members.set(cleo, (await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, cleo.userId]))[0].id);
+    await seed(ada, { title: "Renew the office lease", conversation: "goal-" + "a".repeat(32), next: hours(30), spent: 40, board: { doneWhen: "Signed", plan: plan(1, 3), progress: "Two offers are in" } });
+    const interviews = await seed(bob, {
+      title: "Book ten customer interviews", channel: "CRESEARCH", next: hours(20), spent: 1420, cap: 3000,
+      board: { doneWhen: "PRIVATE condition", plan: plan(2, 4), progress: "7 of 10 interviews booked", waitingFor: "PRIVATE question", waitingSince: hours(-75), log: [{ at: hours(-80), text: "PRIVATE log" }] },
+    });
+    await seed(cleo, { title: "Answer every support question within a day", channel: "CSUPPORT", next: hours(5), spent: 215, board: { doneWhen: "Done", plan: plan(1, 5), progress: "14 questions are open", waitingFor: "PRIVATE question", waitingSince: hours(-3) } });
+    await seed(bob, { title: "Launch the new website", conversation: "goal-" + "b".repeat(32), visibility: "org", next: hours(5), spent: 96, board: { doneWhen: "Live", plan: plan(6, 12), progress: "14 pages checked, 9 to go" } });
+    await seed(cleo, { title: "Compare office suppliers", channel: "CSUPPORT", status: "paused", board: { doneWhen: "Done", plan: plan(0, 2), progress: "3 of 5 quotes received" } });
+    await seed(bob, { title: "Move the help center", channel: "CSUPPORT", status: "completed", spent: 310, ended: 30, board: { doneWhen: "Done", plan: plan(2, 2), progress: "All articles moved", result: "Live" } });
+    await seed(bob, { title: "PRIVATE raise", channel: "DBOB", next: hours(9), spent: 60, board: { ...secret, waitingFor: "PRIVATE question", waitingSince: hours(-30) } });
+    const contract = await seed(bob, { title: "PRIVATE contract", channel: "CLEGAL", next: hours(9), spent: 12, board: secret });
+    await seed(bob, { title: "PRIVATE and over", conversation: "goal-" + "c".repeat(32), status: "completed", ended: 5, spent: 900, board: secret });
+
+    // What waits the longest comes first. Of a private goal only its place in a number shows.
+    const [response] = await Promise.all([page.waitForResponse((each) => each.url().endsWith("/goals?scope=team")), page.reload()]);
+    t.assert.doesNotMatch(await response.text(), /PRIVATE/);
+    await heading("2 goals have waited longer than a day").waitFor({ timeout: 30_000 });
+    t.assert.equal(await tab("Team").getAttribute("aria-selected"), "true", "the choice is in the address");
+    const rows = await texts(main.getByRole("listitem"));
+    for (const [index, parts] of [
+      ["Book ten customer interviews", "Bob · 7 of 10 interviews booked", "Waiting for 3 days", "1,420 credits"],
+      ["Answer every support question within a day", "Karoline-Magdalena von Hohenlohe-Schillingsfürst · 14 questions are open", "Waiting for 3 hours", "215 credits"],
+      ["Launch the new website", "Bob · 14 pages checked, 9 to go", "Checks", "96 credits"],
+      ["Renew the office lease", "Ada · Two offers are in", "Checks", "40 credits"],
+      ["Compare office suppliers", "Paused", "0 credits"],
+      ["Bob", "2 open · 1 waiting longer than a day", "72 credits"],
+      ["Move the help center", "Finished", "310 credits"],
+    ].entries()) for (const part of parts) t.assert.ok(rows[index].includes(part), `${part} in ${rows[index]}`);
+    t.assert.equal(rows.length, 7);
+    t.assert.deepEqual(await main.getByRole("region").evaluateAll((all) => all.map((each) => each.querySelector("h2")?.textContent)), ["Private goals", "Ended"]);
+    t.assert.equal(await main.getByRole("region", { name: "Private goals" }).getByRole("link").count(), 0);
+    t.assert.doesNotMatch(await main.innerText(), /PRIVATE/);
+    await looks(t, page, "team", "The team’s goals, for an admin.");
+    const opened = () => t.posthog.events.filter(({ event }) => event === "waka_team_goals_opened").map(({ properties: { goal_count, private_count, waiting_count, org_id } }) => ({ goal_count, private_count, waiting_count, org_id }));
+    await t.waitFor(() => opened().length === 2, { message: "both visits to be counted" });
+    t.assert.deepEqual(opened(), [{ goal_count: 0, private_count: 0, waiting_count: 0, org_id: team.id }, { goal_count: 6, private_count: 2, waiting_count: 2, org_id: team.id }]);
+    t.assert.doesNotMatch(JSON.stringify(t.posthog.events.filter(({ event }) => event === "waka_team_goals_opened")), /interviews|Bob|Karoline/);
+
+    // The switch is a step in the history, and with the keyboard too.
+    await tab("Mine").click();
+    await heading("1 goal in progress").waitFor();
+    t.assert.deepEqual((await texts(main.getByRole("listitem"))).map((row) => row.split(" | ")[0]), ["Renew the office lease"], "Mine is the admin's own");
+    t.assert.equal(new URL(page.url()).search, "");
+    await page.goBack();
+    await heading("2 goals have waited longer than a day").waitFor();
+    await page.goForward();
+    await heading("1 goal in progress").waitFor();
+    await tab("Mine").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await heading("2 goals have waited longer than a day").waitFor();
+
+    // A channel's goal reads as a report. It can be opened in Slack and not changed here, by an admin either.
+    await main.getByRole("link", { name: /Book ten customer interviews/ }).click();
+    await main.getByText("Bob’s goal").waitFor({ timeout: 30_000 });
+    t.assert.match(await main.getByRole("link", { name: "Open in Slack" }).getAttribute("href"), /^https:\/\/paperkite\.slack\.com\/archives\/CRESEARCH\/p17\d+$/);
+    t.assert.equal(await main.getByRole("textbox").or(main.getByRole("button")).filter({ visible: true }).count(), 0);
+    t.assert.doesNotMatch(await main.innerText(), /PRIVATE/);
+    await looks(t, page, "team-channel-goal", "A goal in a Slack channel, for someone who can open that channel.");
+    await main.getByRole("link", { name: "Goals", exact: true }).click();
+    await heading("2 goals have waited longer than a day").waitFor();
+    await page.goto(`${web.url}/goals/${contract}`);
+    await main.getByText("Goal not found").waitFor({ timeout: 30_000 });
+
+    // A member has no switch, and asking for the team's goals by hand gives nothing.
+    channels.CLEGAL.people.push(cleo.email);
+    const member = await t.page(cleo, { timezoneId: "UTC" });
+    const theirs = member.getByRole("main");
+    await member.goto(web.url + "/goals?tab=team");
+    await theirs.getByRole("link", { name: /PRIVATE contract/ }).waitFor({ timeout: 60_000 });
+    t.assert.equal(await theirs.getByRole("tab").count(), 0);
+    t.assert.deepEqual((await texts(theirs.getByRole("region", { name: "Team", exact: true }).getByRole("listitem"))).map((row) => row.split(" | ")[0]).sort(), ["Book ten customer interviews", "Launch the new website", "PRIVATE contract"]);
+    await t.assert.rejects(t.api(cleo, `/api/orgs/${team.id}/goals?scope=team`), /403/);
+    await looks(t, member, "team-member", "A member sees the goals of the channels they are in, and has no switch.");
+    // Whoever leaves the channel loses its goals.
+    channels.CLEGAL.people.pop();
+    await member.reload();
+    await theirs.getByRole("link", { name: /Book ten customer interviews/ }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await theirs.getByText("PRIVATE contract").count(), 0);
+    await member.goto(`${web.url}/goals/${contract}`);
+    await theirs.getByText("Goal not found").waitFor({ timeout: 30_000 });
+
+    for (const each of [page, member]) t.assert.deepEqual(each.errors.filter((error) => !/404/.test(error)), []);
+  } finally {
+    await close();
+  }
+}, { timeout: 300_000, billing: true });
+
+test("goals: the team's goals with forty people, in every language", async (t) => {
+  const { ada, bob, team, seed, web, close } = await workspace(t);
+  try {
+    await seed(bob, { title: "Launch the new website", conversation: "goal-" + "b".repeat(32), visibility: "org", next: hours(5), spent: 96, board: { doneWhen: "Live", plan: [{ step: "Check", done: false }], progress: "14 pages checked, 9 to go", waitingFor: "Which one?", waitingSince: hours(-50) } });
+    await seed(bob, { title: "PRIVATE", channel: "DBOB", board: { doneWhen: "PRIVATE", plan: [] } });
+    await t.query(`WITH people AS (
+        INSERT INTO "user" (id,name,email,"emailVerified","updatedAt") SELECT 'many-' || n || $1, (ARRAY['Annegret Schmidt-Rottluff','Wolfgang Amadeus Oberschlesinger','Dr. Friederike Baumgartner-Lindenthal','Jo Li'])[1 + n % 4] || ' ' || n, 'many-' || n || $1 || '@example.test', true, now()
+        FROM generate_series(1,39) n RETURNING id),
+      joined AS (INSERT INTO member (id,"organizationId","userId",role) SELECT 'm-' || id, $1, id, 'member' FROM people RETURNING id, "userId"),
+      chats AS (INSERT INTO chat (id,"organizationId",platform,"channelId","chatType","threadRootId") SELECT 'c-' || id, $1, 'web', 'web:' || id || ':goal-' || repeat('d', 32), 'p2p', id FROM joined RETURNING id, "threadRootId")
+      INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,visibility,kind,"localStart","contextMode","timeZone","updatedAt")
+      SELECT 'r-' || chats.id, $1, "userId", chats.id, 'PRIVATE', 'PRIVATE', 1000000, jsonb_build_object('plan', '[]'::jsonb, 'log', '[]'::jsonb, 'waitingFor', 'PRIVATE', 'waitingSince', to_char(now() - (row_number() OVER ()) * interval '2 hours', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+        'active', 'personal', 'once', date_trunc('minute', now()), 'conversation', 'UTC', now() FROM chats JOIN joined ON joined.id = chats."threadRootId"`, [team.id]);
+    for (const [locale, title] of [["de", /Ziele warten seit über einem Tag/], ["zh", /个目标等了超过一天/], ["pt-BR", /metas esperam há mais de um dia/]]) {
+      await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
+      const local = await t.page(ada, { locale, viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+      await local.goto(web.url + "/goals?tab=team");
+      await local.getByRole("heading", { name: title, level: 1 }).waitFor({ timeout: 30_000 });
+      t.assert.equal(await local.getByRole("main").getByRole("region").first().getByRole("listitem").count(), 40);
+      t.assert.deepEqual(local.errors, []);
+      await looks(t, local, `team-40-${locale}`, "Forty people with private goals.");
+    }
+  } finally {
+    await close();
+  }
+}, { timeout: 120_000, billing: true });

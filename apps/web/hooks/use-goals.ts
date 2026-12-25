@@ -1,7 +1,7 @@
 "use client";
 
 import { useWorkbenchOrg } from "@/components/workbench-state";
-import type { GoalSummary } from "@/lib/goals";
+import type { GoalSummary, TeamGoals } from "@/lib/goals";
 import { orgResources, useOrgResource, type OrgResource } from "@/lib/org-data";
 
 export type GoalList = { goals: GoalSummary[]; slackUrl: string | null; webGoals: boolean };
@@ -10,6 +10,19 @@ export type GoalList = { goals: GoalSummary[]; slackUrl: string | null; webGoals
 export function useGoals(on = true) {
   const { orgId } = useWorkbenchOrg();
   return useOrgResource(on && orgId ? orgResources.goals(orgId) as OrgResource<unknown> as OrgResource<GoalList> : null, { revalidateOnFocus: true, refreshInterval: 60_000 });
+}
+
+/** Each read asks Slack about every channel with a goal, so an open page reads these less often. */
+const FROM_SLACK = { revalidateOnFocus: true, refreshInterval: 5 * 60_000 };
+
+export function useChannelGoals(on: boolean) {
+  const { orgId } = useWorkbenchOrg();
+  return useOrgResource(on && orgId ? orgResources.channelGoals(orgId) as OrgResource<unknown> as OrgResource<{ goals: GoalSummary[] }> : null, FROM_SLACK);
+}
+
+export function useTeamGoals() {
+  const { orgId } = useWorkbenchOrg();
+  return useOrgResource(orgId ? orgResources.teamGoals(orgId) as OrgResource<unknown> as OrgResource<TeamGoals> : null, FROM_SLACK);
 }
 
 /** How many goals wait for this member. */

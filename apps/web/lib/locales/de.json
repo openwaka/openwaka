@@ -1275,6 +1275,7 @@
   "connectUsed": "Das vorhandene Konto wurde gewählt. Kehren Sie zum Chat zurück, um fortzufahren.",
   "connectChatEnded": "Der Chat wartet nicht mehr darauf. Kehren Sie zurück und fragen Sie erneut.",
   "connectChatAsks": "Ich habe Ihnen im Chat geschrieben. Gehen Sie dorthin zurück, dann mache ich mit Ihrer Anfrage weiter.",
+  "connectChatGoesOn": "Ich mache im Chat mit Ihrer Anfrage weiter. Sie können diese Seite schließen.",
   "connectProcessing": "Das Ergebnis der Verbindung wird geprüft…",
   "connectFailed": "Die Anmeldung wurde abgebrochen oder nicht abgeschlossen. Fordern Sie im Chat einen neuen Link an.",
   "connectWrongWorkspace": "Ihr Team ist bereits mit einem anderen Slack-Workspace verbunden, daher wurde nichts geändert. Trennen Sie zum Wechseln zuerst Slack unter Chat-Apps und fordern Sie dann im Chat einen neuen Link an.",

@@ -1,5 +1,5 @@
 import { captureProductEvent } from "../analytics/product-server";
-import { db, listConnectionAccounts, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
+import { db, listConnectionAccounts, readImessageSettings, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
@@ -10,8 +10,7 @@ import { slackConfigured } from "../chat-apps";
 import {
   deliverChatConnectCallback,
   setConnectCallbackDeliveryForTests,
-  storeTelegramConnectCallback,
-  storeWhatsappConnectCallback,
+  storeAppLinkCallback,
 } from "../chat-connect-callback";
 import {
   CONNECT_COOKIE_PREFIX,
@@ -22,6 +21,7 @@ import {
   openConnectLink,
   sealConnectAttempt,
   type CallbackDelivery,
+  type ChatAppChannel,
   type ConnectLink,
   type ConnectScope,
 } from "../connect-link";
@@ -38,6 +38,7 @@ import {
   startCatalogOAuth,
   type ChatConnectSummary,
 } from "./catalog-connection";
+import { readOwnImessageBinding } from "./imessage-binding";
 import { isOrgAdminRole } from "./org-role";
 import { startSlackOAuth } from "./slack-oauth";
 
@@ -132,6 +133,23 @@ type ChatConnectRead = {
   signedInAsOther: boolean;
 };
 
+const CHAT_APP_NAMES: Record<ChatAppChannel, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack" };
+
+function chatAppConfigured(channel: ChatAppChannel): boolean {
+  switch (channel) {
+    case "telegram": return Boolean(telegramBotToken());
+    case "whatsapp": return Boolean(readWhatsappSettings()?.displayNumber);
+    case "imessage": return Boolean(readImessageSettings());
+    case "slack": return slackConfigured();
+  }
+}
+
+/** Whether the member already linked the app. WhatsApp and iMessage are linked in a dialog of the signed-in console. */
+async function linkedInDialog(channel: "whatsapp" | "imessage", link: ConnectLink): Promise<boolean> {
+  if (channel === "whatsapp") return (await whatsappBindingView(link.memberId, readWhatsappSettings()!.displayNumber)).linked;
+  return Boolean((await readOwnImessageBinding({ organizationId: link.orgId, userId: link.userId }, readImessageSettings()))?.linked);
+}
+
 async function channelConnectSummary(link: ConnectLink, token: string): Promise<ChatConnectSummary | null> {
   if (!isChatAppChannel(link.service)) return null;
   const member = await db.query.member.findFirst({
@@ -143,20 +161,14 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
     },
   }).then((row) => row ?? null);
   if (!member) return null;
-  if ((link.service === "telegram" || link.service === "whatsapp") && (isTeamPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
-  const configured = link.service === "telegram"
-    ? Boolean(telegramBotToken())
-    : link.service === "whatsapp"
-      ? Boolean(readWhatsappSettings()?.displayNumber)
-      : slackConfigured();
-  const serviceName = link.service === "telegram" ? "Telegram" : link.service === "whatsapp" ? "WhatsApp" : "Slack";
+  if (link.service !== "slack" && (isTeamPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
   return {
     actor: { organizationId: link.orgId, userId: link.userId, role: member.role },
     memberName: member.user.name,
     orgName: member.organization.name,
-    serviceName,
+    serviceName: CHAT_APP_NAMES[link.service],
     iconUrl: `/connect/${token}/icon`,
-    mode: configured ? "oauth" : "unsupported",
+    mode: chatAppConfigured(link.service) ? "oauth" : "unsupported",
     credentials: null,
     account: null,
     usable: [],
@@ -185,8 +197,8 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
   const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
   const adminRequired = link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
-  // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
-  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
+  // WhatsApp and iMessage go on in a dialog of the signed-in console (/channels?connect=…), so the link's own user must be signed in.
+  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage"))) && sessionUserId !== link.userId;
   const notForAdmin = adminRequired && !isOrgAdminRole(summary.actor.role);
   const signedInAsOther = (adminRequired || signInRequired) && Boolean(sessionUserId) && sessionUserId !== link.userId;
   return { ok: true, link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther };
@@ -287,19 +299,16 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
   if (summary.mode === "credentials") return redirect(`/connect/${token}?stay=1`);
   if (summary.mode !== "oauth") return redirect(donePath(summary.mode === "setup_required" ? "unavailable" : "unsupported"));
 
-  if (link.kind === "channel" && link.service === "whatsapp") {
-    const displayNumber = readWhatsappSettings()?.displayNumber ?? null;
-    if (!displayNumber) return redirect(donePath("unsupported"));
-    const view = await whatsappBindingView(link.memberId, displayNumber);
-    if (view.linked) {
+  if (link.kind === "channel" && (link.service === "whatsapp" || link.service === "imessage")) {
+    if (await linkedInDialog(link.service, link)) {
       if (!await claimLink(link)) return redirect(donePath("expired"));
       const delivery = await deliver(link, { outcome: "connected", connection: link.memberId });
       return redirect(donePath("connected", { service: summary.serviceName, svc: link.service, delivery }));
     }
     // Keep the redirect link reusable until the binding finishes or expires, so closing the tab does not strand the card.
-    await storeWhatsappConnectCallback(link.memberId, link.callbackUrl, new Date(link.expiresAt));
+    await storeAppLinkCallback(link.service, link.memberId, link, new Date(link.expiresAt));
     await ensureActiveOrganization(request, link.userId, link.orgId);
-    return redirect("/channels?connect=whatsapp");
+    return redirect(`/channels?connect=${link.service}`);
   }
 
   if (!await claimLink(link)) return redirect(donePath("expired"));
@@ -317,7 +326,7 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
       captureProductEvent("waka_connection_started", { orgId: link.orgId, userId: link.userId }, {
         kind: "channel", provider_class: "telegram", method: "link_code", scope: "personal", entry_point: "chat",
       });
-      await storeTelegramConnectCallback(code, link.callbackUrl, link.memberId, expiresAt);
+      await storeAppLinkCallback("telegram", createHash("sha256").update(code).digest("hex"), link, expiresAt);
       return redirect(`https://t.me/${username}?start=${code}`);
     }
     if (link.service === "slack") {

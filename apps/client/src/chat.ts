@@ -46,6 +46,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   /** The message whose reply this app waits for. */
   const sending = signal<string | null>(null);
   const streamed = signal("");
+  /** The reply on the screen is whole. The server saves it a moment later. */
+  let whole = false;
   /** When the current wait began. */
   const since = signal(0);
   /** The person stopped the last reply and has not written since. */
@@ -112,6 +114,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
 
   /** Begins to wait for the reply to a message, which was sent at `from`. */
   const wait = (id: string, from: number) => batch(() => {
+    // The person writes again before the last reply is saved. It stays on the screen.
+    if (whole && streamed()) messages.update((current) => [...current, { id: webReplyPrefix(sending()!), role: "assistant", text: streamed() }]);
+    whole = false;
     failed.set(false);
     stopped.set(false);
     stopFailed.set(false);
@@ -126,6 +131,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     const lost = unsettled.filter((sent) => !(delivered && sent === last) && !next.some((message) => message.id === sent.id));
     const words = lost.filter((sent) => sent.words).map((sent) => sent.text);
     unsettled = [];
+    whole = false;
     batch(() => {
       keep(next);
       sending.set(null);
@@ -202,6 +208,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
           }
           if (sending() === id) streamed.set(withoutNarration(raw));
         }
+        if (sending() === id) whole = true;
       }
     } catch {
       // A dropped connection says nothing about the turn. History does.

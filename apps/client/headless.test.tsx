@@ -168,6 +168,43 @@ test("goes on waiting for what Waka began before the app was opened, past the ca
   expect(app.count("role:button[Stop]")).toBe(0);
 });
 
+test("keeps a reply on the screen when the person writes again before the server has saved it", async () => {
+  const say = (id: string, role: "user" | "assistant", text: string) => ({ id, role, parts: [{ type: "text" as const, text }] });
+  const frame = (delta: string) => `data: ${JSON.stringify({ type: "text-delta", id: "r", delta })}\n\n`;
+  const replies = [["12 are on the way."], ["You are ", "welcome."]];
+  const sent: { id: string; text: string }[] = [];
+  let saved = false;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: {
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({
+        body: {
+          messages: [say("hello", "assistant", "Hi, I'm Waka."), ...sent.flatMap(({ id, text }, at) => [say(id, "user", text), ...(saved ? [say(`reply:${id}:s:t`, "assistant", replies[at]!.join(""))] : [])])],
+          pending: saved ? [] : sent.map(({ id }) => id), handled: saved ? sent.map(({ id }) => id) : [],
+        } satisfies ChatHistory,
+      }),
+      [`POST ${SERVER}/eve/v1/web`]: (request: { body?: string | null }) => {
+        const [{ id, parts }] = JSON.parse(request.body!).messages;
+        const [first, ...rest] = replies[sent.push({ id, text: parts[0].text }) - 1]!;
+        return { headers: { "content-type": "text/event-stream" }, body: frame(first!), parts: rest.map((delta) => ({ body: frame(delta), delay: 1500 })) };
+      },
+    },
+  });
+  await chat(app);
+  await app.type("id:composer", "Order more throws");
+  await app.press("role:button[Send]");
+  await app.waitFor("text:12 are on the way.");
+  await app.wait(300);
+  await app.type("id:composer", "Thanks");
+  await app.press("role:button[Send]");
+  await app.waitFor("text:You are");
+  expect(app.texts().filter((text) => /^(Order|12 are|Thanks|You are)/.test(text))).toEqual(["Order more throws", "12 are on the way.", "Thanks", "You are"]);
+  await app.waitFor("text:You are welcome.");
+  saved = true;
+  await app.waitFor("role:button[Stop]", { state: "gone" });
+  expect(app.texts().filter((text) => /^(Order|12 are|Thanks|You are)/.test(text))).toEqual(["Order more throws", "12 are on the way.", "Thanks", "You are welcome."]);
+});
+
 test("counts a press when the conversation is read again before the finger lifts", async () => {
   const prompts = {
     "Stock": `Which report?\n\n1. Sales\n2. Stock\n\n${promptAnswers("ask", ["sales", "stock"])}`,

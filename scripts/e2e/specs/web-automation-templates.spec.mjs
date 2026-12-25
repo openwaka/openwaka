@@ -40,12 +40,13 @@ test("templates: public browsing, filtering and returning from sign-in to setup"
   await button(page, "Continue with email").click();
   await page.getByLabel("Code").fill(await t.latestSignInCode(email, { after }));
   await page.waitForURL(t.base + next);
-  t.assert.equal(await link(page, "Connect Linear").getAttribute("href"), "/connector/linear");
+  t.assert.equal(await link(page, "Connect Linear").getAttribute("href"), "/connector/linear?add");
   await button(page, "Skip this tool").click();
   await link(page, "Connect GitHub").waitFor();
   await button(page, "Skip this tool").click();
   await button(page, "Set up automation").click();
-  await link(page, "Continue in Web chat").waitFor();
+  // Without Slack there is one place to go on, so web chat opens at once.
+  await page.waitForURL(url => url.pathname === "/chat");
   await page.goto("/templates/weekly-shipping-summary");
   await link(page, "Install").click();
   await page.getByText("Installed", { exact: true }).waitFor();
@@ -75,14 +76,24 @@ async function checkInboxSetup(t, base) {
   await inbox.waitFor();
   await shot(t, page, "03-picker", "Search for a service without losing the custom task draft.");
   await inbox.click();
-  t.assert.equal(await link(dialog, "Connect Gmail").getAttribute("href"), "/connector/gmail");
   await shot(t, page, "04-connect", "Connect a recommended account in another tab or skip it.");
+  const opened = page.waitForEvent("popup");
+  await link(dialog, "Connect Gmail").click();
+  const connector = await opened;
+  await connector.getByRole("dialog").filter({ hasText: "Gmail" }).waitFor({ timeout: 60_000 });
+  t.assert.equal(new URL(connector.url()).pathname + new URL(connector.url()).search, "/connector/gmail");
+  for (const [size, viewport] of [["", { width: 1280, height: 900 }], ["-phone", { width: 390, height: 844 }]]) {
+    await connector.setViewportSize(viewport);
+    await shot(t, connector, "04b-add-account" + size, "The link opens the form to add an account, not only the service's page.");
+  }
+  await connector.close();
   await button(dialog, "Skip this tool").click();
   await button(dialog, "Set up automation").click();
-  await dialog.getByText("Setup started").waitFor();
-  await shot(t, page, "05-started", "Setup is ready to continue in chat. No task has been scheduled yet.");
-  await button(dialog, "Done").click();
-  await dialog.waitFor({ state: "hidden" });
+  await page.waitForURL(url => url.pathname === "/chat");
+  const draft = page.getByRole("textbox", { name: "Message Waka" });
+  await t.waitFor(async () => /Morning inbox triage/.test(await draft.inputValue()), { message: "the setup message in web chat", timeout: 60_000 });
+  await shot(t, page, "05-started", "Web chat opens with the setup message. No task has been scheduled yet.");
+  await page.goto(base + "/reminders");
   await open();
   await tab("Templates");
   await inbox.getByText("Installed").waitFor();
@@ -96,15 +107,10 @@ async function checkInboxSetup(t, base) {
   await button(dialog, "Rerun setup").waitFor();
   await shot(t, page, "05b-rerun", "An installed template offers another setup without changing any existing task.");
   await button(dialog, "Rerun setup").click();
-  const web = link(dialog, "Continue in Web chat");
-  const url = new URL(await web.getAttribute("href"), base);
-  const prompt = url.searchParams.get("prompt");
-  t.assert.match(prompt, /Morning inbox triage.*sources.*time zone.*deliver.*schedule_task.*personal/s);
-  await web.click();
-  const input = page.getByRole("textbox", { name: "Message Waka" });
-  await input.waitFor({ timeout: 60_000 });
-  t.assert.equal(await input.inputValue(), prompt);
   await page.waitForURL(base + "/chat");
+  const input = page.getByRole("textbox", { name: "Message Waka" });
+  await t.waitFor(async () => /Morning inbox triage.*sources.*time zone.*deliver.*schedule_task.*personal/s.test(await input.inputValue()),
+    { message: "the setup message in web chat", timeout: 60_000 });
   await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
   await button(page, "Send").waitFor();
   await shot(t, page, "06-chat", "The member reviews the setup message before sending it.");
@@ -136,9 +142,19 @@ test("templates: Chinese gallery and dialog fit a 375px viewport", async t => {
   await fits();
   await shot(t, page, "08-mobile-setup", "A member can skip Slack from the Chinese setup dialog.");
   await button(dialog, "跳过此工具").click();
+  // With Slack linked to the member there are two ways on, so the message to send stays on screen.
+  await page.route("**/automation-templates/*/install?**", async route => {
+    const body = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...body, destination: "slack", slackUrl: "https://slack.com/app_redirect?app=AE2E&team=TE2E" } });
+  });
   await button(dialog, "设置任务").click();
+  await dialog.getByText("还差一步：发送这条消息").waitFor();
   await link(dialog, "在网页聊天中继续").waitFor();
+  await link(dialog, "在 Slack 中打开").waitFor();
   await fits();
+  await shot(t, page, "08b-mobile-send", "With Slack there is one step left: sending the message in web chat or Slack.");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await shot(t, page, "08c-send", "The same step at desktop width.");
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
@@ -194,7 +210,6 @@ test("templates: preserve custom drafts, rerun setup and create a team task only
     await page.goto(web.url + "/templates/weekly-market-watch");
     await link(page, "Install").click();
     await button(page, "Set up automation").click();
-    await link(page, "Continue in Web chat").click();
     const input = page.getByRole("textbox", { name: "Message Waka" });
     await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
     t.assert.match(await input.inputValue(), /schedule_task.*"org"/);

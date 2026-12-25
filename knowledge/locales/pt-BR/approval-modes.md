@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 38c9724b70aa
+source: 246026f03ead
 ---
 
 ## O que faz
@@ -30,6 +30,7 @@ Todos os membros podem ver o modo atual. Só admins podem mudá-lo.
 - Ou peça no chat: “Mude nossa equipe para aprovação manual.” A Waka mostra o modo atual e o novo e faz a mudança depois da sua aprovação.
 - Qualquer membro pode perguntar: “Qual modo de aprovação usamos?”
 - Para abrir uma exceção, abra uma conta em Integrações e defina uma ferramenta como Auto, Perguntar ou Desativar em **Ferramentas**. Veja [contas conectadas](connected-accounts.md).
+- Para conferir uma ação antes, diga “deixe eu aprovar primeiro”. A Waka pergunta em todos os modos, mesmo para uma ferramenta em Auto.
 - Para voltar a como a Waka funcionava antes, escolha **Padrão**.
 
 O novo modo vale a partir do próximo pedido.
@@ -39,6 +40,7 @@ O novo modo vale a partir do próximo pedido.
 - Ferramentas definidas individualmente como Auto, Perguntar ou Desativar mantêm essa configuração em todos os modos. Isso inclui as definidas com **Sempre aprovar esta ferramenta**.
 - No modo Manual, os cartões de aprovação não oferecem mais **Sempre aprovar esta ferramenta**. Quem gerencia a conta ainda pode definir uma ferramenta como Auto em **Ferramentas**.
 - [Automações](scheduled-tasks.md) não podem perguntar, então só fazem o que não exige aprovação. O modo Autônomo não permite que elas enviem mais do que no Padrão. Depois de mudar para Rigoroso ou Manual, elas só podem fazer alterações com ferramentas em Auto. Defina essas ferramentas antes de mudar.
+- Quando a Waka trabalha sozinha em uma [meta](slack-goals.md), ou para alguém que você adicionou a uma meta na web, o modo Autônomo funciona como o Padrão: ela ainda pergunta antes de cada mensagem.
 - O modo vale só para contas conectadas. Mensagens do Slack, Docs, sites, anúncios, redes sociais, [integrações personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack continuam exigindo aprovação, também no Autônomo.
 - A Waka conta os destinatários que consegue ver. Um endereço de e-mail de grupo ou uma conversa em grupo conta como um.

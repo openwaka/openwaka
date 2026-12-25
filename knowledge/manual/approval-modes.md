@@ -36,6 +36,7 @@ Every member can see the current mode. Only admins can change it.
 - Or ask Waka in chat: “Switch our team to Manual approval.” Waka shows the current and new mode and changes it after you approve.
 - Any member can ask “Which approval mode do we use?”
 - To make an exception, open an account in Integrations and set a tool to Auto, Ask or Off under **Tools**. See [connected accounts](connected-accounts.md).
+- To check one action before it runs, say “let me approve first”. Waka then asks in every mode, also for a tool set to Auto.
 - To go back to how Waka worked before, choose **Standard**.
 
 The new mode applies from the next request.
@@ -45,6 +46,7 @@ The new mode applies from the next request.
 - Tools set to Auto, Ask or Off individually keep that setting in every mode. That includes tools set with **Always approve this tool**.
 - In Manual, approval cards no longer offer **Always approve this tool**. Account managers can still set a tool to Auto under **Tools**.
 - [Automations](scheduled-tasks.md) cannot ask, so they only run what needs no approval. Autonomous does not let them send more than Standard does. After a switch to Strict or Manual, they can only make changes with tools set to Auto. Set those tools before you switch.
+- When Waka works on a [goal](slack-goals.md) by itself, or for someone you added to a web goal, Autonomous works like Standard: it still asks before each message.
 - The mode covers connected accounts only. Slack messages, Docs, sites, ads, social media, [custom integrations](custom-integrations.md) and paid data keep [their own approvals](approvals.md).
 - Several actions on one card, external channels and the first use of a personal account in a Slack thread still ask, also in Autonomous.
 - Waka counts the recipients it can see. A group email address or a group chat counts as one.

@@ -26,7 +26,7 @@ The [Slack Connect permissions](channels.md#slack-connect-permissions) flag `sla
 
 The [cloud browser](agent.md#cloud-browser) flag `cloud-browser` defaults to off and uses only `team.id`. It is on only for team IDs listed in [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser); `FLAGS` alone cannot turn it on.
 
-The [Slack goals](scheduled-tasks.md#slack-goals) flag `slack-goals` defaults to off and uses only `team.id`. While it is off, the team cannot start or change goals in Slack, and the console shows **Goals** only to members who have one. Goals that already run continue; their creators can pause or stop them on the Goals page.
+The [goal](scheduled-tasks.md#goals) flags `web-goals` and `slack-goals` default to off and use only `team.id`. Each enables starts on its own channel. Existing goals continue while the flag is off. The console shows **Goals** when either flag is on or a goal is visible to the member. Slack need not be connected.
 
 The [Activity page](channels.md#activity-page) flag `activity` defaults to off and uses only `team.id`. It shows **Activity** in the console menu.
 
@@ -315,7 +315,7 @@ For active user turns, filter `waka_turn_finished` to `trigger=message`. Report 
 | `waka_schedule_form_opened` | List or detail create/edit/duplicate opener. Counts explicit opens only. Mode `create` opens the form for both a schedule and an event. A successful create ends in `waka_scheduled_task_changed` or in `waka_event_handler_changed` with action `create`. | `entry_point`, `mode`, `prefilled` |
 | `waka_schedule_save_failed` | Form submit validation or write rejection. Reports the first failing field or a fixed fallback. | `phase`, `reason`, `mode`, `schedule_kind` |
 | `waka_scheduled_task_changed` | Post-commit web or chat edits including scheduled self-management. Compares locked state to written settings and excludes no-ops and repeated cancellations. | `action`, `change_group`, `frequency_band`, `channel` |
-| `waka_goal_changed` | Do creators manage Slack goals in the console, and which control do they use? One per committed pause, resume, stop or cap change on the Goals page. Refused requests are excluded. Changes made in Slack are not covered. Page views show visits. | `action` |
+| `waka_goal_changed` | Which controls do members use on the Goals page? The server counts one committed pause, resume, stop, cap or visibility change for the acting member and team. Refusals and chat actions are excluded. No goal ID, content or sharing choice is captured. Page views show visits. | `action` |
 | `waka_activity_opened` | Do members open the [Activity page](channels.md#activity-page), and is anything waiting? One per page visit after its first answer loads. Failed loads and background refreshes are excluded. | `approval_count`, `goal_count`, `run_count` |
 | `waka_activity_action` | Which waiting items do members act on from Activity? `open` is one per click on an item’s link and does not mean it was handled. `dismiss` and `undo` count only changes the server accepted. | `action`, `item` |
 | `waka_scheduled_run_requested` | Accepted Run now that inserted a new manual occurrence. Reused or rejected requests are excluded. | `trigger`, `channel`, `context_mode` |

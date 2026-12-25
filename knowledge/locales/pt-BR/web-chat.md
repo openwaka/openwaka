@@ -1,8 +1,8 @@
 ---
 id: web-chat
 title: Chat na web
-summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 254a40f3c610
+summary: Converse com a Waka na página Chat: um chat principal privado por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
+source: e02e60582204
 ---
 
 ## O que faz
@@ -12,7 +12,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 ## Disponibilidade e pré-requisitos
 
 - O chat na web não precisa de configuração. Ele funciona assim que você entra, a menos que a sua instalação peça que o admin de uma equipe nova [conclua dois passos de configuração](getting-started.md) primeiro, e a página "Chat" é onde o console abre depois do login.
-- Você tem uma conversa por equipe. Trocar de equipe no console abre a conversa daquela equipe.
+- Cada equipe tem seu chat principal. Trocar de equipe abre o chat dessa equipe. Ele mostra as últimas 100 mensagens e o histórico expira após sete dias sem mensagens.
 
 ## Como usar
 
@@ -47,4 +47,4 @@ Digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos
 ## Equívocos comuns
 
 - "Meu chat na web e o WhatsApp têm o mesmo histórico." Não. Cada app tem a própria conversa; arquivos e memória são compartilhados entre eles.
-- "Duas abas do navegador me dão duas conversas." As duas abas mostram a mesma conversa. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
+- "Duas abas do navegador me dão duas conversas." As duas mostram o chat principal da sua equipe.

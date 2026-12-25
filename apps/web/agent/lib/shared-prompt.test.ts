@@ -120,7 +120,7 @@ test("a conversation keeps the same system prompt and tools with or without a me
   const first = f.makeContext("CROOM");
   const before = await promptPrefix(first);
   const { current } = first.session.auth;
-  const actor = { organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
+  const actor = { app: "slack" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
     teamId: first.channel.metadata.teamId, threadId: "CROOM:123.456" };
   assert.ok(before["goal.ts:goal"]);
   const row = await startGoal(actor, { title: "Orders", instruction: "Check confirmations", plan: ["Check"], capMicros: BigInt(1000) });

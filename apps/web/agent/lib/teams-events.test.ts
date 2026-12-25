@@ -187,7 +187,7 @@ test("a goal watching a Teams listener wakes only for a matching message", async
   const { sourceId } = await createEventTrigger(w.sam.actor, { kind: "teams_channel", name: "Sales › Deals", teamsChannelId: deals }, instruction);
   const slackTeamId = "T" + randomUUID();
   await db.insert(tables.slackConnection).values({ organizationId: w.organizationId, slackTeamId, slackTeamName: "Harbor", appId: "A1", botUserId: "U1", botTokenSealed: "sealed", createdById: w.sam.actor.userId });
-  const goal = await startGoal({ ...w.sam.actor, memberId: w.sam.memberId, threadId: "DSAM:1.2", teamId: slackTeamId },
+  const goal = await startGoal({ app: "slack", ...w.sam.actor, memberId: w.sam.memberId, threadId: "DSAM:1.2", teamId: slackTeamId },
     { title: "Quote", instruction: "The quote is agreed", capMicros: BigInt(1_000_000), plan: ["Wait for the answer"] });
   const watch = await createEventTrigger(w.sam.actor, { sourceId }, { ...instruction, goal: { id: goal.id, match: { replyTo: ["root"] } } });
   const wakes = () => db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.handlerId, watch.handlerId));

@@ -284,7 +284,7 @@ async function slackTeam(t: TestContext) {
 
 test("five alert moments send localized link buttons only to verified admins and skip the chat line after full delivery", async t => {
   const { orgId, team, spend, users, autoTopUp, outcome, events, held } = await slackTeam(t);
-  await startGoal({ organizationId: orgId, userId: users[0]!, memberId: "m-" + users[0], teamId: team, threadId: "CPRIVATE:123.456" },
+  await startGoal({ app: "slack", organizationId: orgId, userId: users[0]!, memberId: "m-" + users[0], teamId: team, threadId: "CPRIVATE:123.456" },
     { title: "Private goal", instruction: "Review orders", plan: ["Check"], capMicros: BigInt(1000) });
   const labels = [
     ["Add credits", "Auto top-up settings", "Raise the limit", "automations"],

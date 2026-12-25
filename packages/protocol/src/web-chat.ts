@@ -503,8 +503,8 @@ export function conversationEnd(messages: readonly PromptMessage[]) {
  * comment's card wait for their own answer, so they stay open under later messages.
  * Binary approval cards remain rendered in their settled state even after history refresh or page reload
  * (inferring the outcome from the following user reply) so they never collapse back into a raw numbered list;
- * a choice someone clicked keeps its buttons too. Typed choices and batch approvals keep session-only locking while
- * older loaded history stays markdown.
+ * a choice someone clicked keeps its buttons too. Typed choices keep session-only locking while older loaded history
+ * stays markdown.
  */
 export function resolveChatMessagePrompt(input: {
   messages: readonly (PromptMessage & { id: string })[];
@@ -522,7 +522,7 @@ export function resolveChatMessagePrompt(input: {
 
   const record = promptHistory[message.id];
   const later = messages.slice(index + 1);
-  const card = prompt.options[0]?.answer?.interactionId;
+  const card = promptInteraction(prompt);
   // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
     .findLast((click) => click?.interactionId === encodeURIComponent(card));
@@ -533,7 +533,7 @@ export function resolveChatMessagePrompt(input: {
   if (!isAwaiting && !record && !paused && !prompt.comment) {
     // Keep settled approval cards and clicked choices rendered after history refresh / reload, but never flash a
     // settled card on the last message while it is still streaming or waiting.
-    if (!later.length || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
+    if (!later.length || (prompt.kind !== "approval" && !clicked)) return null;
   }
 
   const next = later.find((candidate) => !candidate.aside && (candidate.role === "user" || !arrivesOnItsOwn(candidate.text)));

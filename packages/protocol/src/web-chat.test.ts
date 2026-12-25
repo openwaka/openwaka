@@ -405,7 +405,7 @@ describe("resolveChatMessagePrompt", () => {
     assert.equal(settledZh.disabled, true);
     assert.equal(settledZh.selectedLabel, "拒绝");
 
-    // General multi-choice questions and batch approvals in older loaded history still stay plain markdown.
+    // General multi-choice questions in older loaded history still stay plain markdown.
     const choiceMessages = [
       { id: "c1", role: "assistant", text: "Which report format?\n1. PDF (recommended)\n2. CSV" },
       { id: "c2", role: "user", text: "PDF" },
@@ -416,13 +416,12 @@ describe("resolveChatMessagePrompt", () => {
       null,
     );
     const batchHistory = [
-      { id: "b1", role: "assistant", text: "<!--waka-batch:b_1-->\nSend 2 emails?\n- A\n- B\n\n1. Approve\n2. Deny" },
-      { id: "b2", role: "user", text: "Send items 1, 2" },
+      { id: "b1", role: "assistant", text: "<!--waka-batch:session.b-1-->\nSend 2 emails?\n- A\n- B\n\n1. Approve\n2. Deny" },
+      { id: "b2", role: "user", text: clickMessage("b-1", "Send items 1, 2") },
     ];
-    assert.equal(
-      resolveChatMessagePrompt({ messages: batchHistory, index: 0, busy: false, waiting: false, promptHistory: {} }),
-      null,
-    );
+    const settledBatch = resolveChatMessagePrompt({ messages: batchHistory, index: 0, busy: false, waiting: false, promptHistory: {} });
+    assert.equal(settledBatch?.disabled, true, "an answered batch stays a card, with nothing to press");
+    assert.equal(settledBatch?.selectedLabel, "Send items 1, 2");
 
     const awaiting = [{ id: "m4", role: "assistant", text: approval }];
     const active = resolveChatMessagePrompt({ messages: awaiting, index: 0, busy: false, waiting: false, promptHistory: {} });

@@ -87,7 +87,7 @@ async function sendSlackCard(organizationId: string, admin: Admin, draft: Draft,
   const person = await scheduledSlackMember(botToken, link.slackTeamId, organizationId, admin.user.email, undefined, signal);
   if (person?.id !== admin.id || !/^[UW][A-Z0-9]+$/.test(person.slackUserId) || !await stillAdmin(organizationId, admin)) return false;
   // A Slack user ID opens their DM. Never accept a channel ID as the destination.
-  const post = await requestSlack({ botToken, signal }, "chat.postMessage", { channel: person.slackUserId, ...slackSkillCard(draft, locale) });
+  const post = await requestSlack({ botToken, signal }, "chat.postMessage", { channel: person.slackUserId, ...slackSkillCard(draft, organizationId, locale) });
   if (!post.ok) console.warn("[skills] Slack refused a review card", post.error);
   if (!post.ok || typeof post.channel !== "string" || !/^D[A-Z0-9]+$/.test(post.channel) || typeof post.ts !== "string") return false;
   await saveCard(draft.id, admin.user.id, { platform: "slack", teamId: link.slackTeamId, channel: post.channel, ts: post.ts, locale });
@@ -109,7 +109,7 @@ async function sendTeamsCard(organizationId: string, admin: Admin, draft: Draft,
   const room = await privateTeamsRoom(organizationId, { id: admin.id, userId: admin.user.id });
   const target = room && teamsTarget(room);
   if (!target || !await stillAdmin(organizationId, admin)) return false;
-  const posted = await target.request(activities(room.conversationId), JSON.parse(JSON.stringify(teamsSkillCard(draft, locale))));
+  const posted = await target.request(activities(room.conversationId), JSON.parse(JSON.stringify(teamsSkillCard(draft, organizationId, locale))));
   const activityId = posted.ok ? z.object({ id: z.string().min(1) }).safeParse(posted.body).data?.id : undefined;
   if (!activityId) return false;
   await saveCard(draft.id, admin.user.id, { platform: "teams", ...room, activityId, locale });

@@ -210,11 +210,14 @@ function SlackCard({ orgId, install, connection: slack, loadError, retry }: {
   );
 }
 
-/** Only a successful install gets the next steps. Keep OAuth failures actionable and dismissible. */
-export function SlackNotice({ notice, onDismiss, orgId, retryUrl, setupRequired }: {
-  notice: SlackResultNotice; onDismiss: () => void; orgId?: string | null; retryUrl?: string | null; setupRequired?: boolean;
+/**
+ * Only a successful install gets the next steps. Keep OAuth failures actionable and dismissible. On the setup page Web chat
+ * is no way on: connecting the app is the step at hand.
+ */
+export function SlackNotice({ notice, onDismiss, orgId, retryUrl, setupRequired, surface = "channels" }: {
+  notice: SlackResultNotice; onDismiss: () => void; orgId?: string | null; retryUrl?: string | null; setupRequired?: boolean; surface?: "channels" | "setup";
 }) {
-  const track = useSlackNotice("channels", notice.result, orgId);
+  const track = useSlackNotice(surface, notice.result, orgId);
   const { t } = useLocale();
   return (
     <div
@@ -240,10 +243,10 @@ export function SlackNotice({ notice, onDismiss, orgId, retryUrl, setupRequired 
               {retryUrl && (
                 <a href={retryUrl} className="font-medium text-primary hover:underline" onClick={() => {
                   track("retry");
-                  if (orgId) rememberSlackStart(orgId, "channels");
+                  if (orgId) rememberSlackStart(orgId, surface);
                 }}>{t("retry")}</a>
               )}
-              {!setupRequired && (
+              {!setupRequired && surface === "channels" && (
                 <Link href="/chat" className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
                   onClick={() => track("use_web")}>{t("slackUseWeb")}</Link>
               )}

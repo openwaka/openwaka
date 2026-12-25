@@ -46,38 +46,41 @@ export async function copyToConversation(orgId: string, userId: string, chatId: 
   if (status !== "copied") throw new Error("The file is " + status);
 }
 
-/** Team visibility never grants file access. The owner keeps access after removing the last person. An admin gets it with the right to take the goal over. */
+/** Whoever reads the conversation opens its files: the owner, the people they added, the team while the goal is open to it, and an admin who may take it over. */
 async function conversationReader(orgId: string, userId: string, chatId: string) {
   const { chat, chatParticipant: grant, member, reminder } = tables;
-  const [reader] = await db.select({ threadId: chat.channelId, ownerId: reminder.createdByUserId, since: grant.createdAt }).from(chat)
+  const [reader] = await db.select({ threadId: chat.channelId, ownerId: reminder.createdByUserId, ownerMemberId: chat.threadRootId, since: grant.createdAt }).from(chat)
     .innerJoin(reminder, and(eq(reminder.chatId, chat.id), isNotNull(reminder.capMicros), eq(reminder.organizationId, orgId)))
     .innerJoin(member, and(eq(member.organizationId, orgId), eq(member.userId, userId)))
     .leftJoin(grant, and(eq(grant.chatId, chat.id), eq(grant.memberId, member.id)))
     .where(and(eq(chat.organizationId, orgId), eq(chat.platform, "web"), eq(chat.id, chatId),
-      or(and(eq(chat.threadRootId, member.id), eq(reminder.createdByUserId, userId)), isNotNull(grant.memberId), mayTakeOver({ organizationId: orgId, userId }))));
+      or(and(eq(chat.threadRootId, member.id), eq(reminder.createdByUserId, userId)), isNotNull(grant.memberId), eq(reminder.visibility, "org"), mayTakeOver({ organizationId: orgId, userId }))));
   return reader;
 }
 
 /**
  * The key of a file in a shared goal. One from before the goal was shared is still in the owner's folder only, so the
- * conversation must show it. A colleague can make Waka repeat any link, so a reply counts only when its turn began before
- * they joined.
+ * conversation must show it. A colleague can make Waka repeat any link, so for them a reply counts only when its turn began
+ * before they joined, and for someone who only reads along when it answers no colleague.
  */
 export async function conversationFileKey(orgId: string, userId: string, chatId: string, hash: string, filename: string) {
   const reader = await conversationReader(orgId, userId, chatId);
   if (!reader) return null;
   const key = conversationFilePrefix(orgId, chatId) + hash + "/" + filename;
   if (await workspaceBlobStore().objects().head(key)) return key;
-  if (!reader.ownerId) return null;
+  const { since, ownerId, ownerMemberId } = reader;
+  if (!ownerId) return null;
   const { chatStateLists: lists } = tables;
   const rows = await db.select({ value: lists.value }).from(lists).where(and(eq(lists.keyPrefix, "web"),
     eq(lists.listKey, "msg-history:" + reader.threadId), or(isNull(lists.expiresAt), gt(lists.expiresAt, new Date()))));
-  const messages = rows.map(({ value }) => ({ value, ...JSON.parse(value) as { id: string; author: { isMe: boolean }; metadata: { dateSent: string } } }));
-  const early = messages.filter(({ metadata }) => !reader.since || new Date(metadata.dateSent) < reader.since);
+  const messages = rows.map(({ value }) => ({ value, ...JSON.parse(value) as { id: string; author: { isMe: boolean; userId: string }; metadata: { dateSent: string } } }));
+  const answered = (reply: typeof messages[number]) => messages.filter(asked => !asked.author.isMe && reply.id.startsWith(webReplyPrefix(asked.id)));
+  const early = ({ metadata }: typeof messages[number]) => !!since && new Date(metadata.dateSent) < since;
   const link = chatFileUrl(orgId, hash, filename).pathname + '"';
-  return messages.some(message => message.author.isMe && message.value.includes(link) &&
-    (early.includes(message) || early.some(asked => !asked.author.isMe && message.id.startsWith(webReplyPrefix(asked.id)))))
-    ? chatFileKey(orgId, reader.ownerId, hash, filename) : null;
+  return messages.some(message => message.author.isMe && message.value.includes(link) && (since
+    ? early(message) || answered(message).some(early)
+    : ownerId === userId || answered(message).every(({ author }) => author.userId === ownerMemberId)))
+    ? chatFileKey(orgId, ownerId, hash, filename) : null;
 }
 
 /** Whose folder has a file that a person attached in this goal before it was shared. The server records every attachment. */

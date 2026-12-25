@@ -42,9 +42,9 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 - The Invites tab shows roles, senders and expiration dates. Admins can copy links, revoke invitations or resend by email if configured. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
 - Accepting: open the link. If you are signed out, sign in or create an account on that page and you are added when you return. An email invitation works only for the invited address; signed in with another account, you are asked to switch. You can also decline an invitation.
 - Change a role (admins): pick Admin or Member in the person's row on Members.
-- Remove someone (admins): use the row's menu and confirm. They lose access, and the WhatsApp, Telegram or iMessage accounts they linked for this team are unlinked. You can invite them again.
+- Remove someone (admins): use the row's menu and confirm. They lose access and their WhatsApp, Telegram and iMessage links for this team. Admins can read and [take over](slack-goals.md) their unfinished web goals. You can invite them again.
 - Step down as admin: on the Team page, use Transfer admin to make another member an admin; you become a member.
-- Leave a team: on Profile, choose Leave team. You need a new invitation to come back, and your WhatsApp, Telegram or iMessage links for that team are removed.
+- Leave a team: on Profile, choose Leave team. The same applies as when removed, and you need a new invitation to come back.
 - Switch teams in the sidebar menu or on Profile. Where multiple teams are enabled (including openwaka.com), use Create team in the menu to become its admin. This option disappears at your admin limit (three teams by default). Other memberships do not count. Each team has separate chats, files, memory and settings.
 
 ## Limits and boundaries

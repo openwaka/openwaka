@@ -1,8 +1,8 @@
 ---
 id: slack-goals
-title: Längerfristige Ziele im Webchat, in Slack und in Microsoft Teams
+title: Längerfristige Ziele im Webchat und in Microsoft Teams
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 74691be6d19f
+source: eef29283927e
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Nennen Sie Waka das Ergebnis, das Sie in den nächsten Tagen erreichen möchten.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Ihr Team braucht Zugriff auf die Vorschau. Im Web brauchen Sie keine Chat-App. In Teams starten Sie im privaten Chat mit Waka oder in einem Gruppenchat oder Kanal ohne Gäste. Sie brauchen einen Webzugang zu Waka. Sind Ziele in Slack freigeschaltet, verwenden Sie Ihr verknüpftes Konto in einer Direktnachricht oder einem internen Kanal mit Waka. Gruppen-Direktnachrichten und mit anderen Unternehmen geteilte Kanäle sind ausgeschlossen.
+Im Web brauchen Sie keine Chat-App. In Teams starten Sie im privaten Chat mit Waka oder in einem Gruppenchat oder Kanal ohne Gäste. Sie brauchen einen Webzugang zu Waka. Sind Ziele in Slack freigeschaltet, verwenden Sie Ihr verknüpftes Konto in einer Direktnachricht oder einem internen Kanal mit Waka. Gruppen-Direktnachrichten und mit anderen Unternehmen geteilte Kanäle sind ausgeschlossen.
 
 ## Verwendung
 

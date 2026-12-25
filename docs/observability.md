@@ -26,7 +26,7 @@ The [Slack Connect permissions](channels.md#slack-connect-permissions) flag `sla
 
 The [cloud browser](agent.md#cloud-browser) flag `cloud-browser` defaults to off and uses only `team.id`. It is on only for team IDs listed in [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser); `FLAGS` alone cannot turn it on.
 
-The [goal](scheduled-tasks.md#goals) flags `web-goals` and `slack-goals` default to off and use only `team.id`. `web-goals` enables starts in web chat and Microsoft Teams, `slack-goals` in Slack. Existing goals continue while the flag is off. The console shows **Goals** when either flag is on or a goal is visible to the member. Slack need not be connected.
+The [goal](scheduled-tasks.md#goals) flags use only `team.id`. `web-goals` enables starts in web chat and Microsoft Teams and defaults to on. `slack-goals` enables them in Slack and defaults to off. Existing goals continue while the flag is off. The console shows **Goals** when either flag is on or a goal is visible to the member. Slack need not be connected.
 
 The [Activity page](channels.md#activity-page) flag `activity` defaults to off and uses only `team.id`. It shows **Activity** in the console menu.
 

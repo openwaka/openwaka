@@ -13,6 +13,7 @@ import { setSessionResolverForTests } from "../auth/session-user";
 import { sealConnectLink, type ConnectLink } from "../connect-link";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
 import { setOomolProjectClientForTests, setOomolTeamClientForTests } from "./catalog-connection";
+import { twitterDetail } from "./twitter-oauth-fixture";
 import { GET as connectIcon } from "../../app/(app)/connect/[token]/icon/route";
 import {
   connectsDirectly,
@@ -531,6 +532,31 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
       assert.deepEqual((created?.body?.oauth as Record<string, unknown> | undefined)?.extra, { appId: "docs-app" });
       const started = fixture.recorded.find((call) => call.path === "/v1/saas/connected-accounts/link");
       assert.equal(started?.body?.providerConfigId, config?.id);
+    } finally {
+      delete process.env.WAKA_CONNECTOR_OAUTH_APPS;
+    }
+  });
+
+  it("signs in to X from a chat link with the deployment's app", async () => {
+    setOomolTeamClientForTests({
+      async listServices() { return { services: [twitterDetail()], totalCount: 1 }; },
+      async getService() { return twitterDetail(); },
+    });
+    const token = sealConnectLink(link({ service: "twitter", callbackUrl: `${CALLBACK}/twitter` }));
+    const unset = await readChatConnect(token, null);
+    assert.ok(unset.ok);
+    if (unset.ok) assert.equal(unset.summary.mode, "web_only", "an admin can register the team's app on Integrations");
+    process.env.WAKA_CONNECTOR_OAUTH_APPS = JSON.stringify({ twitter: { clientId: "twitter-deployment-client", clientSecret: "twitter-deployment-fixture" } });
+    try {
+      const read = await readChatConnect(token, null);
+      assert.ok(read.ok);
+      if (read.ok) assert.equal(read.summary.mode, "oauth");
+      const response = await startChatConnect(post({ token }));
+      assert.equal(response.status, 303);
+      assert.match(response.headers.get("location") ?? "", /^https:/);
+      const started = fixture.recorded.find((call) => call.path === "/v1/saas/connected-accounts/link");
+      assert.equal(started?.body?.returnUri, "http://localhost:3000/connect/callback");
+      assert.equal(started?.body && "extra" in started.body, false, "the connector applies the default requested scopes");
     } finally {
       delete process.env.WAKA_CONNECTOR_OAUTH_APPS;
     }

@@ -47,6 +47,9 @@ const outgoing = [
   /^(?:posts?|comments?|tweets?|invitations?|permissions?) (?:create|insert)$/,
   // A new link that opens a file, folder, record or report to others. "Import a file from a share link" is not one.
   /^(?:creates?|generates?) (?:(?!(?:from|by|with|using|via|for|in|on|to) )\w+ ){0,4}shar(?:e|ed|ing) links?\b/,
+  // Changing who can open one that is already shared.
+  /^(?:modif(?:y|ies)|updates?|changes?|edits?) (?:(?:an?|the|existing) )*(?:shar(?:e|ed|ing) links?|(?:drive|file|folder|document) permissions?)\b/,
+  /^(?:grants? (?:an? )?collaborator permissions?|creates? or updates? shared access)\b/,
   ...fiscalIssuance,
 ];
 

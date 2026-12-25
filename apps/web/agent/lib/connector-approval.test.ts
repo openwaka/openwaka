@@ -76,6 +76,24 @@ test("creating or generating a share link asks; reading, listing or overwriting 
   assert.equal(asks("app_store_connect.update_in_app_purchase_localization", "write", "Overwrite the display name or description of an in-app purchase localization."), false);
 });
 
+test("changing who can open a file asks; other settings and asking for access do not", () => {
+  const asks = (actionId: string, description: string) =>
+    connectorNeedsApproval({ actionId, service: actionId.split(".")[0], name: actionId.split(".")[1], operationType: "write", description }, actionId);
+  for (const [actionId, description] of [
+    ["dropbox.modify_shared_link", "Modify settings for an existing Dropbox shared link."],
+    ["feishu.add_drive_permission", "Grant a collaborator permission on a Feishu Drive resource."],
+    ["feishu.update_drive_permission", "Change a collaborator's permission role on a Feishu Drive resource."],
+    ["googledrive.permissions.update", "Update an existing Drive permission using Google Drive v3 patch semantics."],
+    ["mistral_ai.create_library_share", "Create or update shared access for a library."],
+  ]) assert.equal(asks(actionId, description), true, actionId);
+  for (const [actionId, description] of [
+    ["feishu.apply_drive_permission", "Apply to a Feishu document owner for view or edit permission on behalf of the current user."],
+    ["mingdao.create_role", "Create an application role with global or per-worksheet, view, field and page permissions."],
+    ["excel.update_worksheet", "Update worksheet metadata such as the name, position, or visibility."],
+    ["paperless_ngx.rebuild_share_link_bundle", "Discard the built zip archive of a share link bundle and queue it for rebuilding."],
+  ]) assert.equal(asks(actionId, description), false, actionId);
+});
+
 test("issuing or transmitting a fiscal document requires approval by catalog ID, title or description", () => {
   const nfe = {
     actionId: "omie.issue_nfe", service: "omie", operationType: "write", name: "Issue NF-e for a sales order",

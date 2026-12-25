@@ -1,8 +1,6 @@
-import { db } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
-import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { Locale } from "../../lib/locale";
 import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName } from "../lib/ads-approval-copy";
 import { adsCallFingerprint, adsCardFacts, adsOperationDetail, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
@@ -20,6 +18,8 @@ import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
+import { connectRefusal, requireTeamAdmin, teamAccountAccess, teamAccountActor } from "../lib/team-account-access";
+import { announceAccount, checkSignIn, rememberSignIn, teamAccountsOf } from "../lib/team-account-connect";
 import {
   CALL_FAILED,
   isExternalSlackSender,
@@ -50,14 +50,15 @@ const CONNECT_PLATFORMS = ["meta", "instagram", "tiktok", "google", "linkedin", 
 const connectInput = z.object({
   platform: z.enum(CONNECT_PLATFORMS).optional().describe("instagram signs in with Instagram and makes a meta connection."),
   sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional()
-    .describe("The sessionId of a sign-in this tool started, to check whether the admin finished it."),
+    .describe("The sessionId of a sign-in this tool started, to check whether the person finished it."),
   adAccountIds: z.array(z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(50).optional()
     .describe("Limit the connection to these platform ad account IDs."),
   force: z.boolean().optional().describe("Start a new sign-in even when the platform is already connected."),
 }).strict();
 const disconnectInput = z.object({ connectionId, language }).strict();
 
-const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect in a direct chat with Waka.";
+const NOT_CONNECTED = "No ad account is connected for this team yet. Any full member of the company can connect their own with ads_connect in a direct chat with Waka.";
+const DISCONNECT_ADMIN_ONLY = "Only a team admin can disconnect the team's ad accounts.";
 const DISCONNECT_DIRECT_ONLY = "A team admin disconnects ad accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 
 const ADMIN_ONLY = {
@@ -106,7 +107,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     return scope;
   }
 
-  /** The team with its AIsa profile, or null before an admin connects the first ad account. */
+  /** The team with its AIsa profile, or null before anyone connects the first ad account. */
   async function findTeam(auth: MemberAuth, signal: AbortSignal): Promise<Team | null> {
     const scope = await member(auth);
     let profileId: string | null;
@@ -133,20 +134,11 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     }
   }
 
-  async function isTeamAdmin(scope: Pick<Team, "orgId" | "userId" | "memberId">) {
-    if (!scope.userId || !scope.memberId) return false;
-    const member = await db.query.member.findFirst({
-      where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId },
-      columns: { role: true },
-    }).then((row) => row ?? null);
-    return Boolean(member && isOrgAdminRole(member.role));
-  }
-
   /** Checked when the card opens and again when the change runs, as the role or the chat can change in between. */
-  async function requireAdmin(call: PreparedAdsCall, owner: Team, auth: MemberAuth) {
+  async function requireAdmin(call: PreparedAdsCall, auth: MemberAuth) {
     const { adminOnly } = call.operation;
     if (!adminOnly) return;
-    if (!await isTeamAdmin(owner)) throw new Error(ADMIN_ONLY[adminOnly]);
+    await requireTeamAdmin(auth, ADMIN_ONLY[adminOnly]);
     if ((await chatAudience(auth)).audience !== "direct") throw new Error(ADMIN_DIRECT_ONLY[adminOnly]);
   }
 
@@ -164,7 +156,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       readFailure(error);
     }
     if (!connection) throw new Error("This ad connection is not one of this team's. Use a connectionId from ads_list_connections.");
-    if (connection.status === "disconnected") throw new Error("This ad connection is disconnected. A team admin can connect it again with ads_connect.");
+    if (connection.status === "disconnected") throw new Error("This ad connection is disconnected. A full member of the company can connect it again with ads_connect.");
     return connection;
   }
 
@@ -293,7 +285,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         if (blocked) throw new Error(blocked);
         const owner = await team(current.auth, abortSignal);
         if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
-        await requireAdmin(call, owner, current.auth);
+        await requireAdmin(call, current.auth);
         const connection = await teamConnection(owner, input.connectionId, abortSignal);
         const facts = adsCardFacts(call);
         const [locale, account] = await Promise.all([
@@ -315,7 +307,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (!ctx.approval) throw new Error("This ad change needs the requesting member's approval.");
         }
         const owner = await team(ctx.session.auth, ctx.abortSignal);
-        await requireAdmin(call, owner, ctx.session.auth);
+        await requireAdmin(call, ctx.session.auth);
         const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
         if (change) {
           if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
@@ -359,42 +351,34 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     }),
     ...(!options?.scheduled ? {
       ads_connect: defineTool({
-        description: "Connect an ad platform account (Meta, Google, TikTok, LinkedIn, Pinterest, Reddit or Microsoft) for the team. Team admins only, in a direct chat with Waka. " +
-          "Returns a private sign-in link for the admin. After they say they finished, call again with the sessionId to confirm the connection.",
+        description: "Connect an ad platform account (Meta, Google, TikTok, LinkedIn, Pinterest, Reddit or Microsoft) for the team. Any full member of the company can connect their own, whatever their job, in a direct chat with Waka; guests cannot. " +
+          "Returns a private sign-in link for the person who asked. After they say they finished, call again with the sessionId to confirm the connection. " +
+          "The team can use the account at once, and Waka tells the team admins who connected it.",
         inputSchema: connectInput,
         toModelOutput: output,
         async execute(input, ctx) {
           const auth = ctx.session.auth;
-          const scope = await requireMember(auth);
-          if (auth.current?.principalType !== "user" || !scope.userId) throw new Error("Connecting an ad account needs a team admin's own chat.");
-          if (!await isTeamAdmin(scope)) {
-            return { ok: false, status: "admin_required", error: "Only a team admin can connect the team's ad accounts. Ask a team admin to do it." };
-          }
+          await requireMember(auth);
+          const actor = teamAccountActor(auth);
+          const refusal = connectRefusal(await teamAccountAccess(actor, "connect"), "ad accounts");
+          if (refusal || !actor) return refusal;
           if ((await chatAudience(auth)).audience !== "direct") {
-            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the ad account." };
+            return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the person to message Waka directly (web chat or a direct message) to connect the ad account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
           try {
             if (input.sessionId) {
-              const { body } = await adsRequest(config, { method: "GET", path: `/apis/v1/ads/connect/sessions/${input.sessionId}`, orgId: owner.orgId, signal: ctx.abortSignal });
-              const state = typeof record(body)?.state === "string" ? String(record(body)!.state) : "unknown";
-              const made = record(body)?.connectionId;
-              if (state === "completed" && typeof made === "string") {
-                const connection = await ownedConnection(config, owner.orgId, owner.profileId, made, ctx.abortSignal);
-                if (!connection) return { ok: false, status: "not_found", error: "This sign-in did not connect an account for this team." };
-                return { ok: true, status: "connected", connection: connectionView(connection) };
+              const found = await checkSignIn(config, "ads", owner, actor.userId, input.sessionId, ctx.abortSignal);
+              if (found.status === "connected") {
+                return { ok: true, status: "connected", connection: connectionView(found.account), hint: "Everyone on the team can use it now, and the team admins are told who connected it." };
               }
-              if (["failed", "expired", "cancelled", "canceled", "error"].includes(state)) {
-                const problem = record(record(body)?.error);
-                return {
-                  ok: false, status: state,
-                  error: typeof problem?.message === "string" ? problem.message.slice(0, 300) : "The sign-in did not finish.",
-                  ...(typeof problem?.isUserFixable === "boolean" && { userFixable: problem.isUserFixable }),
-                };
-              }
-              return { ok: true, status: "pending", sessionId: input.sessionId, hint: "The admin has not finished signing in yet. Check again after they say they are done." };
+              if (found.status === "failed") return { ok: false, status: found.state, error: found.error, ...(found.userFixable !== undefined && { userFixable: found.userFixable }) };
+              if (found.status === "not_found") return { ok: false, status: "not_found", error: "This sign-in did not connect an account for this team, or someone else started it." };
+              if (found.status !== "pending") return connectRefusal(found.status, "ad accounts");
+              return { ok: true, status: "pending", sessionId: input.sessionId, hint: "The person has not finished signing in yet. Check again after they say they are done." };
             }
             if (!input.platform) throw new Error("Pass platform, or sessionId to check a sign-in already started.");
+            const existing = (await teamAccountsOf(config, "ads", owner, ctx.abortSignal)).map(({ id }) => id);
             const query = new URLSearchParams({ profileId: owner.profileId });
             if (input.adAccountIds) query.set("adAccountIds", input.adAccountIds.join(","));
             if (input.force) query.set("force", "true");
@@ -403,16 +387,21 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             if (result?.alreadyConnected === true) {
               const connection = parseConnection(result.connection);
               if (connection?.profileId !== owner.profileId) throw new Error(`AIsa Ads returned an unexpected connection. ${CALL_FAILED}`);
-              return { ok: true, status: "already_connected", connection: connectionView(connection) };
+              // Without a sign-in there is nothing to follow, but the account can still be new to the team.
+              if (!existing.includes(connection.id)) {
+                await announceAccount("ads", actor, connection, false, connection.id, "chat").catch(() => console.warn("[accounts] Could not tell the admins about a connected account"));
+              }
+              return { ok: true, status: "already_connected", connection: connectionView(connection), hint: "If they meant another account of theirs on this platform, call again with force: true." };
             }
             if (typeof result?.authUrl !== "string" || !result.authUrl.startsWith("https://") || typeof result.connectSessionId !== "string") {
               throw new Error(`AIsa Ads did not return a sign-in link. ${CALL_FAILED}`);
             }
+            await rememberSignIn("ads", actor, result.connectSessionId, existing);
             return {
               ok: true, status: "sign_in_required", platform: input.platform, platformName: adsPlatformName(input.platform),
               signInUrl: result.authUrl, sessionId: result.connectSessionId,
               ...(typeof result.expiresAt === "string" && { expiresAt: result.expiresAt }),
-              hint: "Send this link only to the admin in this direct chat. When they say they finished, call ads_connect with sessionId to confirm.",
+              hint: "Send this link only to the person who asked, in this direct chat. When they say they finished, call ads_connect with sessionId to confirm.",
             };
           } catch (error) {
             readFailure(error);
@@ -430,7 +419,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (blocked) throw new Error(blocked);
           const owner = await team(current.auth, abortSignal);
           if (!owner.userId) throw new Error("Disconnecting an ad account needs a team admin's own chat.");
-          if (!await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's ad accounts.");
+          await requireTeamAdmin(current.auth, DISCONNECT_ADMIN_ONLY);
           if ((await chatAudience(current.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const connection = await teamConnection(owner, input.connectionId, abortSignal);
           const locale = await approvalLocale(input.language, current.auth);
@@ -445,7 +434,8 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (blocked) throw new Error(blocked);
           if (!ctx.approval) throw new Error("Disconnecting an ad account needs the admin's confirmation.");
           const owner = await team(ctx.session.auth, ctx.abortSignal);
-          if (!owner.userId || !await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's ad accounts.");
+          if (!owner.userId) throw new Error(DISCONNECT_ADMIN_ONLY);
+          await requireTeamAdmin(ctx.session.auth, DISCONNECT_ADMIN_ONLY);
           if ((await chatAudience(ctx.session.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
           const requireSamePlan = await claimReview("ads-disconnect-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)

@@ -280,7 +280,7 @@ const SIGN_IN_DM: Record<Locale, (platform: string, url: string) => string> = {
   de: (platform, url) => `[${platform} für das Team verbinden](${url})\n\nPrüfen Sie vor der Freigabe, mit welchem ${platform}-Konto dieser Browser angemeldet ist: Genau dieses wird verbunden. Danach kann jeder im Team damit posten.\n\nDer Link gilt nur kurze Zeit, leiten Sie ihn also nicht weiter. Sagen Sie mir danach in dem Chat Bescheid, in dem Sie gefragt haben.`,
 };
 
-/** The private message that carries a sign-in link an admin asked for in a shared chat. */
+/** The private message that carries a sign-in link someone asked for in a shared chat. */
 export function socialSignInDm(platform: string, url: string, locale: Locale) {
   return SIGN_IN_DM[locale](socialPlatformName(platform), url.replace(/\(/g, "%28").replace(/\)/g, "%29"));
 }

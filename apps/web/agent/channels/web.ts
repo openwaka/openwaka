@@ -818,6 +818,13 @@ export async function deliverSkillReview(memberId: string, submissionId: string,
   await appendReply(webThreadId(memberId), SKILL_REVIEW_ID + submissionId, `${skillReviewMarker(submissionId)}\n\n${text}`);
 }
 
+const CONNECTED_ACCOUNT_ID = "connected-account:";
+
+/** Tells an admin who connected an ad or social account. `text` opens with the marker that the page turns into the Disconnect button. */
+export async function deliverConnectedAccount(memberId: string, id: string, text: string) {
+  await appendReply(webThreadId(memberId), CONNECTED_ACCOUNT_ID + id, text);
+}
+
 /** Post Waka's own notice in a member's private chat. No model turn runs. `text` can quote what a person wrote. */
 export async function deliverNotice(memberId: string, id: string, text: string) {
   await appendReply(webThreadId(memberId), id, text.replaceAll("<!--", "< !--"));
@@ -868,12 +875,12 @@ export async function appendReply(threadId: string, id: string, text: string, sc
 
 /**
  * True for the one request that may introduce Waka in this conversation: the conversation has nothing but the
- * page's hidden first messages and skills waiting for an admin, and no request claimed the introduction before (a permanent key, so a second tab,
+ * page's hidden first messages and cards for an admin, and no request claimed the introduction before (a permanent key, so a second tab,
  * a reload or an expired history never brings it back).
  */
 async function claimIntroduction(threadId: string) {
   for await (const earlier of bridge.bot.history.thread.collect(threadId)) {
-    if (earlier.text.trim() !== WEB_CHAT_INTRO && !earlier.id.startsWith(SKILL_REVIEW_ID)) return false;
+    if (earlier.text.trim() !== WEB_CHAT_INTRO && !earlier.id.startsWith(SKILL_REVIEW_ID) && !earlier.id.startsWith(CONNECTED_ACCOUNT_ID)) return false;
   }
   return state.setIfNotExists(`intro:${threadId}`, true);
 }

@@ -3,15 +3,18 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { isOrgAdminRole } from "../../lib/api/org-role";
+import { appBaseURL } from "../../lib/auth/origin";
 import { isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import type { Locale } from "../../lib/locale";
 import { resolveSlackChannelPolicy, saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
 import { slackHistoryLimits } from "../../lib/slack-config";
 import { stripSlackBotMention } from "./approval-ux";
+import { adminNames } from "./runtime-capabilities";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackTeamLocale } from "./slack-follow";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
-import { isSlackRefusal, SLACK_EXTERNAL_NOTICE as notice, SLACK_REFUSAL } from "./slack-refusal";
+import { isSlackRefusal, SLACK_EXTERNAL_NOTICE as notice, SLACK_PAUSED, SLACK_REFUSAL } from "./slack-refusal";
 import { claimSlackHistoryRead, SLACK_ACCESS_PREFIX, SLACK_INVITER_PREFIX } from "./slack-thread-cache";
 import { requestSlack, type SlackWebhookConnection } from "./slack-webhook";
 
@@ -49,6 +52,16 @@ const copy = {
     already: "Der externe Zugriff ist bereits aktiv.", accepted: "hat den externen Zugriff aktiviert.", declined: "hat „Jetzt nicht“ gewählt.",
   },
 };
+
+/** Why Waka is quiet in a paused external channel, and what this person can do about it. `userId` is null outside the team. */
+export async function slackPausedNotice(orgId: string, locale: Locale, userId: string | null) {
+  const next = SLACK_PAUSED[locale];
+  const member = userId && await db.query.member.findFirst({ where: { organizationId: orgId, userId }, columns: { role: true } });
+  if (!member) return next.outside;
+  const base = appBaseURL()?.replace(/\/+$/, "");
+  return notice.paused[locale] + (locale === "zh" ? "" : " ") +
+    (isOrgAdminRole(member.role) ? next.admin(base && `${base}/channels`) : next.member(await adminNames(orgId)));
+}
 
 const ON = "waka_external_on";
 const LATER = "waka_external_later";

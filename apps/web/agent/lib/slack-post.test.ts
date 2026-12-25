@@ -48,9 +48,14 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
   }
   const allowed = new Set(["CPRIVATE", "CSHARED", "CGUEST"]);
   const calls: { op: string; fields: Record<string, string> }[] = [];
+  const told: string[] = [];
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const op = String(input).split("/").at(-1)!;
+    if (op === "pressed") {
+      told.push(JSON.parse(String(init?.body)).text);
+      return new Response("ok");
+    }
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     calls.push({ op, fields });
     const id = fields.channel;
@@ -87,11 +92,11 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     threadReplyMode: "auto", newPostsMode: mode, allowExternalPrompt: true,
   });
   const approve = async () => {
-    const blocks = JSON.parse(all("chat.update").at(-1)!.blocks);
-    const { value } = blocks.at(-1).elements[0];
-    await slackWebhookContext.run({ connection }, () => handleSlackReviewAction(value, post, "USENDER", team));
+    const card = all("chat.update").findLast(call => call.blocks.includes('"actions"'))!;
+    const { value } = JSON.parse(card.blocks).at(-1).elements[0];
+    await slackWebhookContext.run({ connection }, () => handleSlackReviewAction(value, post, "USENDER", team, "https://hooks.slack.com/actions/T1/1/pressed"));
   };
-  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve };
+  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve, told };
 }
 
 test("a new channel post renders Slack tables and becomes a followed root", async t => {
@@ -259,6 +264,7 @@ for (const channel of ["CSHARED", "CGUEST"]) test(`a targeted ${channel} reply p
   f.allowed.delete(channel);
   await f.approve();
   assert.equal(f.all().length, 1);
+  assert.deepEqual(f.told.splice(0), [`Nothing was posted. You aren't in <#${channel}>. Join it, then press the button again.`]);
   assert.equal(await readWakaSlackPost(f.connection.id, channel, threadTs), null);
   f.allowed.add(channel);
   await f.approve();

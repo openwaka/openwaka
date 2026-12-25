@@ -67,6 +67,30 @@ export const SLACK_EXTERNAL_NOTICE = {
   },
 };
 
+/** What each person can do while Waka is paused in external channels. Only the notice for members names the admins. */
+export const SLACK_PAUSED: Record<Locale, { admin(settings?: string): string; member(admins: string): string; outside: string }> = {
+  en: {
+    admin: settings => `You can turn it back on in ${settings ? `<${settings}|Chat apps>` : "Chat apps"} → Slack.`,
+    member: admins => `Ask ${admins ? `an admin (${admins})` : "a team admin"} to turn it back on.`,
+    outside: "Waka can't answer in this channel right now. Please contact the team that invited you.",
+  },
+  zh: {
+    admin: settings => `你可以在${settings ? ` <${settings}|聊天应用> ` : "聊天应用 "}→ Slack 里重新开启。`,
+    member: admins => `请找${admins ? `管理员（${admins}）` : "团队管理员"}重新开启。`,
+    outside: "Waka 暂时不能在这个频道里回答。请联系邀请你的团队。",
+  },
+  "pt-BR": {
+    admin: settings => `Você pode reativá-la em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"} → Slack.`,
+    member: admins => `Peça a um admin${admins ? ` (${admins})` : " da equipe"} para reativá-la.`,
+    outside: "A Waka não pode responder neste canal agora. Fale com a equipe que convidou você.",
+  },
+  de: {
+    admin: settings => `Sie können Waka unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"} → Slack wieder einschalten.`,
+    member: admins => `Bitten Sie ${admins ? `einen Admin (${admins})` : "einen Team-Admin"}, Waka wieder einzuschalten.`,
+    outside: "Waka kann in diesem Kanal gerade nicht antworten. Bitte wenden Sie sich an das Team, das Sie eingeladen hat.",
+  },
+};
+
 const refusals = new Set([...Object.values(SLACK_REFUSAL), ...Object.values(SLACK_EXTERNAL_NOTICE)].flatMap(copy => Object.values(copy)));
 // Threads still hold the wording sent before the notice explained what to ask the admin for.
 const EARLIER = /^(?:Hi! Waka is currently set to respond to team members only|你好！Waka 当前在此频道仅响应本团队成员|Olá! A Waka está configurada para responder apenas a membros|Hallo! Waka antwortet in diesem Kanal derzeit nur Teammitgliedern)/;

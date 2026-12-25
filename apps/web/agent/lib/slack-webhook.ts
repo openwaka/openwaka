@@ -378,3 +378,10 @@ export async function requestSlack(
     },
   });
 }
+
+/** A link to one message, or null. A missing link never changes what was sent. */
+export async function slackPermalink(botToken: string, channel: string, ts: string) {
+  const result = await requestSlack({ botToken }, "chat.getPermalink", { channel, message_ts: ts }).catch(() => null);
+  const url = result?.ok && result.permalink;
+  return typeof url === "string" && /^https:\/\/[^\s<>|]+$/.test(url) && url.length <= 2_048 ? url : null;
+}

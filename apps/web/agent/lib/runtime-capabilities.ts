@@ -39,6 +39,12 @@ export async function teamAdminsForOrg(orgId: string): Promise<TeamAdminSummary[
       : { name: row.user.name, email: row.user.email }));
 }
 
+/** Up to three admin names, for a notice that says whom to ask. Empty when none is known. */
+export async function adminNames(orgId: string) {
+  const names = (await teamAdminsForOrg(orgId)).map(admin => admin.name.replace(/[<>\s]+/g, " ").trim()).filter(Boolean);
+  return names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "");
+}
+
 export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal) {
   const scope = await requireMember(auth);
   const { orgId, userId } = scope;

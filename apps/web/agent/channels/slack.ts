@@ -445,6 +445,26 @@ function externalTurn(ctx: { channel: { state: ReviewState } }) {
   return ctx.channel.state.wakaExternal;
 }
 
+const DIRECT_CARD: Record<Locale, (card: string) => string> = {
+  en: card => `This needs a step from you. I sent it to your DM with Waka.${card && ` <${card}|Open it>`}`,
+  zh: card => `需要你处理一步，已发到你和 Waka 的私信。${card && `<${card}|去处理>`}`,
+  "pt-BR": card => `Falta um passo seu. Enviei para sua conversa direta com a Waka.${card && ` <${card}|Abrir>`}`,
+  de: card => `Hier fehlt noch ein Schritt von Ihnen. Ich habe ihn per Direktnachricht geschickt.${card && ` <${card}|Öffnen>`}`,
+};
+
+/** A card in the requester's DM leaves the thread silent. Tell only them, and nothing about what it asks. */
+async function pointToDirectCard(
+  ctx: { session: { auth: MemberAuth }; channel: { state: SlackChannelState } }, thread: Pick<SlackThread, "postEphemeral">,
+  locale: Locale, card: { channelId: string; ts: string },
+) {
+  const { channelId, installationTeamId, triggeringUserId, wakaExternal } = ctx.channel.state as ReviewState;
+  const attrs = ctx.session.auth.current?.attributes;
+  const requester = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : triggeringUserId;
+  if (!wakaExternal || !requester || attrs?.scheduledOccurrenceId) return;
+  const { url } = await slackCardPlace(installationTeamId, channelId ?? card.channelId, card);
+  await thread.postEphemeral(requester, { text: DIRECT_CARD[locale](url ?? "") }).catch(() => console.warn("Slack private notice failed"));
+}
+
 // Slow work opens with one line on what Waka will check. Eve would show it only as a typing status, which is easy to miss.
 // Post it once the first tool is known, because a question card is the whole message.
 async function postOpening(ctx: ChannelEventContext<SlackEventContext>, tool: string) {
@@ -954,6 +974,7 @@ const slack = slackChannel({
                   slackUserId,
                 },
               };
+              if (!inThread) await pointToDirectCard(ctx, ctx.channel, locale, { channelId: posted.channelId, ts: posted.ts });
               return;
             }
             await ctx.channel.postEphemeral(slackUserId, { blocks: card.blocks, text: card.text });
@@ -1008,6 +1029,7 @@ const slack = slackChannel({
             ...await slackCardPlace(typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId, state.channelId ?? card.channelId, card),
           });
         }
+        if (card && "thread" in ctx.channel) await pointToDirectCard(ctx, ctx.channel.thread, fallback, card);
       },
       "response.admitted"(_event, ctx, next) {
         return renderingApprovals.run((ctx.channel.state as ApprovalUxState).wakaPendingApprovals, next);
@@ -1685,7 +1707,7 @@ const routes = slack.routes.map((route) => {
           }
           if (action?.action_id && SLACK_EXT_REVIEW_ACTION_IDS.has(action.action_id)) {
             if (slackWebhookContext.getStore()?.connection && action.value && userId && teamId) {
-              args.waitUntil(handleSlackReviewAction(action.value, action.action_id, userId, teamId)
+              args.waitUntil(handleSlackReviewAction(action.value, action.action_id, userId, teamId, payload.response_url)
                 .catch(() => console.warn("Slack review action failed")));
             }
             return new Response("ok");

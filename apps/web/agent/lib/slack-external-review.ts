@@ -19,11 +19,14 @@ import { saveWaitingApproval, SLACK_REVIEW_SESSION } from "../../lib/waiting-app
 import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { slackDeliveryTarget } from "./slack-auth";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
+import { slackPausedNotice } from "./slack-external-access";
+import { slackTeamLocale } from "./slack-follow";
 import { buildSlackReplyPayload, slackMarkdownChunks } from "./slack-markdown";
-import { teamAdminsForOrg } from "./runtime-capabilities";
+import { adminNames } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
-import { fetchSlack, slackWebhookContext } from "./slack-webhook";
+import { postSlackResponseNotice } from "./slack-sign-in";
+import { fetchSlack, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 import { slackCardPlace } from "./waiting-approvals";
 
@@ -54,6 +57,7 @@ type Review = {
   docs: DocRef[];
   dmChannelId: string;
   messages: string[];
+  card?: string; // The message with the buttons, which keeps the outcome. Missing on cards issued before it was recorded.
   previews: string[];
 };
 
@@ -76,13 +80,25 @@ const copy = {
     stale: "A Doc changed after the preview. Nothing was posted. Please request a fresh review.",
     retry: "I couldn't post the draft. You can retry from the review card.",
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
-    adminHint: (admins: string) => `To post directly, ask an admin (${admins}).`,
+    adminHint: (admins: string) => `To post directly, ask an admin (${admins}) to change it in Chat apps → Slack.`,
+    valid: "Valid for 24 hours.",
+    sent: (card?: string | null) => `I sent a draft to your DM with Waka. It's posted here only after you approve it.${card ? ` <${card}|Review it>` : ""}`,
+    posted: (channel: string, link?: string | null) => `Posted in <#${channel}>${link ? ` · <${link}|View>` : ""}`,
+    discarded: "Draft discarded. Nothing was posted.",
+    expired: (thread?: string | null) => `This draft expired and wasn't posted.${thread ? ` <${thread}|Open the thread>` : ""}`,
+    handled: "This draft was already handled or has expired.",
+    automationOff: "Nothing was posted. The automation behind this draft is off or was changed. Turn it back on and press the button again, or reject the draft.",
+    archived: (channel: string) => `Nothing was posted. <#${channel}> is archived.`,
+    wakaMissing: (channel: string) => `Nothing was posted. Waka isn't in <#${channel}>. Invite @Waka there, then press the button again.`,
+    memberMissing: (channel: string) => `Nothing was posted. You aren't in <#${channel}>. Join it, then press the button again.`,
+    unverified: "Nothing was posted. Slack didn't confirm who can see this channel. Wait a minute, then press the button again.",
+    paused: (notice: string) => `Nothing was posted. ${notice}`,
     postAuto: "Post and stop asking here",
     autoConfirmTitle: "Post directly from now on?",
     autoConfirm: (channel?: string) => `Waka will post replies and new messages in ${channel ? "#" + channel : "this channel"} without asking you first. Email, automations and paid lookups still need approval. You can switch back any time by telling Waka.`,
     autoConfirmYes: "Post directly", autoConfirmNo: "Cancel",
     autoOn: (channel: string, settings?: string) => `Posted. From now on Waka replies in <#${channel}> directly. To review replies first again, tell Waka in a DM, or change it in ${settings ? `<${settings}|Chat apps>` : "Chat apps"}.`,
-    autoFailed: "Posted, but the channel setting didn't change. Waka will keep asking you first. Try again from Chat apps.",
+    autoFailed: (settings?: string) => `Posted, but the channel setting didn't change. Waka will keep asking you first. Try again from ${settings ? `<${settings}|Chat apps>` : "Chat apps"}.`,
     autoNotAdmin: "Posted. Only team admins can turn on direct posting, so Waka will keep asking you first here.",
   },
   zh: {
@@ -99,13 +115,25 @@ const copy = {
     stale: "文档在预览后有改动，未发送。请重新发起审核。",
     retry: "草稿发送失败，请在审核卡片上重试。",
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
-    adminHint: (admins: string) => `想直接发送，请找管理员（${admins}）开启。`,
+    adminHint: (admins: string) => `想直接发送，请找管理员（${admins}）在「聊天应用 → Slack」里开启。`,
+    valid: "24 小时内有效。",
+    sent: (card?: string | null) => `草稿已发到你和 Waka 的私信，你确认后才会发到这里。${card ? `<${card}|去确认>` : ""}`,
+    posted: (channel: string, link?: string | null) => `已发到 <#${channel}>${link ? ` · <${link}|查看>` : ""}`,
+    discarded: "已放弃这份草稿，没有发出。",
+    expired: (thread?: string | null) => `草稿已过期，没有发出。${thread ? `<${thread}|查看原消息串>` : ""}`,
+    handled: "这份草稿已处理或已过期。",
+    automationOff: "没有发出。这份草稿来自的自动任务已停用或改过设置。重新启用后再点一次，或者点「拒绝」放弃草稿。",
+    archived: (channel: string) => `没有发出。<#${channel}> 已归档。`,
+    wakaMissing: (channel: string) => `没有发出。Waka 不在 <#${channel}> 里。请先在频道里邀请 @Waka，再点一次。`,
+    memberMissing: (channel: string) => `没有发出。你不在 <#${channel}> 里。请先加入频道，再点一次。`,
+    unverified: "没有发出。暂时没能向 Slack 确认谁能看到这个频道。请过一分钟再点一次。",
+    paused: (notice: string) => `没有发出。${notice}`,
     postAuto: "发送，以后这个群直接发",
     autoConfirmTitle: "以后直接发送？",
     autoConfirm: (channel?: string) => `以后 Waka 在${channel ? " #" + channel + " " : "这个频道"}的回复和新消息都会直接发出，不再先给你确认。发邮件、自动任务、付费查询仍需批准。随时可以跟 Waka 说改回来。`,
     autoConfirmYes: "直接发送", autoConfirmNo: "取消",
     autoOn: (channel: string, settings?: string) => `已发送。以后 Waka 在 <#${channel}> 会直接回复。想改回先确认，私聊 Waka 说一声，或在${settings ? ` <${settings}|聊天应用> ` : "聊天应用里"}修改。`,
-    autoFailed: "已发送，但频道设置没有改成功，Waka 仍会先给你确认。请在聊天应用里再试一次。",
+    autoFailed: (settings?: string) => `已发送，但频道设置没有改成功，Waka 仍会先给你确认。请在${settings ? ` <${settings}|聊天应用> ` : "聊天应用"}里再试一次。`,
     autoNotAdmin: "已发送。只有团队管理员能改成直接发送，所以这里 Waka 仍会先给你确认。",
   },
   "pt-BR": {
@@ -122,13 +150,25 @@ const copy = {
     stale: "Um documento mudou após a prévia. Nada foi publicado. Peça uma nova revisão.",
     retry: "Não consegui publicar o rascunho. Tente novamente pelo cartão de revisão.",
     partial: "Só parte do rascunho foi publicada. Confira a conversa antes de enviar mais conteúdo.",
-    adminHint: (admins: string) => `Para publicar direto, peça a um admin (${admins}).`,
+    adminHint: (admins: string) => `Para publicar direto, peça a um admin (${admins}) que altere isso em Apps de mensagem → Slack.`,
+    valid: "Válido por 24 horas.",
+    sent: (card?: string | null) => `Enviei um rascunho para sua conversa direta com a Waka. Ele só será publicado aqui depois que você aprovar.${card ? ` <${card}|Revisar>` : ""}`,
+    posted: (channel: string, link?: string | null) => `Publicado em <#${channel}>${link ? ` · <${link}|Ver>` : ""}`,
+    discarded: "Rascunho descartado. Nada foi publicado.",
+    expired: (thread?: string | null) => `Este rascunho expirou e não foi publicado.${thread ? ` <${thread}|Abrir a conversa>` : ""}`,
+    handled: "Este rascunho já foi tratado ou expirou.",
+    automationOff: "Nada foi publicado. A automação deste rascunho está desativada ou foi alterada. Ative-a de novo e clique outra vez, ou rejeite o rascunho.",
+    archived: (channel: string) => `Nada foi publicado. <#${channel}> está arquivado.`,
+    wakaMissing: (channel: string) => `Nada foi publicado. A Waka não está em <#${channel}>. Convide @Waka para o canal e clique de novo.`,
+    memberMissing: (channel: string) => `Nada foi publicado. Você não está em <#${channel}>. Entre no canal e clique de novo.`,
+    unverified: "Nada foi publicado. O Slack não confirmou quem pode ver este canal. Espere um minuto e clique de novo.",
+    paused: (notice: string) => `Nada foi publicado. ${notice}`,
     postAuto: "Publicar e não perguntar mais aqui",
     autoConfirmTitle: "Publicar direto daqui em diante?",
     autoConfirm: (channel?: string) => `A Waka vai publicar respostas e novas mensagens ${channel ? "em #" + channel : "neste canal"} sem perguntar antes. E-mails, automações e consultas pagas ainda precisam de aprovação. Você pode voltar atrás a qualquer momento falando com a Waka.`,
     autoConfirmYes: "Publicar direto", autoConfirmNo: "Cancelar",
     autoOn: (channel: string, settings?: string) => `Publicado. Daqui em diante a Waka responde direto em <#${channel}>. Para voltar a revisar antes, peça à Waka por mensagem direta ou altere em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"}.`,
-    autoFailed: "Publicado, mas a configuração do canal não mudou. A Waka continuará perguntando antes. Tente de novo em Apps de mensagem.",
+    autoFailed: (settings?: string) => `Publicado, mas a configuração do canal não mudou. A Waka continuará perguntando antes. Tente de novo em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"}.`,
     autoNotAdmin: "Publicado. Só admins da equipe podem ativar a publicação direta, então a Waka continuará perguntando antes aqui.",
   },
   de: {
@@ -145,13 +185,25 @@ const copy = {
     stale: "Ein Dokument wurde seit der Vorschau geändert. Es wurde nichts gepostet. Bitte fordern Sie eine neue Prüfung an.",
     retry: "Ich konnte den Entwurf nicht veröffentlichen. Sie können es über die Vorschaukarte erneut versuchen.",
     partial: "Nur ein Teil des Entwurfs wurde veröffentlicht. Prüfen Sie den Thread, bevor Sie weitere Inhalte senden.",
-    adminHint: (admins: string) => `Für direktes Posten einen Admin fragen (${admins}).`,
+    adminHint: (admins: string) => `Für direktes Posten einen Admin (${admins}) bitten, es unter Chat-Apps → Slack zu ändern.`,
+    valid: "24 Stunden gültig.",
+    sent: (card?: string | null) => `Ich habe Ihnen einen Entwurf per Direktnachricht geschickt. Er wird hier erst nach Ihrer Freigabe veröffentlicht.${card ? ` <${card}|Jetzt prüfen>` : ""}`,
+    posted: (channel: string, link?: string | null) => `In <#${channel}> veröffentlicht${link ? ` · <${link}|Ansehen>` : ""}`,
+    discarded: "Entwurf verworfen. Es wurde nichts veröffentlicht.",
+    expired: (thread?: string | null) => `Dieser Entwurf ist abgelaufen und wurde nicht veröffentlicht.${thread ? ` <${thread}|Thread öffnen>` : ""}`,
+    handled: "Dieser Entwurf wurde bereits bearbeitet oder ist abgelaufen.",
+    automationOff: "Es wurde nichts veröffentlicht. Die Automatisierung zu diesem Entwurf ist ausgeschaltet oder wurde geändert. Schalten Sie sie wieder ein und klicken Sie erneut, oder lehnen Sie den Entwurf ab.",
+    archived: (channel: string) => `Es wurde nichts veröffentlicht. <#${channel}> ist archiviert.`,
+    wakaMissing: (channel: string) => `Es wurde nichts veröffentlicht. Waka ist nicht in <#${channel}>. Laden Sie @Waka dort ein und klicken Sie erneut.`,
+    memberMissing: (channel: string) => `Es wurde nichts veröffentlicht. Sie sind nicht in <#${channel}>. Treten Sie dem Kanal bei und klicken Sie erneut.`,
+    unverified: "Es wurde nichts veröffentlicht. Slack hat nicht bestätigt, wer diesen Kanal sehen kann. Warten Sie eine Minute und klicken Sie erneut.",
+    paused: (notice: string) => `Es wurde nichts veröffentlicht. ${notice}`,
     postAuto: "Posten und hier nicht mehr fragen",
     autoConfirmTitle: "Ab jetzt direkt posten?",
     autoConfirm: (channel?: string) => `Waka postet Antworten und neue Nachrichten ${channel ? "in #" + channel : "in diesem Kanal"} ohne vorherige Rückfrage. E-Mails, Automatisierungen und kostenpflichtige Abfragen brauchen weiter eine Freigabe. Sie können das jederzeit bei Waka zurückstellen.`,
     autoConfirmYes: "Direkt posten", autoConfirmNo: "Abbrechen",
     autoOn: (channel: string, settings?: string) => `Gepostet. Ab jetzt antwortet Waka in <#${channel}> direkt. Um Antworten wieder vorher zu prüfen, sagen Sie es Waka per Direktnachricht oder ändern Sie es unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"}.`,
-    autoFailed: "Gepostet, aber die Kanaleinstellung wurde nicht geändert. Waka fragt weiterhin vorher. Versuchen Sie es unter Chat-Apps erneut.",
+    autoFailed: (settings?: string) => `Gepostet, aber die Kanaleinstellung wurde nicht geändert. Waka fragt weiterhin vorher. Versuchen Sie es unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"} erneut.`,
     autoNotAdmin: "Gepostet. Nur Team-Admins können direktes Posten einschalten, daher fragt Waka hier weiterhin vorher.",
   },
 };
@@ -264,25 +316,33 @@ async function removeFiles(orgId: string, files: FileRef[]) {
 function slackApi(token: string) {
   return { token, fetch: fetchSlack, unfurlLinks: false, unfurlMedia: false };
 }
+type SlackApi = ReturnType<typeof slackApi>;
 
-async function cleanup(review: Review, api?: SlackApiOptions, approved = false) {
+/** With an `outcome`, the card becomes that one line. Nothing of the draft stays in the DM either way. */
+async function cleanup(review: Review, api?: SlackApi, approved = false, outcome?: string) {
   if (!approved) await removeDocs(review.orgId, review.userId, review.docs ?? []);
   await removeFiles(review.orgId, review.files);
   if (!api) return;
-  const { assertSlackOk, callSlackApi, deleteSlackMessage } = await import("@chat-adapter/slack/api");
+  const { assertSlackOk, callSlackApi, deleteSlackMessage, updateSlackMessage } = await import("@chat-adapter/slack/api");
   for (const file of review.previews) {
     await callSlackApi("files.delete", { file }, api).then(result => assertSlackOk("files.delete", result))
       .catch(() => console.warn("Slack review file cleanup failed"));
   }
+  const card = review.card ?? review.messages.at(-1);
   for (const ts of review.messages) {
-    await deleteSlackMessage({ ...api, channel: review.dmChannelId, ts })
-      .catch(() => console.warn("Slack review message cleanup failed"));
+    const message = { ...api, channel: review.dmChannelId, ts };
+    if (outcome && ts === card && await updateSlackMessage({
+      ...message, text: outcome, blocks: [{ type: "section", text: { type: "mrkdwn", text: outcome } }],
+    }).then(() => true, () => false)) continue;
+    await deleteSlackMessage(message).catch(() => console.warn("Slack review message cleanup failed"));
   }
 }
 
-async function discardReview(review: Review) {
+async function discardReview(review: Review, expired = false) {
   const connection = await slackConnectionForTeam(review.teamId).catch(() => null);
-  await cleanup(review, connection?.id === review.connectionId ? slackApi(connection.botToken) : undefined);
+  if (!connection || connection.id !== review.connectionId) return cleanup(review);
+  const thread = expired && review.threadTs ? await slackPermalink(connection.botToken, review.channelId, review.threadTs) : null;
+  await cleanup(review, slackApi(connection.botToken), false, expired ? copy[review.locale].expired(thread) : undefined);
 }
 
 type StateRow = { key_prefix: string; cache_key: string; value: string };
@@ -299,7 +359,7 @@ async function discardRow(row: StateRow, expired: boolean) {
   }
   const review: Review = JSON.parse(row.value);
   if (expired) captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
-  await discardReview(review);
+  await discardReview(review, expired);
 }
 
 async function clearReviews(orgId: string, filter: SQL, expired = false) {
@@ -309,6 +369,7 @@ async function clearReviews(orgId: string, filter: SQL, expired = false) {
       AND ${filter} RETURNING key_prefix, cache_key, value
   `, "objects");
   for (const row of rows) await discardRow(row, expired);
+  return rows.map(row => row.cache_key);
 }
 
 /** Remove expired drafts of every team, including teams that never open another review. Returns how many rows it removed. */
@@ -379,7 +440,7 @@ async function upload(api: SlackApiOptions, orgId: string, file: FileRef, channe
 }
 
 // Keep both lookups optional and bounded. Only the stored channel and thread IDs control delivery.
-async function reviewDestination(review: Review, api: SlackApiOptions) {
+async function reviewDestination(review: Review, api: SlackApi) {
   const channel = review.channelId;
   if (channel.startsWith("D")) return {};
   const { callSlackApi } = await import("@chat-adapter/slack/api");
@@ -387,14 +448,10 @@ async function reviewDestination(review: Review, api: SlackApiOptions) {
   const options: SlackApiOptions = { ...api, fetch: (input, init) => fetchSlack(input, { ...init, signal }) };
   const [info, link] = await Promise.all([
     callSlackApi("conversations.info", { channel }, options).catch(() => null),
-    review.threadTs ? callSlackApi("chat.getPermalink", { channel, message_ts: review.threadTs }, options).catch(() => null) : null,
+    review.threadTs ? slackPermalink(api.token, channel, review.threadTs) : null,
   ]);
   const name = info?.ok && record(info.channel)?.name;
-  const url = link?.ok && link.permalink;
-  return {
-    name: typeof name === "string" ? name.trim() : undefined,
-    permalink: typeof url === "string" && /^https:\/\/[^\s<>|]+$/.test(url) && url.length <= 2_048 ? url : undefined,
-  };
+  return { name: typeof name === "string" ? name.trim() : undefined, permalink: link ?? undefined };
 }
 
 const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]+$/;
@@ -415,17 +472,18 @@ async function directPostingOffer(review: Review, botToken: string): Promise<{ a
     if (!policy.enabled || !policy.workspaceAllowExternal) return;
     if ((await readSlackRoom(botToken, review.channelId)).audience !== "external") return;
     if (await isTeamAdmin(review)) return { admin: true };
-    const names = (await teamAdminsForOrg(review.orgId)).map(admin => admin.name.trim()).filter(Boolean);
-    if (!names.length) return;
-    return { admins: names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "") };
+    const admins = await adminNames(review.orgId);
+    return admins ? { admins } : undefined;
   } catch {
     console.warn("Slack direct posting offer unavailable");
   }
 }
 
-async function enableDirectPosting(review: Review, api: SlackApiOptions) {
+async function enableDirectPosting(review: Review, api: SlackApi) {
   const labels = copy[review.locale];
-  let text = labels.autoFailed;
+  const base = appBaseURL()?.replace(/\/+$/, "");
+  const settings = base && `${base}/channels`;
+  let text = labels.autoFailed(settings);
   try {
     const policy = await resolveSlackChannelPolicy(review.orgId, review.teamId, review.channelId);
     if (!await isTeamAdmin(review)) text = labels.autoNotAdmin;
@@ -434,10 +492,7 @@ async function enableDirectPosting(review: Review, api: SlackApiOptions) {
         slackTeamId: review.teamId, connectionId: review.connectionId,
         updates: [{ channelId: review.channelId, threadReplyMode: "auto", newPostsMode: "auto" }],
       }, "slack");
-      if (saved) {
-        const base = appBaseURL()?.replace(/\/+$/, "");
-        text = labels.autoOn(review.channelId, base ? `${base}/channels` : undefined);
-      }
+      if (saved) text = labels.autoOn(review.channelId, settings);
     }
   } catch {
     console.warn("Slack direct posting update failed");
@@ -447,7 +502,8 @@ async function enableDirectPosting(review: Review, api: SlackApiOptions) {
     .catch(() => console.warn("Slack direct posting notice failed"));
 }
 
-async function preview(id: string, review: Review, api: SlackApiOptions): Promise<boolean> {
+/** Returns a link to the card, or null when the reply went straight to the requester's own DM and needs no review. */
+async function preview(id: string, review: Review, api: SlackApi): Promise<{ url: string | null } | null> {
   const { deleteSlackMessage, postSlackMessage, updateSlackMessage } = await import("@chat-adapter/slack/api");
   const labels = copy[review.locale];
   const permissions = await isSlackExternalPermissionsEnabled({ team: { id: review.orgId } });
@@ -455,17 +511,19 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
   const upgraded = separatePost || permissions ||
     await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
   const { name, permalink } = upgraded ? await reviewDestination(review, api) : {};
-  const offer = upgraded && !review.channelId.startsWith("D") ? await directPostingOffer(review, typeof api.token === "string" ? api.token : await api.token()) : undefined;
+  const offer = upgraded && !review.channelId.startsWith("D") ? await directPostingOffer(review, api.token) : undefined;
   const warning = upgraded
     ? (review.docs.length ? labels.docWarning + " " : "") +
       (review.threadTs ? labels.warning(review.channelId, permalink) : labels.newPost(review.channelId))
     : (review.docs.length ? labels.legacyDocWarning : labels.legacyWarning)(review.channelId);
   // The why and who-to-ask go in small grey text under the destination so the card stays short.
-  const note = upgraded ? labels.note + (offer?.admins ? (review.locale === "zh" ? "" : " ") + labels.adminHint(offer.admins) : "") : "";
+  const note = [upgraded && labels.note, offer?.admins && labels.adminHint(offer.admins), labels.valid].filter(Boolean)
+    .join(review.locale === "zh" ? "" : " ");
   const label = upgraded && (name || review.threadTs) ? labels.post(name) : labels.legacyPost;
   const postLabel = label.length <= 75 ? label : label.slice(0, 74).replace(/[\uD800-\uDBFF]$/, "") + "…";
   const notice = { type: "section", text: { type: "mrkdwn", text: warning } };
-  const hint = note ? [{ type: "context", elements: [{ type: "mrkdwn", text: note }] }] : [];
+  const hint = { type: "context", elements: [{ type: "mrkdwn", text: note }] };
+  let url: string | null = null;
   const controls = { type: "actions", elements: [
     { type: "button", action_id: SLACK_EXT_REVIEW_POST_ACTION_ID, style: "primary", text: { type: "plain_text", text: postLabel }, value: id },
     ...(offer?.admin ? [{
@@ -490,11 +548,13 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
     review.dmChannelId = message.channel;
     review.messages.push(message.id);
     if (!interactive) return;
+    review.card = message.id;
     // Slack can deliver a button click before acknowledging the write that made it visible.
     await saveReview(id, review);
     try {
       await updateSlackMessage({ ...api, channel: message.channel, ts: message.id, blocks, text: warning });
       const place = await slackCardPlace(review.teamId, review.channelId, { channelId: message.channel, ts: message.id });
+      url = place.url;
       await saveWaitingApproval({
         orgId: review.orgId, userId: review.userId, sessionId: SLACK_REVIEW_SESSION, interactionId: id, channel: "slack",
         title: labels.post(place.room ?? undefined), at: new Date().toISOString(), ...place,
@@ -529,7 +589,7 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
         for (const file of review.files) {
           review.previews.push(await upload(api, review.orgId, file, review.channelId, review.threadTs));
         }
-        return false;
+        return null;
       }
       for (const file of review.files) {
         review.previews.push(await upload(api, review.orgId, file, review.dmChannelId));
@@ -537,11 +597,11 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
       for (const [index, text] of parts.slice(1).entries()) {
         await post([
           ...(buildSlackReplyPayload(text)?.blocks ?? [{ type: "markdown", text }]),
-          ...(index === parts.length - 2 ? [notice, ...hint, controls] : []),
+          ...(index === parts.length - 2 ? [notice, hint, controls] : []),
         ]);
       }
-      if (parts.length === 1) await post([notice, ...hint, controls]);
-      return true;
+      if (parts.length === 1) await post([notice, hint, controls]);
+      return { url };
     }
     if (review.files.length) {
       await post([{ type: "section", text: { type: "mrkdwn", text: `<#${review.channelId}>` } }]);
@@ -554,15 +614,15 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
           await deleteSlackMessage({ ...api, channel: review.dmChannelId, ts: probe })
             .catch(() => console.warn("Slack review probe cleanup failed"));
         }
-        return false;
+        return null;
       }
       for (const file of review.files) {
         review.previews.push(await upload(api, review.orgId, file, review.dmChannelId));
       }
-      await post([notice, ...hint, controls]);
-      return true;
+      await post([notice, hint, controls]);
+      return { url };
     }
-    return false;
+    return null;
   }
 
   // Only expose controls once all previews are available. A user ID opens the DM with chat:write.
@@ -576,10 +636,10 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
   for (const [index, text] of parts.entries()) {
     await post([
       ...(text ? buildSlackReplyPayload(text)?.blocks ?? [{ type: "markdown", text }] : []),
-      ...(index === parts.length - 1 ? [notice, ...hint, controls] : []),
+      ...(index === parts.length - 1 ? [notice, hint, controls] : []),
     ]);
   }
-  return true;
+  return { url };
 }
 
 export async function privateSlackNotice(ctx: Context, text: string | null) {
@@ -589,9 +649,10 @@ export async function privateSlackNotice(ctx: Context, text: string | null) {
   }
 }
 
-async function queueReview(review: Review, api: SlackApiOptions, ctx?: Context) {
+async function queueReview(review: Review, api: SlackApi, ctx?: Context) {
   const id = randomUUID();
-  if (!await preview(id, review, api)) {
+  const card = await preview(id, review, api);
+  if (!card) {
     await removeFiles(review.orgId, review.files);
     return;
   }
@@ -600,7 +661,7 @@ async function queueReview(review: Review, api: SlackApiOptions, ctx?: Context) 
   const expiry = expireReviews(review.orgId).catch(() => console.warn("Slack review expiry failed"));
   if (ctx) ctx.waitUntil(expiry);
   else await expiry;
-  return id;
+  return { id, url: card.url };
 }
 
 // A separate post must never consume files or Docs staged for the reply in the originating thread.
@@ -637,7 +698,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
   const { userId, memberId } = recipient ?? scope;
   let staged: Pick<Review, "files" | "docs"> = { files: [], docs: [] };
   let review: Review | undefined;
-  let api: SlackApiOptions | undefined;
+  let api: SlackApi | undefined;
   let locale: Locale = "en";
   try {
     staged = await takeStaged(orgId, ctx.session.id, turnId);
@@ -661,7 +722,10 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
     review = { connectionId: connection.id, orgId, memberId, userId, teamId, slackUserId, channelId, threadTs,
       ...(typeof attrs.eventRunId === "string" && { eventRunId: attrs.eventRunId }),
       text, ...staged, locale, dmChannelId: "", messages: [], previews: [] };
-    return await queueReview(review, api, ctx);
+    const queued = await queueReview(review, api, ctx);
+    // A scheduled run has nobody waiting in the thread.
+    if (queued && !recipient) await privateSlackNotice(ctx, copy[locale].sent(queued.url));
+    return queued?.id;
   } catch {
     // Never let Eve's undelivered-reply fallback post into the original room.
     if (review) await cleanup(review, api);
@@ -693,22 +757,10 @@ export async function discardSlackTurn(ctx: Context, turnId: string, reviewId?: 
   }
 }
 
-export async function handleSlackReviewAction(id: string, action: string, requester: string, team: string) {
-  const connection = slackWebhookContext.getStore()?.connection;
-  if (!connection || connection.slackTeamId !== team) return;
-  const api = slackApi(connection.botToken);
-  const prefix = reviewPrefix(connection.organizationId);
-  const [pending] = await db.execute<{ value: string }>(sql`
-    SELECT value FROM chat_state_cache WHERE key_prefix = ${prefix} AND cache_key = ${id} AND expires_at > now()
-  `, "objects");
-  if (!pending) return expireReviews(connection.organizationId);
-  const review: Review = JSON.parse(pending.value);
-  review.docs ??= []; // Cards issued before Doc review still have up to 24 hours to run.
-  const separatePost = !review.threadTs || review.post === true;
-  if (review.connectionId !== connection.id || review.teamId !== team || review.slackUserId !== requester ||
-      typeof review.threadTs !== "string" || (separatePost && !SLACK_CHANNEL_ID.test(review.channelId))) return;
-  const posting = action === SLACK_EXT_REVIEW_POST_ACTION_ID || action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID;
-  if (posting && review.eventRunId) {
+/** Why an approved draft cannot be posted now, in words for its requester. Null when nothing is in the way. */
+async function postingBlocked(review: Review, connection: SlackWebhookConnection, policy: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>, separatePost: boolean) {
+  const labels = copy[review.locale];
+  if (review.eventRunId) {
     const run = await db.query.eventHandlerRun.findFirst({
       where: { id: review.eventRunId, organizationId: review.orgId, status: { in: ["running", "completed"] } }, columns: { handlerId: true },
     });
@@ -718,26 +770,63 @@ export async function handleSlackReviewAction(id: string, action: string, reques
     if (!chat || !await db.query.eventHandler.findFirst({
       where: { id: run!.handlerId, status: "active", deliveryChannel: "chat", targetChatId: chat.id, createdByUserId: review.userId },
       columns: { id: true },
-    })) return;
+    })) return labels.automationOff;
   }
+  const paused = policy.enabled && !policy.workspaceAllowExternal;
+  if (!separatePost && !paused) return null;
+  const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const room = await readSlackRoom(connection.botToken, review.channelId, signal);
+  if (paused && room.audience === "external") return labels.paused(await slackPausedNotice(review.orgId, review.locale, review.userId));
+  if (room.isMember === undefined || (paused && room.audience === "unknown")) return labels.unverified;
+  if (!separatePost) return null;
+  if (room.archived) return labels.archived(review.channelId);
+  if (!room.isMember || room.isGroupDm) return labels.wakaMissing(review.channelId);
+  const members = await slackChannelMembers(connection.botToken, review.channelId, signal);
+  if (!members) return labels.unverified;
+  return members.has(review.slackUserId) ? null : labels.memberMissing(review.channelId);
+}
+
+export async function handleSlackReviewAction(id: string, action: string, requester: string, team: string, responseUrl?: string) {
+  const connection = slackWebhookContext.getStore()?.connection;
+  if (!connection || connection.slackTeamId !== team) return;
+  const api = slackApi(connection.botToken);
+  // Seen only by the person who pressed, and the card stays as it is.
+  const say = async (text: string) => { if (responseUrl) await postSlackResponseNotice(responseUrl, text, fetchSlack); };
+  const prefix = reviewPrefix(connection.organizationId);
+  const [pending] = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache WHERE key_prefix = ${prefix} AND cache_key = ${id} AND expires_at > now()
+  `, "objects");
+  if (!pending) {
+    // An expired card now says so itself.
+    const expired = await expireReviews(connection.organizationId);
+    return expired.includes(id) ? undefined : say(copy[await slackTeamLocale(connection.organizationId)].handled);
+  }
+  const review: Review = JSON.parse(pending.value);
+  review.docs ??= []; // Cards issued before Doc review still have up to 24 hours to run.
+  const separatePost = !review.threadTs || review.post === true;
+  if (review.connectionId !== connection.id || review.teamId !== team || review.slackUserId !== requester ||
+      typeof review.threadTs !== "string" || (separatePost && !SLACK_CHANNEL_ID.test(review.channelId))) return;
+  const labels = copy[review.locale];
+  const posting = action === SLACK_EXT_REVIEW_POST_ACTION_ID || action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID;
   const policy = await resolveSlackChannelPolicy(review.orgId, team, review.channelId);
-  if (posting && (separatePost || (policy.enabled && !policy.workspaceAllowExternal))) {
-    const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
-    const room = await readSlackRoom(connection.botToken, review.channelId, signal);
-    if (policy.enabled && !policy.workspaceAllowExternal && (room.audience === "external" || room.audience === "unknown")) return;
-    if (separatePost && (!room.isMember || room.archived || room.isGroupDm ||
-        !await slackChannelHasMember(connection.botToken, review.channelId, requester, signal))) return;
+  let member: Awaited<ReturnType<typeof resolveSlackMember>>;
+  try {
+    member = await resolveSlackMember(requester, team, false, policy.enabled || separatePost ? true : "fresh");
+  } catch {
+    return say(labels.unverified);
   }
-  const member = await resolveSlackMember(requester, team, false, policy.enabled || separatePost ? true : "fresh");
   if (member?.memberId !== review.memberId || member.orgId !== review.orgId || member.userId !== review.userId) return;
+  const blocked = posting && await postingBlocked(review, connection, policy, separatePost);
+  if (blocked) return say(blocked);
 
   const [claimed] = await db.execute<{ value: string; expires: string }>(sql`
     DELETE FROM chat_state_cache
     WHERE key_prefix = ${prefix} AND cache_key = ${id} AND expires_at > now() AND value = ${pending.value}
     RETURNING value, expires_at::text AS expires
   `, "objects");
-  if (!claimed) return;
+  if (!claimed) return say(labels.handled);
   let posted = false;
+  let firstTs: string | undefined;
   let sentParts = 0;
   if (posting) {
     const { postSlackMessage } = await import("@chat-adapter/slack/api");
@@ -750,7 +839,8 @@ export async function handleSlackReviewAction(id: string, action: string, reques
         published = true;
       }
       for (const markdownText of replyParts(review, docsPublicOrigin())) {
-        await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs || undefined, ...replyBody(markdownText) });
+        const message = await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs || undefined, ...replyBody(markdownText) });
+        firstTs ??= message.id;
         sentParts++;
       }
       for (const file of review.files) {
@@ -759,7 +849,6 @@ export async function handleSlackReviewAction(id: string, action: string, reques
       }
       posted = true;
     } catch (error) {
-      const labels = copy[review.locale];
       let stale = error instanceof DocError && (error.code === "version_conflict" || error.code === "not_found");
       if (!sentParts && published) {
         const reverted = await applyDocReview(actor, review.docs, "rollback").catch(() => {
@@ -788,6 +877,8 @@ export async function handleSlackReviewAction(id: string, action: string, reques
   if (posting) captureProductEvent("waka_reply_delivery_finished", reviewActor(review, id), {
     channel: "slack", outcome: posted ? "sent" : "partial", part_count: sentParts,
   });
-  await cleanup(review, api, posting);
+  const link = firstTs ?? review.threadTs;
+  await cleanup(review, api, posting, !posting ? labels.discarded
+    : posted ? labels.posted(review.channelId, link && await slackPermalink(connection.botToken, review.channelId, link)) : undefined);
   if (posted && action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID) await enableDirectPosting(review, api);
 }

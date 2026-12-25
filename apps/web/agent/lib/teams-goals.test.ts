@@ -240,7 +240,7 @@ test("a result never enters a room that is no longer allowed, and a goal ends wh
   const [joined, removed, refused, silent] = [await begin("channel"), await begin("groupChat"), await begin("channel"), await begin("groupChat")];
   f.state.mode = "guest";
   await joined.finish("Joined");
-  assert.deepEqual(f.state.posts.map(post => [post.path, post.text.includes("Joined")]), [[places.personal, true]], "a guest joined");
+  assert.deepEqual(f.state.posts.map(post => [post.path, /did not post this where the goal started.*\n\nJoined/.test(post.text)]), [[places.personal, true]], "a guest joined");
   f.state.posts.length = 0;
   f.state.mode = "ok";
 
@@ -305,7 +305,7 @@ test("later cards of a goal that reports to a room name its readers, and its che
       assert.equal(readers.test(await watch.approve()), scope !== "personal");
     });
     const view = await f.call(ctx, { action: "read" });
-    assert.equal(/Everyone in the Teams group chat or channel/.test(JSON.stringify(view)), scope !== "personal");
+    assert.equal(/Everyone in the Teams group chat or channel .* private Doc/.test(JSON.stringify(view)), scope !== "personal");
     assert.equal(actor.postTo, undefined);
   }
 });

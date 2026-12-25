@@ -15,7 +15,7 @@ type News = "answer" | "approval" | "cap" | "credits" | "paused" | "finished";
 type Goal = { title: string; board: NonNullable<GoalRow["board"]>; url: string; locale: Locale };
 type Owner = { organizationId: string; userId: string };
 
-const copy: Record<Locale, Record<News, (goal: string) => string> & { open: string }> = {
+const copy: Record<Locale, Record<News, (goal: string) => string> & { withheld: string; open: string }> = {
   en: {
     answer: goal => `The goal ${goal} needs your answer on its page.`,
     approval: goal => `The goal ${goal} needs your approval on its page.`,
@@ -23,6 +23,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { open: stri
     credits: goal => `The goal ${goal} is paused because your team is out of credits. After an admin adds credits, resume it on its page.`,
     paused: goal => `The goal ${goal} is paused. You can resume it on its page.`,
     finished: goal => `The goal ${goal} is done.`,
+    withheld: "I did not post this where the goal started, because I could not confirm that only your team can read there.",
     open: "Open goal",
   },
   zh: {
@@ -32,6 +33,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { open: stri
     credits: goal => `团队积分已用完，目标 ${goal} 已暂停。管理员充值后，请在目标页面继续。`,
     paused: goal => `目标 ${goal} 已暂停。你可以在目标页面继续。`,
     finished: goal => `目标 ${goal} 已完成。`,
+    withheld: "结果没有发到发起目标的地方，因为无法确认那里只有你们团队的人能看到。",
     open: "查看目标",
   },
   "pt-BR": {
@@ -41,6 +43,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { open: stri
     credits: goal => `A meta ${goal} foi pausada porque sua equipe está sem créditos. Depois que um administrador adicionar créditos, retome-a na página dela.`,
     paused: goal => `A meta ${goal} foi pausada. Você pode retomá-la na página dela.`,
     finished: goal => `A meta ${goal} foi concluída.`,
+    withheld: "Não publiquei isto onde a meta começou, porque não consegui confirmar que só a sua equipe pode ler lá.",
     open: "Ver meta",
   },
   de: {
@@ -50,6 +53,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { open: stri
     credits: goal => `Das Ziel ${goal} ist pausiert, weil dein Team keine Credits mehr hat. Sobald ein Admin Credits aufgeladen hat, kannst du es auf seiner Seite fortsetzen.`,
     paused: goal => `Das Ziel ${goal} ist pausiert. Auf seiner Seite kannst du es fortsetzen.`,
     finished: goal => `Das Ziel ${goal} ist erreicht.`,
+    withheld: "Ich habe das nicht dort gepostet, wo das Ziel gestartet wurde, weil ich nicht bestätigen konnte, dass dort nur dein Team mitliest.",
     open: "Ziel öffnen",
   },
 };
@@ -65,10 +69,10 @@ export async function postTeamsGoal(owner: Owner, postTo: string, news: News, { 
   if (!settings || !start) return;
   const detail = news === "finished" ? board.result
     : news === "approval" || news === "answer" ? cardText(board.approval ?? board.waitingFor ?? "", "waka-teams") : "";
-  const text = [copy[locale][news](`**${cardText(title, "waka-teams")}**`), detail, `[${copy[locale].open}](${url})`].filter(Boolean).join("\n\n");
+  const text = (note = "") => [copy[locale][news](`**${cardText(title, "waka-teams")}**`), note, detail, `[${copy[locale].open}](${url})`].filter(Boolean).join("\n\n");
 
   /** False when the place is no longer allowed or the owner is not in it. The address comes from this check, never from the goal. */
-  async function post(fields: typeof start & object) {
+  async function post(fields: typeof start & object, message = text()) {
     const verify = () => verifiedTeamsConversation(organizationId, userId, fields, signal);
     const place = await verify();
     if (!place) return false;
@@ -76,8 +80,8 @@ export async function postTeamsGoal(owner: Owner, postTo: string, news: News, { 
       tenantId: place.tenant, serviceUrl: place.serviceUrl, bot: { id: place.botId }, conversationType: place.scope,
       conversationId: fields.teamsConversationId, replyToActivityId: fields.teamsReplyToId || null,
     }, signal, connectorFetch);
-    const { id } = await teamsRetryCheck.run(async () => !!await verify(), () => target.sendActivity(text));
-    await noteTeamsReply({ orgId: organizationId, teamsConnectionId: place.installation }, target, { id, text });
+    const { id } = await teamsRetryCheck.run(async () => !!await verify(), () => target.sendActivity(message));
+    await noteTeamsReply({ orgId: organizationId, teamsConnectionId: place.installation }, target, { id, text: message });
     return true;
   }
 
@@ -94,7 +98,8 @@ export async function postTeamsGoal(owner: Owner, postTo: string, news: News, { 
     return chat && { ...start!, teamsConversationType: "personal" as const, teamsConversationId: chat, teamsReplyToId: "" };
   }
 
-  if (news === "finished" && start.teamsConversationType !== "personal" && await post(start)) return;
+  const inRoom = news === "finished" && start.teamsConversationType !== "personal";
+  if (inRoom && await post(start)) return;
   const own = await privateChat();
-  if (!own || !await post(own)) console.warn("Goal message in Teams not sent: no allowed chat.");
+  if (!own || !await post(own, text(inRoom ? copy[locale].withheld : ""))) console.warn("Goal message in Teams not sent: no allowed chat.");
 }

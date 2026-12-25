@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 0bf6483a3a94
+source: 39cc9d519d2f
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 ## Disponibilidade e pré-requisitos
 
-Em **Integrações**, **Todas** e **Conectadas** contam contas ativas por serviço e tipo. Abra o serviço para ver o status e quem adicionou ou compartilhou cada conta. Totais por grupo incluem **Reconectando** e **Sessão expirada**.
+Em **Integrações**, **Todas** e **Conectadas** contam contas ativas por serviço e tipo. Abra o serviço para ver o status e quem adicionou ou compartilhou cada conta. Totais por grupo incluem **Reconectando** e **Sessão expirada**. No topo, **Requer atenção** lista as contas expiradas e quem pode reconectar cada uma. A Waka também [avisa](email-notifications.md) o titular ou, em contas da equipe, os admins.
 
 Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas específicas**, ela vira sua e perde acesso externo. Com permissões externas, só admins podem ativar ou desativar **Permitir em canais externos** pelo chat ou em **Acesso** (padrão desligado, selo **External**).
 

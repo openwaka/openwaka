@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-Mails von Waka
 summary: Welche E-Mails Waka sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, Automatisierungen, abgelaufene Konten), wer sie erhält und in welcher Sprache.
-source: 6f5a285d092a
+source: a597729881db
 ---
 
 ## Überblick
@@ -26,9 +26,11 @@ E-Mails an die Admins des Teams:
 - Wenn ein verbundenes Teamkonto abläuft.
 - Abrechnung: Zahlung erhalten (Tarif-Guthaben oder aufgeladenes Guthaben), eine fehlgeschlagene Verlängerung, eine Erinnerung etwa einen Tag bevor die Kulanzfrist einer unbezahlten Verlängerung endet, ein beendetes Abonnement, Rechnungen und Erinnerungen zum Aufladen, Budget- und Verbrauchswarnungen sowie Anfragen von Mitgliedern nach mehr Guthaben.
 
+Läuft ein verbundenes Konto ab und nutzt Ihr Team Waka in Slack, sendet Waka Ihnen stattdessen eine Slack-Direktnachricht mit einem Link zum erneuten Verbinden. Die E-Mail erhalten Sie nur, wenn diese Nachricht nicht zugestellt werden kann.
+
 ## Verfügbarkeit und Voraussetzungen
 
-E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf openwaka.com ist das der Fall. Ohne E-Mail sendet Waka keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet.
+E-Mails setzen voraus, dass E-Mail auf der Installation eingerichtet ist; beim gehosteten Dienst auf openwaka.com ist das der Fall. Ohne E-Mail sendet Waka keine E-Mails, und alles andere funktioniert weiter: Einladungen werden zu Links zum Kopieren, und die hier aufgeführten Hinweise werden einfach nicht gesendet, außer denen zu abgelaufenen Konten in Slack.
 
 Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen Admins mit bestätigter E-Mail-Adresse. E-Mails gehen nur an echte Adressen, nie an Platzhalterkonten, die für Chat-Apps angelegt wurden.
 

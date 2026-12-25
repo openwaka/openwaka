@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LocaleProvider } from "@/lib/i18n";
-import { ServiceGrid } from "./connector-view";
+import { ExpiredAccounts, ServiceGrid } from "./connector-view";
 
 const componentsDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -94,6 +94,43 @@ describe("integration cards", () => {
     assert.match(html, />Sign-in expired</);
     assert.match(html, />Reconnecting</);
     assert.doesNotMatch(html, /<section|href="#/);
+  });
+});
+
+describe("accounts that need attention", () => {
+  const account = { id: "a1", service: "gmail", displayName: "Gmail", iconUrl: null, label: "Work", scope: "personal" as const, canManage: true, manager: null };
+  const render = (locale: "en" | "zh" | "pt-BR" | "de", accounts: Parameters<typeof ExpiredAccounts>[0]["accounts"]) => renderToStaticMarkup(
+    <LocaleProvider initialLocale={locale}><ExpiredAccounts accounts={accounts} loading={null} onReconnect={() => {}} /></LocaleProvider>,
+  );
+
+  it("says who can reconnect each account and offers the button only to them", () => {
+    for (const [who, text, button] of [
+      [{}, "Only you can reconnect it", true],
+      [{ canManage: false, manager: "Olivia" }, "Olivia can reconnect it", false],
+      [{ scope: "team" }, "You or a team admin can reconnect it", true],
+      [{ scope: "team", canManage: false, manager: "Olivia" }, "Olivia or a team admin can reconnect it", false],
+      [{ scope: "team", canManage: false }, "A team admin can reconnect it", false],
+    ] as const) {
+      const html = render("en", [{ ...account, ...who }]);
+      assert.match(html, />Needs attention</);
+      assert.match(html, /href="\/connector\/gmail\/a1"/);
+      assert.ok(html.includes(text), text);
+      assert.equal(/<button[^>]*>Reconnect</.test(html), button, text);
+    }
+  });
+
+  it("is translated", () => {
+    for (const [locale, title, who] of [
+      ["zh", "需要处理", "只有你能重新连接"], ["pt-BR", "Requer atenção", "Só você pode reconectar"], ["de", "Handlungsbedarf", "Nur Sie können es erneut verbinden"],
+    ] as const) {
+      const html = render(locale, [account]);
+      assert.ok(html.includes(title) && html.includes(who), locale);
+    }
+  });
+
+  it("sits above the tabs, outside the search and category filters", () => {
+    const source = fs.readFileSync(path.join(componentsDir, "connector-view.tsx"), "utf8");
+    assert.ok(source.indexOf("<NeedsAttention") > 0 && source.indexOf("<NeedsAttention") < source.indexOf("<TabsList"));
   });
 });
 

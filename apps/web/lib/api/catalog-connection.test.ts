@@ -2223,6 +2223,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     assert.deepEqual(await listConnectorCatalog(actor()), {
       runtime: "unconfigured",
       canManage: true,
+      expired: [],
       categories: [],
       services: [],
     });

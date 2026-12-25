@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 0bf6483a3a94
+source: 39cc9d519d2f
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen N
 
 ## Verfügbarkeit und Voraussetzungen
 
-Unter **Integrationen** zählen **Alle** und **Verbunden** aktive Konten pro Dienst und Typ. Öffnen Sie den Dienst für Status und Herkunft. Gruppensummen enthalten auch **Verbindet neu…** und **Anmeldung abgelaufen**.
+Unter **Integrationen** zählen **Alle** und **Verbunden** aktive Konten pro Dienst und Typ. Öffnen Sie den Dienst für Status und Herkunft. Gruppensummen enthalten auch **Verbindet neu…** und **Anmeldung abgelaufen**. Oben listet **Handlungsbedarf** abgelaufene Konten und wer sie neu verbinden kann. Waka [benachrichtigt](email-notifications.md) auch den Inhaber, bei Teamkonten die Admins.
 
 Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre eigenen und verlieren externen Zugriff. Bei externen Berechtigungen können nur Admins im Chat oder unter **Zugriff** die Option **In externen Kanälen erlauben** ein- oder ausschalten (Standard aus, Kennzeichen **External**).
 

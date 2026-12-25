@@ -1094,12 +1094,12 @@ export async function startCatalogOAuth(
   actor: OrgActor,
   service: string,
   target: ConnectionTarget,
-  options: { fromChat?: boolean; fromApp?: boolean; fromToolsPage?: boolean } = {},
+  options: { fromChat?: boolean; fromApp?: boolean; /** One of our pages, which it goes back to. */ fromPage?: "tools_page" | "start" } = {},
 ): Promise<{ ok: true; authorizationUrl: string; connectionRequestId: string; connectionId: string; attemptId: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
   const checked = await checkTarget(actor, service, target);
   if (!checked.ok) return checked;
-  const origin = canonicalConnectorReturnUri(options.fromChat || options.fromToolsPage ? "/connect/callback" : options.fromApp ? "/connect/app" : "/connector/callback");
+  const origin = canonicalConnectorReturnUri(options.fromChat || options.fromPage ? "/connect/callback" : options.fromApp ? "/connect/app" : "/connector/callback");
   if (!origin.ok) return catalogSetupFailure(actor, 500, origin.error);
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
@@ -1154,7 +1154,7 @@ export async function startCatalogOAuth(
       return { ok: false, status: 409, error: "connection_changed" };
     }
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : options.fromApp ? "app" : options.fromToolsPage ? "tools_page" : "console",
+      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromPage ?? (options.fromChat ? "chat" : options.fromApp ? "app" : "console"),
     });
     return {
       ok: true,

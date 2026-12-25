@@ -1,13 +1,16 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { listSignInServices } from "@/lib/api/catalog-connection";
-import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect, readToolsLink } from "@/lib/api/chat-connect";
+import { connectServiceLook, listSignInServices } from "@/lib/api/catalog-connection";
+import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect, readHandoffLink, readToolsLink } from "@/lib/api/chat-connect";
 import { isOrgAdminRole } from "@/lib/api/org-role";
+import { START_PATH } from "@/lib/auth/post-auth-destination";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
+import { openHandoffLink } from "@/lib/connect-link";
 import { ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
+import { isStartUpdate } from "@/lib/start-updates";
 
-import { ConnectRequestView } from "../connect-view";
+import { ConnectRequestView, HandoffView } from "../connect-view";
 import { ToolsView } from "../tools-view";
 
 export const dynamic = "force-dynamic";
@@ -15,17 +18,25 @@ export const dynamic = "force-dynamic";
 /**
  * A chat sign-in link. Read-only for anyone but the person it is for: link previews fetch it, so only the form's POST
  * starts anything. With nothing to choose, that person, signed in, goes straight on to the sign-in (checked on the
- * server, so a link scanner that runs scripts still only sees this page). A tools link shows the services to pick from.
+ * server, so a link scanner that runs scripts still only sees this page). A tools link shows the services to pick from. A
+ * handoff link names the member it signs in and what they connect.
  */
 export default async function ConnectPage({
   params,
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ stay?: string; taken?: string | string[]; scope?: string | string[]; name?: string | string[]; failed?: string | string[] }>;
+  searchParams: Promise<{ stay?: string; taken?: string | string[]; scope?: string | string[]; name?: string | string[]; failed?: string | string[]; update?: string | string[]; service?: string | string[] }>;
 }) {
   const { token } = await params;
-  const { stay, taken, scope, name, failed } = await searchParams;
+  const { stay, taken, scope, name, failed, update, service } = await searchParams;
+  if (openHandoffLink(token, 0)) {
+    const handoff = await readHandoffLink(token);
+    const look = typeof service === "string" ? await connectServiceLook(service) : null;
+    // Whoever used it is signed in by now, and anyone else can sign in there.
+    if (!handoff || !look || typeof update !== "string" || !isStartUpdate(update)) redirect(START_PATH);
+    return <HandoffView token={token} memberName={handoff.member.name} update={update} service={{ id: String(service), ...look }} />;
+  }
   const tools = await readToolsLink(token);
   if (tools) {
     const services = await listSignInServices(tools.link.orgId, tools.actor);

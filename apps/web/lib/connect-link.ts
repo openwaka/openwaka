@@ -1,4 +1,5 @@
 import { openChannelSecret, sealChannelSecret } from "@waka/db";
+import { randomUUID } from "node:crypto";
 
 import { appBaseURL } from "./auth/origin";
 import { SERVICE_ID_RE } from "./connector-connect-mode";
@@ -90,6 +91,13 @@ export type ToolsLink = { orgId: string; slackTeamId: string; slackUserId: strin
 /** People answer an invitation days later, and come back to connect another tool. */
 const TOOLS_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * A member's start pages in another browser: an app such as Instagram opens its links in one where Google signs nobody in.
+ * The phone's own browser does not know the member, so the link (`/connect/<token>`) also signs them in there. It does so
+ * once, and not after they sign out where it was made.
+ */
+export type HandoffLink = { id: string; /** The session it was made in. */ sessionId: string; expiresAt: number };
+
 /** The button of a Slack invitation that opens the person's tools link. */
 export const SLACK_INVITATION_ACTION_ID = "waka_invitation:open";
 
@@ -157,6 +165,15 @@ export function openToolsLink(token: string, now = Date.now()): ToolsLink | null
   return { orgId, slackTeamId, slackUserId, name, expiresAt };
 }
 
+export function openHandoffLink(token: string, now = Date.now()): HandoffLink | null {
+  const value = open("handoff-link", token);
+  if (!value) return null;
+  const { id, sessionId, expiresAt } = value;
+  if (typeof id !== "string" || !ID_RE.test(id) || typeof sessionId !== "string" || !ID_RE.test(sessionId) ||
+      typeof expiresAt !== "number" || expiresAt <= now) return null;
+  return { id, sessionId, expiresAt };
+}
+
 /** The address of a sealed link. Null when the deployment has no public origin to build it from. */
 function connectUrl(token: string, env: Record<string, string | undefined>): string | null {
   const base = appBaseURL(env) ?? (env.NODE_ENV === "production" ? undefined : "http://localhost:3000");
@@ -176,6 +193,11 @@ export function connectLinkUrl(link: ConnectLink, env: Record<string, string | u
 /** The link to the page where a person of the Slack workspace connects their tools. */
 export function toolsLinkUrl(link: Omit<ToolsLink, "expiresAt">, env: Record<string, string | undefined> = process.env): string | null {
   return connectUrl(sealToolsLink({ ...link, expiresAt: Date.now() + TOOLS_LINK_TTL_MS }), env);
+}
+
+/** The link on which a member goes on in the phone's own browser. */
+export function handoffLinkUrl(sessionId: string, env: Record<string, string | undefined> = process.env): string | null {
+  return connectUrl(seal("handoff-link", { id: randomUUID(), sessionId, expiresAt: Date.now() + CONNECT_LINK_TTL_MS } satisfies HandoffLink), env);
 }
 
 export function sealConnectAttempt(attempt: ConnectAttempt): string {

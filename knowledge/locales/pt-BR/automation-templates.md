@@ -2,7 +2,7 @@
 id: automation-templates
 title: Modelos de automação
 summary: Escolha uma rotina pronta, conecte ou pule as ferramentas sugeridas e termine de configurar uma automação pessoal ou da equipe no chat.
-source: 1736c5fba0a6
+source: 479977098d36
 ---
 
 ## O que faz
@@ -20,6 +20,8 @@ Qualquer pessoa pode explorar a galeria. Depois de entrar, qualquer membro pode 
 3. Conecte cada ferramenta sugerida em outra aba e volte para verificar a conexão. Você pode escolher Pular esta ferramenta. Peça a um administrador para conectar uma conta da equipe.
 4. Escolha Configurar automação e Continuar no chat web. Revise e envie o rascunho. Se aparecer Abrir no Slack, você também pode copiar o texto e enviá-lo em uma mensagem direta ao Waka no Slack.
 5. Informe as fontes, o horário e o destino dos resultados. Confira o fuso horário, quem pode ver a automação e as instruções antes de aprovar. Gerencie a automação salva em [Automações](scheduled-tasks.md).
+
+Quem chega por um dos nossos anúncios tem um caminho mais curto. Entre nessa página e escolha um resumo da manhã, como visitas ao site, e-mails a responder ou preços dos concorrentes. Se ele precisar de uma ferramenta, entre ali com a sua própria conta. O Waka mostra o primeiro relatório na página ou faz antes uma pergunta no chat web. Escolha Ver aqui todo dia para recebê-lo no chat web às 8:30. Alguns chegam às segundas. Depois você pode mudar o horário ou desativar. O Google não permite entrar dentro de apps como o Instagram. Nesse caso, escolha Abrir no Safari ou copie o link para o navegador. Admins com o Slack conectado podem então escolher colegas, e o Waka envia uma mensagem a cada um.
 
 ## Limites
 

@@ -6,11 +6,12 @@ import { after, test, type TestContext } from "node:test";
 
 import { placeholderEmail } from "../../agent/lib/slack-member";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
-import { sealToolsLink } from "../connect-link";
+import { getAuth, resetAuthForTests } from "../auth/auth";
+import { handoffLinkUrl, sealToolsLink } from "../connect-link";
 import { invalidateSlackConnections } from "../slack-connection";
 import { listSignInServices, saveOAuthApplication, setOomolProjectClientForTests, setOomolTeamClientForTests } from "./catalog-connection";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
-import { finishChatConnect, readToolsLink, setConnectCallbackDeliveryForTests, startChatConnect } from "./chat-connect";
+import { finishChatConnect, readHandoffLink, readToolsLink, setConnectCallbackDeliveryForTests, startChatConnect } from "./chat-connect";
 
 const ORIGIN = "http://localhost:3000";
 
@@ -151,4 +152,69 @@ test("the link ends with a removal from the team, and with the team's Slack conn
   assert.equal(await shown(), null);
   assert.equal(location(await press("github")), "/connect/done?state=expired");
   assert.equal(await members(), 1);
+});
+
+/** The admin of the team, signed in, on the pages that follow an ad. */
+async function setupStart(t: TestContext) {
+  const { orgId, userId, catalog, accounts, comeBack } = await setup(t);
+  process.env.BETTER_AUTH_SECRET ??= "local-test-secret-at-least-32-chars";
+  resetAuthForTests();
+  const { headers } = await (await getAuth()).api.signInSlackInstaller({
+    headers: new Headers(), body: { provider: "slack", account: { userId }, organizationId: orgId }, returnHeaders: true,
+  });
+  const cookie = sessionCookie(headers.getSetCookie());
+  const readSession = async (value: string) => (await getAuth()).api.getSession({ headers: new Headers({ cookie: value }) });
+  const session = (await readSession(cookie))!.session;
+  const press = (form: Record<string, string>, browser = cookie) => startChatConnect(new Request(`${ORIGIN}/api/connect/start`, {
+    method: "POST", headers: { origin: ORIGIN, cookie: browser }, body: new URLSearchParams(form),
+  }));
+  return { orgId, userId, catalog, accounts, comeBack, readSession, session, press };
+}
+const sessionCookie = (cookies: string[]) => cookies.find((value) => value.includes("session_token="))?.split(";")[0] ?? "";
+
+test("a member connects what their first update needs, and comes back to that update", async (t) => {
+  const { userId, catalog, accounts, comeBack, press } = await setupStart(t);
+  const form = { update: "shipped", service: "github" };
+  assert.equal(location(await press(form, "")), "/login?next=%2Fstart");
+  assert.equal(location(await press({ ...form, update: "//evil.example" })), "/start");
+
+  const refused = await press(form);
+  assert.match(location(refused), atProvider);
+  catalog.setConnectionRequest((await accounts())[0]!.connectionRequestId!, { status: "failed" });
+  assert.equal(location(await comeBack(refused)), "/start/shipped?failed=github");
+
+  const started = await press(form);
+  const [pending] = await accounts();
+  catalog.markConnected(pending!.connectionRequestId!, "app_start");
+  assert.equal(location(await comeBack(started)), "/start/shipped");
+  assert.deepEqual((await accounts()).map((account) => account.owner?.userId), [userId], "only the member can use it");
+  assert.equal(location(await press(form)), "/start/shipped", "nothing left to connect");
+});
+
+test("a handoff link signs the member in to one other browser, and only while the first one is signed in", async (t) => {
+  const { orgId, userId, readSession, session, press } = await setupStart(t);
+  await db.update(tables.session).set({ createdAt: new Date("2026-01-02T03:04:05Z") }).where(eq(tables.session.id, session.id));
+  const newLink = () => new URL(handoffLinkUrl(session.id)!).pathname.split("/").at(-1)!;
+  const form = { update: "shipped", service: "github" };
+
+  const token = newLink();
+  assert.equal((await readHandoffLink(token))?.member.userId, userId);
+  const started = await press({ ...form, token }, "");
+  assert.match(location(started), atProvider, "reading the link did not use it up");
+  const there = await readSession(sessionCookie(started.headers.getSetCookie()));
+  assert.equal(there?.user.id, userId);
+  assert.equal(there.session.activeOrganizationId, orgId);
+  assert.notEqual(there.session.id, session.id);
+  assert.equal(there.session.createdAt.toISOString(), "2026-01-02T03:04:05.000Z", "going on is not a recent sign-in");
+
+  const refused = async (used: string) => {
+    assert.equal(await readHandoffLink(used), null);
+    const response = await press({ ...form, token: used }, "");
+    assert.equal(location(response), "/start");
+    assert.deepEqual(response.headers.getSetCookie(), []);
+  };
+  await refused(token);
+  const unused = newLink();
+  await db.delete(tables.session).where(eq(tables.session.id, session.id));
+  await refused(unused);
 });

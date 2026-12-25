@@ -1433,6 +1433,20 @@
     "experts": {
       "title": "Waka partner program · OpenWaka",
       "description": "Explore the Waka partner program. Estimate commissions on Team plans and top-ups, see how to refer a client by email and check payout rules."
+    },
+    "ads": {
+      "shops": {
+        "title": "Yesterday’s visitors, in Slack by 8:30 · Waka",
+        "description": "Waka reads your Google Analytics every morning and posts what changed in Slack. Then it helps your team act on it."
+      },
+      "agencies": {
+        "title": "Every client site, checked by 8:30 · Waka",
+        "description": "Waka checks the Google Analytics of your client sites every morning and posts what changed in Slack."
+      },
+      "software": {
+        "title": "What shipped, in Slack by 8:30 · Waka",
+        "description": "Waka reads your GitHub and posts in Slack what your team finished and what still waits for a review."
+      }
     }
   },
   "AdConsent": {
@@ -1611,6 +1625,61 @@
       "note": "Fill in client details in your email app. Downloading the template doesn’t register a referral.",
       "subject": "Waka referral · [Company name]",
       "body": "Hello Waka partner team,\n\nI’d like to refer a new client who hasn’t paid yet.\n\nCompany  [Company name]\nRegistration email  [Email address]\nContact  [Contact name]\n\nPlease confirm eligibility and the time you approved the referral. Thank you."
+    }
+  },
+  "Ads": {
+    "sample": "Example",
+    "body": "Waka posts the numbers and helps your whole team act on them.",
+    "slack": "Continue with Slack",
+    "more": "Other ways to sign in",
+    "ways": {
+      "email": {
+        "name": "Email",
+        "label": "Continue with email"
+      },
+      "microsoft": {
+        "name": "Teams",
+        "label": "Continue with Microsoft Teams"
+      },
+      "google": {
+        "name": "Google",
+        "label": "Continue with Google"
+      }
+    },
+    "legal": "By continuing, you agree to the <terms>Terms</terms> and <privacy>Privacy Policy</privacy>",
+    "leave": {
+      "title": "Open in {browser}",
+      "inside": "Google doesn’t allow sign-in inside {app}.",
+      "insideOther": "Google doesn’t allow sign-in inside this app.",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "close": "Close"
+    },
+    "pages": {
+      "shops": {
+        "headline": "Yesterday’s visitors, in Slack by 8:30",
+        "channel": "daily-numbers",
+        "result": "2,140 visitors, 8% more",
+        "detail": "460 looked at winter blankets",
+        "person": "Mia",
+        "reply": "Featuring them now"
+      },
+      "agencies": {
+        "headline": "Every client site, checked by 8:30",
+        "channel": "client-sites",
+        "result": "Harbor Dental is down 18%",
+        "detail": "The other 5 sites are steady",
+        "person": "Priya",
+        "reply": "Looking into Harbor now"
+      },
+      "software": {
+        "headline": "What shipped, in Slack by 8:30",
+        "channel": "engineering",
+        "result": "14 changes last week",
+        "detail": "A checkout fix still needs a review",
+        "person": "Sam",
+        "reply": "On it, reviewing now"
+      }
     }
   }
 }

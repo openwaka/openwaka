@@ -1433,6 +1433,20 @@
     "experts": {
       "title": "Waka-Partnerprogramm · OpenWaka",
       "description": "Das Waka-Partnerprogramm. Berechnen Sie Provisionen für Team-Tarife und Aufladungen und erfahren Sie, wie Sie Kunden per E-Mail anmelden."
+    },
+    "ads": {
+      "shops": {
+        "title": "Die Besucher von gestern in Slack · Waka",
+        "description": "Waka liest jeden Morgen Ihr Google Analytics, postet in Slack, was sich geändert hat, und hilft Ihrem Team weiter."
+      },
+      "agencies": {
+        "title": "Jede Kundenwebsite, bis 8:30 geprüft · Waka",
+        "description": "Waka prüft jeden Morgen Google Analytics für die Websites Ihrer Kunden und postet Änderungen in Slack."
+      },
+      "software": {
+        "title": "Was Ihr Team geschafft hat, in Slack · Waka",
+        "description": "Waka liest Ihr GitHub und postet in Slack, was Ihr Team fertiggestellt hat und was noch auf ein Review wartet."
+      }
     }
   },
   "AdConsent": {
@@ -1611,6 +1625,61 @@
       "note": "Tragen Sie die Kundendaten in Ihrem E-Mail-Programm ein. Der Download meldet keinen Kunden an.",
       "subject": "Kundenempfehlung für Waka · [Firmenname]",
       "body": "Hallo Waka-Partnerteam,\n\nich möchte einen Neukunden anmelden, der bisher noch nicht bezahlt hat.\n\nFirma  [Firmenname]\nE-Mail-Adresse der Registrierung  [E-Mail-Adresse]\nAnsprechperson  [Name]\n\nBitte prüfen Sie die Voraussetzungen und bestätigen Sie mir den Zeitpunkt der Zuordnung. Vielen Dank."
+    }
+  },
+  "Ads": {
+    "sample": "Beispiel",
+    "body": "Waka postet die Zahlen und hilft Ihrem ganzen Team, etwas daraus zu machen.",
+    "slack": "Mit Slack fortfahren",
+    "more": "Weitere Anmeldearten",
+    "ways": {
+      "email": {
+        "name": "E-Mail",
+        "label": "Mit E-Mail fortfahren"
+      },
+      "microsoft": {
+        "name": "Teams",
+        "label": "Mit Microsoft Teams fortfahren"
+      },
+      "google": {
+        "name": "Google",
+        "label": "Mit Google fortfahren"
+      }
+    },
+    "legal": "Mit dem Fortfahren stimmen Sie den <terms>Nutzungsbedingungen</terms> und der <privacy>Datenschutzerklärung</privacy> zu",
+    "leave": {
+      "title": "In {browser} öffnen",
+      "inside": "Google erlaubt keine Anmeldung innerhalb von {app}.",
+      "insideOther": "Google erlaubt keine Anmeldung innerhalb dieser App.",
+      "copy": "Link kopieren",
+      "copied": "Link kopiert",
+      "close": "Schließen"
+    },
+    "pages": {
+      "shops": {
+        "headline": "Die Besucher von gestern, bis 8:30 in Slack",
+        "channel": "tageszahlen",
+        "result": "2.140 Besucher, 8 % mehr",
+        "detail": "460 sahen sich Winterdecken an",
+        "person": "Mia",
+        "reply": "Ich stelle sie nach vorn"
+      },
+      "agencies": {
+        "headline": "Jede Kundenwebsite, bis 8:30 geprüft",
+        "channel": "kundenwebsites",
+        "result": "Harbor Dental: 18 % weniger",
+        "detail": "Die anderen 5 Websites sind stabil",
+        "person": "Priya",
+        "reply": "Ich sehe mir Harbor an"
+      },
+      "software": {
+        "headline": "Was Ihr Team geschafft hat, bis 8:30 in Slack",
+        "channel": "entwicklung",
+        "result": "14 Änderungen letzte Woche",
+        "detail": "Eine Korrektur wartet auf Review",
+        "person": "Sam",
+        "reply": "Übernehme ich, bin dran"
+      }
     }
   }
 }

@@ -10,7 +10,7 @@ import { z } from "zod";
  * session cookie is signed as everywhere else.
  *
  * Server-only: it has no path and never reaches the HTTP router. It trusts its input, so the caller must have checked the
- * installer with Slack (`slack-oauth.ts`).
+ * installer with Slack (`slack-oauth.ts`), or the link with which a member goes on in another browser (`chat-connect.ts`).
  */
 export function slackInstallerPlugin() {
   return {
@@ -23,7 +23,7 @@ export function slackInstallerPlugin() {
           /** Names the sign-up method for `waka_signed_up` (auth.ts); this endpoint has no provider callback path. */
           provider: z.literal("slack"),
           account: z.union([
-            z.object({ userId: z.string() }),
+            z.object({ userId: z.string(), /** Signed in before, in another browser: this is not a recent sign-in then. */ signedInAt: z.date().optional() }),
             z.object({ email: z.string(), name: z.string(), timeZone: z.string().nullable(), locale: z.string().nullable() }),
           ]),
           organizationId: z.string().optional(),
@@ -42,7 +42,8 @@ export function slackInstallerPlugin() {
           if (organizationId) await internalAdapter.updateSession(current.session.token, active);
           return { userId: user.id, newSessionToken: null };
         }
-        const session = await internalAdapter.createSession(user.id, false, active);
+        const signedInAt = "userId" in account ? account.signedInAt : undefined;
+        const session = await internalAdapter.createSession(user.id, false, { ...active, ...(signedInAt ? { createdAt: signedInAt } : {}) });
         await setSessionCookie(ctx, { session, user }, false);
         return { userId: user.id, newSessionToken: session.token };
       }),

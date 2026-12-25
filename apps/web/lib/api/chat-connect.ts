@@ -6,7 +6,9 @@ import { createHash } from "node:crypto";
 import { resolveSlackMember } from "../../agent/lib/slack-member";
 import { appBaseURL } from "../auth/origin";
 import { canLinkChat, isTeamPlaceholderEmail } from "../auth/placeholder-email";
+import { loginHref, START_PATH } from "../auth/post-auth-destination";
 import { ensureActiveOrganization, resolveRequestUserId } from "../auth/session-user";
+import { signInInstaller } from "../auth/slack-installer";
 import { slackConfigured } from "../chat-apps";
 import {
   deliverChatConnectCallback,
@@ -21,18 +23,21 @@ import {
   isChatAppChannel,
   openConnectAttempt,
   openConnectLink,
+  openHandoffLink,
   openToolsLink,
   sealConnectAttempt,
   type CallbackDelivery,
   type ConnectAttempt,
   type ConnectLink,
   type ConnectScope,
+  type HandoffLink,
   type ToolsLink,
 } from "../connect-link";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
+import { isStartUpdate, updateHref } from "../start-updates";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
 import { chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
-import type { OrgActor } from "./org-context";
+import { currentMember, findCurrentMember, type OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 import { startSlackOAuth } from "./slack-oauth";
 
@@ -40,7 +45,8 @@ import { startSlackOAuth } from "./slack-oauth";
  * The two server steps of a chat sign-in link. GET /connect/<token> only shows what the link is for (link previews
  * fetch it). POST /api/connect/start starts the sign-in, and GET /connect/callback settles it and resumes the chat.
  * When the browser is signed in as the person the link is for, the page skips itself through GET /api/connect/start.
- * A tools link takes the same steps, except that the person picks the service and comes back to the same page.
+ * A tools link takes the same steps, except that the person picks the service and comes back to the same page. So does a
+ * member who connects what their first update needs, with no link (`/start`) or with one that goes on in another browser.
  */
 
 type DoneState =
@@ -85,22 +91,24 @@ function sameOrigin(request: Request): boolean {
 
 /**
  * A link is used once: the first start or account choice claims it until it expires, so a second click can neither
- * add another account nor restart (and revoke) a reconnect that just finished. Keyed by eve's callback, one per sign-in.
+ * add another account nor restart (and revoke) a reconnect that just finished. Keyed by eve's callback, one per sign-in,
+ * or by the ID of a link that goes on in another browser.
  */
 const LINK_PREFIX = "connect-link";
+type OnceLink = Pick<ConnectLink, "callbackUrl" | "expiresAt"> | HandoffLink;
 
-function linkKey(link: ConnectLink): string {
-  return createHash("sha256").update(link.callbackUrl).digest("hex");
+function linkKey(link: OnceLink): string {
+  return createHash("sha256").update("id" in link ? link.id : link.callbackUrl).digest("hex");
 }
 
-async function linkUsed(link: ConnectLink): Promise<boolean> {
+async function linkUsed(link: OnceLink): Promise<boolean> {
   const rows = await db.execute<{ used: number }>(sql`
     SELECT 1 AS used FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${linkKey(link)}
   `, "objects");
   return rows.length > 0;
 }
 
-async function claimLink(link: ConnectLink): Promise<boolean> {
+async function claimLink(link: OnceLink): Promise<boolean> {
   // Claims of expired links are no longer needed: an expired link is refused before it is read here.
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND expires_at <= now()`);
   const rows = await db.execute<{ claimed: number }>(sql`
@@ -224,6 +232,8 @@ export async function startChatConnect(request: Request): Promise<Response> {
   const use = form.get("use");
   const label = form.get("label");
   const scope = form.get("scope");
+  const update = form.get("update");
+  if (typeof update === "string") return startForUpdate(request, update, form.get("service"), token);
   if (typeof token !== "string") return redirect(donePath("expired"));
   if (openToolsLink(token)) return startFromToolsLink(token, form.get("service"));
   const sessionUserId = await resolveRequestUserId(request);
@@ -336,8 +346,8 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
   });
 }
 
-function goToSignIn(authorizationUrl: string, attempt: ConnectAttempt): Response {
-  return redirect(authorizationUrl, [attemptCookie(connectCookieName(attempt.connectionId), sealConnectAttempt(attempt), CONNECT_LINK_TTL_MS / 1000)]);
+function goToSignIn(authorizationUrl: string, attempt: ConnectAttempt, cookies: string[] = []): Response {
+  return redirect(authorizationUrl, [...cookies, attemptCookie(connectCookieName(attempt.connectionId), sealConnectAttempt(attempt), CONNECT_LINK_TTL_MS / 1000)]);
 }
 
 type ToolsLinkRead = {
@@ -374,33 +384,66 @@ export async function readToolsLink(token: string, join = false): Promise<ToolsL
   };
 }
 
-/** One account per service: a page left open does not add a second one, and an expired login is signed in to again. */
-async function startFromToolsLink(token: string, service: FormDataEntryValue | null): Promise<Response> {
-  if (typeof service !== "string") return redirect(donePath("expired"));
-  const page = `/connect/${token}`;
-  const failed = () => redirect(`${page}?${new URLSearchParams({ failed: service })}`);
-  let read: ToolsLinkRead | null;
-  try {
-    read = await readToolsLink(token, true);
-  } catch {
-    return failed();
-  }
-  if (!read?.actor) return redirect(donePath("expired"));
-  const { organizationId, userId, memberId } = read.actor;
+const failedPath = (page: string, service: string) => `${page}?${new URLSearchParams({ failed: service })}`;
+
+/**
+ * Signs a member in to a service for their own use, and comes back to `page`. One account per service: a page left open
+ * does not add a second one, and an expired login is signed in to again.
+ */
+async function startOwnAccount(actor: OrgActor & { memberId: string }, service: string, page: string, fromPage: "tools_page" | "start", cookies?: string[]): Promise<Response> {
+  const { organizationId, userId, memberId } = actor;
   const accounts = await db.query.connection.findMany({
     where: { ...visibleConnectionWhere(organizationId, userId, "personal"), provider: service, accountLabel: { isNotNull: true } },
     orderBy: { createdAt: "asc", id: "asc" },
   });
-  if (accounts.some((account) => connectionAccountStatus(account, new Date()) === "active")) return redirect(page);
-  const started = await startCatalogOAuth(read.actor, service, { scope: "personal", connectionId: accounts[0]?.id }, { fromToolsPage: true });
-  if (!started.ok) return failed();
+  if (accounts.some((account) => connectionAccountStatus(account, new Date()) === "active")) return redirect(page, cookies);
+  const started = await startCatalogOAuth(actor, service, { scope: "personal", connectionId: accounts[0]?.id }, { fromPage });
+  if (!started.ok) return redirect(failedPath(page, service), cookies);
   return goToSignIn(started.authorizationUrl, {
     orgId: organizationId, userId, memberId, service, scope: "personal", returnTo: page,
     connectionId: started.connectionId,
     attemptId: started.attemptId,
     requestId: started.connectionRequestId,
     expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
+  }, cookies);
+}
+
+async function startFromToolsLink(token: string, service: FormDataEntryValue | null): Promise<Response> {
+  if (typeof service !== "string") return redirect(donePath("expired"));
+  const page = `/connect/${token}`;
+  let read: ToolsLinkRead | null;
+  try {
+    read = await readToolsLink(token, true);
+  } catch {
+    return redirect(failedPath(page, service));
+  }
+  return read?.actor ? startOwnAccount(read.actor, service, page, "tools_page") : redirect(donePath("expired"));
+}
+
+/** Who goes on with a handoff link. Null once it was used or expired, or once the browser it was made in signed out. */
+export async function readHandoffLink(token: string) {
+  const link = openHandoffLink(token);
+  if (!link || await linkUsed(link)) return null;
+  const session = await db.query.session.findFirst({
+    where: { id: link.sessionId, expiresAt: { gt: new Date() } },
+    columns: { userId: true, activeOrganizationId: true, createdAt: true },
   });
+  const member = session && await findCurrentMember(session.userId, session.activeOrganizationId);
+  return member ? { link, member, signedInAt: session.createdAt } : null;
+}
+
+/** The first update of a member needs a service. In a browser that does not know them yet, a handoff link signs them in as well. */
+async function startForUpdate(request: Request, update: string, service: FormDataEntryValue | null, token: FormDataEntryValue | null): Promise<Response> {
+  if (!isStartUpdate(update) || typeof service !== "string") return redirect(START_PATH);
+  if (typeof token !== "string") {
+    const member = await currentMember(request);
+    return member ? startOwnAccount(member, service, updateHref(update), "start") : redirect(loginHref(START_PATH));
+  }
+  const handoff = await readHandoffLink(token);
+  if (!handoff || !await claimLink(handoff.link)) return redirect(START_PATH);
+  const { member, signedInAt } = handoff;
+  const { cookies } = await signInInstaller(request, { userId: member.userId, signedInAt }, member.organizationId);
+  return startOwnAccount(member, service, updateHref(update), "start", cookies);
 }
 
 function readCookies(request: Request): [string, string][] {
@@ -443,7 +486,7 @@ export async function finishChatConnect(request: Request): Promise<Response> {
     }
     cleared.push(attemptCookie(name, "", 0));
     if (attempt.returnTo !== undefined) {
-      if (result.state === "failed") show(2, `${attempt.returnTo}?${new URLSearchParams({ failed: attempt.service })}`);
+      if (result.state === "failed") show(2, failedPath(attempt.returnTo, attempt.service));
       else show(3, attempt.returnTo);
       continue;
     }

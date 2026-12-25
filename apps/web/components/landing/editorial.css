@@ -131,3 +131,14 @@
 }
 .task-cover .task-art { width: 79%; }
 .group:hover .task-cover { border-color: var(--blue); background: #fffdf7; }
+/* An ad's page fills what the ad consent above it leaves of the screen, so its buttons stay in view. */
+body:has(> .ad-page) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+.ad-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}

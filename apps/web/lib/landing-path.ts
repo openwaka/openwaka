@@ -20,6 +20,10 @@ export function isEasternVisitor(now = new Date()) {
 export const SOLUTION_PAGES = ["agencies", "ecommerce", "small-business"] as const;
 export type SolutionPageId = (typeof SOLUTION_PAGES)[number];
 
+/** Where ads lead (`/for/<page>`), one page for each kind of company. Search engines do not list them. */
+export const AD_PAGES = ["shops", "agencies", "software"] as const;
+export type AdPageId = (typeof AD_PAGES)[number];
+
 /** The product page's path in English: how Waka works. It has no subpages; the old task pages redirect (next.config.ts). */
 export const PRODUCT_OVERVIEW = "/product";
 
@@ -41,6 +45,10 @@ export const INFO_PATHS = [PRIVACY_PATH, TERMS_PATH, SUPPORT_PATH, SECURITY_PATH
 
 export function solutionHref(page: SolutionPageId): `/solutions/${SolutionPageId}` {
   return `/solutions/${page}`;
+}
+
+export function adHref(page: AdPageId): `/for/${AdPageId}` {
+  return `/for/${page}`;
 }
 
 export function isSolutionPage(value: unknown): value is SolutionPageId {

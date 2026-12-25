@@ -435,6 +435,30 @@ test("an install that the native client opened gives its member a team, and ends
   assert.deepEqual(await teamsOf(userId), [{ organizationId: (await connection())?.organizationId, role: "admin" }]);
 });
 
+test("an install from an ad's page goes on to the first update, whoever installs and whatever Slack answers", async (t) => {
+  const fromAd = "?from=start";
+  // Signed in with another method first: the page then adds Waka to Slack for the team they have.
+  slackApi(t, { team: { id: "TADMIN", name: "Admin Workspace" } });
+  const userId = await addUser(newEmail("ad-admin"));
+  const teamId = await addTeam(userId);
+  const cookie = await signedIn(userId, teamId);
+  assert.equal((await finish(await start(cookie, fromAd), { cookie, query: { error: "access_denied" } })).path, "/start?slack=denied");
+  assert.equal((await finish(await start(cookie, fromAd), { cookie })).path, "/start?slack=connected");
+  assert.equal((await db.query.slackConnection.findFirst({ where: { slackTeamId: "TADMIN" } }))?.organizationId, teamId);
+  t.mock.restoreAll();
+
+  slackApi(t, { email: newEmail("ad") });
+  const events = captureProductEvents(t);
+  assert.equal((await finish(await start("", fromAd), { query: { error: "access_denied" } })).path, "/login?next=%2Fstart&slack=denied");
+  for (const name of ["waka_connection_started", "waka_connection_failed"]) {
+    const event = await events.next();
+    assert.deepEqual([event.event, event.properties.entry_point], [name, "start"]);
+  }
+  const visitor = await finish(await start("", fromAd));
+  assert.equal(visitor.path, "/start?slack=connected");
+  assert.ok((await readSession(visitor.sessionCookie))?.session.activeOrganizationId);
+});
+
 test("a deployment that already hosts its one team creates no account and no second team", async (t) => {
   const owner = await addUser(newEmail("only-owner"));
   await addTeam(owner);

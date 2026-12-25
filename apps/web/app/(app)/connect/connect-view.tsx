@@ -126,7 +126,7 @@ function Steps({ items }: { items: string[] }) {
 
 /** A warning note for the cases where the page cannot go on as asked. */
 export function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
+  return <p className="rounded-lg border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
 }
 
 const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam" } as const;
@@ -360,6 +360,38 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
 
         <PanelFooter icon={<ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />}>
           {t("connectOnlyFor", { name: request.memberName })}
+        </PanelFooter>
+      </Panel>
+    </AuthShell>
+  );
+}
+
+/** Where a member goes on from an app's browser. This one does not know them yet: the button signs them in, then opens the service. */
+export function HandoffView({ token, memberName, update, service }: {
+  token: string;
+  memberName: string;
+  update: string;
+  service: { id: string; name: string; iconUrl: string | null };
+}) {
+  const { t } = useLocale();
+  const start = useStartOnce();
+  return (
+    <AuthShell>
+      <StartOnceScript />
+      <Panel>
+        <div className={cn(SECTION, "pt-8 pb-7")}>
+          <Pairing serviceName={service.name} iconUrl={service.iconUrl} />
+          <h1 className="mt-7 text-[26px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance">{t("connectPersonalTitle", { service: service.name })}</h1>
+          <p className="mt-2 text-[14px] text-muted-foreground">{t("connectScopePersonal", { name: memberName })}</p>
+        </div>
+        <form method="post" action="/api/connect/start" onSubmit={start.submitting("sign-in")} className={cn(SECTION, "border-t border-border pt-6 pb-7")}>
+          <input type="hidden" name="token" value={token} />
+          <input type="hidden" name="update" value={update} />
+          <input type="hidden" name="service" value={service.id} />
+          <SignInButton service={service.name} starting={start.starting} />
+        </form>
+        <PanelFooter icon={<ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />}>
+          {t("connectOnlyFor", { name: memberName })}
         </PanelFooter>
       </Panel>
     </AuthShell>

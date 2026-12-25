@@ -16,10 +16,15 @@ const finish = (toolCalls) => ({
 const reply = (id, text) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: text }) + sse({ type: "text-end", id }) + sse(finish(false));
 const toolCall = (id, name, input) => sse({ type: "tool-call", toolCallId: id, toolName: name, input: JSON.stringify(input) }) + sse(finish(true));
 
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
+function messageText(message) {
+  const content = Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
   return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+}
+
+function lastUserText(prompt) {
+  // Mid-turn harness announcements (such as the research grounding check) arrive as trailing user messages.
+  const user = prompt.filter((message) => message.role === "user" && !messageText(message).includes("Grounding check for this research turn")).at(-1);
+  return user ? messageText(user) : "";
 }
 
 function hasToolResult(prompt, toolCallId) {

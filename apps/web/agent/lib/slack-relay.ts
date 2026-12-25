@@ -58,7 +58,7 @@ export async function prepareRelayAnswer(auth: MemberAuth, relayId: string, answ
     const { chat, relay, signal } = open;
     const room = await open.openRoom();
     const inside = room && await open.canOpen(chat.slackUserId, room.isPublic);
-    if (slackUnanswered(signal)) return notSent("unanswered");
+    if ((!room || !inside) && slackUnanswered(signal)) return notSent("unanswered");
     const options: RelayOption[] = room ? ["post_in_thread", "tell_privately"] : ["tell_privately"];
     const message = relayMessage(relay, options[0], answer);
     return message ? relayQuestion(relay, await memberLocale(chat.userId), options, message, !!room && !inside) : notSent("empty");

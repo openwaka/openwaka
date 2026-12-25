@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, tables } from "@waka/db";
+import { setTimeout } from "node:timers/promises";
+import { db, deleteUserDatabaseRecords, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
@@ -43,7 +44,7 @@ async function setup(t: TestContext) {
   const connection = (await db.query.slackConnection.findFirst({ where: { slackTeamId: team } }))!;
   const origin = {
     channel: { is_channel: true, is_private: false, is_shared: false, is_ext_shared: false, is_member: true, is_archived: false } as Record<string, unknown>,
-    members: ["UBOT", "USENDER", ASKER], guests: [] as string[], error: "",
+    members: ["UBOT", "USENDER", ASKER], guests: [] as string[], error: "", limited: false,
     post: (): Response | Promise<Response> => Response.json({ ok: true, channel: ORIGIN, ts: "1798000001.000100" }),
   };
   const calls: { op: string; fields: Record<string, string> }[] = [];
@@ -56,7 +57,7 @@ async function setup(t: TestContext) {
     calls.push({ op, fields });
     if (op === "chat.postMessage") return origin.post();
     if (op === "chat.getPermalink") return Response.json({ ok: true, permalink: LINK });
-    if (op === "users.list") return Response.json({ ok: true, members: ["UBOT", "USENDER", ASKER, "UGUEST"].map(id => (
+    if (op === "users.list") return Response.json(origin.limited ? { ok: false, error: "ratelimited" } : { ok: true, members: ["UBOT", "USENDER", ASKER, "UGUEST"].map(id => (
       { id, team_id: team, is_bot: id === "UBOT", is_restricted: origin.guests.includes(id) })) });
     if (op === "users.info" && origin.guests.includes(fields.user!)) {
       return Response.json({ ok: true, user: { id: fields.user, team_id: team, is_restricted: true, profile: { email } } });
@@ -189,6 +190,34 @@ test("a check that Slack does not answer keeps the question open", async t => {
   assert.equal((await f.press(id, "post_in_thread")).status, "sent");
 });
 
+test("a busy workspace whose members were just confirmed still gets the card", async t => {
+  const f = await setup(t);
+  const id = await f.ask();
+  const options = async () => {
+    const card = await prepareRelayAnswer(f.auth, id, "Yes");
+    return "options" in card ? card.options.map(option => option.id) : card.next;
+  };
+  assert.deepEqual(await options(), BOTH);
+  f.origin.limited = true;
+  assert.deepEqual(await options(), BOTH);
+  f.origin.members.push("UGUEST");
+  assert.match(String(await options()), /Try again in a minute/, "someone who was not confirmed yet");
+});
+
+test("deleting an account takes its open questions with it, and no one else's", async t => {
+  const f = await setup(t);
+  await f.ask();
+  const kept = await f.ask({ asker: { ...f.relay.asker, memberId: f.memberId } });
+  const other = { keyPrefix: "relay-test", cacheKey: randomUUID(), value: "not JSON" };
+  await db.insert(tables.chatStateCache).values(other);
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, other.cacheKey)));
+  await deleteUserDatabaseRecords({
+    userId: f.askerUserId, email: f.askerUserId + "@example.test", waUserIds: [],
+    keptMemberships: [{ organizationId: f.orgId, memberId: f.askerId, waUserId: null }],
+  });
+  assert.deepEqual((await openSlackRelays(f.connection.id, "USENDER")).map(row => row.id), [kept]);
+});
+
 test("nothing is sent once either person is no longer a full member of the team", async t => {
   const f = await setup(t);
   const id = await f.ask();
@@ -254,20 +283,26 @@ test("a clear refusal reopens the question, an unknown result never does", async
   assert.deepEqual(await readSlackRelay(f.connection.id, "USENDER", id), f.relay);
   const timeout = AbortSignal.timeout.bind(AbortSignal);
   t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms === 15_000 ? 20 : ms));
-  for (const [name, respond] of Object.entries({
-    lost: () => Promise.reject(new Error("socket hang up")),
-    unsure: () => Response.json({ ok: false, error: "internal_error" }),
-    hanging: () => new Promise<Response>(() => {}),
-  })) {
+  const hanging = () => new Promise<Response>(() => {});
+  const busy = (wait: string) => () => new Response(null, { status: 429, headers: { "retry-after": wait } });
+  for (const [name, ...responses] of [
+    ["lost", () => Promise.reject(new Error("socket hang up"))],
+    ["unsure", () => Response.json({ ok: false, error: "internal_error" })],
+    ["hanging", hanging],
+    ["busy, then hanging", busy("0"), hanging],
+    ["busy, then sent after the wait ended", busy("0.1"), post],
+  ] as [string, ...(typeof post)[]][]) {
+    const posts = responses.length;
     const unknown = await f.ask();
-    f.origin.post = respond;
+    f.origin.post = () => responses.shift()!();
     const before = f.posts().length;
     const result = await f.press(unknown, "post_in_thread");
     assert.deepEqual([result.status, result.next], ["unconfirmed", "Delivery could not be confirmed. Check with the asker before sending again."], name);
-    f.origin.post = post;
     assert.match((await f.press(unknown, "post_in_thread")).next, /^This question is closed/, name);
-    assert.equal(f.posts().length, before + 1, name);
+    for (let i = 0; responses.length && i < 400; i++) await setTimeout(5);
+    assert.equal(f.posts().length, before + posts, name);
   }
+  f.origin.post = post;
   assert.equal((await f.press(id, "post_in_thread")).status, "sent");
 });
 

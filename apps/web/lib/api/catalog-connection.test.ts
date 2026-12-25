@@ -746,7 +746,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
   });
 
-  it("requires a scope before creation and lets members manage only their own personal accounts", async () => {
+  it("requires a scope before creation and lets members manage only the accounts they added", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
     const self = { organizationId: orgA, userId: member, role: "member" };
@@ -781,7 +781,19 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(created.label, "Member's Notification Webhook");
       assert.equal(team.label, "Admin's Notification Webhook");
       assert.deepEqual(await renameServiceAccount(self, "notification_webhook", saved.id, team.label), { ok: false, status: 409, error: "label_taken" });
-      assert.equal((await saveCatalogApiKey(self, "notification_webhook", { apiKey: "team", scope: "team" })).ok, false);
+      const added = await saveCatalogApiKey(self, "notification_webhook", { apiKey: "team", scope: "team", label: "Shared inbox" });
+      assert.ok(added.ok);
+      const teamAccounts = await listServiceAccounts(self, "notification_webhook");
+      assert.ok(!("ok" in teamAccounts));
+      assert.deepEqual(teamAccounts.accounts.filter((account) => account.scope === "team").map((account) => [account.id, account.canManage]).sort(),
+        [[team.connectionId, false], [added.connectionId, true]].sort());
+      const forbidden = { ok: false, status: 403, error: "forbidden_role" };
+      assert.deepEqual(await saveCatalogApiKey(self, "notification_webhook", { apiKey: "new", connectionId: team.connectionId }), forbidden);
+      assert.deepEqual(await renameServiceAccount(self, "notification_webhook", team.connectionId, "Taken over"), forbidden);
+      assert.deepEqual(await disconnectServiceAccount(self, "notification_webhook", team.connectionId), forbidden);
+      assert.equal((await renameServiceAccount(self, "notification_webhook", added.connectionId, "Support inbox")).ok, true);
+      assert.equal((await renameServiceAccount(actor(), "notification_webhook", added.connectionId, "Sales inbox")).ok, true);
+      assert.equal((await disconnectServiceAccount(actor(), "notification_webhook", added.connectionId)).ok, true);
       const reconnected = await saveCatalogApiKey(self, "notification_webhook", { apiKey: "new", connectionId: saved.id });
       assert.ok(reconnected.ok);
       assert.equal(reconnected.label, "My account");
@@ -857,7 +869,11 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.ok((await saveCatalogApiKey(creator, "notification_webhook", target)).ok);
       const row = await db.query.connection.findFirst({ where: { id: created.connectionId } }).then(requireRow);
       assert.deepEqual([row.status, row.ownerMemberId, row.connectedByUserId], ["active", null, member]);
-      assert.deepEqual(await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "new", scope: "team" }), { ok: false, status: 403, error: "forbidden_role" });
+      // A member can also add a team account directly, with the same rights over it.
+      const direct = await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "new", scope: "team" });
+      assert.ok(direct.ok);
+      assert.deepEqual(await disconnectServiceAccount({ ...creator, userId: other }, "notification_webhook", direct.connectionId), { ok: false, status: 403, error: "forbidden_role" });
+      assert.ok((await disconnectServiceAccount(creator, "notification_webhook", direct.connectionId)).ok);
       assert.deepEqual(await disconnectServiceAccount({ ...creator, userId: other }, "notification_webhook", created.connectionId), { ok: false, status: 403, error: "forbidden_role" });
       // An admin's own credential takes the account over from the member who connected it.
       assert.ok((await saveCatalogApiKey(actor(), "notification_webhook", target)).ok);
@@ -1050,7 +1066,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
 
-  it("lets a member read the catalog and refuses team connect and disconnect", async () => {
+  it("lets a member read the catalog and add a team account without managing the service", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
     setSessionResolverForTests(async () => member);
@@ -1086,7 +1102,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const started = await startRoute(new Request("http://localhost/connectors/github/oauth", { method: "POST", body: JSON.stringify({ scope: "team" }) }), {
         params: Promise.resolve({ orgId: orgA, service: "github" }),
       });
-      assert.equal(started.status, 403);
+      assert.equal(started.status, 200);
       const keyed = await saveApiKey(
         new Request("http://localhost/connectors/notification_webhook/api-key", {
           method: "POST",
@@ -1095,7 +1111,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
         }),
         { params: Promise.resolve({ orgId: orgA, service: "notification_webhook" }) },
       );
-      assert.equal(keyed.status, 403);
+      assert.equal(keyed.status, 200);
       const removed = await removeRoute(new Request("http://localhost/connectors/github/accounts/x", { method: "DELETE" }), {
         params: Promise.resolve({ orgId: orgA, service: "github", id: "x" }),
       });
@@ -1114,6 +1130,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(botAccounts.service.customFields.some((field) => field.key === "appSecret" && field.secret), true);
     } finally {
       await fixture.close();
+      await resetOrg(orgA);
     }
   });
 

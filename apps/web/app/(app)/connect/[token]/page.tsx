@@ -2,7 +2,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect } from "@/lib/api/chat-connect";
-import { isOrgAdminRole } from "@/lib/api/org-role";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
 import { ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
 
@@ -26,7 +25,7 @@ export default async function ConnectPage({
   const { stay, taken, scope, name } = await searchParams;
   const requestHeaders = await headers();
   const sessionUserId = await resolveRequestUserId(new Request("http://connect.local", { headers: requestHeaders }));
-  const read = await readChatConnect(token, sessionUserId);
+  const read = await readChatConnect(token, sessionUserId, scope === "team" ? "team" : undefined);
   if (!read.ok) return <ConnectRequestView request={null} />;
   // A page render is a GET; a prefetch or prerender of it says so in its headers.
   if (!stay && isDirectNavigation(requestHeaders, "GET") && connectsDirectly(read, sessionUserId)) redirect(directStartPath(token));
@@ -37,8 +36,7 @@ export default async function ConnectPage({
         token,
         kind: link.kind ?? "connector",
         scope: link.scope,
-        chooseScope: Boolean(link.chooseScope) && isOrgAdminRole(summary.actor.role),
-        pickedScope: scope === "team" ? "team" : link.scope,
+        chooseScope: Boolean(link.chooseScope),
         memberName: summary.memberName,
         orgName: summary.orgName,
         serviceName: summary.serviceName,

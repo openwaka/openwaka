@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 0bf6483a3a94
+source: 1f3883793093
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Toda conta conectada pertence à sua equipe. Ela pode ser usada por:
 
 - **Somente eu** (privada). Qualquer membro pode adicionar uma. Ninguém mais consegue vê-la, nem os admins.
 - **Pessoas específicas** (compartilhada). O titular escolhe até 50 pessoas. Os demais, até admins, não a veem. A remoção do acesso é imediata.
-- **Toda a equipe** (da equipe). Todos os membros e as automações da equipe podem usá-la. Admins podem adicionar uma, e qualquer membro pode transformar a própria conta em conta da equipe.
+- **Toda a equipe** (da equipe). Todos os membros e as automações da equipe podem usá-la. Qualquer membro pode adicionar uma ou transformar a própria conta em conta da equipe.
 
 O titular gerencia uma conta privada ou compartilhada: acesso, nome, login e permissões das ferramentas. Os admins gerenciam as contas da equipe. Quem adicionou uma também a gerencia, até que um admin a reconecte. Mudar quem pode usar a conta mantém as permissões das ferramentas.
 

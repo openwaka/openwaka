@@ -263,7 +263,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     assert.equal(scheduled, null);
   });
 
-  it("lets a team admin who gave no scope pick it on the page, and keeps explicit scope, reconnect, and non-admin personal connects", async () => {
+  it("lets a person who gave no scope pick it on the page, and keeps explicit scope and reconnects", async () => {
     const tools = connectorTools(testEnv);
     assert.ok(tools);
 
@@ -293,10 +293,6 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     assert.match(tokenCalls[0] ?? "", /^connector:posthog:choose:new:/);
     assert.equal((await linkOf(providers[0]))?.chooseScope, true);
 
-    await assert.rejects(async () => tools.connector_connect.execute!(
-      { service: "posthog", scope: "team" }, makeCtx(memberUserId, regularMemberId)), /team admin/i);
-    assert.equal(tokenCalls.length, 1);
-
     // 2. Admin with explicit team scope -> proceeds directly to sign-in with team scope.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", scope: "team", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
@@ -311,12 +307,15 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     );
     assert.match(tokenCalls[2] ?? "", /^connector:posthog:personal:new:/);
 
-    // 4. Regular member without scope -> defaults directly to personal sign-in with no choice of scope.
+    // 4. A regular member has the same choice, and can ask for a team account.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", language: "en" }, makeCtx(memberUserId, regularMemberId)); },
       /STOP_BEFORE_OAUTH/,
     );
-    assert.match(tokenCalls[3] ?? "", /^connector:posthog:personal:new:/);
+    assert.match(tokenCalls[3] ?? "", /^connector:posthog:choose:new:/);
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", scope: "team" }, makeCtx(memberUserId, regularMemberId)), /STOP_BEFORE_OAUTH/);
+    assert.match(tokenCalls.pop() ?? "", /^connector:posthog:team:new:/);
 
     // 5. Admin reconnecting an existing named account -> reuses existing scope.
     const existingId = randomUUID();

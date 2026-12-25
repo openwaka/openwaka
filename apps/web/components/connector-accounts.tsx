@@ -135,7 +135,7 @@ type DialogState = { mode: "add" } | { mode: "reconnect"; account: AccountRow } 
 
 /** List visible accounts by scope at /connector/[service], newest first within each scope. */
 export function ConnectorServiceView({ service }: { service: string }) {
-  const { organizationId, canManageOrg } = useDemo();
+  const { organizationId } = useDemo();
   const { t } = useLocale();
   const { body, error, reload } = useServiceAccounts(service);
   const [dialog, setDialog] = React.useState<DialogState>(null);
@@ -227,7 +227,6 @@ export function ConnectorServiceView({ service }: { service: string }) {
 
       <ConnectDialog
         organizationId={organizationId}
-        canManageOrg={canManageOrg}
         key={dialog ? (dialog.mode === "add" ? "add" : `reconnect:${dialog.account.id}`) : "closed"}
         card={dialog ? card : null}
         target={dialog?.mode === "reconnect" ? { connectionId: dialog.account.id, label: dialog.account.label, scope: dialog.account.scope, adminApproval: dialog.account.adminApproval } : null}
@@ -375,7 +374,7 @@ function AccountPerson({ account }: { account: AccountRow }) {
  */
 export function ConnectorAccountView({ service, accountId }: { service: string; accountId: string }) {
   const { t, locale } = useLocale();
-  const { organizationId, canManageOrg } = useDemo();
+  const { organizationId } = useDemo();
   const router = useRouter();
   const { body, error, reload } = useServiceAccounts(service);
   const params = useSearchParams();
@@ -621,7 +620,6 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
 
       <ConnectDialog
         organizationId={organizationId}
-        canManageOrg={canManageOrg}
         key={reconnecting ? `reconnect:${account.id}` : "closed"}
         card={reconnecting ? card : null}
         target={{ connectionId: account.id, label: account.label, scope: account.scope, adminApproval: account.adminApproval }}

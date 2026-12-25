@@ -38,7 +38,6 @@ test("Teams access lists and channel models: limits, blocks, saved models and me
     const signedIn = async (user, locale, width) => {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, user.userId]);
       const page = await t.page(user, { locale, viewport: { width, height: 880 } });
-      page.setDefaultTimeout(60_000);
       for (const pattern of ["**/api/auth/update-user", "**" + path]) {
         await page.route(pattern, async route => {
           if (route.request().method() === "GET") return route.continue();

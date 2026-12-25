@@ -429,7 +429,7 @@ test("web: a member sees the team name", async (t) => {
 | Helper | Purpose |
 | --- | --- |
 | `t.user(name)`, `t.team(user, name)`, `t.member(admin, team, name, { role })` | Sign in through the email-code API, create an explicit fixture team, and invite and accept a member. For browser sign-up, `t.signInInBrowser(page)` follows the regular post-sign-in flow and creates a separate team for a self-registered account. |
-| `t.page(user, { locale, viewport, touch, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. `page.errors` collects page errors, `console.error` and 5xx responses |
+| `t.page(user, { locale, viewport, touch, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. Page actions and waits time out after 60 seconds by default. `page.errors` collects page errors, `console.error` and 5xx responses |
 | `t.signInInBrowser(page)` | Sign in through the `/login` form |
 | `t.screenshot(page, name, { caption, locator })` | Numbered screenshot with a caption for the report |
 | `t.api(user, path, opts)`, `t.request(path, opts)` | HTTP calls with or without a user's cookie; `api` throws on non-2xx |

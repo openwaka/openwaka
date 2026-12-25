@@ -258,6 +258,8 @@ export function createContext({ stack, runOptions, artifacts }) {
     async page(user, { locale = "en", viewport, touch = false, userAgent, headers, timezoneId, ignoreHTTPSErrors } = {}) {
       browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
       const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, userAgent, timezoneId, ignoreHTTPSErrors, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      // On a busy runner the dev server can take over 20 seconds for one request while it compiles.
+      context.setDefaultTimeout(60_000);
       const url = new URL(base);
       const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
       for (const pair of user?.cookies ?? []) {

@@ -834,6 +834,29 @@ test("a card that Teams refuses becomes a text with the link and no way to appro
   assert.equal(f.state.cards.length, 0);
 });
 
+test("a card that was certainly not sent goes out with the next update, and one that may have arrived does not", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin();
+  const asks = async (question: string) => { await page.update(question); return f.state.cards.length; };
+  const timeout = AbortSignal.timeout;
+  for (const [question, failure] of [["Not confirmed?", { mode: "denied" }], ["No answer?", { mode: "hang" }], ["Refused?", { fails: 403 }]] as const) {
+    await page.update();
+    const limit = t.mock.method(AbortSignal, "timeout", (ms: number) => timeout.call(AbortSignal, Math.min(ms, 100)));
+    Object.assign(f.state, failure);
+    assert.equal(await asks(question), 0, question);
+    limit.mock.restore();
+    Object.assign(f.state, { mode: "ok", fails: 0 });
+    assert.equal(await asks(question), 1, question);
+    assert.match(f.card().text, new RegExp(question.replace("?", "\\?")));
+    assert.equal(await asks(question), 0, "once");
+  }
+  await page.update();
+  f.state.fails = 502;
+  await asks("Arrived?");
+  f.state.fails = 0;
+  assert.equal(await asks("Arrived?"), 0, "nobody knows whether the first one arrived");
+});
+
 test("a personal account's email is masked on a card that others in the room can read", async t => {
   const f = await goalsWorkspace(t);
   const labelled = async (label: string, owner: string | null) => {

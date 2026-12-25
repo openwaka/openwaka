@@ -224,27 +224,35 @@ async function openRequest(item: Ticket, resolve: ChannelResolveSession) {
   return request && { session, request };
 }
 
-async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRequest | undefined, send: () => Promise<Ticket | null>) {
+async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRequest, send: () => Promise<Ticket | null>) {
   const sent = await send().catch(() => null);
   if (!sent) return;
   const [saved] = await db.update(cache).set({ value: sealChannelSecret(JSON.stringify(sent)) })
     .where(and(recordKey(item), gt(cache.expiresAt, new Date()))).returning({ key: cache.cacheKey });
   if (!saved) await retire(target, sent, "expired");
-  else if (request && !item.login) await waitsInTeams(sent, request);
+  else if (!item.login) await waitsInTeams(sent, request);
   return sent;
 }
 
-/** Sends the card of a goal once for each request and each wait of its board. `send` gets the data that names the card in a submission. */
-export async function postGoalCard(item: Ticket, send: (card: { wakaCard: string }) => Promise<{ target: TeamsHandle; dm: string; body: unknown } | undefined>) {
+/**
+ * Sends the card of a goal once for each request and each wait of its board. `send` gets the data that names the card in a
+ * submission. It returns nothing when nothing was sent for certain, so the next call tries again, and throws when it cannot tell.
+ */
+export async function postGoalCard(item: Ticket, send: (card: { wakaCard: string }) => Promise<{ target: TeamsHandle; dm: string; body: unknown } | "told" | undefined>) {
+  const value = sealChannelSecret(JSON.stringify(item)), mine = and(recordKey(item), eq(cache.value, value));
   const [inserted] = await db.insert(cache).values({
     keyPrefix: prefix(item.owner.teamsTenantId, item.owner.teamsUserId), cacheKey: keyFor(item),
-    value: sealChannelSecret(JSON.stringify(item)), expiresAt: new Date(Date.now() + GOAL_CARD_MS),
+    value, expiresAt: new Date(Date.now() + GOAL_CARD_MS),
   }).onConflictDoNothing().returning({ key: cache.cacheKey });
-  const sent = inserted && await send({ wakaCard: keyFor(item) });
-  if (!sent) return;
+  if (!inserted) return;
+  const sent = await send({ wakaCard: keyFor(item) });
+  if (!sent) await db.delete(cache).where(mine);
+  if (!sent || sent === "told") return;
   const { target, dm, body } = sent;
-  await deliver(target, item, undefined, async () =>
-    ({ ...item, dm, messageId: z.object({ id: z.string().min(1) }).parse(body).id, cardServiceUrl: target.serviceUrl }));
+  const posted = { ...item, dm, messageId: z.object({ id: z.string().min(1) }).parse(body).id, cardServiceUrl: target.serviceUrl };
+  const [saved] = await db.update(cache).set({ value: sealChannelSecret(JSON.stringify(posted)) }).where(mine).returning({ key: cache.cacheKey });
+  // It was answered on the page in the meantime.
+  if (!saved) await retire(target, posted, "expired");
 }
 
 async function waitsInTeams({ owner: person, botId, sessionId, interactionId, locale, dm, messageId }: Ticket, request: InteractionRequest) {

@@ -1,4 +1,5 @@
 import { db } from "@waka/db";
+import type { TeamsOutboundActivity } from "eve/channels/teams";
 
 import type { Locale } from "../../lib/locale";
 import { readTeamsSettings } from "../../lib/teams-config";
@@ -156,14 +157,19 @@ export async function sendTeamsGoalCard(goal: WebGoal, open?: OpenRequest) {
     owner: { ...places.start, orgId: organizationId, userId, memberId, teamsAddress: "" },
     botId: places.botId, sessionId, interactionId, locale, login: false, goal: { id, threadId, ...(question && { asked: questionHash(question) }) },
   }, async card => {
-    const chat = await places.privateChat();
-    if (!chat) return;
+    /** Undefined when the chat could not be confirmed, so nothing was sent. */
+    const send = async (payload: TeamsOutboundActivity) => {
+      const chat = await places.privateChat().catch(() => undefined);
+      if (!chat) return;
+      const { target, target: { conversationId: dm } } = chat;
+      return { ...await chat.send(() => target.request("/v3/conversations/" + encodeURIComponent(dm) + "/activities", payload)), target, dm };
+    };
     const payload = goalCard({ title: cardText(title, "waka-teams"), url: goalUrl(organizationId, id) }, request, card, locale);
-    const { conversationId: dm } = chat.target;
-    const sent = payload && await chat.send(() => chat.target.request("/v3/conversations/" + encodeURIComponent(dm) + "/activities", payload));
-    if (sent?.ok) return { target: chat.target, dm, body: sent.body };
+    const sent = payload && await send(payload);
+    if (sent?.ok || (payload && !sent)) return sent;
     // Teams may refuse the card, for example because it is too large. Nothing shortened may carry its buttons.
-    const again = await places.privateChat();
-    if (again) await post(again, (await messageCopy(goal)).message(approval ? "approval" : "answer"));
+    const told = await send({ type: "message", textFormat: "markdown", text: (await messageCopy(goal)).message(approval ? "approval" : "answer") });
+    // After an error on its side Teams may still have posted one of them.
+    return told?.ok || [sent, told].some(answer => answer && answer.status >= 500) ? "told" : undefined;
   });
 }

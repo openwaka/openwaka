@@ -118,7 +118,7 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
   const shown = all.filter(({ audience }) => audience !== "people" || !alone || role === "admin");
   const names = people.length ? (
     <p className="col-start-2 mt-1 text-2sm break-words">
-      {value === "org" ? t("goalsSeePeopleToo", { names: shortNames(people, locale) }) : shortNames(people, locale)}
+      {value === "org" && !goalEnded(goal) ? t("goalsSeePeopleToo", { names: shortNames(people, locale) }) : shortNames(people, locale)}
       {" "}
       <GoalLink disabled={busy} onClick={onPeople}>{t("goalsPeopleChange")}</GoalLink>
     </p>
@@ -206,8 +206,10 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const web = goal ? goal.app === "web" : true;
   /** Whom everything here waits for, on the page of someone else. */
   const owner = goal && !goal.mine ? goal.owner.name : null;
-  /** The whole team sees how far it is and what came of it, without the conversation. */
-  const report = goal?.access === "team" && !goal.takeOver;
+  /** The whole team can read this goal and this reader was not added, so they cannot write or answer. */
+  const reader = goal?.access === "team" && !goal.takeOver;
+  /** What others see of a goal in Slack: how far it is and what came of it. The conversation is there. */
+  const report = reader && !web;
 
   const messages = chat?.messages ?? [];
   const asksInCheck = (index: number) => messages[index]!.id.startsWith(webReplyPrefix(""));
@@ -264,7 +266,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const last = messages.findLast(({ role }) => role === "assistant");
   const unsaid = !!asked && askedIn < 0 && !(inWait(last) && /？|\?(?!\S*[\w=])/.test(plain(textOf(last!))));
   /** Someone the owner chose may answer what a check asks. Anything else waits for the owner, and Waka reads their words after that. */
-  const mayAnswer = !owner || (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (askedIn < 0 || asksInCheck(askedIn)));
+  const mayAnswer = !owner || !reader && (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (askedIn < 0 || asksInCheck(askedIn)));
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
 
   // The conversation, with what Waka said in none of its messages.
@@ -391,19 +393,19 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickWaiting" : "goalsTickPaused") : null;
   const [reached, ...terms] = (goal?.doneWhen ?? t(goal?.state === "done" ? "goalsDone" : "goalsFinish")).split(/\n+/);
   /** An admin sets the cap of a teammate's goal too, but not of one they may take over. */
-  const setsCap = !ended && (!owner || (report && web && isOrgAdminRole(role)));
+  const setsCap = !ended && (!owner || (reader && web && isOrgAdminRole(role)));
   const side = goal ? (
     <>
       <GoalRoute steps={plan} ended={ended} over={goal.state === "done"} tick={tick} end={reached} endNote={terms.join("\n")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
       {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={setsCap ? () => setDialog("cap") : undefined} /></div> : null}
-      {goal.access === "team" ? null : owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
+      {goal.access === "team" && (goal.takeOver || !web) ? null : owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
     </>
   ) : null;
 
   /** Why the goal rests or for whom it waits, where the conversation ends. */
   const note = !goal || ended ? null
     : capped ? t("goalsCapOut", { cap: credits(goal.credits!.cap) })
-    : owner ? chat && (openPrompt >= 0 || goal.state === "waiting") ? mayAnswer ? t("goalsYouCanAnswer") : t("goalsWaitsForOwner", { name: owner }) : null
+    : owner ? chat && !reader && (openPrompt >= 0 || goal.state === "waiting") ? mayAnswer ? t("goalsYouCanAnswer") : t("goalsWaitsForOwner", { name: owner }) : null
     : goal.state !== "paused" ? null
     : held >= 0 ? t("goalsPausedHeld", { title: promptTitle(chat!.prompts[held]!.prompt, locale) }) : t("goalsPausedWhy");
   const scene = JSON.stringify([goal?.id, goal?.state, plan.map(({ done }) => done), talking, unfolded]);
@@ -500,9 +502,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           <GoalStopDialog open={dialog === "stop"} title={goal.title} onClose={() => setDialog(null)} onStop={() => { setDialog(null); void act({ action: "stop" }); }} />
           <GoalPeopleDialog open={dialog === "people" || dialog === "handover-people"} ended={ended} people={goal.people ?? []} busy={busy} onClose={() => setDialog(dialog === "handover-people" ? "handover" : null)} onSave={share} />
           <GoalHandoverDialog open={dialog === "handover"} people={goal.people ?? []} busy={busy} onClose={() => setDialog(null)} onAdd={() => setDialog("handover-people")} onOffer={offer} />
-          <GoalPeopleRemoveDialog open={dialog === "alone" || dialog === "remove"} people={goal.people ?? []} onClose={() => setDialog(null)} onRemove={() => {
+          <GoalPeopleRemoveDialog open={dialog === "alone" || dialog === "remove"} stays={dialog === "remove" && goal.visibility === "org"} people={goal.people ?? []} onClose={() => setDialog(null)} onRemove={() => {
             setDialog(null);
-            // People first, so that whatever fails after it leaves nobody in the conversation.
+            // People first, so that whatever fails after it leaves nobody who can write.
             void act({ action: "people", memberIds: [] }, ...(dialog === "alone" && goal.visibility === "org" ? [{ action: "visibility", visibility: "personal" } as const] : []))
               // The button that opened this is gone. Whoever went on to write keeps the focus. The panel is there twice, and the hidden one takes none.
               .then(() => {

@@ -392,7 +392,7 @@ async function sharing(t: TestContext) {
     await save("prompt:", { id: interactionId, check: { sessionId, turnId: "ask", question, ...(shared && { shared }), request: { interactionId } } });
     return { interactionId };
   };
-  return { ...f, asks, row, people, joined, guest, third, outside, as, inbox, post, call, get, sessionId, save, cancelled, lost };
+  return { ...f, asks, row, people, joined, guest, third, thirdId: `m-${orgId}-${third}`, outside, as, inbox, post, call, get, sessionId, save, cancelled, lost };
 }
 
 test("web goal approval stays with the owner while a colleague writes, then removal cuts off the next request", async t => {
@@ -704,6 +704,80 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.ok(await personal(after.auth));
 });
 
+test("the whole team reads an open goal and its files, and writes, answers and stops nothing", async t => {
+  const f = await sharing(t);
+  const { orgId, userId, guest, third, joined, threadId, inbox, row } = f, get = openFile(orgId);
+  const visibility = (value: "org" | "personal") => changeGoalForMember(f.actor, row.id, { action: "visibility", visibility: value });
+  const share = (name: string) => shareChatFile(orgId, userId, { filename: name + ".txt", data: Buffer.from(name) });
+  const list = await share("list"), hidden = await share("hidden"), here = "?chat=" + row.chatId;
+  await f.post("Find ten people");
+  await f.web.appendReply(threadId, "early", `[list.txt](<${list.url}>)`);
+  assert.deepEqual(await visibility("org"), { ok: true });
+
+  const refused = async (status: number) => {
+    const count = inbox.length;
+    assert.equal((await f.post("Do this for me")).status, status);
+    assert.equal(inbox.length, count);
+  };
+  f.as(f.outside);
+  await refused(404);
+  f.as(third);
+  const seen = await f.get();
+  assert.deepEqual([seen.goalId, seen.messages[0].metadata.author], [row.id, { memberId: f.memberId, name: "Ada" }]);
+  assert.ok(JSON.stringify(seen).includes(list.url + here));
+  assert.equal(await (await get(list.url + here)).text(), "list");
+  await refused(409);
+  const { interactionId } = await f.asks("day");
+  await refused(409);
+  assert.equal((await f.post(clickMessage(interactionId, "Yes"), { answer: { interactionId, optionId: "yes" } })).status, 403);
+  const own = randomUUID();
+  await f.save("active:", { sessionId: f.sessionId, turnId: "own", messageId: own, memberId: f.memberId, since: Date.now(), receipts: [] });
+  assert.equal((await f.call("DELETE", undefined, "&messageId=" + own)).status, 403);
+  assert.deepEqual(f.cancelled, []);
+  const theirs = memberAuth("waka-web", { orgId, userId: third, memberId: f.thirdId }, { webThreadId: threadId, webParticipant: "true" });
+  await assert.rejects(requireMember({ current: theirs }), /changed/);
+
+  // The owner's turns and checks know who reads along, and keep what is private to the owner out.
+  f.as(userId);
+  await f.post("Saturday works");
+  assert.partialDeepStrictEqual(inbox.at(-1)!.answers, [{ interactionId }]);
+  await f.post("And book a room");
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+  assert.match(String(inbox.at(-1)!.context), /whole team can read this conversation/);
+  assert.match(jobs[0].text, /whole team can read this conversation/);
+  for (const current of [inbox.at(-1)!.auth, jobs[0].auth]) {
+    assert.partialDeepStrictEqual(current.attributes, { webAudience: "team" });
+    assert.equal((await chatAudience({ current })).audience, "private");
+    assert.equal(await memoryGrant("personal", { current }, new AbortController().signal), undefined);
+  }
+
+  // Someone who was added writes until they are removed. After that they still read, like everyone else.
+  await f.people(joined);
+  f.as(guest);
+  const asked = randomUUID();
+  assert.equal((await f.post("Send me the hidden file", {}, asked)).status, 200);
+  const turn = inbox.at(-1)!.auth;
+  assert.ok(await requireMember({ current: turn }));
+  await f.web.appendReply(threadId, webReplyPrefix(asked) + "turn", `[hidden.txt](<${hidden.url}>)`);
+  await f.web.appendReply(threadId, "check", `[hidden.txt](<${hidden.url}>)`);
+  await f.people();
+  await assert.rejects(requireMember({ current: turn }), /changed/);
+  await refused(409);
+  assert.equal((await f.get()).messages.length, seen.messages.length + 5);
+  for (const reader of [guest, third]) {
+    f.as(reader);
+    assert.equal((await get(hidden.url + here)).status, 404, "a link that Waka repeated for a colleague, or in a check after they wrote, opens nothing");
+    assert.equal((await get(list.url + here)).status, 200, "what the conversation showed before they wrote stays open");
+  }
+
+  f.as(userId);
+  await visibility("personal");
+  f.as(third);
+  assert.deepEqual(await f.get(), { error: "not_found" });
+  assert.equal((await get(list.url + here)).status, 404);
+});
+
 test("a colleague still reads a goal whose owner left the team, and can no longer write there", async t => {
   const f = await sharing(t);
   await f.post("The list is ready");
@@ -908,8 +982,13 @@ test("a new account needs a fresh card once a colleague can read the results, bu
     await assert.rejects(alone.execute(), /changed/);
     const told = card();
     assert.match(await told.approve(), /Everyone in this goal/);
-    await f.people(f.joined, `m-${f.orgId}-${f.third}`);
+    await f.people(f.joined, f.thirdId);
     assert.deepEqual(await told.execute(), { authorized: true });
+    const again = card();
+    await again.approve();
+    await changeGoalForMember(f.actor, f.row.id, { action: "visibility", visibility: "org" });
+    await assert.rejects(again.execute(), /changed/);
+    assert.match(await card().approve(), /The whole team can read/);
   });
 });
 
@@ -930,9 +1009,8 @@ async function goalPublisher(t: TestContext) {
     return result;
   };
   const open = (docId: string, userId: string) => readDocHtml({ docId, userId, blobs });
-  const thirdId = `m-${f.orgId}-${f.third}`;
   const report = { title: "Report", markdown: "Orders received" };
-  return { ...f, blobs, tool, ctx, speaker, publish, open, thirdId, report };
+  return { ...f, blobs, tool, ctx, speaker, publish, open, report };
 }
 
 test("web goal Docs use the current people for both speakers and checks, regardless of the proposed readers", async t => {
@@ -951,7 +1029,6 @@ test("web goal Docs use the current people for both speakers and checks, regardl
     const privateDoc = await publish(before, { ...report, visibility: "private" });
     await assert.rejects(open(privateDoc.docId, guest), /not_found/);
     await f.people(joined);
-    await changeGoal(f.actor, f.row.id, { action: "visibility", visibility: "org" });
     const owner = await speaker(userId), colleague = await speaker(guest);
     assert.equal((await publish(owner, { docId: privateDoc.docId, expectedVersion: 1, markdown: "Updated" })).version, 2);
     await assert.rejects(open(privateDoc.docId, guest), /not_found/);
@@ -987,6 +1064,17 @@ test("web goal Docs use the current people for both speakers and checks, regardl
       assert.equal((await open(created.docId, guest)).version.createdByUserId, creator);
       await assert.rejects(async () => f.tool.execute({ ...edit, expectedVersion: 2 }, creator === userId ? colleague : owner), /creator/);
     }
+    // Open to the whole team, the goal publishes as every other chat does.
+    await changeGoal(f.actor, f.row.id, { action: "visibility", visibility: "org" });
+    for (const [id, visibility] of [[userId, "team"], [guest, "team"], [userId, "private"], [userId, "specific"]] as const) {
+      const input = { ...report, ...(visibility !== "team" && { visibility }), ...(visibility === "specific" && { sharedWith: [f.thirdId] }) };
+      const created = await publish(await speaker(id), input);
+      assert.ok(!("sharing" in created));
+      if (visibility === "private") await assert.rejects(open(created.docId, third), /not_found/);
+      else assert.equal((await open(created.docId, third)).doc.createdByUserId, id);
+      if (visibility === "specific") await assert.rejects(open(created.docId, guest), /not_found/);
+    }
+    await assert.rejects(async () => f.tool.execute({ ...report, sharedWith: [f.thirdId] }, await speaker(userId)), /visibility specific/);
     await f.people();
     assert.equal((await publish(await speaker(userId), report)).visibility, "team");
   });
@@ -1010,7 +1098,7 @@ test("a check keeps updating its own Doc after its goal opens to the whole team"
     await assert.rejects(open(docId, third), /not_found/);
     await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
     const next = await check(2);
-    assert.deepEqual(await listed(next), [docId]);
+    assert.deepEqual(await listed(next), [], "a private Doc is not listed where the whole team reads along");
     assert.equal((await publish(next, { docId, expectedVersion: 1, markdown: "Orders sent" })).version, 2);
     await assert.rejects(open(docId, third), /not_found/);
     // A new Doc follows the goal, and belongs to its owner.

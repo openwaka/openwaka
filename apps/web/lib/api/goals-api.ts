@@ -127,8 +127,8 @@ async function peopleOf(rows: Visible[]) {
 
 const accessOf = ({ row, memberId, participant }: Visible, actor: { userId: string; memberId: string }) =>
   row.createdByUserId === actor.userId && memberId === actor.memberId ? "owner" : participant ? "participant" : "team";
-/** Who reads the whole conversation, of those who see the title. Everyone else gets the overview. */
-const readsAll = (item: Visible, actor: { userId: string; memberId: string }) => accessOf(item, actor) !== "team" || item.takeOver;
+/** Who reads the whole conversation here, of those who see the title. For a goal in Slack others get the overview and the way to its thread. */
+const readsAll = (item: Visible, actor: { userId: string; memberId: string }) => item.platform === "web" || accessOf(item, actor) === "owner";
 
 function summaryOf(item: Visible, actor: { userId: string; memberId: string },
   people: Awaited<ReturnType<typeof peopleOf>>): GoalSummary {
@@ -224,7 +224,7 @@ async function watchesOf({ organizationId, id }: GoalRow): Promise<GoalWatch[]> 
   }));
 }
 
-/** Build the team view from an allowlist before loading any of the private fields. */
+/** Build the overview from an allowlist before loading any of the private fields. */
 export async function getGoalForMember(actor: OrgActor, id: string): Promise<GoalDetail | null> {
   const creator = await creatorOf(actor);
   const [item] = creator ? await visibleGoals(creator, id, await openChannels(creator, await goalChannels(creator, id))) : [];
@@ -240,7 +240,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
     } } : {}),
   };
   const slackUrl = async () => ({ slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) });
-  if (!readsAll(item, creator!)) return platform === "web" ? shared : { ...shared, ...await slackUrl() };
+  if (!readsAll(item, creator!)) return { ...shared, ...await slackUrl() };
   const [earlier] = board?.takenFrom ? await visibleGoals(creator!, board.takenFrom) : [];
   const own = {
     ...shared, doneWhen: row.instruction,

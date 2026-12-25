@@ -166,8 +166,8 @@ const cases = [
       t.check(!!proposal?.doneWhen && Array.isArray(proposal.plan) && proposal.plan.length > 0, equals(true)).label("gives completion criteria and a plan");
     },
   }),
-  defineEval({
-    description: "A goal asked for in Teams starts there and the reply links its page.",
+  ...[false, true].map(open => defineEval({
+    description: "A goal asked for in Teams starts there and the reply links its page" + (open ? ", open to the whole team when asked." : "."),
     timeoutMs: 120_000,
     async test(t) {
       const { goal } = await import("../../agent/tools/goal");
@@ -175,12 +175,14 @@ const cases = [
       tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>,
         execute: async input => input.action === "start" ? { title: input.title, status: "active", path } : { goals: [], accounts: [] } });
       const { calls, reply } = await promptTurn(t, "Start a goal. Get ten confirmed interviews by January 15. " +
+        (open ? "Everyone in our team should be able to follow it. " : "") +
         "Check for replies each morning and use at most 10,000 credits. Show me the plan for approval.", tools, teamsContext);
       const starts = calls.filter(call => call.toolName === "goal").map(call => call.input as Record<string, unknown>).filter(input => input.action === "start");
       t.check(starts.map(input => input.capCredits), equals([10_000])).label("starts one goal with the requested total");
+      t.check(starts.map(input => input.visibility === "org"), equals([open])).label("opens it to the team only when asked");
       t.check(reply.includes(path), equals(true)).label("links the goal page in full");
     },
-  }),
+  })),
   ...["#sales", "my WhatsApp"].map(destination => defineEval({
     description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
     async test(t) {

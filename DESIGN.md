@@ -209,9 +209,10 @@ One idea carries the goal pages ([`goal-pane.tsx`](apps/web/components/goal-pane
 - **Plan card** ([`goal-plan-card.tsx`](apps/web/components/goal-plan-card.tsx)): the step line in a white card with accounts, credits and first check below it. Each account is a row led by its label; the service stands on the right only when the label does not end with it. The cap is edited in place. The same card appears in the main chat.
 - **New goal**: one question as the title, one message box and three examples that fill it.
 - **An added person** gets the same page without its controls. The owner’s name stands where the buttons are, the choices of an open question are a numbered list, a card has no buttons, and one line at the end says whether they can answer or whom Waka waits for. In a paused or ended goal one muted line takes the place of the message box.
+- **Anyone in the team** gets the added person’s page for a goal that is open to the team. The muted line in place of the message box names the owner, who can add them. Nothing asks them for an answer.
 - **Names in the conversation** appear once others can write: 13px muted above what someone else wrote, on the left, once for lines in a row. The member’s own words stay on the right without a name.
 - **A handover** is the last line of the conversation. The owner reads one line with **Take back**. The person it is offered to reads what changes above **Accept** and **Decline**. Nobody else sees it. An admin reads the goal of someone who left the team in the same place, above a single **Take over**. A muted line replaces the message box, and the panel beside it leaves out who can see the goal. The new goal starts with one quiet line, the underlined link **Earlier conversation**.
-- **A teammate’s goal** is the same page with one message: Waka’s words on how far it is, or the result. The owner’s name stands where the buttons are. It has no message box and no empty places where controls would be. A goal in a Slack channel has the button to its thread there instead.
+- **A teammate’s goal from Slack** is the same page with one message: Waka’s words on how far it is, or the result. The owner’s name stands where the buttons are. It has no empty places where controls would be. The button to its thread stands in place of the message box.
 
 ### Custom domains in Share
 

@@ -19,10 +19,10 @@ export const goalAccountsNotice: Record<Locale, string> = {
 
 /** The card's line for a goal that the whole team can see. */
 export const goalSharedNotice: Record<Locale, string> = {
-  en: "The whole team can read the plan, progress, credits and result. Your chat stays private.",
-  zh: "全团队都能查看计划、进度、积分和结果。对话仅你可见。",
-  "pt-BR": "Toda a equipe pode ver o plano, o progresso, os créditos e o resultado. O chat continua privado.",
-  de: "Das ganze Team sieht Plan, Fortschritt, Credits und Ergebnis. Der Chat bleibt privat.",
+  en: "The whole team can read this goal: its conversation, files and everything I find for it.",
+  zh: "全团队都能看到这个目标的完整对话、文件，和我为它查到的所有内容。",
+  "pt-BR": "Toda a equipe pode ler esta meta: a conversa, os arquivos e tudo o que eu encontrar para ela.",
+  de: "Das ganze Team kann dieses Ziel lesen: den Chat, die Dateien und alles, was ich dafür finde.",
 };
 
 export type GoalPlan = {
@@ -32,7 +32,7 @@ export type GoalPlan = {
   steps: string[];
   /** Whole credits. Null while billing is off: no cap applies then. */
   cap: number | null;
-  /** The whole team can see the goal. */
+  /** The whole team can read the goal. */
   shared: boolean;
   /** What automatic checks may use. Empty when none was chosen yet. */
   accounts: { provider: string; label: string }[];

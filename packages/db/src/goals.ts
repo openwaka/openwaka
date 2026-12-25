@@ -54,7 +54,7 @@ const ownedBy = (actor: Creator) => and(eq(reminder.createdByUserId, actor.userI
 const goalsOf = (organizationId: string) => and(eq(reminder.organizationId, organizationId), isNotNull(reminder.capMicros),
   eq(chat.organizationId, organizationId), inArray(chat.platform, ["slack", "web"]));
 
-// Team visibility alone grants no conversation access. Keep chat actions and notifications owner-only.
+// Whoever may read a goal's conversation cannot act in it. Keep chat actions and notifications owner-only.
 // A shared Slack channel still requires the verified Slack thread.
 function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
   const own = ownedBy(actor);
@@ -80,8 +80,8 @@ export const mayTakeOver = ({ organizationId, userId }: Pick<Creator, "organizat
     OR m.role = 'admin' AND NOT EXISTS (SELECT 1 FROM member o WHERE o."organizationId" = ${organizationId} AND o."userId" = ${reminder.createdByUserId}))))`;
 
 /**
- * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
- * see, whoever may take it over, and for a goal in a Slack channel whoever can open that channel. The list,
+ * Who may see a goal's title and what is behind it: its owner, a person the owner added, the team for a web goal that is open
+ * to it, whoever may take it over, and for a goal in a Slack channel whoever can open that channel. The list,
  * the goal page and the team view all ask here. `channels` are the ones Slack just confirmed for this member, so without an
  * answer a title stays hidden.
  */

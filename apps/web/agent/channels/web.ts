@@ -977,7 +977,9 @@ export async function* replyText(
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
       const goal = room && event.data.outcome === "cancelled" ? await webGoalRoom(member, room.threadId) : null;
-      notice = (goal && goalClosed(goal.status, member.locale)) || (!replied && await webCreditNotice(event.data, member, intro, { started: started || called || current !== undefined, sessionId: delivery.sessionId })) ||
+      // The answer to a check can finish the goal, which ends that check. It was worked on.
+      const finished = !room?.owner && goal?.status === "completed";
+      notice = (goal && !finished && goalClosed(goal.status, member.locale)) || (!replied && await webCreditNotice(event.data, member, intro, { started: started || called || current !== undefined, sessionId: delivery.sessionId })) ||
         await turnFailureNotice(event.data) || await lowCreditNotice(event.data, member, { webMember: member, sessionId: delivery.sessionId });
     } else if (event.type === "session.ended") {
       notice = await turnFailureNotice(event.data as TurnFailure, true) ?? notice;
@@ -1048,8 +1050,9 @@ function promptMarkdown(
     if (interactionId && goalPlan(lines.join("\n"))) lines.unshift(goalPlanMarker(interactionId));
     return [script?.block, lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
   }
-  const marker = isBatch ? `<!--waka-batch:${interactionId}-->\n` : "";
-  return [request.title, marker + request.prompt, ...options, link].filter(Boolean).join("\n");
+  // Markdown would run the lines of a question together.
+  const asks = isBatch ? `<!--waka-batch:${interactionId}-->\n${request.prompt}` : request.prompt.replace(/ *\n(?=\S)/g, "  \n");
+  return [request.title, asks, ...options, link].filter(Boolean).join("\n");
 }
 
 /** Whether the marked turn is still working on this message. A paused turn stays marked, but its messages have settled. */

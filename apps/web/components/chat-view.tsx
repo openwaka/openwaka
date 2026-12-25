@@ -1026,8 +1026,7 @@ export function ChatMessages({ surface, label, messages, prompts, waiting, pendi
           const author = authorOf(message);
           const click = message.role === "user" ? parseClickMessage(textOf(message)) : null;
           // The card shows what was clicked. A prompt that is no longer a card gets a line under it, as does what someone else chose.
-          const card = click && prompts.find(item => item?.selectedLabel && item.prompt.options[0]?.answer &&
-            encodeURIComponent(item.prompt.options[0].answer.interactionId) === click.interactionId);
+          const card = click && prompts.find(item => item?.selectedLabel && encodeURIComponent(promptInteraction(item.prompt) ?? "") === click.interactionId);
           return (
             <React.Fragment key={message.id}>
               {above}
@@ -1226,7 +1225,8 @@ function AssistantText({
       {resolvedPrompt?.prompt.goal ? (
         <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
       ) : batch && resolvedPrompt ? (
-        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} readOnly={resolvedPrompt.readOnly} onSelect={onSelectOption} />
+        <BatchApprovalChoices key={batch.id} card={batch} options={resolvedPrompt.prompt.options} disabled={resolvedPrompt.disabled} paused={resolvedPrompt.paused}
+          readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
           heading={approvalCard.heading}

@@ -64,6 +64,29 @@ describe("ChatApprovalChoices", () => {
     for (const text of [card.heading, ...card.rows]) assert.ok(html.includes(text));
   });
 
+  it("marks what was sent on an answered batch, in place of its boxes and buttons", () => {
+    const cases = [
+      ["Send 3 emails?", ["Approve", "Deny"], "Send items 1, 3", "approved", "Approved (2/3)", ["Approved", "Denied", "Approved"]],
+      ["用 ana@example.test 邮箱发送 3 封邮件？", ["批准", "拒绝"], "发送所选序号 1, 2, 3", "approved", "已批准 (3/3)", ["已批准", "已批准", "已批准"]],
+      ["3 E-Mails senden?", ["Freigeben", "Ablehnen"], "Freigeben", "approved", "Freigegeben (3/3)", ["Freigegeben", "Freigegeben", "Freigegeben"]],
+      ["Enviar 3 e-mails?", ["Aprovar", "Recusar"], "Recusar todos", "declined", "Recusado", []],
+      ["Send 3 emails?", ["Approve", "Deny"], null, "expired", "No longer needed", []],
+    ] as const;
+    for (const [heading, labels, selectedLabel, outcome, status, marks] of cases) {
+      const card = { id: "session.batch", heading, rows: ["ana@example.test", "bo@example.test", "chen@example.test"], intro: "" };
+      const options = labels.map((label, i) => ({ index: i + 1, label, tone: "default" as const }));
+      const html = renderToStaticMarkup(<BatchApprovalChoices card={card} options={options} disabled selectedLabel={selectedLabel} onSelect={() => {}} />);
+      assert.doesNotMatch(html, /<button|<input/);
+      for (const row of card.rows) assert.ok(html.includes(row));
+      assert.ok(html.includes(`data-outcome="${outcome}"`), html);
+      assert.ok(html.includes(`<span>${status}</span>`), html);
+      assert.deepEqual([...html.matchAll(/role="img" aria-label="([^"]+)"/g)].map(match => match[1]), marks);
+    }
+    // Its buttons come back once the current reply ends.
+    const card = { id: "session.batch", heading: "Send 2 emails?", rows: ["ana@example.test", "bo@example.test"], intro: "" };
+    assert.match(renderToStaticMarkup(<BatchApprovalChoices card={card} disabled paused onSelect={() => {}} />), /<input[\s\S]*Send selected \(2\)/);
+  });
+
   it("shows each message's paragraphs under its recipient, and break tags in a message as text", () => {
     const card = { id: "batch", heading: "Send 2 emails?", intro: "", rows: [
       "ana@example.test — Quote<br>Hi Ana,<br><br>\\<br\\> 1. \\<b\\>Ready\\</b\\><br><br>Best,<br>Sam", "bo@example.test — Quote — Short note",

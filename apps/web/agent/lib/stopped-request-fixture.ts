@@ -68,7 +68,7 @@ export async function stoppedRequestFixture(t: TestContext) {
   };
 
   function chat(first: SessionAuthContext, parent?: object) {
-    const id = "session-" + randomUUID(), facts: unknown[] = [], cancelled: string[] = [], continued: { prompt: string; auth: SessionAuthContext }[] = [];
+    const id = "session-" + randomUUID(), facts: unknown[] = [], cancelled: string[] = [], continued: { prompt: string; auth: SessionAuthContext; context?: string[] }[] = [];
     let line = 0, turns = 0, current = first;
     open.set(id, facts);
     const view = () => foldEvents(emptySessionView(), facts as never);
@@ -79,7 +79,7 @@ export async function stoppedRequestFixture(t: TestContext) {
       facts.push(...events);
       const ctx = {
         session: { id, auth: { current, initiator: first }, ...(parent && { parent }) }, view: view(), cancel: (reason: string) => cancelled.push(reason),
-        continue: (prompt: string, options: { auth: SessionAuthContext }) => (continued.push({ prompt, ...options }), { queued: true }),
+        continue: (prompt: string, options: { auth: SessionAuthContext; context?: string[] }) => (continued.push({ prompt, ...options }), { queued: true }),
       } as unknown as HookContext;
       for (const event of events) await (Reflect.get(credits.events, event.type) as ((event: object, ctx: object) => Promise<void>) | undefined)?.(event, ctx);
     };

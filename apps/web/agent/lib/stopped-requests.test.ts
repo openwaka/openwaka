@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import { db, recordAisaAsyncJob, tables, transaction } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 
 import { captureEvents } from "../../lib/event-log-fixture";
 import { chatAudience } from "./chat-audience";
+import { linkifySlackMarkdown } from "./slack-markdown";
 import { stoppedRequestFixture } from "./stopped-request-fixture";
 import { rememberStoppedRequest } from "./stopped-requests";
 
@@ -68,6 +69,38 @@ test("Slack and Teams requests are saved with the words the person wrote and the
     assert.match(row!.requests[0]!.title, /^Tell +x +about it [0-9a-f-]+$/, "nothing that notifies people or hides text");
     assert.equal(row!.requests[0]!.text, words);
   }
+});
+
+/** The title that each message gets when credits stop it. */
+async function titles(t: TestContext, channel: "slack" | "phone") {
+  captureEvents(t);
+  const f = await stoppedRequestFixture(t);
+  const chat = f.chat(f.auth[channel]());
+  return async (message: string | object[]) => {
+    await chat.start(message as Parameters<typeof chat.start>[0]);
+    return (await chat.row())!.requests.at(-1)!.title;
+  };
+}
+
+test("a title cannot mention anyone or format Waka's line", async (t) => {
+  const titled = await titles(t, "slack");
+  for (const [words, title] of [
+    ["Tell @anna the price", "Tell anna the price"], ["Ask @UANNA12345", "Ask UANNA12345"], ["Warn <`!channel> now", "Warn !channel now"],
+    ["Hide <`!-- this", "Hide !-- this"], ["A *bold* ~old~ [link](https://example.com)", "A bold old link(https://example.com)"], ["Fix snake_case_name", "Fix snake_case_name"],
+  ] as const) {
+    assert.equal(await titled(words), title);
+    assert.doesNotMatch(linkifySlackMarkdown(title, { mentions: [["anna", "UANNA12345"]] }), /<[@!]/);
+  }
+});
+
+test("a file that came without words has no title", async (t) => {
+  const titled = await titles(t, "phone");
+  const file = { kind: "file", mediaType: "audio/ogg", data: "x" };
+  for (const words of ["[Audio message]", "[Voice message]", "[Image]", "[Video]", "[Sticker]", "[Document: list.pdf]"]) {
+    assert.equal(await titled([{ kind: "text", text: words }, file]), "", words);
+  }
+  assert.equal(await titled([{ kind: "text", text: "[Image] of a cat" }, file]), "Image of a cat");
+  assert.equal(await titled("[Image]"), "Image", "typed, without a file");
 });
 
 test("nothing is saved where Waka cannot safely continue, and the old notice stays", async (t) => {
@@ -236,6 +269,41 @@ test("the person's next message replaces what waits, a colleague's does not", as
   await f.fund(1_000_000);
   await chat.say("Send the report");
   assert.equal(await web.row(), null, "the same request already runs elsewhere");
+});
+
+test("a reply that does not mention Waka replaces what waits only once Waka answers it", async (t) => {
+  captureEvents(t);
+  const f = await stoppedRequestFixture(t);
+  for (const [mention, followUp] of [
+    [f.auth.slack(), f.auth.slack("CPUBLIC", { slackFollow: "true" })], [f.auth.teams("channel"), f.auth.teams("channel", { teamsFollow: "true" })],
+  ] as const) {
+    await f.fund(0);
+    const chat = f.chat(mention);
+    await chat.start("Send the report " + randomUUID());
+    assert.ok((await chat.start("Thanks, Bob!", { auth: followUp })).cancelled);
+    assert.equal((await chat.row())?.state, "waiting", "Waka could not read it");
+    await f.fund(1_000_000);
+    const silent = await chat.start("Thanks, Bob!", { auth: followUp });
+    await chat.put(...tool("quiet", "no_reply", silent.turnId, ["call.settled", { callId: "quiet", outcome: "completed", output: {} }]));
+    await chat.settle(silent);
+    assert.equal((await chat.row())?.state, "waiting", "Waka said nothing");
+    await chat.say("Never mind, book a room", { auth: followUp });
+    assert.equal(await chat.row(), null);
+  }
+});
+
+test("a turn that answers in full after its request was saved leaves nothing to continue", async (t) => {
+  captureEvents(t);
+  const f = await stoppedRequestFixture(t);
+  await f.fund(1_000_000);
+  const chat = f.chat(f.auth.web());
+  const turn = await chat.start("Send the report");
+  await chat.runDry(turn);
+  assert.equal((await chat.row())?.state, "waiting");
+  // The process ended before Eve recorded the cancel, so the turn went on.
+  await chat.put(...reply(turn.turnId));
+  await chat.settle(turn);
+  assert.equal(await chat.row(), null);
 });
 
 test("!stop calls off what waits, without credits, with them and while Waka continues", async (t) => {

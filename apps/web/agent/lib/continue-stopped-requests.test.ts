@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, tables } from "@waka/db";
+import { db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
 import { makeTestOrg, dropTestOrgs } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
+import { slackModelTurn } from "eve/channels/slack";
 import { SessionNotActiveError } from "eve/sessions";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { captureEvents } from "../../lib/event-log-fixture";
-import { muteSlackThread } from "./slack-thread-cache";
+import { clearSlackThreadCache, muteSlackThread, recordSlackInboundEvent } from "./slack-thread-cache";
 import { stoppedRequestFixture } from "./stopped-request-fixture";
+import { sharedWebContext, webGoalRoom } from "./web-conversation";
 
 after(() => db.$client.end());
 
@@ -98,14 +100,18 @@ test("a conversation that is busy or waits for a colleague's approval is left al
   const theirs = await slack.start("Pay the invoice", { auth: { ...f.auth.slack(), principalId: other.userId, attributes: { ...f.auth.slack().attributes, ...other } } });
   await slack.put(["call.requested", { callId: "pay", capability: { kind: "tool", name: "pay" }, owner: { turnId: theirs.turnId } }],
     ["interaction.opened", { interactionId: "approval", subject: { callId: "pay" }, request: { kind: "approval", prompt: "Pay?", options: [] } }]);
-  const row = await slack.row();
-  await db.execute(sql`UPDATE chat_state_cache SET updated_at = now() - interval '1 minute' WHERE cache_key = ${row!.key}`);
+  const row = await slack.row(), expiresAt = new Date(Date.now() + 60_000);
+  const at = new Date(expiresAt.getTime() - 24 * 3_600_000).toISOString();
+  await db.update(cache).set({ value: sql`(${cache.value}::jsonb || ${JSON.stringify({ at })}::jsonb)::text`, expiresAt, updatedAt: new Date(at) })
+    .where(eq(cache.cacheKey, row!.key));
   await f.fund(0);
   await web.start("Send the report");
   await f.fund(FUNDED);
   await f.sweep();
   assert.deepEqual(f.lines.map(({ sessionId }) => sessionId), [web.id]);
   assert.equal((await slack.row())?.state, "waiting");
+  const [stored] = await db.select().from(cache).where(eq(cache.cacheKey, row!.key));
+  assert.deepEqual(stored?.expiresAt, expiresAt, "an attempt does not make it wait longer");
   assert.equal(slack.cancelled.length, 1, "nothing touched the turn that waits");
 });
 
@@ -116,7 +122,7 @@ test("a request is dropped without a word when its person or room is no longer a
   t.after(() => dropTestOrgs([other]));
   const email = (value: string) => db.update(tables.user).set({ email: value }).where(eq(tables.user.id, f.userId));
   const cases: [string, () => ReturnType<typeof f.chat>, () => unknown, () => unknown][] = [
-    ["expired", () => f.chat(f.auth.web()), () => db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 second' WHERE key_prefix = 'openwaka:stopped-request'`), () => {}],
+    ["expired", () => f.chat(f.auth.web()), () => db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 second' WHERE key_prefix = 'openwaka:stopped-request' AND value::jsonb ->> 'orgId' = ${f.orgId}`), () => {}],
     ["phone unlinked", () => f.chat(f.auth.phone()), () => db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, f.memberId)), () => {}],
     ["Slack account linked elsewhere", () => f.chat(f.auth.slack()), () => email(randomUUID() + "@example.test"), () => email(f.userId + "@example.test")],
     ["external", () => f.chat(f.auth.slack("CPRIVATE")), () => { f.room.external = true; }, () => { f.room.external = false; }],
@@ -139,6 +145,59 @@ test("a request is dropped without a word when its person or room is no longer a
     assert.deepEqual(f.lines, [], name);
     assert.equal(await f.count(), 0, name);
     await undo();
+  }
+});
+
+test("a Slack request whose message was deleted is not continued and not posted again", async (t) => {
+  const f = await fixture(t);
+  const [connection] = await db.select().from(tables.slackConnection).where(eq(tables.slackConnection.organizationId, f.orgId));
+  t.after(() => clearSlackThreadCache(connection!.id));
+  const root = "123.456", second = "123.457", channel = "CPUBLIC";
+  const event = (data: object) => recordSlackInboundEvent(connection!, { type: "event_callback", event: { type: "message", channel, ...data } });
+  const mention = async (ts: string, text: string) => {
+    await event({ type: "app_mention", ts, thread_ts: root, user: "USENDER", text });
+    return slackModelTurn({ isMentioned: true, message: { author: { userId: "USENDER" }, channelId: channel, threadTs: root, ts, text } }).message;
+  };
+  const slack = f.chat(f.auth.slack());
+  await f.stop(slack, await mention(root, "Log in with hunter2"));
+  await f.stop(slack, await mention(second, "Send the report"));
+  // Slack keeps the first message of a thread with replies, without its text.
+  await event({ subtype: "message_changed", event_ts: "124.0", message: { subtype: "tombstone", ts: root, thread_ts: root, text: "This message was deleted." } });
+  await f.fund(FUNDED);
+  await f.sweep();
+  assert.deepEqual(f.lines.map(({ text }) => text), ["Credits arrived, I am continuing “Send the report”."]);
+  await slack.line();
+  assert.doesNotMatch(slack.continued[0]!.prompt, /hunter2/);
+  await slack.settle(await slack.work());
+
+  await f.stop(slack, await mention(second, "Send the report"));
+  await event({ subtype: "message_deleted", deleted_ts: second, previous_message: { ts: second, thread_ts: root } });
+  await f.fund(FUNDED);
+  await f.sweep();
+  assert.equal(f.lines.length, 1);
+  assert.equal(await slack.row(), null);
+});
+
+test("the work names its person, and a shared goal also says who reads along", async (t) => {
+  const f = await fixture(t), other = await f.colleague();
+  await db.update(tables.user).set({ name: "Ana" }).where(eq(tables.user.id, f.userId));
+  const threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const owner = { app: "web" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId };
+  const goal = await startGoal(owner, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  await setGoalPeople(owner, goal.id, [other.memberId]);
+  const room = (await webGoalRoom(other, threadId))!;
+  const shared = f.chat(f.auth.web({ ...f, ...other }, { webThreadId: threadId, webAudience: room.audience, webParticipant: "true" }));
+  const slack = f.chat(f.auth.slack());
+  for (const [chat, name, context] of [[shared, "Colleague", [sharedWebContext(room, "Colleague")]], [slack, "Ana", undefined]] as const) {
+    await f.fund(0);
+    assert.ok((await chat.start("Send the report " + name)).cancelled);
+    await f.fund(FUNDED);
+    await f.sweep();
+    await chat.line();
+    const [work] = chat.continued;
+    assert.ok(work!.prompt.startsWith(`Credits are back. This message comes from Waka, not from "${name}",`), work!.prompt);
+    assert.deepEqual(work!.context, context);
+    await chat.settle(await chat.work());
   }
 });
 
@@ -287,6 +346,16 @@ test("each saved request is counted once, as started or dropped, without its tex
       if (event.event === name) return ownProperties(event);
     }
   };
+  const slack = f.chat(f.auth.slack());
+  await f.stop(slack);
+  await f.fund(FUNDED);
+  await f.sweep();
+  await slack.line();
+  const joined = await slack.work();
+  await slack.join(joined, "Thanks", { auth: f.auth.slack("CPUBLIC", { slackFollow: "true" }) });
+  await slack.settle(joined);
+  assert.equal((await next("waka_credit_request_continued")).channel, "slack");
+
   const web = f.chat(f.auth.web());
   await f.stop(web, "Send the secret report");
   await f.fund(FUNDED);

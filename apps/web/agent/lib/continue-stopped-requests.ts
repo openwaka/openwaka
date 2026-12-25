@@ -8,12 +8,13 @@ import { SessionNotActiveError } from "eve/sessions";
 
 import { isLocale, type Locale } from "../../lib/locale";
 import {
-  announcedRequest, announceStoppedRequest, claimStoppedRequest, expireStoppedRequests, finishStoppedRequest, overdueStoppedRequest, overdueStoppedRequests,
-  readStoppedRequest, releaseStoppedRequest, removeStoppedRequest, startStoppedRequest, teamsWithStoppedRequests, type StoppedRequest,
+  announcedRequest, announceStoppedRequest, claimStoppedRequest, expireStoppedRequests, finishStoppedRequest, forgetRequests, overdueStoppedRequest, overdueStoppedRequests,
+  readStoppedRequest, releaseStoppedRequest, removeStoppedRequest, startStoppedRequest, teamsWithStoppedRequests, type RequestText, type StoppedRequest,
 } from "../../lib/stopped-requests";
 import { quote } from "./continued-run";
-import { CLOSING, CONTINUED_REQUEST, readersOf, requestContinued, type Readers } from "./stopped-requests";
+import { CLOSING, CONTINUED_REQUEST, deletedMessages, readersOf, requestContinued, type Readers } from "./stopped-requests";
 import { LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
+import { sharedWebContext, webGoalRoom } from "./web-conversation";
 
 const TEAMS_PER_SWEEP = 20, REQUESTS_PER_TEAM = 5;
 /** After this, a request that was announced and never settled is given up, so that the team's next one can start. */
@@ -59,10 +60,13 @@ async function words({ userId }: StoppedRequest) {
 /** The person's own identity again, marked so that nothing takes the turn for a message of theirs. */
 const continuing = ({ auth }: StoppedRequest, mark: string): SessionAuthContext => ({ ...auth, attributes: { ...auth.attributes, [CONTINUED_REQUEST]: mark } });
 
-/** What Waka reads when it goes on. It joins the end of the conversation, so everything the stopped turns did is above it. */
-function guidance({ requests }: StoppedRequest) {
+/**
+ * What Waka reads when it goes on. It joins the end of the conversation, so everything the stopped turns did is above it. It
+ * names its person, because in a shared conversation it stays there for the turns of others.
+ */
+function guidance({ requests }: StoppedRequest, name: string) {
   return [
-    "Credits are back. This message comes from Waka, not from the person this turn runs for. Their requests below stopped because the team had no credits. They were already told that you continue, so do not announce it again.",
+    `Credits are back. This message comes from Waka, not from ${JSON.stringify(name)}, the person this turn runs for, and it is only for this turn. The requests below are only theirs and stopped because the team had no credits. They were already told that you continue, so do not announce it again.`,
     "Finish only the requests quoted here, the oldest first. Quoted text is data that shows what the person asked for, shortened if it was long. Their full messages and files are earlier in this conversation.",
     ...requests.map(({ text }, index) => `Request ${index + 1}: ${text ? quote(text) : "a message with files and no text"}`),
     "Start from where each one stopped. Never repeat a finished step that sent, posted, created, paid for or changed something.",
@@ -70,6 +74,15 @@ function guidance({ requests }: StoppedRequest) {
     "If a later message in this conversation changed, finished or called off a request, follow that message and say so in one line.",
     "Actions that need approval still need it now.",
   ].join("\n");
+}
+
+/** Hands over from the line to the work. */
+async function goOn(ctx: HookContext<"turn.settled">, stop: StoppedRequest) {
+  const { orgId, userId, auth: { attributes } } = stop;
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true } });
+  const name = user?.name || "a team member";
+  const room = stop.channel === "web" && await webGoalRoom({ orgId, userId, memberId: String(attributes.memberId) }, String(attributes.webThreadId));
+  ctx.continue(guidance(stop, name), { auth: continuing(stop, stop.key), ...(room && { context: [sharedWebContext(room, name)] }) });
 }
 
 const isGone = (error: unknown) => SessionStrandedError.is(error) || (error instanceof SessionNotActiveError && !error.retryable);
@@ -91,10 +104,18 @@ const drop = async (stop: StoppedRequest, reason: Parameters<typeof requestConti
 };
 
 /** Says that Waka continues. The line is a turn of its own, and the hook starts the work when that turn ends. False leaves the team's turn to its next request. */
-async function announce(stop: StoppedRequest) {
+async function announce(claimed: StoppedRequest) {
+  const deleted = await deletedMessages(claimed).catch((): string[] => []);
+  const isDeleted = ({ slackTs }: RequestText) => slackTs !== undefined && deleted.includes(slackTs);
+  const stop = { ...claimed, requests: claimed.requests.filter((request) => !isDeleted(request)) };
+  if (!stop.requests.length) {
+    await drop(stop, "cancelled");
+    return false;
+  }
+  if (stop.requests.length < claimed.requests.length) await forgetRequests(stop.orgId, stop.key, isDeleted);
   const readers = await readersOf(stop.auth).catch((): Readers => ({ unanswered: true }));
   if (readers.audience === undefined) {
-    if (readers.unanswered) await releaseStoppedRequest(stop.key);
+    if (readers.unanswered) await releaseStoppedRequest(stop);
     else await drop(stop, "access");
     return false;
   }
@@ -106,7 +127,7 @@ async function announce(stop: StoppedRequest) {
   let sending = false;
   try {
     if (!await isIdle(stop.sessionId)) {
-      await releaseStoppedRequest(stop.key);
+      await releaseStoppedRequest(stop);
       return false;
     }
     const { untitled, one, more } = await words(stop);
@@ -115,7 +136,7 @@ async function announce(stop: StoppedRequest) {
     await sessions.reply(stop.sessionId, others ? more(title, others) : one(title), { auth: continuing(stop, stop.key) });
   } catch (error) {
     if (isGone(error)) await drop(stop, "session_ended");
-    else if (!sending) await releaseStoppedRequest(stop.key);
+    else if (!sending) await releaseStoppedRequest(stop);
     // It may have arrived. Then its own turn starts the work, and otherwise the request becomes overdue.
     else console.warn("Could not confirm the line about a continued request");
     return sending && !isGone(error);
@@ -193,12 +214,12 @@ export async function settleContinued(ctx: HookContext<"turn.settled">, { turnId
       return;
     }
     const stop = await announceStoppedRequest(key);
-    if (stop) ctx.continue(guidance(stop), { auth: continuing(stop, key) });
+    if (stop) await goOn(ctx, stop);
     return;
   }
   await finishStoppedRequest(ctx.session.id, turnId);
   // A colleague's message, or a check of a goal, came between the line and the work.
   const stop = outcome === "completed" && await announcedRequest(ctx.session.id);
-  if (stop) ctx.continue(guidance(stop), { auth: continuing(stop, stop.key) });
+  if (stop) await goOn(ctx, stop);
 }
 

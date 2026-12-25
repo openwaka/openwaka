@@ -8,16 +8,16 @@ import type { ActivityChannel } from "../../lib/activity";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import {
-  cancelStoppedRequest, forgetStoppedTurn, saveStoppedRequest, stoppedRequestKey, supersedeStoppedRequests, type RequestText, type StoppedRequestState,
+  cancelStoppedRequest, forgetStoppedTurn, saveStoppedRequest, stoppedRequestKey, supersedeStoppedRequests, type RequestText, type StoppedRequest, type StoppedRequestState,
 } from "../../lib/stopped-requests";
 import { automatedTurn, chatAudience } from "./chat-audience";
 import { CONTINUED_RUN } from "./continued-run";
 import { browserStopped, repliedInFull } from "./credit-notice";
-import { messageText } from "./message-text";
+import { messageText, slackMessageTs } from "./message-text";
 import { typedCommand } from "./skill-command";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, slackUnanswered } from "./slack-channel-meta";
-import { slackThreadActivity } from "./slack-thread-cache";
+import { deletedSlackMessages, slackThreadActivity } from "./slack-thread-cache";
 import { teamsChecked } from "./teams-channel-members";
 import { verifyRoom } from "./teams-directory";
 import { conversationLink } from "./teams-private-chat";
@@ -39,13 +39,19 @@ const readable = (text: string) => text.replace(/<!--|-->/g, " ").replace(/<at\b
   .replace(/<#[A-Z0-9]+\|([^>]*)>/g, "#$1").replace(/<(?:https?|mailto):[^>|\s]*\|([^>]*)>/g, "$1").replace(/<(https?:[^>|\s]*)>/g, "$1")
   .replace(/<[@!#][^>]*>/g, " ").trim();
 
+/** Waka posts the title, so no character stays that could still mention someone or format the line. */
+const harmless = (title: string) => title.replace(/[@<>`*~|\\[\]]/g, "").trim();
+/** What the WhatsApp adapter writes for a file that came without words. */
+const NO_WORDS = /^\[(?:Audio message|Voice message|Image|Video|Sticker|Document: .*)\]$/;
+
 /** What this person asked for in a turn. Nothing that Waka, a schedule or a colleague brought in. */
 function requestsOf(view: SessionView, turnId: string, userId: string): RequestText[] {
   return deliveries(view, { turnId }).filter((item) => wrote(item, userId) && !isStop(item)).map(({ parts }) => {
-    const text = messageText(parts), typed = readable(typedCommand(text));
+    const text = messageText(parts), typed = readable(typedCommand(text)), slackTs = slackMessageTs(parts);
+    const files = parts!.some((part) => part.kind !== "text");
     return {
-      turnId, title: approvalTitle(typed), text: Array.from(text).slice(0, TEXT_CHARS).join(""),
-      ...(parts!.every((part) => part.kind === "text") && { digest: digest(typed.replace(/\s+/g, " ").toLowerCase()) }),
+      turnId, title: files && NO_WORDS.test(text) ? "" : harmless(approvalTitle(typed)), text: Array.from(text).slice(0, TEXT_CHARS).join(""),
+      ...(!files && { digest: digest(typed.replace(/\s+/g, " ").toLowerCase()) }), ...(slackTs && { slackTs }),
     };
   });
 }
@@ -108,6 +114,14 @@ export async function readersOf(auth: SessionAuthContext): Promise<Readers> {
   return members ? { audience: (room.isGroupDm ? "group" : room.audience) + ":" + digest([...members].sort()) } : unanswered;
 }
 
+/** The Slack messages of a request that their author deleted. The other chat apps leave no record of that here. */
+export async function deletedMessages({ auth: { authenticator, attributes } }: StoppedRequest): Promise<string[]> {
+  if (authenticator !== "waka-slack") return [];
+  const { channelId, threadTs } = slackThreadTarget(String(attributes.slackThreadId));
+  const connection = threadTs && await slackConnectionForTeam(String(attributes.slackTeamId), true);
+  return connection ? deletedSlackMessages(connection.id, channelId, threadTs) : [];
+}
+
 /** Where the Billing page finds the conversation. Null when the chat app gives no link to it. */
 async function conversationUrl(auth: SessionAuthContext) {
   const attrs = auth.attributes;
@@ -119,6 +133,9 @@ async function conversationUrl(auth: SessionAuthContext) {
   return typeof ts === "string" ? (await slackCardPlace(String(attrs.slackTeamId), channelId, { channelId, ts })).url : null;
 }
 
+/** A reply in a followed Slack or Teams thread that does not mention Waka, so it may be meant for someone else. */
+const isFollowUp = (attrs: SessionAuthContext["attributes"]) => attrs.slackFollow !== undefined || attrs.teamsFollow !== undefined;
+
 /** A choice the person made for one message only. Whatever Waka continues later has to ask again. */
 const ONE_TIME = /^(?:batch.+|budget(?:Interaction|Session|Micros)|always(?:Approve|Session)|goalCap|webAnswers)$/;
 
@@ -129,7 +146,7 @@ const ONE_TIME = /^(?:batch.+|budget(?:Interaction|Session|Micros)|always(?:Appr
 function continuable({ session, view }: Pick<HookContext, "session" | "view">, turnId: string) {
   const person = personOf({ session });
   const attrs = person?.auth.attributes;
-  if (!person || !attrs || [CONTINUED_RUN, "continuesRun", CONTINUED_REQUEST, "slackFollow", "teamsFollow"].some((name) => attrs[name] !== undefined)) return null;
+  if (!person || !attrs || isFollowUp(attrs) || [CONTINUED_RUN, "continuesRun", CONTINUED_REQUEST].some((name) => attrs[name] !== undefined)) return null;
   if (calls(view, { turnId }).some(({ state }) => state === "running" || state === "blocked" || state === "cancelled") ||
       tasks(view, { status: "working" }).length || browserStopped(view, turnId)) return null;
   const requests = requestsOf(view, turnId, person.userId);
@@ -185,12 +202,16 @@ export async function calledOff(ctx: Pick<HookContext, "session">, message: Deli
   return !!stop;
 }
 
-/** The person wrote something new and Waka works on it, so what waited here no longer starts by itself. */
-export async function supersedeStopped(ctx: Pick<HookContext, "session" | "view">, turnId: string) {
+/**
+ * The person wrote something new and Waka works on it, so what waited here no longer starts by itself. Called when a turn
+ * starts, and again once it has `answered`: a message that did not mention Waka counts only then.
+ */
+export async function supersedeStopped(ctx: Pick<HookContext, "session" | "view">, turnId: string, answered = false) {
   const person = personOf(ctx);
-  if (!person || person.auth.attributes[CONTINUED_REQUEST] !== undefined) return;
+  if (!person || person.auth.attributes[CONTINUED_REQUEST] !== undefined || isFollowUp(person.auth.attributes) !== answered) return;
   const stop = await supersedeStoppedRequests(person, ctx.session.id, requestsOf(ctx.view, turnId, person.userId));
-  if (stop && stop.state !== "cancelled") requestContinued(stop, "dropped", "new_message");
+  // Work that this message joined was already counted as started.
+  if (stop && stop.state !== "cancelled" && !stop.runTurnId) requestContinued(stop, "dropped", "new_message");
 }
 
 /** The last model call can spend the final credits on a complete answer. Then nothing is left to continue. */

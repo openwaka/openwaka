@@ -210,11 +210,11 @@ export default defineHook({
       const turnId = event?.data?.turnId;
       if (!billingEnabled() || !scope || !turnId || ctx.session.parent) return;
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
-      if (calls(ctx.view, { name: "no_reply" }).some(silence => silence.turnId === turnId && silence.state === "completed")) {
-        await markSilentTurn(ctx.session.auth, ctx.session.id, turnId);
-      }
+      const silent = calls(ctx.view, { name: "no_reply" }).some(silence => silence.turnId === turnId && silence.state === "completed");
+      if (silent) await markSilentTurn(ctx.session.auth, ctx.session.id, turnId);
       try {
-        if (event.data.outcome === "cancelled") await forgetAnswered(ctx, turnId);
+        await forgetAnswered(ctx, turnId);
+        if (event.data.outcome === "completed" && !silent) await supersedeStopped(ctx, turnId, true);
         await settleContinued(ctx, event.data);
       } catch {
         console.warn("Could not settle a request that credits stopped");

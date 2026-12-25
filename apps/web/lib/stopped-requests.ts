@@ -19,8 +19,11 @@ const MAX_REQUESTS = 5, MAX_TURNS = 10;
 /** WhatsApp takes a message only within 24 hours of the person's last one, so a request there waits a little less. */
 export const waitHours = (channel: ActivityChannel) => channel === "whatsapp" ? 22 : 24;
 
-/** One message that asked for something. `digest` is missing when it had files, since it then never counts as the same request. */
-export type RequestText = { turnId: string; title: string; text: string; digest?: string };
+/**
+ * One message that asked for something. `digest` is missing when it had files, since it then never counts as the same request.
+ * `slackTs` names a Slack message, so that one its author deleted is not continued.
+ */
+export type RequestText = { turnId: string; title: string; text: string; digest?: string; slackTs?: string };
 
 type Plain = {
   orgId: string; userId: string; sessionId: string;
@@ -43,6 +46,9 @@ type Row = Plain & { sealed: string };
 /** What one person asked for in one conversation and credits stopped. `key` names both. */
 export type StoppedRequest = Plain & Sealed & { key: string };
 export type StoppedRequestState = Plain & { key: string };
+
+/** When a request stops waiting, counted from the latest stop. */
+const waitsUntil = ({ at, channel }: Pick<Plain, "at" | "channel">) => new Date(Date.parse(at) + waitHours(channel) * HOUR_MS);
 
 export const stoppedRequestKey = (sessionId: string, userId: string) => sessionId + "/" + userId;
 
@@ -93,10 +99,10 @@ export async function saveStoppedRequest(stop: Omit<StoppedRequest, "key" | "tur
     const requests = [
       ...earlier?.requests.filter((request) => request.turnId !== turnId && !(request.digest && digests.has(request.digest))) ?? [], ...stop.requests,
     ].slice(-MAX_REQUESTS);
-    const now = new Date();
+    const now = new Date(), at = now.toISOString();
     const row = {
-      value: stored({ ...rest, key, requests, turnIds: [...new Set([...earlier?.turnIds ?? [], turnId])].slice(-MAX_TURNS), at: now.toISOString(), state: "waiting" }),
-      expiresAt: new Date(now.getTime() + waitHours(stop.channel) * HOUR_MS), updatedAt: now,
+      value: stored({ ...rest, key, requests, turnIds: [...new Set([...earlier?.turnIds ?? [], turnId])].slice(-MAX_TURNS), at, state: "waiting" }),
+      expiresAt: waitsUntil({ at, channel: stop.channel }), updatedAt: now,
     };
     await dropSame(tx, rows.filter((other) => other.key !== key), stop.requests);
     await tx.insert(cache).values({ keyPrefix: PREFIX, cacheKey: key, ...row }).onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: row });
@@ -128,14 +134,15 @@ export async function supersedeStoppedRequests(owner: { orgId: string; userId: s
   });
 }
 
+/** Some of a person's requests in a conversation no longer need an answer. */
+export const forgetRequests = (orgId: string, key: string, gone: (request: RequestText) => boolean) => locked(orgId, async (tx) => {
+  const [row] = await tx.select().from(cache).where(byKey(key));
+  if (row) await dropRequests(tx, opened(row), gone);
+});
+
 /** The stopped turn had answered in full after all. */
 export async function forgetStoppedTurn({ orgId, userId }: { orgId: string; userId: string }, sessionId: string, turnId: string) {
-  if (!await stoppedTurn(sessionId, userId, turnId)) return;
-  const key = stoppedRequestKey(sessionId, userId);
-  await locked(orgId, async (tx) => {
-    const [row] = await tx.select().from(cache).where(byKey(key));
-    if (row) await dropRequests(tx, opened(row), (request) => request.turnId === turnId);
-  });
+  if (await stoppedTurn(sessionId, userId, turnId)) await forgetRequests(orgId, stoppedRequestKey(sessionId, userId), (request) => request.turnId === turnId);
 }
 
 export async function removeStoppedRequest(key: string): Promise<StoppedRequestState | null> {
@@ -183,14 +190,14 @@ export function claimStoppedRequest(orgId: string, before: Date): Promise<Stoppe
   });
 }
 
-const patch = async (key: string, set: Partial<Plain>, where = sql`true`) => {
-  const [row] = await db.update(cache).set({ value: sql`(${cache.value}::jsonb || ${JSON.stringify(set)}::jsonb)::text`, updatedAt: new Date() })
+const patch = async (key: string, set: Partial<Plain>, where = sql`true`, expiresAt?: Date) => {
+  const [row] = await db.update(cache).set({ value: sql`(${cache.value}::jsonb || ${JSON.stringify(set)}::jsonb)::text`, updatedAt: new Date(), expiresAt })
     .where(and(live(), eq(cache.cacheKey, key), eq(field("state"), "running"), where)).returning();
   return row ? opened(row) : null;
 };
 
-/** Nothing was posted yet, so it waits for a later sweep behind the team's others. */
-export const releaseStoppedRequest = (key: string) => patch(key, { state: "waiting" }, sql`${field("announcedAt")} IS NULL`);
+/** Nothing was posted yet, so it waits for a later sweep behind the team's others, and no longer than before the claim. */
+export const releaseStoppedRequest = (stop: StoppedRequest) => patch(stop.key, { state: "waiting" }, sql`${field("announcedAt")} IS NULL`, waitsUntil(stop));
 /** The person was told that Waka continues. */
 export const announceStoppedRequest = (key: string) => patch(key, { announcedAt: new Date().toISOString() });
 /** This turn does the work. Null when the person called it off or wrote something else in between. */

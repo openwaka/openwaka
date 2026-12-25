@@ -391,7 +391,7 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(sent.at(-1).metadata, undefined, "no card is open, so the words name none");
 
     // Back after four days: how long, how far, and what happened by day. Writing brings the conversation back.
-    const log = [{ at: days(-6), text: "Interview 3 booked" }, { at: days(-3), text: "Interview 4 booked" }, { at: days(-2), text: "Interview 5 booked" }, { at: hours(-0.1), text: "Interview 6 booked" }];
+    const log = [{ at: days(-6), text: "Interview 3 booked" }, { at: days(-3), text: "Interview 4 booked" }, { at: days(-2), text: "Interview 5 booked" }, { at: hours(0), text: "Interview 6 booked" }];
     await board(goalId, { log });
     for (const message of talk.messages) message.metadata.at = days(-6);
     talk.messages.unshift({ id: "file", role: "user", metadata: { at: days(-8) }, parts: [{ type: "file", url: "/f", mediaType: "application/pdf", filename: "cafés_2027_final.pdf" }] });

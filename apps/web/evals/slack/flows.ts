@@ -107,15 +107,6 @@ export async function stopWaiting(f: Fixture, flow: Flow) {
   await until("stop unresolved request", async () => !(await f.active()).some(r => r.sessionId === flow.session.id), f.signal);
 }
 
-export async function selectedOption(f: Fixture, flow: Flow, match: RegExp) {
-  const start = f.accepted.length;
-  const question = flow.posts.find(p => nodes(p.blocks).some(n => Array.isArray(n.options)));
-  const option = nodes(question?.blocks).find(n => n.value && match.test(visibleText(n)));
-  if (!question || !option) throw new Error("No matching question option");
-  await f.click(question, String(option.value), flow.actor);
-  return boundary(f, { ...flow, start });
-}
-
 export async function next(f: Fixture, flow: Flow, start: number) {
   return boundary(f, { ...flow, start });
 }

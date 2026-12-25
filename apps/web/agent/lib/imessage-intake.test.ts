@@ -8,7 +8,7 @@ import { requireMember } from "./tool-support";
 import { imessageAuth } from "./imessage-auth";
 import { IMESSAGE_LINK_ATTEMPTS, imessageIntake, type ImessageIntakeStore } from "./imessage-intake";
 import { linkedWelcome } from "./chat-link-copy";
-import { takeFirstQuestion } from "./first-question";
+import { firstQuestionOffered, takeFirstQuestion } from "./first-question";
 
 process.env.CHANNEL_SECRET_KEY = "imessage-intake-tests-only";
 const tag = randomUUID().slice(0, 8);
@@ -146,6 +146,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await sender.say((await startImessageBinding(first.memberId)).code);
     const linked = await sender.say("yes");
     assert.ok(linked.kind === "reply" && linked.offer);
+    await firstQuestionOffered("imessage", linked.offer);
     assert.deepEqual([linked.reason, linked.welcome, linked.text], ["linked", { orgId: first.orgId, userId: first.userId },
       'Linked to First Shop. You wrote: "And which orders are late?". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.']);
 
@@ -155,6 +156,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.equal(await takeFirstQuestion("imessage", handle, who(first), { text: "yes", hasFiles: false }), null);
     const moved = await sender.say("yes");
     assert.ok(moved.kind === "reply" && moved.offer);
+    await firstQuestionOffered("imessage", moved.offer);
     assert.match(moved.text, /^Linked to Second Shop\. You wrote: "And which orders are late\?"/);
     const taken = await takeFirstQuestion("imessage", handle, who(second), { text: "yes", hasFiles: false });
     assert.ok(taken && taken !== "early" && "run" in taken);

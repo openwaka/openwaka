@@ -7,7 +7,11 @@ import { isPlaceholderEmail } from "./auth/placeholder-email";
 import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email";
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
+import { withOrg } from "./org-link";
 import { SKILL_REVIEW_COPY } from "./skill-review-copy";
+
+/** The button opens a page of this team, which the reader may not have open. A goal's path already names its team. */
+type InTeam = { organizationId: string };
 
 /**
  * Notices that tell people about something that already happened to their account, team, tasks or billing.
@@ -18,19 +22,19 @@ export type Notice =
   | { kind: "account_deleted" }
   | { kind: "team_deleted"; team: string; byYou: boolean }
   | { kind: "removed_from_team"; team: string }
-  | { kind: "role_changed"; team: string; role: "admin" | "member" }
-  | { kind: "invite_accepted"; team: string; member: string }
-  | { kind: "joined_by_link"; team: string; member: string }
-  | { kind: "grace_ending"; team: string; deadline: Date }
-  | { kind: "subscription_ended"; team: string }
-  | { kind: "credits_added"; team: string; credits: string; source: "plan" | "top_up" }
+  | InTeam & { kind: "role_changed"; team: string; role: "admin" | "member" }
+  | InTeam & { kind: "invite_accepted"; team: string; member: string }
+  | InTeam & { kind: "joined_by_link"; team: string; member: string }
+  | InTeam & { kind: "grace_ending"; team: string; deadline: Date }
+  | InTeam & { kind: "subscription_ended"; team: string }
+  | InTeam & { kind: "credits_added"; team: string; credits: string; source: "plan" | "top_up" }
   | { kind: "goal_shared"; owner: string; title: string; path: string; /** The goal is offered to this person, who is already in it. */ offer?: true }
   | { kind: "goal"; title: string; state: "waiting" | "paused" | "finished"; path: string }
-  | { kind: "task_failed"; task: string; detail: string; path: string }
-  | { kind: "task_unread"; task: string; detail: string; path: string }
-  | { kind: "connector_expired"; service: string; account: string; team: string }
-  | { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
-  | { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
+  | InTeam & { kind: "task_failed"; task: string; detail: string; path: string }
+  | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
+  | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
+  | InTeam & { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
+  | InTeam & { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
 type Accent = Array<string | { accent: string }>;
 type Content = {
@@ -54,6 +58,9 @@ function deadlineText(deadline: Date, locale: Locale): string {
     year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC", timeZoneName: "short",
   }).format(deadline);
 }
+
+/** The service's accounts, where an expired one has its reconnect button. */
+const servicePath = (provider: string) => `/connector/${encodeURIComponent(provider)}`;
 
 function en(notice: Notice): Content {
   const admin = (team: string) => `You received this because you are an admin of ${team}.`;
@@ -158,7 +165,7 @@ function en(notice: Notice): Content {
     case "connector_expired": return {
       subject: `Reconnect ${notice.service} in Waka`, title: ["Reconnect ", { accent: notice.service }],
       paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Automations that need it will fail until then. Ones started by its events stay paused until someone resumes them.`],
-      action: { label: "Reconnect", path: "/integrations" },
+      action: { label: "Reconnect", path: servicePath(notice.provider) },
       reason: "You received this because you manage this connection.",
     };
   }
@@ -267,7 +274,7 @@ function zh(notice: Notice): Content {
     case "connector_expired": return {
       subject: `请在 Waka 中重新连接 ${notice.service}`, title: ["请重新连接 ", { accent: notice.service }],
       paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。由它的事件触发的任务会一直暂停，直到有人手动恢复。`],
-      action: { label: "重新连接", path: "/integrations" },
+      action: { label: "重新连接", path: servicePath(notice.provider) },
       reason: "你收到这封邮件，是因为你管理这个连接。",
     };
   }
@@ -376,7 +383,7 @@ function pt(notice: Notice): Content {
     case "connector_expired": return {
       subject: `Reconecte ${notice.service} na Waka`, title: ["Reconecte ", { accent: notice.service }],
       paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As automações que dependem dele vão falhar até lá. As iniciadas por eventos dele ficam pausadas até que alguém as retome.`],
-      action: { label: "Reconectar", path: "/integrations" },
+      action: { label: "Reconectar", path: servicePath(notice.provider) },
       reason: "Você recebeu este e-mail porque gerencia esta conexão.",
     };
   }
@@ -485,7 +492,7 @@ function de(notice: Notice): Content {
     case "connector_expired": return {
       subject: `${notice.service} in Waka erneut verbinden`, title: [{ accent: notice.service }, " erneut verbinden"],
       paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl. Durch Ereignisse dieses Kontos gestartete bleiben pausiert, bis jemand sie fortsetzt.`],
-      action: { label: "Erneut verbinden", path: "/integrations" },
+      action: { label: "Erneut verbinden", path: servicePath(notice.provider) },
       reason: "Sie erhalten diese E-Mail, weil Sie diese Verbindung verwalten.",
     };
   }
@@ -497,7 +504,8 @@ const CONTENT: Record<Locale, (notice: Notice) => Content> = { en, zh, "pt-BR": 
 export function noticeEmail(to: string, locale: Locale, notice: Notice, baseURL: string | null = appBaseURL() ?? null): EmailMessage {
   const content = CONTENT[locale](notice);
   const origin = baseURL?.replace(/\/+$/, "") ?? null;
-  const action = content.action && origin ? { label: content.action.label, url: `${origin}${content.action.path}` } : undefined;
+  const page = (path: string) => "organizationId" in notice ? withOrg(path, notice.organizationId) : path;
+  const action = content.action && origin ? { label: content.action.label, url: `${origin}${page(content.action.path)}` } : undefined;
   const text = [
     ...content.paragraphs,
     ...(content.note ? [content.note] : []),
@@ -615,7 +623,7 @@ export async function notifyConnectorExpired(connectionId: string) {
       .then((value) => value ?? null);
     if (!row?.organization) return;
     const notice = (team: string): Notice => ({
-      kind: "connector_expired", team, service: serviceName(row.provider), account: row.accountLabel ?? serviceName(row.provider),
+      kind: "connector_expired", organizationId: row.organizationId, team, provider: row.provider, service: serviceName(row.provider), account: row.accountLabel ?? serviceName(row.provider),
     });
     if (row.owner?.user) await sendNotice(row.owner.user, notice(row.organization.name));
     else await notifyTeamAdmins(row.organizationId, notice);

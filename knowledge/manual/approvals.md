@@ -59,7 +59,7 @@ Say “let me approve first” to get a card for direct app actions.
 
 In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve.
 
-[Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
+[Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 

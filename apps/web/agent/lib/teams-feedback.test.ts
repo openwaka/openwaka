@@ -168,7 +168,7 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   assert.equal(sent, 2);
 });
 
-test("Teams marks the message being answered until the turn ends, and only a direct internal request", async () => {
+test("Teams marks the message being answered until the turn ends, and only a direct request", async () => {
   const calls: string[] = [], statuses: number[] = [];
   const state = {} as TeamsTurnState;
   const teams = { conversationId: "19:room@thread.v2;messageid=1", async request(path: string, _body: unknown, { method }: { method: string }) {
@@ -201,7 +201,14 @@ test("Teams marks the message being answered until the turn ends, and only a dir
     "DELETE/17%2F1/reactions/1f440_eyes", "PUT/18/reactions/1f440_eyes"]);
   await clearWorking(teams, state);
   calls.length = 0;
-  for (const other of ["teamsExternalFingerprint", "scheduledOccurrenceId", "scheduledSegmentId", "teamsFollow"]) {
+  // People in an external room see that Waka noticed the request, although nothing else is posted yet.
+  attributes.teamsExternalFingerprint = "outside";
+  await start();
+  assert.deepEqual(calls.splice(0), ["PUT " + reaction.replace("17%2F1", "18")]);
+  await clearWorking(teams, state);
+  delete attributes.teamsExternalFingerprint;
+  calls.length = 0;
+  for (const other of ["scheduledOccurrenceId", "scheduledSegmentId", "teamsFollow"]) {
     attributes[other] = "true";
     await start();
     delete attributes[other];
@@ -343,10 +350,15 @@ test("Teams emits a single localized progress note for active work and rechecks 
   limits = 5;
   await answer({ teamsFollow: "true" });
   limits = 0;
+  assert.equal(posts.length, 0, "stay silent for people who did not ask");
   external = true;
   await answer();
   external = false;
-  assert.equal(posts.length, 0, "stay silent for people who did not ask, and in a room with an outsider");
+  const [direct, room] = posts.splice(0);
+  assert.match(direct!.path, /\/posted\/activities$/);
+  assert.match(direct!.text, /^我无法确认原会话里都有谁[\s\S]*\n\nPrivate answer$/);
+  assert.match(room!.path, /\/room\/activities\/root$/);
+  assert.match(room!.text, /^我私下回复你了。 \[打开私聊\]/);
   assert.deepEqual(events.map(event => event.attributes.reason), ["verification_unavailable", "verification_unavailable", "destination_unverified"]);
   await answer();
   assert.deepEqual(posts.splice(0).map(post => post.text), ["Private answer"]);

@@ -146,7 +146,7 @@ export async function announceSkillSubmission(actor: { organizationId: string; u
     ]);
     if (slack || teams || !admin.user.emailVerified) return;
     await bestEffortNotice(() => sendNotice(admin.user, language => ({
-      kind: "skill_submitted", team: organization.name, member: submitterName(draft, language), skill: draft.name, path: skillSubmissionPath(draft),
+      kind: "skill_submitted", organizationId, team: organization.name, member: submitterName(draft, language), skill: draft.name, path: skillSubmissionPath(draft),
     })));
   }));
   await Promise.all(replaced.map(older => settleSkillCards(organizationId, older)));
@@ -224,7 +224,7 @@ export async function tellSubmitter({ organizationId, id }: DecidedSkill, channe
   }
   await deliverNotice(member.id, "skill-decision:" + id, text).catch(() => console.warn("[skills] Could not tell the member in web chat"));
   if (row.channel === "web" || !member.user.emailVerified) return;
-  await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
+  await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", organizationId, team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
 }
 
 /** Sends a message to the member's own chat on this channel. For WhatsApp it returns the message, which Meta can still refuse in a later status. */

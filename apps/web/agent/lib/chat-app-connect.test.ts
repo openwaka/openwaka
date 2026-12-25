@@ -20,7 +20,7 @@ import { runtimeCapabilities } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { telegramIntake } from "./telegram-intake";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 import { whatsappIntake } from "./whatsapp-intake";
 import dynamicChatApps, { chatAppTools } from "../tools/chat-apps";
 
@@ -37,13 +37,13 @@ let callbackUrl: string;
 
 let delivered: { url: string; params: Record<string, string> }[] = [];
 
-function webCtx(userId: string, memberId: string, authenticator: "waka-web" | "waka-slack" | "waka-whatsapp" = "waka-web") {
+function webCtx(userId: string, memberId: string, authenticator: "waka-web" | "waka-slack" | "waka-whatsapp" | "waka-telegram" = "waka-web") {
   const threadId = authenticator === "waka-web" ? webThreadId(memberId) : "slack:C123:1.0";
   const auth = memberAuth(authenticator, { orgId, userId, memberId }, authenticator === "waka-web"
     ? { webThreadId: threadId }
     : authenticator === "waka-slack"
       ? { slackTeamId: "T_TEAM", slackUserId: "U_USER", slackThreadId: threadId }
-      : { waUserId: "wa-1", waChatId: "wa-chat-1" });
+      : authenticator === "waka-telegram" ? { tgUserId: "tg-1", tgChatId: "tg-1" } : { waUserId: "wa-1", waChatId: "wa-chat-1" });
   const session = { auth: { current: auth, initiator: auth } };
   return { auth, session };
 }
@@ -238,8 +238,26 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   assert.equal(adminSlackTools.connect_chat_app.inputSchema.safeParse({ channel: "telegram" }).success, true);
   assert.equal(adminSlackTools.connect_chat_app.inputSchema.safeParse({ channel: "slack" }).success, false);
 
-  // WhatsApp and scheduled runs do not expose connect_chat_app.
-  assert.equal(await dynamicEvaluate(dynamicChatApps)({ session: webCtx(adminUserId, adminMemberId, "waka-whatsapp").session } as unknown as DynamicContext), null);
+  // A private WhatsApp or Telegram chat links the other app there. Slack stays in the web app, and scheduled runs get no tool.
+  for (const [authenticator, channel] of [["waka-whatsapp", "telegram"], ["waka-telegram", "whatsapp"]] as const) {
+    const { session } = webCtx(adminUserId, adminMemberId, authenticator);
+    const tools = await dynamicEvaluate(dynamicChatApps)({ session } as unknown as DynamicContext);
+    assert.equal(tools?.connect_chat_app.inputSchema.safeParse({ channel }).success, true, authenticator);
+    assert.equal(tools.connect_chat_app.inputSchema.safeParse({ channel: "slack" }).success, false);
+    const { current } = session.auth;
+    const scheduled = { ...current, attributes: { ...current.attributes, scheduledSegmentId: "segment" } };
+    assert.equal(await dynamicEvaluate(dynamicChatApps)({ session: { auth: { current: scheduled, initiator: scheduled } } } as unknown as DynamicContext), null);
+  }
+  Object.assign(env, { WHATSAPP_PHONE_NUMBER_ID: "wa-phone-1", WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test",
+    WHATSAPP_VERIFY_TOKEN: "test", WHATSAPP_DISPLAY_NUMBER: "15550001111" });
+  const waUserId = `DE.${randomUUID().replaceAll("-", "")}`;
+  await db.insert(tables.whatsappBinding).values({ memberId: regularMemberId, waUserId, boundAt: new Date(), teamNumber: "15550001111" });
+  await assert.rejects(() => exec(chatAppTools(false, env).connect_chat_app, { channel: "telegram" }, {
+    session: { auth: { current: whatsappAuth({ orgId, userId: memberUserId, memberId: regularMemberId }, { waUserId }) } },
+    callId: "c-from-whatsapp",
+    abortSignal: new AbortController().signal,
+    async getToken(_provider: unknown, options: { authKey: string }) { throw new Error(`WAIT ${options.authKey}`); },
+  } as unknown as ToolContext), /WAIT chat-app:telegram:/);
 
   // Chinese account (locale=zh) writing in English gets an English connect card; omitting language falls back to zh.
   const targetEn = { orgId, userId: memberUserId, memberId: regularMemberId, channel: "telegram" as const, locale: "en" as const, callId: "c-en" };
@@ -516,7 +534,7 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
 
 test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects to /channels?connect=whatsapp, stays reusable, switches active org, and resumes chat once on link", async (t) => {
   const configured = chatAppTools(true, { ...process.env, BETTER_AUTH_URL: base, LINQ_API_KEY: "fixture", LINQ_WEBHOOK_SECRET: "fixture", LINQ_PHONE_NUMBER: "+15555550123" }).connect_chat_app;
-  assert.equal((await exec(configured, { channel: "imessage" }, webCtx(adminUserId, adminMemberId) as unknown as ToolContext)).openUrl, base + "/channels?connect=imessage");
+  assert.equal((await exec(configured, { channel: "imessage" }, webCtx(adminUserId, adminMemberId) as unknown as ToolContext)).openUrl, `${base}/channels?connect=imessage&org=${orgId}`);
   const waEnv = {
     ...process.env,
     BETTER_AUTH_URL: base,

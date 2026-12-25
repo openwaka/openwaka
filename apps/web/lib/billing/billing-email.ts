@@ -8,6 +8,7 @@ import { formatCredits } from "../credits";
 import { emailSenderFromEnv } from "../email";
 import { renderEmailHtml } from "../email-layout";
 import { notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
+import { withOrg } from "../org-link";
 import { emailLocale, type Locale } from "../locale";
 
 export const billingMessages = {
@@ -126,7 +127,7 @@ export async function emailBillingAdmins(
       line: "limitLevel" in notice ? copy.limitBodies[notice.limitLevel](org.name)
         : notice.level === 100 ? copy.remaining(org.name, formatCredits(notice.remainingMicros, locale, readCreditUsd()))
           : balanceLine(notice.remainingMicros, notice.runOutAt, locale),
-      url: new URL("/billing", appBaseURL()).href,
+      url: new URL(withOrg("/billing", organizationId), appBaseURL()).href,
       label: copy.billing,
     };
     const paragraphs = [...("level" in notice && notice.work ? [workLine(notice.work, locale)] : []), line];
@@ -150,7 +151,7 @@ export async function emailCreditRequest(organizationId: string, requester: stri
   if (!send) return null;
   const org = await billingAdminRecipients(organizationId);
   if (!org) return { recipients: 0, admins: [] };
-  const url = new URL("/billing", appBaseURL()).href;
+  const url = new URL(withOrg("/billing", organizationId), appBaseURL()).href;
   const sent = await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
     const copy = billingMessages[locale];
@@ -174,6 +175,6 @@ export async function emailCreditRequest(organizationId: string, requester: stri
 export async function notifyCreditsAdded(organizationId: string, micros: bigint, source: "plan" | "top_up", paidAt?: number | null) {
   captureEntitlement(organizationId, source, paidAt);
   await notifyTeamAdmins(organizationId, (team, locale) => ({
-    kind: "credits_added", team, source, credits: formatCredits(micros, locale, readCreditUsd()),
+    kind: "credits_added", organizationId, team, source, credits: formatCredits(micros, locale, readCreditUsd()),
   }));
 }

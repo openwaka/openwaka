@@ -1,6 +1,6 @@
 import { readyCustomApis } from "@waka/db";
 import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
-import { oomolTeamConfigFromEnv } from "@waka/connector-client";
+import { oomolProjectConfigFromEnv, oomolTeamConfigFromEnv } from "@waka/connector-client";
 
 import type { Locale } from "../../lib/locale";
 import { chatConnectionAccounts } from "./connector-accounts";
@@ -49,6 +49,8 @@ export type ConnectedSummary = {
   accounts: ActiveConnectedAccount[];
   mcpServers: string[];
   customApis?: string[];
+  /** The deployment can open a sign-in for a new account from a chat. */
+  canConnect?: boolean;
 };
 
 export function emptyConnectedSummary(): ConnectedSummary {
@@ -128,7 +130,8 @@ export async function activeConnectedSummary(input: {
     .map((server) => sanitizeDisplayText(server.name))
     .filter(Boolean);
 
-  return { accounts, mcpServers, ...(apis.length && { customApis: apis.map(api => sanitizeDisplayText(api.name)) }) };
+  return { accounts, mcpServers, ...(apis.length && { customApis: apis.map(api => sanitizeDisplayText(api.name)) }),
+    ...(connectorsEnabled && oomolProjectConfigFromEnv(env) && { canConnect: true }) };
 }
 
 type ConnectedServiceGroup = {

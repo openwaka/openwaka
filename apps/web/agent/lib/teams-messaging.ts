@@ -2,19 +2,20 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
 import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
 import {
-  teamsChannel, type TeamsChannelConfig, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle,
-  type TeamsInboundResult, type TeamsMessageActivity,
+  teamsChannel, type TeamsChannelConfig, type TeamsChannelContext, type TeamsChannelState, type TeamsContext, type TeamsHandle,
+  type TeamsInboundResult, type TeamsInvokeActivity, type TeamsMessageActivity,
 } from "eve/channels/teams";
 
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { logEvent } from "../../lib/event-log";
+import type { Locale } from "../../lib/locale";
 import { installApprovalSteering } from "./approval-steer";
 import { extractPlainMessageText, resolveTypedApprovalInput, type ApprovalUxState } from "./approval-ux";
 import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
-import { currentRequester, privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
+import { privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { submitTeamsSkill } from "./skill-review-teams";
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
 import { rememberSharedChannel } from "./teams-external";
@@ -25,7 +26,8 @@ import { clearWorking, createTeamsTypingEvents, privateTeamsIntro, stopTeamsTypi
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
-import { admitTeamsMessage, installedRoom, teamsInstallerAccess, teamsSender } from "./teams-member";
+import { admitTeamsMessage, installedRoom, noteExpiredCard, teamsInstallerAccess, teamsSender } from "./teams-member";
+import { conversationLink, notePrivateReply } from "./teams-private-chat";
 import { memberLocale } from "./connector-sign-in";
 import { CONTINUED_RUN, giveBackContinuedRun, hasOpenRequest, privateChatBusy, sendReply } from "./continued-run";
 import { readCreditNotice, type CreditNotice } from "./credit-notice";
@@ -112,38 +114,65 @@ const unconfirmed = {
   de: "Teams hat nicht bestätigt, wer in diesem Chat ist, daher habe ich nicht die vollständige Antwort gepostet. Bitte fragen Sie in einer Minute noch einmal.",
 };
 
-// Sent privately when the room can no longer have the answer, for example after a guest joined.
+// Starts the private answer when the room can no longer have it, for example after a guest joined.
 const withheld = {
-  en: ["I could not confirm that only your colleagues can read the original conversation, so I did not answer there. Please ask me here instead.", "If you just approved an action, it may not have run."],
-  zh: ["我无法确认原会话里只有你的同事，所以没有在那里回答。请在这里重新问我。", "如果你刚批准了某项操作，它可能没有执行。"],
-  "pt-BR": ["Não consegui confirmar que só seus colegas podem ler a conversa original, então não respondi lá. Pergunte de novo aqui.", "Se você acabou de aprovar uma ação, ela pode não ter sido executada."],
-  de: ["Ich konnte nicht bestätigen, dass nur Ihre Kollegen die ursprüngliche Unterhaltung lesen können, daher habe ich dort nicht geantwortet. Bitte fragen Sie mich hier noch einmal.", "Falls Sie gerade eine Aktion freigegeben haben, wurde sie möglicherweise nicht ausgeführt."],
+  en: "I could not confirm who can read the original conversation, so I am answering you here.",
+  zh: "我无法确认原会话里都有谁，所以在这里回答你。",
+  "pt-BR": "Não consegui confirmar quem pode ler a conversa original, então respondo aqui.",
+  de: "Ich konnte nicht bestätigen, wer die ursprüngliche Unterhaltung lesen kann, daher antworte ich Ihnen hier.",
 };
 
-/** The person's own private chat with Waka. */
-async function requesterChat(auth: NonNullable<MemberAuth["current"]>, { teams, state }: TeamsChannelContext) {
-  const { teamsUserId: userId, teamsTenantId: tenantId } = auth.attributes;
-  if (teams.conversationType === "personal") return teams.conversationId;
-  if (!state.bot || typeof userId !== "string" || typeof tenantId !== "string") return;
-  return privateTeamsChat(teams, { tenantId, botId: state.bot.id, userId }).catch(() => undefined);
-}
+// The message that fetched a card for this chat did nothing else.
+const cardFetched = {
+  en: "I only used this message to bring back your card. Please answer the card, then send your request again.",
+  zh: "这条消息只用来取回卡片。请先处理卡片，然后再发一次你的请求。",
+  "pt-BR": "Usei esta mensagem apenas para trazer seu cartão de volta. Responda ao cartão e envie seu pedido de novo.",
+  de: "Diese Nachricht hat nur Ihre Karte zurückgeholt. Bitte beantworten Sie die Karte und senden Sie dann Ihre Anfrage erneut.",
+};
 
-async function noteWithheld(auth: NonNullable<MemberAuth["current"]>, channel: TeamsChannelContext) {
-  const state: TeamsTurnState = channel.state;
-  const noted = state.noted ??= {};
-  if (channel.teams.conversationType === "personal" || noted.withheld) return;
-  noted.withheld = true;
-  const allowed = () => currentRequester(auth.attributes, state.bot?.id);
-  const chat = await allowed() && await requesterChat(auth, channel);
-  if (!chat) return;
-  const [reason, approved] = withheld[await memberLocale(auth.principalId)];
-  await teamsRetryCheck.run(allowed, () => channel.teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities",
-    { type: "message", textFormat: "plain", text: noted.card ? reason + " " + approved : reason }));
+/**
+ * Sends text meant for a room to the requester's own chat with Waka, and tells the room only that. When it cannot get
+ * there, the room asks them to ask again in private. Neither happens unless this person may still use Waka.
+ */
+async function answerPrivately(auth: NonNullable<MemberAuth["current"]>, channel: TeamsChannelContext, text: string, reason?: Record<Locale, string>) {
+  const { teams, state }: { teams: TeamsHandle; state: TeamsTurnState } = channel;
+  const person = { ...auth.attributes };
+  delete person.teamsExternalFingerprint;
+  const { teamsUserId: userId, teamsTenantId: tenantId } = person;
+  const member = () => requireMember({ current: { ...auth, attributes: person } }).catch(() => null);
+  if (teams.conversationType === "personal" || !state.bot || typeof userId !== "string" || typeof tenantId !== "string" || !await member()) return;
+  const chat = await privateTeamsChat(teams, { tenantId, botId: state.bot.id, userId }).catch(() => undefined);
+  // The personal check looks up this person alone. Without a private chat it does so in the room, whoever else is there now.
+  const direct = { ...person, teamsConversationType: "personal", teamsReplyToId: "",
+    teamsConversationId: chat ?? teams.conversationId.split(";messageid=")[0] };
+  const allowed = async () => {
+    const current = await member();
+    return !!current?.userId && !!await verifiedTeamsConversation(current.orgId, current.userId, direct).catch(() => undefined);
+  };
+  if (!await allowed()) return;
+  const locale = await memberLocale(auth.principalId);
+  let sent = false;
+  if (chat) {
+    const noted = state.noted ??= {};
+    if (!noted.withheld) {
+      const link = await conversationLink(auth.attributes, locale);
+      text = [reason?.[locale], link && `[${link.title}](${link.url})`, text].filter(Boolean).join("\n\n");
+    }
+    for (const part of replyParts(text)) {
+      const { ok } = await teamsRetryCheck.run(allowed, () => teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities",
+        { type: "message", textFormat: "markdown", text: part }));
+      if (!ok) break;
+      sent = noted.withheld = true;
+    }
+  }
+  await notePrivateReply(channel, locale, allowed, sent ? "replied" : "lost");
 }
 
 async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string, follow = false) {
   const reply = text;
-  if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
+  if (auth?.authenticator !== "waka-teams") return;
+  // An answer to an external conversation is a draft. What else a turn says is for the requester alone.
+  if (auth.attributes.teamsExternalFingerprint) return answerPrivately(auth, channel, text);
   const allowed = () => replyAllowed(auth, channel);
   // The person can add @Waka while an unmentioned message is being answered. Only one of the two turns replies.
   const { orgId, teamsConnectionId: connectionId, teamsFollowId } = auth.attributes;
@@ -159,14 +188,15 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
     if (intro) text += "\n\n" + intro;
   }
   let id: string | undefined;
-  for (const part of replyParts(text)) {
+  const parts = [...replyParts(text)];
+  for (const [index, part] of parts.entries()) {
     const { value, unanswered } = await teamsChecked(allowed);
     if (!value) {
       logEvent("channel.send_failed", { platform: "teams", reason: unanswered ? "verification_unavailable" : "destination_unverified" }, "WARN");
       // Someone who did not mention Waka is not waiting for an answer.
       if (auth.attributes.teamsFollow !== "true") {
         if (unanswered) await channel.thread.post(unconfirmed[await memberLocale(auth.principalId)]);
-        else await noteWithheld(auth, channel).catch(() => undefined);
+        else await answerPrivately(auth, channel, parts.slice(index).join(""), withheld);
       }
       if (!id) await release();
       return;
@@ -182,22 +212,17 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   if (follow) await noteTeamsQuestion(auth.attributes, id, reply);
 }
 
-/** Everyone in a room reads the thread, so an admin's top-up button goes to their private chat. */
+/** An admin gets the Billing link where they asked: the page itself lets only admins top up. */
 async function creditReply(auth: MemberAuth["current"], channel: TeamsChannelContext, { member, admin }: CreditNotice) {
-  if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
   const { teams } = channel;
-  const personal = teams.conversationType === "personal";
-  if (!personal || !admin) await interactiveReply(auth, channel, member);
-  if (!admin) return;
+  if (!admin || teams.conversationType !== "personal") return interactiveReply(auth, channel, admin?.text ?? member);
+  if (auth?.authenticator !== "waka-teams") return;
   const allowed = () => replyAllowed(auth, channel);
   if (!await allowed()) return;
   const { title, url } = admin.button;
-  const card = { type: "message", attachments: [{
+  await teamsRetryCheck.run(allowed, () => teams.sendActivity({ attachments: [{
     contentType: "application/vnd.microsoft.card.hero", content: { text: admin.card, buttons: [{ type: "openUrl", title, value: url }] },
-  }] };
-  const chat = await requesterChat(auth, channel);
-  if (!chat) return;
-  await teamsRetryCheck.run(allowed, () => teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities", card));
+  }] }));
 }
 
 // Retry only an explicit rate limit. An ambiguous network failure can mean the post succeeded.
@@ -239,6 +264,11 @@ export function* replyParts(text: string) {
     yield bytes.toString("utf8", start, end);
     start = end;
   }
+}
+
+async function submitCard(activity: TeamsMessageActivity | TeamsInvokeActivity, ctx: TeamsContext, resolve: ChannelResolveSession) {
+  const outcome = await submitTeamsDraft(activity, ctx.teams) || await submitTeamsCard(activity, ctx, resolve);
+  if (outcome === "expired") await noteExpiredCard(activity, ctx.teams);
 }
 
 // Eve binds operations before onMessage can authorize the sender. Resolve the
@@ -362,7 +392,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         return Response.json({});
       }
       if (await submitTeamsSkill(activity, ctx.teams, scope.waitUntil)) return;
-      if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, scope.resolve);
+      await submitCard(activity, ctx, scope.resolve);
     },
     async onMessage(ctx, activity) {
       const { resolve, source, waitUntil } = incoming.getStore() ?? {};
@@ -370,12 +400,16 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
       if (!stopping && resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
         if (activity.value) {
           if (await submitTeamsSkill(activity, ctx.teams, waitUntil)) return null;
-          if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, resolve);
+          await submitCard(activity, ctx, resolve);
           return null;
         }
         if (!activity.attachments.some(isTeamsFile)) {
-          const draft = await retryTeamsDraft(activity, ctx.teams);
-          if (await retryPrivateCards(activity, ctx.teams, resolve) || draft) return null;
+          await retryTeamsDraft(activity, ctx.teams);
+          const locale = await retryPrivateCards(activity, ctx.teams, resolve);
+          if (locale) {
+            await ctx.thread.post(cardFetched[locale]);
+            return null;
+          }
         }
       }
       if (activity.scope !== "personal" && activity.isBotMentioned && !activity.attachments.some(isTeamsRoomFile)) {
@@ -510,7 +544,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         const auth = session.auth.current;
         if (auth?.attributes.teamsExternalFingerprint) {
           const turn = scope?.turnId ?? session.turn.id;
-          if (turn) await reviewTeamsDraft(auth, replyContext(channel, auth), data.value, JSON.stringify([session.id, turn]));
+          const reply = replyContext(channel, auth);
+          if (turn && !await reviewTeamsDraft(auth, reply, data.value, JSON.stringify([session.id, turn]))) await answerPrivately(auth, reply, data.value, withheld);
           return;
         }
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {

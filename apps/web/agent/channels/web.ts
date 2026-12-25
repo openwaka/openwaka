@@ -642,11 +642,8 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // request in this chat. Eve can match that one before it calls `deliver` below.
     const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
     const conversation = parseWebThreadId(thread.id)?.conversation, goal = conversation ? await webGoal(thread.id) : undefined;
-    const switched = Boolean(conversation) && await switchesFolder(member, thread.id, Boolean(room));
     const delivery = answer ?? await bridge.send(input, {
-      // A check of a paused or ended goal stops at its next step. The message waits for that instead of going down with it.
-      // With colleagues, plain steer queues the owner's words behind a colleague's turn, which must not run them.
-      ...posted, turnPolicy: switched ? "queue" : room || (goal && goal.status !== "active") ? "steer" : turnPolicy,
+      ...posted, turnPolicy: conversation ? await goalTurnPolicy(member, thread.id, Boolean(room), goal, turnPolicy) : turnPolicy,
       ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     });
@@ -666,6 +663,17 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
 async function switchesFolder(member: WebMember, threadId: string, shared: boolean) {
   const turn = await state.get<ActiveTurn>(`active:${threadId}`);
   return turn?.memberId === member.memberId && Boolean(turn.shared) !== shared;
+}
+
+/**
+ * How the owner's words join what runs in the conversation of a goal. A check of a paused or ended goal stops at its next
+ * step. The message waits for that instead of going down with it. With colleagues, plain steer queues the owner's words
+ * behind a colleague's turn, which must not run them.
+ */
+async function goalTurnPolicy(member: WebMember, threadId: string, shared: boolean, goal: Pick<GoalRow, "status"> | undefined,
+  turnPolicy: Awaited<ReturnType<typeof privateChatInput>>["turnPolicy"]) {
+  if (await switchesFolder(member, threadId, shared)) return "queue" as const;
+  return shared || (goal && goal.status !== "active") ? "steer" as const : turnPolicy;
 }
 
 const settleTeamsCard: typeof import("../lib/teams-interactions").settleGoalCard = async (...args) =>
@@ -742,17 +750,19 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
 export async function answerGoalQuestion(from: OutsideAnswer, { question, waitingSince, words }: { question?: string; waitingSince: string; words: string }, to: RouteHandlerArgs["to"]) {
   const found = await answeredGoal(from);
   if (typeof found === "string") return found;
-  const { threadId, messageId } = from, { member, goal: { board }, room } = found;
+  const { threadId, messageId } = from, { member, goal, goal: { board }, room } = found;
   if (!board?.waitingFor || board.waitingSince !== waitingSince) return "ended";
   await appendAnswer(from, member, words);
+  // They answer the question they name and nothing else that is open, such as a card that appeared since.
+  const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, continuesRun: "true", ...(room && { webAudience: room.audience }) });
+  const { turnPolicy } = await privateChatInput(auth, null);
   const delivery = await to(channel, { threadId }).send(words, {
-    // They answer the question they name and nothing else that is open, such as a card that appeared since.
-    auth: memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, continuesRun: "true", ...(room && { webAudience: room.audience }) }),
+    auth,
     context: [
       `The owner sent this message from Microsoft Teams, as the answer to ${question ? "this question of the goal" : "an earlier question of the goal, which now asks"}: ${JSON.stringify(question ?? board.waitingFor)}. It may have changed since.`,
       ...(room ? [sharedWebContext(room, member.name)] : []),
     ],
-    turnPolicy: await switchesFolder(member, threadId, Boolean(room)) ? "queue" : "steer",
+    turnPolicy: await goalTurnPolicy(member, threadId, Boolean(room), goal, turnPolicy),
     idempotencyKey: messageId,
   });
   await state.set(sentKey(member.memberId, threadId), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
@@ -795,11 +805,8 @@ async function yieldToMessage(threadId: string) {
   const owner = await webMemberById(parseWebThreadId(threadId)!.memberId), { interactionId } = open.request;
   if (!owner) return;
   const room = await webGoalRoom(owner, threadId);
-  const waits = async (memberId: string) => {
-    const sent = await state.get<string>(sentKey(memberId, threadId));
-    // A message to a session that is gone, such as before an upgrade, waits behind nothing.
-    return sent?.startsWith(open.sessionId + ":") && !await state.get(`settled:${sent}`) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
-  };
+  // A message to a session that is gone, such as before an upgrade, waits behind nothing.
+  const waits = (memberId: string) => hasUnread(threadId, memberId, open.sessionId + ":");
   const own = await waits(owner.memberId);
   if (!own && !(open.question && room && (await Promise.all(room.memberIds.map(waits))).some(Boolean))) return;
   if (!await claimAnswer(threadId, interactionId)) return;
@@ -814,6 +821,13 @@ async function yieldToMessage(threadId: string) {
   // The question may still need its answer, so the goal does not wait for a check that is days away.
   const goal = own ? null : await openWebGoal(threadId);
   if (goal) await ensureGoalCheck(owner.orgId, goal.id, 0, true);
+}
+
+/** Whether Waka still has to read the last message of this person in a goal, in any session or only in `session`. */
+export async function hasUnread(threadId: string, memberId: string, session = "") {
+  await state.connect();
+  const sent = await state.get<string>(sentKey(memberId, threadId));
+  return !!sent?.startsWith(session) && !await state.get(`settled:${sent}`) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
 }
 
 /** The last message of each person in a goal. One person's can join their running turn while another's still waits. */

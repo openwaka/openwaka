@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
+import { db, openChannelSecret, sealChannelSecret, tables, transaction } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
 import type { TeamsChannelContext, TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
@@ -85,8 +85,9 @@ const ticket = z.object({
    * The card of a goal, in its owner's private chat. The goal runs in web chat, so the owner has no Teams address. `asked`
    * is the hash of a question on the goal's board. No session waits for that one, so the goal's ID and the time the wait
    * began stand for the session and the interaction. The text stays on the board, which is deleted with the goal.
+   * `answered`: where that question was answered. The goal can then ask on in the same wait.
    */
-  goal: z.object({ id: z.string(), threadId: z.string(), asked: z.string().optional() }).optional(),
+  goal: z.object({ id: z.string(), threadId: z.string(), asked: z.string().optional(), answered: z.enum(["sending", "teams", "page"]).optional() }).optional(),
   leaseUntil: z.number().optional(), dm: z.string().optional(), cardServiceUrl: z.string().optional(), messageId: z.string().optional(),
 });
 type Ticket = z.infer<typeof ticket>;
@@ -234,25 +235,44 @@ async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRe
   return sent;
 }
 
+/** Saves the record of a goal's card unless it changed since `from` was read, so of two changes one counts. Returns the new value. */
+async function swap(item: Ticket, from: string) {
+  const value = sealChannelSecret(JSON.stringify(item));
+  const [saved] = await db.update(cache).set({ value, expiresAt: new Date(Date.now() + GOAL_CARD_MS) })
+    .where(and(recordKey(item), eq(cache.value, from))).returning({ key: cache.cacheKey });
+  return saved && value;
+}
+
+/** After an answer the board can ask on in the same wait: something else, or the same again once Waka has read the answer. */
+async function askOn(item: Ticket) {
+  const [row] = await db.select().from(cache).where(recordKey(item));
+  const before = row && decode(row.value)?.goal;
+  if (!item.goal?.asked || !before?.answered) return;
+  if (before.asked === item.goal.asked) {
+    const { hasUnread } = await import("../channels/web");
+    if (before.answered === "sending" || await hasUnread(item.goal.threadId, item.owner.memberId)) return;
+  }
+  return swap(item, row.value);
+}
+
 /**
- * Sends the card of a goal once for each request and each wait of its board. `send` gets the data that names the card in a
+ * Sends the card of a goal once for each request and each question of its board. `send` gets the data that names the card in a
  * submission. It returns nothing when nothing was sent for certain, so the next call tries again, and throws when it cannot tell.
  */
 export async function postGoalCard(item: Ticket, send: (card: { wakaCard: string }) => Promise<{ target: TeamsHandle; dm: string; body: unknown } | "told" | undefined>) {
-  const value = sealChannelSecret(JSON.stringify(item)), mine = and(recordKey(item), eq(cache.value, value));
   const [inserted] = await db.insert(cache).values({
     keyPrefix: prefix(item.owner.teamsTenantId, item.owner.teamsUserId), cacheKey: keyFor(item),
-    value, expiresAt: new Date(Date.now() + GOAL_CARD_MS),
-  }).onConflictDoNothing().returning({ key: cache.cacheKey });
-  if (!inserted) return;
+    value: sealChannelSecret(JSON.stringify(item)), expiresAt: new Date(Date.now() + GOAL_CARD_MS),
+  }).onConflictDoNothing().returning({ value: cache.value });
+  const value = inserted?.value ?? await askOn(item);
+  if (!value) return;
   const sent = await send({ wakaCard: keyFor(item) });
-  if (!sent) await db.delete(cache).where(mine);
+  if (!sent) await db.delete(cache).where(and(recordKey(item), eq(cache.value, value)));
   if (!sent || sent === "told") return;
   const { target, dm, body } = sent;
   const posted = { ...item, dm, messageId: z.object({ id: z.string().min(1) }).parse(body).id, cardServiceUrl: target.serviceUrl };
-  const [saved] = await db.update(cache).set({ value: sealChannelSecret(JSON.stringify(posted)) }).where(mine).returning({ key: cache.cacheKey });
   // It was answered on the page in the meantime.
-  if (!saved) await retire(target, posted, "expired");
+  if (!await swap(posted, value)) await retire(target, posted, "expired");
 }
 
 async function waitsInTeams({ owner: person, botId, sessionId, interactionId, locale, dm, messageId }: Ticket, request: InteractionRequest) {
@@ -303,8 +323,15 @@ async function retire(target: TeamsHandle | undefined, item: Ticket, status: str
 /** Shows on the card of a goal how its request or question ended, wherever that was. Whoever answered does not depend on it. */
 export async function settleGoalCard(sessionId: string, interactionId: string, status: string, settled: Settled) {
   try {
-    const [row] = await db.delete(cache).where(cardRecord(digest(sessionId, interactionId))).returning({ value: cache.value });
-    const item = row && decode(row.value);
+    const record = cardRecord(digest(sessionId, interactionId));
+    const item = await transaction(async tx => {
+      const [row] = await tx.select().from(cache).where(record).for("update");
+      const found = row && decode(row.value);
+      if (!found?.goal || found.goal.answered) return;
+      if (!found.goal.asked) await tx.delete(cache).where(record);
+      else await tx.update(cache).set({ value: sealChannelSecret(JSON.stringify({ ...found, goal: { ...found.goal, answered: "page" } })) }).where(record);
+      return found;
+    });
     if (item?.goal && await current(item.owner, item.botId)) await retire(undefined, item, status, { prompt: await askedOnBoard(item.goal), ...settled });
   } catch {
     console.warn("Could not update the card of a goal in Teams");
@@ -485,7 +512,7 @@ function approvedTerms(prompt: string, interactionId: string, { choice, selectio
 type Unanswered = { goal: "paused" | "ended"; locale: Locale };
 
 /** Answers what a goal waits for in its own web conversation, as its page does. */
-async function answerGoal(item: Ticket & { goal: object }, data: Submission, activityId: string, target: TeamsHandle, to: RouteHandlerArgs["to"]): Promise<Unanswered | void> {
+async function answerGoal(item: Ticket & { goal: object }, record: string, data: Submission, activityId: string, target: TeamsHandle, to: RouteHandlerArgs["to"]): Promise<Unanswered | void> {
   const { goal, sessionId, interactionId, locale, owner: { orgId, userId, memberId } } = item;
   const words = data.answer?.trim();
   // The same delivery keeps its ID, and another click gets a new one.
@@ -494,16 +521,16 @@ async function answerGoal(item: Ticket & { goal: object }, data: Submission, act
   if (goal.asked) {
     if (!words) return;
     const question = await askedOnBoard(goal);
+    const mark = (answered: typeof goal.answered, from: string) => swap({ ...item, goal: { ...goal, answered } }, from);
     // Taken first, so of two answers one counts.
-    const [taken] = await db.delete(cache).where(recordKey(item)).returning();
+    const taken = goal.answered ? undefined : await mark("sending", record);
     if (!taken) return { goal: "ended", locale };
-    const putBack = () => db.insert(cache).values(taken).onConflictDoNothing();
     const refused = await answerGoalQuestion(from, { question, waitingSince: interactionId, words }, to).catch(async (error: unknown) => {
-      await putBack();
+      await mark(undefined, taken);
       throw error;
     });
-    if (refused === "paused") await putBack();
-    else await retire(target, item, refused ? "expired" : "accepted", { prompt: question, question: true });
+    await mark(refused === "paused" ? undefined : refused ? "page" : "teams", taken);
+    if (refused !== "paused") await retire(target, item, refused ? "expired" : "accepted", { prompt: question, question: true });
     return refused && { goal: refused, locale };
   }
   const request = await stillOpen(sessions.attach(sessionId), interactionId);
@@ -538,7 +565,7 @@ export async function submitTeamsCard(activity: Input, ctx: TeamsContext, { reso
   }
   if (!await matches(item, activity, ctx.teams)) return;
   const { goal } = item;
-  if (goal) return answerGoal({ ...item, goal }, data, activity.id, ctx.teams, to);
+  if (goal) return answerGoal({ ...item, goal }, row.value, data, activity.id, ctx.teams, to);
   const { choice } = data;
   if (!choice) return;
   if (item.scheduledCard) {

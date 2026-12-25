@@ -101,7 +101,7 @@ async function goalsWorkspace(t: TestContext) {
   t.after(() => { setSessionResolverForTests(); setActiveOrgResolverForTests(); });
   const web = await import("../channels/web"), adapter = Reflect.get(web.channel, "adapter");
   /** What reaches the web conversations in Eve, and the answers to requests of a fixed session. */
-  const inbox: Sent[] = [], responses: (Omit<Sent, "address"> & { sessionId: string })[] = [], eve = { down: false };
+  const inbox: Sent[] = [], responses: (Omit<Sent, "address"> & { sessionId: string })[] = [], eve: { down: boolean; meanwhile?: () => Promise<unknown> } = { down: false };
   const live = new Map<string, object[]>();
   const accept = <T>(list: T[], input: T) => {
     if (eve.down) throw new Error("Eve did not answer");
@@ -115,8 +115,10 @@ async function goalsWorkspace(t: TestContext) {
     respond: async (answers: never, input: Sent) => accept(inbox, { ...input, address, answers }),
   });
   // Eve's own path from one channel to another, up to the inbox of the session.
-  const to = createCrossChannelToFn({ async dispatchContinuation({ continuationToken, command }: { continuationToken: string; command: Sent & { payload: Pick<Sent, "message" | "context"> & { __eveInputText?: string } } }) {
-    const { payload: { message, context, __eveInputText: answerText }, auth, turnPolicy, idempotencyKey } = command;
+  const to = createCrossChannelToFn({ async dispatchContinuation({ continuationToken, command }: { continuationToken: string; command: Sent & { principalPolicy?: string; payload: Pick<Sent, "message" | "context"> & { __eveInputText?: string } } }) {
+    const { payload: { message, context, __eveInputText: answerText }, auth, turnPolicy: mode, principalPolicy: principal, idempotencyKey } = command;
+    const turnPolicy = principal ? { mode, principal } : mode;
+    await eve.meanwhile?.();
     return { status: "accepted", ...accept(inbox, { address: continuationToken.replace(/^web:/, ""), message, context, answerText, auth, turnPolicy, idempotencyKey }) };
   } }, [{ ...web.channel, name: "web", definition: web.channel }]);
   const bot = teamsMessaging({ credentials: { webhookVerifier: () => true, tokenProvider: () => "fixture" } }).routes[0]!;
@@ -164,6 +166,15 @@ async function goalsWorkspace(t: TestContext) {
       await leave();
       return (messages as { id: string; role: string; parts: { text: string }[] }[]).map(({ id: messageId, role, parts }) => ({ id: messageId, role, text: parts[0]!.text }));
     }
+    /** Keeps this as the web channel would. */
+    const keep = async (key: string, value: unknown) => {
+      await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: key, value: JSON.stringify(value), expiresAt: new Date(Date.now() + 60_000) });
+    };
+    /** Waka reads the owner's last message. */
+    async function reads() {
+      const sent = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "web", cacheKey: `sent:${memberId}:${threadId}` } });
+      await keep(`settled:${JSON.parse(sent!.value)}`, "completed");
+    }
     const said = async () => (await shows()).filter(message => message.role === "user").map(message => message.text);
     let wake: object | undefined;
     /** A check asks for this and waits, as Eve reports it to the goal and to the web channel. */
@@ -200,7 +211,7 @@ async function goalsWorkspace(t: TestContext) {
           await emit("interaction.settled", { interactionId, outcome, response });
         } };
     }
-    return { id, ctx: ctx as unknown as ToolContext, actor, threadId, update, finish, look, waits, post, said, shows, asks };
+    return { id, ctx: ctx as unknown as ToolContext, actor, threadId, update, finish, look, waits, post, said, shows, asks, keep, reads };
   }
   const board = async (id: string) => (await stored(id)).board;
   /** The only new card in the owner's private chat. */
@@ -704,7 +715,7 @@ test("words for a question on the board become the owner's message with the ques
   await Promise.all([f.click(card.press("Send answer", { answer: "yes" })), f.click(card.press("Send answer", { answer: "yes" }))]);
   assert.equal(f.inbox.length, 1, "two answers at once");
   const sent = f.inbox[0]!;
-  assert.partialDeepStrictEqual(sent, { address: page.threadId, message: "yes", answerText: "", turnPolicy: "steer" });
+  assert.partialDeepStrictEqual(sent, { address: page.threadId, message: "yes", answerText: "", turnPolicy: { mode: "steer", principal: "retain" } });
   assert.match(sent.context!.join("\n"), /as the answer to this question of the goal: "Which store\?"/);
   assert.equal(sent.auth.attributes.webMessageId, (await page.shows()).at(-1)!.id);
   assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
@@ -749,6 +760,37 @@ test("in a shared goal the answer comes with who reads it", async t => {
   await f.click(f.card().press("Send answer", { answer: "North" }));
   assert.match(f.inbox[0]!.context!.join("\n"), /Shared goal\. Speaker "Ada" is the owner/);
   assert.equal(f.inbox[0]!.auth.attributes.webAudience, "team");
+  assert.equal(f.inbox[0]!.turnPolicy, "steer", "it waits behind a colleague's turn");
+});
+
+test("a question that was just answered is not asked again until Waka has read the answer", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel"), other = await f.begin("channel");
+  const asks = async (question: string) => { await page.update(question); return f.state.cards.length; };
+  await page.update("Which store?");
+  const card = f.card();
+  // The check still runs, so it writes its board while the answer is on its way and before it joins.
+  let during: number | undefined;
+  f.eve.meanwhile = async () => { during = await asks("Which store?"); };
+  await f.click(card.press("Send answer", { answer: "What do you mean?" }));
+  f.eve.meanwhile = undefined;
+  assert.equal(f.inbox.length, 1);
+  assert.deepEqual([during, await asks("Which store?")], [0, 0]);
+  await page.reads();
+  assert.equal(await asks("Which store?"), 1, "it still needs an answer");
+  const again = f.card();
+  await f.click(again.press("Send answer", { answer: "North" }));
+  assert.equal(f.inbox.at(-1)!.message, "North");
+  assert.equal(await asks("Which year?"), 1, "another question");
+  f.card();
+  await page.post("2025");
+  assert.equal(await asks("Which year?"), 0, "answered on the page");
+
+  // A check that began before the goal had colleagues works in another folder.
+  await other.update("Which store?");
+  await other.keep(`active:${other.threadId}`, { sessionId: "check", turnId: "turn", receipts: [], memberId: f.memberId, shared: true });
+  await f.click(f.card().press("Send answer", { answer: "North" }));
+  assert.equal(f.inbox.at(-1)!.turnPolicy, "queue");
 });
 
 test("a card waits while its goal is paused, and takes no answer once the goal ended, moved on or changed hands", async t => {

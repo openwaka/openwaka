@@ -326,10 +326,10 @@ test("the shared chat notice uses the member's stored locale and role on a cance
   await db.insert(tables.organization).values({ id: orgId, name: "Notice team", slug: orgId });
   await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test`, locale: "pt-BR" });
   await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
-  for (const name of ["Ana", "Bruno"]) {
+  for (const [i, name] of ["Ana", "Bruno"].entries()) {
     const id = randomUUID();
     await db.insert(tables.user).values({ id, name, email: `${id}@example.test` });
-    await db.insert(tables.member).values({ id, organizationId: orgId, userId: id, role: "admin" });
+    await db.insert(tables.member).values({ id, organizationId: orgId, userId: id, role: "admin", createdAt: new Date(i) });
   }
 
   const scope = { orgId, userId, memberId };

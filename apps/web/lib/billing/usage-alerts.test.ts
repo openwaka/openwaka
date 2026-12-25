@@ -55,7 +55,7 @@ async function planTeam(t: TestContext) {
     const id = randomUUID();
     users.push(id);
     await db.insert(tables.user).values({ id, name: "Person", email: `${locale}-${role}-${emailVerified}-${id}@example.test`, emailVerified, locale });
-    await db.insert(tables.member).values({ id: "m-" + id, organizationId: orgId, userId: id, role });
+    await db.insert(tables.member).values({ id: "m-" + id, organizationId: orgId, userId: id, role, createdAt: new Date(users.length) });
   }
   const subscriptionId = "sub_" + orgId;
   const period = async (start: Date, credits: number) => {

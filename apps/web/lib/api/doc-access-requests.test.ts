@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { db, DOC_REQUEST_PREFIX, docDataConfirmation, listDocAccessMembers, publishDoc, tables, updateDoc } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq } from "drizzle-orm";
@@ -48,6 +49,8 @@ const rowsOf = (memberId: string) => db.select().from(cache).where(eq(cache.keyP
 const age = (memberId: string, docId: string, interval: number) => db.update(cache).set({ expiresAt: new Date(Date.now() + interval) })
   .where(and(eq(cache.keyPrefix, DOC_REQUEST_PREFIX + memberId), eq(cache.cacheKey, docId)));
 const DAY = 24 * 60 * 60_000;
+/** Moves the last answer into the past. */
+const answeredAgo = (memberId: string, ago: number) => db.update(cache).set({ updatedAt: new Date(Date.now() - ago) }).where(eq(cache.keyPrefix, DOC_REQUEST_PREFIX + memberId));
 
 test("two requests at the same moment take one row, and the eleventh in a day is refused", async () => {
   const w = await team();
@@ -100,7 +103,27 @@ test("Allow adds this one reader, who can ask again after losing the access", as
 
   await updateDoc(w.ada, w.docId, { sharedMemberIds: [w.ben.memberId] });
   assert.equal((await readDocRequest(w.ada, request))!.state, "ended", "a card never claims access that is gone");
+  assert.equal(await claimDocRequest(request), false, "the answer is too fresh to tell it from one that is still being saved");
+  await answeredAgo(w.mia.memberId, 3 * 60_000);
   assert.equal(await claimDocRequest(request), true);
+});
+
+test("asking again while Allow is being saved does not open the request for a second answer", async () => {
+  const w = await team();
+  const request = { docId: w.docId, memberId: w.mia.memberId };
+  await claimDocRequest(request);
+  const { saving } = await db.transaction(async tx => {
+    // Nobody can share the Doc while this lock is held.
+    await tx.select({ id: tables.doc.id }).from(tables.doc).where(eq(tables.doc.id, w.docId)).for("update");
+    const running = decideDocRequest(w.ada, request, "allow", "web");
+    while ((await rowsOf(w.mia.memberId))[0]!.value !== "allowed") await sleep(10);
+    assert.equal(await claimDocRequest(request), false);
+    assert.notEqual((await decideDocRequest(w.omar, request, "decline", "slack")).state, "declined");
+    return { saving: running };
+  });
+  assert.equal((await saving).state, "allowed");
+  assert.equal((await readDocRequest(w.omar, request))!.state, "allowed");
+  assert.deepEqual(await w.readers(), [w.mia.memberId]);
 });
 
 test("two people allowed at the same moment both get in", async () => {

@@ -1,5 +1,5 @@
 import { db, DOC_REQUEST_PREFIX, DocError, listDocAccessMembers, readDoc, tables, type DocActor } from "@waka/db";
-import { and, eq, gt, or, sql } from "drizzle-orm";
+import { and, eq, gt, lt, or, sql } from "drizzle-orm";
 
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
@@ -28,10 +28,9 @@ export const canOpenDoc = async (docId: string, userId: string) => await readabl
 /** Whether this person may share the Doc now. */
 export const canShareDoc = async (docId: string, userId: string) => (await readable(docId, userId))?.canManage ?? false;
 
-/** Takes the person's one request for this Doc. False while one is open or was declined, and after ten in a day. */
+/** Takes the person's one request for this Doc. False while one is open, was declined or was just allowed, and after ten in a day. */
 export async function claimDocRequest({ docId, memberId }: DocAccessRequest): Promise<boolean> {
   const keyPrefix = DOC_REQUEST_PREFIX + memberId;
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix LIKE ${DOC_REQUEST_PREFIX + "%"} AND expires_at <= now()`);
   return db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${keyPrefix}, 0))`);
     const today = await tx.$count(cache, and(eq(cache.keyPrefix, keyPrefix), gt(cache.expiresAt, sql`now() + interval '13 days'`)));
@@ -39,8 +38,8 @@ export async function claimDocRequest({ docId, memberId }: DocAccessRequest): Pr
     const row = { value: "open", expiresAt: sql`now() + interval '14 days'` };
     const claimed = await tx.insert(cache).values({ keyPrefix, cacheKey: docId, ...row }).onConflictDoUpdate({
       target: [cache.keyPrefix, cache.cacheKey], set: row,
-      // Someone who was let in and asks again lost the access since.
-      setWhere: or(eq(cache.value, "allowed"), sql`${cache.expiresAt} <= now()`),
+      // Someone who was let in and asks again lost the access since. A fresh answer may still be on its way into the Doc.
+      setWhere: or(and(eq(cache.value, "allowed"), lt(cache.updatedAt, sql`now() - interval '2 minutes'`)), sql`${cache.expiresAt} <= now()`),
     }).returning({ docId: cache.cacheKey });
     return claimed.length > 0;
   });
@@ -82,7 +81,7 @@ export async function readDocRequest(actor: DocActor, request: DocAccessRequest)
 
 /** Moves the row on if it is still at `from`, so the first answer wins. */
 async function moveDocRequest(request: DocAccessRequest, from: DocRequestState, to: DocRequestState) {
-  const moved = await db.update(cache).set({ value: to })
+  const moved = await db.update(cache).set({ value: to, updatedAt: sql`now()` })
     .where(and(rowOf(request), eq(cache.value, from), gt(cache.expiresAt, sql`now()`))).returning({ docId: cache.cacheKey });
   return moved.length > 0;
 }

@@ -157,12 +157,23 @@ export function openConnectAttempt(sealed: string, now = Date.now()): ConnectAtt
   return { ...link, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}) };
 }
 
+/** Which chat to tell about a finished connection (connect-origin.ts), good for one request between our own servers. */
+export function sealConnectFollowUp(key: string, now = Date.now()): string {
+  return seal("connect-follow-up", { key, expiresAt: now + 5 * 60_000 });
+}
+
+export function openConnectFollowUp(sealed: string, now = Date.now()): string | null {
+  const value = open("connect-follow-up", sealed);
+  return typeof value?.key === "string" && typeof value.expiresAt === "number" && value.expiresAt > now ? value.key : null;
+}
+
 /** One cookie per attempt, so two sign-ins started in the same browser do not overwrite each other. */
 export function connectCookieName(connectionId: string): string {
   return `${CONNECT_COOKIE_PREFIX}${connectionId.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 }
 
-export type CallbackDelivery = "delivered" | "ended" | "failed";
+/** "asked": no turn waited any more, so the chat got a message of its own about it. */
+export type CallbackDelivery = "delivered" | "asked" | "ended" | "failed";
 
 /**
  * Tell the waiting chat turn how the sign-in ended. eve answers 404 both when the turn no longer waits (the person

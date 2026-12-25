@@ -48,7 +48,7 @@ import { telegramIntake } from "../lib/telegram-intake";
 import type { SignInScope } from "../lib/connector-sign-in";
 import { parseSignInTarget, resolveSignInLocale } from "../lib/slack-sign-in";
 import {
-  connectedAccount, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
+  connectedAccount, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, signInRetryPage, type SignInMember,
 } from "../lib/telegram-sign-in";
 import type { Locale } from "../../lib/locale";
 import { memberScope, record } from "../lib/tool-support";
@@ -60,6 +60,8 @@ type ChannelState = TelegramChannelState & TelegramHitlState & {
   callbackMessageId?: string;
   /** Sign-in cards Waka posted, by eve interaction ID (see telegram-sign-in.ts). `provider` is absent when linking a chat app. */
   connectorSignIns?: Record<string, {
+    /** The sign-in link, for a card that stays open after its turn moved on. */
+    url?: string;
     messageId: string; provider?: string; serviceName: string; scope: SignInScope; connectionId?: string; openedAt: string;
     locale: Locale; member: SignInMember | null;
   }>;
@@ -469,7 +471,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
     ctx.state.connectorSignIns = {
       ...ctx.state.connectorSignIns, [interactionId]: {
         messageId: id, ...(connector && { provider: connector.service }), serviceName, scope, ...(connector?.connectionId && { connectionId: connector.connectionId }),
-        openedAt, locale, member,
+        openedAt, locale, member, url: signIn.url,
       },
     };
   } catch {
@@ -511,7 +513,8 @@ handlers["interaction.settled"] = async (event, ctx) => {
   const account = ending === "connected" && member && card.provider
     ? await connectedAccount(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
     : null;
-  const ended = signInEndedCard({ locale, scope: card.scope, service: card.serviceName, ending, account });
+  const ended = signInEndedCard({ locale, scope: card.scope, service: card.serviceName, ending, account,
+    url: ending === "later" ? card.url : signInRetryPage(ending, card.provider, member) });
   try {
     if (!card.messageId) throw new Error("no message");
     const edited = await ctx.telegram.request("editMessageText", { chat_id: ctx.telegram.chatId, message_id: Number(card.messageId), ...ended });

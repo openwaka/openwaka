@@ -111,7 +111,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
           openUrl: openUrlFor(currentBinding.aiChatAvailable),
         };
       }
-      const target = { orgId, userId, memberId, channel: "whatsapp" as const, locale, callId: ctx.callId };
+      const target = { orgId, userId, memberId, channel: "whatsapp" as const, locale, callId: ctx.callId, session: ctx.session };
       await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("whatsapp") });
       const refreshed = await whatsappBindingView(memberId, displayNumber);
       if (!refreshed.linked) {
@@ -154,7 +154,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
           message: verifyEmail("Telegram"),
         };
       }
-      const target = { orgId, userId, memberId, channel: "telegram" as const, locale, callId: ctx.callId };
+      const target = { orgId, userId, memberId, channel: "telegram" as const, locale, callId: ctx.callId, session: ctx.session };
       await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("telegram") });
       const refreshed = await db.query.telegramBinding.findFirst({
         where: { memberId },
@@ -195,7 +195,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
         openUrl: slackOpenUrl(existing),
       };
     }
-    const target = { orgId, userId, memberId, channel: "slack" as const, locale, callId: ctx.callId };
+    const target = { orgId, userId, memberId, channel: "slack" as const, locale, callId: ctx.callId, session: ctx.session };
     await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("slack") });
     const refreshed = await db.query.slackConnection.findFirst({
       where: { organizationId: orgId },

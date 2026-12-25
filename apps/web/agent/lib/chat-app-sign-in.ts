@@ -6,7 +6,9 @@ import {
 } from "eve/connections";
 
 import { connectLinkUrl, CONNECT_LINK_TTL_MS, type ChatAppChannel } from "../../lib/connect-link";
+import { rememberConnectOrigin } from "../../lib/connect-origin";
 import { type Locale } from "../../lib/locale";
+import { signInEndsAt, type ConnectTarget } from "./connector-sign-in";
 
 /**
  * Connecting a chat app (WhatsApp or Telegram personal link, or Slack team install) from inside chat.
@@ -22,7 +24,7 @@ export type ChatAppConnectTarget = {
   channel: ChatAppChannel;
   locale: Locale;
   callId: string;
-};
+} & Pick<ConnectTarget, "session">;
 
 const DISPLAY_NAME: Record<ChatAppChannel, string> = {
   whatsapp: "WhatsApp",
@@ -100,6 +102,7 @@ export function chatAppSignIn(target: ChatAppConnectTarget, env: Record<string, 
         expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
       }, env);
       if (!url) throw new ConnectionAuthorizationFailedError(name, { reason: "link_unavailable", retryable: false });
+      if (target.session) await rememberConnectOrigin(callbackUrl, target.session, { name: displayName, then: "ask", locale: target.locale }, signInEndsAt());
       return {
         challenge: {
           url,

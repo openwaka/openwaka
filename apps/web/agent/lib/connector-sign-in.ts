@@ -7,6 +7,7 @@ import {
 } from "eve/connections";
 
 import { connectLinkUrl, CONNECT_LINK_TTL_MS, type ConnectScope } from "../../lib/connect-link";
+import { rememberConnectOrigin, type AskingSession } from "../../lib/connect-origin";
 import { isLocale, type Locale } from "../../lib/locale";
 
 /**
@@ -34,6 +35,8 @@ export type ConnectTarget = {
   locale: Locale;
   /** The tool call that asked for the sign-in. */
   callId: string;
+  /** The chat to tell when the sign-in finishes after the turn stopped waiting. */
+  session?: AskingSession;
 };
 
 /** The scope a sign-in was asked for, or "choose" when the person picks it on the sign-in page. */
@@ -121,11 +124,15 @@ export function connectorSignIn(target: ConnectTarget, env: Record<string, strin
         expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
       }, env);
       if (!url) throw new ConnectionAuthorizationFailedError(name, { reason: "link_unavailable", retryable: false });
+      if (target.session) await rememberConnectOrigin(callbackUrl, target.session, { name: target.serviceName, then: "ask", locale: target.locale }, signInEndsAt());
       return { challenge: { url, displayName: target.serviceName, instructions: signInInstructions(target) } };
     },
     completeAuthorization: ({ callback }) => completeSignIn(name, callback.params),
   });
 }
+
+/** A sign-in may start in the link's last minute and then has as long again. */
+export const signInEndsAt = () => new Date(Date.now() + 2 * CONNECT_LINK_TTL_MS);
 
 async function completeSignIn(name: string, params: Record<string, string | undefined>) {
   const { outcome, connection, error } = params;

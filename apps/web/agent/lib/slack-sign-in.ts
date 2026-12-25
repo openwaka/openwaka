@@ -6,7 +6,7 @@ import type { Locale } from "../../lib/locale";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
 import { instructionsLocale, type SignInScope } from "./connector-sign-in";
 import { reviewModalCopy } from "./slack-review-modal";
-import { parseConnectorSignIn, signInEnding, type ConnectedAccount, type SignInMember } from "./telegram-sign-in";
+import { parseConnectorSignIn, signInEnding, signInPageLabel, type ConnectedAccount, type SignInEnding, type SignInMember } from "./telegram-sign-in";
 
 /**
  * Slack connect card rendering, cancellation, and settlement.
@@ -21,14 +21,14 @@ import { parseConnectorSignIn, signInEnding, type ConnectedAccount, type SignInM
  *   when settled, and a late click after settlement still replaces it immediately.
  */
 
-export type SignInEnding = "connected" | "cancelled" | "expired" | "failed";
-
 export type ParsedSignInTarget =
   | { kind: "connector"; service: string; scope: SignInScope; connectionId?: string }
   | { kind: "chat-app"; channel: ChatAppChannel; scope: ConnectScope };
 
 export const SLACK_SIGN_IN_OPEN_ACTION_ID = "waka_sign_in:open";
 export const SLACK_SIGN_IN_CANCEL_ACTION_ID = "waka_sign_in:cancel";
+
+const SLACK_SIGN_IN_PAGE_ACTION_ID = "waka_sign_in:page";
 
 const RESPONSE_URL_PREFIX = "slack-sign-in-response-url";
 const SETTLED_CARD_PREFIX = "slack-sign-in-settled";
@@ -66,6 +66,8 @@ type TrackedSlackSignIn = {
   locale: Locale;
   member: SignInMember | null;
   slackUserId?: string;
+  /** The sign-in link of a card in a DM. A room's link stays out of the card (storeSlackSignInLink). */
+  url?: string;
 };
 
 export type SlackSignInState = {
@@ -133,12 +135,14 @@ const COPY: Record<Locale, {
       cancelled: (s) => `已取消连接 ${s}`,
       expired: (s) => `连接 ${s} 的链接已过期`,
       failed: (s) => `没能连上 ${s}`,
+      later: (s) => `${s} 还没连上`,
     },
     next: {
       connected: "正在接着处理你刚才的请求…",
       cancelled: "需要时再让我连接就行。",
-      expired: "需要时让我再发一个新链接。",
-      failed: "可以再试一次，或者在网页的集成页里连接。",
+      expired: "跟我说「再试一次」，我就重新发按钮。",
+      failed: "跟我说「再试一次」，我就重新发按钮。",
+      later: "我先看你的新消息。链接还能用，连好后我会在这里告诉你。",
     },
     resumingStatus: (s) => `已连接 ${s}，正在继续处理…`,
   },
@@ -153,12 +157,14 @@ const COPY: Record<Locale, {
       cancelled: (s) => `${s} connection cancelled`,
       expired: (s) => `The ${s} link expired`,
       failed: (s) => `Couldn't connect ${s}`,
+      later: (s) => `${s} isn't connected yet`,
     },
     next: {
       connected: "Picking up your request now…",
       cancelled: "Ask me again whenever you need it.",
-      expired: "Ask me for a new link whenever you need it.",
-      failed: "Try again, or connect it from Integrations in the web app.",
+      expired: "Say “try again” and I'll send a new button.",
+      failed: "Say “try again” and I'll send a new button.",
+      later: "I'm answering your new message first. The link still works, and I'll tell you here once it's connected.",
     },
     resumingStatus: (s) => `Connected to ${s}. Resuming…`,
   },
@@ -173,12 +179,14 @@ const COPY: Record<Locale, {
       cancelled: (s) => `Conexão com ${s} cancelada`,
       expired: (s) => `O link do ${s} expirou`,
       failed: (s) => `Não foi possível conectar ${s}`,
+      later: (s) => `${s} ainda não está conectado`,
     },
     next: {
       connected: "Continuando seu pedido agora…",
       cancelled: "É só me pedir de novo quando precisar.",
-      expired: "Peça um novo link quando precisar.",
-      failed: "Tente de novo ou conecte pela página Integrações do app web.",
+      expired: "Diga “tentar de novo” e eu envio um novo botão.",
+      failed: "Diga “tentar de novo” e eu envio um novo botão.",
+      later: "Vou responder primeiro à sua nova mensagem. O link continua valendo, e eu aviso aqui quando estiver conectado.",
     },
     resumingStatus: (s) => `${s} conectado. Continuando…`,
   },
@@ -193,12 +201,14 @@ const COPY: Record<Locale, {
       cancelled: (s) => `Verbindung mit ${s} abgebrochen`,
       expired: (s) => `Der Link für ${s} ist abgelaufen`,
       failed: (s) => `${s} konnte nicht verbunden werden`,
+      later: (s) => `${s} ist noch nicht verbunden`,
     },
     next: {
       connected: "Ich mache mit Ihrer Anfrage weiter…",
       cancelled: "Fragen Sie einfach erneut, wenn Sie so weit sind.",
-      expired: "Fordern Sie einen neuen Link an, wenn Sie so weit sind.",
-      failed: "Versuchen Sie es erneut oder verbinden Sie den Dienst auf der Seite „Integrationen“ in der Web-App.",
+      expired: "Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche.",
+      failed: "Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen eine neue Schaltfläche.",
+      later: "Ich antworte zuerst auf Ihre neue Nachricht. Der Link gilt weiter, und ich melde mich hier, sobald die Verbindung steht.",
     },
     resumingStatus: (s) => `${s} verbunden. Es geht weiter…`,
   },
@@ -209,6 +219,7 @@ const ICON: Record<SignInEnding, string> = {
   cancelled: ":white_circle:",
   expired: ":hourglass:",
   failed: ":warning:",
+  later: ":hourglass_flowing_sand:",
 };
 
 export function slackSignInOpenCard(input: {
@@ -313,8 +324,12 @@ export function slackSignInEndedCard(input: {
   service: string;
   ending: SignInEnding;
   account?: ConnectedAccount | null;
-  /** In a shared room, a personal account's name stays out: it is often an email address. */
+  /** In a shared room, a personal account's name stays out: it is often an email address. So does every link. */
   shared?: boolean;
+  /** The sign-in link while it still works ("later"), or the service's page (signInRetryPage). */
+  url?: string | null;
+  /** Finds a room card's link while it still works. */
+  interactionId?: string;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
@@ -327,8 +342,18 @@ export function slackSignInEndedCard(input: {
     if (detail) lines.push(detail);
   }
   lines.push(t.next[input.ending]);
+  const url = input.shared ? undefined : input.url;
+  const button = input.ending === "later"
+    ? { action_id: SLACK_SIGN_IN_OPEN_ACTION_ID, label: t.connectButton(input.service), value: input.interactionId }
+    : url && { action_id: SLACK_SIGN_IN_PAGE_ACTION_ID, label: signInPageLabel(input.locale, input.service), value: undefined };
   return {
-    blocks: [{ type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }],
+    blocks: [
+      { type: "section", text: { type: "mrkdwn", text: lines.join("\n") } },
+      ...(button ? [{ type: "actions", elements: [{
+        type: "button", action_id: button.action_id, text: { type: "plain_text", text: truncatePlainText(button.label) },
+        ...(url && { url }), ...(button.value && { value: button.value }),
+      }] }] : []),
+    ],
     text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && label ? ` (${label})` : ""}`,
   };
 }

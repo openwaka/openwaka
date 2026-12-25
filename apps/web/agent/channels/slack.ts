@@ -75,7 +75,7 @@ import {
   storeSlackSignInSettled,
   type SlackSignInState,
 } from "../lib/slack-sign-in";
-import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember, signInRetryPage } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, RefusedDelivery, sentSlackTs } from "../lib/final-reply";
@@ -1029,6 +1029,7 @@ const slack = slackChannel({
                   locale,
                   member,
                   slackUserId,
+                  ...(posted.channelId.startsWith("D") && { url: signIn.url }),
                 },
               };
               if (!inThread) await pointToDirectCard(ctx, locale, { channelId: posted.channelId, ts: posted.ts });
@@ -1129,8 +1130,14 @@ const slack = slackChannel({
             ending,
             account,
             shared: !trackedSignIn.channelId.startsWith("D"),
+            url: ending === "later" ? trackedSignIn.url
+              : signInRetryPage(ending, trackedSignIn.kind === "connector" ? trackedSignIn.provider : undefined, trackedSignIn.member),
+            interactionId: event.data.interactionId,
           });
-          const link = await takeSlackSignInLink(event.data.interactionId).catch(() => null);
+          // The link still works, so the dialog, the room card's link and a card only this person sees all stay as they are.
+          const later = ending === "later";
+          if (later && trackedSignIn.mode === "ephemeral") return;
+          const link = later ? null : await takeSlackSignInLink(event.data.interactionId).catch(() => null);
           if (link?.viewId) {
             // The person may have closed the dialog. The card in the thread says the same.
             await ctx.channel.slack.request("views.update", { view_id: link.viewId, view: slackSignInEndedModal(link.locale, ended) }).catch(() => undefined);

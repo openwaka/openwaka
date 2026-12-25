@@ -594,6 +594,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       serviceName: displayName,
       locale: chatLocale ?? await memberLocale(userId),
       callId: ctx.callId,
+      session: ctx.session,
       // A new account that can be the person's own: what Waka reads with it is answered in front of the room.
       ...((audience === "mixed" || audience === "personal") && !target.connectionId && (target.chooseScope || target.scope === "personal")
         && { roomSession: ctx.session.id }),

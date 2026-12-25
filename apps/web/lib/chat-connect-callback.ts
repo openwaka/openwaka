@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 import { deliverConnectCallback, type CallbackDelivery } from "./connect-link";
+import { forgetConnectOrigin, leftConnectOrigin, tellConnectOrigin } from "./connect-origin";
 
 /**
  * Pure Node/DB callback helpers shared between Next.js /connect API routes and Eve's agent
@@ -17,9 +18,15 @@ export function setConnectCallbackDeliveryForTests(deliver: Deliver | null) {
   deliverOverride = deliver;
 }
 
-/** Deliver a chat sign-in callback (honors the test delivery override). */
-export function deliverChatConnectCallback(callbackUrl: string, params: Record<string, string>): Promise<CallbackDelivery> {
-  return (deliverOverride ?? deliverConnectCallback)(callbackUrl, params);
+/** Deliver a chat sign-in callback (honors the test delivery override). A chat that no longer waits is told in a message instead. */
+export async function deliverChatConnectCallback(callbackUrl: string, params: Record<string, string>): Promise<CallbackDelivery> {
+  const connected = params.outcome === "connected";
+  const left = connected && await leftConnectOrigin(callbackUrl).catch(() => false);
+  const delivery = left ? "ended" : await (deliverOverride ?? deliverConnectCallback)(callbackUrl, params);
+  if (!connected) return delivery;
+  if (delivery === "ended") return await tellConnectOrigin(callbackUrl, callbackUrl) ? "asked" : "ended";
+  if (delivery === "delivered") await forgetConnectOrigin(callbackUrl).catch(() => console.warn("Could not drop a finished connect origin"));
+  return delivery;
 }
 
 const TELEGRAM_CB_PREFIX = "telegram-connect-cb";

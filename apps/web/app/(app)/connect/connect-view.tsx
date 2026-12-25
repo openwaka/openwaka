@@ -310,7 +310,7 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
   const [name, setName] = useState({ refused: null as string | null, tries: 0 });
   const [error, setError] = useState<TranslationKey | null>(null);
   const [saving, setSaving] = useState(false);
-  // Nothing is saved before React takes over, so the button waits for it.
+  // Nothing is saved before React takes over, and a key pasted earlier would be erased, so the fields and the button wait for it.
   const [ready, setReady] = useState(false);
   useEffect(() => { const frame = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(frame); }, []);
   // Asked for before the values, which a trip to the login page would lose.
@@ -357,8 +357,10 @@ function EnterCredentials({ request, form }: { request: ConnectRequest; form: No
               </TabsList>
             </Tabs>
           ) : null}
-          <CredentialInputs form={form} method={method} apiKey={apiKey} onApiKey={setApiKey} values={values}
-            onValue={(key, value) => setValues((current) => ({ ...current, [key]: value }))} />
+          <fieldset disabled={!ready} className="min-w-0 space-y-6">
+            <CredentialInputs form={form} method={method} apiKey={apiKey} onApiKey={setApiKey} values={values}
+              onValue={(key, value) => setValues((current) => ({ ...current, [key]: value }))} />
+          </fieldset>
         </>
       )}
       {error ? <p role="alert" className="text-[13px] text-destructive">{t(error)}</p> : null}
@@ -576,7 +578,7 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
       body={t((state === "failed" && Object.hasOwn(FAILED_BODY, code) && FAILED_BODY[code]) || done.body, { service, code })}
       footer={processing ? null : t("connectCloseHint")}
     >
-      {ended ? <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{t("connectChatEnded")}</p> : null}
+      {ended ? <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{t(delivery === "asked" ? "connectChatAsks" : "connectChatEnded")}</p> : null}
     </ConnectResult>
   );
 }

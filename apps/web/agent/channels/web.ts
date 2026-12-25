@@ -404,8 +404,10 @@ const bridge = chatSdkChannel({
           )
           : null;
         const scope = account?.scope ?? tracked.scope;
-        await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
+        // While its link still works, the card keeps its button. The chat hears about it when the sign-in finishes.
+        if (ending !== "later") await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
           ending,
+          ...(tracked.kind === "connector" && (ending === "failed" || ending === "expired") ? { service: tracked.provider } : {}),
           ...(account ? { account: account.label } : {}),
           ...(scope && scope !== "choose" ? { scope } : {}),
         }).catch(() => console.warn("Could not persist web sign-in status"));

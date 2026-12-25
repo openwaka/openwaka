@@ -381,14 +381,16 @@ export async function requestSlack(
 
 /**
  * A notice only `user` sees. Slack does not show one in a thread that has no replies yet, so a message that starts its
- * own thread (`askedTs` is the thread's root) gets it in the channel. Never throws: it only explains what already happened.
+ * own thread (`askedTs` is the thread's root) gets it in the channel. Slack does not read Markdown links here, so they
+ * become its own. Never throws: it only explains what already happened.
  */
 export async function postSlackNotice(
   botToken: string, { channelId, threadTs, askedTs }: { channelId: string; threadTs?: string | null; askedTs?: string | null },
   user: string, text: string,
 ) {
   const thread = threadTs && threadTs !== askedTs ? { thread_ts: threadTs } : {};
-  const sent = await requestSlack({ botToken }, "chat.postEphemeral", { channel: channelId, ...thread, user, text }).catch(() => null);
+  const body = { channel: channelId, ...thread, user, text: text.replace(/\[([^[\]|\n]+)\]\((https?:\/\/[^\s()<>|]+)\)/g, "<$2|$1>") };
+  const sent = await requestSlack({ botToken }, "chat.postEphemeral", body).catch(() => null);
   if (!sent?.ok) console.warn("Slack private notice failed");
 }
 

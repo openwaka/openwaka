@@ -1254,7 +1254,7 @@ for (const role of ["member", "admin"]) {
     await f.settle("cancelled");
     f.privateOnly();
     assert.equal(f.notices.length, 1);
-    assert.match(f.notices[0].text, role === "admin" ? /out of credits.*\/billing/ : /out of credits.*\(.*Avery.*\)/);
+    assert.match(f.notices[0].text, role === "admin" ? /out of credits\. Go to <https?:\/\/[^|>]+\/billing\?org=[^|>]+\|Billing>/ : /out of credits.*\(.*Avery.*\)/);
   });
 }
 

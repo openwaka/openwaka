@@ -44,12 +44,12 @@ Approve creating, editing, resuming, live-testing or deleting [event automations
 
 ## Availability and prerequisites
 
-Only the requester can decide. Use the right card’s button, exact label or number.
+Only the requester can decide. Any admin can decide on a [submitted skill](skill-submissions.md). Use the right card’s button, exact label or number.
 
 - Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp has buttons or a numbered list. iMessage always uses numbers.
 - Telegram buttons apply to one request in your linked DM.
-- In Slack, only the requester can approve, including authorized outsiders. Address typed decisions only to Waka. Mentioning colleagues leaves the card open. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
+- In Slack, authorized outsiders approve their own requests. Type decisions only to Waka. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 

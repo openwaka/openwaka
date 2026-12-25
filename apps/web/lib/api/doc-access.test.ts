@@ -3,8 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { db, publishDoc, updateDoc } from "@waka/db";
+import { db, DOC_OPENED_PREFIX, publishDoc, tables, updateDoc } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
 import { GET as detail } from "@/app/api/docs/[docId]/route";
 import { GET as file } from "@/app/api/docs/[docId]/file/route";
 import { GET as pdf } from "@/app/api/docs/[docId]/pdf/route";
@@ -55,12 +56,16 @@ test("a valid app session grants no access to a private Doc or member data on th
   assert.ok(policy.includes(primary + "/doc-reader/frame.js"));
   assert.ok(!policy.includes(share + "/doc-reader/frame.js"));
   await frame.arrayBuffer();
+  const opened = () => db.query.chatStateCache.findFirst({ where: { keyPrefix: DOC_OPENED_PREFIX, cacheKey: doc.id }, columns: { value: true } });
+  assert.deepEqual(await opened(), { value: "" }, "opened, without saying by whom");
+  await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, doc.id));
   assert.equal(await shouldRedirectPublicDoc(visitor, doc.id), false);
   await updateDoc(actor, doc.id, { visibility: "specific" });
   assert.equal(await shouldRedirectPublicDoc(visitor, doc.id), false);
   for (const get of [detail, raw, file, pdf, attachment]) {
     assert.equal((await get(new Request(primary, { headers: visitor }), { params })).status, 404);
   }
+  assert.equal(await opened(), undefined, "a refused request is no reader");
   const before = lookups;
   for (const get of [detail, raw, file, pdf, attachment]) {
     assert.equal((await get(shared, { params })).status, 404);

@@ -87,8 +87,8 @@ async function prepare({ task, audience, segmentId, turnId, text, runId }: Claim
       const { scope, serviceUrl, conversationId, tenant, botId, replyToActivityId } = checked;
       const handle = teamsHandle(teams, { bot: { id: botId }, conversationType: scope, serviceUrl, tenantId: tenant, conversationId, replyToActivityId });
       return async () => {
-        const line = await unfinishedRunLine(segmentId, true, teamsReplyWay(handle));
-        await deliverTeamsRun(auth, handle, replyParts(text + line), text, !!line);
+        const { line, stopped } = await unfinishedRunLine(segmentId, true, teamsReplyWay(handle));
+        await deliverTeamsRun(auth, handle, replyParts(text + line), text, stopped);
       };
     }
     case "telegram": {

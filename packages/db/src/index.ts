@@ -243,6 +243,8 @@ export {
   loadOrgDeletionSnapshot,
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
+  QUIET_TASK_PREFIX,
+  DOC_OPENED_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,

@@ -4,7 +4,7 @@ import { defineHook, type HookContext } from "eve/hooks";
 import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
 import { startSteps, stepRequested, stepSettled, stepsOf, stepsRecovered, stepsWaiting, trackSteps } from "../lib/run-steps";
-import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
+import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp, recordToolUse } from "../lib/scheduled-result";
 import { isGoalWake } from "../lib/goal-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
@@ -15,6 +15,9 @@ import { currentTurnMark } from "../lib/turn-limits";
 // A policy refuses most of these before the tool starts ("rejected"). Some tools check once they run ("failed").
 const refusedApproval = (outcome: string, output: unknown, error: unknown) => (outcome === "rejected" || outcome === "failed") &&
   JSON.stringify([output, error]).includes(APPROVAL_UNATTENDED);
+
+// Ending silently, reporting a problem and remembering are no work that a result is made of. Memory tools are named after their slot.
+const NOT_WORK = /^(?:no_reply|report_problem)$|^(?:channel|organization|personal|task)__/;
 
 /** The segment of a scheduled task's run, whose steps are listed. Null for any other turn. */
 function taskSegment({ auth, parent }: HookContext["session"]) {
@@ -75,6 +78,7 @@ export default defineHook({
         await finishScheduledRun(segmentId, null);
       }
       recoverSteps(ctx, event.data.turnId);
+      if (stepsOf(segmentId)?.steps.some(step => !NOT_WORK.test(step.name))) await recordToolUse(segmentId);
       // Before the session ends, because its steps go with it.
       if (!ctx.session.parent) await keepStoppedRun(segmentId, event.data.outcome === "completed" ? null : event.data.error?.code ?? "eve_turn_cancelled");
       // Task-mode runs retire their own session. Goals share their interactive thread.

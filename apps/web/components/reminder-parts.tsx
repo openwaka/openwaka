@@ -254,7 +254,7 @@ export function useChannelReady() {
 
 /** Pause, resume, cancel and run-now actions with toasts, shared by the list and detail pages. */
 export function useReminderActions() {
-  const { toggleReminderStatus, cancelReminder, runReminderNow } = useDemo();
+  const { toggleReminderStatus, keepReminder, cancelReminder, runReminderNow } = useDemo();
   const { t } = useLocale();
   const [submittingRunId, setSubmittingRunId] = React.useState<string | null>(null);
 
@@ -271,6 +271,12 @@ export function useReminderActions() {
       return false;
     });
   };
+
+  const keep = (item: ReminderItem) =>
+    keepReminder(item.id).then((result) => {
+      if (result.ok) toast.success(t("remindersToastSaved", { title: item.title }));
+      else toast.error(t(errorCopyKey(result.error)));
+    });
 
   const cancel = (item: ReminderItem) =>
     cancelReminder(item.id).then((result) => {
@@ -305,7 +311,7 @@ export function useReminderActions() {
     }
   };
 
-  return { toggle, cancel, run, submittingRunId };
+  return { toggle, keep, cancel, run, submittingRunId };
 }
 
 /** Cancellation is final, so ask for confirmation. */

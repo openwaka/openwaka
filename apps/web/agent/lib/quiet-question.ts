@@ -111,13 +111,13 @@ export function quietTasks(now: Date) {
           unread.push(task);
           return false;
         }
-        const weekly = slot >= weeklyFrom(askedAt);
-        const sign = task.sign ?? (weekly && await hasEmoji(task) ? "emoji" : null);
+        // Asked at every slot, because an emoji is only looked for on the last five results.
+        const sign = task.sign ?? (await hasEmoji(task) ? "emoji" : null);
         if (sign) {
           if (await closeQuestion(reminder.id, now)) captureQuiet(reminder, chat.platform, "kept", sign);
           return false;
         }
-        if (!weekly) return false;
+        if (slot < weeklyFrom(askedAt)) return false;
         const schedule = scheduleFromColumns(reminder)!;
         const pace = quietPace({ ...task, askedAt });
         if (nextSlotAfter(schedule, reminder.timeZone, new Date(pace.from.getTime() - 1))?.getTime() === slot.getTime()) {

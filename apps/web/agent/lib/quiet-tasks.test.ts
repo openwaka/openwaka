@@ -173,6 +173,16 @@ for (const [name, react] of Object.entries(signs)) {
       assert.equal(item.posts.length, 0);
       assert.equal(await item.question(), undefined);
     });
+    await t.test("the day after the question", async t => {
+      const item = await setup(t);
+      await item.until("2026-09-09T09:00:00Z");
+      assert.equal(item.posts.length, 1);
+      await react(item, "2026-09-09T12:00:00Z");
+      await item.until("2026-09-18T09:00:00Z");
+      assert.equal(slots(item, "2026-09-09T10").length, 9, "every slot, also once the week is over");
+      assert.equal((await item.detail()).weeklyFrom, null);
+      assert.equal(item.posts.length, 1);
+    });
     await t.test("while it runs once a week", async t => {
       const item = await setup(t);
       await item.until("2026-09-24T09:00:00Z");

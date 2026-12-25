@@ -135,7 +135,7 @@ A recurring task whose results get no reaction asks its creator once, in private
 | Sign | Where Waka sees it |
 | --- | --- |
 | A message in the task's private chat, or a reply in the Slack thread of a result | The [Slack thread cache](channels.md#thread-behavior), or a charge row that is not one of a run |
-| An emoji on one of the last five Slack results | `reactions.get`, called only when everything else already says to ask or to pass over a slot. The timestamp of a result's first message is the tool call ID of its delivery part |
+| An emoji on one of the last five Slack results | `reactions.get`, called only when everything else already says to ask, and at each slot while the question is open. The timestamp of a result's first message is the tool call ID of its delivery part |
 | A Doc linked in a result was opened | A `chat_state_cache` row under `openwaka:doc-opened`, written by [the route that serves a Doc](../apps/web/lib/api/doc-file-route.ts) at most once an hour. It holds the Doc's ID and the time, never who opened it, and expires after 30 days |
 | Run now | A manual occurrence |
 | An edit, **Keep** or **Resume** | `Reminder.updatedAt`. Moving `nextRunAt` to the next slot leaves it alone |

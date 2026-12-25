@@ -510,7 +510,7 @@ export function localizeSlackApprovalCard(
   const locale = kind === "budget" ? fallbackLocale : inferApprovalLocale(prompt, fallbackLocale);
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
-  const dm = tool === "send_slack_dm";
+  const dm = tool === "send_slack_dm" || tool === "post_to_slack_channel";
   const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
     "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel"].includes(tool ?? "");
   const structured = dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || Object.hasOwn(REVIEWED_CHANGES, tool ?? "") || splitScript(prompt) !== null;
@@ -532,7 +532,7 @@ export function localizeSlackApprovalCard(
     const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action", card.requester);
     const controls = tool === "connector_execute_batch" && card.interaction.interactionId
       ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks;
-    const part = (tool === "connector_execute_action" || tool === "connector_execute_batch") && shownPart(prompt);
+    const part = (tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "post_to_slack_channel") && shownPart(prompt);
     return { ...parts, controls: { ...parts.controls, blocks: part ? withSlackViewAll(controls, part) : controls } };
   }
 

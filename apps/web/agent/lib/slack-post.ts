@@ -1,12 +1,16 @@
+import type { Locale } from "../../lib/locale";
+import { shownPartLine } from "../../lib/shown-part";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { chatAudience, slackReadAccess, teamAudience } from "./chat-audience";
+import { memberLocale } from "./connector-sign-in";
 import { slackAttribution, slackSenderDetails } from "./slack-attribution";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "./slack-channel-meta";
-import { postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
+import { directPostingOffer, postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
 import { linkifySlackMarkdown } from "./slack-markdown";
+import { slackPermalink } from "./slack-webhook";
 import { slackMentionLookup } from "./team-directory";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
@@ -119,8 +123,10 @@ export async function resolveJoinedChannel(
   deadline.throwIfAborted();
   return {
     ok: true as const, channelId, channelName: room.channelName, connection, slackUserId,
+    fromTeam: !!source && teamAudience(source),
     internal: (!source || teamAudience(source)) && teamAudience(audience),
     review: audience !== "public" && audience !== "private" && !automatic,
+    external: audience === "external",
     schedulable: audience === "public" || audience === "private" || !!policy?.enabled,
   };
 }
@@ -139,14 +145,16 @@ export async function scheduleDestination(auth: MemberAuth | { resolve: (channel
     preview: target.review, label: target.channelName ? "#" + target.channelName : `<#${target.channelId}>` };
 }
 
-export async function postToSlackChannel(
-  auth: MemberAuth, text: string, channel: string | undefined, signal: AbortSignal, key: string, threadTs?: string,
-) {
+type SlackPostInput = { text: string; channel?: string; threadTs?: string };
+/** What the requester approves in the thread they asked in. */
+export type SlackPostDraft = { input: string; channelId: string; connectionId: string; text: string; prompt: string };
+
+async function resolvePost(auth: MemberAuth, { text, channel, threadTs }: SlackPostInput, signal: AbortSignal | undefined, draft?: SlackPostDraft) {
   const thread = parseSlackMessageRef(threadTs?.trim());
   if (!thread) return denied("invalid_thread_ts", "Specify a valid Slack thread timestamp or Slack message link.");
-  const target = await resolveSlackPostTarget(auth, channel?.trim() || thread.channelId, signal);
+  const target = await resolveSlackPostTarget(auth, draft?.channelId ?? (channel?.trim() || thread.channelId), signal);
   if (!target.ok) return target;
-  const { channelId, channelName, connection, slackUserId } = target;
+  const { channelId, channelName } = target;
   if (thread.channelId && thread.channelId !== channelId) {
     return isExternalSlackSender(auth) ? currentOnly
       : denied("thread_channel_mismatch", "The Slack link belongs to a different channel than the requested channel.");
@@ -164,14 +172,85 @@ export async function postToSlackChannel(
   }
   const destination = { channelName, channel: channelName ? "#" + channelName : `<#${channelId}>`,
     ...(resolvedThreadTs ? { threadTs: resolvedThreadTs } : {}) };
+  return { ok: true as const, target, scope, current, text, footer, destination };
+}
+
+const inputKey = ({ text, channel, threadTs }: SlackPostInput) => JSON.stringify([text, channel, threadTs]);
+const PREVIEW_LENGTH = 1_500;
+
+const card: Record<Locale, {
+  post: (channel: string) => string; reply: (channel: string) => string; thread: string;
+  external: string; unverified: string; admin: string; member: (admins: string) => string;
+}> = {
+  en: {
+    post: channel => `Post this in ${channel}?`, reply: channel => `Post this as a thread reply in ${channel}?`, thread: "Open the thread",
+    external: "People outside your team can read it.", unverified: "Guests or people I couldn't verify may read it.",
+    admin: "To post there without asking, tell Waka or change it in Chat apps → Slack.",
+    member: admins => `To post there without asking, an admin (${admins}) can change it in Chat apps → Slack.`,
+  },
+  zh: {
+    post: channel => `把这条消息发到 ${channel} 吗？`, reply: channel => `把这条消息回复到 ${channel} 的话题里吗？`, thread: "打开话题",
+    external: "团队外的人也能看到。", unverified: "访客或无法确认身份的人可能会看到。",
+    admin: "以后想直接发到那里，跟 Waka 说一声，或在「聊天应用 → Slack」里改。",
+    member: admins => `以后想直接发到那里，请找管理员（${admins}）在「聊天应用 → Slack」里改。`,
+  },
+  "pt-BR": {
+    post: channel => `Publicar esta mensagem em ${channel}?`, reply: channel => `Publicar esta resposta em uma conversa de ${channel}?`, thread: "Abrir a conversa",
+    external: "Pessoas de fora da equipe podem ler.", unverified: "Convidados ou pessoas que não consegui verificar podem ler.",
+    admin: "Para publicar lá sem perguntar, fale com a Waka ou altere em Apps de mensagem → Slack.",
+    member: admins => `Para publicar lá sem perguntar, um admin (${admins}) pode alterar isso em Apps de mensagem → Slack.`,
+  },
+  de: {
+    post: channel => `Diesen Beitrag in ${channel} veröffentlichen?`, reply: channel => `Diesen Beitrag als Thread-Antwort in ${channel} veröffentlichen?`, thread: "Thread öffnen",
+    external: "Personen außerhalb Ihres Teams können ihn lesen.", unverified: "Gäste oder Personen, die ich nicht prüfen konnte, können ihn eventuell lesen.",
+    admin: "Um dort ohne Rückfrage zu posten, sagen Sie es Waka oder ändern Sie es unter Chat-Apps → Slack.",
+    member: admins => `Damit dort ohne Rückfrage gepostet wird, kann ein Admin (${admins}) es unter Chat-Apps → Slack ändern.`,
+  },
+};
+
+/**
+ * The card for a post that needs a review, shown where the requester asked. Null when no review is needed, when the post
+ * is refused, or when outsiders could see the card: then the preview goes to the requester's DM instead.
+ */
+export async function reviewSlackPostHere(auth: MemberAuth, input: SlackPostInput, signal?: AbortSignal): Promise<SlackPostDraft | null> {
+  const post = await resolvePost(auth, input, signal);
+  if (!post.ok || !post.target.review || !post.target.fromTeam || !post.scope?.userId || !post.scope.memberId) return null;
+  const { target: { channelId, connection, external }, scope: { orgId, userId, memberId }, text, destination: { channel, threadTs } } = post;
+  const locale = await memberLocale(userId);
+  const labels = card[locale];
+  const [offer, thread] = await Promise.all([
+    external ? directPostingOffer({ orgId, userId, memberId, teamId: connection.slackTeamId, channelId }, connection.botToken) : undefined,
+    threadTs ? slackPermalink(connection.botToken, channelId, threadTs) : null,
+  ]);
+  const shortened = text.length > PREVIEW_LENGTH;
+  const facts = [external ? labels.external : labels.unverified, offer?.admin ? labels.admin : offer?.admins && labels.member(offer.admins)];
+  return {
+    input: inputKey(input), channelId, connectionId: connection.id, text,
+    prompt: [
+      (threadTs ? labels.reply : labels.post)(channel), facts.filter(Boolean).join(" "), ...(thread ? [`[${labels.thread}](${thread})`] : []), "",
+      shortened ? text.slice(0, PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "") + "…" : text, ...(shortened ? [shownPartLine(locale)] : []),
+    ].join("\n"),
+  };
+}
+
+/** `draft` is what the requester approved on the card in the thread. The channel and both memberships are checked again. */
+export async function postToSlackChannel(auth: MemberAuth, input: SlackPostInput, signal: AbortSignal, key: string, draft?: SlackPostDraft) {
+  const post = await resolvePost(auth, input, signal, draft);
+  if (!post.ok) return post;
+  const { target, scope, current, footer, destination } = post;
+  const { channelId, connection, slackUserId } = target;
+  if (draft && (draft.input !== inputKey(input) || draft.connectionId !== connection.id)) {
+    return denied("destination_changed", "The approved post changed. Request a new approval.");
+  }
+  let text = draft?.text ?? post.text;
   signal.throwIfAborted();
-  if (target.review) {
+  if (target.review && !draft) {
     if (!scope?.userId || !scope.memberId) return currentOnly;
-    const id = await reviewSlackPost({
+    const review = await reviewSlackPost({
       orgId: scope.orgId, memberId: scope.memberId, userId: scope.userId, slackUserId,
       channelId, connectionId: connection.id, teamId: connection.slackTeamId,
-    }, connection.botToken, text, resolvedThreadTs).catch(() => undefined);
-    if (!id) return denied("slack_preview_failed", "Could not send the DM preview. Nothing was posted to the channel.");
+    }, connection.botToken, text, destination.threadTs, current).catch(() => undefined);
+    if (!review) return denied("slack_preview_failed", "Could not send the DM preview. Nothing was posted to the channel.");
     return { ok: true, status: "pending_review", ...destination,
       message: "Sent a preview to your DM for review before posting to the channel." };
   }
@@ -183,9 +262,10 @@ export async function postToSlackChannel(
     }
   }
   try {
-    const ts = await deliverFinalReply("slack", () => postSlackChannelMessage(connection.botToken, channelId, text, signal, resolvedThreadTs),
+    const ts = await deliverFinalReply("slack", () => postSlackChannelMessage(connection.botToken, channelId, text, signal, destination.threadTs),
       undefined, agentActor(auth.current, key));
-    return { ok: true, status: "posted", ...destination, ts };
+    const url = ts && await slackPermalink(connection.botToken, channelId, ts);
+    return { ok: true, status: "posted", ...destination, ts, ...(url && { url }) };
   } catch {
     return denied("slack_send_failed", "Delivery could not be confirmed. Check the channel before posting again.");
   }

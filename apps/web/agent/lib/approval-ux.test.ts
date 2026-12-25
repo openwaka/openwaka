@@ -607,9 +607,9 @@ describe("approval-ux channel card rendering", () => {
     const parts = { controls: { text: "Approve", blocks: [
       { type: "container", child_blocks: [{ type: "rich_text" }, { type: "actions", elements: [] }] },
     ] } };
-    for (const status of ["open", "settled"]) {
+    for (const [status, name] of [["open", "send_slack_dm"], ["settled", "send_slack_dm"], ["open", "post_to_slack_channel"], ["settled", "post_to_slack_channel"]]) {
       const { controls } = localizeSlackApprovalCard({ interaction: {
-        status, call: { name: "send_slack_dm" }, request: { kind: "approval", prompt },
+        status, call: { name }, request: { kind: "approval", prompt },
       } }, parts);
       const blocks = JSON.stringify(controls.blocks);
       assert.match(blocks, /"type":"mrkdwn"/);

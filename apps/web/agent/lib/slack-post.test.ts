@@ -87,6 +87,18 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     const tool = (await tools()).post_to_slack_channel;
     return slackWebhookContext.run({ connection }, () => tool.execute({ channel, text, threadTs }, { ...ctx, callId: randomUUID() }));
   };
+  /** The tool's own approval card in the conversation the post was asked for in. */
+  const proposal = async (input: { text: string; channel?: string; threadTs?: string }) => {
+    const tool = (await tools()).post_to_slack_channel;
+    const context = new ContextContainer();
+    const callId = randomUUID();
+    const run = <T>(fn: () => T): T => contextStorage.run(context, () => slackWebhookContext.run({ connection }, fn));
+    return {
+      request: () => run(() => tool.approval.request({ session: ctx.session, callId, toolInput: input })),
+      prompt: () => run(() => tool.approval.prompt({ callId, input })) as string,
+      execute: (approved = true, extra = {}) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
+    };
+  };
   const policy = (mode: "auto" | "preview") => db.insert(tables.slackChannelPolicy).values({
     organizationId: orgId, slackTeamId: team, slackChannelId: "CSHARED",
     threadReplyMode: "auto", newPostsMode: mode, allowExternalPrompt: true,
@@ -96,7 +108,7 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     const { value } = JSON.parse(card.blocks).at(-1).elements[0];
     await slackWebhookContext.run({ connection }, () => handleSlackReviewAction(value, post, "USENDER", team, "https://hooks.slack.com/actions/T1/1/pressed"));
   };
-  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve, told };
+  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve, told, proposal };
 }
 
 test("a new channel post renders Slack tables and becomes a followed root", async t => {
@@ -110,6 +122,7 @@ test("a new channel post renders Slack tables and becomes a followed root", asyn
   assert.match(message.blocks, /"type":"table"/);
   assert.match(message.blocks, /https:\/\/example.com/);
   assert.ok(await readWakaSlackPost(f.connection.id, "CROOM", result.ts));
+  assert.equal(result.url, link("CROOM"));
   const sent = await events.next();
   assert.equal(sent.event, "waka_reply_delivery_finished");
   assert.equal(sent.properties.outcome, "sent");
@@ -296,6 +309,65 @@ test("member posts use new-post review even when replies go directly, and approv
   assert.equal(f.all().length, 3);
   await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.id, f.connection.id));
   assert.equal((await f.send("CSHARED")).error, "slack_external_paused");
+});
+
+for (const [source, channel, warning] of [
+  ["CROOM", "CSHARED", "People outside your team can read it."], ["DDM", "CGUEST", "Guests or people I couldn't verify may read it."],
+] as const) test(`a post from ${source} to ${channel} is approved and confirmed where it was asked`, async t => {
+  const f = await setup(t, source);
+  await f.policy("preview");
+  const post = await f.proposal({ text: "**Digest** for @Maya Lin", channel: "#" + names[channel] });
+  assert.equal(await post.request(), "user-approval");
+  assert.deepEqual(f.all(), [], "no preview goes to the DM");
+  assert.equal(post.prompt().split("\n")[0], `Post this in #${names[channel]}?`);
+  assert.ok(post.prompt().includes(warning));
+  assert.ok(post.prompt().endsWith("\n**Digest** for @Maya Lin\n\n_From Member via Waka_"));
+  assert.equal((await post.execute(true, { text: "Changed" })).error, "destination_changed");
+  f.allowed.delete(channel);
+  assert.equal((await post.execute()).error, "not_in_channel", "membership is checked again after the approval");
+  assert.deepEqual(f.all(), []);
+  f.allowed.add(channel);
+  const result = await post.execute();
+  assert.equal(result.status, "posted");
+  assert.equal(result.url, link(channel));
+  const [message] = f.all();
+  assert.equal(message.channel, channel);
+  assert.equal(message.markdown_text, "**Digest** for @Maya Lin\n\n_From Member via Waka_");
+});
+
+test("the card in the thread links the target thread, names who can stop the questions and offers the full text", async t => {
+  const f = await setup(t);
+  await f.policy("preview");
+  const long = await f.proposal({ text: "x".repeat(4_000), threadTs: link("CSHARED") });
+  assert.equal(await long.request(), "user-approval");
+  assert.match(long.prompt(), /^Post this as a thread reply in #partners\?\n/);
+  assert.ok(long.prompt().includes(`[Open the thread](${link("CSHARED")})`));
+  assert.ok(long.prompt().endsWith("…\nOnly the beginning is shown."));
+  assert.doesNotMatch(long.prompt(), /without asking/, "the team has no admin to name");
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  await long.request();
+  assert.match(long.prompt(), /To post there without asking, tell Waka or change it in Chat apps → Slack\./);
+});
+
+test("a post that needs no review or is refused shows no card", async t => {
+  const f = await setup(t);
+  await f.policy("auto");
+  for (const channel of ["#other", "CPRIVATE", "CSHARED", "GHIDDEN"]) {
+    assert.equal(await (await f.proposal({ text: "Digest", channel })).request(), "not-applicable", channel);
+  }
+});
+
+test("a post asked for in front of outsiders is reviewed in the DM, and only the requester is told in the thread", async t => {
+  const shared = await setup(t, "CSHARED");
+  await shared.policy("preview");
+  const post = await shared.proposal({ text: "Confidential digest", channel: "CGUEST" });
+  assert.equal(await post.request(), "not-applicable");
+  assert.equal((await post.execute(false)).status, "pending_review");
+  assert.deepEqual(shared.all().map(m => m.channel), ["USENDER"]);
+  const [hint, ...more] = shared.all("chat.postEphemeral");
+  assert.deepEqual([more.length, hint.channel, hint.thread_ts, hint.user], [0, "CSHARED", "123.456", "USENDER"]);
+  assert.ok(hint.text.includes("posted in <#CGUEST> only after you approve it") && hint.text.includes(`<${link("DPREVIEW")}|Review it>`));
+  assert.doesNotMatch(hint.text, /Confidential/);
 });
 
 test("a workspace member in a shared channel uses the current new-post policy on every call", async t => {

@@ -26,7 +26,7 @@ import { buildSlackReplyPayload, slackMarkdownChunks } from "./slack-markdown";
 import { adminNames } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { postSlackResponseNotice } from "./slack-sign-in";
-import { fetchSlack, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
+import { fetchSlack, requestSlack, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 import { slackCardPlace } from "./waiting-approvals";
 
@@ -82,7 +82,7 @@ const copy = {
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
     adminHint: (admins: string) => `To post directly, ask an admin (${admins}) to change it in Chat apps → Slack.`,
     valid: "Valid for 24 hours.",
-    sent: (card?: string | null) => `I sent a draft to your DM with Waka. It's posted here only after you approve it.${card ? ` <${card}|Review it>` : ""}`,
+    sent: (card?: string | null, channel?: string) => `I sent a draft to your DM with Waka. It's posted ${channel ? `in <#${channel}>` : "here"} only after you approve it.${card ? ` <${card}|Review it>` : ""}`,
     posted: (channel: string, link?: string | null) => `Posted in <#${channel}>${link ? ` · <${link}|View>` : ""}`,
     discarded: "Draft discarded. Nothing was posted.",
     expired: (thread?: string | null) => `This draft expired and wasn't posted.${thread ? ` <${thread}|Open the thread>` : ""}`,
@@ -117,7 +117,7 @@ const copy = {
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
     adminHint: (admins: string) => `想直接发送，请找管理员（${admins}）在「聊天应用 → Slack」里开启。`,
     valid: "24 小时内有效。",
-    sent: (card?: string | null) => `草稿已发到你和 Waka 的私信，你确认后才会发到这里。${card ? `<${card}|去确认>` : ""}`,
+    sent: (card?: string | null, channel?: string) => `草稿已发到你和 Waka 的私信，你确认后才会发到${channel ? ` <#${channel}>` : "这里"}。${card ? `<${card}|去确认>` : ""}`,
     posted: (channel: string, link?: string | null) => `已发到 <#${channel}>${link ? ` · <${link}|查看>` : ""}`,
     discarded: "已放弃这份草稿，没有发出。",
     expired: (thread?: string | null) => `草稿已过期，没有发出。${thread ? `<${thread}|查看原消息串>` : ""}`,
@@ -152,7 +152,7 @@ const copy = {
     partial: "Só parte do rascunho foi publicada. Confira a conversa antes de enviar mais conteúdo.",
     adminHint: (admins: string) => `Para publicar direto, peça a um admin (${admins}) que altere isso em Apps de mensagem → Slack.`,
     valid: "Válido por 24 horas.",
-    sent: (card?: string | null) => `Enviei um rascunho para sua conversa direta com a Waka. Ele só será publicado aqui depois que você aprovar.${card ? ` <${card}|Revisar>` : ""}`,
+    sent: (card?: string | null, channel?: string) => `Enviei um rascunho para sua conversa direta com a Waka. Ele só será publicado ${channel ? `em <#${channel}>` : "aqui"} depois que você aprovar.${card ? ` <${card}|Revisar>` : ""}`,
     posted: (channel: string, link?: string | null) => `Publicado em <#${channel}>${link ? ` · <${link}|Ver>` : ""}`,
     discarded: "Rascunho descartado. Nada foi publicado.",
     expired: (thread?: string | null) => `Este rascunho expirou e não foi publicado.${thread ? ` <${thread}|Abrir a conversa>` : ""}`,
@@ -187,7 +187,7 @@ const copy = {
     partial: "Nur ein Teil des Entwurfs wurde veröffentlicht. Prüfen Sie den Thread, bevor Sie weitere Inhalte senden.",
     adminHint: (admins: string) => `Für direktes Posten einen Admin (${admins}) bitten, es unter Chat-Apps → Slack zu ändern.`,
     valid: "24 Stunden gültig.",
-    sent: (card?: string | null) => `Ich habe Ihnen einen Entwurf per Direktnachricht geschickt. Er wird hier erst nach Ihrer Freigabe veröffentlicht.${card ? ` <${card}|Jetzt prüfen>` : ""}`,
+    sent: (card?: string | null, channel?: string) => `Ich habe Ihnen einen Entwurf per Direktnachricht geschickt. Er wird ${channel ? `in <#${channel}>` : "hier"} erst nach Ihrer Freigabe veröffentlicht.${card ? ` <${card}|Jetzt prüfen>` : ""}`,
     posted: (channel: string, link?: string | null) => `In <#${channel}> veröffentlicht${link ? ` · <${link}|Ansehen>` : ""}`,
     discarded: "Entwurf verworfen. Es wurde nichts veröffentlicht.",
     expired: (thread?: string | null) => `Dieser Entwurf ist abgelaufen und wurde nicht veröffentlicht.${thread ? ` <${thread}|Thread öffnen>` : ""}`,
@@ -456,7 +456,9 @@ async function reviewDestination(review: Review, api: SlackApi) {
 
 const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]+$/;
 
-async function isTeamAdmin(review: Review) {
+type ReviewedChannel = Pick<Review, "orgId" | "userId" | "memberId" | "teamId" | "channelId">;
+
+async function isTeamAdmin(review: ReviewedChannel) {
   const member = await db.query.member.findFirst({
     where: { id: review.memberId, organizationId: review.orgId, userId: review.userId }, columns: { role: true },
   });
@@ -465,7 +467,7 @@ async function isTeamAdmin(review: Review) {
 
 // The channel setting only skips review in Slack Connect rooms; guest and unverified rooms are always reviewed.
 // Admins can switch the channel to direct posting from the card; others learn whom to ask. Never blocks the review.
-async function directPostingOffer(review: Review, botToken: string): Promise<{ admin?: true; admins?: string } | undefined> {
+export async function directPostingOffer(review: ReviewedChannel, botToken: string): Promise<{ admin?: true; admins?: string } | undefined> {
   try {
     if (!SLACK_CHANNEL_ID.test(review.channelId)) return;
     const policy = await resolveSlackChannelPolicy(review.orgId, review.teamId, review.channelId);
@@ -666,12 +668,18 @@ async function queueReview(review: Review, api: SlackApi, ctx?: Context) {
 
 // A separate post must never consume files or Docs staged for the reply in the originating thread.
 export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review, "eventRunId" | "orgId" | "connectionId" | "teamId" | "channelId">,
-  botToken: string, text: string, threadTs = "") {
+  botToken: string, text: string, threadTs = "", askedIn?: { channelId: string; threadTs?: string }) {
   const api = slackApi(botToken);
   const review: Review = { ...target, text, locale: await memberLocale(target.userId), threadTs, post: true,
     files: [], docs: [], dmChannelId: "", messages: [], previews: [] };
   try {
-    return await queueReview(review, api);
+    const queued = await queueReview(review, api);
+    if (queued && askedIn && !askedIn.channelId.startsWith("D")) {
+      await requestSlack({ botToken }, "chat.postEphemeral", {
+        channel: askedIn.channelId, thread_ts: askedIn.threadTs, user: review.slackUserId, text: copy[review.locale].sent(queued.url, review.channelId),
+      }).catch(() => console.warn("Slack private notice failed"));
+    }
+    return queued;
   } catch {
     await cleanup(review, api);
     throw new Error("slack_preview_failed");

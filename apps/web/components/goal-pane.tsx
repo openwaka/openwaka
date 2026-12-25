@@ -65,7 +65,7 @@ function useScrolled() {
 /** What a card or question asks, in one line. */
 function promptTitle({ kind, body }: ChatPromptParts, locale: Locale) {
   const batch = webBatchCard(body);
-  return batch ? plain(batch.heading) : kind === "choice" ? headline(body, locale) : parseApprovalCardContent(body).heading;
+  return batch ? plain(batch.heading) : kind === "choice" ? headline(body.replace(/\\$/gm, ""), locale) : parseApprovalCardContent(body).heading;
 }
 
 /** Raises the cap where the goal stopped, and the goal goes on. */

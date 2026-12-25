@@ -895,6 +895,22 @@ test("goals: people the owner chose", async (t) => {
     await owner.main.getByText("Noted for bob: Friday").waitFor({ timeout: 30_000 });
     t.assert.deepEqual((await names()).slice(-2), ["Bob", "Bob"], "the answer stands under who gave it");
 
+    // What Waka asks back while a check waits, a colleague or the owner, leaves that question open to everyone.
+    await board(goal, { waitingFor: "Which hours suit Café Nord?", waitingSince: hours(-1) });
+    await guest.page.reload();
+    await said("Which hours suit Café Nord?").waitFor({ timeout: 30_000 });
+    await guest.box.fill("Before or after lunch?");
+    await guest.box.press("Enter");
+    await said("Noted for bob: Before or after lunch?").waitFor();
+    await said("Which hours suit Café Nord?").waitFor({ state: "detached" });
+    await mayAnswer.waitFor();
+    talk.messages.push({ id: "m8", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "I will ask them" }] },
+      { id: "reply:m8:1", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: "Good. Anything else?" }] });
+    await guest.page.reload();
+    await said("Good. Anything else?").waitFor({ timeout: 30_000 });
+    await mayAnswer.waitFor();
+    t.assert.equal(await waits.count() + await said("Which hours suit Café Nord?").count(), 0);
+
     // What Waka asks the owner in their own turn waits for the owner.
     let release;
     decided = new Promise((resolve) => { release = resolve; });

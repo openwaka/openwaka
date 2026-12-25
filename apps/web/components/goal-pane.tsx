@@ -257,13 +257,12 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   /** What the goal waits for, unless its card is open here. */
   const asked = goal?.state === "waiting" && openPrompt < 0 ? goal.waitingFor ?? "" : "";
   const sentAt = (message: UIMessage) => Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "") || now;
-  // The message that asks it. Waka asks in its own words, seldom in those it saved, so any question in its last message counts.
-  // A goal can ask the same again every week: one from before this wait does not. The two are saved seconds apart.
-  const last = messages.findLastIndex(({ role }) => role === "assistant"), waitsFrom = Date.parse(goal?.waitingSince ?? "") - 60_000;
-  const askedIn = asked ? messages.findLastIndex((message, index) => {
-    const text = plain(textOf(message));
-    return message.role === "assistant" && !(sentAt(message) < waitsFrom) && (text.includes(headline(asked, locale)) || index === last && /？|\?(?!\S*[\w=])/.test(text));
-  }) : -1;
+  // A goal can ask the same again every week, so only what was said in this wait counts. The two are saved seconds apart.
+  const inWait = (message?: UIMessage) => message?.role === "assistant" && !(sentAt(message) < Date.parse(goal?.waitingSince ?? "") - 60_000);
+  const askedIn = asked ? messages.findLastIndex((message) => inWait(message) && plain(textOf(message)).includes(headline(asked, locale))) : -1;
+  // Waka seldom asks in the words it saved. Any question in its last message stands for them.
+  const last = messages.findLast(({ role }) => role === "assistant");
+  const unsaid = !!asked && askedIn < 0 && !(inWait(last) && /？|\?(?!\S*[\w=])/.test(plain(textOf(last!))));
   /** Someone the owner chose may answer what a check asks. Anything else waits for the owner, and Waka reads their words after that. */
   const mayAnswer = !owner || (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (askedIn < 0 || asksInCheck(askedIn)));
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
@@ -286,7 +285,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     const done = goal.state === "done", time = dateLabel(over, timeZone, locale);
     written.push({ at: Math.max(over, ...shown.slice(0, end).map(({ at }) => at)), end: true, text: goal.credits
       ? t(done ? "goalsDoneUsed" : "goalsStoppedUsed", { time, used: credits(goal.credits.used) }) : t(done ? "goalsDoneOn" : "goalsStoppedOn", { time }) });
-  } else if (asked && askedIn < 0) {
+  } else if (unsaid) {
     // Words written since stand under the question, and so does the reply to them until the page knows whether it still waits.
     const before = working || turn.looking ? messages.findLastIndex(({ role }) => role === "user") : messages.length;
     say(messages.findLastIndex(({ role }, index) => role === "assistant" && index < before) + 1, asked, Math.max(Date.parse(goal!.waitingSince ?? "") || 0, written.at(-1)?.at ?? 0) + 1);

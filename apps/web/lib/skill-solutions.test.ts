@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { NextRequest } from "next/server";
 
 import {
+  AUDIENCES,
   CATEGORIES,
   SOLUTION_SCHEMA_VERSION,
   compileManagedSkills,
@@ -17,7 +18,7 @@ import type { ProductMessages } from "@/components/landing/product-copy";
 import { navMenus } from "@/components/landing/product-nav";
 import { proxy } from "@/proxy";
 import { sanitizeNextPath } from "@/lib/auth/post-auth-destination";
-import { PLAYBOOKS_PATH } from "@/lib/landing-path";
+import { PLAYBOOKS_PATH, SOLUTION_PAGES } from "@/lib/landing-path";
 import { LOCALES } from "@/lib/locale";
 import { groupByPlaybookCategory, PLAYBOOK_CATEGORIES, PLAYBOOK_CATEGORY_COPY } from "@/lib/skill-categories";
 import en from "@/messages/en.json";
@@ -25,8 +26,10 @@ import de from "@/messages/de.json";
 import ptBR from "@/messages/pt-BR.json";
 import zh from "@/messages/zh.json";
 import {
+  COMPILED_SOLUTION_SLUGS,
   SKILL_SOLUTIONS,
   SKILL_SOLUTION_SLUGS,
+  compiledSolutionOf,
   isSkillSolutionPage,
   skillSolutionCtaHref,
   skillSolutionHref,
@@ -161,11 +164,16 @@ describe("skill-solutions accessors and CTA hrefs", () => {
       "social-trend-radar",
       "voice-of-customer-miner",
       "account-tracker",
-      "cn-content-research",
     ]);
     for (const slug of SKILL_SOLUTION_SLUGS) {
       assert.equal(isSkillSolutionPage(slug), true, `${slug} is a skill solution page`);
     }
+    // An unpublished article has no page or list entry; the workbench gallery still reads its card from the compiled file.
+    assert.deepEqual(COMPILED_SOLUTION_SLUGS.filter((slug) => !SKILL_SOLUTION_SLUGS.includes(slug)), ["cn-content-research"]);
+    assert.equal(isSkillSolutionPage("cn-content-research"), false);
+    assert.equal(skillSolutionOf("cn-content-research"), undefined);
+    assert.equal(compiledSolutionOf("cn-content-research")?.slug, "cn-content-research");
+    assert.equal(compiledSolutionOf("__proto__"), undefined);
     assert.equal(isSkillSolutionPage("ecommerce"), false);
     assert.equal(isSkillSolutionPage("__proto__"), false);
 
@@ -179,17 +187,17 @@ describe("skill-solutions accessors and CTA hrefs", () => {
 
     assert.deepEqual(
       skillSolutionsForAudience("agencies").map((item) => item.slug),
-      ["influencer-outreach", "ad-library-spy", "b2b-lead-finder", "demand-signal-finder", "keyword-niche-research", "competitor-site-intel", "ai-visibility-check", "social-trend-radar", "account-tracker", "cn-content-research"],
+      ["influencer-outreach", "ad-library-spy", "b2b-lead-finder", "demand-signal-finder", "keyword-niche-research", "competitor-site-intel", "ai-visibility-check", "social-trend-radar", "account-tracker"],
     );
     assert.deepEqual(
       skillSolutionsForAudience("ecommerce").map((item) => item.slug),
-      ["influencer-outreach", "ad-library-spy", "amazon-category-report", "social-trend-radar", "voice-of-customer-miner", "account-tracker", "cn-content-research"],
+      ["influencer-outreach", "ad-library-spy", "amazon-category-report", "social-trend-radar", "voice-of-customer-miner", "account-tracker"],
     );
     assert.deepEqual(
-      skillSolutionsForAudience("small-business").map((item) => item.slug),
+      skillSolutionsForAudience("tech").map((item) => item.slug),
       ["b2b-lead-finder", "demand-signal-finder", "keyword-niche-research", "competitor-site-intel", "ai-visibility-check", "voice-of-customer-miner"],
     );
-    assert.equal(SKILL_SOLUTIONS.length, 12);
+    assert.equal(SKILL_SOLUTIONS.length, 11);
   });
 
   it("builds CTA hrefs that prefill /<skill> in chat and preserve post-auth destination when signed out", () => {
@@ -234,6 +242,7 @@ describe("skill-solutions accessors and CTA hrefs", () => {
 describe("playbook categories", () => {
   it("are one list: the build check accepts exactly the categories the pages show, each named in every language", () => {
     assert.deepEqual(CATEGORIES, [...PLAYBOOK_CATEGORIES]);
+    assert.deepEqual(AUDIENCES, [...SOLUTION_PAGES]);
     assert.deepEqual([...PLAYBOOK_CATEGORIES], ["leads", "seo", "ads-social", "commerce"]);
     for (const category of PLAYBOOK_CATEGORIES) {
       for (const locale of LOCALES) {
@@ -254,7 +263,7 @@ describe("playbook categories", () => {
       [
         ["leads", ["influencer-outreach", "b2b-lead-finder", "demand-signal-finder"]],
         ["seo", ["keyword-niche-research", "competitor-site-intel", "ai-visibility-check"]],
-        ["ads-social", ["ad-library-spy", "social-trend-radar", "voice-of-customer-miner", "account-tracker", "cn-content-research"]],
+        ["ads-social", ["ad-library-spy", "social-trend-radar", "voice-of-customer-miner", "account-tracker"]],
         ["commerce", ["amazon-category-report"]],
       ],
     );
@@ -264,7 +273,7 @@ describe("playbook categories", () => {
     const messages = { en, zh, "pt-BR": ptBR, de };
     for (const locale of LOCALES) {
       const { solutions } = navMenus(messages[locale].Product as unknown as ProductMessages, locale, messages[locale].Landing.nav);
-      assert.deepEqual(solutions.audiences.items.map((item) => item.href), ["/solutions/agencies", "/solutions/ecommerce", "/solutions/small-business"]);
+      assert.deepEqual(solutions.audiences.items.map((item) => item.href), ["/solutions/agencies", "/solutions/ecommerce", "/solutions/tech"]);
       assert.ok(solutions.audiences.label.length > 0);
       assert.deepEqual(solutions.categories.map((category) => category.id), [...PLAYBOOK_CATEGORIES]);
       assert.deepEqual(solutions.categories.map((category) => category.label), PLAYBOOK_CATEGORIES.map((category) => PLAYBOOK_CATEGORY_COPY[category][locale].label));

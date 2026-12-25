@@ -28,7 +28,7 @@ test("web: landing mobile menu loads on demand and still opens, closes and switc
   t.assert.equal(await dialog.getByRole("link", { name: "认识 Waka", exact: true }).getAttribute("href"), "/zh/product");
   t.assert.equal(await dialog.getByRole("link", { name: "如何交代任务", exact: true }).getAttribute("href"), "/zh/product#ask");
   t.assert.equal(await dialog.getByRole("link", { name: "竞品广告库拆解", exact: true }).getAttribute("href"), "/zh/solutions/ad-library-spy");
-  t.assert.equal(await dialog.getByRole("link", { name: "广告代理与投放团队", exact: true }).getAttribute("href"), "/zh/solutions/agencies");
+  t.assert.equal(await dialog.getByRole("link", { name: "广告代理公司", exact: true }).getAttribute("href"), "/zh/solutions/agencies");
   await dialog.getByRole("link", { name: "常见问题" }).click();
   await dialog.waitFor({ state: "hidden" });
   t.assert.ok(page.url().endsWith("#faq"), page.url());
@@ -55,7 +55,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   const page = await t.page(null, { locale: "zh" });
   await page.goto("/zh");
   // The title is two block spans; the accessible name gets a space between them.
-  await page.getByRole("heading", { level: 1, name: /介绍一下，\s*新同事 Waka。/ }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: /介绍一下，\s*团队新同事 Waka。/ }).waitFor({ timeout: 60_000 });
   t.assert.equal(await page.getByRole("link", { name: "免费使用" }).first().getAttribute("href"), "/login");
   const hero = page.locator('section[aria-labelledby="landing-hero"]');
   const repository = hero.getByRole("link", { name: "Viktor 的开源替代方案 GitHub", exact: true });
@@ -128,6 +128,28 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   // Once the result arrives, the approval card is the answered card, as Eve updates it in Slack.
   t.assert.ok(await demo.locator("#demo-panel-slack ol:not([aria-hidden])").getByText("已批准（@Mia）").isVisible(), "the card shows who answered");
   t.assert.equal(await figure.evaluate((el) => el.getBoundingClientRect().height), height, "the demo keeps one height");
+  // Seven channels, two for each audience and one they share. An agency's: one spreadsheet for three clients, and a
+  // teammate's follow-up in the thread.
+  const sidebar = demo.locator("#demo-panel-slack button[aria-pressed]:visible");
+  t.assert.deepEqual(await sidebar.allTextContents(), ["市场", "店铺运营", "产品", "客户周报", "用户反馈", "达人", "更新说明"]);
+  await demo.getByRole("button", { name: /客户周报/ }).click();
+  await played("slack", "再营销 · 购物车");
+  t.assert.equal(await figure.evaluate((el) => el.getBoundingClientRect().height), height, "the demo keeps one height");
+  // The results are not all spreadsheets: issues opened in another tool, an email that waits for the teammate who
+  // asked for it, and a document that Waka revises.
+  const thread = demo.locator("#demo-panel-slack ol:not([aria-hidden])");
+  await demo.getByRole("button", { name: /用户反馈/ }).click();
+  await played("slack", "三个任务都在 Linear 里");
+  await demo.getByRole("button", { name: /达人/ }).click();
+  await played("slack", "邮件已发出");
+  t.assert.ok(await thread.getByText("已批准（@Leo）").isVisible(), "the teammate who asked for the email approved it");
+  await demo.getByRole("button", { name: /更新说明/ }).click();
+  await played("slack", "新手引导清单现在排在最前面");
+  t.assert.deepEqual(await thread.locator("b").filter({ hasText: ".docx" }).allTextContents(), ["更新说明-草稿.docx", "更新说明-第二版.docx"]);
+  await t.screenshot(page, "landing-zh-demo-slack-notes", { caption: "示意 · Slack：七个频道，更新说明以文档发回，改过后再发一版", locator: figure });
+  t.assert.equal(await figure.evaluate((el) => el.getBoundingClientRect().height), height, "the demo keeps one height");
+  // Every channel fits the sidebar.
+  t.assert.ok(await sidebar.last().evaluate((el) => el.getBoundingClientRect().bottom <= el.closest("#demo-panel-slack").getBoundingClientRect().bottom), "the last channel is inside the window");
   // Arrow keys move between the tabs; each re-skins the window as that app and starts at its first chat.
   await tabs.getByRole("tab", { name: "Slack" }).focus();
   await page.keyboard.press("ArrowRight");
@@ -147,7 +169,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   // Integrations wall and the rotating headline: the whole sentence is readable, only the moving word is decorative.
   t.assert.equal(await page.locator("#integrations ul:not([aria-hidden]) img").count(), 28);
   t.assert.equal(await page.locator("#integrations").getByRole("link", { name: /查看全部集成/ }).getAttribute("href"), "/zh/integrations");
-  const rotate = page.getByRole("heading", { name: "把每周的销售报告、竞品广告分析、潜在客户名单整理和库存检查交给 Waka。" });
+  const rotate = page.getByRole("heading", { name: "把客户周报、店铺早报、更新说明和竞品广告分析交给 Waka。" });
   await rotate.waitFor();
   // Every word shares one grid cell, so the headline keeps one height while the word changes on screen.
   await rotate.scrollIntoViewIfNeeded();
@@ -202,10 +224,10 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   // English.
   const en = await t.page(null, { locale: "en" });
   await en.goto("/");
-  const enHeroTitle = en.getByRole("heading", { level: 1, name: /Meet Waka,\s*your AI coworker\./ });
+  const enHeroTitle = en.getByRole("heading", { level: 1, name: /Meet Waka,\s*your team’s AI coworker\./ });
   await enHeroTitle.waitFor({ timeout: 60_000 });
   await en.getByRole("link", { name: "The Open Source Alternative to Viktor GitHub", exact: true }).waitFor();
-  t.assert.deepEqual(await enHeroTitle.locator(":scope > span").allTextContents(), ["Meet Waka,", "your AI coworker."]);
+  t.assert.deepEqual(await enHeroTitle.locator(":scope > span").allTextContents(), ["Meet Waka,", "your team’s AI coworker."]);
   await en.getByRole("heading", { name: "FAQ" }).waitFor();
   await en.getByRole("heading", { name: "What can you take off your plate?" }).waitFor();
   await t.screenshot(en, "landing-en", { caption: "Homepage · English · desktop" });
@@ -214,12 +236,12 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await en.getByRole("heading", { name: "In the chat apps you already use" }).waitFor();
   t.assert.deepEqual(await en.locator("#channels").getByRole("heading", { level: 3 }).allTextContents(), ["WhatsApp", "Telegram", "Slack"]);
   // The closing period stays on the rotating word's line instead of a line of its own.
-  const enRotate = en.getByRole("heading", { name: /^Let Waka handle weekly sales reports/ });
+  const enRotate = en.getByRole("heading", { name: /^Let Waka handle client reports/ });
   t.assert.equal(await enRotate.locator("br").count(), 1, "English breaks once, after the opening words");
-  t.assert.match(await enRotate.locator("[aria-hidden].inline-grid > span").first().textContent(), /the weekly sales report\.$/);
+  t.assert.match(await enRotate.locator("[aria-hidden].inline-grid > span").first().textContent(), /Monday’s client reports\.$/);
   // The old per-language address moves to the page's one address; the section links stay on the page.
   await en.goto("/landing/en");
-  await en.getByRole("heading", { level: 1, name: /your AI coworker\./ }).waitFor({ timeout: 60_000 });
+  await en.getByRole("heading", { level: 1, name: /your team’s AI coworker\./ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(en.url()).pathname, "/");
   t.assert.equal(await en.getByRole("banner").locator('#nav-resources a[href="#faq"]').count(), 1, "the FAQ link stays on the page");
   t.assert.equal(await en.getByRole("contentinfo").getByRole("link", { name: "FAQ" }).getAttribute("href"), "#faq");
@@ -232,17 +254,26 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await phone.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
   await t.screenshot(phone, "landing-zh-phone", { caption: "首页 · 中文 · 手机 390px" });
   // The channel list is hidden on a phone; the same channels are chips above the conversation, so every scene is reachable.
-  await phone.locator("#what").getByRole("button", { name: "# 周报" }).click();
+  await phone.locator("#what").getByRole("button", { name: "# 产品" }).click();
   await phone.locator("#what").getByRole("figure", { name: /Leo 在 Slack 里请 Waka 每周一/ }).waitFor();
-  await phone.waitForFunction(() => [...document.querySelectorAll("#demo-panel-slack ol:not([aria-hidden]) li")].some((li) => li.textContent.includes("上周共 298 单") && !li.classList.contains("invisible")), null, { timeout: 20_000 });
+  await phone.waitForFunction(() => [...document.querySelectorAll("#demo-panel-slack ol:not([aria-hidden]) li")].some((li) => li.textContent.includes("上周合并了 14 个 PR") && !li.classList.contains("invisible")), null, { timeout: 20_000 });
   await phone.locator("#what").getByRole("tab", { name: "Telegram" }).waitFor();
-  await t.screenshot(phone, "landing-zh-phone-demo", { caption: "手机 390px · 示意：顶部只显示应用图标，频道变成对话上方的一排按钮，切到 # 周报", locator: phone.locator("#what") });
+  await t.screenshot(phone, "landing-zh-phone-demo", { caption: "手机 390px · 示意：顶部只显示应用图标，频道变成对话上方的一排按钮，切到 # 产品", locator: phone.locator("#what") });
+  // The last chip is past the row's edge while the first one is selected. Once it is the selected one, the row brings
+  // it into view: picked here with a DOM click, which does not scroll as Playwright's does, as when the demo plays on to it.
+  // The demo is paused first, so that it does not move on by itself in between.
+  await phone.locator("#what").getByRole("button", { name: "暂停演示" }).click();
+  await phone.locator("#what").getByRole("button", { name: "# 市场" }).click();
+  const lastChip = await phone.locator("#what").getByRole("button", { name: "# 更新说明" }).elementHandle();
+  await phone.waitForFunction((el) => el.getBoundingClientRect().right > el.parentElement.getBoundingClientRect().right, lastChip, { timeout: 10_000 });
+  await lastChip.evaluate((el) => el.click());
+  await phone.waitForFunction((el) => el.getAttribute("aria-pressed") === "true" && el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right, lastChip, { timeout: 10_000 });
   t.assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no horizontal scroll on a phone");
 
   // Portuguese at 1024px: the three menus and direct links fit the header on one line.
   const pt = await t.page(null, { locale: "pt-BR", viewport: { width: 1024, height: 800 } });
   await pt.goto("/pt-br");
-  await pt.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*sua colega de IA\./ }).waitFor({ timeout: 60_000 });
+  await pt.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*a colega de IA da equipe\./ }).waitFor({ timeout: 60_000 });
   await pt.getByRole("link", { name: "A alternativa de código aberto ao Viktor GitHub", exact: true }).waitFor();
   const wrapped = await pt.getByRole("banner").getByRole("navigation").locator(":scope > a, :scope > div > button").evaluateAll((links) => links.filter((link) => link.getBoundingClientRect().height > 24).map((link) => link.textContent));
   t.assert.deepEqual(wrapped, [], "no Portuguese header link wraps at 1024px");
@@ -331,7 +362,7 @@ test("web: the public language picker fits the header and tablet drawer, and the
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await page.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*sua colega de IA\./ }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*a colega de IA da equipe\./ }).waitFor();
   t.assert.equal(new URL(page.url()).pathname, "/pt-br", "picking a language opens that language's address");
   t.assert.ok((await picker.boundingBox()).width > englishWidth + 20, "the trigger width follows the selected label");
   await picker.click();
@@ -358,7 +389,7 @@ test("web: the public language picker fits the header and tablet drawer, and the
   t.assert.ok(await footerLanguages.evaluate((el) => el.getBoundingClientRect().right <= innerWidth && el.scrollWidth <= el.clientWidth), "the language links fit at 320px");
   await t.screenshot(page, "footer-language-links", { caption: "At 320px the footer lists English, 简体中文, Português (Brasil) and Deutsch as links, with the current language marked.", locator: page.getByRole("contentinfo") });
   await footerLanguages.getByRole("link", { name: "English" }).click();
-  await page.getByRole("heading", { level: 1, name: /your AI coworker\./ }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /your team’s AI coworker\./ }).waitFor();
   t.assert.equal(new URL(page.url()).pathname, "/");
   t.assert.equal(await page.evaluate(() => localStorage.getItem("waka_locale_preference")), "en", "a footer link saves the choice");
   t.assert.deepEqual(page.errors, []);
@@ -456,3 +487,110 @@ test("web: landing navigation and social links match the homepage metadata", asy
   await t.screenshot(phone, "resources-drawer", { caption: "On a phone, Resources is a section of the menu drawer." });
   t.assert.deepEqual(phone.errors, []);
 }, { timeout: 120_000 });
+
+test("web: the homepage, the Resources menu and the footer lead to the Slack page and the template library", async (t) => {
+  const COPY = {
+    en: { prefix: "", add: "Add to Slack", templates: "Automation templates", resources: "Resources" },
+    zh: { prefix: "/zh", add: "添加到 Slack", templates: "自动化模板", resources: "资源" },
+    "pt-BR": { prefix: "/pt-br", add: "Adicionar ao Slack", templates: "Modelos de automação", resources: "Recursos" },
+    de: { prefix: "/de", add: "Zu Slack hinzufügen", templates: "Automatisierungsvorlagen", resources: "Ressourcen" },
+  };
+  for (const [locale, { prefix, add, templates, resources }] of Object.entries(COPY)) {
+    const page = await t.page(null, { locale, viewport: { width: 1440, height: 900 } });
+    await page.goto(prefix || "/");
+    await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
+    // The Slack card keeps its demo link and adds the install page, in the page's language.
+    const card = page.locator("#channels").getByRole("link", { name: add });
+    t.assert.equal(await card.getAttribute("href"), `${prefix}/slack`, `${locale}: Slack card`);
+    const footer = page.getByRole("contentinfo");
+    t.assert.equal(await footer.getByRole("link", { name: "Slack", exact: true }).getAttribute("href"), `${prefix}/slack`, `${locale}: footer Slack`);
+    t.assert.equal(await footer.getByRole("link", { name: templates, exact: true }).getAttribute("href"), `${prefix}/templates`, `${locale}: footer templates`);
+    // The Teams pilot's guide is published but not promoted.
+    t.assert.equal(await page.locator('a[href$="/teams"]').count(), 0, `${locale}: no link to the Teams pilot guide`);
+    const menuButton = page.getByRole("banner").getByRole("button", { name: resources });
+    await menuButton.click();
+    const menuLink = page.locator("#nav-resources").getByRole("link", { name: templates, exact: true });
+    t.assert.equal(await menuLink.getAttribute("href"), `${prefix}/templates`, `${locale}: Resources menu`);
+    if (locale === "en") {
+      await t.screenshot(page, "resources-menu-templates", { fullPage: false, caption: "The Resources menu lists Automation templates under Docs." });
+      await page.keyboard.press("Escape");
+      await card.scrollIntoViewIfNeeded();
+      await t.screenshot(page, "slack-card-install", { caption: "The homepage's Slack card links the demo and the install page.", locator: page.locator("#channels") });
+      await t.screenshot(page, "footer-slack-templates", { caption: "The footer lists Slack under Product and Automation templates under Resources.", locator: footer });
+    }
+    if (locale === "zh") {
+      await page.keyboard.press("Escape");
+      await card.click();
+      await page.waitForURL("**/zh/slack");
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await page.goto("/zh/templates");
+      await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
+      await page.getByRole("banner").getByRole("button", { name: resources }).click();
+      t.assert.equal(await page.locator('#nav-resources a[aria-current="page"]').textContent(), templates, "the menu marks the template library as the current page");
+      await t.screenshot(page, "resources-menu-templates-zh", { fullPage: false, caption: "中文模板库页：「资源」菜单里的「自动化模板」标为当前页。" });
+    }
+    t.assert.deepEqual(page.errors, []);
+    await page.close();
+  }
+
+  // Phone: the drawer lists the template library under Resources.
+  const phone = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
+  await phone.goto("/zh");
+  await phone.getByRole("button", { name: "菜单" }).click();
+  const drawer = phone.getByRole("dialog");
+  t.assert.equal(await drawer.getByRole("link", { name: "自动化模板", exact: true }).getAttribute("href"), "/zh/templates");
+  await drawer.getByRole("link", { name: "自动化模板", exact: true }).scrollIntoViewIfNeeded();
+  await t.screenshot(phone, "drawer-templates-zh", { fullPage: false, caption: "手机菜单的「资源」里有「自动化模板」。" });
+}, { timeout: 180_000 });
+
+test("web: a Chinese heading breaks between words on a desktop and a phone", async (t) => {
+  // The lines of a heading as they are drawn.
+  const lines = (heading) => heading.evaluate((el) => {
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const drawn = [];
+    let top = null;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (let i = 0; i < node.data.length; i += 1) {
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const box = range.getClientRects()[0];
+        if (!box) continue;
+        if (top === null || Math.abs(box.top - top) > 5) drawn.push("");
+        top = box.top;
+        drawn[drawn.length - 1] += node.data[i];
+      }
+    }
+    return drawn;
+  });
+  // Each of these headings used to end a line inside one of the words listed after it.
+  const HEADINGS = [
+    ["/zh", "群里刚聊到的问题，就在群里解决。", ["问题", "群里", "解决"]],
+    ["/zh/product", "用哪些工具，给哪些权限，由你决定。", ["哪些", "工具", "权限", "决定"]],
+    ["/zh/product", "团队的做法，教一次就能复用。", ["做法", "教一次", "复用"]],
+    ["/zh/solutions/ad-library-spy", "别再靠手动翻广告库截图凑创意周报", ["手动", "广告库", "截图", "创意", "周报"]],
+    ["/zh/solutions/voice-of-customer-miner", "弄清楚你的用户一直在要什么", ["用户", "什么"]],
+  ];
+  for (const [device, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
+    const page = await t.page(null, { locale: "zh", viewport });
+    for (const [path, name, words] of HEADINGS) {
+      await page.goto(path);
+      const heading = page.getByRole("heading", { name, exact: true }).first();
+      await heading.waitFor({ timeout: 60_000 });
+      await page.evaluate(() => document.fonts.ready);
+      const drawn = await lines(heading);
+      t.assert.equal(drawn.join(""), name, `${path}: the heading's text is unchanged`);
+      for (const word of words) t.assert.ok(drawn.some((line) => line.includes(word)), `${path} on a ${device}: 「${word}」 is split across lines: ${drawn.join(" / ")}`);
+      t.assert.ok(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${path} on a ${device}: the heading fits its column`);
+      if (path !== "/zh/solutions/voice-of-customer-miner") {
+        await heading.scrollIntoViewIfNeeded();
+        await t.screenshot(page, `zh-heading-${device}-${HEADINGS.findIndex(([, text]) => text === name) + 1}`, {
+          caption: `${device === "desktop" ? "电脑" : "手机"}上的标题「${name}」：每一行都在词和词之间换行。`,
+          locator: heading,
+        });
+      }
+    }
+    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll on a ${device}`);
+    await page.close();
+  }
+}, { timeout: 180_000 });

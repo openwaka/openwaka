@@ -653,9 +653,9 @@ test("a partial external approval delivery rolls back the permalink using Slack'
   f.privateOnly();
 });
 
-// A personal link would connect whoever opens it, and a room with outsiders never sees any card.
+// The link would connect whoever opens it, so a room's card never holds it, and a room with outsiders never sees any card.
 for (const [external, scope] of [[true, "team"], [false, "personal"], [false, "choose"], [false, "team"]] as const) {
-  const inThread = !external && scope === "team";
+  const inThread = !external;
   test(`${external ? "an external" : "an internal"} channel's ${scope} sign-in opens and settles in ${inThread ? "the thread" : "a DM"}`, async t => {
     const f = await fixture(t, "en", external);
     const signIn = { name: `connector:github:${scope}:new:0123456789abcdef`, displayName: "GitHub", url: "https://example.test/connect" };
@@ -664,8 +664,11 @@ for (const [external, scope] of [[true, "team"], [false, "personal"], [false, "c
     assert.deepEqual(f.notices, []);
     const messages = f.all("chat.postMessage");
     assert.deepEqual(messages.map(message => [message.channel, message.thread_ts]), [inThread ? ["CROOM", "123.456"] : ["USENDER", undefined]]);
-    const waits = /Waiting for <@USENDER> to connect\. The link works only for them\./;
-    if (inThread) assert.match(JSON.stringify(messages[0]), waits);
+    const waits = /Waiting for <@USENDER> to connect\. The button works only for them\./;
+    if (inThread) {
+      assert.match(JSON.stringify(messages[0]), waits);
+      assert.doesNotMatch(JSON.stringify(messages[0]), /example\.test/);
+    }
     else {
       assert.doesNotMatch(JSON.stringify(messages[0]), waits);
       f.privateOnly();

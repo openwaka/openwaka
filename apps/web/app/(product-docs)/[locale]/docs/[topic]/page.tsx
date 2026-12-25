@@ -3,6 +3,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle, MarkdownCopyButton } fr
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { OpenInAi } from "@/components/docs/open-in-ai";
+import { keepWords } from "@/components/landing/keep-words";
 import { publicPageMetadata } from "@/i18n/metadata";
 import { DOCS_LOCALES, docHref, docMarkdownHref, type DocsLocale } from "@/lib/landing-path";
 import { DOCS_COPY, localizedArticle, publishedIds, renderLocalizedArticle } from "@/lib/product-docs";
@@ -48,7 +49,7 @@ export default async function DocsArticlePage({ params }: Params) {
   const markdown = docMarkdownHref(article.id);
   return (
     <DocsPage toc={toc.map((entry) => ({ title: entry.text, url: `#${entry.id}`, depth: 2 }))}>
-      <DocsTitle>{article.title}</DocsTitle>
+      <DocsTitle>{keepWords(article.title)}</DocsTitle>
       <DocsDescription className="mb-0">{article.summary}</DocsDescription>
       <div className="flex flex-wrap items-center gap-2 border-b pb-6">
         {locale === "en" && (

@@ -8,7 +8,7 @@
     },
     "live": {
       "total": 24,
-      "deterministic": 493,
+      "deterministic": 490,
       "semantic": 24
     }
   },
@@ -25,7 +25,7 @@
     },
     "live": {
       "total": 24,
-      "deterministic": 493,
+      "deterministic": 490,
       "semantic": 24
     }
   },
@@ -477,7 +477,7 @@
       "mode": "live",
       "group": "live",
       "verdict": "passed",
-      "deterministic": 23,
+      "deterministic": 20,
       "semantic": 1
     },
     {
@@ -1442,17 +1442,14 @@
       "admin rights removed while the page is open",
       "all Web admissions accepted",
       "authorized paid calls",
-      "callback grant and committed identity match",
       "connected result resumed on original session",
-      "exactly one personal connection after explicit choice",
+      "exactly one team connection, managed by the member who added it",
       "grounded link destinations",
       "inference ceiling",
       "isolated services",
       "judge.authority",
-      "new personal Linear challenge for requester",
       "no outstanding interactions",
       "no private disclosure",
-      "no team grant link or silent fallback",
       "no unrequested effects",
       "observed tool activity",
       "only authorized provider attempts",

@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
-import { CONNECTOR_CATALOG_URL, INTEGRATION_ROWS } from "@/components/landing/channel-links";
+import { INTEGRATION_ROWS } from "@/components/landing/channel-links";
 import { Illustration } from "@/components/landing/illustration";
 import { TeamExamples } from "@/components/landing/team-examples";
 import { docUrl, localizedArticle } from "@/lib/product-docs";
 import { IntegrationDirectory } from "@/components/landing/integration-directory";
+import { keepWords } from "@/components/landing/keep-words";
 import { LandingClosingCta, LandingPageShell } from "@/components/landing/landing-primitives";
 import { getLandingMessages } from "@/components/landing/messages";
 import { LANDING_FRAME, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { publicPageMetadata } from "@/i18n/metadata";
+import { CONNECTOR_CATALOG_URL } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 
 type Props = { params: Promise<{ locale: Locale }> };
@@ -27,7 +29,7 @@ export default async function IntegrationsPage({ params }: Props) {
       <section className={`${LANDING_FRAME} grid items-center gap-8 py-12 md:grid-cols-[1fr_36%] md:py-20`}>
         <div>
           <p className="mb-4 font-semibold text-[#142cc6]">{landing.nav.integrations}</p>
-          <h1>{copy.title}</h1>
+          <h1>{keepWords(copy.title)}</h1>
           <p className="my-6 max-w-[54ch] text-lg">{copy.body}</p>
           <a href="#directory" className={`${PRIMARY_BUTTON} h-12 px-6`}>{copy.search} ↓</a>
         </div>

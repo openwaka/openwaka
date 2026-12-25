@@ -227,7 +227,7 @@ Skills are procedures the model loads with `eve__skill` when a request matches. 
 
 | Skill | Source |
 | --- | --- |
-| `skill-creator` | Built in ([`skill-creator.ts`](../apps/web/agent/skills/skill-creator.ts)). Teaches the model to create, change, remove, install and export team skills. |
+| `skill-creator` | Built in ([`skill-creator.ts`](../apps/web/agent/skills/skill-creator.ts)). Teaches the model to create, change, remove, install and export team skills, and to keep a rule for the whole team in one. |
 | `aisa` | Built in ([`aisa.ts`](../apps/web/agent/skills/aisa.ts)). Guidance for outside data lookups and image/video generation with the AIsa tools. |
 | [`site-with-login`](../apps/web/agent/skills/site-with-login.ts) | Built in for the same chats as `publish_site`. Packages the [starter](../site-starter) separately from managed skills. The agent asks about access, edits a local sandbox copy, typechecks and builds with dummy settings, then stages source only. Read-only dashboards use `publish_doc` with HTML. |
 | Waka-provided packages | [`managed.ts`](../apps/web/agent/skills/managed.ts) loads enabled [repository packages](../skills). An enabled team skill with the same name takes precedence. |
@@ -373,6 +373,8 @@ The two provider errors are also recorded per model by [`ai-readiness.ts`](../ap
 ## Conversation memory
 
 With workspace storage configured, members of every organization can keep durable facts across conversations. Eve recalls the eligible slots as user-role context before the first model call. The model can save or forget indexed entries during a turn. A correction saves the replacement before removing the old index. The [instructions](../apps/web/agent/instructions.md) limit those changes to requests from the current sender.
+
+Organization memory holds short facts and applies as soon as it is saved. How the team does a kind of work, such as what a report counts or its fixed steps, goes into a [team skill](skills.md#in-chat) instead, which an admin confirms, unless the member asks for team memory by name. A rule for one channel stays in channel memory. When an organization entry contradicts a team skill, the model follows the skill. In interactive chats that can change organization memory, it also says that the entry is outdated and asks whether to delete it. While a skill is only a submitted draft, the entry keeps applying.
 
 | Conversation | Organization | Personal | Channel | Task |
 | --- | --- | --- | --- | --- |

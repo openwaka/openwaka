@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: ca5faf42e654
+source: 932e1b48da34
 ---
 
 ## O que faz
@@ -20,7 +20,7 @@ Por padrão, funcionários elegíveis podem ingressar como membros exclusivos do
 
 Se a sua equipe também tiver acesso à prévia para conversas externas, quem já é membro da equipe da Waka e foi identificado como funcionário pode mencionar **@Waka** com uma pergunta em texto em um grupo ou canal com participantes externos, inclusive um canal compartilhado verificado. A Waka precisa verificar todos os participantes. Convidados e pessoas de outras organizações não podem fazer pedidos.
 
-Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um administrador da Microsoft precisa autorizar o aplicativo a ler arquivos de toda a organização. Desativar a leitura na Waka interrompe o recurso para a equipe. Para revogar a permissão da Microsoft, um administrador também precisa removê-la no Microsoft Entra.
+Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um administrador da Microsoft precisa autorizar o aplicativo a ler arquivos de toda a organização. Desativar a leitura na Waka interrompe o recurso para a equipe. Para revogar a permissão da Microsoft, um administrador também precisa removê-la no Microsoft Entra. Uma conta conectada do [SharePoint](sharepoint.md) é independente disso.
 
 ## Como usar
 

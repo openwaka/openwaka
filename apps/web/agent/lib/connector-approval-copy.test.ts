@@ -53,6 +53,14 @@ test("Feishu and Lark document tokens are IDs on the card, and credentials are s
   ] as const) assert.throws(() => card(actionId, input), /credentials/);
 });
 
+test("a SharePoint sharing link says that it shares access, and names the link type and who can use it", () => {
+  const input = { driveId: "drive-1", itemId: "item-1", type: "edit", scope: "anonymous" };
+  const card = singlePrompt({ actionId: "sharepoint.create_sharing_link", input, account: "Work" }, "waka-web",
+    { actionId: "sharepoint.create_sharing_link", service: "sharepoint", name: "create_sharing_link", operationType: "write" });
+  assert.match(card, /^Share access using the Work account\?/);
+  assert.match(card, /type: edit[\s\S]*scope: anonymous/);
+});
+
 test("sending an existing draft has the same explicit policy and wording in both verb orders", () => {
   const write = { operationType: "write" };
   for (const [language, label] of [["en", "Send this draft"], ["zh", "发送这份草稿"], ["pt-BR", "Enviar este rascunho"], ["de", "Diesen Entwurf"]] as const) {

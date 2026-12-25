@@ -106,7 +106,7 @@ test("emails verified admins once at 70% and once at 90% of the balance after th
   for (const { subject, text, html } of at70) {
     assert.match(subject, /30/); // Percent left.
     assert.match(text, /300/); // Credits left.
-    assert.match(text, /http:\/\/localhost:3000\/billing\n\n.*\btest\b/); // Someone can be an admin of several teams.
+    assert.match(text, /http:\/\/localhost:3000\/billing\?org=[\w-]+\n\n.*\btest\b/); // Someone can be an admin of several teams.
     assert.doesNotMatch(text, /handled|处理了|atendi|bearbeitet/); // Two requests are too few to mention.
     assert.doesNotMatch(subject + text + html.replace(/<style[\s\S]*?<\/style>/g, ""), CURRENCY);
   }
@@ -194,7 +194,7 @@ test("the temporary grace of an unpaid renewal does not alert, and paying it doe
 test("a usage alert opens with what Waka did, then what is left and for how long", t => {
   t.mock.property(process, "env", { ...process.env, WAKA_CREDIT_USD: "0.0025" });
   const work = { requests: 1214, people: 11, docs: 7, automationRuns: 1 };
-  const alert = (locale: "en" | "zh" | "pt-BR" | "de", hours: number | null, done: typeof work | null = work) => creditDm(locale, {
+  const alert = (locale: "en" | "zh" | "pt-BR" | "de", hours: number | null, done: typeof work | null = work) => creditDm(locale, "org-1", {
     level: 70, remainingMicros: String(25_436 * CREDIT), baselineMicros: String(84_873 * CREDIT), work: done,
     runOutAt: hours === null ? null : new Date(Date.now() + hours * 3_600_000).toISOString(),
   }).text.split("\n");
@@ -224,7 +224,7 @@ test("a usage alert opens with what Waka did, then what is left and for how long
   assert.match(alert("en", 0.2)[2]!, /about 1 more hour at/);
   assert.match(alert("en", null, null)[1]!, /^25,436 credits left\. At zero/);
   // Auto top-up can stop at its limit when nothing is left.
-  assert.match(creditDm("en", { limitLevel: 100, remainingMicros: "0", runOutAt: new Date().toISOString() }).text, /\nI’ve paused replies and scheduled automations for the whole team until you add credits\.$/);
+  assert.match(creditDm("en", "org-1", { limitLevel: 100, remainingMicros: "0", runOutAt: new Date().toISOString() }).text, /\nI’ve paused replies and scheduled automations for the whole team until you add credits\.$/);
 });
 
 type Post = {
@@ -316,9 +316,9 @@ test("five alert moments send localized link buttons only to verified admins and
       const [add, auto, raise, pause] = labels[Number(channel.slice(1))]!;
       const buttons = blocks.at(-1)!.elements!;
       assert.deepEqual(buttons.map(b => [b.text.text, b.style, b.url]), [
-        [add, "primary", "http://localhost:3000/billing#billing-credits"],
-        ...(budget ? [] : [[usage[Number(channel.slice(1))], undefined, "http://localhost:3000/billing?tab=usage"]]),
-        [budget ? raise : auto, undefined, "http://localhost:3000/billing#billing-auto"],
+        [add, "primary", `http://localhost:3000/billing?org=${orgId}#billing-credits`],
+        ...(budget ? [] : [[usage[Number(channel.slice(1))], undefined, `http://localhost:3000/billing?tab=usage&org=${orgId}`]]),
+        [budget ? raise : auto, undefined, `http://localhost:3000/billing?org=${orgId}#billing-auto`],
       ]);
       assert.ok(text.includes(pause), text);
       if (moment !== 100 && moment !== "empty") assert.ok(blocks[0]!.text!.text.includes(String(budget ? moment : 100 - moment)));

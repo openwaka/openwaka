@@ -80,6 +80,8 @@ const CHAT_API = "/eve/v1/web";
 /** How often an open, visible chat page rereads the history for scheduled results that arrived in the background. */
 const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
+/** How many times, a second apart, the page rereads a history that lacks the reply it just streamed. */
+const REPLY_SAVE_READS = 5;
 
 /** `started`: Waka is known to have begun on it, in this page's own stream or as history reports, so it was never unsent. */
 type InterruptedSend = {
@@ -266,6 +268,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const [rejected, setRejected] = React.useState<UIMessage[]>([]);
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
+  /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
+  const replied = React.useRef<string | null>(null);
   const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
@@ -308,6 +312,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
       if (last?.role === "assistant" && textOf(last)) {
         // A stream that was cut leaves its text open, even when the connection closed without an error.
         const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        if (!cut && !isError && !isDisconnect) replied.current = user.id;
         if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
         else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
         return;
@@ -428,7 +433,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, ti
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, () => void place?.onRefused(), (history) => {
+  useHistoryRefresh(conversation, messages, streaming, interrupted, elsewhere, replied, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
@@ -1284,7 +1289,7 @@ function AssistantText({
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
 function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  onGone: () => void, onRead: (history: ChatHistory | null) => void) {
+  replied: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
@@ -1295,11 +1300,13 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
-    const url = historyUrl(conversation, interrupted.map(({ user }) => user.id));
+    let retry: number | undefined, rereads = REPLY_SAVE_READS;
     async function refresh() {
       if (reading || document.visibilityState !== "visible") return;
       reading = true;
       const shown = latest.current;
+      const saving = replied.current;
+      const url = historyUrl(conversation, [...interrupted.map(({ user }) => user.id), ...(saving ? [saving] : [])]);
       let history: ChatHistory | null = null;
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
@@ -1310,7 +1317,10 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
       } finally {
         reading = false;
       }
-      if (!controller.signal.aborted && latest.current === shown) apply(history);
+      if (controller.signal.aborted) return;
+      // Read before the reply on this page was saved: it would take that reply away.
+      if (saving && history?.pending?.includes(saving) && rereads-- > 0) retry = window.setTimeout(() => void refresh(), 1_000);
+      else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     if (interrupted.length || deferred.current) void refresh();
@@ -1326,12 +1336,13 @@ function useHistoryRefresh(conversation: string | undefined, messages: UIMessage
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       controller.abort();
+      window.clearTimeout(retry);
       window.clearTimeout(slowDown);
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [conversation, streaming, interrupted, elsewhere]);
+  }, [conversation, streaming, interrupted, elsewhere, replied]);
 }
 
 function AssistantAvatar() {

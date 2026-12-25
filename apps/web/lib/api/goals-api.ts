@@ -138,7 +138,7 @@ function summaryOf(item: Visible, actor: { userId: string; memberId: string },
   const board: GoalRow["board"] = row.board;
   return {
     id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
-    mine: access === "owner", access, ...(takeOver && { takeOver }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
+    mine: access === "owner", access, ...(takeOver && { takeOver: row.createdByUserId === actor.userId ? "returned" as const : "left" as const }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
     owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
     waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
     // What a goal asks can name people and mail, so only those who read its conversation get it.
@@ -256,7 +256,7 @@ type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_lo
 /** `goalId`: the new goal of the person who took one over. */
 type ChangeResult = { ok: true; goalId?: string } | { ok: false; error: ChangeError };
 
-/** Offer a goal to someone in it, end that offer, or take the goal over: when it was offered, or as an admin once its owner left the team. */
+/** Offer a goal to someone in it, end that offer, or take the goal over: when it was offered, or once its owner left the team or came back. */
 async function handOver(actor: OrgActor, creator: Creator, id: string, change: z.infer<typeof handoverSchema>): Promise<ChangeResult> {
   const [item] = await visibleGoals(creator, id);
   if (!item) return { ok: false, error: "not_found" };
@@ -268,8 +268,8 @@ async function handOver(actor: OrgActor, creator: Creator, id: string, change: z
     const offer = await goalOffer(id), offered = offer?.memberId === creator.memberId;
     const { title, instruction, createdByUserId } = item.row, board: GoalRow["board"] = item.row.board;
     const [entry, postTo] = await Promise.all([
-      handoverEntry(actor.userId, offered ? "offered" : "left", item.name, title, instruction),
-      handoverRoom(actor.organizationId, { from: createdByUserId!, to: actor.userId }, board?.postTo),
+      handoverEntry(actor.userId, offered ? "offered" : createdByUserId === actor.userId ? "returned" : "left", item.name, title, instruction),
+      handoverRoom(actor.organizationId, actor.userId, board?.postTo),
     ]);
     const result = await acceptGoal(creator, id, { entry, postTo,
       capMicros: change.capCredits === undefined ? undefined : BigInt(creditsToMicros(change.capCredits, readCreditUsd())) });

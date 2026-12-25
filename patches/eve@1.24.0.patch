@@ -217,3 +217,16 @@ diff --git a/dist/src/server/index.js b/dist/src/server/index.js
 \ No newline at end of file
 +import{StreamDelivery}from"../client/delivery.js";import{deliveryEvents}from"../client/delivery-events.js";import{SessionNotActiveError}from"../shared/session-not-active-error.js";import{createSession,emitSessionData}from"../channel/session.js";import{controlCommand}from"../channel/types.js";import{activeServerSessionRuntime}from"../execution/default-session-runtime.js";const sessions={async respond(id,answers,options){return createSession(id,await activeServerSessionRuntime()).respond(answers,options)},attach(e){return{id:e,async*stream(t){let n=(await(await activeServerSessionRuntime()).getEventStream(e,t)).getReader();let onAbort=()=>void n.cancel(t?.signal?.reason).catch(()=>{});t?.signal?.addEventListener(`abort`,onAbort,{once:!0});try{for(;!t?.signal?.aborted;){let e=await n.read();if(e.done)return;yield e.value}}finally{t?.signal?.removeEventListener(`abort`,onAbort),await n.cancel().catch(()=>{}),n.releaseLock()}}}},async end(e,t){let n=await activeServerSessionRuntime();let r=controlCommand({kind:`reset`,reason:t?.reason},t);let i=await n.dispatchSession({command:r,sessionId:e});if(i.status!==`reset`)throw new SessionNotActiveError;let a=i.previousSessionId;return new StreamDelivery({sessionId:a,deliveryId:r.deliveryId,createStream:async function*(e){let t=await n.getEventStream(a,{follow:!1,signal:e?.signal});yield*deliveryEvents(t,r.deliveryId,e?.signal)}})},async prewarm(e){let t=await activeServerSessionRuntime();return t.prewarmSession===void 0?await t.dispatchSession({command:{kind:`prewarm`},sessionId:e}):await t.prewarmSession(e)},async emitData(e,t,n,r){let i=await activeServerSessionRuntime();await emitSessionData(i,e,t,n,r)}};export{sessions};
 \ No newline at end of file
+diff --git a/dist/src/public/tools/web-fetch.js b/dist/src/public/tools/web-fetch.js
+--- a/dist/src/public/tools/web-fetch.js
++++ b/dist/src/public/tools/web-fetch.js
+@@ -1 +1,2 @@
++export{requestPublicUrl}from"../../execution/web-fetch/request.js";
+ export{createWebFetch,default,seenUrls,webFetch}from"../../tools/provided/web-fetch.js";
+\ No newline at end of file
+diff --git a/dist/src/public/tools/web-fetch.d.ts b/dist/src/public/tools/web-fetch.d.ts
+--- a/dist/src/public/tools/web-fetch.d.ts
++++ b/dist/src/public/tools/web-fetch.d.ts
+@@ -1 +1,2 @@
++export declare function requestPublicUrl(url: string, options: { headers: Record<string, string>; maxResponseSize: number; signal: AbortSignal; onRedirect?: (redirect: { to: URL }) => void }): Promise<Response>;
+ export { createWebFetch, default, seenUrls, type SeenUrlsOptions, type WebFetchBatchToolInput, type WebFetchBatchToolOutput, type WebFetchContextMessage, type WebFetchCustomProvider, type WebFetchExaProviderOptions, type WebFetchHttpToolOptions, type WebFetchPageResult, type WebFetchProviderName, type WebFetchProviderOption, type WebFetchProviderPage, type WebFetchProviderRequest, type WebFetchToolInput, type WebFetchToolOptions, type WebFetchToolOutput, type WebFetchUrlPolicy, type WebFetchUrlPolicyDecision, type WebFetchUrlPolicyFn, type WebFetchUrlPolicyRequest, webFetch, } from "#tools/provided/web-fetch.js";

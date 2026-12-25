@@ -110,13 +110,14 @@ function TeamGoalList() {
 
 function Goals({ goals, slackUrl, webGoals }: { goals: GoalSummary[]; slackUrl: string | null; webGoals: boolean }) {
   const { t } = useLocale();
-  const mine = goals.filter((goal) => goal.mine);
+  // Someone who left the team and came back finds their goals here again, to go on with them.
+  const mine = goals.filter((goal) => goal.mine || goal.takeOver === "returned");
   const waiting = mine.filter((goal) => goal.state === "waiting").sort((a, b) => (a.waitingSince ?? "").localeCompare(b.waitingSince ?? ""));
   const active = mine.filter((goal) => goal.state === "active");
   const open = [...active, ...mine.filter((goal) => goal.state === "paused")];
   const running = goals.filter((goal) => !goalEnded(goal));
   const shared = running.filter((goal) => goal.access === "participant");
-  const team = running.filter((goal) => goal.access === "team");
+  const team = running.filter((goal) => goal.access === "team" && goal.takeOver !== "returned");
   const ended = goals.filter(goalEnded).sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
   // A shared goal that waits for its owner is still in progress for everyone else.
   const count = waiting.length || active.length + shared.filter((goal) => goal.state !== "paused").length;
@@ -196,7 +197,7 @@ function GoalRow({ goal, team = false }: { goal: TeamGoal; team?: boolean }) {
   const href = `/goals/${goal.id}`;
   const warm = useWarmLink(href);
   const ended = goalEnded(goal);
-  const about = [(team || !goal.mine) && goal.owner.name, plain(goal.progress ?? "")].filter(Boolean).join(" · ");
+  const about = [(team || (!goal.mine && goal.takeOver !== "returned")) && goal.owner.name, plain(goal.progress ?? "")].filter(Boolean).join(" · ");
   return (
     <li className={GOAL_NOW[goal.state]}>
       <Link

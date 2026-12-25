@@ -2,12 +2,12 @@
 id: event-triggers
 title: 用自动任务响应应用更新、Webhook、Slack 和 Teams 消息
 summary: 让 Waka 处理 Gmail 新邮件、表格新增行、网店更新、Slack 或 Teams 消息，预览结果，并管理谁能查看和修改每个任务。
-source: 5f252ad13b74
+source: 1cd84313a1b1
 ---
 
 ## 功能说明
 
-[自动任务](scheduled-tasks.md)可以在有事件时启动，比如其他应用发来更新、收到 Webhook，或有人在 Slack、Teams 频道发言。事件来源决定监听哪里，你的指令决定做什么。例如，你可以说「每次成交后，把摘要发到 #sales」。
+[自动任务](scheduled-tasks.md)可以在有事件时启动，比如其他应用发来更新、收到 Webhook、[网页有变化](watch-pages.md)，或有人在 Slack、Teams 频道发言。事件来源决定监听哪里，你的指令决定做什么。例如，你可以说「每次成交后，把摘要发到 #sales」。
 
 有两种处理方式可选：
 

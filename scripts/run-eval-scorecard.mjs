@@ -1,0 +1,141 @@
+#!/usr/bin/env node
+// Run the chosen eval suites through their own runners and print one scorecard. docs/testing.md ("Scorecard") explains it.
+import { execFileSync, spawnSync } from "node:child_process";
+import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import webPackage from "../apps/web/package.json" with { type: "json" };
+import { caseIds, caseRow, compareRuns, formatRange, formatScorecard, missingRow, scorecard, suites } from "./eval-scorecard.mjs";
+import { root } from "./root-env.mjs";
+
+const eveRuns = join(root, "apps/web/.eve/evals");
+const saved = join(root, "apps/web/.eve/scorecards");
+const runners = { slack: "run-slack-baseline.mjs", "user-cases": "run-user-case-baseline.mjs", everyday: "run-everyday-baseline.mjs",
+  workflows: "run-workflows-baseline.mjs", core: "run-core-baseline.mjs" };
+const usage = `Usage:
+  pnpm evals:scorecard --live [--runs 3] [suite or suite/case ...]   real model, costs money
+  pnpm evals:scorecard --offline [suite or suite/case ...]           scripted replies, free
+  pnpm evals:scorecard --from [--commit <sha>] <Eve run folder ...>  score saved results
+  pnpm evals:scorecard --range <scorecard.json ...>                  compare runs of one version
+Suites: ${suites.join(", ")}. Without a suite, all five run.`;
+
+const read = file => JSON.parse(readFileSync(file, "utf8"));
+const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+
+/** Which cases each suite runs. `ids` stays empty for a whole suite, as its runner expects. */
+export function plan(names, live) {
+  const chosen = new Map();
+  for (const name of names.length ? names : suites) {
+    const [suite, id] = name.split("/");
+    if (!suites.includes(suite) || id !== undefined && !caseIds(suite, live).includes(name)) throw new Error(`Unknown ${live ? "live" : "offline"} suite or case ${name}`);
+    if (id && (suite === "slack" || suite === "user-cases" && !live)) throw new Error(`The ${suite} runner has no selection of ${live ? "live" : "offline"} cases. Run the whole suite`);
+    const ids = chosen.get(suite);
+    if (ids && (!id || !ids.length || ids.includes(id))) throw new Error("Selected twice: " + name);
+    chosen.set(suite, id ? [...ids ?? [], id] : []);
+  }
+  return [...chosen].map(([suite, ids]) => ({ suite, ids, expected: ids.length ? ids.map(id => suite + "/" + id) : caseIds(suite, live) }));
+}
+
+export function readRows(folders) {
+  const rows = folders.flatMap(folder => read(join(folder, "summary.json")).evals.map(entry =>
+    caseRow(entry, read(join(folder, "evals", entry.id + ".json")).result)));
+  const names = rows.map(row => row.suite + "/" + row.case);
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  if (twice) throw new Error("More than one result for " + twice);
+  return rows;
+}
+
+function save(name, value) {
+  mkdirSync(saved, { recursive: true });
+  const file = join(saved, name + ".json");
+  writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+  console.log("\nSaved " + relative(root, file));
+}
+
+const stamp = date => date.toISOString().slice(0, 19).replaceAll(":", "-");
+
+function runSuite({ suite, ids }, live, log) {
+  mkdirSync(eveRuns, { recursive: true });
+  const before = new Set(readdirSync(eveRuns));
+  // The runner exits 1 when a case fails. That is a result here, so only missing results count as a broken run.
+  const child = spawnSync(process.execPath, [join(root, "scripts", runners[suite]), ...live ? ["--live"] : [], ...ids], { cwd: root, stdio: ["ignore", log, log] });
+  if (child.error) throw child.error;
+  if (child.signal) throw new Error(`The ${suite} runner was stopped by ${child.signal}`);
+  return readdirSync(eveRuns).filter(name => !before.has(name)).map(name => join(eveRuns, name));
+}
+
+function run(selection, live) {
+  const started = new Date(), name = stamp(started);
+  const version = { commit: git("rev-parse", "HEAD"), dirty: git("status", "--porcelain") !== "" };
+  mkdirSync(saved, { recursive: true });
+  const logFile = join(saved, name + ".log"), log = openSync(logFile, "wx");
+  const rows = [], folders = [];
+  let broken = false;
+  try {
+    for (const item of selection) {
+      console.error(`${item.suite}: running ${item.expected.length} ${live ? "live" : "offline"} cases`);
+      const fresh = runSuite(item, live, log).filter(folder => readdirSync(folder).includes("summary.json"));
+      const found = readRows(fresh);
+      const names = new Set(found.map(row => row.suite + "/" + row.case));
+      rows.push(...found, ...item.expected.filter(id => !names.has(id)).map(missingRow));
+      folders.push(...fresh.map(folder => relative(root, folder)));
+      if (!found.length) {
+        broken = true;
+        console.error(`${item.suite}: no results. See ${relative(root, logFile)}`);
+      }
+    }
+  } finally { closeSync(log); }
+  const card = scorecard({ ...version, startedAt: started.toISOString(), completedAt: new Date().toISOString(),
+    mode: live ? "live" : "offline", eveVersion: webPackage.dependencies.eve, eveRuns: folders }, rows);
+  console.log(formatScorecard(card));
+  save(name, card);
+  return { card, broken };
+}
+
+function fromFolders(folders, commit) {
+  const paths = folders.map(folder => resolve(folder));
+  const summaries = paths.map(folder => read(join(folder, "summary.json")));
+  const rows = readRows(paths);
+  const ids = rows.map(row => row.suite + "/" + row.case);
+  const modes = [true, false].filter(live => ids.every(id => suites.includes(id.split("/")[0]) && caseIds(id.split("/")[0], live).includes(id)));
+  if (!ids.length || modes.length !== 1) throw new Error("Expected results of the five suites, all live or all offline");
+  const dates = key => summaries.map(summary => summary[key]).sort();
+  const card = scorecard({ commit: commit ? git("rev-parse", "--verify", commit + "^{commit}") : null, dirty: false, startedAt: dates("startedAt")[0],
+    completedAt: dates("completedAt").at(-1), mode: modes[0] ? "live" : "offline", eveVersion: null, eveRuns: paths.map(path => relative(root, path)) }, rows);
+  console.log(formatScorecard(card));
+  save(stamp(new Date()) + "-from", card);
+  return card;
+}
+
+function main() {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+    live: { type: "boolean" }, offline: { type: "boolean" }, from: { type: "boolean" }, range: { type: "boolean" },
+    runs: { type: "string" }, commit: { type: "string" },
+  } });
+  const modes = ["live", "offline", "from", "range"].filter(mode => values[mode]);
+  const runs = Number(values.runs ?? 1);
+  if (modes.length !== 1 || !Number.isInteger(runs) || runs < 1 || values.runs && !values.live && !values.offline || values.commit && !values.from ||
+      (values.from || values.range) && !positionals.length) throw new Error(usage);
+  if (values.range) return console.log(formatRange(compareRuns(positionals.map(file => read(resolve(file))))));
+  let cards;
+  if (values.from) cards = [fromFolders(positionals, values.commit)];
+  else {
+    const selection = plan(positionals, Boolean(values.live));
+    cards = [];
+    for (let index = 1; index <= runs; index++) {
+      if (runs > 1) console.log(`${index > 1 ? "\n" : ""}Run ${index} of ${runs}`);
+      const { card, broken } = run(selection, Boolean(values.live));
+      cards.push(card);
+      // A suite that cannot start fails the same way again, while the others spend money.
+      if (broken && index < runs) throw new Error("A suite gave no results, so the remaining runs did not start");
+    }
+    if (runs > 1) console.log("\n" + formatRange(compareRuns(cards)));
+  }
+  // A failed case is a result. Only a scorecard with cases that have no grade is a failed command.
+  if (cards.some(card => card.total.graded < card.total.cases)) process.exitCode = 1;
+}
+
+if (import.meta.main) {
+  try { main(); }
+  catch (error) { console.error(error.message); process.exitCode = 2; }
+}

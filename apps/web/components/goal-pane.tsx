@@ -472,7 +472,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                         </div>
                       ) : null}
                       {goal?.offer ? <OfferRow owner={owner} name={goal.offer.name} busy={busy} onAccept={() => void accept()} onEnd={() => void act({ action: "offer", memberId: null })} />
-                        : goal?.takeOver ? <TakeOverRow text={t("goalsTakeOverDesc", { name: goal.owner.name })}><Button disabled={busy} focusableWhenDisabled className={ACT} onClick={() => void accept()}>{t("goalsTakeOver")}</Button></TakeOverRow> : null}
+                        : goal?.takeOver ? <TakeOverRow text={goal.takeOver === "returned" ? t("goalsReturnedDesc") : t("goalsTakeOverDesc", { name: goal.owner.name })}><Button disabled={busy} focusableWhenDisabled className={ACT} onClick={() => void accept()}>{t(goal.takeOver === "returned" ? "remindersActionResume" : "goalsTakeOver")}</Button></TakeOverRow> : null}
                     </>
                   ) : null}
                 </ChatMessages>

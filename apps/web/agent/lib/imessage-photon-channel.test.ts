@@ -480,6 +480,6 @@ describe("Photon channel health", { concurrency: 1 }, () => {
     } finally {
       api.project = null;
     }
-    assert.deepEqual((await probe({ PHOTON_API_BASE_URL: "http://127.0.0.1:9" })).events, [{ platform: "imessage", ok: false, reason: "exception" }]);
+    assert.deepEqual((await probe({ PHOTON_API_BASE_URL: "http://127.0.0.1:9" })).events, [{ platform: "imessage", ok: false, reason: "exception", detail: "TypeError" }]);
   });
 });

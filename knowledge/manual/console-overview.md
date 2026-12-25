@@ -34,7 +34,7 @@ Settings pages:
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
-In New automation, choose When something happens to start on a [webhook](event-triggers.md). Ask in chat to watch an app or a Slack channel. Filter by [System routines](proactive-updates.md) to see Waka’s own checks.
+In New automation, choose When something happens for a [webhook](event-triggers.md). Ask in chat to watch apps, Slack or a [page](watch-pages.md). Filter by [System routines](proactive-updates.md) for Waka’s own checks.
 
 ## Availability and prerequisites
 
@@ -51,7 +51,7 @@ What members and admins can do:
 - Automations: everyone manages their own personal ones and can pause a scheduled team one. Other changes to a team automation need its creator or an admin.
 - Integrations: everyone can add accounts, share them with teammates or the team, and manage their own. Only admins manage custom APIs, MCP servers and all team accounts.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.
-- Skills: only admins add, import, edit, turn on or off, or delete team skills, and turn built-in skills on or off.
+- Skills: only admins add, edit, delete or turn skills on or off, and publish [submitted ones](skill-submissions.md).
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
 - Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles, remove people and turn on [out-of-office cover](proactive-updates.md).
 - Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Usage shows your own usage there, and the whole team’s for admins.

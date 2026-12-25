@@ -2,7 +2,7 @@
 id: skill-submissions
 title: Einen Skill für das ganze Team einreichen
 summary: Auch ohne Admin-Rolle können Sie aus Ihrer Arbeit einen Skill machen und einreichen. Jeder Admin kann ihn veröffentlichen oder mit Grund zurückgeben. Was Admins sehen und wie Sie davon erfahren.
-source: 292c91f0502d
+source: 14578e688f3e
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Nur Admins können [Team-Skills](skills.md) hinzufügen. Wenn Sie kein Admin sin
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle Mitglieder können einen Skill in einem Chat mit Waka einreichen, den nur das Team lesen kann. Admins müssen nichts einreichen. Waka fügt den Skill für sie hinzu, sobald sie zustimmen.
+Alle Mitglieder können einen Skill in einem Chat mit Waka einreichen, den nur das Team lesen kann. Admins müssen nichts einreichen. Waka fügt den Skill für sie hinzu, sobald sie zustimmen. Verweist Waka Sie an einen Admin, statt den Skill einzureichen, bietet Ihre Installation die Funktion noch nicht an.
 
 Admins entscheiden auf der Karte, die Waka ihnen sendet, in einem direkten Chat mit Waka oder auf der Seite „Skills“ unter **Wartet auf Veröffentlichung**.
 
@@ -32,7 +32,7 @@ Admins entscheiden auf der Karte, die Waka ihnen sendet, in einem direkten Chat 
 - Reichen Sie eine neuere Version desselben Skills ein, ersetzt sie die wartende.
 - Hat das Team seinen Skill mit diesem Namen deaktiviert, bleibt auch die neue Version deaktiviert, bis ein Admin sie aktiviert.
 - Heißt Ihr Skill wie einer, den Waka bereitstellt, verwendet das Team nach der Veröffentlichung Ihren. Der Admin sieht das vor der Entscheidung.
-- Waka reicht keinen Text mit unsichtbaren Zeichen oder Zeichen ein, die die Leserichtung umkehren. Arabisch, Hebräisch und Emojis sind kein Problem.
+- Vor dem Einreichen entfernt Waka unsichtbare Zeichen und Zeichen, die die Leserichtung umkehren. Auf der Karte steht, wie viele es waren. Arabisch, Hebräisch und Emojis bleiben unverändert.
 - Ein langer Skill oder eine lange Dateiliste wird auf der Karte gekürzt. Admins können auf der Seite „Skills“ alles lesen.
 - Ein Skill kann bis zu 100 Dateien haben, 1 MB pro Datei und 5 MB insgesamt.
 

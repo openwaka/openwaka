@@ -4,7 +4,7 @@ title: Submit a skill for the whole team
 summary: Members who are not admins can turn their work into a skill and submit it. Any admin can publish it or return it with a reason. What admins see and how you hear the result.
 category: capabilities
 visibility: public
-status: beta
+status: shipped
 coversTools: [workspace_settings]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
@@ -17,7 +17,7 @@ Only admins can add [team skills](skills.md). If you are not an admin, Waka can 
 
 ## Availability and prerequisites
 
-Any member can submit a skill from a chat with Waka that only the team can read. Admins do not need to submit. Waka adds the skill for them once they agree.
+Any member can submit a skill from a chat with Waka that only the team can read. Admins do not need to submit. Waka adds the skill for them once they agree. If Waka sends you to an admin instead of submitting, your installation does not offer this yet.
 
 Admins decide on the card Waka sends them, in a direct chat with Waka, or on the Skills page under **Waiting to publish**.
 
@@ -38,7 +38,7 @@ Admins decide on the card Waka sends them, in a direct chat with Waka, or on the
 - If you submit a newer version of the same skill, it replaces the one that is waiting.
 - If the team has switched off its skill of that name, a new version stays off until an admin turns it on.
 - If your skill has the name of one that Waka provides, the team uses yours instead once it is published. The admin sees this before deciding.
-- Waka does not submit text with invisible characters or characters that reverse the reading direction. Arabic, Hebrew and emoji are fine.
+- Waka removes invisible characters and characters that reverse the reading direction before it submits, and the card says how many. Arabic, Hebrew and emoji stay as they are.
 - A long skill or a long list of files is shortened on the card. Admins can read all of it on the Skills page.
 - A skill can have up to 100 files, 1 MB per file and 5 MB in total.
 

@@ -12,7 +12,7 @@ export type GoalSummary = {
   mine: boolean;
   access: "owner" | "participant" | "team";
   /** The owner left the team, so this admin may read everything here and take the goal over. */
-  takeOver?: true;
+  takeOver?: "left" | "returned";
   people?: { memberId: string; name: string }[];
   owner: { name: string };
   visibility: "personal" | "org";

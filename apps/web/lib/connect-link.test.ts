@@ -14,7 +14,7 @@ import {
 
 process.env.CHANNEL_SECRET_KEY ||= "test-channel-secret-key-32chars!!";
 
-const link: ConnectLink = {
+const link = {
   orgId: "org_1",
   userId: "user_1",
   memberId: "member_1",
@@ -22,7 +22,7 @@ const link: ConnectLink = {
   scope: "personal",
   callbackUrl: "https://waka.test/eve/connections/x/callback/a/t",
   expiresAt: Date.now() + 60_000,
-};
+} satisfies ConnectLink;
 
 describe("chat connect link", () => {
   it("round-trips and hides the callback URL", () => {
@@ -40,6 +40,21 @@ describe("chat connect link", () => {
     assert.equal(openConnectLink(attempt), null, "a browser cookie is not a link");
     assert.equal(openConnectAttempt(token), null, "a link is not a browser cookie");
     assert.equal(openConnectLink("not a token"), null);
+  });
+
+  it("accepts a link from a click in Slack only with who pressed and its own nonce", () => {
+    const slack = { installationId: "inst_1", teamId: "T1", userId: "U1", channelId: "C1", threadTs: "1700.1", locale: "en", interactionId: "int-1" } as const;
+    const { callbackUrl, ...base } = link;
+    const noTurn: ConnectLink = { ...base, slack, nonce: "n1", chooseScope: true, memberTeam: true };
+    const clicked: ConnectLink = { ...noTurn, callbackUrl };
+    assert.deepEqual(openConnectLink(sealConnectLink(clicked)), clicked);
+    assert.deepEqual(openConnectLink(sealConnectLink(noTurn)), noTurn, "a click may have no waiting turn");
+    for (const bad of [
+      { ...clicked, nonce: undefined }, { ...clicked, slack: undefined }, { ...link, memberTeam: true }, { ...link, callbackUrl: undefined },
+      { ...clicked, slack: { ...slack, userId: "" } }, { ...clicked, slack: { ...slack, locale: "xx" } }, { ...clicked, kind: "channel", service: "telegram" },
+    ]) assert.equal(openConnectLink(sealConnectLink(bad as ConnectLink)), null);
+    // Reconnecting an account never carries the choice to widen it.
+    assert.equal(openConnectLink(sealConnectLink({ ...clicked, connectionId: "c1" }))?.memberTeam, undefined);
   });
 
   it("validates connector IDs before sealing authorization state", () => {

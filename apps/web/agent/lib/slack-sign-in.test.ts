@@ -129,6 +129,17 @@ describe("Slack sign-in cards and response_url settlement", () => {
     assert.equal(actions.elements[1]?.action_id, SLACK_SIGN_IN_CANCEL_ACTION_ID);
     assert.deepEqual(parseSlackSignInCancelPayload(String(actions.elements[1]?.value)), cancel);
 
+    // A connector's card: pressing Connect creates the link, so the card shows none and promises no deadline.
+    const onClick = slackSignInOpenCard({
+      locale: "en", scope: "choose", service: "PostHog", instructions: "Open the link within 1 hour.", interactionId: "int-1", cancel,
+    });
+    const [connect] = (onClick.blocks[1] as { elements: Record<string, unknown>[] }).elements;
+    assert.deepEqual([connect?.action_id, connect?.value, "url" in connect!], [SLACK_SIGN_IN_OPEN_ACTION_ID, "int-1", false]);
+    assert.match(onClick.text, /Press Connect to get a sign-in link that works only for you/);
+    assert.doesNotMatch(JSON.stringify(onClick), /1 hour|https:/);
+    const resend = slackSignInEndedCard({ locale: "en", scope: "personal", service: "PostHog", ending: "connected", resend: true });
+    assert.match(JSON.stringify(resend), /Send me your request again/);
+
     const connected = slackSignInEndedCard({
       locale: "zh",
       scope: "personal",

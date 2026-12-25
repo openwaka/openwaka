@@ -17,6 +17,8 @@ import { parseConnectorSignIn, signInEnding, type ConnectedAccount, type SignInM
  * - Failed sends fall back to a requester-only ephemeral card (`postEphemeral`). Clicking
  *   Connect or Cancel records Slack's `response_url` so the ephemeral card is replaced in place (`replace_original: true`)
  *   when settled, and a late click after settlement still replaces it immediately.
+ * - A connector card holds no link: Connect creates one for the requester when pressed (slack-connect.ts), so the card
+ *   works for as long as the turn waits.
  */
 
 export type SignInEnding = "connected" | "cancelled" | "expired" | "failed";
@@ -26,6 +28,8 @@ export type ParsedSignInTarget =
   | { kind: "chat-app"; channel: ChatAppChannel; scope: ConnectScope };
 
 export const SLACK_SIGN_IN_OPEN_ACTION_ID = "waka_sign_in:open";
+/** The link button in the private message that pressing Connect creates. Its value is the link's nonce. */
+export const SLACK_SIGN_IN_PAGE_ACTION_ID = "waka_sign_in:page";
 export const SLACK_SIGN_IN_CANCEL_ACTION_ID = "waka_sign_in:cancel";
 
 const RESPONSE_URL_PREFIX = "slack-sign-in-response-url";
@@ -109,16 +113,25 @@ function truncatePlainText(value: string, max = 75): string {
 
 const COPY: Record<Locale, {
   title: Record<SignInScope, (service: string) => string>;
+  /** Under the title of a card whose link is created when Connect is pressed. */
+  hint: Record<SignInScope, string>;
   connectButton: (service: string) => string;
   cancelButton: string;
   waiting: (requester: string) => string;
   scopeName: Record<ConnectScope, string>;
   ended: Record<SignInEnding, (service: string) => string>;
   next: Record<SignInEnding, string>;
+  /** Connected, but by the web account the person just got, which the waiting turn cannot use. */
+  resend: string;
   resumingStatus: (service: string) => string;
 }> = {
   zh: {
     title: { personal: (s) => `连接你的 ${s} 账号`, team: (s) => `为团队连接 ${s}`, choose: (s) => `连接 ${s}` },
+    hint: {
+      personal: "点「连接」获取只供你本人使用的登录链接。连接后我会接着把刚才的事做完。",
+      team: "点「连接」获取登录链接，用你自己的 Waka 账号登录网页，为团队连接。",
+      choose: "点「连接」获取只供你本人使用的登录链接，在页面上选仅自己用还是全团队用。连接后我会接着把刚才的事做完。",
+    },
     connectButton: (s) => `连接 ${s}`,
     cancelButton: "取消",
     waiting: (who) => `等待 ${who} 连接，链接只对本人有效。`,
@@ -135,10 +148,16 @@ const COPY: Record<Locale, {
       expired: "需要时让我再发一个新链接。",
       failed: "可以再试一次，或者在网页的集成页里连接。",
     },
+    resend: "把刚才的请求再发一次，我就会用上它。",
     resumingStatus: (s) => `已连接 ${s}，正在继续处理…`,
   },
   en: {
     title: { personal: (s) => `Connect your ${s} account`, team: (s) => `Connect ${s} for the team`, choose: (s) => `Connect ${s}` },
+    hint: {
+      personal: "Press Connect to get a sign-in link that works only for you. Once you connect, I'll pick up where we left off.",
+      team: "Press Connect to get a sign-in link, then sign in to the web app with your own Waka account to connect it for the team.",
+      choose: "Press Connect to get a sign-in link that works only for you, and pick there whether it's only for you or for the whole team. Once you connect, I'll pick up where we left off.",
+    },
     connectButton: (s) => `Connect ${s}`,
     cancelButton: "Cancel",
     waiting: (who) => `Waiting for ${who} to connect. The link works only for them.`,
@@ -155,10 +174,16 @@ const COPY: Record<Locale, {
       expired: "Ask me for a new link whenever you need it.",
       failed: "Try again, or connect it from Integrations in the web app.",
     },
+    resend: "Send me your request again and I'll use it.",
     resumingStatus: (s) => `Connected to ${s}. Resuming…`,
   },
   "pt-BR": {
     title: { personal: (s) => `Conecte sua conta ${s}`, team: (s) => `Conecte ${s} para a equipe`, choose: (s) => `Conecte ${s}` },
+    hint: {
+      personal: "Clique em Conectar para receber um link de login que só funciona para você. Depois de conectar, eu continuo de onde paramos.",
+      team: "Clique em Conectar para receber um link de login e entre no app web com a sua própria conta Waka para conectar para a equipe.",
+      choose: "Clique em Conectar para receber um link de login que só funciona para você e escolha lá se é só para você ou para toda a equipe. Depois de conectar, eu continuo de onde paramos.",
+    },
     connectButton: (s) => `Conectar ${s}`,
     cancelButton: "Cancelar",
     waiting: (who) => `Aguardando ${who} conectar. O link só funciona para essa pessoa.`,
@@ -175,10 +200,16 @@ const COPY: Record<Locale, {
       expired: "Peça um novo link quando precisar.",
       failed: "Tente de novo ou conecte pela página Integrações do app web.",
     },
+    resend: "Envie seu pedido de novo e eu uso esta conta.",
     resumingStatus: (s) => `${s} conectado. Continuando…`,
   },
   de: {
     title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden`, choose: (s) => `${s} verbinden` },
+    hint: {
+      personal: "Klicken Sie auf „Verbinden“, um einen Anmeldelink zu erhalten, der nur für Sie gilt. Sobald die Verbindung steht, mache ich dort weiter, wo wir aufgehört haben.",
+      team: "Klicken Sie auf „Verbinden“, um einen Anmeldelink zu erhalten, und melden Sie sich mit Ihrem eigenen Waka-Konto in der Web-App an, um das Konto für das Team zu verbinden.",
+      choose: "Klicken Sie auf „Verbinden“, um einen Anmeldelink zu erhalten, der nur für Sie gilt, und wählen Sie dort, ob nur Sie oder das ganze Team das Konto nutzen. Sobald die Verbindung steht, mache ich dort weiter, wo wir aufgehört haben.",
+    },
     connectButton: (s) => `${s} verbinden`,
     cancelButton: "Abbrechen",
     waiting: (who) => `Wartet auf ${who}. Der Link funktioniert nur für diese Person.`,
@@ -195,6 +226,7 @@ const COPY: Record<Locale, {
       expired: "Fordern Sie einen neuen Link an, wenn Sie so weit sind.",
       failed: "Versuchen Sie es erneut oder verbinden Sie den Dienst auf der Seite „Integrationen“ in der Web-App.",
     },
+    resend: "Senden Sie mir Ihre Anfrage noch einmal, dann nutze ich es.",
     resumingStatus: (s) => `${s} verbunden. Es geht weiter…`,
   },
 };
@@ -211,7 +243,8 @@ export function slackSignInOpenCard(input: {
   scope: SignInScope;
   service: string;
   instructions?: string;
-  url: string;
+  /** Left out when pressing Connect creates the link. */
+  url?: string;
   interactionId: string;
   cancel?: SlackSignInCancelPayload;
   /** In a shared room, the person the link works for. */
@@ -220,14 +253,15 @@ export function slackSignInOpenCard(input: {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
   const title = t.title[input.scope](service);
-  const body = [`*${title}*`, input.instructions && escapeMrkdwn(input.instructions), input.requester && t.waiting(`<@${input.requester}>`)]
+  const instructions = input.url ? input.instructions : t.hint[input.scope];
+  const body = [`*${title}*`, instructions && escapeMrkdwn(instructions), input.requester && t.waiting(`<@${input.requester}>`)]
     .filter(Boolean).join("\n\n");
   const elements: Record<string, unknown>[] = [
     {
       type: "button",
       action_id: SLACK_SIGN_IN_OPEN_ACTION_ID,
       text: { type: "plain_text", text: truncatePlainText(t.connectButton(input.service)) },
-      url: input.url,
+      ...(input.url && { url: input.url }),
       value: input.interactionId,
       style: "primary",
     },
@@ -245,7 +279,7 @@ export function slackSignInOpenCard(input: {
       { type: "section", text: { type: "mrkdwn", text: body } },
       { type: "actions", elements },
     ],
-    text: input.instructions ? `${title}: ${input.instructions}` : title,
+    text: instructions ? `${title}: ${instructions}` : title,
   };
 }
 
@@ -255,6 +289,8 @@ export function slackSignInEndedCard(input: {
   service: string;
   ending: SignInEnding;
   account?: ConnectedAccount | null;
+  /** The turn stopped although the account is connected: the person sends the request again. */
+  resend?: boolean;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
@@ -265,7 +301,7 @@ export function slackSignInEndedCard(input: {
     const detail = [input.account && escapeMrkdwn(input.account.label), scope !== "choose" && t.scopeName[scope]].filter(Boolean).join(" · ");
     if (detail) lines.push(detail);
   }
-  lines.push(t.next[input.ending]);
+  lines.push(input.resend ? t.resend : t.next[input.ending]);
   return {
     blocks: [{ type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }],
     text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && input.account ? ` (${input.account.label})` : ""}`,

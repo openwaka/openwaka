@@ -1165,6 +1165,8 @@
   "connectOpening": "Abrindo {service}…",
   "connectAnotherTitle": "Conectar outra conta {service}",
   "connectAccountHint": "Um nome para reconhecer esta conta depois. Na próxima etapa, confira se você entrou no {service} com a conta que quer conectar.",
+  "connectAccessMeHint": "Só você pode usar esta conta pela Waka e ver os dados dela. A equipe fica sabendo, no máximo, que você a conectou.",
+  "connectAccessTeamHint": "Todos em {org}, incluindo administradores e quem entrar depois, podem perguntar à Waka sobre os dados desta conta. Você pode voltar atrás em Integrações.",
   "connectDoneConnectedTitle": "{service} está conectado",
   "connectDoneUsedTitle": "Conta existente escolhida",
   "connectDoneProcessingTitle": "Verificando a conexão",

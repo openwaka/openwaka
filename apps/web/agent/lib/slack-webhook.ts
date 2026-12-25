@@ -32,9 +32,9 @@ export const slackWebhookContext = new AsyncLocalStorage<{
 
 type Payload = {
   state?: { values?: Record<string, Record<string, { selected_options?: { value: string }[] }>> };
-  container?: { message_ts?: string };
-  message?: { ts?: string; blocks?: Record<string, unknown>[] };
-  actions?: { action_id?: string; value?: string }[];
+  container?: { message_ts?: string; thread_ts?: string };
+  message?: { ts?: string; thread_ts?: string; blocks?: Record<string, unknown>[] };
+  actions?: { action_id?: string; value?: string; url?: string }[];
   response_url?: string;
   trigger_id?: string;
   view?: { callback_id?: string; private_metadata?: string; state?: { values?: Record<string, Record<string, { value?: string | null }>> } };

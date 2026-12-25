@@ -2,6 +2,7 @@ import { openChannelSecret, sealChannelSecret } from "@waka/db";
 
 import { appBaseURL } from "./auth/origin";
 import { SERVICE_ID_RE } from "./connector-connect-mode";
+import { isLocale, type Locale } from "./locale";
 
 /**
  * A chat sign-in link (`/connect/<token>`) and the browser cookie that follows its sign-in. Both are encrypted, not just
@@ -10,6 +11,8 @@ import { SERVICE_ID_RE } from "./connector-connect-mode";
 
 /** How long a link stays usable, the same window as a sign-in attempt. */
 export const CONNECT_LINK_TTL_MS = 60 * 60 * 1000;
+/** How long a link lives when it is created by a click on Connect in Slack. Another click creates another one. */
+export const CLICKED_LINK_TTL_MS = 15 * 60 * 1000;
 export const CONNECT_COOKIE_PREFIX = "waka_connect_";
 
 export type ConnectScope = "personal" | "team";
@@ -52,6 +55,19 @@ export function chatAppIconSvg(channel: ChatAppChannel): string {
   ].join("");
 }
 
+/** The verified click on Connect in Slack that created a link: who pressed it, and where the result goes. */
+export type SlackClick = {
+  /** The Slack installation (`slack_connection.id`). A reinstall ends its links. */
+  installationId: string;
+  teamId: string;
+  userId: string;
+  channelId: string;
+  threadTs?: string;
+  locale: Locale;
+  /** The sign-in card this click answers, whose chat turn is waiting. */
+  interactionId?: string;
+};
+
 /** What a chat asked to connect, for whom, and where to report back. */
 export type ConnectLink = {
   /** Defaults to "connector" when omitted (backward-compatible with earlier links). */
@@ -65,8 +81,15 @@ export type ConnectLink = {
   chooseScope?: boolean;
   /** Reconnect this account instead of adding one. */
   connectionId?: string;
-  callbackUrl: string;
+  /** Resumes the waiting chat turn. Only a link created by a click in Slack may have none. */
+  callbackUrl?: string;
   expiresAt: number;
+  /** Set when a click in Slack created the link. It then works only for that person, signed in to the web app. */
+  slack?: SlackClick;
+  /** Makes each click's link its own, so one person's never uses up another's. Set together with `slack`. */
+  nonce?: string;
+  /** Any member may give the new account to the whole team. Only the Connect button for colleagues sets it. */
+  memberTeam?: boolean;
 };
 
 /** One sign-in started from a link, kept in an HttpOnly cookie until the browser comes back to /connect/callback. */
@@ -76,6 +99,8 @@ export type ConnectAttempt = Omit<ConnectLink, "connectionId"> & {
   requestId: string;
   /** The name the person gave a new account on the link's page. */
   label?: string;
+  /** The person got a web account after the chat asked, so the waiting turn cannot use what they connect. */
+  newAccount?: boolean;
 };
 
 const ID_RE = /^[A-Za-z0-9_:-]{1,200}$/;
@@ -96,13 +121,27 @@ function open(purpose: string, sealed: string): Record<string, unknown> | null {
   }
 }
 
+function readSlackClick(value: unknown): SlackClick | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { installationId, teamId, userId, channelId, threadTs, locale, interactionId } = value as Record<string, unknown>;
+  if (![installationId, teamId, userId, channelId].every((id) => typeof id === "string" && ID_RE.test(id)) || !isLocale(locale) ||
+      (threadTs !== undefined && (typeof threadTs !== "string" || !/^\d+\.\d+$/.test(threadTs))) ||
+      (interactionId !== undefined && typeof interactionId !== "string")) return null;
+  return {
+    installationId: installationId as string, teamId: teamId as string, userId: userId as string, channelId: channelId as string, locale,
+    ...(threadTs ? { threadTs } : {}), ...(interactionId ? { interactionId } : {}),
+  };
+}
+
 function readLink(value: Record<string, unknown> | null, now: number): ConnectLink | null {
   if (!value) return null;
-  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, callbackUrl, expiresAt } = value;
+  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, callbackUrl, expiresAt, slack: click, nonce, memberTeam } = value;
+  const slack = click === undefined ? undefined : readSlackClick(click);
+  if (slack === null || (slack ? kind === "channel" || typeof nonce !== "string" || !ID_RE.test(nonce) : nonce !== undefined || memberTeam !== undefined || callbackUrl === undefined)) return null;
   if ((kind !== undefined && kind !== "connector" && kind !== "channel") ||
       typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
       typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" ||
-      (scope !== "personal" && scope !== "team") || typeof callbackUrl !== "string" || !callbackUrl.startsWith("http") ||
+      (scope !== "personal" && scope !== "team") || (callbackUrl !== undefined && (typeof callbackUrl !== "string" || !callbackUrl.startsWith("http"))) ||
       (connectionId !== undefined && (typeof connectionId !== "string" || !ID_RE.test(connectionId))) ||
       typeof expiresAt !== "number" || expiresAt <= now) return null;
   if (kind === "channel") {
@@ -111,7 +150,8 @@ function readLink(value: Record<string, unknown> | null, now: number): ConnectLi
   } else if (!SERVICE_ID_RE.test(service)) return null;
   return {
     ...(kind ? { kind } : {}),
-    orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}), callbackUrl, expiresAt,
+    orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}), ...(callbackUrl ? { callbackUrl } : {}), expiresAt,
+    ...(slack ? { slack, nonce: nonce as string, ...(memberTeam === true && !connectionId ? { memberTeam } : {}) } : {}),
   };
 }
 
@@ -144,10 +184,10 @@ export function openConnectAttempt(sealed: string, now = Date.now()): ConnectAtt
   const value = open("connect-attempt", sealed);
   const link = readLink(value, now);
   if (!link || !value) return null;
-  const { connectionId, attemptId, requestId, label } = value;
+  const { connectionId, attemptId, requestId, label, newAccount } = value;
   if (typeof connectionId !== "string" || !ID_RE.test(connectionId) || typeof attemptId !== "string" || !ID_RE.test(attemptId) ||
       typeof requestId !== "string" || !ID_RE.test(requestId)) return null;
-  return { ...link, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}) };
+  return { ...link, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}), ...(newAccount === true ? { newAccount } : {}) };
 }
 
 /** One cookie per attempt, so two sign-ins started in the same browser do not overwrite each other. */

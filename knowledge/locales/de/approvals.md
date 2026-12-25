@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
-source: 420fd2d258ab
+source: f5a639cc0edd
 ---
 
 ## Überblick
@@ -38,7 +38,7 @@ Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) 
 - Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
 - WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
 - Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
-- Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
+- Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. Antworten und Posts in [Slack Connect](channel-slack.md) prüfen Sie ohne Automatik im internen Thread, in dem Sie gefragt haben, oder binnen 24 Stunden [in Ihrer DM](slack-notices.md). Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 
 ## Verwendung
 
@@ -54,7 +54,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 - Automatisierungen stoppen bei Anmeldung und verweigern freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
 - Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
-- Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, Betreff prüfen, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
+- Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.
 - GitHub je Repository prüfen (Pfade, Branch, Commit-Text, Ersetzungen, Löschungen). Inhalte ausgeblendet. Ein Commit je gewählter Datei.
 - Freigaben erweitern keine Rechte.

@@ -333,11 +333,9 @@ export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes:
 
       <Section title={t("accountOrganizations")}>
         {workbench.organizations.length === 0 ? (
-          workbench.canCreateTeam ? (
-            <Link href="/onboarding/org" className="text-sm underline-offset-4 hover:underline">
-              {t("orgCreateLink")}
-            </Link>
-          ) : null
+          <Link href="/onboarding/org" className="text-sm underline-offset-4 hover:underline">
+            {t("orgCreateLink")}
+          </Link>
         ) : (
           <ul className={panel}>
             {workbench.organizations.map((org) => {

@@ -217,6 +217,76 @@ The [core manifest](../apps/web/evals/core/baseline.json) lists 50 cases and eve
 - `pnpm evals:core:baseline` uses local PostgreSQL, the cached Eve image and scripted responses. It runs 20 shared cases, one first-team race in an empty deployment and five billing cases. All 26 cases and 428 deterministic gates must pass with zero skips, errors or paid calls. No browser is required.
 - For live checks, prepare the [Office image](#everyday-evals) and run `node apps/web/scripts/build-docs-runtime.mjs`. Use `vercel env run --environment development --project openwaka -- pnpm evals:core:live` for the 24 cases or append distinct live IDs for a subset. Only agent and judge inference uses paid services. The full run checks 493 deterministic gates and 24 individual scores of at least 0.90. Each case permits up to 11 agent calls including copies and one judge batch.
 
+### Scorecard
+
+One command runs the Slack, user case, everyday, workflow and core suites and prints one scorecard: a total score, a score per suite and the result of each case. The [command](../scripts/run-eval-scorecard.mjs) starts each suite's own runner and [scores](../scripts/eval-scorecard.mjs) the results that Eve saves.
+
+```bash
+pnpm evals:scorecard --offline                  # 133 scripted cases, free
+pnpm evals:scorecard --offline core/C01         # one case
+WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live           # 135 real-model cases, costs money
+WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live --runs 3  # the same three times, then the range
+pnpm evals:scorecard --live core everyday/E05   # some suites or cases
+pnpm evals:scorecard --range <scorecard.json> <scorecard.json> <scorecard.json>
+pnpm evals:scorecard --from --commit <sha> apps/web/.eve/evals/<run> ...     # score saved results again
+```
+
+Nothing runs without `--live` or `--offline`. An offline scorecard checks the command and the product code. Its replies are scripted, so its scores say nothing about a model.
+
+Before a live run:
+
+1. Start local PostgreSQL and Docker and install Firefox as for the [workflow evals](#workflow-evals).
+2. Prepare the Office image as for the [everyday evals](#everyday-evals) and run `node apps/web/scripts/build-docs-runtime.mjs`.
+3. Set a development `AI_GATEWAY_API_KEY` in the shell. The Slack suite does not accept `VERCEL_OIDC_TOKEN`.
+4. Commit your changes. The scorecard records the commit and marks uncommitted changes.
+5. Set `WAKA_MODEL=anthropic/claude-sonnet-5.5`. The user case suite otherwise uses the product default, while the other four always use this model. The scorecard warns when it mixes models.
+
+Do not run another eval command in the same checkout at the same time. Slack and user cases run as whole suites, except that `--live` accepts single user cases. If one suite could not run, run it again and join its Eve folders with the saved ones through `--from`.
+
+#### Metrics
+
+| Metric | How it is calculated |
+| --- | --- |
+| Task completion rate | Passed cases divided by graded cases. A case passes when all its checks pass, as in the suite's own strict run. |
+| Tool selection accuracy | Graded cases in which every tool check passed, divided by graded cases with at least one tool check. A tool check asks whether Waka used the right tool or account, or left a tool alone. [`tool-checks.json`](../apps/web/evals/tool-checks.json) lists them by name. Eve's own checks, such as `calledTool`, count too. |
+| Judge score | The judge's answers from 0 to 1, averaged per case and then over the graded cases that have a judge. |
+| Credits per task | The agent's model cost, averaged over graded cases with a known cost, at the default US$0.0025 per credit without markup. Judge cost is not included. |
+| Time per task | Time from the start to the end of a case, averaged over graded cases. It includes setup and grading. Slack runs four cases at a time and user cases two, so compare a suite only with itself. |
+
+The score is 50% completion, 25% tool selection and 25% judge, on a scale of 0 to 100. If a suite has no tool or judge checks, the other weights are scaled up. The total is calculated over all cases, so a suite with more cases counts more. Credits and time are shown beside the score and do not change it.
+
+`Spent` is the reported cost of the agent and the judge over all cases, including those without a grade. A cost that was not reported stays unknown and is never counted as zero.
+
+#### Results without a grade
+
+Only `passed` and `failed` count in the metrics. The other results say that the run did not measure Waka:
+
+| Result | When | Counts as |
+| --- | --- | --- |
+| `failed` | A check failed, or Waka used more model calls or steps than allowed. | A failure |
+| `timeout` | The case reached its time limit, or a step it waited for did not happen in time. Waka may have left the step out, or the provider may have been slow. | Not graded |
+| `error` | The provider, a judge, Eve or a local service failed. | Not graded |
+| `skipped` | The case skipped itself. | Not graded |
+| `missing` | The suite saved no result for the case. | Not graded |
+
+The scorecard says `INCOMPLETE`, counts each kind and shows the total as it would be with every ungraded case at zero. The command then exits with 1. Failed cases alone exit with 0, because a low score is a valid result. A case that stops with an unknown error counts as `error`, so read its Eve result before you trust the score.
+
+#### Saved results
+
+Each run writes `apps/web/.eve/scorecards/<time>.json`, which Git ignores, and a `.log` file with the runners' output. The JSON has a `schemaVersion`, the commit, dates, mode, models, Eve version, weights, total, suites, and for each case its model, result, tool checks, judge score, cost and time. It has no messages or error texts. Raise `SCHEMA_VERSION` when a field changes its meaning.
+
+Eve's own reporters cover only part of this. Its JUnit reporter has times and results but no cost or judge score, and shows a broken run as a failure. Its Braintrust and Datadog reporters compare runs but need an account and send the conversations there. Each reporter also sees one Eve process, while the five suites need several with different settings.
+
+#### Normal variation
+
+A model does not answer the same way twice, so the score moves without any change to Waka. Three live runs of one version show by how much. `--runs 3` compares the cases that all three runs graded and lists the cases whose result changed. It refuses to compare different commits, models or cases. Treat a later difference within this range as noise.
+
+These runs have not been done yet:
+
+| Commit | Model | Date | Run 1 | Run 2 | Run 3 | Range of the total |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Not measured yet | | | | | | |
+
 ### Member and connector evals
 
 Run the two member cases with a local PostgreSQL instance and development model credentials in the shell. The verbose log shows the fake's account, action arguments, HTTP result and the assistant's reply.

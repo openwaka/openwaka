@@ -4,7 +4,7 @@ title: Ask Waka in Google file comments
 summary: Write @Waka in a comment on a Google Doc, Sheet or Slides file and get the answer in the same thread. How to turn it on, approvals, and files shared outside the team.
 category: integrations
 visibility: public
-status: beta
+status: shipped
 coversTools: [connector_manage_account]
 coversSkills: []
 coversChannels: [web]
@@ -17,7 +17,7 @@ Write @Waka in a comment on a Google Docs, Sheets or Slides file, and Waka works
 
 ## Availability and prerequisites
 
-You need your own Google Drive account connected in Integrations, with permission to read and comment. It is off until you turn it on. Team accounts and accounts that a teammate shared with you cannot be used for this. Each person turns it on for themselves.
+You need your own Google Drive account connected in Integrations, with permission to read and comment. It is off until you turn it on. Team accounts and accounts that a teammate shared with you cannot be used for this. Each person turns it on for themselves. If you do not see the switch, your installation does not offer it yet.
 
 To change a file, Waka also needs the matching account, for example Google Docs or Google Sheets.
 

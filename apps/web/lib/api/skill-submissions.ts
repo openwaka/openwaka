@@ -55,19 +55,50 @@ export function findPersonalData(path: string, text: string): PersonalData[] {
 
 const textOf = (bytes: Uint8Array) => isTextContent(bytes) ? Buffer.from(bytes).toString("utf8") : null;
 
-/** Characters nobody sees, and ones that make a line read differently from what Waka gets. Text in right-to-left scripts needs none of them. */
-const HIDDEN = /[\0\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
+/**
+ * Group 1 is a character that shows nothing: `Default_Ignorable_Code_Point`, which holds the direction controls too, control
+ * characters other than tab and line ends, and the annotation marks. The alternatives before it are the places where text
+ * needs one: the flags of England, Scotland and Wales, an emoji's or keycap's style, emoji joined into one, and joiners in
+ * Arabic script and the scripts of India and Sri Lanka (U+0900 to U+0DFF). Each allows one character after a visible one,
+ * or one fixed flag, never a run.
+ */
+const HIDDEN = new RegExp([
+  String.raw`\p{RGI_Emoji_Tag_Sequence}`,
+  String.raw`(?<=\p{ExtPict})[\ufe0e\ufe0f]|\ufe0f(?=\u20e3)`,
+  String.raw`(?<=[\p{ExtPict}\p{EMod}\ufe0f])\u200d(?=\p{ExtPict})`,
+  String.raw`(?<=[\p{scx=Arab}\u0900-\u0dff])[\u200c\u200d]`,
+  String.raw`([[\p{Cc}--[\t\n\r]]\ufff9-\ufffb\p{DI}])`,
+].join("|"), "gv");
+const markHidden = (text: string) => text.replace(HIDDEN, (match, hidden?: string) => hidden ? "?" : match);
 
-/** Where a draft holds such a character, or null. A file that is not text is never shown as if it were. */
-export function hiddenCharacter({ description, files }: SkillUpload): string | null {
-  for (const { path, bytes } of files) {
-    if (HIDDEN.test(path)) return `the file name ${JSON.stringify(path.replace(new RegExp(HIDDEN, "gu"), "?"))}`;
-    const text = path === SKILL_FILE ? Buffer.from(bytes).toString("utf8") : textOf(bytes) ?? "";
-    const line = text.split("\n").findIndex(row => HIDDEN.test(row)) + 1;
-    if (line) return `${path}, line ${line}`;
+/** A draft file without such characters, and how many it had. A file that is not text stays as it is: it is never shown as if it were. */
+export function removeHidden(path: string, bytes: Uint8Array): { bytes: Uint8Array; removed: number } {
+  if (!isTextContent(bytes) && path.split("/").pop() !== SKILL_FILE) return { bytes, removed: 0 };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { bytes, removed: 0 };
   }
-  // YAML can write one as an escape.
-  return HIDDEN.test(description) ? `the description in ${SKILL_FILE}` : null;
+  // Editors may start a file with a byte order mark.
+  const start = text.startsWith("\ufeff") ? 1 : 0;
+  let removed = 0;
+  let rest = text.slice(start);
+  // Removing one can leave a joiner without the character that needed it.
+  for (let found = -1; found !== removed;) {
+    found = removed;
+    rest = rest.replace(HIDDEN, (match, hidden?: string) => hidden ? (removed++, "") : match);
+  }
+  return removed ? { bytes: Buffer.from(text.slice(0, start) + rest), removed } : { bytes, removed };
+}
+
+/** Where a draft holds such a character that Waka does not remove by itself: a file name, or a YAML escape in the description. */
+export function hiddenCharacter({ description, files }: SkillUpload): string | null {
+  for (const { path } of files) {
+    const marked = markHidden(path);
+    if (marked !== path) return `the file name ${JSON.stringify(marked)}`;
+  }
+  return markHidden(description) !== description ? `the description in ${SKILL_FILE}` : null;
 }
 
 /** Everything an admin decides on: the text, the scripts, personal data left in it, and what it would change. */

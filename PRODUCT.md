@@ -21,7 +21,7 @@ OpenWaka is a coworker, not a tool.
 
 ## Navigation Modules
 
-The console opens on Chat (`/chat`). The sidebar has the main modules; Settings swaps the sidebar for the settings list, with "Back to Waka" on top.
+The console opens on Chat (`/chat`). A narrow sidebar has the main modules and stays the same on every page. Settings and Skills add a second column beside it. On a phone the sidebar is a drawer, where the settings list takes its place with "Back to Waka" on top.
 
 Main modules:
 

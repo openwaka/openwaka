@@ -31,7 +31,7 @@ Search by name, email or Slack handle, including full Slack members outside Waka
 
 ## Availability and prerequisites
 
-Manage your team in Settings (the gear beside your name). Use Members for people and roles, Team for settings and admin transfers, and Profile for your teams.
+Manage your team in Settings (at the bottom of the sidebar). Use Members for people and roles, Team for settings and admin transfers, and Profile for your teams.
 
 Waka emails invitations when email is set up. Otherwise, admins share the links privately.
 

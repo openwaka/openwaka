@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 16679ee7f16b
+source: f688300a07e7
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Der Gründer ist Admin, einer muss bleiben. In geprüften internen Chats nach ei
 
 ## Verfügbarkeit und Voraussetzungen
 
-Öffnen Sie die Einstellungen über das Zahnrad neben Ihrem Namen. Unter Mitglieder verwalten Sie Personen und Rollen, unter Team die Einstellungen und Admin-Übergabe, unter Profil Ihre Teams.
+Öffnen Sie die Einstellungen über Optionen unten in der Seitenleiste. Unter Mitglieder verwalten Sie Personen und Rollen, unter Team die Einstellungen und Admin-Übergabe, unter Profil Ihre Teams.
 
 Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Admin den Link und sendet ihn privat.
 

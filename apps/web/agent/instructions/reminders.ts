@@ -48,7 +48,7 @@ export default defineDynamic(async (ctx) => {
     ...(chat.platform === "teams" ? [
       "Microsoft Teams tasks default to the original conversation. Only for an explicit request to post each run as a new message in a Teams channel or group chat, pass teamsRoom to schedule_task, or to update_scheduled_task to move a team task. This always asks for approval and makes a team task. If several places match, ask which one. Never expose installation, tenant, user or thread IDs. " +
       (audience === "direct" ? "Personal tasks default to this private chat." :
-        "This is a shared Teams conversation. Only team tasks are allowed. Tell the requester to check their private chat for approval."),
+        "This is a shared Teams conversation. Only team tasks are allowed."),
     ] : []),
     ...slackGuidance,
   ].join("\n") });

@@ -15,13 +15,13 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
     manifestVersion: "1.25",
-    version: fileConsent ? "1.5.0" : "1.4.7",
+    version: fileConsent ? "1.5.0" : "1.4.8",
     supportsChannelFeatures: "tier1",
     id: packageId ?? appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
     description: {
       short: "Ask Waka, your AI assistant, questions and schedule tasks in Teams.",
-      full: `${teamsAiNotice.en} After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. With consent at installation, Waka verifies channel members in this team and receives messages even without a mention to answer follow-ups for seven days after its last reply. Waka caches up to 20 recent channel posts for 24 hours to understand new questions. Review approvals in your private chat. Attach files or paste images in private chat for Waka to read. Accept a private file offer to save it to OneDrive.`,
+      full: `${teamsAiNotice.en} After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. With consent at installation, Waka verifies channel members in this team and receives messages even without a mention to answer follow-ups for seven days after its last reply. Waka caches up to 20 recent channel posts for 24 hours to understand new questions. Answer your approvals in the internal group chat or channel where you ask, or in your private chat. Attach files or paste images in private chat for Waka to read. Accept a private file offer to save it to OneDrive.`,
     },
     developer: { name: "OpenWaka", websiteUrl: origin, privacyUrl: origin + "/privacy", termsOfUseUrl: origin + "/terms" },
     icons: { color: "color.png", outline: "outline.png" },

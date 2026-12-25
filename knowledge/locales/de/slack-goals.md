@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Microsoft Teams
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: eef29283927e
+source: 88c47922fe59
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Im Web brauchen Sie keine Chat-App. In Teams starten Sie im privaten Chat mit Wa
 ## Verwendung
 
 1. Öffnen Sie **Ziele** und wählen Sie **Neues Ziel**, oder fragen Sie im Hauptchat im Web. Schreiben Sie „Vereinbare bis Ende nächsten Monats zehn Kundengespräche. Zähle nur bestätigte Termine. Nutze höchstens 3.000 Credits.“
-2. Prüfen Sie das gewünschte Ergebnis, die Schritte, die Konten und das Gesamtlimit auf der Karte. Im Web ändern Sie das Limit direkt dort und wählen **Freigeben und starten**. In Slack oder Teams schreiben Sie vor der Freigabe, welches Limit Sie möchten. In Teams kommt die Karte in Ihren privaten Chat. Für andere Änderungen genügt eine Nachricht. Waka beginnt erst nach Ihrer Freigabe.
+2. Prüfen Sie das gewünschte Ergebnis, die Schritte, die Konten und das Gesamtlimit auf der Karte. Im Web ändern Sie das Limit direkt dort und wählen **Freigeben und starten**. In Slack oder Teams schreiben Sie vor der Freigabe, welches Limit Sie möchten. In einem Gruppenchat oder Kanal in Teams können alle die Karte lesen, aber nur Sie können sie freigeben. Für andere Änderungen genügt eine Nachricht. Waka beginnt erst nach Ihrer Freigabe.
 3. Ein Ziel, das Sie mit **Neues Ziel** anlegen, öffnet nach der Freigabe direkt seine Seite. Wenn Sie im Hauptchat im Web oder in Teams starten, folgen Sie nach der Freigabe dem Link von Waka. Über **Ziele** kommen Sie später zurück. Ziele, die auf Sie warten, stehen oben, und das Menü zeigt ihre Anzahl. Slack-Ziele öffnen den ursprünglichen Thread.
 4. Fragen Sie „Welche Schritte sind erledigt?“ oder schreiben Sie „Prüfe am Montag erneut“. Antworten Sie im Chat des Ziels und geben Sie Aktionen über die Schaltflächen der Karte frei. Das geht auch Tage später. In Teams können Sie fragen, wie es um Ihre Ziele steht. In einem Gruppenchat oder Kanal nennt Waka nur Ziele, die Sie dort gestartet haben. Für alles andere öffnen Sie die Seite des Ziels. Schreiben Sie im Web etwas anderes, während eine Karte wartet, wird die Aktion abgelehnt und Waka liest Ihren Text als Grund.
 5. Auf der Zielseite können Sie das Kreditlimit ändern, das Ziel pausieren, fortsetzen oder endgültig beenden. Im Web können Sie auf das, was Waka bei einer Prüfung gefragt hat, nicht antworten, solange das Ziel pausiert ist. Nach dem Fortsetzen ist die Frage wieder da, außer Sie haben inzwischen etwas geschrieben. Ist das Limit erreicht, sagt die Seite das und Sie können es dort erhöhen. Waka stellt das Ergebnis in den Chat. Bei Zielen aus dem Web oder aus Teams können Sie eine E-Mail mit Link erhalten, wenn Waka eine Antwort braucht, automatisch pausiert oder fertig ist. Bei einem Ziel aus Teams erhalten Sie dort auch eine private Nachricht, wenn Waka Sie braucht oder pausiert. Haben Sie gerade den Chat geöffnet oder geantwortet, entfällt beides. Das Ergebnis kommt immer dort an, wo Sie in Teams gestartet haben, und alle dort können es lesen. Ist inzwischen ein Gast dabei, geht es mit einem Hinweis in Ihren privaten Chat.

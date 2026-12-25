@@ -452,6 +452,10 @@ export type ResolvedMessagePrompt = {
   selectedLabel: string | null;
   /** Still open, but the page cannot send an answer until the current reply ends. */
   paused?: boolean;
+  /** Shows what it asks and nothing to decide it with. */
+  readOnly?: boolean;
+  /** The name of whoever decides it, if not the reader. */
+  owner?: string;
 };
 
 /** The request that words written under a prompt answer, as the server names it. A batch card carries it only in its own marker. */

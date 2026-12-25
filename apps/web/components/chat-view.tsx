@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X, type LucideIcon } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -123,7 +123,8 @@ export type ChatParts = {
   waiting: boolean;
   /** Waka went on without a stream to this page. */
   pending: boolean;
-  streaming: boolean;
+  /** The reply that is being written. */
+  writing?: string;
   /** The last message was not sent. */
   failed: boolean;
   /** The cloud browser Waka works in right now. */
@@ -140,10 +141,8 @@ export type ChatParts = {
   choose: (messageId: string, option: ChatPromptOption) => void;
   /** Marks where a reply or a card stands, so its first view is counted. */
   track: (messageId: string) => (node: HTMLDivElement | null) => void;
-  /** One message of Waka's with its card, buttons or sign-in. `readOnly` leaves out what decides a batch card. */
-  reply: (index: number, readOnly?: boolean) => React.ReactNode;
-  /** What a person wrote, with its files. `theirs` is someone else's. */
-  bubble: (message: UIMessage, theirs?: boolean) => React.ReactNode;
+  /** What a person wrote, with its files. */
+  bubble: (message: UIMessage) => React.ReactNode;
 };
 
 /** The message Waka is working on without a stream to this page: after a reload, in another tab or on another device. */
@@ -727,27 +726,11 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     if (messageId === replyId) replyElement.current = node;
     if (messageId === approvalId) approvalElement.current = node;
   };
-  const reply = (index: number, readOnly = false) => {
-    const message = visible[index]!;
-    return (
-      <AssistantText
-        messageId={message.id}
-        orgId={orgId}
-        text={textOf(message)}
-        isAnimating={streaming && message.id === last?.id}
-        resolvedPrompt={resolvedPrompts[index] ?? null}
-        optionsGroupLabel={t("chatResponseOptions")}
-        onSelectOption={(option) => selectPromptOption(message.id, option)}
-        plain={!main}
-        readOnly={readOnly}
-      />
-    );
-  };
-  const bubble = (message: UIMessage, theirs = false) => (
+  const bubble = (message: UIMessage) => (
     <>
-      <UserAttachments files={fileParts(message)} theirs={theirs} />
+      <UserAttachments files={fileParts(message)} theirs={!!authorOf(message)} />
       {textOf(message) ? (
-        <p className={cn("max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-foreground", theirs ? "rounded-bl-xs" : "rounded-br-xs")}>
+        <p className={cn("max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-foreground", authorOf(message) ? "rounded-bl-xs" : "rounded-br-xs")}>
           <UserMessageText text={textOf(message)} knownSkills={knownSkills} models={commands} />
         </p>
       ) : null}
@@ -963,11 +946,14 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     </>
   );
 
+  const parts = {
+    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed, browser,
+    writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
+  };
   if (place) {
     return (
-      <place.Layout messages={visible} prompts={resolvedPrompts} aside={(index) => visibleItems[index]!.aside} waiting={waiting} pending={!!pending} streaming={streaming} failed={sendFailed}
-        browser={browser} drop={closed ? {} : drop} dropping={dropping} composer={composer} attached={attached} blocked={attachments.blocked} draft={draft} setDraft={setDraft} send={send}
-        choose={selectPromptOption} track={track} reply={reply} bubble={bubble} />
+      <place.Layout {...parts} aside={(index) => visibleItems[index]!.aside} drop={closed ? {} : drop} dropping={dropping}
+        composer={composer} attached={attached} blocked={attachments.blocked} draft={draft} setDraft={setDraft} send={send} />
     );
   }
 
@@ -984,48 +970,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
           {sendFailed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
         </div>
       ) : (
-        <Conversation className="min-h-0 flex-1">
-          <ConversationContent className="gap-7 px-0 pt-4 pb-10 md:px-2">
-            {visible.map((message, index) =>
-              message.role === "assistant" ? (
-                <div key={message.id} className="is-assistant flex gap-3.5" ref={track(message.id)}>
-                  <AssistantAvatar />
-                  {reply(index)}
-                </div>
-              ) : isAnswer(message) ? (
-                // The card shows what was clicked. A prompt that is no longer a card gets a line under it.
-                resolvedPrompts.some(item => item?.selectedLabel && item.prompt.options[0]?.answer &&
-                  encodeURIComponent(item.prompt.options[0].answer.interactionId) === parseClickMessage(textOf(message))!.interactionId) ? null : (
-                  <p key={message.id} className="-mt-4 flex items-center gap-1.5 pl-[42px] text-sm text-muted-foreground">
-                    <Check aria-hidden className="size-3.5 shrink-0" />{parseClickMessage(textOf(message))!.label}
-                  </p>
-                )
-              ) : (
-                <div key={message.id} className="is-user flex flex-col items-end gap-1.5">
-                  {bubble(message)}
-                </div>
-              ),
-            )}
-            {waiting ? (
-              <div role="status" className="flex items-center gap-3.5">
-                <AssistantAvatar />
-                <span aria-hidden className="flex h-7 items-center gap-1">
-                  {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
-                </span>
-                <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
-              </div>
-            ) : null}
-            {browser ? (
-              <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
-                {t("browserWatch")}
-              </a>
-            ) : null}
-            {sendFailed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
-          </ConversationContent>
-          {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-background to-transparent" />
-          <ConversationScrollButton aria-label={t("chatScrollToBottom")} className="bottom-3 size-8 border-border bg-card text-foreground shadow-overlay hover:bg-muted" variant="outline" />
-        </Conversation>
+        <ChatMessages {...parts} surface="chat" />
       )}
       {!hasUserTurn && !busy && !draft.trim() && starters.length > 0 ? (
         <section aria-label={t("chatStartersTitle")} className="mb-3 flex flex-col gap-2">
@@ -1051,6 +996,98 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
         </section>
       ) : null}
       {composer}
+    </div>
+  );
+}
+
+/**
+ * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
+ * Waka does right now.
+ */
+export function ChatMessages({ surface, label, messages, prompts, waiting, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
+  Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
+    surface: "chat" | "goal";
+    /** Names a conversation that takes the focus once what had it is gone. */
+    label?: string;
+    /** What stands above the message at this index. One index further, what follows the last. */
+    before?: (index: number) => React.ReactNode;
+    onScroll?: React.UIEventHandler<HTMLElement>;
+    /** What stands below everything else, in line with Waka's words. */
+    children?: React.ReactNode;
+  }) {
+  const { t } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  return (
+    <Conversation className="min-h-0 flex-1 outline-hidden" aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
+      <ConversationContent className="gap-7 px-0 pt-4 pb-10 md:px-2">
+        {messages.map((message, index) => {
+          const above = before?.(index);
+          const prompt = prompts[index] ?? null;
+          const author = authorOf(message);
+          const click = message.role === "user" ? parseClickMessage(textOf(message)) : null;
+          // The card shows what was clicked. A prompt that is no longer a card gets a line under it, as does what someone else chose.
+          const card = click && prompts.find(item => item?.selectedLabel && item.prompt.options[0]?.answer &&
+            encodeURIComponent(item.prompt.options[0].answer.interactionId) === click.interactionId);
+          return (
+            <React.Fragment key={message.id}>
+              {above}
+              {message.role === "assistant" ? (
+                <div className="is-assistant flex gap-3.5" ref={track?.(message.id)}>
+                  <AssistantAvatar />
+                  <AssistantText
+                    messageId={message.id}
+                    orgId={orgId}
+                    text={textOf(message)}
+                    isAnimating={message.id === writing}
+                    resolvedPrompt={prompt}
+                    optionsGroupLabel={t("chatResponseOptions")}
+                    onSelectOption={(option) => choose?.(message.id, option)}
+                    surface={surface}
+                  />
+                </div>
+              ) : click ? card && !(author && card.prompt.kind === "choice") ? null : (
+                <ChatLine>{author ? `${author.name}: ` : null}{click.label}</ChatLine>
+              ) : (
+                <div className={cn("is-user flex flex-col gap-1.5", author ? "items-start" : "items-end")}>
+                  {author ? (
+                    <p className={cn("max-w-[85%] text-[13px] break-words text-muted-foreground", !above && authorOf(messages[index - 1])?.memberId === author.memberId && "sr-only")}>{author.name}</p>
+                  ) : null}
+                  {bubble?.(message)}
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
+        {before?.(messages.length)}
+        {waiting ? (
+          <div role="status" className="flex items-center gap-3.5">
+            <AssistantAvatar />
+            <span aria-hidden className="flex h-7 items-center gap-1">
+              {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
+            </span>
+            <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
+          </div>
+        ) : null}
+        {browser ? (
+          <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            {t("browserWatch")}
+          </a>
+        ) : null}
+        {failed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
+        {children ? <div data-chat-end tabIndex={-1} className="flex flex-col gap-5 pl-[42px] text-[15px] leading-6 break-words outline-hidden">{children}</div> : null}
+      </ConversationContent>
+      {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-background to-transparent" />
+      <ConversationScrollButton aria-label={t("chatScrollToBottom")} className="bottom-3 size-8 border-border bg-card text-foreground shadow-overlay hover:bg-muted" variant="outline" />
+    </Conversation>
+  );
+}
+
+/** Something that happened, as a quiet line under Waka's words: an option someone clicked, or what a goal wrote down. */
+export function ChatLine({ icon: Icon = Check, className, children }: { icon?: LucideIcon; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn("-mt-4 flex gap-1.5 pl-[42px] text-sm text-muted-foreground", className)}>
+      <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0" />{children}
     </div>
   );
 }
@@ -1150,12 +1187,9 @@ function AssistantText({
   resolvedPrompt,
   optionsGroupLabel,
   onSelectOption,
-  plain = false,
-  readOnly = false,
+  surface,
 }: {
-  /** Without the copy button and the room it takes, for a place with its own rows. */
-  plain?: boolean;
-  readOnly?: boolean;
+  surface: "chat" | "goal";
   messageId: string;
   orgId?: string | null;
   text: string;
@@ -1177,7 +1211,7 @@ function AssistantText({
     : null;
   const prose = batch ? batch.intro : approvalCard ? approvalCard.intro : markdown;
   return (
-    <div className={cn("min-w-0 flex-1 text-[15px] text-foreground", plain ? "leading-6" : "pt-[3px] leading-7")}>
+    <div className="min-w-0 flex-1 pt-[3px] text-[15px] leading-7 text-foreground">
       {scheduled ? (
         <p className="mb-1 flex items-center gap-1.5 text-[13px] leading-6 text-muted-foreground">
           <CalendarClock aria-hidden className="size-3.5 shrink-0" strokeWidth={1.7} />
@@ -1190,9 +1224,9 @@ function AssistantText({
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {resolvedPrompt?.prompt.goal ? (
-        <GoalPlanCard surface="chat" plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
+        <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
       ) : batch && resolvedPrompt ? (
-        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} readOnly={readOnly} onSelect={onSelectOption} />
+        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} readOnly={resolvedPrompt.readOnly} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
           heading={approvalCard.heading}
@@ -1200,6 +1234,7 @@ function AssistantText({
           options={resolvedPrompt.prompt.options}
           disabled={resolvedPrompt.disabled}
           paused={resolvedPrompt.paused}
+          readOnly={resolvedPrompt.readOnly}
           selectedLabel={resolvedPrompt.selectedLabel}
           groupLabel={optionsGroupLabel}
           onSelect={onSelectOption}
@@ -1214,7 +1249,7 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
-      {prose && !isAnimating && !signIn && !resolvedPrompt && !submission && !plain ? <ChatCopyReply text={prose} /> : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt && !submission ? <ChatCopyReply text={prose} /> : null}
     </div>
   );
 }
@@ -1392,8 +1427,8 @@ function rawText(message: UIMessage) {
 }
 
 /** Who wrote a message, if it was someone else than the member who reads it. */
-export function authorOf(message: UIMessage) {
-  return (message.metadata as { author?: { memberId: string; name: string } } | undefined)?.author;
+export function authorOf(message?: UIMessage) {
+  return (message?.metadata as { author?: { memberId: string; name: string } } | undefined)?.author;
 }
 
 const timeOf = (message?: UIMessage) => (message?.metadata as { at?: string } | undefined)?.at;

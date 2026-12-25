@@ -24,6 +24,8 @@ export type ChatApprovalCardProps = ChatApprovalChoicesProps & {
   details: readonly string[];
   /** Still open, with its buttons off until the current reply ends. */
   paused?: boolean;
+  /** Shows what the card asks and nothing to decide it with. */
+  readOnly?: boolean;
 };
 
 const BASE_BUTTON =
@@ -114,6 +116,7 @@ export function ChatApprovalCard({
   options,
   disabled,
   paused = false,
+  readOnly = false,
   selectedLabel = null,
   groupLabel,
   onSelect,
@@ -149,11 +152,11 @@ export function ChatApprovalCard({
     >
       <div className="px-4 py-3">
         <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
-        {!settled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
+        {!settled && !scheduled && !readOnly ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
       </div>
-      <div className="border-t border-border px-4 py-3.5">
+      {settled || !readOnly || details.length ? <div className="border-t border-border px-4 py-3.5">
         {details.length > 0 ? (
-          <div data-slot="chat-approval-details" className="mb-3.5 flex flex-col gap-2">
+          <div data-slot="chat-approval-details" className="mb-3.5 flex flex-col gap-2 last:mb-0">
             {details.map((line, index) => (
               <p
                 key={`${index}:${line}`}
@@ -189,7 +192,7 @@ export function ChatApprovalCard({
             ) : null}
             <span>{settledText}</span>
           </div>
-        ) : (
+        ) : readOnly ? null : (
           <ChatApprovalChoices
             options={options}
             disabled={disabled}
@@ -199,7 +202,7 @@ export function ChatApprovalCard({
             className="mt-0"
           />
         )}
-      </div>
+      </div> : null}
     </div>
   );
 }

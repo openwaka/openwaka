@@ -48,6 +48,8 @@ export type GoalDetail = GoalSummary & {
   log?: { at: string; text: string }[];
   result: string | null;
   watches?: GoalWatch[];
+  /** Who the owner offered the goal to. Only those two get it. */
+  offer?: { name: string };
   /** For a goal in Slack: its thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
   slackUrl?: string | null;
   /** Whole credits. Left out while billing is off: no cap applies then. */

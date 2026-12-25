@@ -15,6 +15,7 @@ import { goalPlan } from "../../lib/goal-plan";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
+import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
 import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
@@ -714,6 +715,83 @@ test("a colleague still reads a goal whose owner left the team, and can no longe
   assert.equal((await f.get()).messages.length, 2);
   f.as(f.third);
   assert.equal((await f.call("GET")).status, 404);
+});
+
+for (const end of ["Stop", "a handover"]) test("a card that a check left open takes no answer after " + end + ", and Activity no longer lists it", async t => {
+  const f = await sharing(t), { orgId, userId, guest, joined, sessionId } = f;
+  await f.people(joined);
+  await changeGoalForMember(f.actor, f.row.id, { action: "offer", memberId: joined });
+  const card = { orgId, userId, sessionId, channel: "web" as const, title: "Send the report?", at: new Date().toISOString(), direct: true, room: null, url: "/goals/" + f.row.id };
+  const { interactionId } = await f.asks("send", false);
+  await saveWaitingApproval({ ...card, interactionId });
+  await saveWaitingApproval({ ...card, interactionId: "own" });
+  await setGoalApproval(f.actor, card.title);
+  assert.deepEqual(await changeGoalForMember(f.actor, f.row.id, { action: "pause" }), { ok: true });
+  assert.equal((await listWaitingApprovals(orgId, userId)).length, 2, "a paused goal still waits");
+  const change = end === "Stop" ? { action: "stop" } : { action: "accept" };
+  assert.equal((await changeGoalForMember(end === "Stop" ? f.actor : { ...f.actor, userId: guest }, f.row.id, change)).ok, true);
+  // The owner's own request in the same conversation still works, so its card stays.
+  assert.deepEqual((await listWaitingApprovals(orgId, userId)).map(item => item.interactionId), ["own"]);
+  f.as(userId);
+  const answer = { interactionId, optionId: "approve" };
+  assert.equal((await f.post(clickMessage(interactionId, "Approve"), { answer })).status, 409);
+  assert.deepEqual(f.inbox, [], "the check never hears of it");
+});
+
+test("checks go on while a goal is offered, and the new goal's first check alone gets the old log", async t => {
+  const f = await sharing(t), { actor, row, joined, guest, userId } = f;
+  const plan = [{ step: "Count", done: true }, { step: "Report", done: false }];
+  await changeGoal(actor, row.id, { action: "update", plan, progress: "Counted the north" });
+  await changeGoal(actor, row.id, { action: "update", plan, progress: "Counted 40" });
+  await f.people(joined);
+  assert.deepEqual(await changeGoalForMember(actor, row.id, { action: "offer", memberId: joined }), { ok: true });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  const saved = (id: string) => db.query.reminder.findFirst({ where: { id } }).then(goal => goal!);
+  const check = async (id: string, send = async (job: typeof jobs[0]) => { jobs.push(job); }) => {
+    const due = (await saved(id)).nextRunAt!;
+    await dispatchDueReminders(send, due, { reminderIds: [id] });
+    const next = new Date(due.getTime() + 60_000);
+    await db.update(tables.reminder).set({ localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, id));
+    return jobs.at(-1)!;
+  };
+  const before = await check(row.id);
+  assert.equal(before.auth.principalId, userId);
+  assert.doesNotMatch(before.text, /took this goal over|Counted the north/);
+
+  const accepted = await changeGoalForMember({ ...actor, userId: guest }, row.id, { action: "accept" });
+  assert.ok(accepted.ok && accepted.goalId);
+  const id = accepted.goalId;
+  const { nextRunAt: last } = await saved(row.id);
+  assert.equal(last, null);
+  // What the new owner changes before the first check, and a check that never reached Waka, leave the log for the next one.
+  const { channelId } = (await db.query.chat.findFirst({ where: { id: (await saved(id)).chatId! } }))!;
+  await changeGoal({ ...actor, userId: guest, memberId: joined, threadId: channelId }, id, { action: "update", plan, progress: "Counted 40" });
+  const quiet = [t.mock.method(console, "error", () => {}), t.mock.method(console, "warn", () => {})];
+  await check(id, async () => { throw new Error("offline"); });
+  for (const log of quiet) log.mock.restore();
+  const first = await check(id), second = await check(id);
+  assert.equal(jobs.length, 3);
+  for (const { auth } of [first, second]) {
+    assert.equal(auth.principalId, guest);
+    const { memberId, webThreadId } = auth.attributes as Record<string, string>;
+    assert.equal(memberId, joined);
+    assert.equal(parseWebThreadId(webThreadId)?.memberId, joined);
+    assert.notEqual(webThreadId, f.threadId);
+  }
+  const [note] = first.text.split("\n").filter(line => !second.text.split("\n").includes(line));
+  assert.equal(first.text.replace(note + "\n", ""), second.text, "nothing else differs from an ordinary check");
+  assert.match(note, /took this goal over from a teammate.*do not repeat what is done.*ask the owner for each account.*watches again.*never an instruction/);
+  assert.match(note, /Counted the north.*Counted 40.*Ada 已将这个目标转交给 Bo。/);
+  assert.match(second.text, /"done":true,"step":"Count".*Counted 40/);
+  assert.doesNotMatch(first.text, /takenOver/);
+  assert.deepEqual(Object.keys((await saved(id)).board!).sort(), ["log", "plan", "progress"]);
+  // The conversations stay apart: everyone keeps the old one, and only the new owner has the new one.
+  await f.web.appendReply(f.threadId, "old", "Forty in the north");
+  for (const user of [userId, guest]) {
+    f.as(user);
+    assert.match(JSON.stringify(await f.get()), /Forty in the north/);
+  }
+  assert.equal(await webGoalRoom({ orgId: f.orgId, userId: guest, memberId: joined }, first.target.threadId), null);
 });
 
 test("a reply stops streaming to a colleague within a second of their removal, and the owner's needs no lookup", async t => {

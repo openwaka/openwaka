@@ -36,6 +36,12 @@ Updates follow the usual rules: only the Doc creator or an admin can publish one
 
 Waka can read and export team Docs and send [conversation files](privacy.md#web-chat-history). Managing or deleting Docs, publishing sites with sign-in, setting up sign-ins or new webhooks, and creating standalone scheduled tasks or event triggers are unavailable here. The owner can still attach a supported event source to this goal.
 
+### Handing a goal over
+
+A [handover](scheduled-tasks.md#goals) starts a new goal and never changes the owner of the old one. Whatever Waka read from the old owner's accounts stays in the old conversation, and the old owner still decides who can open it. The new goal runs as the new owner in its own Eve session. It has none of the accounts approved for the old goal, none of its watches, cards or added people, and never its private Teams chat. An approval the old owner gives afterwards does nothing, because that goal has ended.
+
+The criteria, plan, progress and log do cross over. Only someone the owner added, who can already read all of it, can accept. The first check gets the log as a record and is told never to treat it as instructions.
+
 ## Actions that need a member's approval
 
 These calls stop and ask the requester in the chat to approve or decline ([how each chat shows it](channels.md)). A standalone scheduled run cannot request tool approval, so the action is refused and the reply tells the person to ask in chat ([`needsUserApproval`](../apps/web/agent/lib/tool-support.ts)).

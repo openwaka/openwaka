@@ -16,7 +16,7 @@ import goals from "../tools/goal";
 import { scheduledRunTools } from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";
 import { registerAisaAsyncJob, settleAisaAsyncJob } from "./aisa-async-charges";
-import { goalActor, goalMayRun, settleGoal } from "./goals";
+import { goalActor, goalMayRun, postGoalPaused, settleGoal } from "./goals";
 import { failScheduledRun } from "./scheduled-result";
 import { scheduledWrapUp } from "./scheduled-wrap-up";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
@@ -417,6 +417,11 @@ test("losing access pauses the goal and says so once, before and after dispatch"
   assert.equal(await status(), "paused");
   assert.equal(posts.length, 2);
   assert.match(posts[1][2], /已无法在这里使用/);
+  // Nobody else reads a direct message. In a channel, others can start the goal again.
+  assert.ok(posts.every(([, , text]) => !/new thread|新话题/.test(text)));
+  await db.update(tables.chat).set({ channelId: "CPUBLIC:123.456" }).where(eq(tables.chat.id, row.chatId!));
+  for (const reason of ["access", "asked"] as const) await postGoalPaused(row.id, reason);
+  assert.deepEqual(posts.slice(2).map(([, , text]) => /这里的其他人也可以开一个新话题/.test(text)), [true, false]);
 });
 
 test("a team without credits pauses the goal with one notice", async t => {

@@ -213,6 +213,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
 }
 
 function useGoalChange(orgId: string, goalId: string | null, reload: () => Promise<unknown>) {
+  const router = useRouter();
   const { reload: reloadList } = useGoals();
   const [busy, setBusy] = React.useState(false);
   const change = async (...inputs: OrgGoalChange[]): Promise<string | null> => {
@@ -220,7 +221,11 @@ function useGoalChange(orgId: string, goalId: string | null, reload: () => Promi
     let refused: string | null = null;
     for (const input of inputs) {
       const { status, body } = await changeOrgGoal(orgId, goalId!, input);
-      if (status === 200) continue;
+      if (status === 200) {
+        // Whoever takes a goal over goes on in the new one.
+        if (typeof body.goalId === "string") router.push(`/goals/${body.goalId}`);
+        continue;
+      }
       refused = typeof body.error === "string" ? body.error : `HTTP ${status}`;
       break;
     }

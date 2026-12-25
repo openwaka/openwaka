@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { CHARGE_ROW_ID_PREFIX, changeGoal, db, sealChannelSecret, setGoalApproval, startGoal, tables, parseWebThreadId, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, changeGoal, db, sealChannelSecret, setGoalApproval, setGoalPeople, startGoal, tables, parseWebThreadId, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
@@ -438,6 +438,189 @@ test("participants get the conversation independently of team visibility and onl
   w.as(w.ada);
   assert.equal((await w.change(id, people([colleague])))[0], 200);
   assert.equal(sent.length, 2);
+});
+
+/** A web goal of Ada with Bob and Cleo in it, and what the handover mail says. */
+async function shared(t: TestContext) {
+  const w = await workspace(t);
+  const cleo = await makeTestUser();
+  t.after(() => dropTestUsers([cleo]));
+  await makeTestMember(w.orgId, cleo);
+  await db.update(tables.user).set({ name: "Cleo" }).where(eq(tables.user.id, cleo));
+  const [ada, bob, third] = [w.ada, w.bob, cleo].map(id => `m-${w.orgId}-${id}`);
+  const begin = async (title = "Book calls") => {
+    const actor = { app: "web" as const, organizationId: w.orgId, memberId: ada, userId: w.ada, threadId: webConversationThreadId(ada, "goal-" + randomUUID()) };
+    const row = await startGoal(actor, { title, instruction: "Ten confirmed calls", capMicros: BigInt(100 * credit), plan: ["Find people", "Book calls"], visibility: "org" });
+    await setGoalPeople(actor, row.id, [bob, third]);
+    return { actor, row };
+  };
+  const mails: { subject: string; to: string[]; text: string }[] = [];
+  Object.assign(process.env, { RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test" });
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(String(url), "https://api.resend.com/emails");
+    mails.push(JSON.parse(String(init.body)));
+    return Response.json({ id: randomUUID() });
+  });
+  const stored = (id: string) => db.query.reminder.findFirst({ where: { id } }).then(row => row!);
+  const by = async (user: string, id: string, body: unknown) => { w.as(user); return w.change(id, body); };
+  const seen = async (user: string, id: string) => { w.as(user); return (await w.read(id)).goal; };
+  return { ...w, cleo, ids: { ada, bob, cleo: third }, begin, mails, stored, by, seen };
+}
+
+test("an offer changes nothing about the goal, and ends with a decline, a take-back, a removal, the goal or 14 days", async t => {
+  const w = await shared(t), { ids } = w, { row: { id }, actor } = await w.begin();
+  const offer = (memberId: string | null) => ({ action: "offer", memberId });
+  const accept = { action: "accept" };
+  const before = await w.stored(id);
+  const offered = async (name?: string) => {
+    assert.deepEqual(await w.stored(id), before, "the goal and its next check stay as they are");
+    assert.deepEqual((await w.seen(w.ada, id)).offer, name ? { name } : undefined);
+  };
+  const events = captureProductEvents(t);
+  const recorded = async (action: string) => assert.equal((await events.next()).properties.action, action);
+
+  // Only the owner offers, and only to someone who is in the goal.
+  const outside = await makeTestUser();
+  t.after(() => dropTestUsers([outside]));
+  await makeTestMember(w.orgId, outside);
+  for (const memberId of [`m-${w.orgId}-${outside}`, ids.ada, "unknown"]) assert.deepEqual(await w.by(w.ada, id, offer(memberId)), [400, "invalid_input"]);
+  assert.deepEqual(await w.by(w.bob, id, offer(ids.cleo)), [409, "conflict"], "an admin, while the owner is in the team");
+  for (const change of [offer(null), accept]) for (const user of [w.ada, w.bob]) assert.deepEqual(await w.by(user, id, change), [409, "conflict"], "nothing was offered");
+  await offered();
+
+  assert.deepEqual(await w.by(w.ada, id, offer(ids.bob)), [200, undefined]);
+  await recorded("offer");
+  await offered("Bob");
+  assert.deepEqual((await w.seen(w.bob, id)).offer, { name: "Bob" });
+  assert.ok(!("offer" in await w.seen(w.cleo, id)) && !("offer" in await w.seen(outside, id)), "only for the two of them");
+  assert.equal(w.mails.length, 1);
+  assert.equal(w.mails[0].subject, "Ada wants to hand a goal over to you");
+  assert.match(w.mails[0].to[0], /^bob-/);
+  assert.ok(w.mails[0].text.includes("/goals/" + id));
+  for (const user of [w.ada, w.cleo, outside]) assert.deepEqual(await w.by(user, id, accept), [409, "conflict"]);
+  for (const user of [w.cleo, outside]) assert.deepEqual(await w.by(user, id, offer(null)), [409, "conflict"]);
+  await w.by(w.ada, id, { action: "visibility", visibility: "personal" });
+  await recorded("visibility");
+  assert.deepEqual(await w.by(outside, id, accept), [404, "not_found"]);
+  await w.by(w.ada, id, { action: "visibility", visibility: "org" });
+  await recorded("visibility");
+  assert.equal((await w.stored(id)).nextRunAt?.getTime(), before.nextRunAt?.getTime());
+  Object.assign(before, await w.stored(id));
+
+  // Repeating an offer sends no second mail. Another one replaces it.
+  await w.by(w.ada, id, offer(ids.bob));
+  await recorded("offer");
+  assert.equal(w.mails.length, 1);
+  await w.by(w.ada, id, offer(ids.cleo));
+  await recorded("offer");
+  assert.equal(w.mails.length, 2);
+  for (const change of [accept, offer(null)]) assert.deepEqual(await w.by(w.bob, id, change), [409, "conflict"], "the earlier person");
+  await offered("Cleo");
+  const [entry] = await db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: "goal-offer:" + id } });
+  assert.equal(entry.value, ids.cleo);
+  const days = (entry.expiresAt!.getTime() - Date.now()) / 86_400_000;
+  assert.ok(days > 13.9 && days <= 14);
+
+  assert.deepEqual(await w.by(w.cleo, id, offer(null)), [200, undefined]);
+  await recorded("decline");
+  await offered();
+  const again = async () => { await w.by(w.ada, id, offer(ids.bob)); await recorded("offer"); await offered("Bob"); };
+  await again();
+  assert.deepEqual(await w.by(w.ada, id, offer(null)), [200, undefined]);
+  await recorded("take_back");
+  await offered();
+  assert.deepEqual(await w.by(w.bob, id, accept), [409, "conflict"]);
+
+  await again();
+  await db.update(tables.chatStateCache).set({ expiresAt: new Date() }).where(eq(tables.chatStateCache.cacheKey, "goal-offer:" + id));
+  await offered();
+  assert.deepEqual(await w.by(w.bob, id, accept), [409, "conflict"], "after 14 days");
+  await again();
+  for (const memberIds of [[ids.cleo], [ids.cleo, ids.bob]]) {
+    await w.by(w.ada, id, { action: "people", memberIds });
+    await recorded("people");
+    await offered();
+  }
+  assert.deepEqual(await w.by(w.bob, id, accept), [409, "conflict"], "removed, then added again");
+  await again();
+  await db.delete(tables.member).where(eq(tables.member.id, ids.bob));
+  await offered();
+  await makeTestMember(w.orgId, w.bob);
+  await setGoalPeople(actor, id, [ids.bob]);
+  await again();
+  await w.by(w.ada, id, { action: "stop" });
+  assert.deepEqual(await db.query.chatStateCache.findMany({ where: { cacheKey: "goal-offer:" + id } }), [], "the offer ends with the goal");
+  for (const [user, change] of [[w.bob, accept], [w.ada, offer(ids.bob)]] as const) assert.deepEqual(await w.by(user, id, change), [409, "conflict"]);
+  w.as(w.ada);
+  assert.deepEqual(await w.change((await w.goal(w.ada, "Slack", "CSALES")).row.id, offer(ids.bob)), [409, "conflict"], "a Slack goal");
+});
+
+test("accepting ends the old goal and starts one goal of the new owner, with the credits that are left", async t => {
+  const w = await shared(t), { ids } = w, { row, actor } = await w.begin(), { id } = row;
+  const plan = [{ step: "Find people", done: true }, { step: "Book calls", done: false }];
+  await changeGoal(actor, id, { action: "update", plan, progress: "Found 40" });
+  await changeGoal(actor, id, { action: "update", plan, progress: "Booked 2", waitingFor: "Which day?" });
+  await setGoalApproval(actor, "Send the email?");
+  await w.spend(row, 60);
+  const [source] = await db.insert(tables.eventSource).values({ organizationId: w.orgId, kind: "webhook", name: "Orders", webhookAuthMode: "hmac_sha256", webhookSecretSealed: "sealed" }).returning();
+  await db.insert(tables.eventHandler).values({ organizationId: w.orgId, sourceId: source.id, reminderId: id, title: "Orders", instruction: "", createdByUserId: w.ada, match: { status: ["open"] } });
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `goal-grants:${id}:${w.ada}:${actor.threadId}`, value: '["account"]', expiresAt: new Date(Date.now() + 60_000) });
+  await w.by(w.ada, id, { action: "offer", memberId: ids.bob });
+  const old = await w.stored(id);
+
+  w.as(w.bob);
+  // More credits than are left are not B's to take with the goal.
+  const both = await Promise.all([1, 2].map(() => w.change(id, { action: "accept", capCredits: 500 })));
+  assert.deepEqual(both.map(([status]) => status).sort(), [200, 409], "two accepts at the same moment");
+  const mine = await db.query.reminder.findMany({ where: { organizationId: w.orgId, createdByUserId: w.bob }, with: { chat: true } });
+  assert.equal(mine.length, 1);
+  const [next] = mine, { chat } = next;
+  const [entry] = next.board!.log.slice(-1);
+  assert.equal(entry.text, "Ada handed this goal over to Bob.");
+  assert.partialDeepStrictEqual(next, { title: row.title, instruction: row.instruction, status: "active", visibility: "personal", capMicros: BigInt(40 * credit),
+    board: { plan, progress: "Booked 2", log: [...old.board!.log, entry] } });
+  assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(next.board))).sort(), ["log", "plan", "progress", "takenOver"], "nothing that waited for Ada comes along");
+  const wait = next.nextRunAt!.getTime() - Date.now();
+  assert.ok(wait > 0 && wait <= 120_000);
+  assert.equal(chat!.threadRootId, ids.bob);
+  assert.equal(parseWebThreadId(chat!.channelId)?.memberId, ids.bob);
+  assert.match(parseWebThreadId(chat!.channelId)?.conversation ?? "", /^goal-/);
+  assert.deepEqual(await db.query.eventHandler.findMany({ where: { organizationId: w.orgId } }), []);
+  assert.deepEqual(await db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: { like: `goal-%:${next.id}%` } } }), [], "no account is approved");
+
+  const ended = await w.stored(id);
+  assert.deepEqual({ ...ended, updatedAt: null }, { ...old, updatedAt: null, status: "cancelled", nextRunAt: null, scheduleVersion: old.scheduleVersion + 1,
+    board: { ...old.board, log: [...old.board!.log, entry] } }, "as Stop does, with one more line in the log");
+  for (const user of [w.ada, w.bob, w.cleo]) {
+    const goal = await w.seen(user, id);
+    assert.deepEqual([goal.state, goal.conversation, goal.log![0], goal.offer], ["stopped", user === w.ada ? parseWebThreadId(actor.threadId)!.conversation : actor.threadId, entry, undefined]);
+    assert.equal(goal.credits!.used + 40, goal.credits!.cap);
+  }
+  const taken = await w.seen(w.bob, next.id);
+  assert.deepEqual([taken.access, taken.people, taken.log![0], taken.credits], ["owner", [], entry, { used: 0, cap: 40 }]);
+  for (const user of [w.ada, w.cleo]) {
+    w.as(user);
+    assert.equal((await w.read(next.id)).status, 404, "nobody else, until the new owner adds them");
+  }
+});
+
+test("without credits left, taking over needs a new cap and changes nothing before it has one", async t => {
+  const w = await shared(t), { row } = await w.begin();
+  await w.spend(row, 103);
+  await w.by(w.ada, row.id, { action: "offer", memberId: w.ids.bob });
+  const before = await w.stored(row.id);
+  for (const accept of [{ action: "accept" }, { action: "accept" }]) assert.deepEqual(await w.by(w.bob, row.id, accept), [400, "goal_cap_too_low"]);
+  for (const capCredits of [0, -5, 1.5]) assert.deepEqual(await w.by(w.bob, row.id, { action: "accept", capCredits }), [400, "invalid_input"]);
+  assert.deepEqual(await w.stored(row.id), before);
+  assert.deepEqual((await w.seen(w.bob, row.id)).offer, { name: "Bob" });
+  assert.equal((await w.list()).body.goals.length, 1);
+  const events = captureProductEvents(t);
+  const response = await change(new Request("http://localhost", { method: "PATCH", body: JSON.stringify({ action: "accept", capCredits: 50 }) }),
+    { params: Promise.resolve({ orgId: w.orgId, goalId: row.id }) });
+  const { goalId } = await response.json() as { goalId: string };
+  assert.equal((await events.next()).properties.action, "accept");
+  assert.deepEqual((await w.seen(w.bob, goalId)).credits, { used: 0, cap: 50 });
+  assert.equal((await w.stored(row.id)).status, "cancelled");
 });
 
 test("an admin finds every goal that waits longer than a day, and private ones only as numbers next to a name", async t => {

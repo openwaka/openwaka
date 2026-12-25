@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { Plus } from "lucide-react";
 import { cn } from "cn";
 
 import { TeammatePicker } from "@/components/connector-access";
+import { PersonAvatar } from "@/components/person-avatar";
 import { useCredits } from "@/components/starter-reward";
 import {
   AlertDialog,
@@ -111,6 +113,67 @@ function PeopleForm({ people, ended, busy, onClose, onSave }: { people: People; 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
         <Button type="submit" disabled={busy || !changed} focusableWhenDisabled={busy}>{t(saved.length ? "save" : "goalsPeopleShare")}</Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Who takes the goal over, out of the people who already read everything in it. */
+export function GoalHandoverDialog({ open, onClose, ...props }: {
+  open: boolean; people: People; busy: boolean; onClose: () => void; onAdd: () => void; onOffer: (memberId: string) => Promise<string | null>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[420px]">
+        <HandoverForm {...props} onClose={onClose} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HandoverForm({ people, busy, onClose, onAdd, onOffer }: { people: People; busy: boolean; onClose: () => void; onAdd: () => void; onOffer: (memberId: string) => Promise<string | null> }) {
+  const { t } = useLocale();
+  const [chosen, setChosen] = React.useState(people.length === 1 ? people[0]!.memberId : null);
+  const [error, setError] = React.useState<string | null>(null);
+  const name = React.useId();
+  const offer = async (memberId: string) => {
+    const code = await onOffer(memberId);
+    if (code) setError(t(errorCopyKey(code)));
+  };
+  return (
+    <form
+      className="grid min-w-0 gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy && chosen) void offer(chosen);
+      }}
+    >
+      <DialogHeader className="pr-8">
+        <DialogTitle>{t("goalsHandoverTitle")}</DialogTitle>
+        <DialogDescription>{t("goalsHandoverDesc")}</DialogDescription>
+      </DialogHeader>
+      <div className="grid min-w-0 justify-items-start gap-2">
+        {people.length ? (
+          <fieldset disabled={busy} className="max-h-[286px] w-full min-w-0 divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
+            <legend className="sr-only">{t("goalsHandoverTitle")}</legend>
+            {people.map((person) => (
+              <label key={person.memberId} className="relative flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 text-sm transition-colors hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+                <input type="radio" name={name} checked={chosen === person.memberId} onChange={() => setChosen(person.memberId)}
+                  className="size-3 shrink-0 appearance-none rounded-full border-2 border-input-hover outline-none checked:border-4 checked:border-foreground" />
+                <PersonAvatar id={person.name} label={person.name} className="size-7 text-xs" />
+                <span className="min-w-0 break-words">{person.name}</span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        <Button type="button" variant="ghost" size="sm" className="-ml-2 text-muted-foreground hover:text-foreground" disabled={busy} onClick={onAdd}>
+          <Plus aria-hidden />{t("goalsHandoverAdd")}
+        </Button>
+      </div>
+      {error ? <p role="alert" className="text-2sm text-destructive">{error}</p> : null}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
+        <Button type="submit" disabled={busy || !chosen} focusableWhenDisabled={busy}>{t("goalsHandoverOffer")}</Button>
       </DialogFooter>
     </form>
   );

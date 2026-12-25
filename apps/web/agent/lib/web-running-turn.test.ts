@@ -97,7 +97,11 @@ test("history names the message Waka is working on, until its turn waits, ends o
   };
   assert.deepEqual(await stop("detail"), [202, [[sessionId, { turnId }]]], "Stop works from what history reports");
 
+  // Nothing reads the key of an offer again once it ran out, so a settled delivery clears it away.
+  const offers = [["old", -1_000], ["open", 60_000]] as const;
+  await db.insert(tables.chatStateCache).values(offers.map(([id, left]) => ({ keyPrefix: "web", cacheKey: `goal-offer:${sessionId}-${id}`, value: memberId!, expiresAt: new Date(Date.now() + left) })));
   for (const id of ["first", "detail"]) await settle(id, "awaiting-input");
+  assert.deepEqual((await db.query.chatStateCache.findMany({ where: { cacheKey: { like: `goal-offer:${sessionId}-%` } } })).map(row => row.cacheKey), [`goal-offer:${sessionId}-open`]);
   assert.equal((await read()).running, undefined, "the turn waits for the person");
   assert.deepEqual(await stop("detail"), [409, []]);
   // Eve hands a question's answer to the turn as the person's earlier message.

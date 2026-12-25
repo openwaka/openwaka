@@ -1,8 +1,9 @@
-import { billingEnabled, changeVisibleGoal, db, goalChannels, goalSpend, goalSpends, listOwnGoals, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
+import { acceptGoal, billingEnabled, changeVisibleGoal, db, endGoalOffer, goalChannels, goalOffer, goalSpend, goalSpends, listOwnGoals, offerGoal, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
 
+import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
@@ -16,7 +17,15 @@ import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
 
+const handoverSchema = z.union([
+  // Without a person, the owner takes the offer back or the offered person declines.
+  z.strictObject({ action: z.literal("offer"), memberId: z.string().min(1).nullable() }),
+  // A new cap counts only when the old goal has no credits left to pass on.
+  z.strictObject({ action: z.literal("accept"), capCredits: z.number().int().positive().max(1_000_000_000).optional() }),
+]);
+
 const changeSchema = z.union([
+  handoverSchema,
   z.strictObject({ action: z.literal("people"), memberIds: z.array(z.string().min(1)).max(20) }),
   z.strictObject({ action: z.literal("visibility"), visibility: z.enum(["personal", "org"]) }),
   z.strictObject({ action: z.enum(["pause", "resume", "stop"]) }),
@@ -217,6 +226,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   if (!item) return null;
   const { row, threadId, platform } = item;
   const { board } = row;
+  const offer = platform === "web" ? await goalOffer(id) : null;
   const creditUsd = readCreditUsd();
   const shared = {
     ...summaryOf(item, creator!, await peopleOf([item])), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
@@ -229,20 +239,56 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   const own = {
     ...shared, doneWhen: row.instruction,
     log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
+    ...(offer && (shared.mine || offer.memberId === creator!.memberId) && { offer: { name: offer.name } }),
   };
   if (platform === "web") return { ...own, conversation: shared.access === "participant" ? threadId : parseWebThreadId(threadId)?.conversation ?? undefined };
   return { ...own, ...await slackUrl() };
 }
 
 type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_low";
+/** `goalId`: the new goal of the person who took one over. */
+type ChangeResult = { ok: true; goalId?: string } | { ok: false; error: ChangeError };
 
-/** Pause, resume, stop or change the credit cap. The goal service decides; its refusal is named here for the page. */
-export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown): Promise<{ ok: true } | { ok: false; error: ChangeError }> {
+/** Offer a goal to someone in it, end that offer, or take the goal over. */
+async function handOver(actor: OrgActor, creator: Creator, id: string, change: z.infer<typeof handoverSchema>): Promise<ChangeResult> {
+  const [item] = await visibleGoals(creator, id);
+  if (!item) return { ok: false, error: "not_found" };
+  const done = (action: "offer" | "take_back" | "decline" | "accept", goalId?: string) => {
+    captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action });
+    return { ok: true, ...(goalId && { goalId }) } as const;
+  };
+  if (change.action === "accept") {
+    const offer = await goalOffer(id);
+    if (!offer) return { ok: false, error: "conflict" };
+    const { title, instruction, createdByUserId } = item.row, board: GoalRow["board"] = item.row.board;
+    const [entry, postTo] = await Promise.all([
+      handoverEntry(actor.userId, { from: item.name, to: offer.name }, title, instruction),
+      handoverRoom(actor.organizationId, { from: createdByUserId!, to: actor.userId }, board?.postTo),
+    ]);
+    const result = await acceptGoal(creator, id, { entry, postTo,
+      capMicros: change.capCredits === undefined ? undefined : BigInt(creditsToMicros(change.capCredits, readCreditUsd())) });
+    return result.error ? { ok: false, error: result.error } : done("accept", result.id);
+  }
+  if (change.memberId === null) {
+    const result = await endGoalOffer(creator, id);
+    return result.error ? { ok: false, error: result.error } : done(result.by === "owner" ? "take_back" : "decline");
+  }
+  const result = await offerGoal(creator, id, change.memberId);
+  if (result.error) return { ok: false, error: result.error };
+  await bestEffortNotice(() => sendNotice(result.recipients, {
+    kind: "goal_shared", offer: true, owner: result.owner, title: result.title, path: `/goals/${id}`,
+  }));
+  return done("offer");
+}
+
+/** Pause, resume, stop, hand over or change the credit cap. The goal service decides; its refusal is named here for the page. */
+export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown): Promise<ChangeResult> {
   const input = changeSchema.safeParse(body);
   if (!input.success) return { ok: false, error: "invalid_input" };
   const creator = await creatorOf(actor);
   if (!creator) return { ok: false, error: "not_found" };
   const change = input.data;
+  if (change.action === "offer" || change.action === "accept") return handOver(actor, creator, id, change);
   if (change.action === "people") {
     const result = await setGoalPeople(creator, id, change.memberIds);
     if (result.error) return { ok: false, error: result.error };

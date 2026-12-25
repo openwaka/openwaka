@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
 
 const STATUS_OF: Record<string, number> = { not_found: 404, conflict: 409 };
 
-/** Body: { action: "pause" | "resume" | "stop" } or a cap or visibility change. */
+/** Body: { action: "pause" | "resume" | "stop" }, a cap, people or visibility change, or a step of a handover. */
 export async function PATCH(request: Request, { params }: Params) {
   const { orgId, goalId } = await params;
   const ctx = await requireOrgMember(request, orgId);
@@ -29,5 +29,5 @@ export async function PATCH(request: Request, { params }: Params) {
   }
   const result = await changeGoalForMember(ctx.actor, goalId, body);
   if (!result.ok) return json({ error: result.error }, STATUS_OF[result.error] ?? 400);
-  return json({ ok: true });
+  return json(result);
 }

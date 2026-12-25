@@ -39,6 +39,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { requiredByAction, searchResult } from "../lib/connector-search";
 import { formatProviderName } from "../lib/connected-summary";
 import { goalAccounts } from "../lib/goals";
 import { isGoalWake } from "../lib/goal-auth";
@@ -889,10 +890,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         const filtered = activeExternalProviders
           ? found.filter((action) => activeExternalProviders.has(String(action.service)))
           : found;
-        return { actions: filtered.map((action) => {
+        const required = await requiredByAction(team, filtered);
+        return searchResult(filtered.map(({ inputSchema: _input, outputSchema: _output, ...action }) => {
           const matches = visible.filter((account) => account.provider === action.service);
           return { ...action, connected: matches.some(({ status }) => status === "active"), accounts: accountViews(matches, audience) };
-        }) };
+        }), required);
       },
     }),
     connector_list_actions: defineTool({

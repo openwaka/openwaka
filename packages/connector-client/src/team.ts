@@ -122,6 +122,16 @@ export class OomolTeamClient {
     return parseServiceDetail(payload.data);
   }
 
+  /** Every action of a service, each with its input schema. The schemas in MCP search and list results are not documented. */
+  async listActions(service: string, options?: TeamCallOptions): Promise<Record<string, unknown>[]> {
+    const { data } = await this.send(`/v1/actions?service=${encodeURIComponent(service)}`, { method: "GET" }, options);
+    if (!Array.isArray(data)) throw new OomolConnectorError(502, "invalid_response", "Action list was not returned.");
+    return data.flatMap((item) => {
+      const action = asRecord(item);
+      return action ? [action] : [];
+    });
+  }
+
   /**
    * Use JSON-RPC POST /v1/mcp only for search and action metadata. Reject connector_execute_action before sending.
    * Tool failures (isError) throw OomolConnectorError without exposing the key in its message.

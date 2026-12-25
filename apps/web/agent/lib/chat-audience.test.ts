@@ -910,9 +910,14 @@ test("enabled Slack Connect external channels require explicit External opt-in f
   room.external = true;
 
   const baseFetch = globalThis.fetch;
+  const listed: (string | null)[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname === "connector.example.test") {
+      if (url.pathname === "/v1/actions") {
+        listed.push(url.searchParams.get("service"));
+        return Response.json({ success: true, data: [{ id: "shopify.list_orders", inputSchema: { properties: { shop: { type: "string" } }, required: ["shop"] } }] });
+      }
       if (url.pathname.includes("/mcp")) {
         const body = JSON.parse(String(init?.body ?? "{}")) as { params?: { name?: string; arguments?: Record<string, unknown> } };
         const name = body.params?.name;
@@ -923,7 +928,7 @@ test("enabled Slack Connect external channels require explicit External opt-in f
           ? { action: args.actionId === "gmail.list_messages" ? gmailAction : shopifyAction }
           : name === "connector_list_actions"
             ? { actions: args.service === "gmail" ? [gmailAction] : [shopifyAction] }
-            : { actions: [shopifyAction, gmailAction] };
+            : { actions: [shopifyAction, gmailAction, { actionId: "notion.search", service: "notion", operationType: "read" }] };
         return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { structuredContent } }), {
           headers: { "content-type": "application/json" },
         });
@@ -1016,6 +1021,9 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     const search = await assembled.connector_search_actions.execute({ q: "list" }, toolCtx);
     assert.deepEqual(search.actions.map((item: { service: string }) => item.service), ["shopify"]);
     assert.deepEqual(search.actions[0].accounts.map((acc: { name: string }) => acc.name), ["Partner Store"]);
+    assert.equal(search.actions[0].required, "shop: string");
+    assert.equal("notes" in search, false);
+    assert.deepEqual(listed, ["shopify"]);
 
     const executed = await assembled.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx);
     assert.equal(executed.ok, true);

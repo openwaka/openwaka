@@ -195,7 +195,7 @@ The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[servic
 
 | Tool | Does |
 | --- | --- |
-| `connector_search_actions` | Searches the catalog by keyword and reports which accounts the person can use for each hit |
+| `connector_search_actions` | Searches the catalog by keyword and reports which accounts the person can use and which [arguments are required](#required-arguments-and-usage-notes) for each hit |
 | `connector_list_actions` | Lists a service's actions |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write` or `destructive`) |
 | `connector_execute_batch` | Shows one approval for 2–20 outgoing actions or file changes in one GitHub repository on the same service, account and scope. Reports each outcome |
@@ -224,7 +224,16 @@ Rules enforced in code:
 - A missing permission returns the declared action scopes when available and directs the requester to an authorized account or reconnection in Integrations. If the team uses its own OAuth app, an admin first enables the required permission in the service’s connection settings. One of [the account’s managers](#who-can-use-an-account) then reconnects it.
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
-- Results are marked untrusted, and results over 20 KB are offloaded to the sandbox for reading.
+- Results are marked untrusted, and results over 8,000 characters are offloaded to the sandbox for reading.
+
+#### Required arguments and usage notes
+
+[connector-search.ts](../apps/web/agent/lib/connector-search.ts) adds two hints to the hits of `connector_search_actions`:
+
+- **`required`** on an action lists the top-level arguments it cannot run without and their types, such as `pageId: string, properties: object`. When a hit carries no input schema, the schema comes from OOMOL's `GET /v1/actions?service=`. Each process reads that list once per service and keeps the required arguments for an hour. Search waits up to 2 seconds for the lists. If one fails, its hits come back without `required`, nobody is told, and the list is read again after a minute at the earliest. A slow list still serves the next search. A missing `required` therefore does not prove that an action needs nothing.
+- **`notes`** holds a short usage note for each service among the hits that has one, currently Notion. A test checks every action and argument a note names against [connector-note-actions.json](../apps/web/agent/lib/connector-note-actions.json). Update that list from the service's catalog when its actions change.
+
+Full schemas never reach the model through search; `connector_get_action` returns them. If the result would exceed the 8,000 characters shown inline, the notes are dropped first and `required` second. In a room with outsiders, hits of services the room cannot use are removed first, so neither hint mentions them.
 
 ## Custom REST APIs
 

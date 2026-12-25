@@ -20,6 +20,8 @@ import { logOomolFailure } from "../../lib/upstream-events";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { conversationKey, suggestedBudgetMicros } from "./aisa-budget";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
+import noteActions from "./connector-note-actions.json";
+import { USAGE_NOTES } from "./connector-search";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
 import { CALL_FAILED, record } from "./tool-support";
@@ -67,6 +69,104 @@ function assertSavedRows(summary: unknown, files: Map<string, string>, folder: s
   assert.match(String(view.hint), /Python or jq.*openpyxl/);
   assert.ok(JSON.stringify(view).length < 1_000);
 }
+
+test("action search adds required arguments and usage notes without risking the hits", async t => {
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Search", slug: organizationId });
+  const me = await member(organizationId);
+  const schema = {
+    type: "object", required: ["pageId", "properties", "rows", "size", "title", "loose"], properties: {
+      pageId: { type: "string" }, properties: { type: "object" }, rows: { type: "array", items: { type: ["string", "number"] } },
+      size: { anyOf: [{ type: "integer" }, { type: "null" }] }, title: { type: ["string", "null"] }, loose: {}, icon: { type: "object" },
+    },
+  };
+  const required = "pageId: string, properties: object, rows: (string|number)[], size: integer, title: string, loose: any";
+  let hits: Record<string, unknown>[] = [];
+  const listed: string[] = [];
+  const lists: Record<string, () => Response | Promise<Response>> = {};
+  t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
+    const url = new URL(input);
+    if (url.pathname === "/v1/mcp") return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { actions: hits } } });
+    assert.equal(url.pathname, "/v1/actions");
+    assert.equal(new Headers(options.headers).get("authorization"), "Bearer team-key");
+    const service = url.searchParams.get("service")!;
+    listed.push(service);
+    return lists[service]();
+  });
+  const list = (...ids: string[]) => () => Response.json({ success: true, data: ids.map(id => ({ id, inputSchema: schema })) });
+  const hit = (actionId: string, extra = {}) => ({ actionId, service: actionId.split(".")[0], description: "Does it.", ...extra });
+  const tools = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "team-key", OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" }, context(me).session)!;
+  const search = async (...actions: Record<string, unknown>[]) => {
+    hits = actions;
+    const result = await tools.connector_search_actions.execute({ q: "page" }, context(me));
+    assert.ok("actions" in result);
+    assert.deepEqual(result.actions.map(action => (action as Record<string, unknown>).actionId), actions.map(action => action.actionId));
+    return { ...result, required: result.actions.map(action => action.required) };
+  };
+
+  await t.test("arguments come from the service's action list, read once, and a note appears once per service", async () => {
+    lists.notion = list("notion.update_page");
+    lists.wiki = list("wiki.edit");
+    for (let i = 0; i < 2; i++) {
+      const result = await search(hit("notion.update_page"), hit("notion.new_action"), hit("wiki.edit"));
+      assert.deepEqual(result.required, [required, undefined, required]);
+      assert.deepEqual(result.notes, USAGE_NOTES);
+    }
+    assert.deepEqual(listed.splice(0).sort(), ["notion", "wiki"]);
+    assert.equal((await search(hit("wiki.edit"))).notes, undefined);
+  });
+
+  await t.test("a schema in the search result is used and never shown", async () => {
+    const result = await search(hit("inline.edit", { inputSchema: schema, outputSchema: schema }), hit("inline.list", { inputSchema: { type: "object" } }));
+    assert.deepEqual(result.required, [required, undefined]);
+    assert.doesNotMatch(JSON.stringify(result), /Schema/);
+    assert.deepEqual(listed, []);
+  });
+
+  await t.test("a failed or slow list leaves out only its own arguments", async () => {
+    lists.failing = () => Response.json({ success: false, errorCode: "provider_error" }, { status: 502 });
+    lists.malformed = () => Response.json({ success: true });
+    let answer: (response: Response) => void = () => {};
+    lists.slow = () => new Promise(resolve => { answer = resolve; });
+    lists.quick = list("quick.edit");
+    const actions = [hit("failing.edit"), hit("malformed.edit"), hit("slow.edit"), hit("quick.edit")];
+    const started = Date.now();
+    assert.deepEqual((await search(...actions)).required, [undefined, undefined, undefined, required]);
+    assert.ok(Date.now() - started < 5_000);
+    answer(list("slow.edit")());
+    assert.deepEqual((await search(...actions)).required, [undefined, undefined, required, required]);
+    assert.deepEqual(listed.splice(0).sort(), ["failing", "malformed", "quick", "slow"]);
+  });
+
+  await t.test("near the inline limit the note goes first, then the arguments, never a hit", async () => {
+    const sized = async (left: number) => {
+      const plain = { actions: [{ ...hit("notion.update_page", { description: "" }), connected: false, accounts: [] }] };
+      const result = await search(hit("notion.update_page", { description: "x".repeat(8_000 - JSON.stringify(plain).length - left) }));
+      return [Boolean(result.notes), Boolean(result.required[0])];
+    };
+    const extra = JSON.stringify({ required }).length - 1, note = JSON.stringify({ notes: USAGE_NOTES }).length - 1;
+    assert.deepEqual(await sized(extra + note), [true, true]);
+    assert.deepEqual(await sized(extra + note - 1), [false, true]);
+    assert.deepEqual(await sized(extra), [false, true]);
+    assert.deepEqual(await sized(extra - 1), [false, false]);
+    assert.deepEqual(await sized(-1), [false, false]);
+  });
+});
+
+test("usage notes name only actions and arguments their service has", () => {
+  for (const [service, note] of Object.entries(USAGE_NOTES)) {
+    const actions: Record<string, string[]> = noteActions[service as keyof typeof noteActions];
+    for (const line of note.split("\n")) {
+      const names = [...line.matchAll(/`([^`]+)`/g)].map(([, name]) => name);
+      const used = names.filter(name => name.startsWith(service + "."));
+      assert.ok(used.length, `Name the action in: ${line}`);
+      for (const name of used) assert.ok(actions[name], `${name} is not an action`);
+      for (const name of names.filter(name => !used.includes(name))) {
+        assert.ok(used.some(action => actions[action].includes(name)), `${name} is not an argument of ${used.join(" or ")}`);
+      }
+    }
+  }
+});
 
 test("connector_manage_account binds one rename confirmation to the requester and the whole plan", async t => {
   const organizationId = randomUUID();

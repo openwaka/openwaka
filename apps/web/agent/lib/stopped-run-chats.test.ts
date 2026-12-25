@@ -76,7 +76,7 @@ before(async () => {
   Object.defineProperty(WhatsAppApiError, Symbol.hasInstance, { value: (error?: Error) => error?.name === WhatsAppApiError.name });
   globalThis.fetch = apps as typeof fetch;
   Object.assign(process.env, {
-    BETTER_AUTH_URL: "https://waka.example", BETTER_AUTH_SECRET: "fixture", CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_RESUME_RUNS: orgId,
+    BETTER_AUTH_URL: "https://waka.example", BETTER_AUTH_SECRET: "fixture", CHANNEL_SECRET_KEY: randomUUID(),
     TELEGRAM_BOT_TOKEN: "123:test",
     WHATSAPP_PHONE_NUMBER_ID: PHONE, WHATSAPP_DISPLAY_NUMBER: "15550001111", WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "secret",
     WHATSAPP_VERIFY_TOKEN: "test", WHATSAPP_SCHEDULED_TEMPLATE: "scheduled_task_ready", WHATSAPP_AI_REGION_RESTRICTION: "false", WHATSAPP_API_URL: graph,
@@ -309,7 +309,7 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     assert.deepEqual(Reflect.get(await app(name), "adapter").preserveAuthAttributes, ["continuedRun"]);
   });
 
-  test(`${name}: a later finished result settles the task's notice, an unfinished one offers a reply, and the flag controls it`, async () => {
+  test(`${name}: a later finished result settles the task's notice, and an unfinished one offers a reply`, async () => {
     const { say, run } = conversation(name);
     const stopped = await run();
     await stopped.fail();
@@ -321,18 +321,6 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
 
     assert.match(await (await run("org")).report("The stock file is missing.", "partial"), /The stock file is missing\.[\s\S]*The person who created the automation can continue it by replying here\./);
     assert.match(background(await say(ana, "Here is the link"))!, /Why it stopped: partial/);
-
-    await (await run()).fail();
-    process.env.WAKA_FLAG_RESUME_RUNS = "";
-    try {
-      assert.equal(background(await say(ana, "continue")), undefined);
-      const text = await (await run()).fail();
-      assert.match(text, /View this run/);
-      assert.doesNotMatch(text, /continue it/);
-    } finally {
-      process.env.WAKA_FLAG_RESUME_RUNS = orgId;
-    }
-    await say(ana, "continue"); // Uses the notice that is left.
   });
 }
 

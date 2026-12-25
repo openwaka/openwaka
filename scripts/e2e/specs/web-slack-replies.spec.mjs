@@ -244,7 +244,7 @@ test("The creator of a task continues a stopped run by replying under its messag
   try {
     const env = {
       ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId,
-      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WAKA_FLAG_RESUME_RUNS: team.id, WHATSAPP_ACCESS_TOKEN: "",
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "",
     };
     // Reuse the other Slack tests' process names, so no new Next.js type paths are generated.
     eve = await t.stack.startEve("slack", env);

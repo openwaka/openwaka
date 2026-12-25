@@ -65,7 +65,7 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
     web = await t.stack.startWeb("web-continue-run", {
       ...stackEnv, ...t.posthog.env, WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`, WAKA_MODEL: modelId,
-      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", RESEND_API_KEY: "", WAKA_FLAG_RESUME_RUNS: "1",
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", RESEND_API_KEY: "",
     }, { cleanEnv: true });
 
     const [chat, task] = [randomUUID(), randomUUID()];

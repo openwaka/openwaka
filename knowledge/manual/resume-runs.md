@@ -4,7 +4,7 @@ title: Continue a stopped automation
 summary: Pick up an automation on a schedule that stopped part-way, on its run page or by replying to its message in your chat app. Who can do it and for how long.
 category: automations
 visibility: public
-status: beta
+status: shipped
 coversTools: []
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]

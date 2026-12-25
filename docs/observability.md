@@ -30,8 +30,6 @@ The [Slack goals](scheduled-tasks.md#slack-goals) flag `slack-goals` defaults to
 
 The [Activity page](channels.md#activity-page) flag `activity` defaults to off and uses only `team.id`. It shows **Activity** in the console menu.
 
-The [stopped runs](scheduled-tasks.md#continuing-a-stopped-run) flag `resume-runs` defaults to off and uses only `team.id`. While it is off, no steps of stopped runs are saved, nothing offers to continue one and a reply to a notice is an ordinary message. Records saved earlier expire after 7 days.
-
 The [skill submissions](skills.md#a-members-draft) flag `skill-submissions` defaults to off and uses only `team.id`. While it is off, a member cannot submit a skill draft. Admins can still decide the drafts that already wait.
 
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.

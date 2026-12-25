@@ -3099,7 +3099,6 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   await db.insert(tables.user).values({ id: bobId, name: "Bob", email: bobId + "@example.test", emailVerified: true });
   await db.insert(tables.member).values({ id: `m-${orgId}-${bobId}`, organizationId: orgId, userId: bobId, role: "admin" });
   t.after(() => dropTestUsers([bobId]));
-  process.env.WAKA_FLAG_RESUME_RUNS = orgId;
   const { teamId } = makeContext("CPUBLIC").channel.metadata;
   const connection = await db.query.slackConnection.findFirst({ where: { slackTeamId: teamId } }).then(requireRow);
   const directory = globalThis.fetch;
@@ -3268,13 +3267,4 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   await stop("CPUBLIC", laterRoot, "org");
   await deliver(false);
   assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "another task finished");
-
-  // With the flag off a notice names only the link, and an older one continues nothing.
-  const offRoot = slackTs(Date.now() - 3_000);
-  await stop("CPUBLIC", offRoot, "org");
-  process.env.WAKA_FLAG_RESUME_RUNS = "";
-  const off = await reply("CPUBLIC", offRoot, "USENDER", "continue");
-  assert.equal(off.options.context, undefined);
-  assert.equal(off.options.auth.attributes.continuedRun, undefined);
-  assert.doesNotMatch(await stop("CPUBLIC", slackTs(Date.now() - 2_000), "org"), /continue it/);
 });

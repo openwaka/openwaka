@@ -518,6 +518,19 @@ test("goals: from the first sentence to the result", async (t) => {
     readOn();
     await t.waitFor(async () => await asking() === "Let me,Noted: Let me,Is 40", { message: "the question under the reply" });
     await page.unroute(address);
+    // The same words from an earlier wait do not count as asked.
+    await board(goalId, { waitingFor: "Noted: Let me think", waitingSince: hours(0.1) });
+    await page.reload();
+    await t.waitFor(async () => await asking() === "Let me,Noted: Let me,Noted: Let me", { message: "the question asked again" });
+    // Nor is it said twice when Waka asked in its own words.
+    await board(goalId, { waitingFor: "Is 40 minutes fine?", waitingSince: hours(0) });
+    await box.fill("Let me ask: Saturday or Sunday?");
+    await box.press("Enter");
+    await t.waitFor(async () => await asking() === "Let me,Noted: Let me,Let me,Noted: Let me", { message: "one question, in Waka's words" });
+    await page.reload();
+    await chat.getByText("Noted: Let me ask").waitFor({ timeout: 30_000 });
+    t.assert.equal(await asking(), "Let me,Noted: Let me,Let me,Noted: Let me");
+    await board(goalId, { waitingFor: "Is 40 minutes fine?", waitingSince: hours(-1) });
     await teammate.goto(web.url + "/goals");
     const shared = teammate.getByRole("region", { name: "Team" }).getByRole("link", { name: new RegExp(PLAN.title) });
     await shared.waitFor({ timeout: 30_000 });

@@ -256,8 +256,14 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 
   /** What the goal waits for, unless its card is open here. */
   const asked = goal?.state === "waiting" && openPrompt < 0 ? goal.waitingFor ?? "" : "";
-  const saidIn = (text: string) => messages.findLastIndex((message) => message.role === "assistant" && plain(textOf(message)).includes(text));
-  const askedIn = asked ? saidIn(headline(asked, locale)) : -1;
+  const sentAt = (message: UIMessage) => Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "") || now;
+  // The message that asks it. Waka asks in its own words, seldom in those it saved, so any question in its last message counts.
+  // A goal can ask the same again every week: one from before this wait does not. The two are saved seconds apart.
+  const last = messages.findLastIndex(({ role }) => role === "assistant"), waitsFrom = Date.parse(goal?.waitingSince ?? "") - 60_000;
+  const askedIn = asked ? messages.findLastIndex((message, index) => {
+    const text = plain(textOf(message));
+    return message.role === "assistant" && !(sentAt(message) < waitsFrom) && (text.includes(headline(asked, locale)) || index === last && /？|\?(?!\S*[\w=])/.test(text));
+  }) : -1;
   /** Someone the owner chose may answer what a check asks. Anything else waits for the owner, and Waka reads their words after that. */
   const mayAnswer = !owner || (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (askedIn < 0 || asksInCheck(askedIn)));
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
@@ -266,7 +272,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const written: GoalLine[] = [...goal?.log ?? []].reverse().map(({ at, text }) => ({ at: Date.parse(at), text }));
   // Finishing writes down a short copy of the result, which stands here itself.
   if (goal?.result) written.pop();
-  const shown = messages.map((message, index): { message: UIMessage; prompt: ResolvedMessagePrompt | null; at: number } => ({ message, prompt: prompts[index] ?? null, at: Date.parse((message.metadata as { at?: string } | undefined)?.at ?? "") || now }));
+  const shown = messages.map((message, index): { message: UIMessage; prompt: ResolvedMessagePrompt | null; at: number } => ({ message, prompt: prompts[index] ?? null, at: sentAt(message) }));
   const say = (index: number, text: string, at: number) => {
     shown.splice(index, 0, { message: { id: "goal", role: "assistant", parts: [{ type: "text", text }] }, prompt: null, at });
   };
@@ -276,7 +282,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     const next = shown.findIndex(({ message, at }) => message.role === "user" && at > over);
     let end = next < 0 ? shown.length : next;
     const result = goal.result ?? (report ? goal.progress : null);
-    if (result && !messages.some(({ id }) => id.endsWith(":result")) && saidIn(plain(result)) < 0) say(end++, result, over);
+    if (result && !messages.some((message) => message.id.endsWith(":result") || message.role === "assistant" && plain(textOf(message)).includes(plain(result)))) say(end++, result, over);
     const done = goal.state === "done", time = dateLabel(over, timeZone, locale);
     written.push({ at: Math.max(over, ...shown.slice(0, end).map(({ at }) => at)), end: true, text: goal.credits
       ? t(done ? "goalsDoneUsed" : "goalsStoppedUsed", { time, used: credits(goal.credits.used) }) : t(done ? "goalsDoneOn" : "goalsStoppedOn", { time }) });

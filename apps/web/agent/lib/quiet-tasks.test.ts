@@ -11,6 +11,7 @@ import { claimQuestion, pruneQuietTasks, readQuietTask, recordDocOpened } from "
 import { answerQuietQuestion } from "./quiet-question";
 import { finishScheduledRun, recordToolUse, scheduledDeliveryParts, unfinishedRunLine } from "./scheduled-result";
 import { dispatchDueReminders } from "./scheduled-run";
+import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
 import { recordSlackInboundEvent } from "./slack-thread-cache";
 import { loadWebChannel } from "./web-channel-fixture";
@@ -22,7 +23,7 @@ const DAY = 86_400_000;
 const EVERY_DAY: Schedule = { kind: "weekly", minuteOfDay: 9 * 60, weekdays: [1, 2, 3, 4, 5, 6, 7] };
 const LINE = /\n\nI didn’t hear back, so this now runs once a week\. \[Change it back\]\(\S+\/reminders\/[\w-]+\?org=[\w-]+\)$/;
 
-type Post = { channel: string; text: string; blocks?: { elements?: { action_id: string; value: string }[] }[] };
+type Post = { channel: string; text: string; blocks?: { text?: { type: string; text: string }; elements?: { action_id: string; value: string }[] }[] };
 type Run = { tool?: boolean; text?: string; failed?: boolean };
 
 /** A Slack workspace whose member created a task on 1 September, and a scheduler that runs it at simulated times. */
@@ -109,6 +110,9 @@ test("a daily task nobody reacts to asks its creator once, then runs once a week
   assert.deepEqual(item.posts.map(post => [post.channel, post.text]), [["DCREATOR",
     "“Sales digest” has run 7 times since 1 Sept, and I can’t tell whether anyone reads it. Should it stay as it is? If I don’t hear back by 15 Sept, I’ll run it once a week."]]);
   assert.deepEqual(item.posts[0]!.blocks?.[1]?.elements?.map(button => button.action_id), ["waka_quiet_keep", "waka_quiet_pause"]);
+  const section = item.posts[0]!.blocks?.[0]?.text;
+  assert.equal(section?.type, "mrkdwn");
+  assert.match(section.text, new RegExp(`^“<https?://[^|]+/reminders/${item.task.id}\\?org=${item.actor.organizationId}\\|Sales digest>” has run 7 times`));
   assert.equal(item.runs.at(-1)!.at, slot.toISOString(), "the run goes ahead");
   assert.equal((await item.detail()).weeklyFrom, "2026-09-15T09:00:05.000Z");
 
@@ -125,6 +129,16 @@ test("a daily task nobody reacts to asks its creator once, then runs once a week
   assert.equal((await item.reload()).status, "active");
   assert.equal((await item.detail()).nextRunAt, "2026-10-06T09:00:00.000Z");
   assert.equal((await listRemindersForOrg(item.actor)).items[0]!.nextRunAt, "2026-10-06T09:00:00.000Z");
+});
+
+test("a creator Waka knows only from Slack gets the question without a link to a page they cannot open", async t => {
+  const item = await setup(t);
+  const { slackTeamId } = (await db.query.slackConnection.findFirst({ where: { organizationId: item.orgId } }))!;
+  await db.update(tables.user).set({ email: placeholderEmail(slackTeamId, "USENDER"), emailVerified: false }).where(eq(tables.user.id, item.userId));
+  await ensureChat({ organizationId: item.orgId, platform: "slack", channelId: "DCREATOR", threadRootId: item.memberId, chatType: "p2p" });
+  await item.until("2026-09-08T09:00:00Z");
+  assert.equal(item.posts.length, 1);
+  assert.deepEqual(item.posts[0]!.blocks?.[0]?.text, { type: "plain_text", text: item.posts[0]!.text, emoji: false });
 });
 
 test("an hourly and a weekday task also go to once a week, at the same local time across a clock change", async t => {

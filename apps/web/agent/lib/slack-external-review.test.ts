@@ -1150,7 +1150,7 @@ test("an admin can post a Slack Connect draft and switch the channel to direct p
   const notice = f.all("chat.postMessage").at(-1)!;
   assert.equal(notice.channel, "DPREVIEW");
   assert.match(notice.text, /^Posted\. From now on Waka replies in <#CROOM> directly/);
-  assert.match(notice.text, /<https:\/\/waka\.example\.test\/channels\|Chat apps>\.$/);
+  assert.match(notice.text, new RegExp(`<https://waka\\.example\\.test/channels\\?org=${f.orgId}\\|Chat apps>\\.$`));
 });
 
 test("a channel setting that could not be saved still links to the page that changes it", async t => {
@@ -1162,7 +1162,7 @@ test("a channel setting that could not be saved still links to the page that cha
   await f.reply("Draft");
   t.mock.method(db, "transaction", async () => { throw new Error("unavailable"); });
   await (await f.click(postAuto)).finished;
-  assert.match(f.all("chat.postMessage").at(-1)!.text, /didn't change.*<https:\/\/waka\.example\.test\/channels\|Chat apps>/);
+  assert.match(f.all("chat.postMessage").at(-1)!.text, new RegExp(`didn't change.*<https://waka\\.example\\.test/channels\\?org=${f.orgId}\\|Chat apps>`));
 });
 
 test("a member demoted before clicking still posts the draft but keeps the review setting", async t => {

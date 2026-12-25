@@ -12,8 +12,8 @@ import { docReaderPath } from "../../lib/doc-path";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import type { Locale } from "../../lib/locale";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { appBaseURL } from "../../lib/auth/origin";
 import { resolveSlackChannelPolicy, saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
+import { consoleUrl } from "../../lib/org-link";
 import { resolveSlackBotToken, slackConnectionForTeam } from "../../lib/slack-connection";
 import { saveWaitingApproval, SLACK_REVIEW_SESSION } from "../../lib/waiting-approvals";
 import type { SlackReviewRecipient } from "./chat-audience";
@@ -483,8 +483,7 @@ export async function directPostingOffer(review: ReviewedChannel, botToken: stri
 
 async function enableDirectPosting(review: Review, api: SlackApi) {
   const labels = copy[review.locale];
-  const base = appBaseURL()?.replace(/\/+$/, "");
-  const settings = base && `${base}/channels`;
+  const settings = consoleUrl("/channels", review.orgId);
   let text = labels.autoFailed(settings);
   try {
     const policy = await resolveSlackChannelPolicy(review.orgId, review.teamId, review.channelId);

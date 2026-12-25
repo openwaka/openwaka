@@ -86,21 +86,21 @@ export const SLACK_EXTERNAL_NOTICE = {
 };
 
 /** What a team member can do while Waka is paused in external channels. Everyone else gets `SLACK_REFUSAL.outside`. */
-export const SLACK_PAUSED: Record<Locale, { admin(settings?: string): string; member(admins: string): string }> = {
+export const SLACK_PAUSED: Record<Locale, { admin(settings: string): string; member(admins: string): string }> = {
   en: {
-    admin: settings => `You can turn it back on in ${settings ? `<${settings}|Chat apps>` : "Chat apps"} → Slack.`,
+    admin: settings => `You can turn it back on in <${settings}|Chat apps> → Slack.`,
     member: admins => `Ask ${admins ? `an admin (${admins})` : "a team admin"} to turn it back on.`,
   },
   zh: {
-    admin: settings => `你可以在${settings ? ` <${settings}|聊天应用> ` : "聊天应用 "}→ Slack 里重新开启。`,
+    admin: settings => `你可以在 <${settings}|聊天应用> → Slack 里重新开启。`,
     member: admins => `请找${admins ? `管理员（${admins}）` : "团队管理员"}重新开启。`,
   },
   "pt-BR": {
-    admin: settings => `Você pode reativá-la em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"} → Slack.`,
+    admin: settings => `Você pode reativá-la em <${settings}|Apps de mensagem> → Slack.`,
     member: admins => `Peça a um admin${admins ? ` (${admins})` : " da equipe"} para reativá-la.`,
   },
   de: {
-    admin: settings => `Sie können Waka unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"} → Slack wieder einschalten.`,
+    admin: settings => `Sie können Waka unter <${settings}|Chat-Apps> → Slack wieder einschalten.`,
     member: admins => `Bitten Sie ${admins ? `einen Admin (${admins})` : "einen Team-Admin"}, Waka wieder einzuschalten.`,
   },
 };

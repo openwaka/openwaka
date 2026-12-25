@@ -1,8 +1,7 @@
 import { boundRow, db, goalFailures, readParts, scheduledTriggerOf, tables, type MessagePart, type ScheduledTaskOutcome, whereSql } from "@waka/db";
 import { sql } from "drizzle-orm";
-import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale } from "../../lib/locale";
-import { withOrg } from "../../lib/org-link";
+import { consoleUrl } from "../../lib/org-link";
 import { runPath } from "../../lib/run-link";
 import { ranWeekly } from "../../lib/quiet-tasks";
 import { keepStoppedRun } from "./stopped-run";
@@ -204,7 +203,7 @@ export const undelivered = (reason: string) => /_send_failed\b/.test(reason);
 
 /** The link as the last lines of a chat message. */
 function linkLine({ label, path, hint, organizationId }: RunLink, markdown: boolean) {
-  const url = new URL(withOrg(path, organizationId), authBaseURL()).href;
+  const url = consoleUrl(path, organizationId);
   return "\n\n" + (hint ? hint + " " : "") + (markdown ? `[${label}](${url})` : `${label}: ${url}`);
 }
 

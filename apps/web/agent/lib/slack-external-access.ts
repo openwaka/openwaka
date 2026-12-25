@@ -4,9 +4,9 @@ import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { appBaseURL } from "../../lib/auth/origin";
 import { isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import type { Locale } from "../../lib/locale";
+import { consoleUrl } from "../../lib/org-link";
 import { resolveSlackChannelPolicy, saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
 import { slackHistoryLimits } from "../../lib/slack-config";
 import { stripSlackBotMention } from "./approval-ux";
@@ -58,9 +58,8 @@ export async function slackPausedNotice(orgId: string, locale: Locale, userId: s
   const next = SLACK_PAUSED[locale];
   const member = userId && await db.query.member.findFirst({ where: { organizationId: orgId, userId }, columns: { role: true } });
   if (!member) return SLACK_REFUSAL.outside[locale];
-  const base = appBaseURL()?.replace(/\/+$/, "");
   return notice.paused[locale] + (locale === "zh" ? "" : " ") +
-    (isOrgAdminRole(member.role) ? next.admin(base && `${base}/channels`) : next.member(await adminNames(orgId)));
+    (isOrgAdminRole(member.role) ? next.admin(consoleUrl("/channels", orgId)) : next.member(await adminNames(orgId)));
 }
 
 const ON = "waka_external_on";

@@ -111,10 +111,10 @@ export function UsageViews({ usage, format, view, onView }: {
       ) : null}
       <TabsContent value="activity"><Activity rows={usage.recentActivity} format={format} /></TabsContent>
       <TabsContent value="routines">
-        <Breakdown title={copy.byTask} format={format} total={total} empty={copy.emptyTasks} rows={usage.byTask.map(task => ({
-          key: task.reminderId ?? "", label: task.reminderId ? task.title : copy.hiddenTasks,
-          totalMicros: task.totalMicros, count: task.runCount,
-        }))} />
+        <Breakdown title={copy.byTask} format={format} total={total} empty={copy.emptyTasks} rows={usage.byTask.map(task => {
+          const id = task.reminderId ?? task.handlerId;
+          return { key: id ?? "", label: id ? task.title : copy.hiddenTasks, totalMicros: task.totalMicros, count: task.runCount };
+        })} />
       </TabsContent>
     </Tabs>
   );

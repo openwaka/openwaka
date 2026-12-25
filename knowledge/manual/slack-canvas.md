@@ -28,7 +28,7 @@ Ask in a [Slack](channel-slack.md) chat with only verified members of your team.
 ## Limits and boundaries
 
 - You and Waka both need access. Waka can edit only if you can. In a channel or group DM, the canvas must also be visible there. Share it there or ask in a DM.
-- Waka cannot edit a canvas shared with another company. Canvas requests are unavailable in Slack Connect channels and scheduled tasks.
+- Waka cannot edit a canvas shared with another company. Canvas requests are unavailable in Slack Connect channels and automations.
 - Everyone who can open a canvas can read its comments. If that includes a guest, another company or a private channel Waka is not in, Waka does not use team resources or edit the canvas from a comment.
 - Converting a page drops its styling and interactive charts. Use headings up to level three and tables with at most 300 cells. Very long canvases may be read only in part.
 

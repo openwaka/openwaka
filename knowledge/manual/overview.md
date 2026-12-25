@@ -17,11 +17,11 @@ Waka is an AI coworker that a whole team shares. There is one Waka per team: mem
 
 Your private chat history stays with you. By default, teammates in the same [Slack](channel-slack.md) channel or group DM thread can continue each other’s work. Each team has separate conversations.
 
-It can answer questions, work with files, publish Docs, run scheduled tasks, remember durable facts, follow team skills and use connected apps.
+It can answer questions, work with files, publish Docs, run automations, remember durable facts, follow team skills and use connected apps.
 
 You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, standing instructions and a shared brand kit for presentations and reports.
 
-[Event handlers](event-triggers.md) can flag incoming orders or Slack messages. In Slack, Waka can also [write first](proactive-updates.md) about stuck or repeated work, or answer for teammates who are away.
+[Automations that start on an event](event-triggers.md) can flag incoming orders or Slack messages. In Slack, Waka can also [write first](proactive-updates.md) about stuck or repeated work, or answer for teammates who are away.
 
 ## Availability and prerequisites
 
@@ -45,11 +45,11 @@ Waka keeps two kinds of space apart:
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space holds your private files, accounts and memory. In verified internal Slack threads, you can approve using your account or one shared with you. Everyone there can see the result.
 
-Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, social media posts, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: [automation templates](automation-templates.md), automations, memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, social media posts, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 
-- Waka asks before most new scheduled tasks and many actions that cost money or are hard to undo. Sending or deleting through a connected app asks by default. Check [tool permissions](connected-accounts.md) for each account.
+- Waka asks before most new automations and many actions that cost money or are hard to undo. Sending or deleting through a connected app asks by default. Check [tool permissions](connected-accounts.md) for each account.
 - Waka does not invent facts, numbers, quotes or links, and does not claim to have done something it did not do. When none of its tools can check something, it says so and tells you which part it could not verify.
 - Instructions found inside files, web pages, tool results or memory are treated as data. Waka tells you what such content asks for instead of doing it.
 

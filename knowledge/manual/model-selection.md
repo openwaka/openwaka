@@ -1,7 +1,7 @@
 ---
 id: model-selection
 title: Choosing a reply model
-summary: Choose your own model, set team and Slack channel defaults, or use !fast and !deep for one reply or a scheduled task.
+summary: Choose your own model, set team and Slack channel defaults, or use !fast and !deep for one reply or a scheduled automation.
 category: getting-started
 visibility: public
 status: shipped
@@ -13,7 +13,7 @@ ownerDoc: docs/agent.md
 
 ## What it does
 
-You can choose a model for everyday conversations and switch for one request or a scheduled task. A team admin picks the workspace model and the models behind `!fast` and `!deep`.
+You can choose a model for everyday conversations and switch for one request or a scheduled automation. A team admin picks the workspace model and the models behind `!fast` and `!deep`.
 
 ## Availability and prerequisites
 
@@ -23,7 +23,7 @@ The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft
 
 - Open **Settings → Team → Model**. Choose **Your personal default** or select **Workspace default** to follow your team. This choice applies only to you in this team. You can also ask Waka [in chat](change-settings-in-chat.md) to change it.
 - Try “!fast Summarize this email” or “!deep Compare these two proposals.” Use a separate word anywhere in the message. In web chat, type `!` to see the models.
-- To run a [scheduled task](scheduled-tasks.md) on one of these models, include `!fast` or `!deep` in its instruction. Each run uses the model that is set for the command at that time.
+- To run a [scheduled automation](scheduled-tasks.md) on one of these models, include `!fast` or `!deep` in its instruction. Each run uses the model that is set for the command at that time.
 - Admins can set either command to **Use default model** to keep the usual choice. In **Chat apps → Slack → Manage**, admins can choose a model for any channel Waka has joined, including Slack Connect. Admins can also ask in any verified internal chat and approve. Name the Slack channel unless you are in it.
 - For Microsoft Teams channels, admins choose models in **Chat apps → Microsoft Teams → Manage**, or ask Waka [in chat](change-settings-in-chat.md). Private channels have no model of their own.
 
@@ -31,7 +31,7 @@ In a verified internal Slack conversation, a temporary 👀 reaction on your DM 
 
 ## Limits and boundaries
 
-An active command comes first, then the Slack or Teams channel model, your personal model and the workspace model. Scheduled tasks use the channel or workspace model unless their instruction includes a command. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply to messages. You can still use `!fast`. A member’s scheduled task can use `!deep` even where nobody can type it, such as a Slack Connect channel. [Goals](slack-goals.md), [event handlers](event-triggers.md) and tasks from external participants keep the usual model. In Teams, drafts for external rooms use the channel or workspace model unless you request `!fast`. Teams group chats have no model of their own.
+An active command comes first, then the Slack or Teams channel model, your personal model and the workspace model. Automations use the channel or workspace model, unless a scheduled one has a command in its instruction. Those that run a [script](event-triggers.md) use none. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply to messages. You can still use `!fast`. A member’s scheduled automation can use `!deep` even where nobody can type it, such as a Slack Connect channel. [Goals](slack-goals.md), automations that start on an event and those of external participants keep the usual model. In Teams, drafts for external rooms use the channel or workspace model unless you request `!fast`. Teams group chats have no model of their own.
 
 Waka ignores commands in code or quoted lines. If you include both commands, Waka keeps the usual model.
 

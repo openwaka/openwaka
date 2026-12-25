@@ -2,7 +2,7 @@
 id: social-media
 title: Social-Media-Beiträge
 summary: Team-Admins verbinden X, Instagram, LinkedIn, TikTok und mehr im Chat; Mitglieder lesen Ergebnisse und entwerfen, planen oder veröffentlichen Beiträge, mit Freigabe vor jedem Versand.
-source: 9f316e0e1c0a
+source: 09e47d58bdc5
 ---
 
 ## Überblick
@@ -32,7 +32,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka (We
 - Jeder Beitrag, jede Bearbeitung, Löschung, Antwort oder andere Änderung fragt die Person, die sie angefordert hat, und nur diese Person kann sie freigeben, auch bei einem Entwurf.
 - Geben Sie eine geplante Uhrzeit mit Zeitzone an, sonst fragt Waka nach. Die Freigabe zeigt beides; prüfen Sie, ob es so gemeint ist.
 - Das Veröffentlichen kostet pro Plattform einen kleinen Betrag, den AIsa Ihrer Installation berechnet, sobald der Beitrag erscheint. Ein X-Beitrag mit Link kostet mehr. Die Freigabe zeigt den Höchstbetrag, und Entwürfe sind kostenlos. Manche Statistikabfragen kosten jeweils einen Bruchteil eines Cents und laufen ohne Freigabe.
-- Geplante Aufgaben können Beiträge und Statistiken lesen und Berichte senden, aber nichts posten oder ändern. Bitten Sie im Chat um Änderungen.
+- Automatisierungen können Beiträge und Statistiken lesen und Berichte senden, aber nichts posten oder ändern. Automatisierungen mit einem [Skript](event-triggers.md) können sie nicht lesen. Bitten Sie im Chat um Änderungen.
 - Nur Team-Admins verbinden oder trennen Konten. Der Anmeldelink geht nur an den Admin, der gefragt hat. Trennen geht nur in einem direkten Chat.
 - Wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet, oder seine Standard-Pinnwand auf Pinterest, sein Standard-Subreddit oder seine Standard-Playlist auf YouTube, betrifft das alle späteren Beiträge. Deshalb kann das nur ein Team-Admin in einem direkten Chat.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Social-Media-Konten, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal. In Microsoft Teams sind Social-Media-Konten nicht verfügbar.

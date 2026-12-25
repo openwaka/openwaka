@@ -212,13 +212,13 @@ test("a usage alert says what used the credits, with task titles that cannot men
     return strings(blocks.find(block => block.type === "rich_text"));
   };
   assert.deepEqual(lines("en", 70), [
-    "Since credits were last added, I handled 1,214 requests and ran 1 scheduled task.",
-    "Scheduled tasks that used the most", "Daily <!channel> report: 9,840 credits (3 times)", "Personal scheduled tasks: 40 credits (1 time)",
+    "Since credits were last added, I handled 1,214 requests and ran 1 automation.",
+    "Automations that used the most", "Daily <!channel> report: 9,840 credits (3 times)", "Personal automations: 40 credits (1 time)",
     "Members who used the most", "Ana: 21,300 credits (96 times)", "Ben: 1,000 credits (1 time)", "Ask me what could cost less.",
   ]);
   assert.deepEqual(lines("zh", 100), [
-    "上次补充积分后，我处理了 1,214 次请求，跑了 1 次定时任务。",
-    "最费积分的定时任务", "Daily <!channel> report：9,840 积分（3 次）", "个人定时任务：40 积分（1 次）",
+    "上次补充积分后，我处理了 1,214 次请求，跑了 1 次自动任务。",
+    "最费积分的自动任务", "Daily <!channel> report：9,840 积分（3 次）", "个人自动任务：40 积分（1 次）",
     "用得最多的成员", "Ana：21,300 积分（96 次）", "Ben：1,000 积分（1 次）",
   ]);
   for (const locale of ["pt-BR", "de"] as const) assert.match(lines(locale, 70).join("\n"), /1\.214[\s\S]*9\.840[\s\S]*21\.300/);
@@ -284,10 +284,10 @@ test("five alert moments send localized link buttons only to verified admins and
   await startGoal({ organizationId: orgId, userId: users[0]!, memberId: "m-" + users[0], teamId: team, threadId: "CPRIVATE:123.456" },
     { title: "Private goal", instruction: "Review orders", plan: ["Check"], capMicros: BigInt(1000) });
   const labels = [
-    ["Add credits", "Auto top-up settings", "Raise the limit", "scheduled tasks", "unless you choose"],
-    ["充值", "自动充值设置", "调高上限", "定时任务", "只有你选择"],
-    ["Adicionar créditos", "Recarga automática", "Aumentar o limite", "tarefas agendadas", "Só haverá"],
-    ["Guthaben aufladen", "Automatisches Aufladen", "Limit erhöhen", "geplante Aufgaben", "Kosten entstehen"],
+    ["Add credits", "Auto top-up settings", "Raise the limit", "automations", "unless you choose"],
+    ["充值", "自动充值设置", "调高上限", "自动任务", "只有你选择"],
+    ["Adicionar créditos", "Recarga automática", "Aumentar o limite", "automações", "Só haverá"],
+    ["Guthaben aufladen", "Automatisches Aufladen", "Limit erhöhen", "Automatisierungen", "Kosten entstehen"],
   ] as const;
   const usage = ["See usage", "查看用量", "Ver uso", "Verbrauch ansehen"];
   for (const [n, title] of ["Paused", "Private report", "First team task", "My task", "Third", "Later"].entries()) {

@@ -70,10 +70,10 @@ export function isSlackMentionCopy(payload: unknown, botUserId: string) {
 }
 
 const SLACK_HELP: Record<Locale, string> = {
-  en: "I can answer questions, research a topic, draft documents and schedule tasks. DM me or mention @Waka in a channel. Connect accounts at /connector.\nAdd `!fast` or `!deep` to choose a model for one reply.\nTo stop a running reply, press Stop or send `!stop`. Send `!mute` in a channel thread to pause automatic replies until a member mentions @Waka again.\nSlack help /docs/channel-slack · Privacy /privacy · Support /support",
-  zh: "我可以回答问题、查资料、起草文档和安排定时任务。私信我，或在频道里 @Waka。在 /connector 连接账号。\n在消息中加上 `!fast` 或 `!deep`，只为这次回复选择模型。\n要中止正在生成的回复，点击「停止」或发送 `!stop`。在频道对话串发送 `!mute` 暂停自动回复，成员再次 @Waka 即可恢复。\nSlack 帮助 /docs/channel-slack · 隐私政策 /privacy · 支持 /support",
-  "pt-BR": "Posso responder perguntas, pesquisar, redigir documentos e agendar tarefas. Envie uma mensagem direta ou mencione @Waka em um canal. Conecte contas em /connector.\nUse `!fast` ou `!deep` para escolher o modelo de uma única resposta.\nPara interromper uma resposta, clique em Parar ou envie `!stop`. Envie `!mute` na conversa do canal para pausar respostas automáticas até que um membro mencione @Waka de novo.\nAjuda do Slack /docs/channel-slack · Privacidade /privacy · Suporte /support",
-  de: "Ich kann Fragen beantworten, recherchieren, Dokumente entwerfen und Aufgaben planen. Schreiben Sie mir direkt oder erwähnen Sie @Waka im Kanal. Konten verbinden Sie unter /connector.\nMit `!fast` oder `!deep` wählen Sie das Modell für eine einzelne Antwort.\nUm eine laufende Antwort abzubrechen, klicken Sie auf Stopp oder senden Sie `!stop`. Mit `!mute` pausieren Sie automatische Antworten im Kanal-Thread, bis ein Mitglied @Waka erneut erwähnt.\nSlack-Hilfe /docs/channel-slack · Datenschutz /privacy · Support /support",
+  en: "I can answer questions, research a topic, draft documents and set up automations. DM me or mention @Waka in a channel. Connect accounts at /connector.\nAdd `!fast` or `!deep` to choose a model for one reply.\nTo stop a running reply, press Stop or send `!stop`. Send `!mute` in a channel thread to pause automatic replies until a member mentions @Waka again.\nSlack help /docs/channel-slack · Privacy /privacy · Support /support",
+  zh: "我可以回答问题、查资料、起草文档和设置自动任务。私信我，或在频道里 @Waka。在 /connector 连接账号。\n在消息中加上 `!fast` 或 `!deep`，只为这次回复选择模型。\n要中止正在生成的回复，点击「停止」或发送 `!stop`。在频道对话串发送 `!mute` 暂停自动回复，成员再次 @Waka 即可恢复。\nSlack 帮助 /docs/channel-slack · 隐私政策 /privacy · 支持 /support",
+  "pt-BR": "Posso responder perguntas, pesquisar, redigir documentos e configurar automações. Envie uma mensagem direta ou mencione @Waka em um canal. Conecte contas em /connector.\nUse `!fast` ou `!deep` para escolher o modelo de uma única resposta.\nPara interromper uma resposta, clique em Parar ou envie `!stop`. Envie `!mute` na conversa do canal para pausar respostas automáticas até que um membro mencione @Waka de novo.\nAjuda do Slack /docs/channel-slack · Privacidade /privacy · Suporte /support",
+  de: "Ich kann Fragen beantworten, recherchieren, Dokumente entwerfen und Automatisierungen einrichten. Schreiben Sie mir direkt oder erwähnen Sie @Waka im Kanal. Konten verbinden Sie unter /connector.\nMit `!fast` oder `!deep` wählen Sie das Modell für eine einzelne Antwort.\nUm eine laufende Antwort abzubrechen, klicken Sie auf Stopp oder senden Sie `!stop`. Mit `!mute` pausieren Sie automatische Antworten im Kanal-Thread, bis ein Mitglied @Waka erneut erwähnt.\nSlack-Hilfe /docs/channel-slack · Datenschutz /privacy · Support /support",
 };
 
 const replyLabels = {
@@ -104,7 +104,7 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "• *Skills* — Run and save repeatable team workflows so everyone gets consistent results.",
     "• *Memory* — Remember your team's context, preferences and channel conventions over time.",
     "• *Research & files* — Look up live information, analyze files you share, and create spreadsheets, slides or PDFs.",
-    "• *Scheduled tasks* — Deliver recurring digests, reports and reminders right to this channel or your DM.",
+    "• *Automations* — Deliver recurring digests, reports and reminders right to this channel or your DM.",
     "",
     "DM me `help` anytime for quick tips and links.",
   ].join("\n"),
@@ -117,7 +117,7 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "• *技能（Skills）* — 运行和沉淀团队常用工作流，让同类任务按统一标准复用。",
     "• *记忆（Memory）* — 持续记住团队背景、偏好和频道约定，越用越懂你们。",
     "• *调研与文件* — 查最新资料、分析你发的文件，并生成表格、PPT 或 PDF。",
-    "• *定时任务* — 按计划把汇总、报表和提醒自动发到本频道或私信。",
+    "• *自动任务* — 按计划把汇总、报表和提醒自动发到本频道或私信。",
     "",
     "随时私信我发送 `help`，可查看快速指引和常用链接。",
   ].join("\n"),
@@ -130,7 +130,7 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "• *Skills* — Execute e salve fluxos de trabalho reutilizáveis para manter resultados consistentes.",
     "• *Memória* — Guarde o contexto, as preferências e as convenções da equipe e do canal ao longo do tempo.",
     "• *Pesquisa e arquivos* — Busque informações atualizadas, analise arquivos enviados e gere planilhas, apresentações ou PDFs.",
-    "• *Tarefas agendadas* — Envie resumos, relatórios e lembretes recorrentes direto neste canal ou por mensagem direta.",
+    "• *Automações* — Envie resumos, relatórios e lembretes recorrentes direto neste canal ou por mensagem direta.",
     "",
     "Envie `help` por mensagem direta quando quiser ver dicas rápidas e links úteis.",
   ].join("\n"),
@@ -143,7 +143,7 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "• *Skills* — Wiederkehrende Team-Workflows ausführen und speichern, damit Ergebnisse konsistent bleiben.",
     "• *Gedächtnis* — Teamkontext, Vorlieben und Kanal-Regeln langfristig merken.",
     "• *Recherche & Dateien* — Aktuelle Informationen nachschlagen, geteilte Dateien auswerten sowie Tabellen, Präsentationen oder PDFs erstellen.",
-    "• *Geplante Aufgaben* — Wiederkehrende Zusammenfassungen, Berichte und Erinnerungen direkt in diesen Kanal oder per Direktnachricht senden.",
+    "• *Automatisierungen* — Wiederkehrende Zusammenfassungen, Berichte und Erinnerungen direkt in diesen Kanal oder per Direktnachricht senden.",
     "",
     "Schreiben Sie mir jederzeit `help` per Direktnachricht für kurze Hinweise und Links.",
   ].join("\n"),

@@ -25,9 +25,9 @@ test("time zone: with no saved zone, Profile and the task form show the browser'
   });
 
   await page.goto("/reminders");
-  await page.getByRole("button", { name: "New task", exact: true }).first().click();
+  await page.getByRole("button", { name: "New automation", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByText("Times are in this task's time zone: America/Sao_Paulo.", { exact: true }).waitFor();
+  await dialog.getByText(/^First run .+ \(America\/Sao_Paulo\)/).waitFor();
   t.assert.ok(!(await dialog.innerText()).includes("Asia/Shanghai"));
   await t.screenshot(page, "task-form-time-zone", { caption: "新建定时任务表单：时间按浏览器的时区（America/Sao_Paulo）填写。" });
 

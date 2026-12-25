@@ -8,7 +8,7 @@ import type { OrgActor } from "./org-context";
 import { listRunProblems } from "./reminders-api";
 
 /** These apps cannot link to one message, so the link opens the chat with Waka. */
-async function chatUrl(channel: ActivityChannel) {
+export async function chatUrl(channel: ActivityChannel) {
   if (channel === "whatsapp") {
     const number = readWhatsappSettings()?.displayNumber;
     return number ? `https://wa.me/${number}` : null;

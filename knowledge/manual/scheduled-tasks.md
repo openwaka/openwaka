@@ -32,6 +32,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 ## How to use it
 
 - In Slack, try “Post our weekly report in #sales every Monday at 9.”
+- Ask Waka for a sample in the app where the task runs. Use a direct chat to keep it private.
 - Check the next run, time zone and destination on the card when you create, resume, move or reschedule. The form shows them before you save or copy. If you approve a repeating task too late, Waka tells you the next slot. Run now shows the destination.
 - List: “What tasks do I have?” Or “Show every team task.” Shared rooms leave out the instructions.
 - Change, pause or resume a task in chat. Approve a Slack move to keep the task and history. Its memory starts fresh. Waka must belong to the channel. For private or shared channels, you must too.

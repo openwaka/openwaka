@@ -122,7 +122,7 @@ export async function resolveJoinedChannel(
   if (external && (!automatic || !policy?.allowExternalPrompt)) return currentOnly;
   deadline.throwIfAborted();
   return {
-    ok: true as const, channelId, channelName: room.channelName, connection, slackUserId,
+    ok: true as const, channelId, channelName: room.channelName, isPublic: room.isPublic, connection, slackUserId,
     fromTeam: !!source && teamAudience(source),
     internal: (!source || teamAudience(source)) && teamAudience(audience),
     review: audience !== "public" && audience !== "private" && !automatic,
@@ -154,7 +154,7 @@ async function resolvePost(auth: MemberAuth, { text, channel, threadTs }: SlackP
   if (!thread) return denied("invalid_thread_ts", "Specify a valid Slack thread timestamp or Slack message link.");
   const target = await resolveSlackPostTarget(auth, draft?.channelId ?? (channel?.trim() || thread.channelId), signal);
   if (!target.ok) return target;
-  const { channelId, channelName } = target;
+  const { channelId, channelName, isPublic } = target;
   if (thread.channelId && thread.channelId !== channelId) {
     return isExternalSlackSender(auth) ? currentOnly
       : denied("thread_channel_mismatch", "The Slack link belongs to a different channel than the requested channel.");
@@ -170,7 +170,8 @@ async function resolvePost(auth: MemberAuth, { text, channel, threadTs }: SlackP
     text = text.trimEnd();
     if (!text.endsWith(footer)) text += "\n\n" + footer;
   }
-  const destination = { channelName, channel: channelName ? "#" + channelName : `<#${channelId}>`,
+  // The card and the answer can be read by people who are not in a private channel. Slack hides its name from them.
+  const destination = { channelName, channel: channelName && isPublic ? "#" + channelName : `<#${channelId}>`,
     ...(resolvedThreadTs ? { threadTs: resolvedThreadTs } : {}) };
   return { ok: true as const, target, scope, current, text, footer, destination };
 }

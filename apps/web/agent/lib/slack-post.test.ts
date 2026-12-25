@@ -47,6 +47,8 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     ctx.session.auth.current = ctx.session.auth.initiator = current;
   }
   const allowed = new Set(["CPRIVATE", "CSHARED", "CGUEST"]);
+  /** Private channels. */
+  const restricted = new Set(["CPRIVATE", "GHIDDEN", "CERROR"]);
   const calls: { op: string; fields: Record<string, string> }[] = [];
   const told: string[] = [];
   /** Channels about which Slack answers with this error. */
@@ -68,7 +70,7 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     if (op === "conversations.info" && unreadable[id]) return Response.json({ ok: false, error: unreadable[id] });
     if (op === "conversations.info" && !id.startsWith("D")) return ok({ channel: {
       id, name: names[id], is_channel: true, is_member: !!names[id] && id !== "CLEFT", is_archived: id === "COLD",
-      is_shared: id === "CSHARED", is_private: ["CPRIVATE", "GHIDDEN", "CERROR"].includes(id), is_mpim: id === "GDM",
+      is_shared: id === "CSHARED", is_private: restricted.has(id), is_mpim: id === "GDM",
     } });
     if (op === "conversations.members") {
       if (id === "CERROR") throw new Error("temporarily unavailable");
@@ -111,7 +113,7 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     const { value } = JSON.parse(card.blocks).at(-1).elements[0];
     await slackWebhookContext.run({ connection }, () => handleSlackReviewAction(value, post, "USENDER", team, "https://hooks.slack.com/actions/T1/1/pressed"));
   };
-  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve, told, proposal, unreadable };
+  return { ...workspace, connection, ctx, send, tools, all, allowed, restricted, policy, approve, told, proposal, unreadable };
 }
 
 test("a new channel post renders Slack tables and becomes a followed root", async t => {
@@ -336,6 +338,18 @@ for (const [source, channel, warning] of [
   const [message] = f.all();
   assert.equal(message.channel, channel);
   assert.equal(message.markdown_text, "**Digest** for @Maya Lin\n\n_From Member via Waka_");
+});
+
+test("the card and the answer in a thread leave the name of a private channel to Slack", async t => {
+  const f = await setup(t);
+  f.restricted.add("CGUEST");
+  const post = await f.proposal({ text: "Digest", channel: "CGUEST" });
+  assert.equal(await post.request(), "user-approval");
+  assert.equal(post.prompt().split("\n")[0], "Post this in <#CGUEST>?");
+  assert.doesNotMatch(post.prompt(), /#guest/);
+  assert.equal((await post.execute()).channel, "<#CGUEST>");
+  assert.equal((await f.send("CPRIVATE")).channel, "<#CPRIVATE>");
+  assert.equal((await f.send("COTHER")).channel, "#other");
 });
 
 test("the card in the thread links the target thread, names who can stop the questions and offers the full text", async t => {

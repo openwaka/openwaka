@@ -5,10 +5,11 @@ import { billingEnabled, readCreditMarkup } from "./credits";
 import { chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
-type Board = NonNullable<Row["board"]> & { waitingSince?: string };
+/** `postTo`: the Teams place a goal was started in, as `teamsDestination` writes it. Every write of the board keeps it. */
+type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
-type Place = { app: "slack"; teamId: string; threadId: string } | { app: "web"; threadId: string; teamId?: never; webAudience?: string };
+type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
 export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnly?: boolean };
 type CreatorChange = { action: "pause" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
   | { action: "visibility"; visibility: "personal" | "org" };
@@ -81,7 +82,7 @@ export async function sharedThreadHasGoal(organizationId: string, threadId: stri
   return !!row;
 }
 
-async function selectGoals(actor: Creator, id?: string, thread?: GoalActor) {
+async function selectGoals(actor: Creator, id?: string, thread?: GoalActor): Promise<GoalRow[]> {
   await membership(db, actor, thread?.teamId);
   const rows = await db.select({ reminder }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
     .where(and(scope(actor, thread), id !== undefined ? eq(reminder.id, id) : undefined)).orderBy(desc(reminder.createdAt), desc(reminder.id));
@@ -209,9 +210,9 @@ export async function startGoal(actor: GoalActor, input: {
     if (actor.app === "web" && await tx.query.reminder.findFirst({
       where: { chatId: target.id, capMicros: { isNotNull: true } }, columns: { id: true },
     })) throw new Error("Start a new conversation for another goal.");
+    const board: Board = { plan: input.plan.map(step => ({ step, done: false })), log: [], postTo: actor.postTo };
     const [created] = await tx.insert(reminder).values({
-      title: input.title, instruction: input.instruction, capMicros: input.capMicros,
-      board: { plan: input.plan.map(step => ({ step, done: false })), log: [] },
+      title: input.title, instruction: input.instruction, capMicros: input.capMicros, board,
       organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: target.id,
       visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
     }).onConflictDoNothing().returning();
@@ -270,10 +271,11 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
         await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
       }
       if (change.action === "finish") {
-        const board = row.board!;
-        return save({ status: "completed", nextRunAt: null, board: {
-          plan: change.plan ?? board.plan, result: change.result, log: appendLog(board, change.result),
-        } });
+        const previous: Board = row.board!;
+        const board: Board = {
+          plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo,
+        };
+        return save({ status: "completed", nextRunAt: null, board });
       }
       return save({ status: change.action === "pause" ? "paused" : "cancelled", nextRunAt: null });
     }
@@ -291,7 +293,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       const board: Board = {
         plan: change.plan, progress: change.progress, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
-        log: appendLog(previous, change.progress),
+        log: appendLog(previous, change.progress), postTo: previous.postTo,
       };
       return save({ board });
     }

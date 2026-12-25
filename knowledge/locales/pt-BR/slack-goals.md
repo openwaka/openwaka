@@ -1,25 +1,25 @@
 ---
 id: slack-goals
-title: Metas contínuas no chat na web e no Slack
+title: Metas contínuas no chat na web, no Slack e no Microsoft Teams
 summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
-source: 1f2de9d89135
+source: 51de3ca2769a
 ---
 
 ## O que faz
 
-Diga à Waka qual resultado você quer alcançar nos próximos dias. Cada meta na web começa com uma conversa privada. A Waka escolhe quando verificar o andamento e também pode retomar o trabalho quando chega uma resposta a um e-mail ou o status de um pedido muda.
+Diga à Waka qual resultado você quer alcançar nos próximos dias. Cada meta criada na web ou no Teams tem a própria conversa na web, privada no início. A Waka escolhe quando verificar o andamento e também pode retomar o trabalho quando chega uma resposta a um e-mail ou o status de um pedido muda.
 
 ## Disponibilidade e pré-requisitos
 
-A equipe precisa ter acesso à prévia. Na web, você pode começar sem conectar o Slack. Se a equipe tiver acesso às metas no Slack, use uma conta vinculada em uma mensagem direta ou em um canal interno com a Waka. Mensagens diretas em grupo e canais compartilhados com outras empresas ficam de fora.
+A equipe precisa ter acesso à prévia. Na web, você não precisa conectar nenhum app de mensagens. No Teams, comece no seu chat privado com a Waka ou em um chat em grupo ou canal sem convidados. Você precisa ter acesso à Waka na web. Se a equipe tiver acesso às metas no Slack, use uma conta vinculada em uma mensagem direta ou em um canal interno com a Waka. Mensagens diretas em grupo e canais compartilhados com outras empresas ficam de fora.
 
 ## Como usar
 
 1. Abra **Metas** e escolha **Nova meta**, ou peça no chat principal na web. Diga “Agende dez entrevistas com clientes até o fim do próximo mês. Conte apenas horários confirmados. Use até 3.000 créditos.”
-2. Confira o resultado esperado, as etapas, as contas e o limite total no cartão. Na web, altere o limite ali mesmo e escolha **Aprovar e iniciar**. No Slack, diga na conversa qual limite você quer antes de aprovar. Para mudar outra coisa, envie uma mensagem. O trabalho começa só depois que você aprova.
-3. Uma meta criada em **Nova meta** abre a própria página assim que você aprova. Se começar no chat principal, siga o link enviado pela Waka após a aprovação. Abra **Metas** para voltar depois. As metas que aguardam você aparecem primeiro, e o menu mostra quantas são. As metas do Slack levam à conversa original.
-4. Pergunte “Quais etapas você concluiu?” ou diga “Verifique de novo na segunda-feira”. Responda na conversa da meta e aprove ações pelos botões do cartão, mesmo dias depois. Na web, qualquer outra coisa que você escrever enquanto um cartão aguarda recusa a ação, e a Waka lê suas palavras como o motivo. Se você ficou mais de um dia fora, a página começa pelo que aconteceu nesse período.
-5. Na página da meta, altere o limite, pause, retome ou encerre a meta de vez. Na web, o que a Waka perguntou durante uma verificação não pode ser respondido enquanto a meta está pausada. A pergunta volta depois que você retoma, a menos que tenha enviado uma mensagem nesse meio-tempo. Quando a meta atinge o limite, a página avisa e permite aumentá-lo ali mesmo. A Waka publica o resultado na conversa. Para metas na web, você pode receber um e-mail com o link quando a Waka precisar de uma resposta, pausar automaticamente ou terminar. Se você acabou de abrir a conversa ou responder, a Waka dispensa o aviso.
+2. Confira o resultado esperado, as etapas, as contas e o limite total no cartão. Na web, altere o limite ali mesmo e escolha **Aprovar e iniciar**. No Slack ou no Teams, diga qual limite você quer antes de aprovar. No Teams, o cartão chega ao seu chat privado. Para mudar outra coisa, envie uma mensagem. O trabalho começa só depois que você aprova.
+3. Uma meta criada em **Nova meta** abre a própria página assim que você aprova. Se começar no chat principal na web ou no Teams, siga o link enviado pela Waka após a aprovação. Abra **Metas** para voltar depois. As metas que aguardam você aparecem primeiro, e o menu mostra quantas são. As metas do Slack levam à conversa original.
+4. Pergunte “Quais etapas você concluiu?” ou diga “Verifique de novo na segunda-feira”. Responda na conversa da meta e aprove ações pelos botões do cartão, mesmo dias depois. No Teams, pergunte como estão suas metas (em um grupo ou canal, só aparecem as que você começou ali) e abra a página da meta para o resto. Na web, qualquer outra coisa que você escrever enquanto um cartão aguarda recusa a ação, e a Waka lê suas palavras como o motivo. Se você ficou mais de um dia fora, a página começa pelo que aconteceu nesse período.
+5. Na página da meta, altere o limite, pause, retome ou encerre a meta de vez. Na web, o que a Waka perguntou durante uma verificação não pode ser respondido enquanto a meta está pausada. A pergunta volta depois que você retoma, a menos que tenha enviado uma mensagem nesse meio-tempo. Quando a meta atinge o limite, a página avisa e permite aumentá-lo ali mesmo. A Waka publica o resultado na conversa. Para metas criadas na web ou no Teams, você pode receber um e-mail com o link quando a Waka precisar de uma resposta, pausar automaticamente ou terminar. Se a meta começou no Teams, a Waka também envia uma mensagem privada ali quando precisa de você ou pausa. Se você acabou de abrir a conversa ou responder, a Waka dispensa os dois avisos. O resultado sempre chega ao lugar do Teams onde você começou, e todos ali podem lê-lo. Se um convidado tiver entrado, ele vai para o seu chat privado.
 
 ## Limites
 

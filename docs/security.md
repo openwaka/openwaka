@@ -20,6 +20,8 @@ Accounts and team membership are checked on every tool call: a connector call re
 
 An admin gets no access to private goals. Whether a member sees a goal’s title and the report behind it is [one rule](scheduled-tasks.md#goals) for every role. The admin’s view of the team counts all other goals per person: how many are open, the credits they used and how many have waited longer than a day. A goal in a Slack channel follows that channel: Waka asks Slack on each read whether the channel is public or the member’s linked account is in it. Without an answer the goal stays hidden.
 
+A goal started in a Teams group chat or channel stays a private web goal, but its result is posted there for everyone to read. The start card says so. Waka [checks the owner and the room again](scheduled-tasks.md#goal-messages-in-teams) before it posts, and sends the result to the owner’s private chat when the room now has a guest or an outsider.
+
 ## Shared web goals
 
 The [web channel](channels.md#web-chat) resolves access from the active membership and the exact invitation. When a message or check of a web goal with added people starts, its auth records that the goal is shared, and [audience checks](../apps/web/agent/lib/chat-audience.ts) treat that turn as a private internal room. Team visibility grants summary access only. The owner controls the list and all decisions. A turn keeps the rules it started with when the list changes, because added people can read everything from before anyway. No words of an added person reach a turn that began before the goal was shared. The next turn uses the new list. Before each model call of a colleague's turn, Waka checks that they are still in the goal and that it is active.

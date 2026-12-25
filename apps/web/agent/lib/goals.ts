@@ -1,8 +1,9 @@
-import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, type GoalActor, type GoalRow } from "@waka/db";
+import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "../../lib/approval-copy";
+import { authBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
 import { sendNotice } from "../../lib/notification-emails";
 import { formatCredits } from "../../lib/credits";
@@ -13,6 +14,7 @@ import { isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
+import { readTeamsDestination, teamsDestination } from "./teams-scheduled";
 import { memberScope, type MemberAuth } from "./tool-support";
 
 // Eve persists these reviewed account fingerprints in the original thread. A new goal
@@ -31,6 +33,13 @@ export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<type
     return { app: "web", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, threadId: webThreadId,
       ...(typeof current.attributes.webAudience === "string" && { webAudience: current.attributes.webAudience }),
       ...(typeof goalId === "string" && { wakeId: goalId }) };
+  }
+  if (current.authenticator === "waka-teams") {
+    // The goal is a web goal. Teams is only where it starts and where it reports.
+    const place = teamsDestination(current.attributes);
+    if (!place || !(room ?? await chatAudience(auth)).teamAllowed) return null;
+    return { app: "web", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId,
+      threadId: mainWebThread(scope.memberId), postTo: place.channelId };
   }
   if (current.authenticator !== "waka-slack") return null;
   if (typeof slackThreadId !== "string" || !/^[DCG][A-Z0-9]+:\d+\.\d+$/.test(slackThreadId) ||
@@ -80,20 +89,26 @@ export async function trackGoalApproval(auth: MemberAuth, view: SessionView, int
 }
 
 const disclosure = {
-  en: "Everyone in the channel can read what I find.",
-  zh: "频道内所有人都能看到我查到的内容。",
-  "pt-BR": "Todos no canal poderão ler o que eu encontrar.",
-  de: "Alle im Kanal können lesen, was ich finde.",
+  en: "Everyone in the channel or group chat can read what I find.",
+  zh: "群聊或频道内所有人都能看到我查到的内容。",
+  "pt-BR": "Todos no canal ou no chat em grupo poderão ler o que eu encontrar.",
+  de: "Alle im Kanal oder Gruppenchat können lesen, was ich finde.",
 };
 
+/** The Teams group chat or channel that gets the result, or null for a goal that reports to its owner alone. */
+export function goalRoom(postTo: string | undefined) {
+  const place = postTo ? readTeamsDestination(postTo) : null;
+  return place?.chatType === "group" ? JSON.stringify([place.fields.teamsConnectionId, place.room]) : null;
+}
+
 /** Who reads the results, for a card. A colleague can join while the card waits, and then its approval must be given again. */
-export async function channelNotice(actor: GoalActor, locale: Locale) {
-  if (actor.app === "web") return await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId) ? [{
+export async function channelNotice(actor: GoalActor, locale: Locale, postTo = actor.postTo) {
+  if (actor.app === "web") return [...goalRoom(postTo) ? [disclosure[locale]] : [], ...await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId) ? [{
     en: "Everyone in this goal can read what I find.",
     zh: "加入这个目标的人都能看到我查到的内容。",
     "pt-BR": "Todos nesta meta poderão ler o que eu encontrar.",
     de: "Alle an diesem Ziel Beteiligten können lesen, was ich finde.",
-  }[locale]] : [];
+  }[locale]] : []];
   return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
 }
 
@@ -106,9 +121,11 @@ export async function goalCardLocale(userId: string, ...text: string[]) {
 // Keep the console history out of wake messages and repeated tool results.
 export function currentBoard(board: GoalRow["board"]) {
   if (!board) return null;
-  const { plan, progress, waitingFor, result } = board;
-  return { plan, progress, waitingFor, result };
+  const { plan, progress, waitingFor, result, postTo } = board;
+  return { plan, progress, waitingFor, result, ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started" }) };
 }
+
+export const goalUrl = (id: string) => new URL(`/goals/${id}`, authBaseURL()).href;
 
 export async function goalView(row: GoalRow) {
   const { id, title, instruction, status, board, nextRunAt } = row;
@@ -145,23 +162,36 @@ const pauseNotice = {
   },
 };
 
-/** Presence is the owner's recent history refresh or reply in this conversation only. */
-export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "finished") {
+/**
+ * Presence is the owner's recent history refresh or reply in this conversation only. It silences what only asks for them.
+ * The result of a goal started in Teams still goes there, where others may wait for it.
+ */
+export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "finished", reason?: keyof typeof pauseNotice) {
   try {
     const goal = await db.query.reminder.findFirst({ where: { id, capMicros: { isNotNull: true } },
-      columns: { organizationId: true, createdByUserId: true, title: true },
+      columns: { organizationId: true, createdByUserId: true, title: true, board: true },
       with: { chat: { columns: { channelId: true, platform: true, threadRootId: true } } } });
     const chat = goal?.chat;
     if (chat?.platform !== "web" || !goal?.createdByUserId) return;
     const present = await db.query.chatStateCache.findFirst({ where: {
       keyPrefix: "web", cacheKey: `present:${chat.channelId}`, expiresAt: { gt: new Date() },
     }, columns: { cacheKey: true } });
-    if (present) return;
-    const member = await db.query.member.findFirst({ where: { organizationId: goal.organizationId, id: chat.threadRootId, userId: goal.createdByUserId },
+    const board: GoalRow["board"] = goal.board;
+    const postTo = present && state !== "finished" ? undefined : board?.postTo;
+    if (present && !postTo) return;
+    const owner = { organizationId: goal.organizationId, userId: goal.createdByUserId, memberId: chat.threadRootId };
+    const member = await db.query.member.findFirst({ where: { organizationId: owner.organizationId, id: owner.memberId, userId: owner.userId },
       columns: {}, with: { user: { columns: { email: true, locale: true } } } });
-    if (member) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: `/goals/${id}` });
+    if (!member) return;
+    if (!present) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: `/goals/${id}` });
+    if (board && postTo) {
+      const { postTeamsGoal } = await import("./teams-goals");
+      const news = state === "waiting" ? board.approval ? "approval" : "answer"
+        : state === "finished" ? state : reason === "cap" || reason === "credits" ? reason : "paused";
+      await postTeamsGoal(owner, postTo, news, { title: goal.title, board, url: goalUrl(id), locale: await goalCardLocale(owner.userId, goal.title) });
+    }
   } catch {
-    console.warn("Goal email unavailable.");
+    console.warn("Goal notice unavailable.");
   }
 }
 
@@ -191,7 +221,7 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
     const messageId = `pause:${id}:${goal.scheduleVersion}`;
     if (goal.chat.platform === "web") {
       await postGoalReply({ app: "web", organizationId, threadId }, pauseNotice[reason][locale], messageId);
-      await notifyWebGoal(id, "paused");
+      await notifyWebGoal(id, "paused", reason);
       return;
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });

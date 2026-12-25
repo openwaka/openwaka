@@ -4,13 +4,15 @@ import {
 } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
+import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
 import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "../../lib/goal-plan";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
-import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
+import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
@@ -27,7 +29,7 @@ const note = text.max(500);
 const progress = note.describe("Where the goal stands, in one or two plain sentences for the person, such as 7 of 10 interviews booked. This conversation already keeps your notes and sources.");
 const waitingFor = note.describe("Only what the person must decide or do before you can continue. Leave it out while you wait for a reply from someone else, a date or your next check.");
 const result = text.max(3000).describe("The complete answer the person asked for, or a link to it. This is the message they get, so do not just say it is done.");
-const visibility = z.enum(["personal", "org"]).optional().describe("Web starts only. Default personal. Use org only if asked to share progress and the result with the whole team.");
+const visibility = z.enum(["personal", "org"]).optional().describe("Web and Teams starts only. Default personal. Use org only if asked to share progress and the result with the whole team.");
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("read"), service: text.optional() }),
   z.object({ action: z.enum(["pause", "resume", "stop"]) }),
@@ -43,17 +45,21 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("finish"), result, plan: updatedPlan.optional() }),
 ]);
 
+/** Also a Teams chat, which starts and reads web goals and leaves the rest to their pages. */
 const inMainChat = (actor: GoalActor) => actor.app === "web" && actor.threadId === webThreadId(actor.memberId);
+const goalPath = (actor: GoalActor, id: string) => actor.postTo ? goalUrl(id) : `/goals/${id}`;
 
 async function unfinished(actor: GoalActor) {
-  return (await listOwnGoals(actor)).filter(row => ["active", "paused"].includes(row.status))
-    .map(({ id, title, status }) => ({ title, status, path: `/goals/${id}` }));
+  const room = goalRoom(actor.postTo);
+  return (await listOwnGoals(actor)).filter(row => ["active", "paused"].includes(row.status) && (!room || goalRoom(row.board?.postTo) === room))
+    .map(({ id, title, status, board }) => ({ title, status, path: goalPath(actor, id),
+      ...(actor.postTo && { progress: board?.progress, waitingFor: board?.approval ?? board?.waitingFor }) }));
 }
 
 async function availableAccounts(actor: GoalActor, service: string) {
   const accounts = await listConnectionAccounts(actor.organizationId, service, actor.userId);
   return accounts.filter(a => a.status === "active" && (a.scope === "team" ? !actor.personalAccountsOnly : a.isOwner))
-    .map(a => ({ connectionId: a.id, scope: a.scope, ...(a.scope === "team" || actor.app === "web" || actor.threadId.startsWith("D") ? { label: a.label } : {}) }));
+    .map(a => ({ connectionId: a.id, scope: a.scope, ...(a.scope === "team" || (actor.app === "web" ? !goalRoom(actor.postTo) : actor.threadId.startsWith("D")) ? { label: a.label } : {}) }));
 }
 
 const addAccount = {
@@ -76,6 +82,10 @@ async function review(actor: GoalActor, raw: unknown) {
   if (inMainChat(actor) && input.action !== "start") return null;
   if (input.action === "start") {
     if (actor.app === "web" && !await isWebGoalsEnabled(actor.organizationId)) throw new Error("New web goals are disabled.");
+    // Only the goal page can answer, pause or stop a goal.
+    if (actor.postTo && !teamsSignInSettings() && isTeamsPlaceholderEmail((await db.query.user.findFirst({
+      where: { id: actor.userId }, columns: { email: true },
+    }))?.email)) throw new Error("This person has no web login and could not open the goal page to answer or stop a goal. Offer a scheduled task instead.");
     if (actor.app === "slack" && input.visibility) throw new Error("Slack goals use the visibility of their thread.");
   }
   if (input.action === "watch") return (await planWatch(actor, input)).review;
@@ -88,7 +98,7 @@ async function review(actor: GoalActor, raw: unknown) {
     const account = await selectedAccount(actor, input.connectionId);
     const grant = connectorFingerprint(null, account);
     const locale = await goalCardLocale(actor.userId, existing.title);
-    const prompt = [addAccount[locale], ...await channelNotice(actor, locale), existing.title, account.provider + " · " + account.label].join("\n");
+    const prompt = [addAccount[locale], ...await channelNotice(actor, locale, existing.board?.postTo), existing.title, account.provider + " · " + account.label].join("\n");
     return { actor, prompt, grant, pin: JSON.stringify([actor, existing.id, grant, prompt]) };
   }
   if (actor.wakeId) throw new Error("Only a person can authorize a goal or cap.");
@@ -105,7 +115,7 @@ async function review(actor: GoalActor, raw: unknown) {
     billingEnabled() ? cap + " · " + input.capCredits : off];
   if (input.action === "start") {
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
-      ...(actor.app === "web" ? [goalAccountsNotice[locale]] : [notice, ...await channelNotice(actor, locale)]));
+      actor.app === "web" ? goalAccountsNotice[locale] : notice, ...await channelNotice(actor, locale));
     if (input.visibility === "org") lines.push(goalSharedNotice[locale]);
     for (const id of input.connectionIds ?? []) {
       const account = await selectedAccount(actor, id);
@@ -132,7 +142,7 @@ async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
 // Providers expect a top-level object. Validate each action's required fields
 // with the same discriminated schema at approval and execution.
 export const goal = defineTool({
-  description: "Manage a long-running goal in this conversation. Main web chat allows only read and start. Read lists unfinished goals there. After starting there, reply in one line with a Markdown link to the returned path. Read before starting. Agree on what done means, a plan, accounts and total credits. To select connectionIds for start, use read with service in main web chat and accounts elsewhere. Request authorize for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. After each step update progress and choose a next check. Ask before the first outbound email or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish with the complete result. People also pause, resume, stop and change the cap on the Goals page, which this conversation does not show. Trust the status returned here over earlier messages, and never pause or resume to undo a change you did not make.",
+  description: "Manage a long-running goal in this conversation. Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path. After starting there, reply in one line with a Markdown link to the returned path. Read before starting. Agree on what done means, a plan, accounts and total credits. To select connectionIds for start, use read with service there and accounts elsewhere. Request authorize for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. After each step update progress and choose a next check. Ask before the first outbound email or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish with the complete result. People also pause, resume, stop and change the cap on the Goals page, which this conversation does not show. Trust the status returned here over earlier messages, and never pause or resume to undo a change you did not make.",
   inputSchema: z.object({
     ...watchInput.partial().shape,
     action: z.enum(["read", "start", "accounts", "authorize", "watch", "unwatch", "check", "update", "finish", "pause", "resume", "stop", "cap"]),
@@ -144,7 +154,7 @@ export const goal = defineTool({
   approval: reviewedApproval("goal-target", async (raw, { session }) => {
     if (await colleagueRoom(session.auth, raw)) return null;
     const actor = await goalActor(session.auth);
-    if (!actor) throw new Error("A verified web chat or internal Slack thread is required.");
+    if (!actor) throw new Error("A verified web chat, Teams chat or internal Slack thread is required.");
     return review(actor, raw);
   }, ({ goalCap: chosen }, input) => {
     // The web plan card lets the person change the cap. They approve the plan with the number they see.
@@ -160,7 +170,7 @@ export const goal = defineTool({
       return goalView(goal.row);
     }
     const actor = await goalActor(ctx.session.auth);
-    if (!actor || ctx.session.parent) throw new Error("A verified web chat or internal Slack thread is required.");
+    if (!actor || ctx.session.parent) throw new Error("A verified web chat, Teams chat or internal Slack thread is required.");
     const input = parseToolInput(actionSchema, raw);
     const main = inMainChat(actor);
     if (main && input.action !== "start") {
@@ -203,7 +213,7 @@ export const goal = defineTool({
           title: input.title, instruction: input.doneWhen, plan: input.plan, capMicros, visibility: input.visibility,
           transferGrants: main ? grants : undefined,
         });
-        if (main) return { ...await goalView(row), path: `/goals/${row.id}` };
+        if (main) return { ...await goalView(row), path: goalPath(actor, row.id) };
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
         return goalView(row);
       }
@@ -236,7 +246,7 @@ export default defineDynamic(async ctx => {
     return actor && (actor.wakeId || await isWebGoalsEnabled(actor.organizationId) ||
       (!inMainChat(actor) && (await listGoals(actor)).some(row => ["active", "paused"].includes(row.status)))) ? { goal } : null;
   }
-  if (ctx.session.auth.current?.authenticator !== "waka-slack") return null;
   const actor = await goalActor(ctx.session.auth, await turnChatAudience(ctx));
-  return actor && (actor.wakeId || await isSlackGoalsEnabled(actor.organizationId)) ? { goal } : null;
+  if (!actor) return null;
+  return actor.wakeId || await (actor.app === "web" ? isWebGoalsEnabled : isSlackGoalsEnabled)(actor.organizationId) ? { goal } : null;
 });

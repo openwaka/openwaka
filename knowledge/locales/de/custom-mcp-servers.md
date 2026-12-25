@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
-source: 8c3664e257c5
+source: ddc7d0af8645
 ---
 
 ## Überblick
@@ -30,7 +30,7 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 ## Grenzen
 
-- Tools laufen nur dann ohne Rückfrage, wenn der Server sie als schreibgeschützt kennzeichnet. Jedes andere Tool wartet auf die Freigabe der Person, die gefragt hat. In einem geplanten Lauf wird ein solches Tool abgelehnt. Fordern Sie es stattdessen im Chat an.
+- Tools laufen nur dann ohne Rückfrage, wenn der Server sie als schreibgeschützt kennzeichnet. Jedes andere Tool wartet auf die Freigabe der Person, die gefragt hat. In einem automatischen Lauf wird ein solches Tool abgelehnt. Fordern Sie es stattdessen im Chat an.
 - Alle Mitglieder nutzen einen Server mit denselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Auf einem eigenen MCP-Server gibt es keine Konten pro Mitglied. In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Server zur Verfügung, die ein Admin als **External** markiert hat.
 - Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.
 - Server, die eine von Hand in ihrer Entwicklerkonsole registrierte App brauchen, werden für OAuth nicht unterstützt.

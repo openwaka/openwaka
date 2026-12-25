@@ -15,7 +15,7 @@ import { SkillSubmissionCard, SkillSubmissionView } from "../../components/skill
 import { WorkbenchOrgContext } from "../../components/workbench-state";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import type { SkillSubmissionContent, SkillSubmissionDetail } from "../../lib/api/skill-submission-types";
-import { skillSubmissionDetail } from "../../lib/api/skill-submissions";
+import { removeHidden, skillSubmissionDetail } from "../../lib/api/skill-submissions";
 import { LocaleProvider } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
 import { orgResources } from "../../lib/org-data";
@@ -273,23 +273,52 @@ test("every review surface shows SKILL.md as written, also the text a rendered p
   await card({ action: "review_skill_submission", submission: id, decision: "publish" }, admin).approve();
 });
 
-test("a draft with hidden or direction-changing characters is refused, and other scripts and emoji are not", async t => {
+test("hidden and direction-changing characters are removed from a draft, and ones that text needs stay", () => {
+  const tag = (text: string) => [...text].map(char => String.fromCodePoint(0xe0000 + char.charCodeAt(0))).join("");
+  const clean = (text: string, path = "references/notes.md") => {
+    const { bytes, removed } = removeHidden(path, Buffer.from(text));
+    return [Buffer.from(bytes).toString("utf8"), removed];
+  };
+  for (const [text, left, removed] of [
+    ["Start." + tag("hi"), "Start.", 2], ["print('\u2066hi\u2069')\n", "print('hi')\n", 2], ["a\u202eb", "ab", 1],
+    ["zero\u200bwidth", "zerowidth", 1], ["word\u2060joiner", "wordjoiner", 1], ["no-break\ufeffspace", "no-breakspace", 1], ["soft\u00adhyphen", "softhyphen", 1],
+    ["non\u200cjoiner", "nonjoiner", 1], ["joi\u200dner", "joiner", 1], ["right-to-left\u200fmark", "right-to-leftmark", 1], ["vowel\u180eseparator", "vowelseparator", 1],
+    ["invisible\u2062times", "invisibletimes", 1], ["Hangul\u3164filler", "Hangulfiller", 1], ["annotation\ufffaseparator", "annotationseparator", 1],
+    ["back\x08space", "backspace", 1], ["delete\x7f", "delete", 1], ["escape\x1b[8m", "escape[8m", 1], ["next\x85line", "nextline", 1],
+    ["letter\ufe0f", "letter", 1], ["letter\u{e0101}", "letter", 1], ["👍\ufe0f\ufe0f", "👍\ufe0f", 1], ["👍\u200d\u200d👍", "👍👍", 2],
+    ["می\u200c\u200cخواهم", "می\u200cخواهم", 1], [`🏴${tag("run rm")}\u{e007f}`, "🏴", 7], ["a\ufe0f\u200d🔥", "a🔥", 2],
+  ] as const) assert.deepEqual(clean(text), [left, removed], JSON.stringify(text));
+  for (const text of [
+    "ابدأ بالمبيعات (Q3) ثم أرسل التقرير.", "התחל עם המכירות.", "می\u200cخواهم", "क्\u200dष र्\u200cक", "ක්\u200dෂ",
+    "👩\u200d👩\u200d👧 👩🏽\u200d💻 ❤\ufe0f\u200d🔥 👍🏽", "⚠\ufe0f ☺\ufe0e 1\ufe0f\u20e3", `🏴${tag("gbeng")}\u{e007f} 🇩🇪`, "\ufeffNotes\r\n\tIndented\r\n",
+  ]) assert.deepEqual(clean(text), [text, 0]);
+  assert.deepEqual(clean("Start.\0", "SKILL.md"), ["Start.", 1]);
+  // Not text: left alone, and never shown to the admin as text.
+  for (const bytes of [Buffer.from("PK\0\u200b"), Buffer.from([0xff, 0xfe, 0xe2, 0x80, 0x8b])]) assert.deepEqual(removeHidden("a.bin", bytes), { bytes, removed: 0 });
+});
+
+test("the member sees how many hidden characters were removed, and the admin gets the clean draft", async t => {
+  const { files, member, admin, card } = await setup(t);
+  files["SKILL.md"] = skillMd("Start\u200b with\u202e sales.");
+  files["scripts/report.py"] = "print('h\u2060i')\n";
+  const submit = card({ action: "submit_team_skill", path: FOLDER, language: "en" }, member);
+  const shown = await submit.approve();
+  for (const part of ["Invisible characters removed before sending", "SKILL.md: 2", "scripts/report.py: 1"]) assert.ok(shown.includes(part), part + " in " + shown);
+  const sent = await submit.execute();
+  assert.deepEqual(sent.invisibleCharactersRemoved, { "SKILL.md": 2, "scripts/report.py": 1 });
+  const { files: read } = await card({ action: "list_skill_submissions", submission: sent.submission }, admin).unapproved() as { files: { path: string; text: string }[] };
+  assert.deepEqual(read.map(file => file.text), [skillMd("Start with sales."), "print('hi')\n"]);
+});
+
+test("a hidden character in a file name or as an escape in the description is refused", async t => {
   const { files, member, card } = await setup(t);
   const submit = () => card({ action: "submit_team_skill", path: FOLDER }, member);
   const clean = files["SKILL.md"]!;
-  const tags = String.fromCodePoint(0xe0068, 0xe0069);
-  for (const [path, text, where] of [
-    ["SKILL.md", skillMd("Start." + tags), "SKILL.md, line 6"], ["SKILL.md", skillMd("Start.\0"), "SKILL.md, line 6"],
-    ["SKILL.md", clean.replace(/description: .*/, 'description: "Weekly\\u202E report"'), "the description in SKILL.md"],
-    ["scripts/report.py", "import os\nprint('\u2066hi\u2069')\n", "scripts/report.py, line 2"], ["references/\u202efdp.md", "Notes", 'the file name "references/?fdp.md"'],
-  ] as const) {
-    const before = files[path];
-    files[path] = text;
-    assert.ok((await submit().denial()).includes(where), where);
-    if (before === undefined) delete files[path]; else files[path] = before;
-  }
-  files["SKILL.md"] = skillMd("ابدأ بالمبيعات (Q3) ثم أرسل التقرير.\nהתחל עם המכירות.\n👩‍👩‍👧 👍🏽 می‌خواهم");
-  await submit().approve();
+  files["SKILL.md"] = clean.replace(/description: .*/, 'description: "Weekly\\u202E report"');
+  assert.ok((await submit().denial()).includes("the description in SKILL.md"));
+  files["SKILL.md"] = clean;
+  files["references/\u202efdp.md"] = "Notes";
+  assert.ok((await submit().denial()).includes('the file name "references/?fdp.md"'));
 });
 
 test("a profile name cannot add lines or formatting to the admin's confirmation", async t => {

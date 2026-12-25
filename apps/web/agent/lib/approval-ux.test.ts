@@ -1113,6 +1113,21 @@ it("shows localized three-way AIsa choices and maps the extra button to the same
   }
 });
 
+it("keeps the Always approve button on prompts stored before scheduled tasks became automations", () => {
+  const earlier = {
+    en: "Always approve runs this tool automatically on this account, including scheduled tasks.",
+    zh: "始终允许后，此工具将在这个账号上自动运行，包括定时任务。",
+    "pt-BR": "A aprovação automática vale para esta ferramenta nesta conta, inclusive em tarefas agendadas.",
+    de: "Immer genehmigen gilt für dieses Tool auf diesem Konto, auch bei geplanten Aufgaben.",
+  };
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    const prompt = singlePrompt({ actionId: "shop.send_email", input: { to: "shop@example.test" }, language: locale, canAlwaysApprove: true }, "waka-slack");
+    const stored = prompt.replace(alwaysOffer[locale], earlier[locale]);
+    assert.notEqual(stored, prompt);
+    assert.deepEqual(offeredAlwaysApprove(stored), offeredAlwaysApprove(prompt));
+  }
+});
+
 it("binds localized persistent approvals to the original native card across channels", () => {
   for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
     const item = { actionId: "shop.send_email", input: { to: "shop@example.test" }, language: locale };

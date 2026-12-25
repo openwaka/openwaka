@@ -59,7 +59,7 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   const events = captureProductEvents(t);
   const first = card(task.id), second = card(task.id);
   await assert.rejects(first.unapproved, /requires approval/);
-  assert.equal(await first.approve(), "Run this scheduled task now?\nTask · Digest\nDelivers to · Private Web chat with Waka\nCreator · Member");
+  assert.equal(await first.approve(), "Run this automation now?\nAutomation · Digest\nDelivers to · Private Web chat with Waka\nCreator · Member");
   await second.approve();
   assert.equal((await runs(task.id)).length, 0);
   const started = await first.execute();

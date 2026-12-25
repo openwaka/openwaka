@@ -2,7 +2,7 @@ import { db } from "@waka/db";
 
 import { isLocale, type Locale } from "../../lib/locale";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { EVENT_HEADING } from "@waka/protocol/web-chat";
+import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
@@ -171,7 +171,7 @@ async function eventRecipient({ organizationId, memberId, userId, title }: Event
   if (person?.id !== memberId) throw new Error("slack_member_unavailable");
   const { slackUserId } = person;
   const name = title.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
-  const recipient = { botToken, slackTeamId, slackUserId, heading: "**" + EVENT_HEADING[isLocale(user.locale) ? user.locale : "en"](name) + "**" };
+  const recipient = { botToken, slackTeamId, slackUserId, heading: "**" + AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](name) + "**" };
   const opened = await requestSlack({ botToken, signal }, "conversations.open", { users: slackUserId });
   const openedId = (opened.channel as { id?: unknown } | undefined)?.id;
   if (opened.ok && typeof openedId === "string" && /^D[A-Z0-9]+$/.test(openedId)) return { ...recipient, channelId: openedId };

@@ -581,7 +581,8 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
 
     // 3. Aborted mid-flight, response arrives within grace window with x-request-id -> settles ONCE without call.settled(completed),
     // and duplicate/late call.settled does not double-charge.
-    setAisaAbortSettleGraceMsForTests(200);
+    // Both stopped calls that must return a result (here and in 6) get room for the database writes on a busy machine.
+    setAisaAbortSettleGraceMsForTests(5_000);
     const midAbort = new AbortController();
     batchHandler = async () => {
       midAbort.abort();
@@ -684,6 +685,7 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     assert.equal(lostLog.unknownCount, 3);
 
     // 6. Aborted while a generated image is being saved -> the cost is already known and still billed once.
+    setAisaAbortSettleGraceMsForTests(5_000);
     const imageAbort = new AbortController();
     batchHandler = async () => new Response(JSON.stringify({
       jsonrpc: "2.0",

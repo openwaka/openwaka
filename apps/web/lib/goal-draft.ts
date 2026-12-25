@@ -34,7 +34,3 @@ export const keepDraft = (orgId: string, conversation: string) => write(draftKey
 export function endGoalDraft(orgId: string, conversation: string) {
   if (read(draftKey(orgId)) === conversation) write(draftKey(orgId), null);
 }
-
-const visitKey = (goalId: string) => `waka:goal-visit:${goalId}`;
-export const lastVisit = (goalId: string) => read(visitKey(goalId));
-export const saveVisit = (goalId: string, at = new Date()) => write(visitKey(goalId), at.toISOString());

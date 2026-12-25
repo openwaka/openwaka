@@ -24,7 +24,7 @@ export type ActivityItem = {
   href: string | null;
   /** The channel's name without "#". Null when the chat app did not name it. */
   room: string | null;
-  /** It is about a private chat with Waka. */
+  /** It is about a private chat with Waka. Always false for a handled approval, whose chat is not kept. */
   direct: boolean;
   /** What the goal asked. */
   question: string | null;

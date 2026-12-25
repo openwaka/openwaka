@@ -1,8 +1,9 @@
-import { db, fileScopePrefix, mayTakeOver, sha256Hex, tables } from "@waka/db";
+import { db, fileScopePrefix, mayTakeOver, ObjectTooLargeError, sha256Hex, tables } from "@waka/db";
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
 import { chatFileLink, chatMediaType } from "../chat-media";
+import { CHAT_UPLOAD_MAX_BYTES } from "../chat-upload-limits";
 import { webReplyPrefix } from "../web-chat";
 import { workspaceBlobStore } from "./blob-runtime";
 import { chatUploadUrl } from "./chat-upload";
@@ -109,7 +110,7 @@ export function byteRange(header: string, size: number): [number, number] | "uns
 }
 
 /** Headers for a member's private file: raster images and videos are shown in the chat page, everything else downloads. */
-export function chatFileHeaders(filename: string): Record<string, string> {
+function chatFileHeaders(filename: string): Record<string, string> {
   const name = encodeURIComponent(filename).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
   const media = chatMediaType(filename);
   return {
@@ -122,20 +123,43 @@ export function chatFileHeaders(filename: string): Record<string, string> {
 }
 
 /**
- * A whole file held in memory, answering a single byte range for media. Browsers fetch video in ranges to seek, and
- * Safari plays nothing without them. Chat files are at most 25 MB.
+ * A member's private file, streamed from object storage. Media answers a single byte range and reads only that range:
+ * browsers fetch video in ranges to seek, and Safari plays nothing without them. Null when there is no such file, or
+ * when its SHA-256 does not start with `digest`.
  */
-export function chatFileResponse(request: Request, bytes: Uint8Array, filename: string) {
+export async function memberFileResponse(request: Request, key: string, filename: string, digest?: string): Promise<Response | null> {
+  const objects = workspaceBlobStore().objects();
   const headers = chatFileHeaders(filename);
-  const size = bytes.byteLength;
-  const range = headers["accept-ranges"] && request.headers.get("range");
-  const span = range ? byteRange(range, size) : null;
-  if (span === "unsatisfiable") return new Response(null, { status: 416, headers: { ...headers, "content-range": `bytes */${size}` } });
-  if (span) {
-    const [start, end] = span;
-    return new Response(bytes.slice(start, end + 1), { status: 206, headers: {
-      ...headers, "content-range": `bytes ${start}-${end}/${size}`, "content-length": String(end - start + 1),
-    } });
+  const rangeHeader = headers["accept-ranges"] ? request.headers.get("range") : null;
+  let checked: string | undefined;
+  if (digest) {
+    const file = await objects.get(key, request.signal, undefined, CHAT_UPLOAD_MAX_BYTES).catch((error: unknown) => {
+      if (error instanceof ObjectTooLargeError) return null;
+      throw error;
+    });
+    if (!file || !sha256Hex(file.bytes).startsWith(digest)) return null;
+    checked = file.meta.etag;
   }
-  return new Response(bytes.slice(), { headers: { ...headers, "content-length": String(size) } });
+  // The size a range was computed for belongs to one version. A file replaced in between is looked up once more.
+  for (let attempt = 0; rangeHeader && attempt < 2; attempt++) {
+    const meta = await objects.head(key);
+    if (!meta) return null;
+    const span = byteRange(rangeHeader, meta.size);
+    if (span === "unsatisfiable") {
+      return new Response(null, { status: 416, headers: { ...headers, "content-range": `bytes */${meta.size}` } });
+    }
+    if (!span) break;
+    const [start, end] = span;
+    const file = await objects.openStream(key, request.signal, { range: { start, end }, ifMatch: checked ?? (meta.etag || undefined) });
+    if (file) {
+      return new Response(file.body, { status: 206, headers: {
+        ...headers, "content-range": `bytes ${start}-${end}/${meta.size}`, "content-length": String(end - start + 1),
+      } });
+    }
+    if (attempt === 1) return null;
+  }
+  const file = await objects.openStream(key, request.signal, { ifMatch: checked });
+  if (!file) return null;
+  if (file.size !== undefined) headers["content-length"] = String(file.size);
+  return new Response(file.body, { headers });
 }

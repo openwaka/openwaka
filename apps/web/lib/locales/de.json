@@ -25,7 +25,7 @@
   "chatAttach": "Bilder oder Dateien hinzufügen",
   "chatAttachments": "Angehängte Dateien",
   "chatAttachmentUploading": "Wird hochgeladen…",
-  "chatAttachmentTooLarge": "Über 25 MB, kann nicht gesendet werden",
+  "chatAttachmentTooLarge": "Über 100 MB, kann nicht gesendet werden",
   "chatAttachmentFailed": "Upload fehlgeschlagen",
   "chatAttachmentConflict": "Die gespeicherte Datei wurde geändert. Benennen Sie Ihre Datei um und hängen Sie sie erneut an.",
   "chatRestoreDraft": "Entwurf wiederherstellen",

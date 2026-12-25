@@ -25,7 +25,7 @@
   "chatAttach": "Adicionar imagens ou arquivos",
   "chatAttachments": "Arquivos anexados",
   "chatAttachmentUploading": "Enviando…",
-  "chatAttachmentTooLarge": "Mais de 25 MB, não pode ser enviado",
+  "chatAttachmentTooLarge": "Mais de 100 MB, não pode ser enviado",
   "chatAttachmentFailed": "Falha no envio",
   "chatAttachmentConflict": "O arquivo salvo mudou. Renomeie o arquivo e anexe de novo.",
   "chatRestoreDraft": "Restaurar rascunho",

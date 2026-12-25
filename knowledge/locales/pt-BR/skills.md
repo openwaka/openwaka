@@ -2,7 +2,7 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 96a4df5b76dc
+source: 5a74768d9dd3
 ---
 
 ## O que faz
@@ -43,7 +43,7 @@ A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta
 
 Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
-Você também pode ensinar a Waka com uma gravação de tela. No chat na web, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Waka escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados. Para que apareça na página Habilidades para todos, peça à Waka para [enviá-lo](skill-submissions.md) aos admins. Se você só disser que faz isso toda semana, ela pode oferecer uma automação. Antes de gravar, esconda senhas e dados pessoais: a Waka vê tudo o que aparece na tela.
+Você também pode ensinar a Waka com uma gravação de tela. No chat na web, em uma DM do Slack ou em uma conversa de canal que mencione a Waka, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Waka escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados. Para que apareça na página Habilidades para todos, peça à Waka para [enviá-lo](skill-submissions.md) aos admins. Se você só disser que faz isso toda semana, ela pode oferecer uma automação. Antes de gravar, esconda senhas e dados pessoais: a Waka vê tudo o que aparece na tela.
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
 
@@ -55,7 +55,7 @@ Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da
 - Uma habilidade importada entra na equipe na hora, sem revisão. Os admins devem conferir os arquivos antes de importar.
 - As importações têm limite de uma habilidade por envio, ZIP de 4 MB, 100 arquivos, 1 MB por arquivo e 5 MB por habilidade.
 - As alterações valem a partir da próxima resposta da Waka.
-- A gravação de tela pode ter até 25 MB. A Waka acompanha o que acontece na tela, mas pode não ouvir o que você diz. Escreva na mensagem os detalhes importantes que você falou.
+- A gravação de tela pode ter até 100 MB. A Waka acompanha o que acontece na tela, mas pode não ouvir o que você diz. Escreva na mensagem os detalhes importantes que você falou.
 
 ## Equívocos comuns
 

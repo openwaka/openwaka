@@ -35,6 +35,7 @@ import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from 
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { goalPlan } from "../../lib/goal-plan";
+import { CHAT_UPLOAD_MAX_BYTES } from "../../lib/chat-upload-limits";
 import { isLocale, type Locale } from "../../lib/locale";
 import { splitScript } from "../../lib/script-approval";
 import {
@@ -81,7 +82,7 @@ import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
 import { goalClosed, ownerOnly, resolveWebConversation, sharedWebContext, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
-import { webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
+import { fetchWebUpload, webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
 import { deliveryTurnEvents, settleWebScheduledRun } from "../lib/web-scheduled";
 import { memberAuth } from "../lib/whatsapp-auth";
 
@@ -268,6 +269,8 @@ const bridge = chatSdkChannel({
   userName: "Waka",
   adapters: { web },
   state,
+  fetchFile: fetchWebUpload,
+  uploadPolicy: { maxBytes: CHAT_UPLOAD_MAX_BYTES },
   // Keep each request's stream open when a follow-up joins the same turn.
   concurrency: "concurrent",
   turnPolicy: "steer",

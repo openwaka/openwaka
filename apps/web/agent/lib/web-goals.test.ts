@@ -21,8 +21,10 @@ import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { shareChatFile } from "../../lib/api/chat-file";
-import { chatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
+import { chatUploadKey, chatUploadUrl, parseChatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
+import { CHAT_UPLOAD_PART_BYTES } from "../../lib/chat-upload-limits";
 import { approvalCard } from "./approval-fixture";
 import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
@@ -35,6 +37,7 @@ import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
 import { goalMayRun, notifyWebGoal } from "./goals";
 import { webGoalRoom } from "./web-conversation";
+import { fetchWebUpload } from "./web-uploads";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
 import { userSettings } from "../tools/user_settings";
@@ -1085,9 +1088,9 @@ test("whoever joins while a check runs opens the files that check sent, however 
 });
 
 /** Opens a link of the conversation as whoever is signed in. */
-const openFile = (orgId: string) => (link: string) => {
+const openFile = (orgId: string) => (link: string, headers?: Record<string, string>) => {
   const url = new URL(link, "https://waka.example.test"), [kind, hash, filename] = url.pathname.split("/").slice(-3);
-  return (kind === "uploads" ? downloadUpload : download)(new Request(url), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  return (kind === "uploads" ? downloadUpload : download)(new Request(url, { headers }), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
 };
 
 for (const shared of [false, true]) test(`an admin reads the ${shared ? "shared" : "private"} conversation of someone who left the team with its files, before and after taking over, and writes nothing`, async t => {
@@ -1207,6 +1210,27 @@ test("a goal's people open every file its history shows, also from before they j
   }
   for (const url of [hidden.url, loose.url, chatUploadUrl(orgId, "a".repeat(24), "contract.txt")]) assert.equal((await get(url + here)).status, 404);
   assert.equal((await get(sent.url.replace(f.row.chatId, randomUUID()))).status, 404);
+  // A file over 25 MB goes to Eve as a reference to the conversation's copy: a colleague's file can join the owner's turn.
+  f.as(guest);
+  const big = Buffer.alloc(26 * 1024 * 1024, "big"), uploadId = randomUUID(), parts = Math.ceil(big.length / CHAT_UPLOAD_PART_BYTES);
+  let recording;
+  for (let part = 0; part < parts; part++) {
+    recording = await receiveChatUploadPart({ orgId, userId: guest, uploadId, part, parts, name: "demo.mp4", type: "video/mp4",
+      bytes: big.subarray(part * CHAT_UPLOAD_PART_BYTES, (part + 1) * CHAT_UPLOAD_PART_BYTES) });
+  }
+  await f.post("See demo", {}, randomUUID(), [{ type: "file", ...recording }]);
+  const message = f.inbox.at(-1)!.message as unknown as { type: string; data: URL; filename?: string }[];
+  const reference = message.find(part => part.filename === "demo.mp4")!.data;
+  assert.match(reference.href, /^waka-upload:.*\/files\/[a-f0-9]{64}\/demo\.mp4\?chat=/);
+  const fetchAs = (user: string) => fetchWebUpload(reference.href, { session: { auth: { current: { attributes: { orgId, userId: user } } } } });
+  for (const reader of [userId, guest]) assert.ok((await fetchAs(reader))?.bytes.equals(big));
+  for (const other of [f.third, f.outside]) assert.equal(await fetchAs(other), null);
+  const video = (await f.get()).messages.at(-1).parts[0].url as string;
+  assert.equal("waka-upload:" + video, reference.href);
+  const range = await get(video, { range: "bytes=1000-1009" });
+  assert.equal(range.status, 206);
+  assert.ok(Buffer.from(await range.arrayBuffer()).equals(big.subarray(1000, 1010)));
+  urls.push(video);
   for (const viewer of [userId, guest, f.third, f.outside]) {
     f.as(viewer);
     for (const url of urls) assert.equal((await get(url)).ok, viewer === userId || viewer === guest);
@@ -1221,4 +1245,12 @@ test("a goal's people open every file its history shows, also from before they j
   assert.equal(await (await get(old.url)).text(), "old");
   assert.equal(await (await get(attached.url)).text(), "contract");
   assert.equal(await (await get(sent.url)).text(), "summary");
+  // The owner's link opens the file as it is now. A colleague never gets a later edit of what was attached.
+  const { hash, filename } = parseChatUploadUrl(attached.url)!;
+  await workspaceBlobStore().objects().put(chatUploadKey(orgId, userId, hash, filename)!, Buffer.from("private edit"));
+  assert.equal(await (await get(attached.url)).text(), "private edit");
+  await f.people(joined);
+  assert.equal(await (await get(attached.url + here)).text(), "private edit");
+  f.as(guest);
+  assert.equal((await get(attached.url + here)).status, 404);
 });

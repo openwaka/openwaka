@@ -222,7 +222,7 @@ The [core manifest](../apps/web/evals/core/baseline.json) lists 50 cases and eve
 One command runs the Slack, user case, everyday, workflow and core suites and prints one scorecard: a total score, a score per suite and the result of each case. The [command](../scripts/run-eval-scorecard.mjs) starts each suite's own runner and [scores](../scripts/eval-scorecard.mjs) the results that Eve saves.
 
 ```bash
-pnpm evals:scorecard --offline                  # 133 scripted cases, free
+pnpm evals:scorecard --offline                  # 134 scripted cases, free
 pnpm evals:scorecard --offline core/C01         # one case
 WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live           # 135 real-model cases, costs money
 WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live --runs 3  # the same three times, then the range

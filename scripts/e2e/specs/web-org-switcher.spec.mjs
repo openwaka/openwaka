@@ -43,7 +43,7 @@ test("org switcher: scrolls cleanly with 22 teams on desktop and mobile without 
   const page = await t.page(user, { viewport: desktopViewport });
   await page.goto("/chat", { timeout: 60_000 });
 
-  const switcherBtn = page.getByRole("button", { name: "Current team" });
+  const switcherBtn = page.getByRole("button", { name: "Switch team" });
   await switcherBtn.waitFor({ timeout: 60_000 });
   await t.waitFor(async () => (await switcherBtn.innerText()).includes("Team 01"), {
     message: "desktop OrgSwitcher hydrated with Team 01",
@@ -51,7 +51,7 @@ test("org switcher: scrolls cleanly with 22 teams on desktop and mobile without 
   });
   await switcherBtn.click();
 
-  const menu = page.getByRole("menu", { name: "Current team" });
+  const menu = page.getByRole("menu", { name: "Switch team" });
   await menu.waitFor({ timeout: 15_000 });
   await t.screenshot(page, "desktop-open-top", { caption: "Desktop 1280×800: OrgSwitcher open with 22 teams at scroll top." });
 
@@ -122,7 +122,7 @@ test("org switcher: scrolls cleanly with 22 teams on desktop and mobile without 
   await sidebarToggle.waitFor({ timeout: 60_000 });
   await sidebarToggle.click();
 
-  const mobileSwitcherBtn = mobilePage.getByRole("button", { name: "Current team" });
+  const mobileSwitcherBtn = mobilePage.getByRole("button", { name: "Switch team" });
   await mobileSwitcherBtn.waitFor({ timeout: 15_000 });
   await t.waitFor(async () => (await mobileSwitcherBtn.innerText()).includes("Team 22"), {
     message: "mobile OrgSwitcher hydrated with Team 22",
@@ -130,7 +130,7 @@ test("org switcher: scrolls cleanly with 22 teams on desktop and mobile without 
   });
   await mobileSwitcherBtn.click();
 
-  const mobileMenu = mobilePage.getByRole("menu", { name: "Current team" });
+  const mobileMenu = mobilePage.getByRole("menu", { name: "Switch team" });
   await mobileMenu.waitFor({ timeout: 15_000 });
   await t.screenshot(mobilePage, "mobile-open", { caption: "Mobile 390×844: OrgSwitcher fits inside viewport above sidebar drawer." });
 

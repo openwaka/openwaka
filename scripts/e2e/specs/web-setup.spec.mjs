@@ -87,19 +87,23 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   const team = await t.team(admin, "Lia Shop");
   const page = await t.page(admin);
   await page.goto("/reminders");
-  const card = page.getByRole("link", { name: /^Set up Waka/ });
+  const card = page.getByRole("button", { name: /^Set up Waka/ });
   await card.waitFor({ timeout: 60_000 });
-  t.assert.equal(await card.innerText(), "Set up Waka\n0/3");
-  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the sidebar, with the steps done so far." });
-
+  t.assert.equal(await card.innerText(), "0/3\nSet up Waka");
   await card.click();
+  const details = page.getByRole("dialog", { name: "Set up Waka" });
+  await details.getByText("0/3 done", { exact: true }).waitFor();
+  await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the sidebar, with the steps done so far. A click shows the way back to setup." });
+
+  await details.getByRole("link", { name: "Continue setup" }).click();
   await page.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(await card.count(), 0, "not on the setup page itself");
   await page.getByRole("link", { name: "Automations", exact: true }).click();
   await card.waitFor({ timeout: 30_000 });
 
   // Hiding it holds for this team in this browser.
-  await page.getByRole("button", { name: "Hide setup guide" }).click();
+  await card.click();
+  await details.getByRole("button", { name: "Hide setup guide" }).click();
   t.assert.equal(await card.count(), 0);
   await page.reload();
   await page.getByRole("link", { name: "Automations", exact: true }).waitFor({ timeout: 60_000 });
@@ -109,13 +113,13 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   const ben = await t.member(admin, team, "Ben");
   const benPage = await t.page(ben);
   await benPage.goto("/reminders");
-  const benCard = benPage.getByRole("link", { name: /^Set up Waka/ });
+  const benCard = benPage.getByRole("button", { name: /^Set up Waka/ });
   await benCard.waitFor({ timeout: 60_000 });
-  t.assert.equal(await benCard.innerText(), "Set up Waka\n1/3");
+  t.assert.equal(await benCard.innerText(), "1/3\nSet up Waka");
   const [member] = await t.query(`select id from member where "organizationId" = $1 and "userId" = $2`, [team.id, ben.userId]);
   await t.query(`insert into whatsapp_binding ("memberId", "waUserId", "boundAt", "teamNumber") values ($1, $2, now(), $3)`, [member.id, t.uid("wa-"), t.stack.env.WHATSAPP_DISPLAY_NUMBER]);
   await benPage.getByRole("link", { name: "Chat apps", exact: true }).click();
-  await waitFor(async () => (await benCard.innerText()) === "Set up Waka\n2/3", { timeout: 30_000, message: "the card counts the linked chat app" });
+  await waitFor(async () => (await benCard.innerText()) === "2/3\nSet up Waka", { timeout: 30_000, message: "the card counts the linked chat app" });
   await t.query(
     `insert into mcp_server (id, "organizationId", name, url, "createdByUserId", "updatedAt") values ($1, $2, 'Shop', $3, $4, now())`,
     [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", admin.userId],
@@ -272,16 +276,20 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
 
     // A page they open leads back here, from the sidebar or its address. Hiding the way to setup is not offered.
-    await page.getByRole("link", { name: "Chat Locked" }).click();
+    await page.getByRole("link", { name: "Chat Opens after setup" }).click();
     await page.waitForURL((url) => url.pathname === "/setup");
     await page.goto(web.url + "/pages?q=report");
     await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
     await page.getByRole("link", { name: "Integrations", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/connector", { timeout: 60_000 });
-    const card = page.getByRole("link", { name: /^Set up Waka/ });
+    const card = page.getByRole("button", { name: /^Set up Waka/ });
     await card.waitFor({ timeout: 30_000 });
-    t.assert.equal(await card.innerText(), "Set up Waka\n0/3\n9,000 credits to unlock");
-    t.assert.equal(await page.getByRole("button", { name: "Hide setup guide" }).count(), 0);
+    t.assert.equal(await card.innerText(), "0/3\nSet up Waka");
+    await card.click();
+    const details = page.getByRole("dialog", { name: "Set up Waka" });
+    await details.getByText("9,000 credits to unlock", { exact: true }).waitFor();
+    t.assert.equal(await details.getByRole("button", { name: "Hide setup guide" }).count(), 0);
+    await page.keyboard.press("Escape");
     await page.getByRole("link", { name: "Back to setup" }).click();
     await page.waitForURL((url) => url.pathname === "/setup");
 

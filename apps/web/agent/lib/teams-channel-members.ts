@@ -73,17 +73,37 @@ function continuation(link: string, endpoint: URL) {
   return url.href;
 }
 
-const unansweredCheck = new AsyncLocalStorage<() => void>();
-export const teamsUnanswered = () => unansweredCheck.getStore()?.();
+const unansweredCheck = new AsyncLocalStorage<(retryAfterMs?: number) => void>();
+/** `retryAfterMs`: how long Teams asked to be left alone. */
+export const teamsUnanswered = (retryAfterMs?: number) => unansweredCheck.getStore()?.(retryAfterMs);
 
 /**
  * Tells a check that Teams did not answer (a rate limit, an outage, a timeout) from one that it refused. Both otherwise
  * look like a person who is not in the room.
  */
 export async function teamsChecked<T>(check: () => Promise<T>) {
-  let unanswered = false;
-  const value = await unansweredCheck.run(() => { unanswered = true; }, check);
-  return { value, unanswered };
+  let unanswered = false, retryAfterMs = 0;
+  const value = await unansweredCheck.run((ms = 0) => { unanswered = true; retryAfterMs = Math.max(retryAfterMs, ms); }, check);
+  return { value, unanswered, retryAfterMs };
+}
+
+export const teamsWait = { sleep: (ms: number, signal?: AbortSignal) => sleep(ms, undefined, { signal }) };
+
+/**
+ * The same check for a scheduled run, which can wait: a rate limit lasts about a minute. Checks again while Teams does not
+ * answer, and never passes without an answer. A refusal is final.
+ */
+export async function patientTeamsCheck<T>(check: () => Promise<T>, signal?: AbortSignal) {
+  for (let tries = 1; ; tries++) {
+    const result = await teamsChecked(check);
+    if (result.value || !result.unanswered) return result;
+    const delay = result.retryAfterMs || 20_000;
+    if (tries === 3 || delay > 120_000 || signal?.aborted) {
+      console.warn("Teams did not answer a scheduled run's membership check", { tries });
+      return result;
+    }
+    await teamsWait.sleep(delay, signal);
+  }
 }
 
 /** Read direct and indirect channel members under the installed Teams app's RSC grant. */

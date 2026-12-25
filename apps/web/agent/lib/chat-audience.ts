@@ -2,7 +2,7 @@ import { db } from "@waka/db";
 
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { teamsVerificationDeadline } from "./teams-channel-members";
+import { patientTeamsCheck, teamsVerificationDeadline } from "./teams-channel-members";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
@@ -121,7 +121,7 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   }
   let verified: { scope: string } | undefined;
   if (scheduledTeamsPrincipal(principal)) {
-    verified = await teamsRun(principal, signal);
+    ({ value: verified } = await patientTeamsCheck(() => teamsRun(principal), signal));
   } else {
     const { orgId, userId, memberId } = await requireMember(auth);
     if (!userId || !memberId) return unknown;
@@ -212,7 +212,9 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
   let pending = inFlightReads.get(principalKey);
   if (!pending) {
     const teams = auth.current?.authenticator === "waka-teams";
-    const deadline = teams ? teamsVerificationDeadline() : AbortSignal.timeout(SLACK_VERIFICATION_MS);
+    // A scheduled run waits out a rate limit. Each of its checks still has the usual deadline.
+    const deadline = scheduledTeamsPrincipal(auth.current) ? AbortSignal.timeout(5 * 60_000)
+      : teams ? teamsVerificationDeadline() : AbortSignal.timeout(SLACK_VERIFICATION_MS);
     pending = withAbortSignal((teams ? teamsRoom : slackRoom)(auth, deadline), deadline).catch(() => {
       console.warn(`${teams ? "Teams" : "Slack"} audience lookup failed; falling back to restricted mode`);
       return unknown;

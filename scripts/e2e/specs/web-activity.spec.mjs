@@ -1,4 +1,5 @@
 // The Activity page: a real approval card left in Slack, with seeded cards from other apps, a goal question and task runs.
+// Handled items stay in the history, where they can be removed and older ones load as the member scrolls.
 import { createHmac, randomUUID } from "node:crypto";
 
 import { visitorPage } from "../analytics-page.mjs";
@@ -10,7 +11,7 @@ const MODEL = "anthropic/claude-sonnet-5.5";
 const TEAM = "TACTIVITY";
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-test("activity: an approval left in Slack, a goal question and task runs link to where they are handled", async (t) => {
+test("activity: what waits links to where it is handled and stays in the history once it is", async (t) => {
   const ada = await t.user("Ada");
   const team = await t.team(ada, "Paper Kite");
   const bob = await t.member(ada, team, "Bob", "admin");
@@ -69,16 +70,19 @@ test("activity: an approval left in Slack, a goal question and task runs link to
     return null;
   };
 
-  async function run(title, minutes, { status = "executed", turn } = {}) {
+  /** `room`: the Slack channel the result went to, instead of web chat. */
+  async function run(title, minutes, { status = "executed", turn, room } = {}) {
     const [chat, task, occurrence, turnId] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-    await t.query(`INSERT INTO chat (id,"organizationId",platform,"channelId","chatType") VALUES ($1,$2,'web',$1,'p2p')`, [chat, team.id]);
+    await t.query(`INSERT INTO chat (id,"organizationId",platform,"channelId","chatType") VALUES ($1,$2,$3,$4,$5)`,
+      [chat, team.id, room ? "slack" : "web", room ?? chat, room ? "group" : "p2p"]);
     await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,kind,"localStart","timeZone",status,visibility,"everyMinutes","updatedAt")
       VALUES ($1,$2,$3,$4,$5,'Prepare it.','interval',now(),'UTC','active','personal',1440,now())`, [task, team.id, ada.userId, chat, title]);
     if (turn) {
       const parts = JSON.stringify([{ type: "data-scheduled-trigger", data: { title, instruction: "Prepare it.", taskOutcome: turn.outcome } }]);
       await t.query(`INSERT INTO message (id,"turnId","organizationId","chatId",role,parts,"createdAt") VALUES ($1,$1,$2,$3,'user',$4,$5)`, [turnId, team.id, chat, parts, ago(minutes)]);
-      await t.query(`INSERT INTO message (id,"turnId","organizationId","chatId",role,parts,status,error,"createdAt","finishedAt") VALUES ($1,$2,$3,$4,'assistant','[]',$5,$6,$7,$7)`,
-        [randomUUID(), turnId, team.id, chat, turn.status, turn.error ?? null, ago(minutes)]);
+      await t.query(`INSERT INTO message (id,"turnId","organizationId","chatId",role,parts,status,error,"createdAt","finishedAt") VALUES ($1,$2,$3,$4,'assistant',$8,$5,$6,$7,$7)`,
+        [randomUUID(), turnId, team.id, chat, turn.status, turn.error ?? null, ago(minutes), JSON.stringify(room
+          ? [{ type: "tool-post_message", toolCallId: "post", state: "output-available", input: { message: "Twelve invoices went out." }, output: {} }] : [])]);
     }
     await t.query(`INSERT INTO reminder_occurrence (id,"reminderId","scheduledAt","executedAt",status,"messageId") VALUES ($1,$2,$3,$4,$5,$6)`,
       [occurrence, task, ago(minutes), turn ? ago(minutes) : null, status, turn ? turnId : null]);
@@ -95,6 +99,11 @@ test("activity: an approval left in Slack, a goal question and task runs link to
   };
   const nav = (page) => page.locator('[data-sidebar="menu"]').getByRole("link", { name: /^Activity/ });
   const row = (page, title) => page.getByRole("main").getByRole("listitem").filter({ hasText: title });
+  const waiting = (page) => page.getByRole("region", { name: "Waiting for you" }).getByRole("listitem");
+  const handled = (page, title) => page.getByRole("region", { name: "Handled" }).getByRole("listitem").filter({ hasText: title });
+  const toast = (page, text) => page.locator("[data-sonner-toast]").filter({ hasText: text });
+  /** The menu counts waiting items that were not opened. */
+  const counted = (page, count) => nav(page).filter({ hasText: count ? new RegExp(`${count}$`) : /^Activity$/ }).waitFor({ timeout: 30_000 });
 
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...base } = t.stack.env;
@@ -112,9 +121,9 @@ test("activity: an approval left in Slack, a goal question and task runs link to
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await nav(page).waitFor({ timeout: 60_000 });
     await page.goto(web.url + "/activity");
-    await page.getByText("All caught up").waitFor({ timeout: 60_000 });
+    await page.getByRole("heading", { name: "No activity yet" }).waitFor({ timeout: 60_000 });
     t.assert.equal((await nav(page).innerText()).trim(), "Activity", "no count without items");
-    await shot(page, "empty", "Nothing waits.");
+    await shot(page, "empty", "Nothing waits and nothing was handled yet. The page says what will come here.");
 
     // Ada asks in #sales and leaves the card unanswered.
     const root = `${Math.floor(Date.now() / 1000)}.000100`;
@@ -134,56 +143,93 @@ test("activity: an approval left in Slack, a goal question and task runs link to
     await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,"capMicros",board,status,"nextRunAt",visibility,kind,"localStart","contextMode","timeZone","updatedAt")
       VALUES ($1,$2,$3,$4,'Book ten customer interviews','Ten interviews.',1250000,$5,'active',now()+interval '20 hours','org','once',date_trunc('minute',now()),'conversation','UTC',now())`,
     [goal, team.id, ada.userId, goalChat, JSON.stringify({ doneWhen: "Ten interviews are booked.", plan: [{ step: "Follow up", done: false }], log: [],
-      waitingFor: "Three people want to talk next week. Should I book Tuesday or Thursday?" })]);
+      waitingFor: "Three people want to talk next week. Should I book Tuesday or Thursday?", waitingSince: ago(45) })]);
     const report = await run("Weekly sales report", 30, { turn: { status: "failed", error: "approval_required" } });
     await run("Daily inbox summary", 60 * 26, { turn: { status: "failed", error: "model_failed" } });
-    await run("Invoices that went out", 20, { turn: { status: "done", outcome: "completed" } });
+    await run("Invoices that went out", 20, { turn: { status: "done", outcome: "completed" }, room: "CSALES" });
 
-    // Everything Ada must look at, and a link to the exact Slack message.
+    // Everything Ada must look at, longest wait first, and a link to the exact Slack message.
     await page.goto(web.url + "/activity");
     await row(page, "Follow up with beta customers").waitFor({ timeout: 60_000 });
-    t.assert.deepEqual(await page.getByRole("main").getByRole("heading", { level: 2 }).allTextContents(),
-      ["Waiting for your approval", "Goals waiting for your answer", "Scheduled automations that did not finish"]);
-    t.assert.equal(await page.getByRole("main").getByRole("listitem").count(), 6);
-    t.assert.match(await nav(page).innerText(), /6/);
-    await row(page, "Follow up with beta customers").getByText("#sales").waitFor();
-    const link = row(page, "Follow up with beta customers").getByRole("link", { name: /^Open in Slack/ });
+    t.assert.deepEqual(await waiting(page).getByRole("link").allTextContents(), ["Daily inbox summary", "Connect Google Calendar?", "Send this file to the Finance channel?",
+      "Three people want to talk next week. Should I book Tuesday or Thursday?", "Weekly sales report", await row(page, "Follow up with beta customers").getByRole("link").textContent()]);
+    await counted(page, 6);
+    await row(page, "Follow up with beta customers").getByText("Slack #sales").waitFor();
+    const link = row(page, "Follow up with beta customers").getByRole("link");
     const permalink = `https://paperkite.slack.com/archives/${button.channel}/p${button.ts.replace(".", "")}`;
     t.assert.equal(await link.getAttribute("href"), permalink);
-    t.assert.match(await row(page, "Finance channel").getByRole("link", { name: /^Open in Teams/ }).getAttribute("href"), /^https:\/\/teams\.microsoft\.com\/l\/message/);
-    t.assert.equal(await row(page, "Google Calendar").getByRole("link", { name: /^Open chat/ }).getAttribute("href"), "/chat");
-    await row(page, "Weekly sales report").getByText("Needs your approval").waitFor();
-    await shot(page, "list", "What waits for Ada: the card left in Slack, cards from Teams and web chat, a goal question and two task runs.");
+    t.assert.match(await row(page, "Finance channel").getByRole("link").getAttribute("href"), /^https:\/\/teams\.microsoft\.com\/l\/message/);
+    t.assert.equal(await row(page, "Google Calendar").getByRole("link").getAttribute("href"), "/chat");
+    await row(page, "Weekly sales report").getByText("Needs approval").waitFor();
+    // A result is new until it is opened, and says where it went but not what it said.
+    await handled(page, "Invoices that went out").getByText("Sent to #sales").waitFor();
+    await handled(page, "Invoices that went out").getByRole("img", { name: "New result" }).waitFor();
+    t.assert.equal(await page.getByText("Twelve invoices").count(), 0);
+    await shot(page, "list", "What waits for Ada: the card left in Slack, cards from Teams and web chat, a goal question and two task runs. A new result is below.");
 
     await page.context().route("https://paperkite.slack.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Slack</title>" }));
     const [opened] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
     await opened.waitForURL(permalink);
     await opened.close();
+    // Opening it only clears its dot. It waits until Ada answers.
+    await counted(page, 5);
+    await row(page, "Follow up with beta customers").getByRole("img", { name: "Unread" }).waitFor({ state: "detached" });
+    t.assert.equal(await waiting(page).count(), 6);
 
-    // Dismissing hides one run, and Undo brings it back.
-    const inbox = row(page, "Daily inbox summary");
+    // Dismissing moves an item to the history, and Undo brings it back.
+    const inbox = waiting(page).filter({ hasText: "Daily inbox summary" });
     await inbox.getByRole("button", { name: /^Dismiss/ }).click();
     await inbox.waitFor({ state: "detached" });
-    await page.locator("[data-sonner-toast]").getByText("Dismissed “Daily inbox summary”").waitFor();
-    t.assert.match(await nav(page).innerText(), /5/);
-    await shot(page, "dismissed", "A dismissed run leaves the list and the count. Undo brings it back.", { fullPage: false });
-    await page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" }).click();
+    await handled(page, "Daily inbox summary").getByText("Dismissed").waitFor();
+    await toast(page, "Dismissed: Daily inbox summary").waitFor();
+    await counted(page, 4);
+    await shot(page, "dismissed", "A dismissed run moves to the history and leaves the count. Undo brings it back.", { fullPage: false });
+    await toast(page, "Dismissed: Daily inbox summary").getByRole("button", { name: "Undo" }).click();
     await inbox.waitFor();
-    t.assert.match(await nav(page).innerText(), /6/);
-    await waitFor(() => ["open", "dismiss", "undo"].every((action) => t.posthog.events.some((event) =>
+    await counted(page, 5);
+
+    // Removing takes a handled item off the page, also after a reload, until it is undone.
+    const invoices = handled(page, "Invoices that went out");
+    await invoices.getByRole("button", { name: /^Remove/ }).click();
+    await invoices.waitFor({ state: "detached" });
+    const undo = toast(page, "Removed: Invoices that went out").getByRole("button", { name: "Undo" });
+    await undo.waitFor();
+    const second = await t.page(ada);
+    await second.goto(web.url + "/activity");
+    await row(second, "Daily inbox summary").waitFor({ timeout: 60_000 });
+    t.assert.equal(await row(second, "Invoices that went out").count(), 0);
+    await undo.click();
+    await invoices.waitFor();
+    await second.reload();
+    await row(second, "Invoices that went out").waitFor({ timeout: 60_000 });
+    t.assert.deepEqual(second.errors, []);
+    await second.close();
+    await waitFor(() => ["open", "dismiss", "remove", "undo"].every((action) => t.posthog.events.some((event) =>
       event.event === "waka_activity_action" && event.properties.action === action)), { timeout: 30_000, message: "activity events" });
     const sent = t.posthog.events.filter((event) => event.event.startsWith("waka_activity_"));
     t.assert.ok(sent.some((event) => event.event === "waka_activity_opened" && event.properties.approval_count === 3 && event.properties.goal_count === 1 && event.properties.run_count === 2));
-    t.assert.doesNotMatch(JSON.stringify(sent), /beta customers|inbox summary|CSALES|Tuesday/);
+    t.assert.doesNotMatch(JSON.stringify(sent), /beta customers|inbox summary|Invoices|CSALES|Tuesday/);
     console.log("activity events:", JSON.stringify(sent.map(({ event, properties: { action, item, approval_count, goal_count, run_count } }) => ({ event, action, item, approval_count, goal_count, run_count }))));
 
     // The links into the console.
-    await row(page, "Book ten").getByRole("link", { name: /^View goal/ }).click();
+    await row(page, "Book ten").getByRole("link").click();
     await page.waitForURL(`${web.url}/goals/${goal}`);
     await page.goto(web.url + "/activity");
-    await row(page, "Weekly sales report").getByRole("link", { name: /^View this run/ }).click();
+    await row(page, "Weekly sales report").getByRole("link").click();
     await page.waitForURL((url) => url.pathname === `/reminders/${report.task}` && url.searchParams.get("run") === report.occurrence);
     await page.getByRole("main").getByText("Weekly sales report").first().waitFor();
+
+    await page.goto(web.url + "/activity");
+    await handled(page, "Invoices that went out").getByRole("link").click();
+    await page.waitForURL((url) => url.pathname.startsWith("/reminders/") && url.searchParams.has("run"));
+    await page.goto(web.url + "/activity");
+    await handled(page, "Invoices that went out").waitFor();
+    t.assert.equal(await handled(page, "Invoices that went out").getByRole("img", { name: "New result" }).count(), 0, "not new once opened");
+    // The report and the goal were opened too.
+    await counted(page, 3);
+    await page.getByRole("button", { name: "Automations, 2 waiting for you" }).click();
+    await waitFor(async () => (await waiting(page).count()) === 2, { message: "only the automations" });
+    t.assert.equal(new URL(page.url()).searchParams.get("source"), "task");
 
     // Bob is an admin and still sees only his own.
     const other = await t.page(bob);
@@ -209,16 +255,33 @@ test("activity: an approval left in Slack, a goal question and task runs link to
     }
     await t.query(`UPDATE "user" SET locale='en' WHERE id=$1`, [ada.userId]);
 
-    // Approving in Slack clears the item.
+    // Approving in Slack moves the item to the history, where it stays.
     await slack(new URLSearchParams({ payload: JSON.stringify({ type: "block_actions", api_app_id: "AE2E", team: { id: TEAM }, user: { id: "UADA" },
       channel: { id: button.channel }, container: { type: "message", channel_id: button.channel, message_ts: button.ts, thread_ts: root },
       message: { ts: button.ts, thread_ts: root }, actions: [{ action_id: button.action_id, value: button.value, type: "button", action_ts: root }] }) }).toString(), true);
     await waitFor(async () => (await stored()).length === 0, { timeout: 60_000, message: "the answered card to leave" });
     await page.goto(web.url + "/activity");
-    await row(page, "Weekly sales report").waitFor();
-    t.assert.equal(await row(page, "Follow up with beta customers").count(), 0);
-    t.assert.match(await nav(page).innerText(), /5/);
-    await shot(page, "approved", "After Ada approves in Slack, the card is gone and the count goes down.");
+    await handled(page, "Follow up with beta customers").getByText("Approved").waitFor({ timeout: 60_000 });
+    t.assert.equal(await waiting(page).count(), 5);
+    t.assert.equal(await handled(page, "Follow up with beta customers").getByRole("link").getAttribute("href"), permalink);
+    t.assert.equal(await handled(page, "Follow up with beta customers").getByRole("button", { name: /^Dismiss/ }).count(), 0);
+    await shot(page, "approved", "After Ada approves in Slack, the card stays on the page in gray as approved.");
+
+    // Older items load on the way down, each of them once.
+    const [backup] = await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId","chatId",title,instruction,kind,"localStart","timeZone",status,visibility,"everyMinutes","updatedAt")
+      VALUES ($1,$2,$3,$4,'Backup check','Check it.','interval',now(),'UTC','active','personal',1440,now()) RETURNING id`, [randomUUID(), team.id, ada.userId, goalChat]);
+    await t.query(`INSERT INTO reminder_occurrence (id,"reminderId","scheduledAt",status) SELECT gen_random_uuid()::text,$1,now()-n*interval '1 day','missed' FROM generate_series(8,72) n`, [backup.id]);
+    const loaded = [];
+    page.on("response", async (response) => { if (response.url().includes("/activity/history")) loaded.push(new URL(response.url()).searchParams.get("before")); });
+    await page.goto(web.url + "/activity");
+    await handled(page, "Backup check").first().waitFor({ timeout: 60_000 });
+    await waitFor(async () => {
+      await page.mouse.wheel(0, 5000);
+      return await page.getByText("No older activity").isVisible();
+    }, { timeout: 60_000, message: "the end of the history" });
+    t.assert.equal(await handled(page, "Backup check").count(), 65);
+    t.assert.ok(new Set(loaded).size >= 3, "the history came in pages");
+    await shot(page, "history", "The history to its end, by day.");
     for (const each of pages) t.assert.deepEqual(each.errors, []);
   } finally {
     await web?.stop();

@@ -24,7 +24,7 @@ Chat access depends on the app:
 - Web chat: signed-in team members each have their own conversation per team.
 - WhatsApp: link your account in Chat apps. Unlinked numbers receive a setup link instead of an answer.
 - Telegram: link your account in Chat apps. Waka directs unlinked users there.
-- iMessage: link your phone number in Chat apps and confirm the team with YES. An unlinked number gets one setup link a day, and no request runs. Where the admin hands out the iMessage number, a number they have not added gets no reply at all.
+- iMessage: link your phone number in Chat apps and confirm the team with YES. An unlinked number gets at most one setup link an hour, and no request runs. Where the admin hands out the iMessage number, a number they have not added gets no reply at all.
 - Slack: Waka uses your team account if its email matches your verified Slack email. Other full members join as Slack-only members on first DM, @mention, form response or [eligible channel post](channel-slack.md).
 
 WhatsApp, Telegram and iMessage need installation setup. Slack requires a connected workspace.
@@ -50,7 +50,7 @@ In the [Microsoft Teams pilot](channel-teams.md), eligible employees can chat pr
 - Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading and updating team memory.
 - Personal memory is used only in one-to-one chats: web chat, linked WhatsApp, Telegram or iMessage, and Slack or pilot Teams DMs (for people with a full account). In channels, Waka uses team and channel memory as the channel allows.
 - WhatsApp AI replies are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies. Other numbers can link but get an "unavailable for this number" notice. The installation's admin can turn the check off or exempt a team so its linked members can chat from any region.
-- WhatsApp, Telegram and iMessage are private chats only. Waka ignores group messages there.
+- WhatsApp, Telegram and iMessage are private chats only. Waka does not work in groups there.
 - One WhatsApp account, Telegram account or iMessage number belongs to one team member at a time. A move to another member requires confirmation in the linked chat.
 
 ## Common misconceptions

@@ -91,18 +91,18 @@ export function useNextStep({ orgId, answered, streaming, quiet, empty, onAccept
 
 /**
  * The suggestion in place of the placeholder. It gives the box its height, so all of it can be read, and lies over the text
- * field. Only a finger can press it; a mouse click reaches the field.
+ * field. Touch screens have an arrow to press. A click or tap on the text reaches the field, to write something else.
  */
 export function NextStepSuggestion({ id, text, onTap }: { id: string; text: string; onTap: () => void }) {
   const { t } = useLocale();
   return (
     <div data-slot="next-step" className={cn("pointer-events-none relative z-20 min-h-9 text-subtle-foreground", COMPOSER_FIELD_CLASSES)}>
       <span id={id} role="status" className="sr-only">{t("chatNextStep", { text })}</span>
-      <button type="button" tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={onTap}
-        className="text-left break-words whitespace-pre-wrap pointer-coarse:pointer-events-auto">
-        {text}
-        <kbd aria-hidden className="ml-2 rounded-xs border border-border px-1 py-0.5 font-sans text-xs whitespace-nowrap text-muted-foreground pointer-coarse:hidden">Tab</kbd>
-        <ArrowUpLeft aria-hidden className="ml-2 hidden size-4 align-[-3px] text-muted-foreground pointer-coarse:inline" />
+      <span aria-hidden className="break-words whitespace-pre-wrap">{text}</span>
+      <kbd aria-hidden className="ml-2 rounded-xs border border-border px-1 py-0.5 font-sans text-xs whitespace-nowrap text-muted-foreground pointer-coarse:hidden">Tab</kbd>
+      <button type="button" tabIndex={-1} aria-label={t("chatNextStepUse")} onMouseDown={event => event.preventDefault()} onClick={onTap}
+        className="relative ml-3 hidden align-[-3px] text-muted-foreground after:absolute after:-inset-3.5 pointer-coarse:pointer-events-auto pointer-coarse:inline-block">
+        <ArrowUpLeft aria-hidden className="size-4" />
       </button>
     </div>
   );

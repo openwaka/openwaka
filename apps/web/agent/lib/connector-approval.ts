@@ -45,8 +45,11 @@ const outgoing = [
   /^(?:posts? ephemeral|requests? (?:a )?payment|(?:creates?|sends?) (?:a )?payment request|(?:grants?|gives?) (?:\w+ )?access)\b/,
   /^(?:emails?|messages?|mail|drafts?|posts?|comments?|tweets?|permissions?|invitations?) (?:send|reply|forward|post|publish|share|invite)$/,
   /^(?:posts?|comments?|tweets?|invitations?|permissions?) (?:create|insert)$/,
-  // A new link that opens a file or folder to others.
-  /^creates? (?:(?:or|reuse|an?|one|the|new|public) )*shar(?:e|ed|ing) links?\b/,
+  // A new link that opens a file, folder, record or report to others. "Import a file from a share link" is not one.
+  /^(?:creates?|generates?) (?:(?!(?:from|by|with|using|via|for|in|on|to) )\w+ ){0,4}shar(?:e|ed|ing) links?\b/,
+  // Changing who can open one that is already shared.
+  /^(?:modif(?:y|ies)|updates?|changes?|edits?) (?:(?:an?|the|existing) )*(?:shar(?:e|ed|ing) links?|(?:drive|file|folder|document) permissions?)\b/,
+  /^(?:grants? (?:an? )?collaborator permissions?|creates? or updates? shared access)\b/,
   ...fiscalIssuance,
 ];
 

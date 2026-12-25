@@ -33,7 +33,7 @@ You can also start from Integrations on the website. Choosing a service opens a 
    - Enter credentials: fill in the fields the service asks for.
 4. Ask Waka in web chat, for example “Check yesterday’s orders in our shop.” After you add an account for an app such as Gmail or Notion, the page suggests events Waka can [watch for](event-triggers.md). Choose one to edit and send in web chat. In chat, Waka may offer this once.
 
-Ask in web chat, Slack, Telegram or WhatsApp. In verified internal Slack rooms, the card stays in the thread and its one-hour link opens only for you. Pick there who can use the account. It starts on team for admins and on you for others. Sign-in alone never approves sharing results. Slack Connect allows only **External** team accounts with **Team accounts in Slack channels** on, and no connecting or disconnecting. Guest and unverified rooms have no access.
+Ask in web chat, Slack, Teams, Telegram, WhatsApp or iMessage. In verified internal Slack rooms, the card stays in the thread and its one-hour link opens only for you. Pick there who can use the account. It starts on team for admins and on you for others. Sign-in alone never approves sharing results. Slack Connect allows only **External** team accounts with **Team accounts in Slack channels** on, and no connecting or disconnecting. Guest and unverified rooms have no access.
 
 Waka reconnects a sole expired account of the chosen type unless you ask for another. Check the prefilled name and approve at the service. You can pick an existing account. Signed-in owners skip that page for reconnects. The card updates on completion or cancellation. Waka resumes your request.
 
@@ -45,12 +45,12 @@ Microsoft may ask for an administrator’s approval, for example for OneDrive or
 
 Fill in other app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
 
-In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups, and automations there, can use existing team accounts. External rooms use only **External** team accounts, once an admin allows it.
+In [Teams](channel-teams.md), you can connect and use team accounts in verified internal channels and groups. Automations there can too. Use private chat for personal accounts. External rooms use only **External** team accounts, once an admin allows it.
 
 ## Limits and boundaries
 
 - Catalog services that need an API key or entered credentials are connected on the Integrations page; a chat link cannot add them.
-- If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. Automations never send sign-in links.
+- If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. If the page says you are signed in to another account, switch there. Automations never send sign-in links.
 - Only actions offered by the service are available. Outgoing and destructive actions ask by default. Check each [account’s tool permissions](connected-accounts.md).
 - If a change times out, Waka cannot tell whether it happened. It checks the result before trying again.
 - For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.

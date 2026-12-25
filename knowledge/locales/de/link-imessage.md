@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: 3153fd71701d
+source: 15a88ad817bf
 ---
 
 ## Überblick
@@ -23,23 +23,23 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 - Waka nennt das Team und bittet Sie um Bestätigung. Antworten Sie mit JA (oder YES), um die Nummer zu verknüpfen, oder mit NEIN (oder NO), um abzubrechen. Bis Sie mit JA antworten, wird nichts verknüpft. Danach begrüßt Waka Sie mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos.
 - Nach der Verknüpfung zeigt Chat-Apps die verknüpfte Nummer oder E-Mail-Adresse und Chat öffnen, was die Nachrichten-App mit der Waka-Nummer öffnet. Hat Ihnen Ihr Admin die Nummer gegeben, fehlt Chat öffnen.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
+- Ein Konto verbinden, etwa E-Mail oder ein CRM: Schreiben Sie „Gmail verbinden“ oder fragen Sie einfach nach etwas, das es braucht. Waka schickt Ihnen einen Link nur für Sie, der eine Stunde gilt, und macht mit Ihrer Anfrage weiter, sobald das Konto verbunden ist.
 - Freigaben und Fragen kommen als nummerierte Optionen an, weil iMessage keine Schaltflächen hat. Tippen Sie die Nummer oder die Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten. Bei einer Liste von Einträgen antworten Sie mit Nummern wie 1,3 oder mit ALL oder NONE.
 - Senden Sie Fotos und Dateien wie jede andere Nachricht. Waka liest sie im selben Chat.
 - Dateien, die Waka sendet, und PDFs veröffentlichter Docs kommen als Anhänge an.
 - Wenn Sie Waka in diesem Chat bitten, eine Automatisierung zu planen, kommen ihre Ergebnisse hierher zurück.
 - Trennen: Wählen Sie unter Chat-Apps neben iMessage „Verwalten“, dann „Trennen“, und bestätigen Sie. Das löscht den Verlauf dieses Chats mit Waka.
 
-Bitten Sie Waka im privaten Web- oder Slack-Chat, die Verbindung einzurichten. Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
+Bitten Sie Waka im Web-Chat oder in einem privaten Chat in Slack, WhatsApp oder Telegram, die Verbindung einzurichten. Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
 
 ## Grenzen
 
 - Nur Eins-zu-eins-Chats. Waka ignoriert Gruppenchats.
 - Eine Nummer gehört immer nur einem Mitglied. Verknüpfen Sie sie für ein anderes Team, wechselt sie dorthin, sobald Sie mit JA antworten. Der bisherige Unterhaltungsverlauf wird nicht mitgenommen.
-- Eine nicht verknüpfte Nummer erhält einmal am Tag eine kurze Antwort mit dem Hinweis auf Chat-Apps, und es läuft keine Anfrage. Wo Ihr Admin die Nummer weitergibt, erhält eine Nummer, die er nicht hinzugefügt hat, gar keine Antwort.
+- Eine nicht verknüpfte Nummer erhält höchstens einmal pro Stunde eine Antwort mit einem Link zu Chat-Apps, und es läuft keine Anfrage. Wo Ihr Admin die Nummer weitergibt, erhält eine Nummer, die er nicht hinzugefügt hat, gar keine Antwort.
 - Ändert Ihre Installation ihre Waka-Nummer oder ihre iMessage-Einrichtung, zeigt Chat-Apps iMessage als nicht verbunden an, bis Sie Waka über die neue Einrichtung schreiben. Diese Nachricht verbindet Sie ohne neuen Code wieder. Automatisierungen, die im alten Chat geplant wurden, stoppen. Bitten Sie Waka erneut darum.
-- Nach fünf falschen Verknüpfungscodes innerhalb einer Stunde nimmt Waka eine Stunde lang keine Codes mehr von dieser Nummer an.
+- Bei einem falschen oder abgelaufenen Code antwortet Waka mit einem Link, über den Sie einen neuen bekommen. Nach fünf falschen Codes innerhalb einer Stunde nimmt Waka eine Stunde lang keine Codes mehr von dieser Nummer an.
 - Anhänge, die Sie senden, werden nicht in Ihren privaten Dateien gespeichert, und Sprachnachrichten werden nicht transkribiert.
-- Aus dem iMessage-Chat können Sie kein Konto verbinden, etwa E-Mail oder ein CRM. Verbinden Sie es auf der Seite Integrationen und fragen Sie dann erneut.
 - Mit iMessage können Sie sich nicht in der Web-Konsole anmelden.
 - Waka kann HEIC-Fotos noch nicht öffnen, das Format, in dem eine iPhone-Kamera meist speichert. Senden Sie stattdessen einen Screenshot oder ein JPEG.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.

@@ -171,7 +171,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `save_attachment` | WhatsApp only | — | [WhatsApp creator joined](channels.md#whatsapp) | — |
 | `search_files` | Mounted spaces | Enabled team space | Member and team | Team only |
 | `manual`, `ask_question` | Yes | Yes | — | — |
-| `connect_chat_app` | Web or Slack DM | — | — | — |
+| `connect_chat_app` | Web, or a one-to-one Slack, WhatsApp or Telegram chat | — | — | — |
 | `usage_balance` | Yes | — | — | — |
 | `list_app_triggers`, `list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger` | Yes, personal Slack and Teams listeners only in direct chats | — | — | — |
 | `list_team_members` | Yes | — | Yes | Yes |
@@ -313,7 +313,7 @@ The browser adds about 200 tokens to a main-agent request while it is on. The br
 
 ### Live view and take-over
 
-The requester can watch the browser and use it themselves on `/browser/<session>` ([`live-browser-view.tsx`](../apps/web/components/live-browser-view.tsx)). `browser_hand_over` sends them that link with the agent's reason and waits up to 14 minutes. They answer **Done** or **Skip** on the page or in the chat. Web chat, Slack and Teams put words on the link ([`browser-link.ts`](../apps/web/agent/lib/browser-link.ts)); WhatsApp, Telegram and iMessage show the address. Web chat also links to the page under the running reply, from the moment the browser agent starts ([`browserMarker`](../apps/web/lib/web-chat.ts)). The link belongs to that one stream: it does not come back after a reload or after an approval. The tool returns `done`, `skipped`, `expired`, `interrupted` (the person sent a new message) or `unavailable`, with the next step for the agent.
+The requester can watch the browser and use it themselves on `/browser/<session>` ([`live-browser-view.tsx`](../apps/web/components/live-browser-view.tsx)). `browser_hand_over` sends them that link with the agent's reason and waits up to 14 minutes. They answer **Done** or **Skip** on the page or in the chat. The page then says that it can be closed and that the result goes to the chat where the task started. So does the page of a closed browser. Web chat, Slack and Teams put words on the link ([`browser-link.ts`](../apps/web/agent/lib/browser-link.ts)); WhatsApp, Telegram and iMessage show the address. Web chat also links to the page under the running reply, from the moment the browser agent starts ([`browserMarker`](../apps/web/lib/web-chat.ts)). The link belongs to that one stream: it does not come back after a reload or after an approval. The tool returns `done`, `skipped`, `expired`, `interrupted` (the person sent a new message) or `unavailable`, with the next step for the agent.
 
 | Part | Behavior |
 | --- | --- |

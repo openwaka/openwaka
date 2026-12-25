@@ -1,3 +1,5 @@
+import type { TeamsOutboundActivity } from "eve/channels/teams";
+
 import { offeredBudget } from "../../lib/aisa-choices";
 import { localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { batchCopy, batchRows } from "../../lib/batch-selection";
@@ -25,6 +27,20 @@ function pieces(text: string) {
 // TextRun is literal. TextBlock and FactSet would render Markdown links from the reviewed content.
 function runs(...inlines: ({ text: string } & Style)[]) {
   return { type: "RichTextBlock", inlines: inlines.flatMap(run => pieces(run.text).map(text => ({ type: "TextRun", ...run, text }))) };
+}
+
+export function adaptiveCard(content: { body: object[]; actions?: object[] }): TeamsOutboundActivity {
+  return { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive",
+    content: { type: "AdaptiveCard", version: "1.5", ...JSON.parse(JSON.stringify(content)) } }] };
+}
+
+type CardLink = { title: string; url: string };
+/** No button without a link: the card itself must still arrive. */
+export const linkAction = (link?: CardLink) => link ? [{ type: "Action.OpenUrl", ...link }] : [];
+
+/** Replaces a private card that was answered or ended, with the way back to where it came from. */
+export function outcomeMessage(text: string, link?: CardLink): TeamsOutboundActivity {
+  return link ? adaptiveCard({ body: [runs({ text })], actions: linkAction(link) }) : { type: "message", textFormat: "plain", text, attachments: [] };
 }
 
 /** Indented lines continue the value above them, so message text can never pose as a labelled field. */

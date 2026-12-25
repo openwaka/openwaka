@@ -8,6 +8,7 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { claimLowCreditNotice, readLowCreditNotice } from "../../lib/billing/low-credit-notice";
 import { formatCredits } from "../../lib/credits";
 import { isLocale } from "../../lib/locale";
+import { withOrg } from "../../lib/org-link";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 
@@ -192,7 +193,7 @@ export async function readCreditNotice(
     : kind === "held" ? creditsHeld[locale] : lowBalanceBusy[locale];
   const unstarted = kind === "exhausted" && !started;
   if (!isOrgAdminRole(member.role)) return { unstarted, member: copy.member };
-  const url = webMember ? "/billing" : new URL("/billing", authBaseURL()).href;
+  const url = webMember ? "/billing" : new URL(withOrg("/billing", scope.orgId), authBaseURL()).href;
   return { unstarted, member: copy.member, admin: { text: copy.admin(url), card: copy.card, button: { title: addCredits[locale], url } } };
 }
 
@@ -230,7 +231,7 @@ export async function lowCreditNotice(
     const locale = isLocale(member.locale) ? member.locale : "en";
     return lowCredits[locale][held.kind](
       formatCredits(held.balance, locale, readCreditUsd()),
-      webMember ? "/billing" : new URL("/billing", authBaseURL()).href,
+      webMember ? "/billing" : new URL(withOrg("/billing", scope.orgId), authBaseURL()).href,
     );
   } catch {
     // The reply is already out; a missed warning waits for the admin's next turn.

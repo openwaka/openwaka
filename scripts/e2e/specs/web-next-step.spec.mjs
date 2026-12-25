@@ -107,7 +107,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     t.assert.equal(await input.inputValue(), "");
     await suggestion.waitFor();
     // A mouse click is for typing, as in any text field.
-    await suggestion.locator("button").click({ force: true });
+    await suggestion.click({ position: { x: 20, y: 12 }, force: true });
     t.assert.equal(await focused(input), true);
     t.assert.equal(await input.inputValue(), "");
 
@@ -206,7 +206,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     t.assert.equal(await suggestion.count(), 0);
     t.assert.equal(asked.length, total);
 
-    // On a phone the whole suggestion is readable, and a tap takes it. The desktop page is still open and does not get there first.
+    // On a phone the whole suggestion is readable. A tap on it opens the box to write something else, a tap on the arrow takes it. The desktop page is still open and does not get there first.
     for (const [locale, label, text] of [["en", "Message Waka", LONG], ["zh", "给 Waka 发消息", CHINESE]]) {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, owner.userId]);
       const phone = await open({ locale, viewport: { width: 375, height: 812 }, touch: true }, label);
@@ -215,15 +215,19 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       await phone.send(`On a phone ${locale}`);
       const button = phone.suggestion.getByRole("button");
       await button.waitFor({ timeout: 10_000 });
-      t.assert.ok((await button.innerText()).includes(text));
+      t.assert.ok((await phone.suggestion.innerText()).includes(text));
       const fits = await phone.page.evaluate(() => {
         const ghost = document.querySelector("[data-slot=next-step]"), box = ghost.getBoundingClientRect(), form = ghost.closest("form").getBoundingClientRect();
-        const line = ghost.querySelector("button").getBoundingClientRect();
-        return line.left >= box.left && line.right <= box.right + 1 && line.bottom <= form.bottom && document.documentElement.scrollWidth <= innerWidth;
+        return [...ghost.querySelectorAll("span[aria-hidden], button")].map((part) => part.getBoundingClientRect())
+          .every((part) => part.left >= box.left && part.right <= box.right + 1 && part.bottom <= form.bottom) && document.documentElement.scrollWidth <= innerWidth;
       });
       t.assert.ok(fits, "nothing is cut off");
       await t.screenshot(phone.page, `phone-${locale}`, { caption: `The whole suggestion at 375 px, ${locale}.`, fullPage: false });
       const messages = await phone.sent();
+      await phone.suggestion.tap({ position: { x: 20, y: 12 }, force: true });
+      await waitFor(() => phone.input.evaluate((el) => el === document.activeElement), { message: "a tap on the text opens the box" });
+      t.assert.equal(await phone.input.inputValue(), "");
+      t.assert.equal(await phone.suggestion.count(), 1);
       await button.tap();
       await waitFor(async () => await phone.input.inputValue() === text, { message: "the tapped suggestion in the box" });
       t.assert.equal(await phone.suggestion.count(), 0);

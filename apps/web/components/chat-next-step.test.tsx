@@ -30,6 +30,7 @@ test("the suggestion is plain text with a key hint, out of the Tab order", () =>
       <NextStepSuggestion id="hint" text={"<b>把它们</b> [整理](x) 成表格"} onTap={() => {}} />
     </LocaleProvider>,
   );
-  assert.match(html, /<button[^>]* tabindex="-1"[^>]*>&lt;b&gt;把它们&lt;\/b&gt; \[整理\]\(x\) 成表格<kbd aria-hidden="true"[^>]*>Tab<\/kbd>/);
+  assert.match(html, /<span aria-hidden="true"[^>]*>&lt;b&gt;把它们&lt;\/b&gt; \[整理\]\(x\) 成表格<\/span><kbd aria-hidden="true"[^>]*>Tab<\/kbd>/);
+  assert.match(html, /<button[^>]* tabindex="-1" aria-label="填入建议"/);
   assert.match(html, /<span id="hint" role="status" class="sr-only">建议的下一条消息：“&lt;b&gt;把它们/);
 });

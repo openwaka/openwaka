@@ -87,7 +87,7 @@ async function sendSlackCard(organizationId: string, admin: Admin, draft: Draft,
   const person = await scheduledSlackMember(botToken, link.slackTeamId, organizationId, admin.user.email, undefined, signal);
   if (person?.id !== admin.id || !/^[UW][A-Z0-9]+$/.test(person.slackUserId) || !await stillAdmin(organizationId, admin)) return false;
   // A Slack user ID opens their DM. Never accept a channel ID as the destination.
-  const post = await requestSlack({ botToken, signal }, "chat.postMessage", { channel: person.slackUserId, ...slackSkillCard(draft, locale) });
+  const post = await requestSlack({ botToken, signal }, "chat.postMessage", { channel: person.slackUserId, ...slackSkillCard(draft, organizationId, locale) });
   if (!post.ok) console.warn("[skills] Slack refused a review card", post.error);
   if (!post.ok || typeof post.channel !== "string" || !/^D[A-Z0-9]+$/.test(post.channel) || typeof post.ts !== "string") return false;
   await saveCard(draft.id, admin.user.id, { platform: "slack", teamId: link.slackTeamId, channel: post.channel, ts: post.ts, locale });
@@ -109,7 +109,7 @@ async function sendTeamsCard(organizationId: string, admin: Admin, draft: Draft,
   const room = await privateTeamsRoom(organizationId, { id: admin.id, userId: admin.user.id });
   const target = room && teamsTarget(room);
   if (!target || !await stillAdmin(organizationId, admin)) return false;
-  const posted = await target.request(activities(room.conversationId), JSON.parse(JSON.stringify(teamsSkillCard(draft, locale))));
+  const posted = await target.request(activities(room.conversationId), JSON.parse(JSON.stringify(teamsSkillCard(draft, organizationId, locale))));
   const activityId = posted.ok ? z.object({ id: z.string().min(1) }).safeParse(posted.body).data?.id : undefined;
   if (!activityId) return false;
   await saveCard(draft.id, admin.user.id, { platform: "teams", ...room, activityId, locale });
@@ -146,7 +146,7 @@ export async function announceSkillSubmission(actor: { organizationId: string; u
     ]);
     if (slack || teams || !admin.user.emailVerified) return;
     await bestEffortNotice(() => sendNotice(admin.user, language => ({
-      kind: "skill_submitted", team: organization.name, member: submitterName(draft, language), skill: draft.name, path: skillSubmissionPath(draft),
+      kind: "skill_submitted", organizationId, team: organization.name, member: submitterName(draft, language), skill: draft.name, path: skillSubmissionPath(draft),
     })));
   }));
   await Promise.all(replaced.map(older => settleSkillCards(organizationId, older)));
@@ -224,7 +224,7 @@ export async function tellSubmitter({ organizationId, id }: DecidedSkill, channe
   }
   await deliverNotice(member.id, "skill-decision:" + id, text).catch(() => console.warn("[skills] Could not tell the member in web chat"));
   if (row.channel === "web" || !member.user.emailVerified) return;
-  await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
+  await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", organizationId, team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
 }
 
 /** Sends a message to the member's own chat on this channel. For WhatsApp it returns the message, which Meta can still refuse in a later status. */

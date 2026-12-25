@@ -327,6 +327,10 @@ test("sends only the chosen items of a batch", async () => {
     answer: { interactionId: "1", optionId: "approve" }, batchInteraction: "ask.1", batchSelection: "1,3",
     batchPreview: JSON.stringify(["Send 3 emails?", EMAILS]),
   }]);
+  // The card stays in the conversation, and says how many went out instead of offering the choice again.
+  expect(app.texts()).toContain("Approved (2/3)");
+  expect([app.count("role:image[Approved]"), app.count("role:image[Denied]"), app.count("role:checkbox")]).toEqual([2, 1, 0]);
+  expect(app.texts().join("\n")).not.toContain("Send items 1, 3");
 });
 
 test("shows what a batch of files has in common once, and approves the terms as the server wrote them", async () => {

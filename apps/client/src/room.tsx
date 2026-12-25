@@ -6,8 +6,8 @@ import { Button, Checkbox, Input, TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import { inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
-import { batchCopy, ROW_BREAK } from "../../../packages/protocol/src/batch-selection";
+import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
+import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import { readReport } from "../../../packages/protocol/src/morning-updates";
 import { parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
@@ -228,8 +228,14 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
   const scheduled = computed(() => settled() ? scheduledReply(props.message.text) : null);
   const signIn = computed(() => settled() ? parseChatSignIn(props.message.text, new URL(serverUrl("/")).origin) : null);
   const prompt = computed(() => settled() ? chat.promptOf(props.message.id) : null);
-  const approval = computed(() => prompt()?.prompt.kind === "approval" && !open()?.batch ? parseApprovalCardContent(prompt()!.prompt.body) : null);
-  const prose = () => open()?.batch?.intro ?? approval()?.intro ?? prompt()?.prompt.body ?? scheduled()?.body ?? signIn()?.body ?? withoutPromptAnswers(props.message.text);
+  /** A batch that no longer waits, and which of its rows were sent, from 1. Null where nobody chose on its card. */
+  const batch = computed(() => {
+    const card = prompt() && !open() ? webBatchCard(prompt()!.prompt.body) : null;
+    const locale = inferApprovalLocale(card?.heading);
+    return card && { ...card, copy: APPROVAL_COPY[locale], sent: answeredIndices(prompt()?.selectedLabel, card, locale) };
+  });
+  const approval = computed(() => prompt()?.prompt.kind === "approval" && !open()?.batch ? parseApprovalCardContent(batch()?.heading ?? prompt()!.prompt.body) : null);
+  const prose = () => (open()?.batch ?? batch())?.intro ?? approval()?.intro ?? prompt()?.prompt.body ?? scheduled()?.body ?? signIn()?.body ?? withoutPromptAnswers(props.message.text);
   /** A finished reply, apart from the docs and files it links. */
   const reply = computed(() => {
     if (!settled()) return null;
@@ -242,7 +248,11 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
     const card = approval();
     const asked = prompt();
     if (!card || !asked?.disabled || asked.paused) return null;
-    return settledApproval(asked.prompt.options, asked.selectedLabel, [card.heading, ...card.details].join("\n"));
+    const several = batch();
+    if (!several) return settledApproval(asked.prompt.options, asked.selectedLabel, [card.heading, ...card.details].join("\n"));
+    const { copy, rows, sent } = several;
+    return sent?.length ? { outcome: "approved", label: `${copy.approved} (${sent.length}/${rows.length})` }
+      : sent ? { outcome: "declined", label: copy.denied } : { outcome: "expired", label: copy.expired };
   };
   const visit = (url: string) => void props.room.visit(url);
   return (
@@ -288,8 +298,26 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
         <Card class="gap-0.5 px-4 py-3">
           <Text class="text-base font-semibold leading-[22px] text-foreground">{approval()?.heading}</Text>
           <Each of={approval()?.details ?? []}>{(detail) => <Text class="text-sm leading-5 text-muted-foreground">{detail()}</Text>}</Each>
+          <Each of={batch()?.rows ?? []} key="index">
+            {(row, index) => {
+              const sent = () => batch()?.sent?.includes(index() + 1);
+              return (
+                <View class="flex-row gap-2 pt-2">
+                  <If when={batch()?.sent?.length}>
+                    <View accessible role="image" accessibilityLabel={sent() ? batch()?.copy.approved : batch()?.copy.denied} class="h-[21px] justify-center">
+                      <Icon name={sent() ? "check" : "x"} size={16} class={sent() ? "tint-success" : "tint-muted-foreground"} />
+                    </View>
+                  </If>
+                  <View class="shrink flex-1">
+                    <Text class="text-[15px] leading-[21px] text-foreground">{readRow(row()).title}</Text>
+                    <If when={readRow(row()).detail}>{(detail) => <Text class="text-sm leading-5 text-muted-foreground">{detail()}</Text>}</If>
+                  </View>
+                </View>
+              );
+            }}
+          </Each>
           <If when={decision()}>
-            {(ended) => <Text testID="decision" class={`pt-1 text-sm leading-5 ${ended().outcome === "expired" ? "text-muted-foreground" : "font-semibold text-foreground"}`}>{ended().label}</Text>}
+            {(ended) => <Text testID="decision" class={`${batch() ? "pt-2" : "pt-1"} text-sm leading-5 ${ended().outcome === "expired" ? "text-muted-foreground" : "font-semibold text-foreground"}`}>{ended().label}</Text>}
           </If>
         </Card>
       </If>

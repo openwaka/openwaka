@@ -1,6 +1,6 @@
 import { db, requireRow, SLACK_INVITATION_PREFIX, tables } from "@waka/db";
 import type { SlackInvitations, SlackPeople, SlackPerson } from "@waka/protocol/api";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { deliverFinalReply, SlackRateLimited } from "../../agent/lib/final-reply";
@@ -52,12 +52,34 @@ function plain(value: unknown) {
 }
 
 const cache = tables.chatStateCache;
-/** What the row of someone who got an invitation holds, and once they got a reminder too. */
-const INVITED = "1", REMINDED = "2";
+/** What the row of someone who got an invitation holds, once they got a reminder too, and once they asked Waka to stop. */
+const INVITED = "1", REMINDED = "2", STOPPED = "0";
 /** Whoever has not come a day after the invitation can get one reminder. */
 const remindable = sql<boolean>`(${cache.value} = ${INVITED} AND ${cache.updatedAt} <= now() - interval '1 day')`;
-const invitationKey = (connection: Inviter["connection"], slackUserId: string) =>
-  [connection.organizationId, connection.slackTeamId, slackUserId].join(":");
+type Workspace = Pick<Inviter["connection"], "organizationId" | "slackTeamId">;
+const invitationKey = ({ organizationId, slackTeamId }: Workspace, slackUserId: string) => [organizationId, slackTeamId, slackUserId].join(":");
+const invitationOf = (workspace: Workspace, slackUserId: string) =>
+  and(eq(cache.keyPrefix, SLACK_INVITATION_PREFIX), eq(cache.cacheKey, invitationKey(workspace, slackUserId)));
+/** Then the person counts as new again. */
+const forgottenAt = sql`now() + interval '7 days'`;
+
+/** Whether this person asked Waka to stop writing to them. */
+export async function slackMessagesStopped(workspace: Workspace, slackUserId: string): Promise<boolean> {
+  return await db.$count(cache, and(invitationOf(workspace, slackUserId), eq(cache.value, STOPPED))) > 0;
+}
+
+/**
+ * Waka no longer writes to this person by itself: no invitation, no reminder and no idea of its own. That holds until they
+ * take it back, which leaves them as if they had just been invited.
+ */
+export async function stopSlackMessages(workspace: Workspace, slackUserId: string, stop: boolean) {
+  const own = invitationOf(workspace, slackUserId);
+  const updatedAt = sql`now()`;
+  if (!stop) return void await db.update(cache).set({ value: INVITED, expiresAt: forgottenAt, updatedAt }).where(and(own, eq(cache.value, STOPPED)));
+  const stopped = { value: STOPPED, expiresAt: null, updatedAt };
+  await db.insert(cache).values({ keyPrefix: SLACK_INVITATION_PREFIX, cacheKey: invitationKey(workspace, slackUserId), ...stopped })
+    .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: stopped });
+}
 
 /** The workspace's full members with what they mean for the team. Whoever was removed from the team or left it is not among them. */
 async function readPeople({ userId, connection }: Inviter): Promise<Person[] | { error: "slack_missing_scope" | "slack_unavailable" }> {
@@ -69,7 +91,7 @@ async function readPeople({ userId, connection }: Inviter): Promise<Person[] | {
     db.query.member.findMany({ where: { organizationId }, columns: { userId: true }, with: { user: { columns: { email: true } } } }),
     db.query.slackAutoJoinBlock.findMany({ where: { organizationId }, columns: { email: true } }),
     db.select({ key: cache.cacheKey, remindable }).from(cache).where(and(eq(cache.keyPrefix, SLACK_INVITATION_PREFIX),
-      sql`starts_with(${cache.cacheKey}, ${invitationKey(connection, "")})`, sql`${cache.expiresAt} > now()`)),
+      sql`starts_with(${cache.cacheKey}, ${invitationKey(connection, "")})`, or(isNull(cache.expiresAt), gt(cache.expiresAt, sql`now()`)))),
     accountsByEmail(directory.users.flatMap(({ contact }) => contact.email ?? [])),
     db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true } }).then(requireRow),
   ]);
@@ -135,14 +157,16 @@ function refused(error: unknown) {
  */
 async function write(connection: Inviter["connection"], { id, name, state, text, start, attribution }: Person): Promise<"sent" | "failed" | "limited" | "already"> {
   const row = { keyPrefix: SLACK_INVITATION_PREFIX, cacheKey: invitationKey(connection, id) };
-  const own = and(eq(cache.keyPrefix, row.keyPrefix), eq(cache.cacheKey, row.cacheKey));
-  const claim = { value: state === "new" ? INVITED : REMINDED, expiresAt: sql`now() + interval '7 days'`, updatedAt: sql`now()` };
+  const own = invitationOf(connection, id);
+  const claim = { value: state === "new" ? INVITED : REMINDED, expiresAt: forgottenAt, updatedAt: sql`now()` };
   const [claimed] = state === "new"
     ? await db.insert(cache).values({ ...row, ...claim })
       .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: claim, setWhere: sql`${cache.expiresAt} <= now()` }).returning({ key: cache.cacheKey })
     : await db.update(cache).set(claim).where(and(own, remindable)).returning({ key: cache.cacheKey });
   if (!claimed) return "already";
-  const forget = () => state === "new" ? db.delete(cache).where(own) : db.update(cache).set({ value: INVITED, updatedAt: sql`now() - interval '1 day'` }).where(own);
+  // Not once they asked Waka to stop.
+  const claimedRow = and(own, eq(cache.value, claim.value));
+  const forget = () => state === "new" ? db.delete(cache).where(claimedRow) : db.update(cache).set({ value: INVITED, updatedAt: sql`now() - interval '1 day'` }).where(claimedRow);
   const url = toolsLinkUrl({ orgId: connection.organizationId, slackTeamId: connection.slackTeamId, slackUserId: id, name });
   const button = url && { type: "button", action_id: SLACK_INVITATION_ACTION_ID, text: { type: "plain_text", text: start }, url, style: "primary" };
   try {

@@ -1,7 +1,7 @@
 ---
 id: proactive-updates
 title: Proactive updates and out-of-office cover
-summary: When Waka writes in Slack without being asked, how admins turn on or pause its System routines, and how it answers factual questions for teammates who are away.
+summary: When Waka writes in Slack without being asked and how to stop it, how admins turn on or pause its System routines, and how it answers factual questions for teammates who are away.
 category: automations
 visibility: public
 status: shipped
@@ -48,6 +48,12 @@ When a team goes quiet:
 
 - In a Slack workspace with one or two people, both routines pause after three quiet days, but not in the first four days. An admin can resume them.
 - On the Free plan, checks stop after 21 days without messages and start again when someone writes. After 84 days the routines pause, and resume by themselves with the next message.
+
+When Waka introduces itself:
+
+- An admin can have Waka write to colleagues in Slack. If you got such a message, choose **Get started**, say what your role is and [connect a tool](connect-your-tools.md). A few minutes later Waka sends you a first update from your tools.
+- Choose **Send every weekday at 8:30** under it to keep it coming. To change or stop it, reply there.
+- For no more messages, choose **Stop messages from Waka** on the page that **Get started** opens. If you already chose a role, choose **Change** first. This ends invitations, reminders and DMs from System routines, and pauses your update. Waka still answers when you write. **Undo** brings them back.
 
 ## Limits and boundaries
 

@@ -12,6 +12,7 @@ import { PhoneSheet } from "@/components/phone-sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { WakaMark } from "@/components/waka-mark";
+import { DEPARTMENT_NAME } from "@/lib/departments";
 import { useLocale, type Locale } from "@/lib/i18n";
 
 import { cardClass, ctaClass, plainCtaClass, StartPage } from "../start-page";
@@ -118,12 +119,12 @@ export function InviteView({ orgId, icons, home }: { orgId: string; /** The logo
       )}
     >
       <ul className={cn(cardClass, "mt-5 divide-y divide-border")}>
-        {WORK.map(({ service, title, team }, index) => (
+        {WORK.map(({ service, title, department }, index) => (
           <li key={service} className="flex min-h-16 items-center gap-3 px-4 py-2">
             <ServiceIcon name={t(title)} url={icons[index] ?? null} className="size-7 rounded-sm" />
             <span className="min-w-0">
               <span className="block text-md font-semibold">{t(title)}</span>
-              <span className="block text-sm text-muted-foreground">{t(team)}</span>
+              <span className="block text-sm text-muted-foreground">{t(DEPARTMENT_NAME[department])}</span>
             </span>
           </li>
         ))}

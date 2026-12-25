@@ -1,3 +1,5 @@
+import { DEPARTMENTS } from "../../departments";
+
 const channel = ["whatsapp", "telegram", "imessage", "slack"] as const;
 const provider = [...channel, "catalog", "custom_mcp", "custom_api"] as const;
 const kind = ["channel", "connector"] as const;
@@ -32,6 +34,7 @@ export const events = {
   waka_channel_opened: { channel: ["slack"], surface: ["channels"] },
   waka_slack_channels_joined: { joined_count: "count", existing_count: "count", failed_count: "count", missing_scope: "boolean" },
   waka_slack_teammates_invited: { sent_count: "count", failed_count: "count", reminded_count: "count" },
+  waka_slack_invitation_answered: { action: ["role", "stop", "undo"], department: DEPARTMENTS },
   waka_slack_form_posted: { kind: ["form", "answers"], respondents: ["requester", "anyone"] },
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },
   waka_slack_list_action_finished: { action: ["create", "read", "edit"], outcome: ["success", "partial", "failed", "unconfirmed"] },

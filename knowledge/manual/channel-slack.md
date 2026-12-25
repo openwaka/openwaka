@@ -24,16 +24,16 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 - Works on openwaka.com. Chat apps shows availability.
 - Needs Slack install rights. Only admins connect or disconnect.
 - One team per workspace and vice versa. Disconnect to switch.
-- Verified emails match accounts. Other full members join on first DM, mention, form reply or eligible post.
+- Verified emails match accounts. Other full members join on first DM, mention, form reply, eligible post or Get started.
 - Reconnect older apps in **Manage**.
 
 ## How to use it
 
-Mention @Waka on new posts. Admins can ask in verified internal chats for replies without mentions here or everywhere and approve. In **Chat apps → Slack → Manage**, the switch under **Access** includes future internal channels. **Edit** saves exceptions at once. Guest and external rooms need @Waka. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads and skips messages to others. For longer work, it first says what it will check.
+Mention @Waka on new posts. Admins can ask in verified internal chats for replies without mentions here or everywhere and approve. In **Chat apps → Slack → Manage**, the switch under **Access** includes future internal channels. **Edit** saves exceptions at once. Guest and external rooms need @Waka. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads and skips messages to others. For long work, it first says what it checks.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 
-1. **Add to Slack** on Waka’s Slack page signs you in and connects your team [without an account](who-can-use-waka.md). Admins can use web chat or Chat apps. Approve in the same browser within 30 minutes.
+1. **Add to Slack** on Waka’s Slack page signs you in and connects your team [without an account](who-can-use-waka.md). Admins can use web chat or Chat apps. Approve in that browser within 30 minutes.
 2. Admins add public channels (shared ones singly) at setup or in **Chat apps → Slack → Manage → Add to channels**. Or [ask Waka to join](slack-channel-management.md). Private channels need `/invite @Waka`. DMs don’t.
 3. Full members can press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). Schedules continue.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. @mention Waka to resume.
@@ -42,7 +42,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 7. Ask “Summarize #sales daily.” Waka lists and reads private and shared channels only there or in your DM. So do scheduled automations (verified creator needed for other channels; never DMs). DM history stays in that DM. Internally, ask “Who reacted ✅?” (up to 20 per emoji, sometimes incomplete).
 8. Ask “DM Alice the summary.” and review it. Use handles for namesakes. DMs name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no search or teammate DMs. Only interactive chats there read local history. Group DMs take 2–7 full members including you.
 
-Admins disconnect in **Chat apps → Slack → Manage → Connection**, not in chat. Like uninstalling, this stops replies and clears the 30-day cache. Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. So does switching workspaces, except for chats of console members.
+Admins disconnect in **Chat apps → Slack → Manage → Connection**, not in chat. Like uninstalling, this stops replies and clears the 30-day cache. Unless reconnected, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. So does switching workspaces, except for chats of console members.
 
 ## Limits and boundaries
 

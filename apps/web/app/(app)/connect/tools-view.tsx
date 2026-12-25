@@ -6,14 +6,15 @@ import { cn } from "cn";
 
 import { ServiceIcon } from "@/components/connector-shared";
 import { Input } from "@/components/ui/input";
-import { WakaMark } from "@/components/waka-mark";
 import type { SignInService } from "@/lib/api/catalog-connection";
+import { DEPARTMENT_NAME, type Department } from "@/lib/departments";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
-import { Notice, StartOnceScript, useStartOnce } from "./connect-view";
+import { Notice, useStartOnce } from "./connect-view";
+import { DepartmentMark, InviteePage, linkClass } from "./invitee-page";
 
-/** Shown first, with what Waka can tell from each: email and calendar suit every job, the others one of them. */
-const SUGGESTED: Record<string, TranslationKey> = {
+/** What Waka can tell from a tool that it suggests. */
+const TELLS: Record<string, TranslationKey> = {
   gmail: "connectToolsMail",
   googlecalendar: "connectToolsMeetings",
   google_analytics: "connectToolsVisitors",
@@ -22,20 +23,40 @@ const SUGGESTED: Record<string, TranslationKey> = {
   posthog: "connectToolsSignups",
   outlook: "connectToolsMail",
   outlook_calendar: "connectToolsMeetings",
+  google_search_console: "connectToolsSearches",
+  klaviyo: "connectToolsEmailing",
+  hubspot: "connectToolsDeals",
+  salesforce: "connectToolsDeals",
+  linear: "connectToolsIssues",
+  clickup: "connectToolsIssues",
+  trello: "connectToolsIssues",
+  stripe: "connectToolsPayments",
+  quickbooks: "connectToolsBooks",
 };
+/** Suggested to a department before the tools that suit every job. */
+const SUITS: Record<Department, string[]> = {
+  marketing: ["googleads", "google_analytics", "google_search_console", "klaviyo"],
+  sales: ["hubspot", "salesforce"],
+  engineering: ["github", "linear", "posthog"],
+  finance: ["stripe", "quickbooks"],
+  operations: ["clickup", "trello"],
+  other: [],
+};
+const SUITS_ALL = ["gmail", "googlecalendar", "google_analytics", "github", "googleads", "posthog", "outlook", "outlook_calendar"];
 const SUGGESTED_COUNT = 4;
 /** Names too long for a card or under an icon. The logo next to them says whose they are. */
 const SHORT_NAMES: Record<string, string> = { googlecalendar: "Calendar", google_analytics: "Analytics", google_search_console: "Search Console" };
 /** Three rows of icons. Search finds the rest. */
 const MORE_COUNT = 12;
 
-const linkClass = "text-md font-medium text-primary hover:underline focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-/** Where a colleague invited in Slack connects their own tools, one after another. Made for a phone. */
-export function ToolsView({ token, personName, orgName, services, failed, slackUrl }: {
+/** Where a colleague invited in Slack connects their own tools, one after another. */
+export function ToolsView({ token, personName, orgName, department, updateComing, services, failed, slackUrl }: {
   token: string;
   personName: string;
   orgName: string;
+  department: Department;
+  /** Waka is about to send them their first update. */
+  updateComing: boolean;
   /** Null when the catalog is unavailable. */
   services: SignInService[] | null;
   /** The name of the service that just did not connect. */
@@ -48,7 +69,7 @@ export function ToolsView({ token, personName, orgName, services, failed, slackU
 
   const connected = services?.filter((item) => item.connected) ?? [];
   const open = services?.filter((item) => !item.connected) ?? [];
-  const suggested = Object.keys(SUGGESTED).flatMap((id) => open.find((item) => item.service === id) ?? []).slice(0, SUGGESTED_COUNT);
+  const suggested = [...new Set([...SUITS[department], ...SUITS_ALL])].flatMap((id) => open.find((item) => item.service === id) ?? []).slice(0, SUGGESTED_COUNT);
   const more = open.filter((item) => !suggested.includes(item)).slice(0, MORE_COUNT);
   const needle = query.trim().toLowerCase();
   const found = needle ? (services ?? []).filter((item) => [item.service, item.name, ...item.searchAliases].join(" ").toLowerCase().includes(needle)) : null;
@@ -75,13 +96,7 @@ export function ToolsView({ token, personName, orgName, services, failed, slackU
   );
 
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-[480px] flex-col bg-background text-foreground">
-      <StartOnceScript />
-      <header className="flex items-center justify-between gap-3 px-5 pt-5">
-        <WakaMark className="size-9 shrink-0" />
-        <p className="min-w-0 truncate text-sm text-muted-foreground">{t("connectToolsFor", { name: personName, org: orgName })}</p>
-      </header>
-
+    <InviteePage personName={personName} orgName={orgName}>
       <main className="flex-1 space-y-6 px-5 pt-4 pb-8">
         <div>
           <h1 className="text-2.5xl font-semibold tracking-tight text-balance">{t(connected.length ? "connectToolsTitleMore" : "connectToolsTitle")}</h1>
@@ -146,17 +161,25 @@ export function ToolsView({ token, personName, orgName, services, failed, slackU
                     </li>
                   ))}
                 </ul>
+                {updateComing ? <p className="mt-3 text-md text-muted-foreground">{t("connectToolsSoon")}</p> : null}
               </section>
             ) : null}
             {suggested.length ? (
-              <div className="grid grid-cols-2 gap-3">
-                {suggested.map((item) => signIn(item, "flex items-center gap-2 rounded-xl border border-border bg-card py-3 pr-2 pl-3 text-left hover:border-input-hover", "shrink-0", (
-                  <span className="min-w-0">
-                    <span className="block text-md font-medium">{SHORT_NAMES[item.service] ?? item.name}</span>
-                    <span className="block text-2sm text-muted-foreground">{t(SUGGESTED[item.service]!)}</span>
-                  </span>
-                )))}
-              </div>
+              <section>
+                <div className="flex items-center gap-2">
+                  <DepartmentMark department={department} />
+                  <h2 className="flex-1 text-md font-semibold">{t(DEPARTMENT_NAME[department])}</h2>
+                  <a href={`/connect/${token}?role=change`} className={linkClass}>{t("connectToolsChange")}</a>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  {suggested.map((item) => signIn(item, "flex items-center gap-2 rounded-xl border border-border bg-card py-3 pr-1 pl-3 text-left hover:border-input-hover", "shrink-0", (
+                    <span className="min-w-0">
+                      <span className="block text-md font-medium">{SHORT_NAMES[item.service] ?? item.name}</span>
+                      <span className="block text-2sm text-muted-foreground">{t(TELLS[item.service]!)}</span>
+                    </span>
+                  )))}
+                </div>
+              </section>
             ) : null}
             {more.length ? (
               <section>
@@ -177,6 +200,6 @@ export function ToolsView({ token, personName, orgName, services, failed, slackU
           <a href={slackUrl} className={cn(linkClass, connected.length > 0 && "font-semibold")}>{t(connected.length ? "connectToolsDone" : "connectToolsSkip")}</a>
         </footer>
       ) : null}
-    </div>
+    </InviteePage>
   );
 }

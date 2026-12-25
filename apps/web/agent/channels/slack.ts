@@ -75,6 +75,7 @@ import { sessionIdentity } from "../lib/identity";
 import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued-run";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
+import { aroundFirstUpdate, repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
 import { answerScheduledBudget, hasOpenCard, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -496,14 +497,17 @@ const quietFollow = (attrs: Record<string, unknown> | undefined) => attrs?.slack
 /** A saved reply goes through the same formatting, transport and receipt as a new one. */
 export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: string, value: string, internal: boolean, key: string) {
   const auth = ctx.session.auth.current!;
-  const { eventHeading, eventRunId, goalId } = auth.attributes;
+  const { eventHeading, eventRunId, goalId, scheduledReminderId } = auth.attributes;
   const { line, stopped } = eventHeading ? { line: "", stopped: false } : await unfinishedRunLine(segmentId, true, await threadMuted(ctx) ? undefined : "thread");
-  const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + value : value + line, internal);
+  const first = await aroundFirstUpdate(scheduledReminderId);
+  const heading = eventHeading ?? first?.lead;
+  const { text, table } = await slackReplyMarkdown(ctx, (heading ? heading + "\n\n" : "") + value + line, internal);
+  const reply = first ? { markdown: text, blocks: [...table?.blocks ?? [{ type: "markdown", text }], first.actions] } : table ?? text;
   const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
   let sentId: string | undefined;
   try {
     await deliverFinalReply("slack", async () => {
-      await postCompletedSlackReply(ctx.channel, table ?? text);
+      await postCompletedSlackReply(ctx.channel, reply);
       sentId = sentSlackTs();
       // Eve silently drops posts to a deleted thread.
       if ("deletedThreadTs" in ctx.channel.state && ctx.channel.state.deletedThreadTs) throw new Error("Missing Slack receipt");
@@ -1635,13 +1639,14 @@ const routes = slack.routes.map((route) => {
             }
             return new Response("ok");
           }
-          if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause) {
+          if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause || action?.action_id === WEEKDAYS_ACTION) {
             const { action_id: id, value } = action;
             const responseUrl = payload.response_url;
             if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
               args.waitUntil((async () => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
-                const answer = member && await answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause);
+                const answer = member && await (id === WEEKDAYS_ACTION
+                  ? repeatFirstUpdate(member, value, payload.message?.blocks) : answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause));
                 if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
                 else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
               })().catch(() => console.warn("Slack automation answer failed")));

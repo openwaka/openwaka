@@ -3,6 +3,7 @@ import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { slackMessagesStopped } from "../../lib/api/slack-invitations";
 import { isLocale, LANGUAGE_NAMES } from "../../lib/locale";
 import {
   claimRoutine, dueRoutines, markRoutineDelivered, markRoutineStarted, pauseQuietRoutines, plannedAt, planRoutines, quietDecision, routineTeam,
@@ -45,7 +46,7 @@ async function openDm(connection: SlackWebhookConnection, slackUserId: string, s
   return channelId;
 }
 
-/** The admin who connected Slack, or else the first admin with an account in the workspace. */
+/** The admin who connected Slack, or else the first admin with an account in the workspace. Never one who asked Waka to stop. */
 async function adminRecipient(team: RoutineTeam, connection: SlackWebhookConnection): Promise<string | null> {
   const admins = await db.query.member.findMany({
     where: { organizationId: team.id, role: "admin" }, orderBy: { createdAt: "asc" }, limit: 10,
@@ -56,7 +57,7 @@ async function adminRecipient(team: RoutineTeam, connection: SlackWebhookConnect
   const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
   for (const admin of admins) {
     const person = await scheduledSlackMember(connection.botToken, connection.slackTeamId, team.id, admin.user.email, undefined, signal).catch(() => undefined);
-    if (person?.id === admin.id) return person.slackUserId;
+    if (person?.id === admin.id && !await slackMessagesStopped({ organizationId: team.id, slackTeamId: connection.slackTeamId }, person.slackUserId)) return person.slackUserId;
   }
   return null;
 }
@@ -132,6 +133,10 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
       if (!info?.ok || !slackContact(info.user as SlackUser, slackUserId, connection.slackTeamId)) {
         recipients.delete(slackUserId);
         return { ok: false, error: "This person is not a full member of the workspace." };
+      }
+      if (await slackMessagesStopped({ organizationId: team.id, slackTeamId: connection.slackTeamId }, slackUserId)) {
+        recipients.delete(slackUserId);
+        return { ok: false, error: "This person asked Waka not to write to them." };
       }
       return send("dm", slackUserId, text);
     },

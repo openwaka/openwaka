@@ -23,11 +23,11 @@ Any member can connect a private account and later share it with specific teamma
 
 ## How to use it
 
-If Waka wrote to you in Slack, choose **Get started** there to connect your own tools without signing in to Waka. The page works for 30 days, and only you can use those accounts.
+If Waka wrote to you in Slack, choose **Get started** to connect your tools without signing in, and get a [first update](proactive-updates.md). The page works for 30 days. Only you can use those accounts.
 
-You can also start from Integrations on the public website. Choosing a service opens a draft request in web chat after sign-in. Waka can use your account only after you authorize access.
+You can also start from Integrations on our website. Choosing a service opens a draft request in web chat after sign-in. Waka can use your account only after you authorize access.
 
-1. In Integrations, search for the service or pick a category, such as E-commerce or Finance. Popular lists the most used services first. Or sort by name. Services you already use appear under Connected.
+1. In Integrations, search for the service or pick a category, such as E-commerce or Finance. Popular lists the most used first. Or sort by name. Services you already use appear under Connected.
 2. Open the service and choose Add account. Pick who can use it (only you, or the whole team if you are an admin) and give the account a name.
 3. Connect it in one of the ways the service offers:
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.

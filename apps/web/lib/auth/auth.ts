@@ -491,6 +491,7 @@ function buildAuth(passwordSignIn: boolean) {
           member: {
             additionalFields: {
               defaultModel: { type: "string", required: false, input: false, returned: false },
+              department: { type: "string", required: false, input: false, returned: false },
             },
           },
           organization: {

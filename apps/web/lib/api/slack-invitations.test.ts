@@ -13,7 +13,7 @@ import { captureProductEvents, ownProperties } from "../analytics/capture-fixtur
 import { setSessionResolverForTests } from "../auth/session-user";
 import { openToolsLink } from "../connect-link";
 import { slackConnectionForTeam } from "../slack-connection";
-import { inviteSlackPeople } from "./slack-invitations";
+import { inviteSlackPeople, stopSlackMessages } from "./slack-invitations";
 
 after(async () => {
   setSessionResolverForTests(undefined);
@@ -222,6 +222,30 @@ test("whoever has not come a day after the invitation gets one reminder, however
   slack.post = () => { throw new TypeError("connection reset"); };
   assert.deepEqual((await call(w, ["UMIA"])).failed, ["UMIA"]);
   assert.equal((await mia()).remindable, undefined);
+});
+
+test("whoever asked Waka to stop gets no invitation and no reminder until they take it back", async t => {
+  const w = await setup(t);
+  const { posts, slack } = w;
+  const [never, late] = addColleagues(w, 2);
+  const stop = (id: string, stopped = true) => stopSlackMessages({ organizationId: w.orgId, slackTeamId: w.slackTeamId }, id, stopped);
+  await call(w, ["UMIA"]);
+  for (const id of ["UMIA", never!]) await stop(id);
+  await age(w, "UMIA", { updatedAt: sql`now() - interval '30 days'` });
+  posts.length = 0;
+  assert.deepEqual(await states(w), { UMIA: "invited", [never!]: "invited", [late!]: "new" });
+  assert.deepEqual(await call(w, ["UMIA", never]), { status: 200, sent: [], failed: [] });
+  assert.equal(posts.length, 0);
+
+  await stop("UMIA", false);
+  assert.deepEqual(await call(w, ["UMIA"]), { status: 200, sent: [], failed: [] }, "as if she had just been invited");
+  await age(w, "UMIA", { updatedAt: sql`now() - interval '1 day'` });
+  assert.deepEqual((await call(w, ["UMIA"])).sent, ["UMIA"]);
+
+  // They ask while the message is on its way, and Slack then refuses it.
+  slack.post = async id => { await stop(id); return Response.json({ ok: false, error: "messages_tab_disabled" }); };
+  assert.deepEqual((await call(w, [late])).failed, [late]);
+  assert.equal((await states(w))[late!], "invited");
 });
 
 test("an admin can choose people by a small channel, which names only those on the list", async t => {

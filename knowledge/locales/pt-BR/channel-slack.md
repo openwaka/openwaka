@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: 03d13b9b365d
+source: 28aa719aa1de
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ A Waka saúda canais e lista ferramentas em canais internos verificados com cont
 
 Veja o status em Apps de mensagens. Disponível em openwaka.com. Só admins instalam ou removem. Exige permissão no Slack. Um workspace por equipe e vice-versa. Novos recursos podem exigir reconexão.
 
-O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência, membros plenos recebem acesso só pelo Slack na primeira DM, resposta a um formulário, menção ou publicação elegível em um canal com respostas sem menção. Se faltar uma permissão, um admin reconecta o Slack em **Gerenciar**.
+O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência, membros plenos recebem acesso só pelo Slack na primeira DM, resposta a um formulário, menção, publicação elegível em um canal com respostas sem menção ou resposta na página que Começar abre. Se faltar uma permissão, um admin reconecta o Slack em **Gerenciar**.
 
 ## Como usar
 

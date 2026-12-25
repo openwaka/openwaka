@@ -2,7 +2,7 @@
 id: automation-templates
 title: Automatisierungsvorlagen
 summary: Wählen Sie eine Vorlage, verbinden oder überspringen Sie die empfohlenen Tools und richten Sie im Chat eine persönliche Automatisierung oder eine Team-Automatisierung ein.
-source: 479977098d36
+source: 489358bf9519
 ---
 
 ## Überblick
@@ -21,7 +21,7 @@ Alle können die Galerie durchsuchen. Nach der Anmeldung kann jedes Mitglied die
 4. Wählen Sie Automatisierung einrichten und Im Webchat fortfahren. Prüfen und senden Sie den Entwurf. Falls In Slack öffnen angezeigt wird, können Sie den Text auch kopieren und als Direktnachricht an Waka in Slack senden.
 5. Geben Sie Quellen, Zeitplan und Ziel an. Prüfen Sie vor der Freigabe Zeitzone, Sichtbarkeit und Anweisungen. Verwalten Sie die gespeicherte Automatisierung unter [Automatisierungen](scheduled-tasks.md).
 
-Über eine unserer Anzeigen geht es kürzer. Melden Sie sich auf der Seite an und wählen Sie ein Morgen-Update, etwa Website-Besucher, offene E-Mails oder Preise der Konkurrenz. Braucht es ein Tool, melden Sie sich dort mit Ihrem eigenen Konto an. Waka zeigt den ersten Bericht auf der Seite oder stellt vorher eine Frage im Webchat. Mit Täglich um 8:30 hier ansehen kommt er jeden Tag in den Webchat, manche kommen montags. Danach können Sie die Zeit ändern oder ihn deaktivieren. Google erlaubt keine Anmeldung in Apps wie Instagram. Wählen Sie dort In Safari öffnen oder kopieren Sie den Link in Ihren Browser. Admins mit verbundenem Slack können anschließend Personen wählen, und Waka schickt jeder eine Nachricht.
+Über eine unserer Anzeigen geht es kürzer. Melden Sie sich auf der Seite an und wählen Sie ein Morgen-Update, etwa Website-Besucher, offene E-Mails oder Preise der Konkurrenz. Braucht es ein Tool, melden Sie sich dort mit Ihrem eigenen Konto an. Waka zeigt den ersten Bericht auf der Seite oder stellt vorher eine Frage im Webchat. Er kommt auch als Slack-Nachricht und danach jeden Tag um 8:30 ein neuer. Manche kommen nur montags. Mit Zeit ändern wählen Sie eine andere Uhrzeit oder schalten ihn aus. Kann Waka Ihnen in Slack nicht schreiben, nennt die Seite den Grund und bietet den Webchat an. Google erlaubt keine Anmeldung in Apps wie Instagram. Wählen Sie dort In Safari öffnen oder kopieren Sie den Link in Ihren Browser. Admins mit verbundenem Slack können anschließend Personen wählen, und Waka schickt jeder eine Nachricht.
 
 ## Grenzen
 

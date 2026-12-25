@@ -1,8 +1,9 @@
 import { captureProductEvent } from "../analytics/product-server";
-import { connectionAccountStatus, db, readWhatsappSettings, requireRow, startTelegramBinding, visibleConnectionWhere, whatsappBindingView } from "@waka/db";
-import { sql } from "drizzle-orm";
+import { connectionAccountStatus, db, readWhatsappSettings, requireRow, startTelegramBinding, tables, visibleConnectionWhere, whatsappBindingView } from "@waka/db";
+import { eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
+import { pauseMorningUpdate, planFirstUpdate } from "../../agent/lib/first-update";
 import { resolveSlackMember } from "../../agent/lib/slack-member";
 import { appBaseURL } from "../auth/origin";
 import { canLinkChat, isTeamPlaceholderEmail } from "../auth/placeholder-email";
@@ -33,12 +34,15 @@ import {
   type HandoffLink,
   type ToolsLink,
 } from "../connect-link";
+import { isDepartment, type Department } from "../departments";
+import { requestLocale } from "../locale";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import { isStartUpdate, updateHref } from "../start-updates";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
 import { chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
 import { currentMember, findCurrentMember, type OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
+import { slackMessagesStopped, stopSlackMessages } from "./slack-invitations";
 import { startSlackOAuth } from "./slack-oauth";
 
 /**
@@ -235,7 +239,7 @@ export async function startChatConnect(request: Request): Promise<Response> {
   const update = form.get("update");
   if (typeof update === "string") return startForUpdate(request, update, form.get("service"), token);
   if (typeof token !== "string") return redirect(donePath("expired"));
-  if (openToolsLink(token)) return startFromToolsLink(token, form.get("service"));
+  if (openToolsLink(token)) return answerToolsLink(token, form);
   const sessionUserId = await resolveRequestUserId(request);
   const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
   if (!read.ok) return redirect(donePath("expired"));
@@ -355,8 +359,12 @@ type ToolsLinkRead = {
   orgName: string;
   /** Back to their chat with Waka. */
   slackUrl: string | null;
+  /** They asked Waka not to write to them. */
+  stopped: boolean;
   /** Null while they are not on the team. */
   actor: (OrgActor & { memberId: string }) | null;
+  /** Null until they said where they work. */
+  department: Department | null;
 };
 
 /**
@@ -367,20 +375,23 @@ export async function readToolsLink(token: string, join = false): Promise<ToolsL
   const link = openToolsLink(token);
   const connection = link && await slackConnectionForTeam(link.slackTeamId);
   if (!link || connection?.organizationId !== link.orgId) return null;
-  const [person, team] = await Promise.all([
+  const [person, team, stopped] = await Promise.all([
     resolveSlackMember(link.slackUserId, link.slackTeamId, join).catch((error: unknown) => {
       if (join) throw error;
       // The page still works while Slack does not answer. It only cannot show what is connected.
       return null;
     }),
     db.query.organization.findFirst({ where: { id: link.orgId }, columns: { name: true } }).then(requireRow),
+    slackMessagesStopped(connection, link.slackUserId),
   ]);
-  const member = person && await db.query.member.findFirst({ where: { id: person.memberId }, columns: { role: true } });
+  const member = person && await db.query.member.findFirst({ where: { id: person.memberId }, columns: { role: true, department: true } });
   return {
     link,
     orgName: team.name,
     slackUrl: slackOpenUrl(connection),
+    stopped,
     actor: person && member ? { organizationId: person.orgId, userId: person.userId, memberId: person.memberId, role: member.role } : null,
+    department: isDepartment(member?.department) ? member.department : null,
   };
 }
 
@@ -408,16 +419,35 @@ async function startOwnAccount(actor: OrgActor & { memberId: string }, service: 
   }, cookies);
 }
 
-async function startFromToolsLink(token: string, service: FormDataEntryValue | null): Promise<Response> {
-  if (typeof service !== "string") return redirect(donePath("expired"));
+/** What someone does on the page of their tools link: say where they work, connect a service, or have Waka stop writing to them. */
+async function answerToolsLink(token: string, form: FormData): Promise<Response> {
   const page = `/connect/${token}`;
+  const [service, department, messages] = [form.get("service"), form.get("department"), form.get("messages")];
   let read: ToolsLinkRead | null;
   try {
-    read = await readToolsLink(token, true);
+    // Whoever wants no messages does not join the team for that.
+    read = await readToolsLink(token, !messages);
   } catch {
-    return redirect(failedPath(page, service));
+    return redirect(failedPath(page, typeof service === "string" ? service : "role"));
   }
-  return read?.actor ? startOwnAccount(read.actor, service, page, "tools_page") : redirect(donePath("expired"));
+  if (!read) return redirect(donePath("expired"));
+  const { link, actor } = read;
+  const answered = (fields: { action: "role" | "stop" | "undo"; department?: Department }) =>
+    captureProductEvent("waka_slack_invitation_answered", { orgId: link.orgId, userId: actor?.userId }, fields);
+  if (messages) {
+    const stop = messages === "stop";
+    await stopSlackMessages({ organizationId: link.orgId, slackTeamId: link.slackTeamId }, link.slackUserId, stop);
+    if (actor) await pauseMorningUpdate(actor, stop);
+    answered({ action: stop ? "stop" : "undo" });
+    return redirect(page);
+  }
+  if (!actor) return redirect(donePath("expired"));
+  if (isDepartment(department)) {
+    await db.update(tables.member).set({ department }).where(eq(tables.member.id, actor.memberId));
+    answered({ action: "role", department });
+    return redirect(page);
+  }
+  return typeof service === "string" ? startOwnAccount(actor, service, page, "tools_page") : redirect(page);
 }
 
 /** Who goes on with a handoff link. Null once it was used or expired, or once the browser it was made in signed out. */
@@ -487,7 +517,11 @@ export async function finishChatConnect(request: Request): Promise<Response> {
     cleared.push(attemptCookie(name, "", 0));
     if (attempt.returnTo !== undefined) {
       if (result.state === "failed") show(2, failedPath(attempt.returnTo, attempt.service));
-      else show(3, attempt.returnTo);
+      else {
+        const link = openToolsLink(attempt.returnTo.slice("/connect/".length));
+        if (link) await planFirstUpdate(link, attempt, requestLocale(request.headers) ?? "en").catch(() => console.warn("Could not plan a first update"));
+        show(3, attempt.returnTo);
+      }
       continue;
     }
     if (result.state === "failed") {

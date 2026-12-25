@@ -1,11 +1,12 @@
-import { db, requireRow, tables } from "@waka/db";
+import { createReminder, db, requireRow, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 
+import { aroundFirstUpdate, firstUpdateComing, repeatFirstUpdate } from "../../agent/lib/first-update";
 import { placeholderEmail } from "../../agent/lib/slack-member";
-import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
+import { captureSlackDms, slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { handoffLinkUrl, sealToolsLink } from "../connect-link";
 import { invalidateSlackConnections } from "../slack-connection";
@@ -25,6 +26,7 @@ after(async () => {
 /** Mia is in the Slack workspace of a team and got its tools link. She has never written to Waka. */
 async function setup(t: TestContext) {
   const { orgId, userId, room } = await slackWorkspace(t, { UMIA: randomUUID() + "@example.test" });
+  captureSlackDms(t);
   process.env.BETTER_AUTH_URL = ORIGIN;
   delete process.env.WAKA_CONNECTOR_OAUTH_APPS;
   const { slackTeamId } = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }).then(requireRow);
@@ -47,9 +49,10 @@ async function setup(t: TestContext) {
     const ids = (connected: boolean) => services.filter((item) => item.connected === connected).map((item) => item.service);
     return { offered: ids(false), connected: ids(true) };
   };
-  const press = (service: string) => startChatConnect(new Request(`${ORIGIN}/api/connect/start`, {
-    method: "POST", headers: { origin: ORIGIN }, body: new URLSearchParams({ token, service }),
+  const answer = (form: Record<string, string>) => startChatConnect(new Request(`${ORIGIN}/api/connect/start`, {
+    method: "POST", headers: { origin: ORIGIN }, body: new URLSearchParams({ token, ...form }),
   }));
+  const press = (service: string) => answer({ service });
   const comeBack = (started: Response) => finishChatConnect(new Request(`${ORIGIN}/connect/callback`, {
     headers: { cookie: started.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ") },
   }));
@@ -65,7 +68,9 @@ async function setup(t: TestContext) {
     return comeBack(started);
   };
   const members = () => db.$count(tables.member, eq(tables.member.organizationId, orgId));
-  return { orgId, userId, slackTeamId, room, catalog, page, shown, press, comeBack, connect, accounts, members };
+  /** The automations of everyone but the admin. */
+  const tasks = () => db.query.reminder.findMany({ where: { organizationId: orgId, NOT: { createdByUserId: userId } }, with: { chat: true } });
+  return { orgId, userId, slackTeamId, room, catalog, token, page, shown, answer, press, comeBack, connect, accounts, members, tasks };
 }
 
 const location = (response: Response) => {
@@ -152,6 +157,74 @@ test("the link ends with a removal from the team, and with the team's Slack conn
   assert.equal(await shown(), null);
   assert.equal(location(await press("github")), "/connect/done?state=expired");
   assert.equal(await members(), 1);
+});
+
+test("where she works is asked before the tools, and only her answer is saved", async (t) => {
+  const { token, page, answer, members } = await setup(t);
+  const read = async () => {
+    const { department, actor } = (await readToolsLink(token))!;
+    return { department, joined: actor !== null };
+  };
+  assert.deepEqual(await read(), { department: null, joined: false });
+  assert.equal(location(await answer({ department: "marketing" })), page);
+  assert.deepEqual(await read(), { department: "marketing", joined: true });
+  assert.equal(location(await answer({ department: "ceo" })), page);
+  assert.deepEqual(await read(), { department: "marketing", joined: true });
+  await answer({ department: "sales" });
+  assert.deepEqual(await read(), { department: "sales", joined: true });
+  assert.equal(await members(), 2);
+});
+
+test("whoever wants no messages says so without joining the team, and can take it back", async (t) => {
+  const { token, page, answer, members, connect, tasks } = await setup(t);
+  const stopped = async () => (await readToolsLink(token))?.stopped;
+  assert.equal(await stopped(), false);
+  for (const messages of ["stop", "resume"]) {
+    assert.equal(location(await answer({ messages })), page);
+    assert.equal(await stopped(), messages === "stop");
+  }
+  assert.equal(await members(), 1);
+  // The update that a connected tool brings stops too.
+  await connect("github");
+  for (const [messages, status] of [["stop", "paused"], ["resume", "active"]] as const) {
+    await answer({ messages });
+    assert.deepEqual((await tasks()).map((task) => task.status), [status]);
+  }
+});
+
+test("a connected tool brings one first update to her own Slack DM, and another tool moves it back or brings a new one", async (t) => {
+  const { orgId, room, page, connect, tasks } = await setup(t);
+  room.timeZone = "America/Sao_Paulo";
+  /** Signs in to one more tool. Returns her automations. */
+  const connectOne = async () => {
+    await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+    assert.equal(location(await connect("github")), page);
+    return tasks();
+  };
+  const [task] = await connectOne();
+  assert.ok(task?.createdByUserId);
+  assert.deepEqual([task.kind, task.status, task.visibility, task.timeZone], ["once", "active", "personal", "America/Sao_Paulo"]);
+  assert.deepEqual([task.chat?.platform, task.chat?.chatType, task.chat?.channelId], ["slack", "p2p", "DCREATOR"]);
+  const mia = { organizationId: orgId, userId: task.createdByUserId };
+  const change = (values: Partial<typeof tables.reminder.$inferInsert>) => db.update(tables.reminder).set(values).where(eq(tables.reminder.id, task.id));
+  const minutesAhead = (at: Date | null) => (at!.getTime() - Date.now()) / 60_000;
+  assert.ok(minutesAhead(task.nextRunAt) > 0.9 && minutesAhead(task.nextRunAt) <= 2);
+  for (const status of ["active", "completed", "cancelled"]) {
+    await change({ status, nextRunAt: status === "active" ? new Date() : null });
+    assert.equal(await firstUpdateComing(mia), status === "active");
+    const [again, ...others] = await connectOne();
+    assert.deepEqual([again?.id, again?.status, others], [task.id, status === "cancelled" ? status : "active", []], "one that she deleted does not come back");
+    if (again?.nextRunAt) assert.ok(minutesAhead(again.nextRunAt) > 0.9);
+  }
+
+  await change({ status: "completed" });
+  const button = (await aroundFirstUpdate(task.id))!.actions.elements[0]!;
+  await repeatFirstUpdate({ orgId, userId: mia.userId }, button.value);
+  assert.deepEqual((await connectOne()).map(({ id, kind }) => [id, kind]), [[task.id, "weekly"]], "it comes every weekday already");
+
+  await db.delete(tables.reminder).where(eq(tables.reminder.id, task.id));
+  const own = await createReminder({ organizationId: orgId, createdByUserId: mia.userId, visibility: "personal", title: "Orders", instruction: "Count them", timeZone: "UTC", schedule: { kind: "once", at: "2100-01-01T09:00" } });
+  assert.deepEqual((await connectOne()).map(({ id }) => id), [own.id], "she knows how to have Waka write to her");
 });
 
 /** The admin of the team, signed in, on the pages that follow an ad. */

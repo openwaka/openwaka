@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 6d698cd26cd4
+source: 11a854ba4e53
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Jedes Mitglied kann ein privates Konto verbinden und es später mit ausgewählte
 
 ## Verwendung
 
-Hat Waka Ihnen in Slack geschrieben, wählen Sie dort **Loslegen**, um Ihre eigenen Tools zu verbinden, ohne sich bei Waka anzumelden. Die Seite funktioniert 30 Tage, und nur Sie können diese Konten nutzen.
+Hat Waka Ihnen in Slack geschrieben, wählen Sie dort **Loslegen**, um Ihre eigenen Tools zu verbinden, ohne sich bei Waka anzumelden. Danach erhalten Sie ein [erstes Update](proactive-updates.md). Die Seite funktioniert 30 Tage, und nur Sie können diese Konten nutzen.
 
 Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldung zu einem Entwurf im Webchat. Bearbeiten oder verwerfen Sie ihn. Zugriff müssen Sie gesondert erlauben.
 

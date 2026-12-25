@@ -1,8 +1,8 @@
 ---
 id: proactive-updates
 title: Proaktive Updates und Abwesenheitsvertretung
-summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen einschalten oder pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
-source: b8bb96a6835e
+summary: Wann Waka in Slack von sich aus schreibt und wie Sie das beenden, wie Admins die Systemroutinen einschalten oder pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
+source: 5c8bad7688d5
 ---
 
 ## Überblick
@@ -42,6 +42,12 @@ Wenn es im Team ruhig wird:
 
 - In einem Slack-Workspace mit ein oder zwei Personen pausieren beide Routinen nach drei ruhigen Tagen, jedoch nicht in den ersten vier Tagen. Ein Admin kann sie fortsetzen.
 - Im kostenlosen Tarif enden die Prüfungen nach 21 Tagen ohne Nachrichten und beginnen wieder, sobald jemand schreibt. Nach 84 Tagen pausieren die Routinen und laufen mit der nächsten Nachricht von selbst weiter.
+
+Wenn Waka sich vorstellt:
+
+- Ein Admin kann Waka in Slack an Teammitglieder schreiben lassen. Haben Sie so eine Nachricht erhalten, wählen Sie **Loslegen**, geben Sie Ihren Arbeitsbereich an und [verbinden Sie ein Tool](connect-your-tools.md). Einige Minuten später schickt Waka Ihnen ein erstes Update aus Ihren Tools.
+- Wählen Sie darunter **Montag bis Freitag um 8:30 Uhr senden**, damit es weiter kommt. Zum Ändern oder Beenden antworten Sie dort.
+- Möchten Sie keine Nachrichten mehr, wählen Sie auf der Seite hinter **Loslegen** die Option **Keine Nachrichten mehr von Waka**. Haben Sie Ihren Bereich schon gewählt, wählen Sie zuerst **Ändern**. Damit enden Einladungen, Erinnerungen und Direktnachrichten der Systemroutinen, und Ihr Update pausiert. Waka antwortet weiter, wenn Sie schreiben. **Rückgängig** hebt das wieder auf.
 
 ## Grenzen
 

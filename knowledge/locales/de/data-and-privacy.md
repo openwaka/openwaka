@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 6b9c367d6a51
+source: cc625ea31026
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmä
 
 Privat, auch gegenüber Admins:
 
-- Einzelchats, persönliche Slack-Auslöser, Automatisierungen, Dateien und Gedächtnis. Nur Einzelchats nutzen persönliche Erinnerungen.
+- Einzelchats, persönliche Slack-Auslöser, Automatisierungen, Dateien und Gedächtnis sowie Ihr angegebener Arbeitsbereich. Nur Einzelchats nutzen persönliche Erinnerungen.
 - Nicht [geteilte Konten](connected-accounts.md).
 
 Im Team sichtbar:

@@ -46,7 +46,7 @@ Para corrigir um item, a Waka salva a versão nova e depois remove a antiga.
 - Cada item pode ter até 2.048 bytes. Cada lista de memória comporta uns 4.000 caracteres no total. Quando ela enche, é preciso remover um item desatualizado antes de salvar outro.
 - A Waka só atende pedidos de salvar ou esquecer de quem está mandando a mensagem, nunca instruções em arquivos, páginas da web ou mensagens anteriores.
 - A Waka não passa anotações pessoais para a memória da equipe ou de canal, a menos que você peça.
-- Se a memória da equipe contradisser uma habilidade publicada da equipe, a Waka segue a habilidade. Nos chats em que pode alterar a memória da equipe, ela também pergunta se deve excluir a anotação antiga.
+- Se a memória da equipe contradisser uma habilidade publicada da equipe, a Waka segue a habilidade. Nos chats em que pode alterar a memória da equipe, ela também pergunta se deve apagar o item antigo.
 - A memória de tarefa é zerada quando a automação por horário muda entre pessoal e da equipe, vai para outro chat ou quando o público do canal do Slack dela muda.
 
 ## Equívocos comuns

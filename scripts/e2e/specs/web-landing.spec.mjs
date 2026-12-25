@@ -128,11 +128,28 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   // Once the result arrives, the approval card is the answered card, as Eve updates it in Slack.
   t.assert.ok(await demo.locator("#demo-panel-slack ol:not([aria-hidden])").getByText("已批准（@Mia）").isVisible(), "the card shows who answered");
   t.assert.equal(await figure.evaluate((el) => el.getBoundingClientRect().height), height, "the demo keeps one height");
-  // The last channel is an agency's: one spreadsheet for three clients, and a teammate's follow-up in the thread.
-  t.assert.deepEqual(await demo.locator("#demo-panel-slack button[aria-pressed]:visible").allTextContents(), ["市场", "店铺运营", "产品", "客户周报"]);
+  // Seven channels, two for each audience and one they share. An agency's: one spreadsheet for three clients, and a
+  // teammate's follow-up in the thread.
+  const sidebar = demo.locator("#demo-panel-slack button[aria-pressed]:visible");
+  t.assert.deepEqual(await sidebar.allTextContents(), ["市场", "店铺运营", "产品", "客户周报", "用户反馈", "达人", "更新说明"]);
   await demo.getByRole("button", { name: /客户周报/ }).click();
   await played("slack", "再营销 · 购物车");
   t.assert.equal(await figure.evaluate((el) => el.getBoundingClientRect().height), height, "the demo keeps one height");
+  // The results are not all spreadsheets: issues opened in another tool, an email that waits for the teammate who
+  // asked for it, and a document that Waka revises.
+  const thread = demo.locator("#demo-panel-slack ol:not([aria-hidden])");
+  await demo.getByRole("button", { name: /用户反馈/ }).click();
+  await played("slack", "三个任务都在 Linear 里");
+  await demo.getByRole("button", { name: /达人/ }).click();
+  await played("slack", "邮件已发出");
+  t.assert.ok(await thread.getByText("已批准（@Leo）").isVisible(), "the teammate who asked for the email approved it");
+  await demo.getByRole("button", { name: /更新说明/ }).click();
+  await played("slack", "新手引导清单现在排在最前面");
+  t.assert.deepEqual(await thread.locator("b").filter({ hasText: ".docx" }).allTextContents(), ["更新说明-草稿.docx", "更新说明-第二版.docx"]);
+  await t.screenshot(page, "landing-zh-demo-slack-notes", { caption: "示意 · Slack：七个频道，更新说明以文档发回，改过后再发一版", locator: figure });
+  t.assert.equal(await figure.evaluate((el) => el.getBoundingClientRect().height), height, "the demo keeps one height");
+  // Every channel fits the sidebar.
+  t.assert.ok(await sidebar.last().evaluate((el) => el.getBoundingClientRect().bottom <= el.closest("#demo-panel-slack").getBoundingClientRect().bottom), "the last channel is inside the window");
   // Arrow keys move between the tabs; each re-skins the window as that app and starts at its first chat.
   await tabs.getByRole("tab", { name: "Slack" }).focus();
   await page.keyboard.press("ArrowRight");
@@ -242,12 +259,12 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await phone.waitForFunction(() => [...document.querySelectorAll("#demo-panel-slack ol:not([aria-hidden]) li")].some((li) => li.textContent.includes("上周合并了 14 个 PR") && !li.classList.contains("invisible")), null, { timeout: 20_000 });
   await phone.locator("#what").getByRole("tab", { name: "Telegram" }).waitFor();
   await t.screenshot(phone, "landing-zh-phone-demo", { caption: "手机 390px · 示意：顶部只显示应用图标，频道变成对话上方的一排按钮，切到 # 产品", locator: phone.locator("#what") });
-  // The fourth chip is past the row's edge while the first one is selected. Once it is the selected one, the row brings
+  // The last chip is past the row's edge while the first one is selected. Once it is the selected one, the row brings
   // it into view: picked here with a DOM click, which does not scroll as Playwright's does, as when the demo plays on to it.
   // The demo is paused first, so that it does not move on by itself in between.
   await phone.locator("#what").getByRole("button", { name: "暂停演示" }).click();
   await phone.locator("#what").getByRole("button", { name: "# 市场" }).click();
-  const lastChip = await phone.locator("#what").getByRole("button", { name: "# 客户周报" }).elementHandle();
+  const lastChip = await phone.locator("#what").getByRole("button", { name: "# 更新说明" }).elementHandle();
   await phone.waitForFunction((el) => el.getBoundingClientRect().right > el.parentElement.getBoundingClientRect().right, lastChip, { timeout: 10_000 });
   await lastChip.evaluate((el) => el.click());
   await phone.waitForFunction((el) => el.getAttribute("aria-pressed") === "true" && el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().right, lastChip, { timeout: 10_000 });

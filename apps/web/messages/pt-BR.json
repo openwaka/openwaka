@@ -115,21 +115,21 @@
           },
           {
             "chat": "operacoes-loja",
-            "label": "No Slack, Mia pede à Waka que envie o relatório semanal da loja para a Ana. A Waka só envia o e-mail depois que Mia aprova.",
+            "label": "No Slack, Mia pergunta à Waka o que precisa de atenção na loja hoje de manhã e pede que ela envie o resumo para a Ana. A Waka só envia o e-mail depois que Mia aprova.",
             "messages": [
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:30",
+                "time": "08:30",
                 "mention": true,
-                "text": "Como foram as vendas da loja na semana passada?"
+                "text": "O que precisa de atenção na loja hoje de manhã?"
               },
               {
                 "kind": "waka",
-                "time": "09:31",
-                "text": "Recebemos 312 pedidos na semana passada, cerca de 11% a mais que na anterior. A maioria dos reembolsos foi por erro de tamanho. O estoque de dois produtos deve durar menos de uma semana. Veja os detalhes na planilha.",
+                "time": "08:31",
+                "text": "Ontem foram 184 pedidos, 7% a mais que uma semana antes. O estoque de três dos mais vendidos acaba em menos de duas semanas. Os anúncios do “Kit de verão” gastaram US$ 310 para 2 pedidos.",
                 "file": {
-                  "name": "Relatório semanal da loja.xlsx",
+                  "name": "Resumo da manhã da loja.xlsx",
                   "size": "31 KB",
                   "type": "sheet"
                 }
@@ -137,13 +137,13 @@
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:34",
-                "text": "Manda esse relatório por e-mail pra Ana?"
+                "time": "08:34",
+                "text": "Manda esse resumo por e-mail pra Ana?"
               },
               {
                 "kind": "waka",
-                "time": "09:34",
-                "text": "Posso enviar o relatório para a Ana pelo e-mail da equipe com a planilha em anexo?",
+                "time": "08:34",
+                "text": "Posso enviar o resumo para a Ana pelo e-mail da equipe com a planilha em anexo?",
                 "buttons": [
                   "Aprovar",
                   "Recusar"
@@ -151,7 +151,7 @@
               },
               {
                 "kind": "waka",
-                "time": "09:36",
+                "time": "08:36",
                 "text": "Enviado. A mensagem está na pasta Enviados do e-mail da equipe.",
                 "reactions": [
                   {
@@ -242,6 +242,140 @@
                 "kind": "waka",
                 "time": "09:15",
                 "text": "Uma campanha. “Remarketing · Carrinho” gastou US$ 2.300, o dobro da semana anterior, e trouxe 12 compras a menos. Está na primeira linha da aba da Harbor."
+              }
+            ]
+          },
+          {
+            "chat": "feedback",
+            "label": "No Slack, Leo pergunta à Waka do que os usuários mais reclamam. A Waka agrupa e conta as avaliações em uma planilha, e Mia pede que ela crie uma issue no Linear para cada um dos três temas principais.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "14:02",
+                "mention": true,
+                "text": "Do que os usuários mais reclamam nas avaliações recentes? Olha na App Store, no Google Play e no Reddit."
+              },
+              {
+                "kind": "waka",
+                "time": "14:09",
+                "text": "Li as 300 avaliações mais recentes e 24 tópicos do Reddit. A principal reclamação é a exportação lenta, em 31 delas. Depois vêm os travamentos depois do login, em 17. O recurso mais pedido é a edição em massa, em 12. A planilha mostra o tema de cada avaliação.",
+                "file": {
+                  "name": "Feedback dos usuários.xlsx",
+                  "size": "58 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👀",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:15",
+                "text": "Cria uma issue no Linear para cada um desses três?"
+              },
+              {
+                "kind": "waka",
+                "time": "14:16",
+                "text": "Pronto. As três issues estão no Linear, cada uma com cinco avaliações de exemplo."
+              }
+            ]
+          },
+          {
+            "chat": "criadores",
+            "label": "No Slack, Mia pede à Waka criadores que avaliam tênis de corrida. A Waka envia uma lista, e Leo pede que ela mande um convite de parceria para o primeiro. A Waka só envia o e-mail depois que Leo aprova.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:20",
+                "mention": true,
+                "text": "Encontra 10 criadores do Instagram no Brasil que avaliam tênis de corrida?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:26",
+                "text": "Encontrei 10, de 12 mil a 260 mil seguidores, em ordem de engajamento. Seis têm e-mail público. Deixei os outros em branco em vez de adivinhar.",
+                "file": {
+                  "name": "Lista de criadores.xlsx",
+                  "size": "27 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:31",
+                "text": "Manda um convite de parceria para o primeiro?"
+              },
+              {
+                "kind": "waka",
+                "time": "11:32",
+                "text": "O convite está pronto. Posso enviar pelo e-mail da equipe?",
+                "buttons": [
+                  "Aprovar",
+                  "Recusar"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "11:34",
+                "text": "Enviado. Ele começa pela avaliação de tênis de trilha da semana passada.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "notas-de-versao",
+            "label": "No Slack, Leo pede à Waka que transforme as mudanças mescladas nesta semana em notas de versão para os usuários. A Waka envia um rascunho em documento, Mia pede outra ordem e outro tom, e a Waka envia uma segunda versão.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "16:40",
+                "mention": true,
+                "text": "Pode transformar as mudanças mescladas nesta semana em notas de versão para os usuários?"
+              },
+              {
+                "kind": "waka",
+                "time": "16:46",
+                "text": "O rascunho está pronto. Dos 14 pull requests mesclados nesta semana, 9 aparecem para os usuários: 2 recursos novos, 3 melhorias e 4 correções. Deixei os outros 5 de fora porque são mudanças internas.",
+                "file": {
+                  "name": "Notas de versão - rascunho.docx",
+                  "size": "22 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "16:52",
+                "text": "Coloca o checklist de boas-vindas em primeiro lugar e deixa o tom mais leve."
+              },
+              {
+                "kind": "waka",
+                "time": "16:55",
+                "text": "Pronto. O checklist de boas-vindas agora vem primeiro, e cada item está escrito do jeito que a gente fala.",
+                "file": {
+                  "name": "Notas de versão - v2.docx",
+                  "size": "23 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🎉",
+                    "count": 2
+                  }
+                ]
               }
             ]
           }

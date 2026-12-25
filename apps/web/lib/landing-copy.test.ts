@@ -106,7 +106,7 @@ describe("public page messages", () => {
 
 const scenesOf = (locale: Locale, app: DemoApp): readonly DemoScene[] => LANDING_COPY[locale].demo[app].scenes;
 /** A message that reports something sent or saved outside the chat: an email, or a scheduled task. */
-const ACTED = /Gmail|已发出|任务已保存|Sent\.|Saved[.:]|Enviado\.|tarefa foi salva|Tarefa salva/;
+const ACTED = /Gmail|已发出|任务已保存|Sent\.|Saved[.:]|Enviado\.|tarefa foi salva|Tarefa salva|Gesendet\.|Gespeichert\./;
 
 describe("homepage demo copy", () => {
   it("names every chat app Waka works in on the landing page, each with its own card", () => {
@@ -121,11 +121,11 @@ describe("homepage demo copy", () => {
     }
   });
 
-  it("gives every app two to four scenes, each with a label and a message", () => {
+  it("gives every app two to seven scenes, each with a label and a message", () => {
     for (const locale of LOCALES) {
       for (const app of DEMO_APPS) {
         const scenes = scenesOf(locale, app);
-        assert.ok(scenes.length >= 2 && scenes.length <= 4, `${locale}/${app} has ${scenes.length} scenes`);
+        assert.ok(scenes.length >= 2 && scenes.length <= 7, `${locale}/${app} has ${scenes.length} scenes`);
         assert.equal(new Set(scenes.map((scene) => scene.chat)).size, scenes.length, `${locale}/${app} scene names are unique`);
         for (const scene of scenes) assert.ok(scene.label.trim() && scene.messages.length > 0, `${locale}/${app}/${scene.chat}`);
       }
@@ -154,6 +154,17 @@ describe("homepage demo copy", () => {
           if (acted >= 0) assert.ok(scene.messages.slice(0, acted).some((message) => style(message)), `${locale}/${app}/${scene.chat} acts before an approval`);
         }
       }
+    }
+  });
+
+  it("shows more than spreadsheets in Slack: a document, an approval and a teammate's follow-up", () => {
+    for (const locale of LOCALES) {
+      const scenes = scenesOf(locale, "slack");
+      const files = new Set(scenes.flatMap((scene) => scene.messages.flatMap((message) => (message.kind === "waka" && message.file ? [message.file.type] : []))));
+      assert.ok(files.has("sheet") && files.has("doc"), `${locale} Slack files are ${[...files].join(", ")}`);
+      assert.ok(scenes.some((scene) => scene.messages.some((message) => message.kind === "waka" && message.buttons)), `${locale} Slack shows an approval`);
+      const people = (scene: DemoScene) => new Set(scene.messages.flatMap((message) => (message.kind === "person" ? [message.who] : [])));
+      assert.ok(scenes.some((scene) => people(scene).size > 1), `${locale} Slack shows a teammate's follow-up`);
     }
   });
 

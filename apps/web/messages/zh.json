@@ -115,21 +115,21 @@
           },
           {
             "chat": "店铺运营",
-            "label": "Mia 在 Slack 里让 Waka 把店铺周报发给 Ana。Waka 列出收件人和附件，等 Mia 确认后才发送邮件。",
+            "label": "Mia 在 Slack 里问 Waka 店铺今天早上有什么要注意的，再让它把早报发给 Ana。Waka 列出收件人和附件，等 Mia 确认后才发送邮件。",
             "messages": [
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:30",
+                "time": "08:30",
                 "mention": true,
-                "text": "店铺上周卖得怎么样？"
+                "text": "今天早上店铺要注意什么？"
               },
               {
                 "kind": "waka",
-                "time": "09:31",
-                "text": "上周一共 312 单，比前一周多了约 11%。大部分退款是因为尺码不合适。有两款商品的库存只够卖几天，明细都在表里。",
+                "time": "08:31",
+                "text": "昨天共 184 单，比上周同一天多 7%。有三款畅销品不到两周就会卖完。「夏日套装」广告花了 310 美元，只出了 2 单。",
                 "file": {
-                  "name": "店铺周报.xlsx",
+                  "name": "店铺早报.xlsx",
                   "size": "31 KB",
                   "type": "sheet"
                 }
@@ -137,12 +137,12 @@
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:34",
-                "text": "帮我把周报发给 Ana 吧。"
+                "time": "08:34",
+                "text": "帮我把早报发给 Ana 吧。"
               },
               {
                 "kind": "waka",
-                "time": "09:34",
+                "time": "08:34",
                 "text": "我用团队邮箱发给 Ana，附上这份表格，可以吗？",
                 "buttons": [
                   "批准",
@@ -151,7 +151,7 @@
               },
               {
                 "kind": "waka",
-                "time": "09:36",
+                "time": "08:36",
                 "text": "邮件已发出。你可以在团队邮箱的「已发送」里查看。",
                 "reactions": [
                   {
@@ -242,6 +242,140 @@
                 "kind": "waka",
                 "time": "09:15",
                 "text": "主要是「再营销 · 购物车」这个广告系列。它上周花了 2,300 美元，是前一周的两倍，成交反而少了 12 单。就在 Harbor 那一页的第一行。"
+              }
+            ]
+          },
+          {
+            "chat": "用户反馈",
+            "label": "Leo 在 Slack 里问 Waka 用户最近抱怨最多的是什么。Waka 把评价归类计数后发来表格，Mia 让它把最突出的三条各建成一个 Linear 任务。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "14:02",
+                "mention": true,
+                "text": "最近的评价里，用户抱怨最多的是什么？看一下 App Store、Google Play 和 Reddit。"
+              },
+              {
+                "kind": "waka",
+                "time": "14:09",
+                "text": "我读了最新的 300 条评价和 24 个 Reddit 帖子。抱怨最多的是导出太慢，有 31 条。其次是登录后闪退，17 条。呼声最高的功能是批量编辑，12 条。每条评价归在哪一类，表里都有。",
+                "file": {
+                  "name": "用户反馈.xlsx",
+                  "size": "58 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👀",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:15",
+                "text": "把这三条各建一个 Linear 任务吧。"
+              },
+              {
+                "kind": "waka",
+                "time": "14:16",
+                "text": "建好了。三个任务都在 Linear 里，每个都附了五条有代表性的评价。"
+              }
+            ]
+          },
+          {
+            "chat": "达人",
+            "label": "Mia 在 Slack 里让 Waka 找一批测评跑鞋的达人。Waka 发来候选名单，Leo 让它给排第一的达人发合作邀请。Waka 等 Leo 确认后才发送邮件。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:20",
+                "mention": true,
+                "text": "帮我找 10 个在巴西测评跑鞋的 Instagram 达人。"
+              },
+              {
+                "kind": "waka",
+                "time": "11:26",
+                "text": "找到 10 个，粉丝 1.2 万到 26 万，按互动率排好了。6 个有公开邮箱，没查到的我留空了。",
+                "file": {
+                  "name": "达人候选名单.xlsx",
+                  "size": "27 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:31",
+                "text": "给排第一的发一封合作邀请吧。"
+              },
+              {
+                "kind": "waka",
+                "time": "11:32",
+                "text": "邀请写好了。我用团队邮箱发给对方，可以吗？",
+                "buttons": [
+                  "批准",
+                  "拒绝"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "11:34",
+                "text": "邮件已发出，开头提到了对方上周的跑鞋测评。",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "更新说明",
+            "label": "Leo 在 Slack 里让 Waka 把这周合并的改动写成给用户看的更新说明。Waka 发来文档草稿，Mia 让它调整顺序和语气，Waka 改好后又发来一版。",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "16:40",
+                "mention": true,
+                "text": "把这周合并的改动写成给用户看的更新说明吧。"
+              },
+              {
+                "kind": "waka",
+                "time": "16:46",
+                "text": "草稿写好了。这周合并了 14 个 PR，用户能感觉到的有 9 个：2 个新功能、3 处改进、4 个修复。另外 5 个是内部改动，没有写进去。",
+                "file": {
+                  "name": "更新说明-草稿.docx",
+                  "size": "22 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "16:52",
+                "text": "把新手引导清单放到第一条，语气再轻松一点。"
+              },
+              {
+                "kind": "waka",
+                "time": "16:55",
+                "text": "改好了。新手引导清单现在排在最前面，每一条也都改成了平时说话的口气。",
+                "file": {
+                  "name": "更新说明-第二版.docx",
+                  "size": "23 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🎉",
+                    "count": 2
+                  }
+                ]
               }
             ]
           }

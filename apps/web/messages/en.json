@@ -115,21 +115,21 @@
           },
           {
             "chat": "store-ops",
-            "label": "Slack channel sample. Mia asks Waka to email the weekly store report to Ana. Waka waits for Mia’s approval before sending it.",
+            "label": "Slack channel sample. Mia asks Waka what needs attention in the store this morning, then asks it to email the brief to Ana. Waka waits for Mia’s approval before sending it.",
             "messages": [
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:30",
+                "time": "08:30",
                 "mention": true,
-                "text": "How did the store do last week?"
+                "text": "What needs attention in the store this morning?"
               },
               {
                 "kind": "waka",
-                "time": "09:31",
-                "text": "We had 312 orders last week, up about 11%. Most refunds were for sizing issues. Two products have less than a week of stock left. I’ve attached the breakdown.",
+                "time": "08:31",
+                "text": "Yesterday you had 184 orders, up 7% from a week earlier. Three bestsellers will sell out within two weeks. The “Summer kit” ads spent $310 for 2 orders.",
                 "file": {
-                  "name": "Weekly store report.xlsx",
+                  "name": "Morning store brief.xlsx",
                   "size": "31 KB",
                   "type": "sheet"
                 }
@@ -137,13 +137,13 @@
               {
                 "kind": "person",
                 "who": "Mia",
-                "time": "09:34",
+                "time": "08:34",
                 "text": "Can you email this to Ana?"
               },
               {
                 "kind": "waka",
-                "time": "09:34",
-                "text": "Should I send Ana the report from the team inbox with the spreadsheet attached?",
+                "time": "08:34",
+                "text": "Should I send Ana the brief from the team inbox with the spreadsheet attached?",
                 "buttons": [
                   "Approve",
                   "Deny"
@@ -151,7 +151,7 @@
               },
               {
                 "kind": "waka",
-                "time": "09:36",
+                "time": "08:36",
                 "text": "Sent. There’s a copy in the team’s Sent folder.",
                 "reactions": [
                   {
@@ -242,6 +242,140 @@
                 "kind": "waka",
                 "time": "09:15",
                 "text": "One campaign. “Retargeting · Cart” spent $2,300, twice the week before, and brought in 12 fewer purchases. It’s the first row on Harbor’s tab."
+              }
+            ]
+          },
+          {
+            "chat": "feedback",
+            "label": "Slack channel sample. Leo asks Waka what users complain about most. Waka groups and counts the reviews in a spreadsheet, and Mia asks it to open a Linear issue for each of the three top themes.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "14:02",
+                "mention": true,
+                "text": "What are users complaining about most in recent reviews? Check the App Store, Google Play and Reddit."
+              },
+              {
+                "kind": "waka",
+                "time": "14:09",
+                "text": "I read the newest 300 reviews and 24 Reddit threads. The top complaint is slow exports, in 31 of them. Crashes after login come next, in 17. The most requested feature is bulk editing, in 12. The spreadsheet shows the theme of every review.",
+                "file": {
+                  "name": "User feedback.xlsx",
+                  "size": "58 KB",
+                  "type": "sheet"
+                },
+                "reactions": [
+                  {
+                    "emoji": "👀",
+                    "count": 3
+                  }
+                ]
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "14:15",
+                "text": "Open a Linear issue for each of those three."
+              },
+              {
+                "kind": "waka",
+                "time": "14:16",
+                "text": "Done. The three issues are in Linear, each with five example reviews."
+              }
+            ]
+          },
+          {
+            "chat": "creators",
+            "label": "Slack channel sample. Mia asks Waka to find creators who review running shoes. Waka shares a shortlist, and Leo asks it to send a pitch to the first one. Waka waits for Leo’s approval before sending the email.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "11:20",
+                "mention": true,
+                "text": "Find 10 Instagram creators in Brazil who review running shoes."
+              },
+              {
+                "kind": "waka",
+                "time": "11:26",
+                "text": "Here are 10, from 12k to 260k followers, sorted by engagement rate. Six have a public email. I left the rest blank instead of guessing.",
+                "file": {
+                  "name": "Creator shortlist.xlsx",
+                  "size": "27 KB",
+                  "type": "sheet"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "11:31",
+                "text": "Send a pitch to the first one."
+              },
+              {
+                "kind": "waka",
+                "time": "11:32",
+                "text": "The pitch is ready. Should I send it from the team inbox?",
+                "buttons": [
+                  "Approve",
+                  "Deny"
+                ]
+              },
+              {
+                "kind": "waka",
+                "time": "11:34",
+                "text": "Sent. It opens with their trail-shoe review from last week.",
+                "reactions": [
+                  {
+                    "emoji": "✅",
+                    "count": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "chat": "release-notes",
+            "label": "Slack channel sample. Leo asks Waka to turn this week’s merged changes into release notes for users. Waka shares a draft document, Mia asks for a different order and tone, and Waka sends a second version.",
+            "messages": [
+              {
+                "kind": "person",
+                "who": "Leo",
+                "time": "16:40",
+                "mention": true,
+                "text": "Can you turn this week’s merged changes into release notes for users?"
+              },
+              {
+                "kind": "waka",
+                "time": "16:46",
+                "text": "Here’s a draft. Of the 14 pull requests merged this week, users will notice 9: 2 new features, 3 improvements and 4 fixes. I left out the other 5 because they are internal changes.",
+                "file": {
+                  "name": "Release notes draft.docx",
+                  "size": "22 KB",
+                  "type": "doc"
+                }
+              },
+              {
+                "kind": "person",
+                "who": "Mia",
+                "time": "16:52",
+                "text": "Put the onboarding checklist first, and make the tone lighter."
+              },
+              {
+                "kind": "waka",
+                "time": "16:55",
+                "text": "Done. The onboarding checklist now comes first, and every item reads the way you’d say it out loud.",
+                "file": {
+                  "name": "Release notes v2.docx",
+                  "size": "23 KB",
+                  "type": "doc"
+                },
+                "reactions": [
+                  {
+                    "emoji": "🎉",
+                    "count": 2
+                  }
+                ]
               }
             ]
           }

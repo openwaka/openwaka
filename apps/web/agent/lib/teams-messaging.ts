@@ -559,7 +559,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
           if (auth?.attributes.teamsFollow === "true") return;
           const credits = await readCreditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
           if (credits) return await interactiveReply(auth, replyContext(channel, auth), credits.teams);
-          const notice = await turnFailureNotice(data);
+          const notice = await turnFailureNotice(data, false, true);
           if (notice) await interactiveReply(auth, replyContext(channel, auth), notice);
         } finally {
           await clearWorking(replyContext(channel, auth).teams, channel.state);
@@ -573,7 +573,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
             if (data.outcome === "failed") await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
             return;
           }
-          const notice = await turnFailureNotice(data, true);
+          const notice = await turnFailureNotice(data, true, true);
           if (notice && auth?.attributes.teamsFollow !== "true") await interactiveReply(auth, replyContext(channel, auth), notice);
         } finally {
           await clearWorking(replyContext(channel, auth).teams, channel.state);

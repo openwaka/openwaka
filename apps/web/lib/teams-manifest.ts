@@ -30,8 +30,8 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
         "- Schedule reminders and reports. Waka posts them in the conversation where you set them up.\n" +
         "- Review sensitive actions before Waka runs them, in the internal channel or group chat where you asked or in your private chat.",
         "**Before you start**",
-        `- You need a Waka account. [Sign up or sign in](${origin}/login).\n` +
-        `- One-time setup by an admin: a Waka team admin who is also a Microsoft Teams Administrator or Global Administrator must [connect your organization](${origin}/setup?app=teams) before anyone can use Waka.\n` +
+        `- One-time setup by an admin: a Microsoft Teams Administrator or Global Administrator needs a Waka account ([sign up or sign in](${origin}/login)) and must [connect your organization](${origin}/setup?app=teams) as a Waka team admin before anyone can use Waka.\n` +
+        "- After that, colleagues don't need to sign up. They can message Waka in Teams, unless an admin limits who can use it.\n" +
         "- On openwaka.com, requests use your team's credits, which are managed on the web, outside Teams.",
         "**Good to know**",
         "- Waka is for people in your organization. Guests can't use it, and shared channels and chats with external participants aren't supported.\n" +

@@ -132,7 +132,7 @@ export async function emailBillingAdmins(
     const paragraphs = [...("level" in notice && notice.work ? [workLine(notice.work, locale)] : []), line];
     try {
       await send({
-        to: user.email, subject, text: [...paragraphs, `${label}: ${url}`].join("\n\n"),
+        to: user.email, subject, text: [...paragraphs, `${label}: ${url}`, copy.reason(org.name)].join("\n\n"),
         html: billingHtml(locale, subject, paragraphs, { label, url }, copy.reason(org.name)),
       });
     } catch {

@@ -37,7 +37,8 @@ export function creditDm(locale: Locale, alert: Alert) {
   const heading = budget ? mail.limitSubjects[alert.limitLevel] : alert.level === 100 ? mail.emptySubject : leftHeading(alert, locale);
   const lines = [
     budget ? alert.limitLevel === 100 && labels.capped : alert.work && workLine(alert.work, locale),
-    !budget && alert.level === 100 ? labels.paused : balanceLine(alert.remainingMicros, alert.runOutAt, locale),
+    // The balance can be empty when auto top-up stops at its limit too.
+    BigInt(alert.remainingMicros) > BigInt(0) ? balanceLine(alert.remainingMicros, alert.runOutAt, locale) : labels.paused,
   ].filter(line => typeof line === "string");
   const plain = (text: string) => ({ type: "plain_text", text });
   return {

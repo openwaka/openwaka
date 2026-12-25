@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { emptySessionView, foldEvents } from "eve/events";
 import type { HookContext } from "eve/hooks";
 
+import { readWorkSummary } from "../../lib/api/billing-usage";
 import { holdLowCreditNotice } from "../../lib/billing/low-credit-notice";
 import { captureEvents } from "../../lib/event-log-fixture";
 import credits from "../hooks/credits";
@@ -296,6 +297,22 @@ test("charges the member's web chat and notifies only once after a committed thr
   ].map(alert => [{ organizationId: orgId, alertOnly: true, alert }]));
   const chats = await db.query.chat.findMany({ where: { organizationId: orgId }, columns: { platform: true, channelId: true, threadRootId: true } });
   assert.deepEqual(chats, [{ platform: "web", channelId: webThreadId, threadRootId: memberId }]);
+
+  // Waka reads some messages and chooses not to answer. They are charged, but a credit alert does not call them handled requests.
+  const settle = async (turnId: string, tool: string) => {
+    await recordTurnCharge({ ...input, turnId }, notify);
+    const settled = { type: "turn.settled", data: { turnId, outcome: "completed" } } as const;
+    const view = foldEvents(emptySessionView(), [
+      { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "delivery" } } },
+      { type: "call.requested", data: { callId: "call", owner: { turnId }, capability: { kind: "tool", name: tool }, input: {} } },
+      { type: "call.settled", data: { callId: "call", outcome: "completed" } },
+      settled,
+    ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })) as never);
+    await credits.events["turn.settled"]!(settled as never, { session: { id: input.sessionId, auth }, view } as never);
+  };
+  await Promise.all(Array.from({ length: 11 }, (_, i) => settle("asked_" + i, "read_file")));
+  await Promise.all([1, 2].map(i => settle("silent_" + i, "no_reply")));
+  assert.equal((await readWorkSummary(orgId))!.requests, 11 + 1);
 });
 
 test("the shared chat notice uses the member's stored locale and role on a cancelled zero-balance turn", async (t) => {
@@ -722,7 +739,7 @@ test("low-balance org turn lease serializes turns at <= $0.50, releases on pause
     const cancelled: string[] = [];
     return {
       cancelled,
-      ctx: { session: { id: sessionId, auth }, cancel: (msg: string) => cancelled.push(msg) } as unknown as HookContext,
+      ctx: { session: { id: sessionId, auth }, view: emptySessionView(), cancel: (msg: string) => cancelled.push(msg) } as unknown as HookContext,
     };
   };
 
@@ -865,7 +882,7 @@ test("a subagent works on its parent's low-balance lease, and only the parent re
     const cancelled: string[] = [];
     const session = { id: sessionId, auth, ...(parent && { parent: { sessionId: parent, rootSessionId: parent, callId: "call", turn: { id: "turn-" + parent, sequence: 0 } } }) };
     const data = name === "model.requested" ? { runId: "run", owner: { turnId } } : { turnId };
-    await credits.events[name]!({ type: name, data } as never, { session, cancel: (reason: string) => cancelled.push(reason) } as never);
+    await credits.events[name]!({ type: name, data } as never, { session, view: emptySessionView(), cancel: (reason: string) => cancelled.push(reason) } as never);
     return cancelled;
   };
   const lease = () => db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } });

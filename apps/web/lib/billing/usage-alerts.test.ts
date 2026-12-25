@@ -106,7 +106,7 @@ test("emails verified admins once at 70% and once at 90% of the balance after th
   for (const { subject, text, html } of at70) {
     assert.match(subject, /30/); // Percent left.
     assert.match(text, /300/); // Credits left.
-    assert.match(text, /http:\/\/localhost:3000\/billing$/);
+    assert.match(text, /http:\/\/localhost:3000\/billing\n\n.*\btest\b/); // Someone can be an admin of several teams.
     assert.doesNotMatch(text, /handled|处理了|atendi|bearbeitet/); // Two requests are too few to mention.
     assert.doesNotMatch(subject + text + html.replace(/<style[\s\S]*?<\/style>/g, ""), CURRENCY);
   }
@@ -223,6 +223,8 @@ test("a usage alert opens with what Waka did, then what is left and for how long
   assert.match(alert("en", 24)[2]!, /about 1 more day at/);
   assert.match(alert("en", 0.2)[2]!, /about 1 more hour at/);
   assert.match(alert("en", null, null)[1]!, /^25,436 credits left\. At zero/);
+  // Auto top-up can stop at its limit when nothing is left.
+  assert.match(creditDm("en", { limitLevel: 100, remainingMicros: "0", runOutAt: new Date().toISOString() }).text, /\nI’ve paused replies and scheduled automations for the whole team until you add credits\.$/);
 });
 
 type Post = {
@@ -329,6 +331,27 @@ test("five alert moments send localized link buttons only to verified admins and
     assert.equal(await held(), null);
   }
   await events.none();
+});
+
+test("the sent email and DM open with the work, also when nothing is left", async t => {
+  const { spend, outcome } = await slackTeam(t);
+  for (let i = 0; i < 9; i++) assert.deepEqual(await spend(1), []);
+  const opening = (requests: number) => ({
+    "en-": `Since credits were last added, I’ve handled ${requests} requests.`, "zh-": `上次补充积分后，我处理了 ${requests} 次请求。`,
+    "pt-BR-": `Desde a última adição de créditos, atendi ${requests} solicitações.`, "de-": `Seit dem letzten Aufladen habe ich ${requests} Anfragen bearbeitet.`,
+  });
+  for (const [requests, credits, kind, then] of [
+    [10, 691, "usage", /^300 credits left/], [11, 300, "empty", /^I’ve paused replies and scheduled automations/],
+  ] as const) {
+    const emails = await spend(credits);
+    for (const [locale, line] of Object.entries(opening(requests))) {
+      const { text, html } = emails.find(({ to }) => to[0]!.startsWith(locale))!;
+      assert.ok(text.startsWith(line + "\n\n") && html.includes(line), text);
+    }
+    const lines = (await outcome(kind, "all")).find(post => post.channel === "U0")!.text.split("\n");
+    assert.equal(lines[1], opening(requests)["en-"]);
+    assert.match(lines[2]!, then);
+  }
 });
 
 test("Slack checks the same five admins even without email, rejecting guests, removed, deactivated and demoted accounts", async t => {

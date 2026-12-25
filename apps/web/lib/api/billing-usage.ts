@@ -148,8 +148,8 @@ export async function readWorkSummary(organizationId: string, now = new Date()):
   const reader = { organizationId, userId: "", role: "admin" } as OrgActor;
   const [work] = await db.execute<WorkSummary>(sql`
     WITH ${readableCharges(reader, added.createdAt, now, true, true)}
-    SELECT COUNT(DISTINCT "turnId") FILTER (WHERE channel NOT IN ('scheduled', 'other'))::int AS requests,
-      COUNT(DISTINCT author) FILTER (WHERE channel NOT IN ('scheduled', 'other'))::int AS people,
+    SELECT COUNT(DISTINCT "turnId") FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS requests,
+      COUNT(DISTINCT author) FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS people,
       COUNT(DISTINCT "turnId") FILTER (WHERE channel = 'scheduled')::int AS "automationRuns",
       (SELECT COUNT(*)::int FROM doc_version v JOIN doc d ON d.id = v."docId" WHERE d."organizationId" = ${organizationId}
         AND v.number = 1 AND v."createdAt" BETWEEN ${added.createdAt.toISOString()} AND ${now.toISOString()}) AS docs
@@ -174,7 +174,7 @@ function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean,
     THEN substr(anchor.id, ${CHARGE_ROW_ID_PREFIX.length + 1}) ELSE anchor.id END`;
   return sql`charges AS (
       SELECT m."turnId", m."createdAt" AS at, m."createdAt"::date AS day, m.model, m."chatId", ${markedUpCost()} AS cost,
-        ${author} AS author,
+        ${author} AS author, m.error IS NOT DISTINCT FROM 'no_reply' AS silent,
         CASE WHEN COALESCE(r.id, h.id) IS NOT NULL THEN 'scheduled'
              WHEN c."channelId" = ${UNATTRIBUTED_CHARGE_CHANNEL} THEN 'other' ELSE c.platform END AS channel,
         COALESCE(r.visibility, h.visibility) AS visibility, COALESCE(r.id, h.id) AS activity_task,

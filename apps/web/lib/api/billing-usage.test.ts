@@ -285,11 +285,16 @@ test("models, active days, recent activity and working hours, without other memb
     { id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1), remainingMicros: BigInt(1), createdAt: new Date(at) });
   await added("2026-06-01T00:00:00Z");
   await added("2026-07-14T12:00:00Z");
+  const cam = randomUUID();
+  t.after(() => dropTestUsers([cam]));
+  await makeTestUser(cam);
+  await makeTestMember(orgId, cam);
+  await run(await web(cam), cam, "2026-07-15T14:00:00Z", { reminderId: await task(cam, benWeb, "SECRET digest", "personal") });
   // One published before, one since, and a site that never built.
   const docs = await db.insert(tables.doc).values([1, 2, 3].map(() => ({ organizationId: orgId, title: "SECRET plan" }))).returning();
   await db.insert(tables.docVersion).values([["2026-07-14T11:00:00Z", 1], ["2026-07-15T11:00:00Z", 1], ["2026-07-15T12:00:00Z", 2]].map(([at, number], i) => (
     { docId: docs[Math.min(i, 1)].id, number: Number(number), size: 1, sha256: "", sourceSha256: "", createdAt: new Date(at) })));
-  assert.deepEqual(await readWorkSummary(orgId, now), { requests: 34, people: 2, docs: 1, automationRuns: 3 });
+  assert.deepEqual(await readWorkSummary(orgId, now), { requests: 34, people: 2, docs: 1, automationRuns: 4 });
   // Too little to mention.
   await added("2026-07-15T17:55:00Z");
   assert.equal(await readWorkSummary(orgId, now), null);

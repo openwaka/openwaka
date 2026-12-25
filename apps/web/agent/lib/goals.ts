@@ -10,6 +10,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { isGoalWake } from "./goal-auth";
+import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
 import { memberScope, type MemberAuth } from "./tool-support";
@@ -28,6 +29,7 @@ export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<type
     if (typeof webThreadId !== "string" || parseWebThreadId(webThreadId)?.memberId !== scope.memberId ||
         !await db.query.member.findFirst({ where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } })) return null;
     return { app: "web", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, threadId: webThreadId,
+      ...(typeof current.attributes.webAudience === "string" && { webAudience: current.attributes.webAudience }),
       ...(typeof goalId === "string" && { wakeId: goalId }) };
   }
   if (current.authenticator !== "waka-slack") return null;
@@ -84,8 +86,15 @@ const disclosure = {
   de: "Alle im Kanal können lesen, was ich finde.",
 };
 
-export function channelNotice(actor: GoalActor, locale: Locale) {
-  return actor.app === "web" || actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
+/** Who reads the results, for a card. A colleague can join while the card waits, and then its approval must be given again. */
+export async function channelNotice(actor: GoalActor, locale: Locale) {
+  if (actor.app === "web") return await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId) ? [{
+    en: "Everyone in this goal can read what I find.",
+    zh: "加入这个目标的人都能看到我查到的内容。",
+    "pt-BR": "Todos nesta meta poderão ler o que eu encontrar.",
+    de: "Alle an diesem Ziel Beteiligten können lesen, was ich finde.",
+  }[locale]] : [];
+  return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
 }
 
 /** The language of an approval card or a notice in the goal: the one buttons take from the goal's own text, or else the member's. */

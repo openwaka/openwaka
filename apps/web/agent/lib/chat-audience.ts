@@ -152,6 +152,8 @@ export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>)
       attrs.teamsExternalFingerprint, attrs.teamsFollow,
       attrs.scheduledTurnId, attrs.scheduledChatId, attrs.scheduledPlatform, attrs.scheduledContextMode,
     ] : []),
+    attrs.webThreadId ?? null,
+    attrs.webAudience ?? null,
     attrs.slackTeamId ?? null,
     attrs.slackUserId ?? null,
     attrs.slackThreadId ?? null,
@@ -225,6 +227,8 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
+  // Set at admission when the goal has colleagues. The turn keeps it, whoever is added or removed meanwhile.
+  if (principal.authenticator === "waka-web" && principal.attributes.webAudience) return { audience: "private", teamAllowed: true };
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
@@ -482,6 +486,8 @@ export async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof t
 /** Where the cloud browser may be used: as connected accounts, except scheduled tasks in shared Teams chats, where it is untested. */
 export async function browserRoom(auth: MemberAuth, turn?: TurnAudienceContext): ReturnType<typeof chatAudience> {
   const attrs = auth.current?.attributes;
+  // A browser from before sharing may still have the owner's cookies.
+  if (auth.current?.authenticator === "waka-web" && attrs?.webAudience) return unknown;
   if (sharedTeamsChat(auth) && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined)) return unknown;
   return connectorRoom(auth, turn);
 }

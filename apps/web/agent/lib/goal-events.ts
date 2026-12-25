@@ -28,6 +28,9 @@ export async function goalWatches(organizationId: string, reminderId: string) {
 export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInput>) {
   const row = (await listGoals(actor)).find(item => item.status === "active" && item.createdByUserId === actor.userId);
   if (!row || !Object.keys(input.match).length) throw new Error("Choose an active goal and exact fields.");
+  if (actor.app === "web" && actor.webAudience && input.webhook && !input.sourceId) {
+    throw new Error("Create a webhook in private chat first. Setup links cannot be sent from a shared goal.");
+  }
   const owner = { ...actor, privateChat: true };
   const instruction = { title: row.title, instruction: "Continue the goal.", goal: { id: row.id, match: input.match } };
   const { sources } = await eventTriggers(actor);
@@ -54,7 +57,7 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
     : input.webhook ? { kind: "webhook" as const, name: input.webhook, authMode: "hmac_sha256" as const } : null;
   if (!target) throw new Error("Source unavailable.");
   const locale = await goalCardLocale(actor.userId, row.title);
-  const prompt = [copy[locale], ...channelNotice(actor, locale), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
+  const prompt = [copy[locale], ...await channelNotice(actor, locale), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");
   return { review: { actor, pin: JSON.stringify([actor, instruction, target, prompt]), prompt }, save: async () => {

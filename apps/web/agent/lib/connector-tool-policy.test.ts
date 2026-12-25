@@ -4,8 +4,11 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
-import { claimGoalGrants, listGoals, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
+import { claimGoalGrants, setGoalPeople, listGoals, webConversationThreadId, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createReminder, db, ensureChat, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { webGoalRoom } from "./web-conversation";
+import { chatAudience } from "./chat-audience";
 import { approvedAlways } from "../../lib/connector-approval-target";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
@@ -646,7 +649,7 @@ for (const named of [false, true]) test("Shared goal uses only creator-approved 
   });
 });
 
-for (const named of [false, true]) test("main web chat transfers only grants on the start card, reviewed: " + named, async t => {
+for (const shared of [false, true]) for (const named of [false, true]) test("main web chat transfers only grants on the start card, shared: " + shared + ", reviewed: " + named, async t => {
   const { f, ctx, action, calls, connectionId, review } = await setup(t, true);
   process.env.WAKA_FLAG_WEB_GOALS = f.orgId;
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, f.orgId));
@@ -679,6 +682,13 @@ for (const named of [false, true]) test("main web chat transfers only grants on 
     assert.equal(refused.goals[0].path, result.path);
     assert.equal(refused.accounts, undefined);
   }
+  const actorWeb = { app: "web" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId: row.chat.channelId };
+  if (shared) {
+    const userId = await makeTestUser();
+    await makeTestMember(f.orgId, userId);
+    t.after(() => dropTestUsers([userId]));
+    await setGoalPeople(actorWeb, row.id, [`m-${f.orgId}-${userId}`]);
+  }
   process.env.WAKA_FLAG_WEB_GOALS = "0";
   assert.equal(await evaluate(main), null);
   const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
@@ -687,6 +697,7 @@ for (const named of [false, true]) test("main web chat transfers only grants on 
   assert.equal(current.principalId, f.userId);
   assert.equal(scheduledSessionAddress("web", row.chat.channelId, current), row.chat.channelId);
   const wake = { ...ctx, session: { ...ctx.session, id: randomUUID(), auth: { current, initiator: current } } } as unknown as ToolContext;
+  assert.equal((await chatAudience(wake.session.auth)).audience, shared ? "private" : "direct");
   const actor = await goalActor(wake.session.auth);
   assert.ok(actor?.wakeId);
   assert.deepEqual(await claimGoalGrants({ ...actor, userId: "other" }), []);
@@ -715,5 +726,49 @@ for (const named of [false, true]) test("main web chat transfers only grants on 
     await action.execute(message, outbound.approved);
     await assert.rejects(async () => action.execute(message, outbound.approved), /fresh approval/);
     assert.equal(calls.length, 2, "one read and one approved send");
+  });
+});
+
+test("a web goal asks the owner once per audience and gives colleagues only team accounts", async t => {
+  const { f, ctx, action, review, calls } = await setup(t, true);
+  const { orgId } = f;
+  const userId = await makeTestUser();
+  await makeTestMember(orgId, userId);
+  t.after(() => dropTestUsers([userId]));
+  const memberId = `m-${orgId}-${userId}`;
+  const threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const actor = { app: "web" as const, organizationId: orgId, userId: f.userId, memberId: f.memberId, threadId };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  await setGoalPeople(actor, row.id, [memberId]);
+  async function speaker(identity: { orgId: string; userId: string; memberId: string }) {
+    const room = await webGoalRoom(identity, threadId);
+    assert.ok(room);
+    const current = memberAuth("waka-web", identity, { webThreadId: threadId, webAudience: room.audience,
+      ...(room.participant && { webParticipant: "true" }) });
+    return { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } } as unknown as ToolContext;
+  }
+  const owner = await speaker(f);
+  const other = await speaker({ orgId, userId, memberId });
+  const lookup = { actionId: read, scope: "personal" as const };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const card = review(action, lookup, owner);
+    assert.equal(await card.request(), "user-approval");
+    assert.match(card.prompt(), /Everyone in this goal/);
+    assert.equal((await card.respond()).status, "allowed");
+    await action.execute(lookup, card.approved);
+    assert.equal(await review(action, lookup, owner).request(), "not-applicable");
+    await assert.rejects(async () => action.execute(lookup, other), /direct chat/);
+    for (const ownerMemberId of [memberId, null]) {
+      await db.insert(tables.connection).values({ id: randomUUID(), organizationId: orgId, provider: "shop", status: "active",
+        accountLabel: ownerMemberId ? "Other" : "Team", connectedAccountId: randomUUID(), remoteProjectId: "fixture",
+        providerConfigId: "config", remoteUserId: ownerMemberId ?? orgId, ownerMemberId });
+    }
+    await assert.rejects(async () => action.execute({ ...lookup, account: "Other" }, other), /direct chat/);
+    await action.execute({ actionId: read, scope: "team" }, other);
+    assert.equal(calls.length, 2);
+    await setGoalPeople(actor, row.id, []);
+    await assert.rejects(async () => action.execute({ actionId: read, scope: "team" }, other));
+    await setGoalPeople(actor, row.id, [memberId]);
+    assert.equal(await review(action, lookup, await speaker(f)).request(), "user-approval");
   });
 });

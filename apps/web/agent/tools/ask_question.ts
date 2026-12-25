@@ -30,6 +30,8 @@ const inputSchema = z.object({
 
 async function executeAskQuestion(input: AskQuestionInput, ctx: WorkflowToolContext): Promise<AskQuestionOutput> {
   "use workflow";
+  // Eve cannot cancel a turn from a hook once a tool waits for a person, so a colleague's turn must not start to wait.
+  if (ctx.session.auth.current?.attributes.webParticipant) return { status: "unavailable" };
   const options = input.options?.map((option) => ({
     id: option.label,
     label: option.label,

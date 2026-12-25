@@ -23,5 +23,5 @@ export function isGoalWake(auth: MemberAuth["current"]) {
     auth.issuer === prefix + attrs.scheduledOccurrenceId;
 }
 
-/** Answers a request of a check when the owner's message crossed it. The message gets its own reply, so the check may end silently. */
-export const MESSAGE_FIRST = "I sent you a message while you prepared this. You read it next. End this check now, without a reply and without asking again.";
+/** Answers a request of a check when a message crossed it. The message gets its own reply, so the check may end silently. */
+export const MESSAGE_FIRST = "A new message arrived. You read it next. The next check is already set. End this check now, without a reply and without asking again.";

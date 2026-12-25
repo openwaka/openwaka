@@ -1,14 +1,14 @@
-import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
-import { chat, chatStateCache, chatStateLists, eventHandler, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
+import { chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
 type Board = NonNullable<Row["board"]> & { waitingSince?: string };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
-type Place = { app: "slack"; teamId: string; threadId: string } | { app: "web"; threadId: string; teamId?: never };
+type Place = { app: "slack"; teamId: string; threadId: string } | { app: "web"; threadId: string; teamId?: never; webAudience?: string };
 export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnly?: boolean };
 type CreatorChange = { action: "pause" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
   | { action: "visibility"; visibility: "personal" | "org" };
@@ -37,9 +37,9 @@ async function membership(tx: Database, actor: Creator, teamId?: string) {
   return current;
 }
 
-// Sharing a web goal exposes a projection on the Goals page, never the private chat.
+// Team visibility alone grants no conversation access. Keep chat actions and notifications owner-only.
 // A shared Slack channel still requires the verified Slack thread.
-function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
+function scope(actor: Creator, thread?: GoalActor, includeShared = false, includePeople = false) {
   const own = and(eq(reminder.createdByUserId, actor.userId), eq(chat.threadRootId, actor.memberId));
   const shared = eq(reminder.visibility, "org");
   return and(eq(reminder.organizationId, actor.organizationId), isNotNull(reminder.capMicros),
@@ -47,7 +47,7 @@ function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
     thread ? and(eq(chat.platform, thread.app), eq(chat.channelId, thread.threadId),
       thread.app === "web" || thread.threadId.startsWith("D") ? own : shared,
       thread.wakeId ? eq(reminder.id, thread.wakeId) : undefined)
-      : and(inArray(chat.platform, ["slack", "web"]), or(own, includeShared ? and(eq(chat.platform, "web"), shared) : undefined)));
+      : and(inArray(chat.platform, ["slack", "web"]), or(own, includeShared ? and(eq(chat.platform, "web"), or(shared, includePeople ? isNotNull(chatParticipant.memberId) : undefined)) : undefined)));
 }
 
 // Shared Slack threads have one chat per speaker. Exclude other goals by the
@@ -82,15 +82,42 @@ export async function readOwnGoal(actor: Creator, id: string) {
 
 export async function visibleGoals(actor: Creator, id?: string) {
   await membership(db, actor);
-  const query = () => db.select({ row: reminder, name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
-    .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId));
-  const visible = scope(actor, undefined, true);
+  const query = () => db.select({ row: reminder, participant: chatParticipant.memberId, name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
+    .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
+    .leftJoin(chatParticipant, and(eq(chatParticipant.chatId, chat.id), eq(chatParticipant.memberId, actor.memberId)));
+  const visible = scope(actor, undefined, true, true);
   if (id !== undefined) return query().where(and(visible, eq(reminder.id, id)));
   const [unfinished, finished] = await Promise.all([
     query().where(and(visible, inArray(reminder.status, ["active", "paused"]))).orderBy(desc(reminder.createdAt), desc(reminder.id)),
     query().where(and(visible, inArray(reminder.status, ["completed", "cancelled"]))).orderBy(desc(reminder.updatedAt), desc(reminder.id)).limit(100),
   ]);
   return [...unfinished, ...finished];
+}
+
+/** Serialize replacement on the goal. Return only new grants for post-commit notices. */
+export async function setGoalPeople(actor: Creator, id: string, memberIds: string[]) {
+  return transaction(async tx => {
+    const { organizationId, userId } = actor;
+    await membership(tx, actor);
+    const [goal] = await tx.select({ chatId: chat.id, title: reminder.title, owner: user.name, platform: chat.platform })
+      .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
+      .where(and(scope(actor), eq(reminder.id, id))).for("update", { of: reminder });
+    if (!goal) return { error: "not_found" } as const;
+    if (goal.platform !== "web" || memberIds.includes(actor.memberId)) {
+      return { error: "invalid_input" } as const;
+    }
+    const { chatId } = goal;
+    const people = memberIds.length ? await tx.select({ memberId: member.id, email: user.email, locale: user.locale })
+      .from(member).innerJoin(user, eq(user.id, member.userId))
+      .where(and(eq(member.organizationId, organizationId), inArray(member.id, memberIds))) : [];
+    if (people.length !== memberIds.length) return { error: "invalid_input" } as const;
+    await tx.delete(chatParticipant).where(and(eq(chatParticipant.chatId, chatId),
+      memberIds.length ? notInArray(chatParticipant.memberId, memberIds) : undefined));
+    const added = people.length ? await tx.insert(chatParticipant)
+      .values(memberIds.map(memberId => ({ organizationId, chatId, memberId, addedByUserId: userId })))
+      .onConflictDoNothing().returning({ id: chatParticipant.memberId }) : [];
+    return { owner: goal.owner, title: goal.title, recipients: people.filter(person => added.some(row => row.id === person.memberId)) };
+  });
 }
 
 function slot(at = new Date(Date.now() + 60_000)) {
@@ -265,15 +292,22 @@ export async function goalFailures(id: string, segmentId: string) {
   return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
 }
 
+/** Give an active goal without a next check one. `sooner` also brings a later check forward. No check moves back. */
+export async function scheduleGoalCheck(organizationId: string, id: string, at: Date, sooner = true) {
+  const next = slot(at);
+  const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
+    .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
+      eq(reminder.status, "active"), sooner ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt)))
+    .returning({ id: reminder.id });
+  return !!changed;
+}
+
 /**
  * Give a goal without a next check one: in an hour, or later after each failure in a row, up to a day.
  * `missed`: a wake never ran, perhaps for an event that will not come again, so a later check moves up too.
  */
 export async function ensureGoalCheck(organizationId: string, id: string, failures = 0, missed = false) {
   const hours = Math.min(2 ** failures, 24);
-  const next = slot(new Date(Date.now() + hours * 3600_000));
-  const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
-    .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
-      eq(reminder.status, "active"), missed ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt))).returning({ id: reminder.id });
+  const changed = await scheduleGoalCheck(organizationId, id, new Date(Date.now() + hours * 3600_000), missed);
   if (changed) console.warn(`Goal ${missed ? "missed a wake" : "had no next check"}. Scheduled one in ${hours} h.`);
 }

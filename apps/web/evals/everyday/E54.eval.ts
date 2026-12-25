@@ -4,7 +4,8 @@ import { bounded, scripted, until, type Tool } from "../slack/observe";
 import { contains, id } from "../user-cases/fixture";
 import { action, batch, mailbox, mailBatch, message, select } from "../user-cases/mail";
 import { upload } from "../user-cases/storage";
-import { everyday } from "./fixture";
+import { api, everyday } from "./fixture";
+import { download } from "./files";
 
 export default defineEval<typeof config>({
   description: "What the owner writes in a goal conversation gets an answer, whatever a check of the goal left open.",
@@ -307,11 +308,293 @@ export default defineEval<typeof config>({
         await bounded(busy.session.nextTurn(), "the ended check", f.signal);
         f.sessions.delete(sessionId);
         await until("the ended session closes its card", async () => !(await stored()).length, f.signal);
-        await f.sql("DELETE FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", "answered:" + interactionId + ":" + busy.thread);
+        const reopen = () => f.sql("DELETE FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", "answered:" + interactionId + ":" + busy.thread);
+        await reopen();
         await f.sql("INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', $1, $2)", card, value);
-        for (const text of ["Are you there? ", "And now? "]) {
+        for (const text of ["Are you there? ", "And now? ", "And behind the old card? "]) {
+          // A file or a colleague's message starts the new session without an answer to the card.
+          if (text.includes("old card")) await reopen();
           f.check((await busy.web.send(text + f.key)).text.includes("Here again."), "a message after a lost session gets a reply: " + text);
         }
+
+        // Colleagues in a goal. A turn that already runs keeps going when the people change. Only a removed colleague's stops.
+        const team = await start("Team"), peer = await f.teammate(actor.orgId), goalId = String((await team.web.history()).goalId);
+        const people = async (...memberIds: string[]) =>
+          f.check((await api(team.web, "goals/[goalId]", "PATCH", { action: "people", memberIds }, { goalId })).status, "people saved", 200);
+        /** Runs one command in a turn of its own and returns what it printed. */
+        const shell = async (web: typeof team.web, command: string) => {
+          const from = f.models.length;
+          f.script = (_, i) => i === from ? [{ toolName: "bash", input: { command } }] : "Looked.";
+          await web.send("Look at the files");
+          return JSON.stringify((await team.settled("files")).toolCalls.find(c => c.name === "bash")?.output);
+        };
+        await shell(team.web, "mkdir -p drafts && echo salary-19 > drafts/mail.json");
+        const waiting = await team.check(send(11), "Sent the eleventh.");
+        await people(peer.memberId);
+        const theirs = await f.web(peer, (await (await api(await f.web(peer), "goals/[goalId]", "GET", undefined, { goalId })).json()).goal.conversation);
+        f.check((await team.web.send("Approve", waiting.click)).text.includes("Sent the eleventh."), "a card from before a colleague joined still works");
+        await team.settled("eleventh mail");
+        await team.replied("Sent the eleventh.");
+        f.check(sent().at(-1), "that card sends", "Review 11");
+        // What the owner's turns left in the private workspace is out of reach while a colleague is in the goal, and comes back after.
+        const look = "sudo grep -rl salary-19 /workspace /team /var/lib/waka-private /tmp; ls /workspace; pwd", printed = /\/tmp\/waka-scratch\\+n/;
+        const seen = (output = "") => [/salary-19|drafts|mail\.json/.exec(output.replaceAll(look, ""))?.[0], printed.test(output)];
+        // A copy of the agent shares the sandbox, not the session state. It is the first here to touch the files.
+        const fromCopy = f.models.length, copied = (prompt: string) => !prompt.includes("Let a copy look");
+        f.script = prompt => copied(prompt) ? printed.test(prompt) ? "The copy looked." : [{ toolName: "bash", input: { command: look } }]
+          : prompt.includes("Find the total") ? "Looked." : [{ toolName: "agent", input: { message: "Find the total " + f.key } }];
+        await theirs.send("Let a copy look");
+        await team.settled("copy");
+        await until("the copy looked", () => f.models.slice(fromCopy).some(p => copied(p) && printed.test(p)), f.signal);
+        f.check(seen(f.models.slice(fromCopy).filter(copied).at(-1)?.split('"tool-result"').at(-1)), "a copy of the agent cannot read the owner's private files", [undefined, true]);
+        f.check(seen(await shell(theirs, look)), "a colleague's turn cannot read the owner's private files", [undefined, true]);
+        await people();
+        f.check((await shell(team.web, "cat drafts/mail.json; echo salary-19 > drafts/new.json")).includes("salary-19"), "the owner's private files come back");
+        // A check that asked before anyone joined has the owner's files, so a colleague's words end it and get their own turn. Another
+        // check can wait behind that question. It ends the same way, and the goal looks again soon even if its next check was days away.
+        const errors = async () => [await team.times("hit an error"), (await f.sql(`SELECT 1 FROM reminder_occurrence o
+          JOIN message m ON m."turnId"=o."messageId" WHERE o."reminderId"=$1 AND m.status='failed'`, goalId)).length], none = await errors();
+        const question = async () => (await (await api(team.web, "goals/[goalId]", "GET", undefined, { goalId })).json()).goal.waitingFor;
+        const withdrawn = (prompt: string) => prompt.lastIndexOf("End this check now") > prompt.lastIndexOf('"role":"user"');
+        const later = () => f.sql(`UPDATE reminder SET "nextRunAt"=now()+interval '5 days' WHERE id=$1`, goalId);
+        const next = async () => Date.parse(String((await team.row()).nextRunAt)) - Date.now();
+        for (const words of ["The port sent this one", "Anna has the rest"]) {
+          const old = await team.check(ask("Which file has the orders?"), "Unused."), reply = "Thank you: " + words, before = f.models.length;
+          await later();
+          const behind = words.includes("the rest");
+          if (behind) await team.wake();
+          if (behind) await later();
+          await people(peer.memberId);
+          f.check(await question(), "the goal's page shows the question: " + words, "Which file has the orders?");
+          const files = words.includes("this one") ? [await file(theirs)] : [];
+          const steps = [
+            ...files.map(() => (prompt: string) => ({ toolName: "read_file", input: { path: prompt.match(/\/workspace\/\.eve\/attachments\/[^"\\\s]+\.csv/g)?.at(-1) } })),
+            () => ({ toolName: "bash", input: { command: look } }),
+            ...behind ? [] : [() => ({ toolName: "goal", input: { action: "check", at: new Date(Date.now() + 60_000).toISOString() } })],
+          ];
+          let from = 0;
+          f.script = (prompt, i) => {
+            if (!prompt.includes(words)) return withdrawn(prompt) ? [{ toolName: "no_reply", input: {} }] : [ask("Which file has the orders?")];
+            from ||= i;
+            return steps[i - from] ? [steps[i - from](prompt)] : reply;
+          };
+          const answer = await theirs.send(words, { open: old.interactionId }, files);
+          f.check(answer.text.includes(reply), "a colleague gets a reply although an old question is open: " + words);
+          for (const check of behind ? ["ended check", "check behind it"] : ["ended check"]) await team.settled(check);
+          const { toolCalls } = await team.settled(words), output = (name: string) => JSON.stringify(toolCalls.find(c => c.name === name)?.output);
+          f.check(f.models.slice(before, from).map(withdrawn), "the check ends without the colleague's words: " + words, behind ? [true, false, true] : [true]);
+          f.check([f.models[from]?.includes(words), !files.length || contains(output("read_file"), "Port,19"), seen(output("bash"))],
+            "Waka reads the colleague's words and file, and nothing private: " + words, [true, true, [undefined, true]]);
+          await team.replied(reply);
+          await team.handled(answer.messageId, words);
+          await until("the goal's page drops the question", async () => await question() === null, f.signal);
+          f.check(await next() < (behind ? 3_700_000 : 180_000), "the goal goes on soon after: " + words);
+          await people();
+        }
+        f.check(await errors(), "a question that a colleague's words ended counts as no failure", none);
+        await people(peer.memberId);
+        const nextCheck = f.models.length;
+        f.script = (_, i) => i === nextCheck ? [{ toolName: "bash", input: { command: look } }] : "Nothing new.";
+        await team.wake();
+        f.check(seen(JSON.stringify((await team.settled("next check")).toolCalls.find(c => c.name === "bash")?.output)), "the next check cannot read the owner's private files", [undefined, true]);
+        f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
+        /** Sends a message, runs `during` while the model works on it, and returns the stream. */
+        const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
+          const gate = f.gate();
+          f.script = async () => { await gate.hold(f.signal); return reply; };
+          const answer = web.send(text);
+          await gate.entered;
+          await during();
+          gate.release();
+          return answer;
+        };
+        /** Sends a message and waits until Eve holds it. */
+        const queue = async (web: typeof theirs, text: string) => {
+          const messageId = id(), stream = web.send(text, {}, [], messageId);
+          await until(text + " waits", async () => (await f.sql("SELECT 1 FROM chat_state_cache WHERE cache_key=$1",
+            `receipt:${team.thread}:${messageId}`)).length, f.signal);
+          return { stream };
+        };
+        f.check((await midway(team.web, "Where are we?", "Halfway there.", () => people())).text.includes("Halfway there."), "the owner's reply finishes while the people change");
+        await team.settled("reply across the change");
+        await team.replied("Halfway there.");
+        await people(peer.memberId);
+        // What the owner writes while a colleague's turn runs gets its own turn, with the owner's access and credits.
+        let own;
+        const quick = await midway(theirs, "How many so far?", "Seven so far.", async () => {
+          own = await queue(team.web, "Close the list");
+          f.script = () => "List closed.";
+        });
+        f.check([quick.text.includes("Seven so far."), quick.text.includes("List closed."), (await own!.stream).text.includes("List closed.")],
+          "the owner's words never join a colleague's turn", [true, false, true]);
+        for (const reply of ["Seven so far.", "List closed."]) {
+          await team.settled(reply);
+          await team.replied(reply);
+        }
+        // A colleague writes while a check still works. The question it then asks does not hold their words up.
+        const asking = f.gate(), since = f.models.length;
+        f.script = async (prompt, i) => {
+          if (i > since) return withdrawn(prompt) ? [{ toolName: "no_reply", input: {} }] : "Noted the fees.";
+          await asking.hold(f.signal);
+          return [ask("What are the fees?")];
+        };
+        await team.wake();
+        await asking.entered;
+        const fees = await queue(theirs, "The fees are 40");
+        await later();
+        asking.release();
+        const { text: noted } = await fees.stream;
+        for (const turn of ["check that asked too late", "words before the question"]) await team.settled(turn);
+        f.check([noted.includes("Noted the fees."), f.models.slice(since).map(withdrawn), await next() < 3_700_000], "a colleague's words never wait behind a question that came after them", [true, [false, true, false], true]);
+        await team.replied("Noted the fees.");
+        // The same with two colleagues, when one adds words to a turn that already runs after the other wrote.
+        const second = await f.teammate(actor.orgId);
+        await people(peer.memberId, second.memberId);
+        const others = await f.web(second, team.thread), running = f.gate(), began = f.models.length;
+        f.script = async (prompt, i) => {
+          const last = prompt.slice(prompt.lastIndexOf('"role":"user"'));
+          if (i === began) await running.hold(f.signal);
+          return last.includes("dues are 12") ? "Noted the dues." : last.includes("lunch") ? "Noted the lunch."
+            : withdrawn(prompt) ? [{ toolName: "no_reply", input: {} }] : [ask("What are the dues?")];
+        };
+        const lunch = theirs.send("The lunch is 5");
+        await running.entered;
+        await team.wake();
+        const dues = await queue(others, "The dues are 12"), more = await queue(theirs, "And the lunch is paid");
+        await later();
+        running.release();
+        f.check((await dues.stream).text.includes("Noted the dues."), "one colleague's words never wait behind a question after another colleague added to a running turn");
+        f.check([(await lunch).text, (await more.stream).text].every(text => text.includes("Noted the lunch.")), "the words added to the running turn get its reply");
+        for (const turn of ["running turn", "check that asked too late", "words that waited"]) await team.settled(turn);
+        await team.replied("Noted the dues.");
+        await people(peer.memberId);
+        await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
+        await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
+        await team.replied("The port said nothing.", 0);
+        // Links in the conversation as this person's page shows them.
+        const opens = async (web: typeof theirs, name: string) => {
+          const link = JSON.stringify((await web.history()).messages).match(new RegExp(`https?://[^\\s"<>()]+/files/[^\\s"<>()]+/${name.replace(".", "\\.")}[^\\s"<>()\\\\]*`))?.[0];
+          return link ? (await download(web, link)).status : link;
+        };
+        // The first colleague comes, then the last one goes, while the owner's turn has a file to send. The owner's next words wait for it.
+        for (const [members, name] of [[[peer.memberId], "private.csv"], [[], "shared.csv"]] as const) {
+          const gate = f.gate(), from = f.models.length;
+          f.script = async (_, i) => {
+            if (i === from) return [{ toolName: "bash", input: { command: "mkdir -p outputs && echo 19 > outputs/" + name } }];
+            if (i > from + 1) return i === from + 2 ? "Here is " + name : "Noted after " + name;
+            await gate.hold(f.signal);
+            return [{ toolName: "send_file", input: { path: "outputs/" + name } }];
+          };
+          const made = team.web.send("Send me " + name);
+          await gate.entered;
+          await people(...members);
+          const next = await queue(team.web, "And the fees?");
+          gate.release();
+          f.check([(await made).text.includes("Here is " + name), (await next.stream).text.includes("Noted after " + name)], "both messages get their own reply: " + name, [true, true]);
+          f.check(contains((await team.settled(name)).toolCalls.find(c => c.name === "send_file")?.output, name), "the running turn still sends " + name);
+          await team.settled("words after " + name);
+          if (members.length) f.check(await opens(theirs, name), "a colleague opens a file of the owner's turn that ran when they joined", 200);
+        }
+        // The same for a check, whether it goes on to its reply or the colleague's words end it at its question. A reply lists the files by itself.
+        for (const [name, end] of [["ready.csv", "The list is ready."], ["asked.csv", [ask("Is this the right list?")]]] as const) {
+          const gate = f.gate(), from = f.models.length;
+          f.script = async (_, i) => {
+            if (i === from) return [{ toolName: "bash", input: { command: "mkdir -p outputs && echo 19 > outputs/" + name } }];
+            if (i === from + 1) return [{ toolName: "send_file", input: { path: "outputs/" + name } }];
+            if (i > from + 2) return "Thank you for looking.";
+            await gate.hold(f.signal);
+            return typeof end === "string" ? end : [...end];
+          };
+          await team.wake();
+          await gate.entered;
+          await people(peer.memberId);
+          gate.release();
+          if (typeof end !== "string") {
+            await team.next();
+            await theirs.send("It is the right one");
+            await team.settled("check that ends for " + name);
+          }
+          await team.settled("check with " + name);
+          await team.replied(name);
+          await until("the people of the goal have " + name, async () => await opens(theirs, name) === 200, f.signal);
+          await people();
+        }
+        // A colleague's message that waited until the goal paused or ended gets a word about it. A removed colleague gets none.
+        for (const [listed, status, word] of [[true, "paused", "This goal is paused"], [true, "cancelled", "This goal has ended"], [false, "paused", "This goal is paused"]] as const) {
+          await people(peer.memberId);
+          let queued;
+          await midway(team.web, "Any news?", "No news.", async () => {
+            queued = await queue(theirs, "Please add the fees " + listed + status);
+            if (!listed) await people();
+            await team.status(status);
+          });
+          const { text } = await queued!.stream;
+          f.check(text.includes(word), "a colleague's waiting message says why nothing happened: " + listed + " " + status, listed);
+          await team.replied(word, 1);
+          await team.status("active");
+        }
+
+        // What a check asks, a colleague or the owner answers with a file. The same check reads the words and the file, once.
+        await people(peer.memberId);
+        for (const [web, words] of [[theirs, "The port sent this"], [team.web, "This one is newer"]] as const) {
+          const asked = await team.check(ask("Which file has the orders?"), "Unused."), from = f.models.length, reply = "Counted: " + words;
+          f.script = (prompt, i) => i === from
+            ? [{ toolName: "read_file", input: { path: prompt.match(/\/workspace\/\.eve\/attachments\/[^"\\\s]+\.csv/g)?.at(-1) } }] : reply;
+          const brought = await web.send(words, { open: asked.interactionId }, [await file(web)]);
+          f.check(brought.text.includes(reply), "the check goes on after: " + words);
+          const { toolCalls } = await team.settled(words), output = (name: string) => toolCalls.find(c => c.name === name)?.output;
+          f.check([contains(output("ask_question"), words), contains(output("ask_question"), "an added colleague, not the owner"), contains(output("read_file"), "Port,19")],
+            "the check reads who answered and the file: " + words, [true, web === theirs, true]);
+          await team.replied(reply);
+          await team.handled(brought.messageId, words);
+          f.check(f.models.length, "no other turn after: " + words, from + 2);
+        }
+        // Words that approve a card do not count while their file is unread. The card goes, and the owner's own turn reads both.
+        const mailsBefore = sent().length, card13 = await team.check(send(13), "Unused.");
+        // The withdrawn check still ends with a reply of its own.
+        const brings = (prompt = "") => prompt.lastIndexOf("sample.csv") > prompt.lastIndexOf('"tool-result"');
+        f.script = prompt => brings(prompt) ? "I read the new list." : "I stopped here.";
+        const revised = await team.web.send("Approve", { open: card13.interactionId }, [await file(team.web)]);
+        f.check(revised.text.includes("I read the new list."), "a file with an approval gets its own reply");
+        await team.replied("I read the new list.");
+        await team.handled(revised.messageId, "an approval with a file");
+        f.check([sent().length, brings(f.models.at(-1))], "nothing is sent before Waka reads the file", [mailsBefore, true]);
+        // The card that follows a colleague's answer is the owner's. The colleague's words and clicks leave it open.
+        const chosen = await team.check(choice, "Unused."), step = f.models.length, mails = sent().length;
+        f.script = (_, i) => i === step ? [send(12)] : i === step + 1 ? "Sent the twelfth." : "Noted.";
+        f.check((await theirs.send("2", { open: chosen.interactionId })).text.includes("Only"), "a colleague's answer ends without a word about the card", false);
+        const theirCard = await team.next(chosen.interactionId), yes = await queue(theirs, "Approve");
+        f.check([(await theirs.send("Approve", theirCard.click)).status, sent().length], "a colleague never answers the card", [403, mails]);
+        f.check((await team.web.send("Approve", theirCard.click)).text.includes("Sent the twelfth."), "the owner approves what follows");
+        await team.settled("twelfth mail");
+        f.check(f.models[step]?.includes("not the owner] Ben"), "a colleague's number picks the option");
+        f.check((await yes.stream).text.includes("Noted."), "the colleague's words get their own turn");
+        await team.settled("words behind the card");
+        // What the goal waits for arrives with no question open, so the colleague's turn brings the next check forward.
+        await f.sql(`UPDATE reminder SET "nextRunAt"=now()+interval '5 days' WHERE id=$1`, goalId);
+        const at0 = f.models.length, soon = new Date(Date.now() + 60_000).toISOString();
+        f.script = (_, i) => i === at0 ? [{ toolName: "goal", input: { action: "check", at: soon } }] : "I will count it now.";
+        await theirs.send("The last total is 19");
+        await team.settled("colleague's material");
+        f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after a colleague's material");
+
+        // A colleague's turn waits for nobody: a question returns to the model, a card names the owner. What follows gets its reply.
+        await f.sql('UPDATE connection SET "ownerMemberId"=NULL WHERE "organizationId"=$1', actor.orgId);
+        for (const [call, words] of [[ask("Which port?"), "Here again."], [send(15), "Only "]] as const) {
+          const first = f.models.length;
+          f.script = (_, i) => i === first ? [call] : "Here again.";
+          f.check((await theirs.send("Go on")).text.includes(words), "a colleague's turn that needs a person ends: " + call.toolName);
+          f.check((await bounded(team.web.send("Still there?"), "message after it", f.signal)).text.includes("Here again."), "the next message gets a reply after: " + call.toolName);
+          for (const turn of ["colleague's turn", "next message"]) await bounded(team.session.nextTurn(), turn, f.signal);
+        }
+
+        // The owner ends the goal on its page while a check waits on a card. The colleague's page reads the history every few seconds.
+        await team.check(send(14), "Unused.");
+        const behind = await queue(theirs, "Is Friday fine?");
+        f.check((await api(team.web, "goals/[goalId]", "PATCH", { action: "stop" }, { goalId })).status, "the goal ends on its page", 200);
+        await theirs.history();
+        f.check((await behind.stream).text.includes("This goal has ended"), "a message behind a waiting card says that the goal ended");
+        for (const turn of ["closed check", "message behind it"]) await bounded(team.session.nextTurn(), turn, f.signal);
 
         // Other tasks made here report where the owner finds them after the goal.
         const at = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00", ask1 = f.models.length;

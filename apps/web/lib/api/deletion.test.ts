@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
 import type { TestContext } from "node:test";
 import { OomolProjectClient } from "@waka/connector-client";
-import { createEventTrigger, db, eveMemoryObjectKey, tables, webThreadId, withDeletionLock } from "@waka/db";
+import { createEventTrigger, db, eveMemoryObjectKey, tables, webConversationThreadId, webThreadId, withDeletionLock } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
@@ -299,6 +299,9 @@ describe("self-service account and team deletion", () => {
 
     const store = new MemoryBlobStore();
     const objects = store.objects();
+    const sharedFile = `${orgId}/chat-files/${p2pWeb!.id}/hash/report.txt`;
+    await objects.put(sharedFile, Buffer.from("report"), { contentType: "text/plain" });
+    await db.insert(tables.chatParticipant).values({ organizationId: orgId, chatId: p2pWeb!.id, memberId: adminMemberId, addedByUserId: memberUserId });
     const contextPath = `${orgId}/member/${memberUserId}/profile/context.md`;
     await objects.put(contextPath, Buffer.from("Private notes"), { contentType: "text/markdown" });
     await objects.put(`${orgId}/member/${memberUserId}/mine.pdf`, Buffer.from("pdf"), { contentType: "application/pdf" });
@@ -307,6 +310,25 @@ describe("self-service account and team deletion", () => {
     const personalMem = eveMemoryObjectKey("personal", [orgId, regMemberId]);
     const orgMem = eveMemoryObjectKey("organization", [orgId]);
     await objects.put(personalMem, Buffer.from("my pref"), { contentType: "text/markdown" });
+    // A team this account has left still holds its web goal, and a colleague's.
+    const formerOrgId = await seedOrg("Former Team");
+    const leftGoal = async (createdByUserId: string) => {
+      const formerMemberId = randomUUID();
+      const channelId = webConversationThreadId(formerMemberId, `goal-${randomUUID()}`);
+      const [chat] = await db.insert(tables.chat).values({ organizationId: formerOrgId, platform: "web", channelId, chatType: "p2p", threadRootId: formerMemberId }).returning();
+      await db.insert(tables.reminder).values({
+        organizationId: formerOrgId, createdByUserId, title: "Old goal", instruction: "Watch", kind: "once", localStart: new Date("2027-02-01T10:00:00Z"),
+        timeZone: "UTC", visibility: "org", chatId: chat!.id, contextMode: "conversation", capMicros: BigInt(1_000_000), status: "paused",
+      });
+      const listKey = `msg-history:${channelId}`;
+      await db.insert(tables.chatStateLists).values({ keyPrefix: "web", listKey, value: "{}" });
+      const file = `${formerOrgId}/chat-files/${chat!.id}/hash/report.txt`;
+      await objects.put(file, Buffer.from("report"), { contentType: "text/plain" });
+      return async () => [await db.$count(tables.chat, eq(tables.chat.id, chat!.id)),
+        await db.$count(tables.chatStateLists, eq(tables.chatStateLists.listKey, listKey)), Boolean(await objects.head(file))];
+    };
+    const formerGoal = await leftGoal(memberUserId);
+    const colleagueGoal = await leftGoal(adminId);
     await objects.put(orgMem, Buffer.from("team pref"), { contentType: "text/markdown" });
 
     const disconnected: string[] = [];
@@ -346,6 +368,10 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pWeb!.id)), 0);
     assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
     assert.equal(await db.$count(tables.whatsappLogin, eq(tables.whatsappLogin.waUserId, waUserId)), 0);
+    assert.equal(await objects.head(sharedFile), null);
+    assert.equal(await db.$count(tables.chatParticipant, eq(tables.chatParticipant.chatId, p2pWeb!.id)), 0);
+    assert.deepEqual(await formerGoal(), [0, 0, false]);
+    assert.deepEqual(await colleagueGoal(), [1, 1, true]);
     assert.equal(await objects.head(contextPath), null);
     assert.equal(await objects.head(`${orgId}/member/${memberUserId}/mine.pdf`), null);
     const remainingUploads: string[] = [];

@@ -83,11 +83,11 @@
     "pt-BR": "Uma mão extra\nna sua agência",
     "de": "Verstärkung\nfür Ihre Agentur"
   },
-  "/solutions/small-business": {
-    "en": "Small team,\nextra hands.",
-    "zh": "给小团队\n添个帮手",
-    "pt-BR": "Equipe pequena,\nreforço de peso.",
-    "de": "Kleines Team,\nstarke Verstärkung."
+  "/solutions/tech": {
+    "en": "An AI coworker\nfor software teams",
+    "zh": "给产品和研发\n添个 AI 同事",
+    "pt-BR": "Uma colega de IA\npara times de software",
+    "de": "Ein KI-Kollege\nfür Software-Teams"
   },
   "/solutions/account-tracker": {
     "en": "Track creators\nand competitors",

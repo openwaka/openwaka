@@ -47,7 +47,8 @@
 #landing-hero span { display: block; }
 #landing-hero span + span { font-style: italic; color: var(--blue); font-size: 1.06em; }
 .editorial:lang(zh) #landing-hero { font-size: min(5.7vw,92px); line-height: 1.085; }
-#landing-hero:lang(zh) span + span { font-style: normal; }
+/* A narrow screen breaks the Chinese line at its space, before the name, not inside a word. */
+#landing-hero:lang(zh) span + span { font-style: normal; word-break: keep-all; }
 .hero-detail { font-size: clamp(16px,1.31vw,21px); line-height: 1.5; letter-spacing: -.02em; }
 [data-hero-channel] { gap: .22em; white-space: nowrap; font-weight: 680; vertical-align: bottom; }
 .hero-actions { gap: clamp(14px,1.8vw,32px); margin-top: 1.25em; flex-wrap: wrap; }

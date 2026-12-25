@@ -43,7 +43,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
     await productMenu.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["/product", "/product#ask", "/product#tools", "/product#memory", "/product#scheduled", "/security", "/docs", "/support"],
   );
-  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Waka」大卡片，右边产品页四个小节（如何交代任务、能用的工具、记忆和技能、定时任务）和安全", locator: productMenu });
+  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Waka」大卡片，右边产品页四个小节（如何交代任务、能用的工具、记忆和技能、自动任务）和安全", locator: productMenu });
   // A click right after the hover keeps it open instead of toggling it shut.
   await product.click();
   t.assert.equal(await product.getAttribute("aria-expanded"), "true", "a click after a hover keeps the menu open");
@@ -81,7 +81,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   t.assert.equal(await header.getByRole("button", { name: "Product" }).getAttribute("aria-expanded"), "false", "the menu closes on navigation");
   // From the product page, another section link scrolls to that section.
   await header.getByRole("button", { name: "Product" }).click();
-  await page.locator("#nav-product").getByRole("link", { name: /^Scheduled tasks/ }).click();
+  await page.locator("#nav-product").getByRole("link", { name: /^Automations/ }).click();
   await page.waitForURL("**/product#scheduled");
   await t.waitFor(() => inView(page.locator("#scheduled")), { message: "the menu link scrolls to the #scheduled section" });
   // Outside a click closes an open menu.
@@ -122,7 +122,7 @@ test("web: the product page shows Waka as a team coworker in every language, wit
     const text = await page.evaluate(() => document.body.innerText);
     t.assert.doesNotMatch(text, /WhatsApp/, `${path} names WhatsApp`);
     t.assert.match(await page.locator("main dl").innerText(), /Slack[\s\S]*Telegram/, `${path} job card names the chat apps`);
-    await t.screenshot(page, `product-${locale}`, { caption: `产品页 · ${locale} · 桌面整页：岗位卡、如何交代任务、能用的工具、记忆和技能、定时任务、先问你、团队共用和个人私有、交给解决方案、常见问题` });
+    await t.screenshot(page, `product-${locale}`, { caption: `产品页 · ${locale} · 桌面整页：岗位卡、如何交代任务、能用的工具、记忆和技能、自动任务、先问你、团队共用和个人私有、交给解决方案、常见问题` });
 
     // Phone: the job card sits under the title, and the page never scrolls sideways.
     await page.setViewportSize({ width: 390, height: 844 });

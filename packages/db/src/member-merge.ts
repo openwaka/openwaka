@@ -1,7 +1,7 @@
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 
-import { webThreadId } from "./chat";
+import { parseWebThreadId, webConversationThreadId } from "./chat";
 import type { Database } from "./client";
 import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
@@ -10,6 +10,7 @@ const COPY_BATCH = 8;
 
 /** Team records that name a user and carry their own organizationId. member-merge.test.ts fails when a new one is missing. */
 const AUTHORED = [
+  [tables.chatParticipant, tables.chatParticipant.addedByUserId, "addedByUserId"],
   [tables.connection, tables.connection.connectedByUserId, "connectedByUserId"],
   [tables.connectionMemberAccess, tables.connectionMemberAccess.grantedByUserId, "grantedByUserId"],
   [tables.customApi, tables.customApi.createdByUserId, "createdByUserId"],
@@ -20,6 +21,7 @@ const AUTHORED = [
   [tables.mcpServer, tables.mcpServer.createdByUserId, "createdByUserId"],
   [tables.message, tables.message.createdByUserId, "createdByUserId"],
   [tables.reminder, tables.reminder.createdByUserId, "createdByUserId"],
+  [tables.skillSubmission, tables.skillSubmission.createdByUserId, "createdByUserId"],
 ] as const satisfies readonly (readonly [PgTable & { organizationId: PgColumn }, PgColumn, string])[];
 
 /**
@@ -82,11 +84,17 @@ export async function mergeMember(
     .where(and(eq(tables.doc.organizationId, organizationId), eq(tables.doc.createdByUserId, to.userId)));
   await tx.delete(readers).where(and(eq(readers.memberId, to.memberId), inArray(readers.docId, own)));
 
+  const people = tables.chatParticipant;
+  const joined = tx.select({ id: people.chatId }).from(people).where(eq(people.memberId, to.memberId));
+  await tx.update(people).set({ memberId: to.memberId })
+    .where(and(eq(people.memberId, from.memberId), notInArray(people.chatId, joined)));
+
   // Private chats name their member. Tasks and handlers follow when the target already has the same conversation.
   const chat = tables.chat;
   const chats = await tx.select().from(chat).where(and(eq(chat.organizationId, organizationId), eq(chat.threadRootId, from.memberId)));
   for (const row of chats) {
-    const channelId = row.channelId === webThreadId(from.memberId) ? webThreadId(to.memberId) : row.channelId;
+    const web = parseWebThreadId(row.channelId);
+    const channelId = web?.memberId === from.memberId ? webConversationThreadId(to.memberId, web.conversation) : row.channelId;
     const existing = await tx.query.chat.findFirst({
       where: { organizationId, platform: row.platform, channelId, threadRootId: to.memberId }, columns: { id: true },
     });
@@ -97,6 +105,8 @@ export async function mergeMember(
       await tx.update(chat).set({ channelId, threadRootId: to.memberId }).where(eq(chat.id, row.id));
     }
   }
+  const ownedChats = tx.select({ id: chat.id }).from(chat).where(and(eq(chat.organizationId, organizationId), eq(chat.threadRootId, to.memberId)));
+  await tx.delete(people).where(and(eq(people.memberId, to.memberId), inArray(people.chatId, ownedChats)));
   await tx.delete(member).where(eq(member.id, from.memberId));
 }
 

@@ -50,9 +50,11 @@ export async function prepareWorkspaceSandbox(sandbox: Pick<SandboxSession, "run
 
 export const environment = process.env.VERCEL
   ? VercelSandbox.environment({ image: VERCEL_WORKSPACE_IMAGE, prepare: prepareWorkspaceSandbox })
-  : DockerSandbox.environment({
-      prepare: process.env.WAKA_E2E_BASE_SANDBOX === "1" ? undefined : prepareWorkspaceSandbox,
-    });
+  : DockerSandbox.environment(process.env.WAKA_E2E_BASE_SANDBOX === "1"
+      // Eve reuses a template by its options and source, not by whether `prepare` ran. The variable keeps e2e runs from
+      // leaving `pnpm dev` a template without the packages.
+      ? { env: { WAKA_E2E_BASE_SANDBOX: "1" } }
+      : { prepare: prepareWorkspaceSandbox });
 
 /**
  * What Vercel keeps of a stopped session sandbox. Every stop saves a snapshot of the whole machine, template packages

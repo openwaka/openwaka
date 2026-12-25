@@ -24,17 +24,17 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-23 12:58 UTC · Stale after 2026-12-24 12:58 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-24 17:33 UTC · Stale after 2026-12-25 17:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (900) | All (1,302) |
+| Severity | Production (906) | All (1,308) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
-| 🟡 Moderate | 7 | 11 |
+| 🟡 Moderate | 8 | 12 |
 | 🔵 Low | 4 | 4 |
-| **Total advisories** | **11** | **15** |
+| **Total advisories** | **12** | **16** |
 
-The full scan includes development dependencies. It matched **10 package versions**, including **8 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
+The full scan includes development dependencies. It matched **11 package versions**, including **9 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
 <!-- npm-audit:end -->
 
 [Affected versions and fixes](dependencies.md#npm-advisories) · [Full catalog](dependencies.md) · [How the report is updated](testing.md#dependency-catalog)
@@ -72,7 +72,7 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 
 | Channel | Endpoint | Sender resolved by | Reply |
 | --- | --- | --- | --- |
-| Web chat | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session cookie and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. One conversation per member: thread `web:{memberId}:chat`. | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
+| Web chat | `POST /eve/v1/web` (send), `GET /eve/v1/web` (history) | The Better Auth session cookie and the console's active team ([`web-member.ts`](../apps/web/agent/lib/web-member.ts)). No signed-in member gets `401`. Each member has a main chat and a [thread per web goal](channels.md#web-chat), private until the owner adds people. | Streamed in the same HTTP response as text, followed by any open approval or question as numbered options. |
 | WhatsApp | `GET`/`POST /eve/v1/whatsapp` | The sender's `WhatsappBinding` ([`whatsapp-intake.ts`](../apps/web/agent/lib/whatsapp-intake.ts)). A one-time link code links an account; an unlinked sender gets a sign-in link; unsupported regions get a notice. | One message per completed reply through the WhatsApp Cloud API ([`whatsapp.ts`](../apps/web/agent/channels/whatsapp.ts)). Files go out with `send_file`. |
 | Telegram | `POST /eve/v1/telegram` | The sender's `TelegramBinding`, private chats only ([`telegram-intake.ts`](../apps/web/agent/lib/telegram-intake.ts)); `/start <code>` links an account. Approval buttons are accepted from linked members only. | One Telegram message per completed reply. |
 | iMessage | `POST /eve/v1/imessage` | The sender's `ImessageBinding`, 1:1 chats only ([`imessage-intake.ts`](../apps/web/agent/lib/imessage-intake.ts)). Webhooks come from one provider, [Linq](https://linqapp.com) or [Photon](https://photon.codes), and are signed. A one-time link code plus a YES reply links a phone number or Apple ID. | One message per completed reply through the provider's API ([`imessage.ts`](../apps/web/agent/channels/imessage.ts)). Approvals are typed replies. |
@@ -117,7 +117,9 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs, encrypted credentials and the switch for [replies without an @mention](channels.md#chats) in all internal channels. |
 | `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), model and exceptions to the switch for replies without an @mention, scoped to the connected team and workspace. |
 | `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`, `imessage`) and destination. [Scheduled Slack destinations](scheduled-tasks.md#delivery) can be threads, DMs or top-level channels and use a member ID or, for team-owned external tasks, the installation ID as their thread root. |
+| `chat_participant` | A member added to one [shared web goal](security.md#shared-web-goals), who added them and when. Deleted with the conversation, the membership or the team. |
 | `Message` | Rows for scheduled-run segments (trigger and result) and per-turn charge rows carrying `costMicrosUsd`. Used by run history and usage views. Chat transcripts themselves live in `chat_state_*`. |
+| `skill_submission` | A team skill a member [submitted to the admins](skills.md#a-members-draft): name, description, the app they asked on, status (`pending`, `published`, `returned`, `replaced`), who decided and the reason for a return. The files are in object storage until the decision. Deleted with the team. |
 | `Doc` | A published document or Site with a title, visibility (`specific`, `team` or `public`) and an optional creator. Team service publications have no user ID. |
 | `DocVersion` | An immutable version with a number, size, SHA-256 of the stored HTML, source format and source fingerprint. |
 | `DocVersionSource` | One [live data](#live-data-in-docs) source of one version: what a member approved, its schedule and the last rows. Deleting the version, the member or the account deletes the row. |
@@ -161,7 +163,7 @@ Scheduled tasks are `Reminder` rows created in the console or by the agent in a 
 
 `Doc` and `DocVersion` model published documents and Sites. [`docKind`](../packages/db/src/doc-data.ts) labels a Doc as a Site if its current version has live sources or uses the `app` source format. HTML snapshots are stored in object storage at `{orgId}/docs/{docId}/{version}/index.html` and checked against the stored size and SHA-256.
 
-- Members can ask Waka in any chat channel to create, find, read, or update a Doc. The [`publish_doc`, `list_docs`, and `read_doc` tools](../apps/web/agent/tools/docs.ts) render Markdown (GFM, Shiki code cards, Mermaid diagrams and charts, HTTPS or local `assets/*` images, and optional downloadable attachments) as styled standalone HTML snapshots, support versioned in-place updates (with member approval when the target Doc is publicly shared), and return the reader URL. In every chat, including direct chats and team tasks, the [agent instructions](../apps/web/agent/instructions.md) deliver long reports, research and analyses as a new Doc with their data files as attachments unless the user asks for a file. New Docs default to team access. An interactive Doc stores a self-contained HTML source and a normalized UTF-8 snapshot. Publication adds the [Doc UI kit](../packages/db/src/doc-ui-kit.ts) (inline styles and a script that upgrades `<select>`) to the snapshot's head after the charset and before the author's tags, so the reader, HTML download and PDF look the same. `read_doc` returns the source without the kit. Existing versions keep their snapshots, and publishing unchanged source adds no version. For Markdown and HTML versions, `sourceFormat` selects `source.md` or `source.html`, the reader policy and the PDF renderer. Restoring a version restores its format.
+- Members can ask Waka in any chat channel to create, find, read, or update a Doc. The [`publish_doc`, `list_docs`, and `read_doc` tools](../apps/web/agent/tools/docs.ts) render Markdown (GFM, Shiki code cards, Mermaid diagrams and charts, HTTPS or local `assets/*` images, and optional downloadable attachments) as styled standalone HTML snapshots, support versioned in-place updates (with member approval when the target Doc is publicly shared), and return the reader URL. In every chat, including direct chats and team tasks, the [agent instructions](../apps/web/agent/instructions.md) deliver long reports, research and analyses as a new Doc with their data files as attachments unless the user asks for a file. New Docs default to team access, except in web goals: private in a goal that only its owner can see, and the goal's people in a [shared one](security.md#shared-web-goals). An interactive Doc stores a self-contained HTML source and a normalized UTF-8 snapshot. Publication adds the [Doc UI kit](../packages/db/src/doc-ui-kit.ts) (inline styles and a script that upgrades `<select>`) to the snapshot's head after the charset and before the author's tags, so the reader, HTML download and PDF look the same. `read_doc` returns the source without the kit. Existing versions keep their snapshots, and publishing unchanged source adds no version. For Markdown and HTML versions, `sourceFormat` selects `source.md` or `source.html`, the reader policy and the PDF renderer. Restoring a version restores its format.
 - The [access checks](../packages/db/src/docs.ts) apply to the directory at `/pages`, search, totals, creator filters, history, drafts, downloads and the reader at `/p/{docId}`. For `specific`, only the active creator, team admins and selected current members have access. Other viewers get the same result as a missing Doc. Only the creator and admins may manage a Doc.
 - [Doc grants](../packages/db/src/schema.ts) link a member to a Doc in the same team. Changing readers or leaving `specific` synchronizes grants under the Doc lock. Removing a member deletes their grants. Version updates leave sharing and the reader URL intact. A public link requires explicit confirmation.
 - `app/api/docs/*` serves a Doc as JSON, raw HTML, an attachment and a PDF; `app/api/orgs/{orgId}/docs/*` lists, patches, restores and deletes. Public Docs are readable and exportable as PDF without signing in.
@@ -204,12 +206,12 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/activity` | What waits for the member: [approvals, goal questions and task runs](channels.md#activity-page). |
-| `/goals`, `/goals/{id}` | The member’s own [Slack goals](scheduled-tasks.md#slack-goals). |
+| `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals), goals they were added to and web goals shared with the team. |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
-| `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
+| `/reminders`, `/reminders/{id}` | [Automations](scheduled-tasks.md), started by a schedule or an event, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations and out-of-office cover. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |

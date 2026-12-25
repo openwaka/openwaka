@@ -80,6 +80,15 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
+export function fetchEventHandlers(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers`);
+}
+
+/** Where an event automation can send its results. Slow for a team with many Slack channels. */
+export function fetchEventDestinations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+}
+
 export function fetchOrgGoals(orgId: string) {
   return getJson(`/api/orgs/${orgId}/goals`);
 }
@@ -97,13 +106,22 @@ export function dismissActivityRun(orgId: string, runId: string, dismissed: bool
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { runId, dismissed });
 }
 
-/** Pause, resume, stop or change the credit cap. */
-export function changeOrgGoal(orgId: string, goalId: string, change: { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number }) {
+/** Pause, resume, stop or change the credit cap or visibility. */
+export function changeOrgGoal(orgId: string, goalId: string, change: { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }) {
   return sendJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`, "PATCH", change);
 }
 
 export function reminderDetailUrl(orgId: string, reminderId: string, runId?: string | null) {
   return `/api/orgs/${orgId}/reminders/${reminderId}${runId ? `?run=${encodeURIComponent(runId)}` : ""}`;
+}
+
+/** Where a shared chat's results go. Asks the chat app for the room's name, so only the form requests it. */
+export function reminderRoomUrl(orgId: string, reminderId: string) {
+  return `${reminderDetailUrl(orgId, reminderId)}?room=1`;
+}
+
+export async function fetchReminderRoom(orgId: string, reminderId: string) {
+  return getJson(reminderRoomUrl(orgId, reminderId));
 }
 
 export async function fetchOrgReminder(orgId: string, reminderId: string, runId?: string | null) {
@@ -311,6 +329,18 @@ export async function fetchOrgSkillCommands(orgId: string) {
 
 export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
+}
+
+export function fetchSkillSubmissions(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions`);
+}
+
+export function fetchSkillSubmission(orgId: string, id: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}`);
+}
+
+export function skillSubmissionExportUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}/export`;
 }
 
 export function managedSkillUrl(orgId: string, name: string) {

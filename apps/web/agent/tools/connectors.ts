@@ -41,7 +41,7 @@ import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { formatProviderName } from "../lib/connected-summary";
 import { goalAccounts } from "../lib/goals";
-import { isSlackGoalWake } from "../lib/slack-auth";
+import { isGoalWake } from "../lib/goal-auth";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
@@ -236,7 +236,9 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
     if (scope === "personal") throw new Error("Personal connections require a direct chat.");
     return "external-team";
   }
-  if (interactiveSlackRoom(auth, room) || isSlackGoalWake(auth.current)) {
+  const attrs = auth.current?.attributes;
+  const webOwner = attrs?.webAudience && !attrs.webParticipant;
+  if (interactiveSlackRoom(auth, room) || webOwner || isGoalWake(auth.current)) {
     if (!personalAccountsOnly) return "mixed";
     if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
     return "personal";
@@ -252,9 +254,9 @@ const roomApprovals = defineState<Record<string, string>>("waka.connector.roomAp
 
 // Eve scopes state to the thread. A reconnect can replace the grant under the same connection ID.
 function roomConsent(auth: MemberAuth, audience: ConnectorAudience, account: ConnectionAccount | null): RoomConsent | undefined {
-  if (isSlackGoalWake(auth.current)) return;
+  if (isGoalWake(auth.current)) return;
   if ((audience === "mixed" || audience === "personal") && account?.scope === "personal") {
-    return { key: JSON.stringify([auth.current!.principalId, account.id]), grant: connectorFingerprint(null, account) };
+    return { key: JSON.stringify([auth.current!.principalId, account.id, ...(auth.current!.attributes.webAudience ? [auth.current!.attributes.webAudience] : [])]), grant: connectorFingerprint(null, account) };
   }
 }
 
@@ -321,10 +323,14 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     const { orgId, userId } = await requireMember(auth);
     if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
     const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
-    if (!isSlackGoalWake(auth.current)) return visible;
-    if (audience === "direct") return visible.filter(account => !isBorrowed(account));
+    if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
+    if (auth.current?.authenticator === "waka-slack" && audience === "direct") return visible.filter(account => !isBorrowed(account));
     // The conversation's personal-account consent never grants a goal access.
     const consent = goalAccounts.get();
+    if (auth.current?.authenticator === "waka-web") {
+      return visible.filter(account => !isBorrowed(account) && consent.id === auth.current!.attributes.goalId &&
+        consent.grants.includes(connectorFingerprint(null, account)));
+    }
     return visible.filter(account => account.scope === "team" || (account.isOwner &&
       consent.id === auth.current!.attributes.goalId && consent.grants.includes(connectorFingerprint(null, account))));
   }
@@ -472,6 +478,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (current?.attributes.scheduledOccurrenceId) {
       return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
     }
+    if (current?.attributes.webAudience) return "Connect accounts privately on the Integrations page.";
     if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
       return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
@@ -542,7 +549,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
     action: Record<string, unknown>, signedIn = false, consent?: RoomConsent): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
-    if (sharedTeamsChat(ctx.session.auth) || consent || isSlackGoalWake(ctx.session.auth.current)) {
+    if (sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current)) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
       const visible = await accounts(ctx.session.auth, account.provider, account.scope);
       if (!visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
@@ -908,7 +915,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. With no connected account, call it without scope unless the person said personal or team: in a direct chat an admin picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. With no connected account, this call waits for sign-in. If other items of the request do not need that account, deliver those and offer to connect it instead of calling. Otherwise call it without scope unless the person said personal or team: in a direct chat an admin picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
       toModelOutput: externalOutput<ActionResult | ActionFailedResult>({
         session, folder: "connectors",
@@ -1518,7 +1525,7 @@ export default defineDynamic(async (ctx) => {
   const tools = connectorTools(process.env, ctx.session, {
     scheduled: Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),
   });
-  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth))) return tools;
+  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth) && !ctx.session.auth.current?.attributes.webAudience)) return tools;
   return {
     connector_search_actions: tools.connector_search_actions,
     connector_list_actions: tools.connector_list_actions,

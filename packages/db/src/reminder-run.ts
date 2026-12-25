@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { pauseGoal } from "./goals";
-import { ensureChat, webThreadId } from "./chat";
+import { ensureChat, parseWebThreadId } from "./chat";
 
 import { errorReason } from "./failure-reason";
 import { boundRow, readParts, type MessagePart, type RunAudience } from "./message-parts";
@@ -125,7 +125,7 @@ export async function resolveScheduledTarget(
         columns: { id: true, userId: true },
       })
       .then((row) => row ?? null);
-    if (!member || chat.channelId !== webThreadId(member.id)) return { ok: false, reason: "web_member_unavailable" };
+    if (!member || parseWebThreadId(chat.channelId)?.memberId !== member.id) return { ok: false, reason: "web_member_unavailable" };
     return { ok: true, target: {
       platform: "web", organizationId: reminder.organizationId, chatRowId: chat.id,
       threadId: chat.channelId, memberId: member.id, userId: member.userId,
@@ -241,9 +241,10 @@ async function prepareReminderOccurrence(input: {
 
   const resolved = await resolveScheduledTarget(reminder);
   if (reminder.capMicros !== null && (!resolved.ok || !resolved.target.memberId)) {
-    await pauseGoal(reminder.organizationId, reminder.id);
+    const paused = await pauseGoal(reminder.organizationId, reminder.id);
     await skipPendingOccurrence(occurrence.id);
-    return { outcome: "skipped", reason: "slack_member_unavailable" };
+    return { outcome: "skipped", reason: !paused ? null : !resolved.ok && resolved.reason === "web_member_unavailable"
+      ? "web_member_unavailable" : "slack_member_unavailable" };
   }
   if (!resolved.ok || !input.dispatch) {
     const reason = !resolved.ok ? resolved.reason : "scheduled_runner_unavailable";
@@ -340,7 +341,7 @@ export async function recentRunOutcomes(reminderId: string, excludeOccurrenceId:
 }
 
 /** Parts for the trigger message. */
-export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode">): MessagePart[] {
+export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | "title" | "instruction" | "scheduledAt" | "timeZone" | "executionMode"> & Partial<Pick<ScheduledRunJob, "visibility">>): MessagePart[] {
   return [
     {
       type: "data-scheduled-trigger",
@@ -350,6 +351,7 @@ export function scheduledTriggerParts(job: Pick<ScheduledRunJob, "reminderId" | 
         instruction: job.instruction,
         scheduledAt: job.scheduledAt.toISOString(),
         timeZone: job.timeZone,
+        visibility: job.visibility,
         ...(job.executionMode === "memory" ? { executionMode: "memory" as const } : {}),
       },
     },

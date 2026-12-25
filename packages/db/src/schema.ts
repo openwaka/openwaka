@@ -47,6 +47,25 @@ export const chat = pgTable("chat", {
   uniqueIndex("chat_organizationId_platform_channelId_threadRootId_key").on(table.organizationId, table.platform, table.channelId, table.threadRootId),
 ]);
 
+// A conversation can admit specific members independently of team-wide summary visibility.
+// The chat key fixes the tenant for member lookups. Writers check membership in that team
+// because Better Auth has no unique (id, organizationId) pair on member.
+export const chatParticipant = pgTable("chat_participant", {
+  chatId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  addedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.chatId, table.memberId] }),
+  foreignKey({
+    columns: [table.chatId, table.organizationId],
+    foreignColumns: [chat.id, chat.organizationId],
+    name: "chat_participant_chat_fkey",
+  }).onDelete("cascade"),
+  index("chat_participant_organizationId_memberId_idx").on(table.organizationId, table.memberId),
+]);
+
 export const chatStateCache = pgTable("chat_state_cache", {
   keyPrefix: text("key_prefix").notNull(),
   cacheKey: text("cache_key").notNull(),
@@ -716,7 +735,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
 ]);
 
 // Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
-// one-time starter credit grant across user and organization deletion, without storing plaintext identifiers.
+// one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
+// organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {
   identityHash: text("identity_hash").primaryKey(),
 });
@@ -975,6 +995,34 @@ export const eventHandlerRun = pgTable("event_handler_run", {
   check("event_run_status", sql`${t.status} IN ('queued','running','completed','failed','skipped','dry_run')`),
   index("event_run_backlog_idx").on(t.organizationId, t.createdAt).where(sql`${t.status} IN ('queued','running')`),
   index("event_run_handler_idx").on(t.handlerId, t.createdAt),
+]);
+
+/**
+ * A team skill a member drafted in chat and sent to the admins. The files are frozen as `{orgId}/meta/skill-submissions/{id}.zip`
+ * and deleted with the decision. The row stays, because cards already sent to admins read their state from it.
+ */
+export const skillSubmission = pgTable("skill_submission", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  // Copied from the frozen SKILL.md: a card keeps naming the skill after its files are deleted.
+  name: text().notNull(),
+  description: text().notNull(),
+  // A member who leaves the team keeps the row, so admins can still publish the draft.
+  createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  // Where the member asked. Waka tells them the decision privately on the same channel.
+  channel: text({ enum: ["web", "whatsapp", "telegram", "imessage", "slack", "teams"] }).notNull(),
+  // `replaced`: the same member sent a newer draft of this skill before anyone decided.
+  status: text({ enum: ["pending", "published", "returned", "replaced"] }).default("pending").notNull(),
+  returnReason: text(),
+  decidedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  decidedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  check("skill_submission_channel", sql`${t.channel} IN ('web','whatsapp','telegram','imessage','slack','teams')`),
+  check("skill_submission_status", sql`${t.status} IN ('pending','published','returned','replaced')`),
+  check("skill_submission_decided", sql`(${t.status} IN ('published','returned')) = (${t.decidedAt} IS NOT NULL)`),
+  check("skill_submission_reason", sql`(${t.status} = 'returned') = (${t.returnReason} IS NOT NULL)`),
+  index("skill_submission_pending_idx").on(t.organizationId, t.createdAt).where(sql`${t.status} = 'pending'`),
 ]);
 
 // One snapshot per team, shared by its admins. Regenerating replaces it in place; deleting the team removes it.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { CHARGE_ROW_ID_PREFIX, changeGoal, db, sealChannelSecret, setGoalApproval, startGoal, tables, type GoalActor } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, changeGoal, db, sealChannelSecret, setGoalApproval, startGoal, tables, parseWebThreadId, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
@@ -51,7 +51,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
 
   let thread = 0;
   async function goal(userId: string, title: string, channel = "DADA") {
-    const actor: GoalActor = { organizationId: orgId, userId, memberId: `m-${orgId}-${userId}`, teamId, threadId: `${channel}:100.${++thread}` };
+    const actor: GoalActor = { app: "slack", organizationId: orgId, userId, memberId: `m-${orgId}-${userId}`, teamId, threadId: `${channel}:100.${++thread}` };
     return { actor, row: await startGoal(actor, { title, instruction: "Ten confirmed calls", capMicros: BigInt(100 * credit), plan: ["Find people", "Book calls"] }) };
   }
   async function spend(row: { id: string; chatId: string | null }, credits: number) {
@@ -70,7 +70,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
     as: (id: string | null) => { user = id; },
     list: async (org = orgId) => {
       const res = await list(request(), { params: Promise.resolve({ orgId: org }) });
-      return { status: res.status, body: await res.json() as { goals: GoalSummary[]; slackUrl: string | null } };
+      return { status: res.status, body: await res.json() as { goals: GoalSummary[]; webGoals: boolean; slackUrl: string | null } };
     },
     read: async (id: string, org = orgId) => {
       const res = await read(request(), { params: Promise.resolve({ orgId: org, goalId: id }) });
@@ -107,7 +107,7 @@ test("a member lists and reads their own goals in every state", async (t) => {
 
   const { goal } = await w.read(active.row.id);
   assert.equal(goal.doneWhen, "Ten confirmed calls");
-  assert.deepEqual(goal.log.map((entry) => entry.text), ["Booked 2", "Found 40"]);
+  assert.deepEqual(goal.log!.map((entry) => entry.text), ["Booked 2", "Found 40"]);
   assert.deepEqual(goal.plan.map((step) => step.done), [true, false]);
   assert.match(goal.slackUrl!, /^https:\/\/team\.slack\.com\/archives\/DADA\/p100\./);
   assert.equal((await w.read(waiting.row.id)).goal.waitingFor, "Approve the email");
@@ -241,4 +241,162 @@ test("the menu shows Goals with Slack connected or a goal of one's own, and only
   assert.equal((await w.list()).body.slackUrl, null);
   w.as(w.bob);
   assert.equal("goals" in await shown(), false);
+});
+
+test("the list keeps all unfinished goals and the 100 most recently closed goals", async t => {
+  const w = await workspace(t);
+  const { row } = await w.goal(w.ada, "Still active");
+  await db.insert(tables.reminder).values(Array.from({ length: 101 }, (_, i) => ({
+    ...row, id: randomUUID(), title: "Closed " + i, nextRunAt: null, updatedAt: new Date(Date.now() - i * 1000),
+    status: i % 2 ? "completed" as const : "cancelled" as const,
+  })));
+  const { goals } = (await w.list()).body;
+  assert.equal(goals.length, 101);
+  assert.equal(goals[0].id, row.id);
+  assert.equal(goals.at(-1)?.title, "Closed 99");
+});
+
+test("only long URL-safe goal IDs select a private conversation under the signed-in membership", () => {
+  const id = "goal-" + "a0-_".repeat(6);
+  assert.deepEqual(parseWebThreadId(webConversationThreadId("a", id)), { memberId: "a", conversation: id });
+  for (const invalid of [undefined, "chat", "random", id.slice(0, -1), id + ":", id + "/", id + "\n", `web:b:${id}`]) {
+    assert.equal(webConversationThreadId("a", invalid), webThreadId("a"));
+    if (invalid !== "chat") assert.equal(parseWebThreadId(`web:a:${invalid}`), null);
+  }
+});
+
+test("without Slack, web goals have separate chats, a private default and an exact team view", async t => {
+  const w = await workspace(t);
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, w.orgId));
+  process.env.WAKA_FLAG_SLACK_GOALS = "0";
+  process.env.WAKA_FLAG_WEB_GOALS = w.orgId;
+  const menu = async () => "goals" in (await resolveMeContext(new Request("http://localhost/api/me/context?goals=1"))).body;
+  assert.ok(await menu());
+  assert.equal((await w.list()).body.webGoals, true);
+  const memberId = `m-${w.orgId}-${w.ada}`;
+  const conversation = "goal-" + randomUUID();
+  const actor: GoalActor = { app: "web", organizationId: w.orgId, memberId, userId: w.ada, threadId: webConversationThreadId(memberId, conversation) };
+  const input = { title: "Book calls", instruction: "Private criteria", plan: ["Find people"], capMicros: BigInt(100 * credit) };
+  for (const threadId of [webThreadId(memberId), webConversationThreadId("another", conversation)]) {
+    await assert.rejects(startGoal({ ...actor, threadId }, input));
+  }
+  const { id, chatId } = await startGoal(actor, input);
+  const second = await startGoal({ ...actor, threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) }, input);
+  assert.notEqual(chatId, second.chatId);
+  const update = { action: "update" as const, progress: "Booked one", plan: [{ step: "Find people", done: true }] };
+  await changeGoal(actor, id, { ...update, waitingFor: "Private question" });
+  const { goal } = await w.read(id);
+  assert.deepEqual([goal.app, goal.mine, goal.conversation, goal.visibility, goal.steps], ["web", true, conversation, "personal", { done: 1, total: 1 }]);
+  assert.ok(goal.waitingSince);
+  await changeGoal(actor, id, { ...update, waitingFor: "Reworded" });
+  await setGoalApproval(actor, "Private approval");
+  assert.equal((await w.read(id)).goal.waitingSince, goal.waitingSince);
+  process.env.WAKA_FLAG_WEB_GOALS = "0";
+  w.as(w.bob);
+  assert.equal(await menu(), false);
+  assert.equal((await w.list()).body.goals.length, 0);
+  assert.equal((await w.read(id)).status, 404);
+  assert.equal((await w.change(id, { action: "cap", capCredits: 200 }))[0], 404);
+  w.as(w.ada);
+  const events = captureProductEvents(t);
+  assert.equal((await w.change(id, { action: "visibility", visibility: "org" }))[0], 200);
+  assert.equal((await events.next()).properties.action, "visibility");
+  w.as(w.bob);
+  assert.ok(await menu());
+  const keys = ["access", "app", "id", "title", "state", "steps", "visibility", "waitingSince", "nextCheckAt", "endedAt", "mine", "owner", "progress"];
+  const { body } = await w.list();
+  assert.equal(body.goals.length, 1);
+  assert.deepEqual(Object.keys(body.goals[0]).sort(), keys.sort());
+  const shared = (await w.read(id)).goal;
+  assert.deepEqual(Object.keys(shared).sort(), [...keys, "plan", "result", "credits"].sort());
+  assert.deepEqual(Object.keys(shared.owner), ["name"]);
+  assert.deepEqual([shared.mine, shared.visibility, shared.state], [false, "org", "waiting"]);
+  assert.doesNotMatch(JSON.stringify(shared), /Private|Reworded|goal-/);
+  for (const action of ["stop", "pause", "resume", "visibility"]) {
+    assert.equal((await w.change(id, action === "visibility" ? { action, visibility: "personal" } : { action }))[0], 404);
+  }
+  assert.equal((await w.change(id, { action: "cap", capCredits: 200 }))[0], 200);
+  assert.equal((await w.read(id)).goal.credits?.cap, 200);
+  w.as(w.ada);
+  await setGoalApproval(actor, null);
+  await changeGoal(actor, id, update);
+  assert.equal((await w.read(id)).goal.waitingSince, null);
+  await changeGoal(actor, id, { action: "finish", result: "Done" });
+  await assert.rejects(startGoal(actor, input), /new conversation/);
+  const endedAt = (await w.read(id)).goal.endedAt;
+  assert.equal((await w.change(id, { action: "visibility", visibility: "personal" }))[0], 200);
+  assert.equal((await w.read(id)).goal.endedAt, endedAt);
+  w.as(w.bob);
+  assert.equal((await w.read(id)).status, 404);
+});
+
+test("participants get the conversation independently of team visibility and only the owner can manage it", async t => {
+  const w = await workspace(t);
+  const other = await makeTestOrg();
+  const third = await makeTestUser(), outsider = await makeTestUser();
+  t.after(async () => { await dropTestOrgs([other]); await dropTestUsers([third, outsider]); });
+  await makeTestMember(w.orgId, third);
+  await makeTestMember(other, outsider);
+  process.env.WAKA_FLAG_SLACK_GOALS = process.env.WAKA_FLAG_WEB_GOALS = "0";
+  const memberId = `m-${w.orgId}-${w.ada}`, colleague = `m-${w.orgId}-${w.bob}`;
+  await db.update(tables.user).set({ name: "Ada" }).where(eq(tables.user.id, w.ada));
+  await db.update(tables.user).set({ email: "bob@example.test", name: "Bob", locale: "de" }).where(eq(tables.user.id, w.bob));
+  const conversation = "goal-" + randomUUID();
+  const actor = { app: "web" as const, organizationId: w.orgId, memberId, userId: w.ada, threadId: webConversationThreadId(memberId, conversation) };
+  const input = { title: "Book calls", instruction: "Call clients", capMicros: BigInt(100 * credit), plan: ["Call"] };
+  const { id } = await startGoal(actor, input);
+  const slack = await w.goal(w.ada, "Slack");
+  const people = (memberIds: string[]) => ({ action: "people", memberIds });
+  assert.equal((await w.change(slack.row.id, people([colleague])))[0], 400);
+  for (const ids of [[memberId], [colleague, colleague], [colleague, `m-${other}-${outsider}`], Array(21).fill(colleague)]) {
+    assert.equal((await w.change(id, people(ids)))[0], 400);
+  }
+  assert.deepEqual((await w.read(id)).goal.people, []);
+  const sent: { subject: string; text: string; to: string[] }[] = [];
+  Object.assign(process.env, { RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test" });
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(String(url), "https://api.resend.com/emails");
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ id: randomUUID() });
+  });
+  const events = captureProductEvents(t);
+  await Promise.all([1, 2].map(async () => assert.equal((await w.change(id, people([colleague])))[0], 200)));
+  assert.equal((await events.next()).properties.action, "people");
+  assert.equal((await events.next()).properties.action, "people");
+  assert.deepEqual(sent.map(mail => mail.to), [["bob@example.test"]]);
+  assert.equal(sent[0].subject, "Ada hat ein Ziel mit Ihnen geteilt");
+  assert.ok(sent[0].text.includes(input.title) && sent[0].text.includes("/goals/" + id));
+  const own = (await w.read(id)).goal;
+  assert.equal(own.access, "owner");
+  assert.deepEqual(own.people, [{ memberId: colleague, name: "Bob" }]);
+  w.as(w.bob);
+  assert.equal(own.conversation, conversation);
+  assert.deepEqual((await w.read(id)).goal, { ...own, mine: false, access: "participant", conversation: actor.threadId });
+  assert.equal((await w.list()).body.goals[0].access, "participant");
+  assert.ok("goals" in (await resolveMeContext(new Request("http://localhost/api/me/context?goals=1"))).body);
+  for (const change of [people([]), { action: "pause" }, { action: "cap", capCredits: 300 }, { action: "visibility", visibility: "org" }]) {
+    assert.equal((await w.change(id, change))[0], 404);
+  }
+  await events.none();
+  w.as(third);
+  assert.equal((await w.read(id)).status, 404);
+  w.as(w.ada);
+  await w.change(id, { action: "visibility", visibility: "org" });
+  w.as(w.bob);
+  assert.equal((await w.read(id)).goal.access, "participant");
+  assert.equal((await w.change(id, { action: "cap", capCredits: 300 }))[0], 200);
+  assert.equal((await w.change(id, { action: "pause" }))[0], 404);
+  w.as(third);
+  const team = (await w.read(id)).goal;
+  assert.equal(team.access, "team");
+  assert.ok(!("people" in team) && !("conversation" in team));
+  w.as(w.ada);
+  await changeGoal(actor, id, { action: "finish", result: "Done" });
+  assert.equal((await w.read(id)).goal.people?.length, 1);
+  assert.equal((await w.change(id, people([])))[0], 200);
+  w.as(w.bob);
+  assert.equal((await w.read(id)).goal.access, "team");
+  w.as(w.ada);
+  assert.equal((await w.change(id, people([colleague])))[0], 200);
+  assert.equal(sent.length, 2);
 });

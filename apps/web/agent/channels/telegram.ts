@@ -1,6 +1,6 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { approvalWaits } from "../lib/waiting-approvals";
-import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
+import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -31,8 +31,8 @@ import {
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
-import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "../lib/scheduled-result";
+import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -77,7 +77,7 @@ export async function deliverScheduledTelegram(
   const { eventRunId } = auth.attributes;
   if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
   if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
-    await finishScheduledRun(segmentId, "telegram_not_linked");
+    await withholdScheduledRun(segmentId, "telegram_not_linked", text);
     return;
   }
   const message = text + await unfinishedRunLine(segmentId);
@@ -86,15 +86,16 @@ export async function deliverScheduledTelegram(
       const sent = await post(message);
       if (!sent.id) throw new Error("Telegram returned no message ID");
       return sent;
-    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : undefined);
+    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : "scheduled");
     const part: MessagePart = {
       type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
     };
     await finishScheduledRun(segmentId, null, [part]);
-  } catch {
-    await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
-      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(text);
-    });
+  } catch (error) {
+    if (!eventRunId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "telegram");
+    await failScheduledRun(segmentId, "telegram_send_failed", async (notice) => {
+      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(notice);
+    }, text);
   }
 }
 
@@ -163,7 +164,7 @@ const bridge = telegramChannel({
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
       const auth = session.auth.current;
-      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
+      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed", silentEvent(auth.attributes, view, data.turnId));
       const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
@@ -330,7 +331,8 @@ adapter.deliver = async (payload, ctx) => {
   if (!payload.answers?.length && payload.message !== undefined) {
     const typed = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message));
     if (typed.kind === "answer") {
-      return { answers: [typed.answer], context: payload.context };
+      // Eve adds the chat and message IDs of every typed message as context. Without the text, the model would read that as an empty message.
+      return { answers: [typed.answer] };
     }
     if (typed.kind === "ambiguous") {
       await ctx.telegram?.post(typed.hint).catch(() => console.error("Telegram multi-approval hint delivery failed"));

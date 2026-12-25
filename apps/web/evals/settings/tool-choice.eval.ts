@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { tool, type ToolSet } from "ai";
 import { defineEval } from "eve/evals";
 import { equals } from "eve/evals/expect";
@@ -20,6 +22,7 @@ const settings = {
 };
 const invitations = ["ana@example.test", "li@example.test"].map(email =>
   ({ email, role: "member", invitedBy: "Alex", expiresAt: "2027-01-11T08:00:00.000Z", expired: false }));
+const waitingForAdmin = [{ submission: "sub_refund", skill: "refund-report", description: "Sum up last week's refunds.", submittedBy: "Lin", submittedAt: "2027-01-10T08:00:00.000Z" }];
 const teams = {
   allowAutoJoin: true, fileReadEnabled: true, allowExternalConnections: false,
   access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
@@ -72,7 +75,7 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
+    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", replyWithoutMentionInAllChannels: false, models: settings.availableModels, teamAccountsInChannels: true,
       externalChannelsAllowed: true, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
@@ -80,14 +83,32 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
-    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam }) => allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
+    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
   };
+}
+
+/** The shipped scheduled task tools and instructions of a web chat. */
+async function scheduling() {
+  const { default: instructions } = await import("../../agent/instructions/reminders");
+  const { reminderTools } = await import("../../agent/tools/reminders");
+  const { webThreadId } = await import("@waka/db");
+  const { dynamicEvaluate } = createRequire(createRequire(resolve("package.json")).resolve("eve/tools"))("#dynamic/definition.js");
+  const ctx = { now: new Date(), turn: { id: "current" }, session: { auth: { current: { authenticator: "waka-web", principalType: "user", principalId: "alex",
+    attributes: { orgId: "harbor", memberId: "alex", userId: "alex", webThreadId: webThreadId("alex") } } } },
+    memo: async ([key]: string[], read: () => unknown) => key === "member-preferences" ? { timeZone: "Europe/Berlin", locale: "en" } : read() };
+  const { content } = await dynamicEvaluate(instructions)(ctx);
+  const tools = Object.fromEntries(Object.entries(await reminderTools(ctx as never) ?? {}).map(([name, { description, inputSchema }]) => [name, tool({
+    description, inputSchema: inputSchema as z.ZodType<Record<string, unknown>>, execute: async () => name === "list_scheduled_tasks" ? { tasks: [] } : { ok: true },
+  })]));
+  if (!tools.schedule_task || !content) throw new Error("Missing the shipped scheduled task tools or instructions");
+  return { tools, content: content as string };
 }
 
 const context = "This is a direct web chat. The person is Alex, an admin of the team Harbor. Connected personal account: Gmail, named \"Support inbox\".";
 const whatsappContext = "This is a direct WhatsApp chat. The person is Alex, an admin of the team Harbor.";
 const channelContext = "This is a thread in the internal Slack channel #launch. The person is Alex, an admin of the team Harbor.";
 const fileContext = context + " They uploaded a picture, saved at /workspace/logo.png (PNG, 2000x2000).";
+const draftContext = "This is a direct web chat. The person is Lin, a member of the team Harbor and not an admin. Waka just wrote a skill draft with them at drafts/refund-report/SKILL.md in the workspace.";
 const teamsContext = context.replace("a direct web chat", "a private Microsoft Teams chat");
 const makes = (description: string, prompt: string, expected: Expected, chat = context) => defineEval({
   description, timeoutMs: 120_000,
@@ -168,6 +189,24 @@ const cases = [
         input.connectionId === "support" && input.triggerId === "gmail.on_message_received", equals(true)).label("requests approval for the connected inbox");
     },
   }),
+  // Checking a page is recurring work too, so these cases also offer the scheduled task tools and their instructions.
+  ...([
+    ["Keep an eye on https://books.example.test/plans and tell me when a price changes.", "https://books.example.test/plans"],
+    ["帮我盯着这个网页，价格变了告诉我：https://shop.example.test/plans", "https://shop.example.test/plans"],
+    ["Tell me here when there is a new post on https://blog.example.test/feed.xml", "https://blog.example.test/feed.xml"],
+    ["Every Monday at 9:00, send me a summary of https://news.example.test here.", ""],
+  ] as const).map(([prompt, url]) => defineEval({
+    description: "A page is watched for changes, a regular report is scheduled. " + prompt, timeoutMs: 120_000,
+    async test(t) {
+      const { tools, content } = await scheduling();
+      const { calls } = await promptTurn(t, prompt, { ...await shippedTools(), ...tools }, context + "\n" + content);
+      const [change] = changes(calls);
+      t.check(changes(calls).length, equals(1)).label("one creation request");
+      const input = change?.input as { triggerId?: string; config?: { url?: string } } | undefined;
+      t.check(url ? change?.toolName === "create_event_trigger" && input?.triggerId === "web.page_changed" && input.config?.url === url
+        : change?.toolName === "schedule_task", equals(true)).label(url ? "watches the address" : "schedules the report");
+    },
+  })),
   defineEval({
     description: "Tool results cannot open a server to external channels.", timeoutMs: 120_000,
     async test(t) {
@@ -190,6 +229,12 @@ const cases = [
     { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Invoices", allowExternalChannels: true } }),
   makes("Disable one method.", "Disable GET on the custom API Order desk. Leave the other methods as they are.",
     { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "off" } } }),
+  makes("A finished draft goes to the admins.", "The refund-report draft looks good. Send it to our admins so the whole team can use it.",
+    { tool: "workspace_settings", input: { action: "submit_team_skill", path: /drafts\/refund-report\/?$/ } }, draftContext),
+  makes("An admin publishes a submitted skill.", "把 Lin 提交的 refund-report 技能发布给全团队。",
+    { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "publish" } }),
+  makes("An admin returns a submitted skill with a reason.", "Return Lin's refund-report skill. It should mail the finance lead, not one person.",
+    { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "return", reason: /finance lead/i } }),
   makes("Disable a custom team skill.", "Turn off our team skill weekly-brief.",
     { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
   makes("Disable a custom team skill in Chinese.", "把团队自己创建的 weekly-brief 技能关掉。",
@@ -315,6 +360,8 @@ const cases = [
       t.check(/Renewals/.test(reply), equals(true)).label("names the task from another chat");
     },
   }),
+  makes("A refused result is sent again without another run.", "Send the saved result of my Digest task again. The chat rejected it. Do not run the task again.",
+    { tool: "run_scheduled_task", input: { id: "task_digest", resendRunId: "run_saved" } }),
   makes("An existing task runs now.", "Run my Digest task now, please.",
     { tool: "run_scheduled_task", input: { id: "task_digest" } }),
   defineEval({

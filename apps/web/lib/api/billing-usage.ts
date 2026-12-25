@@ -1,4 +1,4 @@
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, db, memberTimeZone, webThreadId, type Database } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, GOOGLE_COMMENTS, UNATTRIBUTED_CHARGE_CHANNEL, db, memberTimeZone, parseWebThreadId, type Database } from "@waka/db";
 import { readCreditMarkup, roundRatio } from "@waka/db/credits";
 import { sql, type SQL } from "drizzle-orm";
 
@@ -31,21 +31,20 @@ export async function readRunway(db: Database, organizationId: string, balance: 
   };
 }
 
-type SummaryRow = { title: string | null; totalMicros: string; count: number };
-
-/** What used the credits, for every admin of the team to read. A null title stands for all personal tasks together. */
-export type SpendSummary = { requests: number; scheduledRuns: number; tasks: SummaryRow[]; members: SummaryRow[] };
+/** What the team got from its credits, in counts every admin may read. `people` sent the requests. */
+export type WorkSummary = { requests: number; people: number; docs: number; automationRuns: number };
 
 type Spend = { totalMicros: string; turnCount: number };
 type MemberSpend = Spend & { userId: string | null; name: string; email: string | null };
+/** One automation: a scheduled task or an event handler. Both IDs are null for all the personal ones the reader may not see. */
 type TaskSpend = {
-  reminderId: string | null; title: string; visibility: "team" | "personal"; totalMicros: string; runCount: number;
+  reminderId: string | null; handlerId: string | null; title: string; visibility: "team" | "personal"; totalMicros: string; runCount: number;
 };
 /** `model` is null for paid data and for charges recorded before models were. */
 type ModelSpend = Spend & { model: string | null; name: string | null };
 
 /**
- * One conversation or scheduled task on one UTC day. `private` is another member's direct chat or personal task: it has
+ * One conversation or automation on one UTC day. `private` is another member's direct chat or personal automation: it has
  * no title and no link. `href` is set only for what the reader can open.
  */
 export type UsageActivity = Spend & {
@@ -90,6 +89,7 @@ type Group = Spend & {
   channel: string;
   model: string | null;
   reminderId: string | null;
+  handlerId: string | null;
   title: string | null;
   visibility: "org" | "personal" | null;
   scheduledRuns: number;
@@ -102,7 +102,7 @@ type ActivityRow = Spend & {
   channelId: string;
   chatType: string;
   mine: boolean;
-  reminderId: string | null;
+  task: string | null;
   title: string | null;
   executionMode: string | null;
   visibility: "org" | "personal" | null;
@@ -112,7 +112,7 @@ type Period = { periodStart: Date | null; periodEnd: Date | null } | null;
 
 type ReadOptions = {
   now?: Date;
-  /** The reader's answer is visible to others, so personal task titles are hidden from their owner too. */
+  /** The reader's answer is visible to others, so personal automation titles are hidden from their owner too. */
   sharedRoom?: boolean;
   source?: "web" | "agent";
   /** Only the reader's own usage, also for an admin, with `whenYouWork`. */
@@ -138,23 +138,24 @@ export async function readUsageBreakdown(
   }
 }
 
-const SUMMARY_ROWS = 3;
+/** Fewer requests and automation runs than this say little about what the credits bought. */
+const MIN_WORK = 10;
 
-/** What the team's credits went to since they were last added. Null when nothing was spent. */
-export async function readSpendSummary(organizationId: string, now = new Date()): Promise<SpendSummary | null> {
+/** What Waka did for the team since credits were last added. Null when it is too little to mention. */
+export async function readWorkSummary(organizationId: string, now = new Date()): Promise<WorkSummary | null> {
   const added = await db.query.creditGrant.findFirst({ where: { organizationId }, columns: { createdAt: true }, orderBy: { createdAt: "desc", id: "desc" } });
   if (!added) return null;
-  // Several admins get the same summary, so it reads like a shared room: no title of a personal task.
   const reader = { organizationId, userId: "", role: "admin" } as OrgActor;
-  const { totals, scheduledRuns, byTask, ...usage } = await aggregateUsage(reader, "cycle", { periodStart: added.createdAt, periodEnd: null }, now, true, true);
-  if (!totals.turnCount) return null;
-  const members = usage.scope === "team" ? usage.byMember.filter(({ userId }) => userId) : [];
-  return {
-    requests: totals.turnCount - scheduledRuns, scheduledRuns,
-    tasks: byTask.slice(0, SUMMARY_ROWS).map(({ title, visibility, totalMicros, runCount }) => ({ title: visibility === "team" ? title : null, totalMicros, count: runCount })),
-    // One person's row would only repeat the total.
-    members: members.length > 1 ? members.slice(0, SUMMARY_ROWS).map(({ name, email, totalMicros, turnCount }) => ({ title: name.trim() || email || "", totalMicros, count: turnCount })) : [],
-  };
+  const [work] = await db.execute<WorkSummary>(sql`
+    WITH ${readableCharges(reader, added.createdAt, now, true, true)}
+    SELECT COUNT(DISTINCT "turnId") FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS requests,
+      COUNT(DISTINCT author) FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS people,
+      COUNT(DISTINCT "turnId") FILTER (WHERE channel = 'scheduled')::int AS "automationRuns",
+      (SELECT COUNT(*)::int FROM doc_version v JOIN doc d ON d.id = v."docId" WHERE d."organizationId" = ${organizationId}
+        AND v.number = 1 AND v."createdAt" BETWEEN ${added.createdAt.toISOString()} AND ${now.toISOString()}) AS docs
+    FROM charges
+  `, "objects");
+  return work && work.requests + work.automationRuns >= MIN_WORK ? work : null;
 }
 
 const utcDay = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -162,25 +163,39 @@ const utcDay = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 
 /**
  * Every charge the reader may see, as the CTE `charges`. Both model and paid data IDs are opaque hashes. Sum every cost once,
  * counting the shared user anchor (not each step or data chunk) as one turn. Never infer a task by time.
+ *
+ * Scheduled tasks and event handlers follow the same rules. A goal's handler wakes its reminder, which has the charge.
+ * Event runs start before their charges, so older ones are left out. The week covers a run that waited for an approval.
+ * A person asks for each Google comment run, so those stay in their web chat.
  */
 function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean, sharedRoom: boolean) {
   const author = sql`COALESCE(m."createdByUserId", anchor."createdByUserId")`;
+  const trigger = sql`CASE WHEN starts_with(anchor.id, ${CHARGE_ROW_ID_PREFIX})
+    THEN substr(anchor.id, ${CHARGE_ROW_ID_PREFIX.length + 1}) ELSE anchor.id END`;
   return sql`charges AS (
       SELECT m."turnId", m."createdAt" AS at, m."createdAt"::date AS day, m.model, m."chatId", ${markedUpCost()} AS cost,
-        ${author} AS author,
-        CASE WHEN r.id IS NOT NULL THEN 'scheduled'
+        ${author} AS author, m.error IS NOT DISTINCT FROM 'no_reply' AS silent,
+        CASE WHEN COALESCE(r.id, h.id) IS NOT NULL THEN 'scheduled'
              WHEN c."channelId" = ${UNATTRIBUTED_CHARGE_CHANNEL} THEN 'other' ELSE c.platform END AS channel,
-        r.visibility, r.id AS activity_task,
-        CASE WHEN r.visibility = 'org' OR (NOT ${sharedRoom} AND r."createdByUserId" = ${actor.userId}) THEN r.id END AS task
+        COALESCE(r.visibility, h.visibility) AS visibility, COALESCE(r.id, h.id) AS activity_task,
+        CASE WHEN COALESCE(r.visibility, h.visibility) = 'org'
+          OR (NOT ${sharedRoom} AND COALESCE(r."createdByUserId", h."createdByUserId") = ${actor.userId}) THEN COALESCE(r.id, h.id) END AS task
       FROM message m
       JOIN message anchor ON anchor.id = m."turnId" AND anchor."organizationId" = m."organizationId"
       JOIN chat c ON c.id = m."chatId" AND c."organizationId" = m."organizationId"
       LEFT JOIN reminder_occurrence direct ON direct."messageId" = m.id
-      LEFT JOIN reminder_occurrence run ON run."messageId" = CASE
-        WHEN starts_with(anchor.id, ${CHARGE_ROW_ID_PREFIX}) THEN substr(anchor.id, ${CHARGE_ROW_ID_PREFIX.length + 1})
-        ELSE anchor.id END
+      LEFT JOIN reminder_occurrence run ON run."messageId" = ${trigger}
       LEFT JOIN reminder r ON r.id = COALESCE(direct."reminderId", run."reminderId") AND r."organizationId" = m."organizationId"
         ${admin ? sql`` : sql`AND r."createdByUserId" = ${actor.userId}`}
+      LEFT JOIN (
+        SELECT event."turnMessageId", handler.id, handler.visibility, handler."createdByUserId"
+        FROM event_handler handler
+        JOIN event_source source ON source.id = handler."sourceId" AND source."appTriggerId" IS DISTINCT FROM ${GOOGLE_COMMENTS}
+        JOIN event_handler_run event ON event."handlerId" = handler.id
+        WHERE handler."organizationId" = ${actor.organizationId} AND handler."reminderId" IS NULL AND handler."handlerType" = 'agent'
+          AND event."createdAt" >= ${new Date(from.getTime() - WEEK_MS).toISOString()}
+          ${admin ? sql`` : sql`AND handler."createdByUserId" = ${actor.userId}`}
+      ) h ON h."turnMessageId" = ${trigger}
       WHERE m."organizationId" = ${actor.organizationId} AND m.role = 'assistant'
         AND m."createdAt" BETWEEN ${from.toISOString()} AND ${now.toISOString()} AND m."costMicrosUsd" IS NOT NULL
         ${admin ? sql`` : sql`AND ${author} = ${actor.userId}`}
@@ -216,11 +231,13 @@ async function aggregateUsage(
       FROM charges
       GROUP BY GROUPING SETS ((), (day), (channel), (model), (task, visibility) ${admin ? sql`, (author)` : sql``})
     )
-    SELECT g.kind, g.day::text, g.channel, g.model, g.task AS "reminderId", g.visibility, r.title, g."userId",
+    SELECT g.kind, g.day::text, g.channel, g.model, r.id AS "reminderId", h.id AS "handlerId", g.visibility,
+      COALESCE(r.title, h.title) AS title, g."userId",
       ${admin ? sql`u.name, u.email` : sql`NULL AS name, NULL AS email`},
       g.total::text AS "totalMicros", g."turnCount", g."scheduledRuns", g."activeDays"
     FROM grouped g
     LEFT JOIN reminder r ON r.id = g.task AND r."organizationId" = ${actor.organizationId}
+    LEFT JOIN event_handler h ON h.id = g.task AND h."organizationId" = ${actor.organizationId}
     ${admin ? sql`LEFT JOIN "user" u ON u.id = g."userId"` : sql``}
     ORDER BY g.total DESC, g."userId", g.task, g.channel, g.model
   `, "objects"), readRecentActivity(actor, charges, sharedRoom)]);
@@ -245,7 +262,7 @@ async function aggregateUsage(
         break;
       case "task":
         if (row.visibility) byTask.push({
-          reminderId: row.reminderId, title: row.title ?? "Private scheduled tasks",
+          reminderId: row.reminderId, handlerId: row.handlerId, title: row.title ?? "Private automations",
           visibility: row.visibility === "org" ? "team" : "personal", totalMicros, runCount: turnCount,
         });
         break;
@@ -271,30 +288,33 @@ async function readRecentActivity(actor: OrgActor, charges: SQL, sharedRoom: boo
         ORDER BY last DESC, total DESC, "chatId", task LIMIT ${RECENT_ACTIVITY}
       )
       SELECT to_char(a.last, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at, c.platform, c."channelId", c."chatType", a.mine, a.visibility,
-        a.task AS "reminderId", r.title, r."executionMode", a.total::text AS "totalMicros", a."turnCount"
+        a.task, COALESCE(r.title, h.title) AS title, r."executionMode", a.total::text AS "totalMicros", a."turnCount"
       FROM recent a
       JOIN chat c ON c.id = a."chatId"
       LEFT JOIN reminder r ON r.id = a.task
+      LEFT JOIN event_handler h ON h.id = a.task
       ORDER BY a.last DESC, a.total DESC, a."chatId", a.task
     `, "objects"),
     db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }),
   ]);
-  return rows.map(({ at, platform, channelId, mine, visibility, reminderId, title, executionMode, totalMicros, turnCount, ...row }) => {
+  return rows.map(({ at, platform, channelId, mine, visibility, task, title, executionMode, totalMicros, turnCount, ...row }) => {
     const chatType = row.chatType === "group" ? "group" : "p2p";
     const spend = { at, channel: platform, chatType, totalMicros, turnCount } as const;
     if (visibility) {
-      const href = reminderId && executionMode === "turn" ? `/reminders/${encodeURIComponent(reminderId)}` : null;
-      return { ...spend, kind: "task", private: !reminderId, title, href };
+      // An event handler has no execution mode and no page of its own.
+      const href = task && executionMode === "turn" ? `/reminders/${encodeURIComponent(task)}` : null;
+      return { ...spend, kind: "task", private: !task, title, href };
     }
     if (channelId === UNATTRIBUTED_CHARGE_CHANNEL) return { ...spend, kind: "other", private: false, title: null, href: null };
     const hidden = chatType === "p2p" && (!mine || sharedRoom);
-    // Each member has one web conversation per team, at /chat.
-    const open = !hidden && platform === "web" && member && channelId === webThreadId(member.id);
+    // Only the main chat opens at /chat.
+    const thread = platform === "web" && parseWebThreadId(channelId);
+    const open = !hidden && thread && member && thread.memberId === member.id && !thread.conversation;
     return { ...spend, kind: "chat", private: hidden, title: null, href: open ? "/chat" : null };
   });
 }
 
-/** When the member starts work, over the last 30 days whatever the selected range. Scheduled runs start on their own. */
+/** When the member starts work, over the last 30 days whatever the selected range. Automations start on their own. */
 async function readWorkingHours(actor: OrgActor, now: Date) {
   const timeZone = await memberTimeZone(actor.organizationId, actor.userId);
   const from = new Date(utcDay(now) - 29 * DAY_MS);

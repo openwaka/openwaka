@@ -5,6 +5,8 @@ import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 
 import {
   fetchBrowserSignIns,
+  fetchEventDestinations,
+  fetchEventHandlers,
   fetchOrgActivity,
   fetchOrgBilling,
   fetchOrgBillingBalance,
@@ -12,10 +14,14 @@ import {
   fetchOrgGoal,
   fetchOrgGoals,
   fetchOrgReminder,
+  fetchReminderRoom,
   reminderDetailUrl,
+  reminderRoomUrl,
   fetchOrgSetup,
   fetchOrgSkill,
   fetchOrgSkillCommands,
+  fetchSkillSubmission,
+  fetchSkillSubmissions,
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
@@ -78,12 +84,18 @@ export const orgResources = {
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
   activity: (orgId: string) => api(`${base(orgId)}/activity`, () => fetchOrgActivity(orgId)),
+  eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
+  eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
   goals: (orgId: string) => api(`${base(orgId)}/goals`, () => fetchOrgGoals(orgId)),
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
+  reminderRoom: (orgId: string, reminderId: string) => api(reminderRoomUrl(orgId, reminderId), () => fetchReminderRoom(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
   skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),
+  /** Members' drafts waiting for an admin. Admins only. */
+  skillSubmissions: (orgId: string) => api(`${base(orgId)}/skill-submissions`, () => fetchSkillSubmissions(orgId)),
+  skillSubmission: (orgId: string, id: string) => api(`${base(orgId)}/skill-submissions/${encodeURIComponent(id)}`, () => fetchSkillSubmission(orgId, id)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
 };
 
@@ -175,6 +187,18 @@ export function useInvalidateSkills() {
   );
 }
 
+/** After an admin decided on a member's draft: the drafts still waiting, that draft, and the team's skills it may have changed. */
+export function useInvalidateSkillSubmission() {
+  const refresh = useRefreshOrgKey();
+  const invalidateSkills = useInvalidateSkills();
+  return React.useCallback(
+    (orgId: string, submission: { id: string; name: string }) => Promise.all([
+      refresh(orgResources.skillSubmission(orgId, submission.id).key), refresh(orgResources.skillSubmissions(orgId).key), invalidateSkills(orgId, submission.name),
+    ]),
+    [refresh, invalidateSkills],
+  );
+}
+
 /** Skip prefetching recently fetched keys. Mounting the page already triggers a background refresh. */
 const PREFETCH_FRESH_MS = 30_000;
 const lastPrefetch = new Map<string, number>();
@@ -220,6 +244,7 @@ function orgResourcesForHref(href: string, orgId: string | null, role: string | 
   if (path === "/skills") return [orgResources.skills(orgId)];
   if (path === "/activity") return [orgResources.activity(orgId)];
   if (path === "/goals") return [orgResources.goals(orgId)];
+  if (path === "/reminders") return [orgResources.eventHandlers(orgId)];
   const detail = path.match(/^\/(goals|reminders|skills)\/([^/]+)$/);
   if (detail) {
     const id = decodeURIComponent(detail[2]);

@@ -30,7 +30,7 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 - Files you send: photos and documents, with or without a caption.
 - Files Waka sends arrive as attachments.
 - Use the approval buttons or type a button label. For one action, you can also reply in your own words. Only you can answer them, and a button from an older conversation cannot answer a new request.
-- Disconnect: on Chat apps, choose Manage next to Telegram, then Disconnect, and confirm. Scheduled tasks no longer arrive in Telegram.
+- Disconnect: on Chat apps, choose Manage next to Telegram, then Disconnect, and confirm. Automation results no longer arrive in Telegram.
 
 You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
 
@@ -40,7 +40,7 @@ You can also ask in a direct chat to disconnect your own account. After approval
 - One Telegram account belongs to one member at a time. To move it to another member, check both team names and the requesting email in Telegram. Reply `/confirm_move` within five minutes, or `/cancel_move` to cancel. The previous conversation history stays behind. Both commands also work with this bot’s @username. If no move is pending, Waka tells you. If the confirmation expired, start linking again.
 - Voice notes, audio and video are not passed to Waka; send text, a photo or a document instead.
 - Files Waka sends are limited to 25 MB each, and incoming files over 25 MB are not retrieved. Telegram's own limits also apply.
-- A draft shows what Waka is doing and then the reply as it’s written. The final message replaces the draft. Scheduled tasks send only their result. You can add details while Waka works. They can change the reply in progress.
+- A draft shows what Waka is doing and then the reply as it’s written. The final message replaces the draft. Automations send only their result. You can add details while Waka works. They can change the reply in progress.
 - Replies avoid tables and use short paragraphs or numbered lines.
 
 ## Common misconceptions

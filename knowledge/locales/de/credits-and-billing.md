@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 7932be881eef
+source: 41e0302ddc80
 ---
 
 ## Überblick
@@ -13,10 +13,10 @@ Verbraucht wird das Guthaben durch:
 
 - Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, einschließlich der Schritte, die Waka dabei mit seinen Tools ausführt.
 - Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos), zu den tatsächlichen Kosten.
-- Läufe geplanter Aufgaben, persönlich und im Team, genauso wie eine Anfrage im Chat.
+- Läufe von Automatisierungen, persönlich und im Team, genauso wie eine Anfrage im Chat.
 - Wakas eigene [Prüfungen und Vertretungsantworten](proactive-updates.md) in Slack, auch wenn Waka nichts sendet.
 
-[Ereignisaktionen](event-triggers.md) mit einem Skript verbrauchen kein Guthaben.
+Automatisierungen mit einem [Skript](event-triggers.md) verbrauchen kein Guthaben.
 
 Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterhaltungen, großen Dateien oder vielen Schritten. Nur das erste Team, das Sie erstellen, hat Anspruch auf ein Start-Guthaben. Es läuft nie ab und wird in vier Schritten freigeschaltet, standardmäßig insgesamt bis zu 25 US-Dollar:
 
@@ -25,7 +25,7 @@ Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterha
 - Weitere 2,50 US-Dollar, sobald ein Mitglied eine Chat-App verknüpft (WhatsApp, Telegram oder iMessage).
 - Weitere 10 US-Dollar, sobald ein zweites Mitglied dem Team beitritt oder das Team einen kostenpflichtigen Tarif bucht.
 
-Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freigeschalteter Schritt bleibt erhalten, auch wenn Sie Slack oder die Chat-App später trennen oder das Mitglied das Team verlässt. Die Einrichtungsseite zeigt, was jeder Schritt freischaltet, und die Seite Abrechnung die noch offenen Schritte. Ihre Installation kann die Beträge ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
+Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freigeschalteter Schritt bleibt erhalten, auch wenn Sie Slack oder die Chat-App später trennen oder das Mitglied das Team verlässt. Jeder Slack-Workspace, jede Microsoft-Teams-Organisation und jedes Chat-Konto schaltet den jeweiligen Schritt nur einmal frei. Verbinden Sie dasselbe später mit einem anderen Team, gibt es dort kein weiteres Guthaben dafür. Die Einrichtungsseite zeigt, was jeder Schritt freischaltet, und die Seite Abrechnung die noch offenen Schritte. Ihre Installation kann die Beträge ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -40,9 +40,9 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 ## Verwendung
 
-- Öffnen Sie in der Abrechnung den Reiter Nutzung. Er zeigt Credits, Läufe und aktive Tage für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Übersicht teilt den Verbrauch nach Kanal und Modell auf, Aktivität listet die letzten Chats und Aufgaben und Routinen die geplanten Aufgaben. Admins sehen das ganze Team und unter Team den Verbrauch nach Mitglied. Private Chats und Aufgaben anderer erscheinen nie mit Namen. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Name der Aufgabe oder des Modells fehlen.
+- Öffnen Sie in der Abrechnung den Reiter Nutzung. Er zeigt Credits, Läufe und aktive Tage für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Übersicht teilt den Verbrauch nach Kanal und Modell auf, Aktivität listet die letzten Chats und Automatisierungen, und der Reiter Automatisierungen jede, die Credits verbraucht hat. Admins sehen das ganze Team und unter Team den Verbrauch nach Mitglied. Private Chats und Automatisierungen anderer erscheinen nie mit Namen. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Name der Automatisierung oder des Modells fehlen.
 - Ihre eigene Nutzung im aktuellen Team finden Sie im Profil unter Nutzung. Dort sehen Sie auch, zu welchen Stunden Sie arbeiten und welche Modelle verwendet wurden.
-- Fragen Sie Waka in einem verifizierten internen Chat nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben alle privaten Aufgabennamen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.
+- Fragen Sie Waka in einem verifizierten internen Chat nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben die Namen aller privaten Automatisierungen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und Automatisierungen ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.
 - Tarife: Ein Team startet im Tarif Kostenlos. Ein Admin kann auf Team wechseln, das jeden Monat Guthaben hinzufügt. Die Seite Abrechnung listet die Tarifgrößen mit Preisen und monatlichem Guthaben auf. Die Preise gelten in US-Dollar, für Teams in Brasilien in brasilianischen Real.
 - In einem Team im Tarif Kostenlos wird das Monatsguthaben, das Sie auf der Startseite oder der Seite Preise wählen, in der Abrechnung vorausgewählt, sofern es verfügbar ist. Ein Admin kann den lokalen Preis prüfen, die Auswahl ändern und das Upgrade bestätigen. Die Auswahl eines Monatsguthabens allein startet nie ein Abo.
 - Öffnen Sie den Angebotslink in Ihrer E-Mail und melden Sie sich bei Bedarf an. Die Zahlungsseite wendet den Rabatt automatisch an. Prüfen Sie das Team, den Preis für den ersten Monat und den Betrag bei der Verlängerung. Wenn Sie nur einen Code haben, wählen Sie unter „Preise“ die Option „Haben Sie einen Aktionscode?“ oder fügen Sie den Code unter „Abrechnung“ bei den Tarifen ein. Waka prüft ihn während der Eingabe.
@@ -59,8 +59,9 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 - Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt mit einem Hinweis im Chat. Bitten Sie Waka nach dem Aufladen, weiterzumachen. In Teams erhalten Admins im privaten Chat die Schaltfläche **Guthaben aufladen**.
 - Liegt das Guthaben eines Teams bei 0,50 US-Dollar oder darunter und ist das automatische Aufladen per Karte aus, läuft für dieses Team nur eine Anfrage gleichzeitig. Eine zweite Anfrage, die gleichzeitig gestartet wird, bittet Sie, es erneut zu versuchen, sobald die laufende Anfrage beendet ist, oder Guthaben aufzuladen.
-- Geplante Aufgaben, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Aufgabe erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
-- Waka arbeitet wieder, sobald Guthaben aufgeladen wird.
+- Geplante Automatisierungen, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Automatisierung erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
+- Waka arbeitet wieder, sobald Guthaben aufgeladen wird. Setzen Sie pausierte ereignisgesteuerte Automatisierungen fort.
+- Videos und ähnliche Aufgaben reservieren Guthaben, bis sie fertig sind. Die Seite Abrechnung zeigt, wie viel Sie jetzt nutzen können.
 - Solange eine Verlängerungsrechnung des Team-Tarifs unbezahlt ist, gewährt Waka nur eine begrenzte vorübergehende Kulanz (10 % des monatlichen Guthabens des Tarifs, höchstens 25 US-Dollar) für bis zu 7 Tage und zeigt auf der Seite Abrechnung ein Banner mit der Frist. Mit der Zahlung der Rechnung wird das übrige Tarif-Guthaben hinzugefügt und der volle Gültigkeitszeitraum wiederhergestellt. Bleibt sie unbezahlt, verfällt die nicht genutzte Kulanz. Bei einer teilweisen Erstattung oder einer Zahlungsanfechtung ist das verbleibende Guthaben aus dieser Rechnung auf seinen nicht erstatteten, nicht strittigen Anteil begrenzt. Bei einer vollständigen Erstattung, einer vollständigen Zahlungsanfechtung oder einer stornierten oder uneinbringlichen Rechnung entfällt das verbleibende Guthaben.
 - Für die Bitte an einen Admin um Guthaben muss auf der Installation E-Mail eingerichtet sein und mindestens ein Admin eine bestätigte E-Mail-Adresse haben.
 - Ein Team mit einem ausstehenden oder aktiven Stripe-Abonnement oder einer unbezahlten Pix-Upgrade-Rechnung kann nicht gelöscht werden (auch nicht über die Kontolöschung als einziger Admin), bis das Abonnement auf der Seite Abrechnung gekündigt ist. Siehe [Daten und Datenschutz](data-and-privacy.md).
@@ -69,6 +70,6 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 ## Häufige Irrtümer
 
 - „Jedes Mitglied hat eigenes Guthaben.“ Nein. Das Guthaben gehört dem Team, und die Anfragen aller Mitglieder werden daraus bezahlt.
-- „Nur Chat-Nachrichten kosten Guthaben.“ Läufe geplanter Aufgaben und kostenpflichtige AIsa-Aufrufe verbrauchen ebenfalls Guthaben.
+- „Nur Chat-Nachrichten kosten Guthaben.“ Die meisten Automatisierungen und kostenpflichtige AIsa-Aufrufe verbrauchen ebenfalls Guthaben.
 - „Mitglieder können Guthaben aufladen.“ Nur Admins ändern den Tarif oder laden Guthaben auf. Mitglieder können auf der Seite Abrechnung oder im Chat einen Admin fragen.
 - „Waka kann für mich Guthaben aufladen.“ Nein. Guthaben lädt ein Admin auf der Seite Abrechnung auf.

@@ -8,6 +8,7 @@ import { requestTeamsConsent } from "./teams-consent";
 import { teamsHandle, teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
 import { teamsDownloadCard } from "./teams-download";
 import { connectorFetch } from "./teams-messaging";
+import { patientTeamsCheck } from "./teams-channel-members";
 import { scheduledTeamsPrincipal, teamsDestination, teamsRun, markTeamsDeliveryUnknown } from "./teams-scheduled";
 import { requireMember, type MemberAuth } from "./tool-support";
 
@@ -70,7 +71,7 @@ export async function deliverTeamsFile(auth: MemberAuth, file: File, signal: Abo
   const scheduled = scheduledTeamsPrincipal(principal);
   async function recipient() {
     signal.throwIfAborted();
-    if (scheduled) return teamsRun(principal, signal);
+    if (scheduled) return (await patientTeamsCheck(() => teamsRun(principal, signal), signal)).value;
     const { orgId, userId, memberId } = await requireMember(auth);
     if (!userId || !memberId) return;
     const room = await verifiedTeamsConversation(orgId, userId, attrs, signal);

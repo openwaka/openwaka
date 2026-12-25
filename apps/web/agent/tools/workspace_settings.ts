@@ -43,9 +43,10 @@ const FIELDS = {
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
   get_teams_settings: [], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
+  submit_team_skill: ["path"], list_skill_submissions: ["submission"], review_skill_submission: ["submission", "decision", "reason"],
 } as const;
 type Action = keyof typeof FIELDS;
-const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "get_teams_settings"]);
+const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
 
 const inputSchema = z.object({
   action: z.enum(Object.keys(FIELDS) as [Action, ...Action[]]),
@@ -58,7 +59,7 @@ const inputSchema = z.object({
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
-  skill: z.string().optional().describe("Exact skill name from get_settings."),
+  skill: z.string().optional().describe("toggle_managed_skill, toggle_team_skill: exact name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   api: z.string().optional().describe("manage_custom_api: exact current name."),
   newName: z.string().optional().describe("manage_mcp_server, manage_custom_api: rename it."),
@@ -69,6 +70,10 @@ const inputSchema = z.object({
   channel: z.string().optional().describe("set_teams_channel_model: channel name."),
   teamsTeam: z.string().optional().describe("set_teams_channel_model: the channel's Teams team, when several have that channel."),
   teamsAccess: z.enum(["allow", "block"]).nullable().optional().describe("set_teams_access: once anyone is allowed, only allowed people and admins can use Waka in Teams. Neither list affects admins. Null removes them from both lists."),
+  path: z.string().optional().describe("submit_team_skill: folder of the draft, with SKILL.md at its top."),
+  submission: z.string().optional().describe("list_skill_submissions, review_skill_submission: an ID from list_skill_submissions. Listing with it returns that draft in full."),
+  decision: z.enum(["publish", "return"]).optional().describe("review_skill_submission."),
+  reason: z.string().optional().describe("review_skill_submission: why it is returned, in the admin's words."),
   language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
 }).strict();
 export type Input = z.infer<typeof inputSchema>;
@@ -89,6 +94,7 @@ function requireAdmin(actor: Actor) {
 // The MCP client takes about half a second to load. Loaded with this file, it would delay the first turn on every new server.
 const mcpServers = () => import("../../lib/api/mcp-servers");
 const teamsChanges = () => import("../lib/teams-settings-changes");
+const skillChanges = () => import("../lib/skill-submission-changes");
 // Better Auth is heavy and only the team's profile and invitations need it.
 const teamApi = () => import("../../lib/api/team-api");
 
@@ -161,18 +167,18 @@ async function testServer(actor: Actor, input: Input) {
 type Labels = typeof SETTINGS_LABELS["en"];
 export type Change = {
   heading: Parameters<typeof settingsPrompt>[0];
-  lines: (labels: Labels, locale: Locale) => Parameters<typeof settingsPrompt>[1];
+  lines: (labels: Labels, locale: Locale, channel: string) => Parameters<typeof settingsPrompt>[1];
   /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
   pin: unknown[];
   apply: () => Promise<Record<string, unknown>>;
 };
 
-type PlanContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
+export type PlanContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 
 /** A workspace image in the form the page saves. The page shrinks it in the browser, here the model makes a small copy first. */
 async function picture(path: string, ctx: PlanContext) {
   const sandbox = await ctx.getSandbox();
-  const file = await resolveChatFile(sandbox, path, await workspaceDirectory(ctx), ctx.abortSignal);
+  const file = await resolveChatFile(sandbox, path, await workspaceDirectory(ctx), ctx.abortSignal, !!ctx.session.auth.current?.attributes.webAudience);
   const { filename, data, mimeType } = await workspaceUpload(sandbox, file, ctx.abortSignal);
   return { filename, logo: `data:${mimeType};base64,${data.toString("base64")}` };
 }
@@ -504,6 +510,8 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
     case "turn_off_invite_link": return turnOffInviteLink(actor);
     case "set_teams_channel_model": requireAdmin(actor); return (await teamsChanges()).changeTeamsModel(actor, input);
     case "set_teams_access": requireAdmin(actor); return (await teamsChanges()).changeTeamsAccess(actor, input);
+    case "submit_team_skill": return (await skillChanges()).submitSkill(actor, input, ctx);
+    case "review_skill_submission": return (await skillChanges()).reviewSkill(actor, input);
     case "request_credits": return askForCredits(actor);
     default: throw new Error("This action changes nothing.");
   }
@@ -512,10 +520,10 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
 export const workspaceSettings = defineTool({
-  description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
+  description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins), submit_team_skill (a member sends a skill draft to the admins to publish for the whole team), list_skill_submissions (own drafts and their outcome; admins also see those waiting for them). " +
     "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
-    "get_teams_settings, set_teams_channel_model, set_teams_access. " +
+    "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
     "Change something only when explicitly asked; the requester confirms every change. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
@@ -527,7 +535,8 @@ export const workspaceSettings = defineTool({
     const actor = await settingsActor(session.auth);
     const change = await plan(actor, input, ctx);
     const locale = input.language ?? await memberLocale(actor.userId);
-    return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale), locale, session.auth.current!.authenticator) };
+    const channel = session.auth.current!.authenticator;
+    return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };
   }),
   async execute(value, ctx) {
     if (ctx.session.schedule) throw new Error("Settings can only be used in a verified internal chat.");
@@ -536,6 +545,7 @@ export const workspaceSettings = defineTool({
     if (input.action === "get_settings") return readSettings(actor);
     if (input.action === "test_mcp_server") return testServer(actor, input);
     if (input.action === "list_invitations") return listInvitations(actor);
+    if (input.action === "list_skill_submissions") return (await skillChanges()).listSkillSubmissions(actor, input);
     if (input.action === "get_teams_settings") {
       requireAdmin(actor);
       return (await teamsChanges()).teamsSettings(actor);

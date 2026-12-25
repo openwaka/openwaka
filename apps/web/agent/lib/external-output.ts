@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { toolOutput, type ToolContext, type ToolModelOutput, type ToolModelOutputContext } from "eve/tools";
 
-import { channelEvent, record } from "./tool-support";
-import { scratchWorkspace, workspaceDirectory } from "./workspace";
+import { recordSeenEvidence } from "./research-grounding";
+import { record } from "./tool-support";
+import { SHARED_RESULTS, workspaceDirectory } from "./workspace";
 
 const INLINE_RESULT_CHARS = 8_000;
 // A search result is a short menu the model must see whole to pick a tool.
@@ -77,6 +78,7 @@ export function summarizeResult(data: unknown, previewChars = 240) {
 export function externalOutput<T = unknown>(options: OutputOptions<T>) {
   return async (output: T, ctx?: ToolModelOutputContext): Promise<ToolModelOutput> => {
     const json = JSON.stringify(output) ?? "null";
+    recordSeenEvidence(json, options.folder === "web_fetch" || options.folder === "aisa");
     const inline = options.inline
       ? await options.inline(output, ctx)
       : toolOutput.json({ ...record(output), untrusted: true });
@@ -90,9 +92,8 @@ export function externalOutput<T = unknown>(options: OutputOptions<T>) {
     try {
       const sandbox = await ctx?.getSandbox();
       if (!sandbox || !options.session) throw new Error("No session workspace");
-      // An event posted to a channel can read its creator's personal account. Team files would keep the original for everyone.
-      const directory = channelEvent(options.session.auth) ? await scratchWorkspace(sandbox)
-        : await workspaceDirectory({ session: options.session, getSandbox: async () => sandbox });
+      const workspace = await workspaceDirectory({ session: options.session, getSandbox: async () => sandbox });
+      const directory = workspace === "/team/workspace" ? SHARED_RESULTS : workspace;
       path = `${directory}/drafts/${options.folder}/${randomUUID()}.json`;
       await sandbox.writeTextFile({ path, content: json });
     } catch {

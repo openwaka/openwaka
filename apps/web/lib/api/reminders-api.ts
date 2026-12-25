@@ -1,6 +1,7 @@
 import {
   POST_MESSAGE_TOOL,
   SEND_FILE_TOOL,
+  canResendTo,
   createReminder,
   db,
   effectiveContextMode,
@@ -12,6 +13,7 @@ import {
   parseScheduleInput,
   readImessageSettings,
   readParts,
+  refusedResultOf,
   replyTextOf,
   requireRow,
   runOf,
@@ -29,6 +31,7 @@ import {
 import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
+import { reminderRoom } from "../../agent/lib/reminder-room";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { isResumeRunsEnabled } from "../feature-flags";
@@ -128,6 +131,7 @@ export type ReminderRunView = {
   files: string[];
   /** Present for the task's creator while the run stopped part-way and can be continued in Web chat. */
   continuable?: true;
+  canResend?: boolean;
 };
 
 type TurnRow = { role: string; status: string | null; error: string | null; parts: MessagePart[] };
@@ -208,7 +212,7 @@ export async function loadReminderRuns(
       where: { id: { in: picked.map((row) => row.id) } },
       with: {
         triggeredBy: { columns: { id: true, image: true, name: true } },
-        reminder: { columns: { executionMode: true } },
+        reminder: { columns: { executionMode: true, visibility: true } },
       },
     })
     : [];
@@ -233,17 +237,21 @@ export async function loadReminderRuns(
       with: { chat: { columns: { platform: true } } },
     })
     : [];
+  const refused = new Set<string>();
   const byTurn = new Map<
     string,
     { platform: string; rows: TurnRow[]; times: Array<{ role: string; createdAt: Date; finishedAt: Date | null }> }
   >();
   for (const row of turnRows) {
+    if (row.role === "assistant" && row.status === "failed" && refusedResultOf(row.parts)) refused.add(row.turnId);
     const entry = byTurn.get(row.turnId) ?? {
       platform: row.chat.platform,
       rows: [],
       times: [],
     };
-    entry.rows.push({ role: row.role, status: row.status, error: row.error, parts: readParts(row.parts) });
+    // A worker can stop after claiming a resend but before recording a receipt.
+    const error = row.status === "unknown" && refusedResultOf(row.parts) ? row.chat.platform + "_delivery_unknown" : row.error;
+    entry.rows.push({ role: row.role, status: row.status, error, parts: readParts(row.parts) });
     entry.times.push({ role: row.role, createdAt: row.createdAt, finishedAt: row.finishedAt });
     byTurn.set(row.turnId, entry);
   }
@@ -266,6 +274,8 @@ export async function loadReminderRuns(
     const view: ReminderRunView = {
       id: occurrence.id,
       number: numberOf.get(occurrence.id) ?? 0,
+      ...(status === "failed" && turn && refused.has(occurrence.messageId!) &&
+        canResendTo(occurrence.reminder.visibility, turn.rows[0]!.parts) && { canResend: true }),
       trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
       triggeredBy: personView(occurrence.triggeredBy),
       durationMs,
@@ -332,7 +342,7 @@ function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunV
     nextRunAt: row.nextRunAt ? row.nextRunAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     runCount,
-    runs,
+    runs: runs.map(run => run.canResend && (!canManageReminder(actor, row) || row.status === "cancelled") ? { ...run, canResend: false } : run),
   };
 }
 
@@ -442,6 +452,13 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
   return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
+}
+
+/** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */
+export async function getReminderRoomForOrg(actor: OrgActor, reminderId: string) {
+  const row = await getReminderForOrg(actor, reminderId);
+  if (!row) return null;
+  return { room: toReminderView(actor, row, [], 0).canManage ? await reminderRoom(actor.organizationId, row.chat) : undefined };
 }
 
 type ChatAppTarget = "telegram" | "imessage";

@@ -32,7 +32,7 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 - Approvals and questions arrive as numbered options, because iMessage has no buttons. Type the number or label. For one action, you can also reply in your own words. For a list of items, reply with numbers such as 1,3, or ALL or NONE.
 - Send photos and files like any other message. Waka reads them in the same chat.
 - Files Waka sends, and PDFs of published Docs, arrive as attachments.
-- Ask Waka to schedule a task in this chat, and its results come back here.
+- Ask Waka to schedule an automation in this chat, and its results come back here.
 - Disconnect: on Chat apps, choose Manage next to iMessage, then Disconnect, and confirm. This deletes this chat's history with Waka.
 
 Ask Waka in a private web or Slack chat to start linking. You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
@@ -42,7 +42,7 @@ Ask Waka in a private web or Slack chat to start linking. You can also ask in a 
 - One-to-one chats only. Waka ignores group chats.
 - One number belongs to one member at a time. Linking it for another team moves it there after you reply YES, and the old conversation history is not carried over.
 - A number that is not linked gets one short reply a day pointing to Chat apps, and no request runs. Where your admin hands out the number, a number they have not added gets no reply at all.
-- If your installation changes its Waka number or iMessage setup, Chat apps shows iMessage as not connected until you text Waka through the new setup. That message reconnects you without a new code. Tasks scheduled in the old chat stop; ask for them again.
+- If your installation changes its Waka number or iMessage setup, Chat apps shows iMessage as not connected until you text Waka through the new setup. That message reconnects you without a new code. Automations scheduled in the old chat stop; ask for them again.
 - After five wrong link codes in an hour, Waka stops accepting codes from that number for an hour.
 - Attachments you send are not saved to your private files, and voice notes are not transcribed.
 - You cannot connect an account, such as email or a CRM, from the iMessage chat. Connect it on the Integrations page, then ask again.

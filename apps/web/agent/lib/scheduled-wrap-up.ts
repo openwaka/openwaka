@@ -1,7 +1,7 @@
 import { usage } from "eve/events";
 import { defineHarness } from "eve/experimental/harness";
 
-import { isSlackGoalWake } from "./slack-auth";
+import { isGoalWake } from "./goal-auth";
 import { currentTurnMark, readTurnLimits, restoreTurnMark, saveBeforeLimit, turnLimitReached, turnMark } from "./turn-limits";
 
 const limits = readTurnLimits(process.env);
@@ -71,16 +71,16 @@ export const scheduledWrapUp = defineHarness({
   async selectTools(ctx, below) {
     const tools = await below();
     if (!wrappingUp()) return tools;
-    const kept = isSlackGoalWake(ctx.session.auth.current) ? GOAL_WRAP_UP_TOOLS : WRAP_UP_TOOLS;
+    const kept = isGoalWake(ctx.session.auth.current) ? GOAL_WRAP_UP_TOOLS : WRAP_UP_TOOLS;
     return Object.fromEntries(Object.entries(tools).filter(([name]) => kept.has(name)));
   },
   async request(ctx, below) {
     const request = await below();
     if (ctx.purpose === "turn" && wrappingUp()) {
-      ctx.announce({ key: "waka.scheduled-wrap-up", kind: "context.instruction", value: ctx.turn?.id ?? "wrap-up", render: () => ctx.session.parent ? REPORT_NOTE : isSlackGoalWake(ctx.session.auth.current) ? GOAL_NOTE : NOTE });
+      ctx.announce({ key: "waka.scheduled-wrap-up", kind: "context.instruction", value: ctx.turn?.id ?? "wrap-up", render: () => ctx.session.parent ? REPORT_NOTE : isGoalWake(ctx.session.auth.current) ? GOAL_NOTE : NOTE });
     }
     const mark = currentTurnMark();
-    if (ctx.purpose === "turn" && !ctx.session.parent && mark && !isSlackGoalWake(ctx.session.auth.current) && saveBeforeLimit(limits.minutes, mark, Date.now())) {
+    if (ctx.purpose === "turn" && !ctx.session.parent && mark && !isGoalWake(ctx.session.auth.current) && saveBeforeLimit(limits.minutes, mark, Date.now())) {
       ctx.announce({ key: "waka.scheduled-save", kind: "context.instruction", value: String(mark.activeSinceMs), render: () => SAVE });
     }
     return request;

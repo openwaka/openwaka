@@ -4,11 +4,12 @@ import {
   ensureChat,
   fileScopePrefix,
   readParts,
+  refusedResultOf,
   scheduledTriggerOf,
   requireRow,
   sha256Hex,
   tables,
-  webThreadId,
+  webConversationThreadId, webThreadId,
 } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -89,7 +90,7 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
     title: "Stock check", instruction: "Check inventory.", kind: "interval", everyMinutes: 60,
   }, approvedCtx);
   assert.ok("task" in created);
-  assert.equal(created.task.destination, "creator's Web chat");
+  assert.equal(created.task.destination, "Private Web chat with Waka");
   assert.equal(created.task.visibility, "personal");
   const list = async () => {
     const listed = await tools.list_scheduled_tasks.execute({}, toolCtx);
@@ -99,6 +100,13 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
   assert.deepEqual((await list()).map((task) => task.id), [created.task.id]);
   await tools.update_scheduled_task.execute({ id: created.task.id, status: "paused" }, toolCtx);
   assert.equal((await list())[0].status, "paused");
+  const update = tools.update_scheduled_task.approval;
+  assert.ok(update && "request" in update && typeof update.request === "function" && update.prompt);
+  const input = { id: created.task.id, status: "active" as const };
+  assert.equal(await update.request({ toolInput: input, session, callId: "resume" } as never), "user-approval");
+  const resume = update.prompt({ input, callId: "resume", toolName: "update_scheduled_task" });
+  assert.match(resume, /Próxima execução: .*\d\d:\d\d.*UTC/);
+  assert.match(resume, /Destino: .*Waka.*web/);
   await tools.cancel_scheduled_task.execute({ id: created.task.id }, toolCtx);
   assert.deepEqual(await list(), []);
 });
@@ -174,7 +182,7 @@ test("a due task runs with web-only configuration, appends an assistant reply an
   await settleWebScheduledRun(sent.auth, null, "Inventory is **ready**.", append);
   assert.equal(messages.length, 1);
   assert.equal(messages[0].threadId, threadId);
-  assert.equal(messages[0].heading, "Tarefa agendada “Stock <check>”");
+  assert.equal(messages[0].heading, "Automação “Stock <check>”");
   assert.equal(messages[0].text, "Inventory is **ready**.");
   const segment = await row();
   assert.equal(segment.status, "done");
@@ -239,7 +247,7 @@ test("reported task coverage survives delivery, retries and repeated settlement"
     const anchor = await db.query.message.findFirst({ where: { id: segment.turnId } }).then(requireRow);
     assert.equal(scheduledTriggerOf(readParts(anchor.parts))?.taskOutcome, outcome);
     assert.equal(segment.status, "done");
-    assert.equal(posted.mock.calls.at(-1)?.arguments[0].text, text || "Não consegui verificar tudo o que a tarefa pediu.");
+    assert.equal(posted.mock.calls.at(-1)?.arguments[0].text, text || "Não consegui verificar tudo o que a automação pediu.");
     assert.doesNotMatch(JSON.stringify([segment.parts, anchor.parts]), /Private diagnostic/);
   }
   assert.equal(posted.mock.callCount(), 4);
@@ -271,7 +279,7 @@ test("web sends one localized failure notice per occurrence, even when the first
   await settleWebScheduledRun(limited.sent.auth, "SESSION_USAGE_LIMIT_REACHED", "", async ({ text }) => { notices.push(text); });
   assert.equal((await limited.row()).error, "turn_limit_reached");
   assert.deepEqual(notices, [
-    "A tarefa “Stock <check>” atingiu o limite de uso desta execução. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.",
+    "A automação “Stock <check>” atingiu o limite de uso desta execução. Divida a automação em etapas menores ou peça a um administrador para aumentar o limite.",
   ]);
 
   const failedTurn = await dueRun();
@@ -283,21 +291,22 @@ test("web sends one localized failure notice per occurrence, even when the first
   const [notice] = append.mock.calls.map((call) => call.arguments[0] as { link?: { label: string; path: string; hint?: string } });
   assert.match(notice.link!.path, /^\/reminders\/\S+\?tab=runs&run=\S+$/);
   assert.deepEqual(append.mock.calls.map((call) => call.arguments[0]), [{
-    id, threadId, link: { label: "Ver esta execução", path: notice.link!.path }, text: "A tarefa “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
+    id, threadId, link: { label: "Ver esta execução", path: notice.link!.path }, text: "A automação “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
   }]);
   assert.equal((await failedTurn.row()).status, "failed");
   assert.equal((await failedTurn.row()).error, "credits_exhausted");
 
   const failedWrite = await dueRun();
-  const write = t.mock.fn(async (_message: { text: string }) => { throw new Error("history unavailable"); });
-  t.mock.method(console, "warn", () => {});
+  const write = t.mock.fn(async (_message: { id: string; text: string }) => {
+    if (write.mock.callCount() === 0) throw new Error("history unavailable");
+  });
   await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write, [{ callId: "send", filename: "data.csv" }]);
   assert.deepEqual(readParts((await failedWrite.row()).parts), []);
-  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), [
-    "Result", "A Waka não conseguiu enviar o resultado da tarefa “Stock <check>”. Tente novamente ou verifique a tarefa.",
-  ]);
-  assert.equal((await failedWrite.row()).status, "failed");
-  assert.equal((await failedWrite.row()).error, "web_send_failed");
+  const failed = await failedWrite.row();
+  assert.deepEqual([failed.status, failed.error, refusedResultOf(failed.parts)], ["failed", "web_send_failed", "Result"]);
+  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].id), [failed.id, failed.id + "-notice"],
+    "the notice must not take the message ID that a later attempt writes");
+  assert.match(write.mock.calls[1]!.arguments[0].text, /salvou o resultado/);
 });
 
 test("a configured Resend sender emails a localized notice and link after the result is written", async (t) => {
@@ -308,7 +317,7 @@ test("a configured Resend sender emails a localized notice and link after the re
     assert.equal(url, "https://api.resend.com/emails");
     const payload = JSON.parse(String(init.body));
     assert.deepEqual(payload.to, [email]);
-    assert.equal(payload.subject, "Sua tarefa agendada “Stock <check>” tem um novo resultado");
+    assert.equal(payload.subject, "Sua automação “Stock <check>” tem um novo resultado");
     assert.match(payload.text, /https:\/\/waka\.example\.test\/chat/);
     assert.match(payload.html, /Stock &lt;check&gt;/);
     return Response.json({ id: "test-email" });
@@ -321,6 +330,31 @@ test("a configured Resend sender emails a localized notice and link after the re
   assert.equal(fetch.mock.callCount(), 1);
   assert.ifError(fetch.mock.calls[0].error);
   assert.equal((await row()).status, "done");
+});
+
+test("both emails call the run an automation in every language, never a scheduled task", async (t) => {
+  t.mock.property(process, "env", {
+    ...process.env, RESEND_API_KEY: "test-key", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+  });
+  const emails: { subject: string; text: string; html: string }[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    emails.push(JSON.parse(String(init.body)));
+    return Response.json({ id: "test-email" });
+  });
+  const setLocale = (locale: string) => db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+  t.after(() => setLocale("pt-BR"));
+  for (const [locale, done, failed] of [
+    ["en", "Your automation “Stock <check>” has a new result", "Your automation “Stock <check>” did not finish"],
+    ["zh", "你的自动任务「Stock <check>」有新结果", "你的自动任务「Stock <check>」未能完成"],
+    ["pt-BR", "Sua automação “Stock <check>” tem um novo resultado", "Sua automação “Stock <check>” não foi concluída"],
+    ["de", "Ihre Automatisierung „Stock <check>“ hat ein neues Ergebnis", "Ihre Automatisierung „Stock <check>“ wurde nicht abgeschlossen"],
+  ]) {
+    await setLocale(locale);
+    for (const error of [null, "eve_turn_failed"]) await settleWebScheduledRun((await dueRun()).sent.auth, error, "Inventory is ready.", async () => {});
+    const sent = emails.splice(0);
+    assert.deepEqual(sent.map(({ subject }) => subject), [done, failed]);
+    for (const { text, html } of sent) assert.doesNotMatch(text + html, /scheduled task|定时任务|tarefa|Aufgabe/i, locale);
+  }
 });
 
 test("the email about a result with a gap opens the run", async (t) => {
@@ -441,6 +475,9 @@ test("only the creator can resume the original occurrence and the next slot stil
     await answerScheduledBudget(cardId, "stop-here", { ...sender, ...other });
   }
   await answerScheduledBudget(cardId, "approve", sender);
+  const goalThread = webConversationThreadId(identity.memberId, "goal-" + randomUUID());
+  await answerScheduledBudget(cardId, "continue", { ...sender, threadId: goalThread });
+  await privateChatInput(memberAuth("waka-web", identity, { webThreadId: goalThread }), "1");
   assert.equal(respond.mock.callCount(), 0);
   await answerScheduledBudget(cardId, "continue", sender);
   assert.deepEqual(respond.mock.calls[0].arguments, [session.id, [{ interactionId: id, optionId: "approve", text: "continue" }], { auth: first.auth }]);

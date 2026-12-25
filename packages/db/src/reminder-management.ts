@@ -284,24 +284,31 @@ export async function assertLockedReminderUpdateAllowed(
   }
 }
 
+export async function lockedRunTask(tx: Database, actor: ReminderActor, id: string) {
+  // Wait for edits first, then evaluate both reuse and insertion against current permissions.
+  await tx.execute(sql`
+    SELECT id FROM reminder WHERE id = ${id} FOR NO KEY UPDATE
+  `);
+  const requester = actor.userId === null ? actor : await tx.query.member.findFirst({
+    where: { organizationId: actor.organizationId, userId: actor.userId },
+    columns: { organizationId: true, userId: true, role: true },
+  });
+  if (!requester) return { ok: false as const, error: "not_found" as const };
+  const current = await tx.query.reminder.findFirst({
+    where: { id, ...visibleReminderWhere(requester) },
+    with: { chat: { columns: destinationSelect } },
+  });
+  if (!current) return { ok: false as const, error: "not_found" as const };
+  if (!canManageReminder(requester, current)) return { ok: false as const, error: "forbidden" as const };
+  return { ok: true as const, current };
+}
+
 export async function runReminderNow(actor: ReminderActor, existing: ManagedReminder | null) {
   if (!existing) return { ok: false as const, error: "not_found" as const };
   return transaction(async (tx) => {
-    // Wait for edits first, then evaluate both reuse and insertion against current permissions.
-    await tx.execute(sql`
-      SELECT id FROM reminder WHERE id = ${existing.id} FOR NO KEY UPDATE
-    `);
-    const requester = actor.userId === null ? actor : await tx.query.member.findFirst({
-      where: { organizationId: actor.organizationId, userId: actor.userId },
-      columns: { organizationId: true, userId: true, role: true },
-    });
-    if (!requester) return { ok: false as const, error: "not_found" as const };
-    const current = await tx.query.reminder.findFirst({
-      where: { id: existing.id, ...visibleReminderWhere(requester) },
-      with: { chat: { columns: destinationSelect } },
-    });
-    if (!current) return { ok: false as const, error: "not_found" as const };
-    if (!canManageReminder(requester, current)) return { ok: false as const, error: "forbidden" as const };
+    const checked = await lockedRunTask(tx, actor, existing.id);
+    if (!checked.ok) return checked;
+    const { current } = checked;
     if (isPrivateChatTask(current)) return { ok: false as const, error: "private_chat_task" as const };
     if (current.status !== "active") return { ok: false as const, error: "not_runnable" as const };
     const channelError = await reminderChannelError({

@@ -44,7 +44,7 @@ test("templates: public browsing, filtering and returning from sign-in to setup"
   await button(page, "Skip this tool").click();
   await link(page, "Connect GitHub").waitFor();
   await button(page, "Skip this tool").click();
-  await button(page, "Set up task").click();
+  await button(page, "Set up automation").click();
   await link(page, "Continue in Web chat").waitFor();
   await page.goto("/templates/weekly-shipping-summary");
   await link(page, "Install").click();
@@ -58,10 +58,10 @@ async function checkInboxSetup(t, base) {
   const page = await t.page(user, { viewport: { width: 1280, height: 900 } });
   await page.goto(base + "/reminders");
   t.assert.equal(await link(page, "Browse templates").getAttribute("href"), "/templates");
-  await page.getByText("No scheduled tasks yet").waitFor();
+  await page.getByText("No automations yet").waitFor();
   const dialog = page.getByRole("dialog");
   const tab = name => dialog.getByRole("tab", { name, exact: true }).click();
-  const open = () => button(page, "New task").first().click();
+  const open = () => button(page, "New automation").first().click();
   await open();
   await dialog.getByLabel("Title").fill("Draft");
   await tab("Templates");
@@ -78,7 +78,7 @@ async function checkInboxSetup(t, base) {
   t.assert.equal(await link(dialog, "Connect Gmail").getAttribute("href"), "/connector/gmail");
   await shot(t, page, "04-connect", "Connect a recommended account in another tab or skip it.");
   await button(dialog, "Skip this tool").click();
-  await button(dialog, "Set up task").click();
+  await button(dialog, "Set up automation").click();
   await dialog.getByText("Setup started").waitFor();
   await shot(t, page, "05-started", "Setup is ready to continue in chat. No task has been scheduled yet.");
   await button(dialog, "Done").click();
@@ -193,7 +193,7 @@ test("templates: preserve custom drafts, rerun setup and create a team task only
     const page = await t.page(user);
     await page.goto(web.url + "/templates/weekly-market-watch");
     await link(page, "Install").click();
-    await button(page, "Set up task").click();
+    await button(page, "Set up automation").click();
     await link(page, "Continue in Web chat").click();
     const input = page.getByRole("textbox", { name: "Message Waka" });
     await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
@@ -217,7 +217,7 @@ test("templates: preserve custom drafts, rerun setup and create a team task only
     t.assert.equal(saved[0].schedule.kind, "weekly");
     await page.goto(web.url + "/reminders");
     await button(page, "Open " + title).waitFor();
-    await shot(t, page, "10-scheduled", "The approved weekly task is now in Scheduled tasks.");
+    await shot(t, page, "10-scheduled", "The approved weekly automation is now in Automations.");
     t.assert.deepEqual(page.errors, []);
   } finally {
     await web?.stop();

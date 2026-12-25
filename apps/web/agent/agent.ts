@@ -5,6 +5,7 @@ import { defineDynamic } from "eve/models";
 import { approvalNote } from "./lib/approval-note";
 import { compactionThreshold } from "./lib/compaction";
 import { modelSelection, resolveTurnModel, statedContextWindow, turnModel } from "./lib/model-selection";
+import { researchGrounding } from "./lib/research-grounding";
 import { scheduledWrapUp } from "./lib/scheduled-wrap-up";
 import { readSessionUsdLimit, sessionUsageReached } from "./lib/session-usage";
 import { currentTurnMark, readTurnLimits, turnMustStop } from "./lib/turn-limits";
@@ -26,10 +27,12 @@ export default defineAgent({
     const decision = await resolveTurnModel(ctx, process.env);
     const turnId = ctx.turn?.id;
     if (turnId && turnModel.get()?.turnId !== turnId) turnModel.update(() => ({ ...decision, turnId }));
-    return modelSelection(process.env, decision);
+    const run = ctx.session.auth.current?.attributes;
+    // A goal's checks are further apart and share little with other runs.
+    return modelSelection(process.env, decision, !!run?.scheduledOccurrenceId && !run.goalId);
   }),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
-  experimental: { harness: defineHarness([approvalNote, scheduledWrapUp]) },
+  experimental: { harness: defineHarness([approvalNote, scheduledWrapUp, researchGrounding]) },
   limits: {
     sessionUsage: (usage) =>
       sessionUsageReached(sessionUsdLimit, usage) || turnMustStop(turnLimits, currentTurnMark(), usage, Date.now()),

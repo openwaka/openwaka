@@ -29,11 +29,11 @@ after(async () => {
 });
 
 /** A fresh web member, so each test counts only its own tasks. */
-async function member() {
+async function member(timeZone = "UTC") {
   const userId = randomUUID();
   const memberId = randomUUID();
   users.push(userId);
-  await db.insert(tables.user).values({ id: userId, name: "Follow-up member", email: `${userId}@example.test`, locale: "en", timeZone: "UTC" });
+  await db.insert(tables.user).values({ id: userId, name: "Follow-up member", email: `${userId}@example.test`, locale: "en", timeZone });
   await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
   const threadId = webThreadId(memberId);
   const chatId = (await ensureChat({ platform: "web", channelId: threadId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" })).id;
@@ -118,6 +118,44 @@ test("schedule_task states its length limits up front and names the field that i
     { type: "denied", reason: "Provide a title up to 60 characters (this one has 61)." });
 });
 
+for (const late of [true, false]) test(`Monday in New York, approval ${late ? "after" : "before"} the slot`, async t => {
+  const who = await member("America/New_York");
+  const shown = new Date("2027-03-08T14:00:00Z");
+  const due = late ? new Date("2027-03-15T13:00:00Z") : shown;
+  // Eve rebuilds dynamic tools on approval, preserving only memoized values.
+  const values = new Map<string, unknown>();
+  const rebuild = (now: Date) => reminderTools({
+    session: who.session, now,
+    async memo(key: unknown, run: () => unknown) {
+      const id = JSON.stringify(key);
+      if (!values.has(id)) values.set(id, await run());
+      return values.get(id);
+    },
+  } as unknown as DynamicContext);
+  const tools = await rebuild(new Date(shown.getTime() - 600_000));
+  const input = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Weekly", instruction: "Report." };
+  const approval = tools?.schedule_task.approval;
+  assert.ok(approval && "request" in approval && typeof approval.request === "function" && approval.prompt);
+  assert.equal(await approval.request({ toolInput: input, session: who.session } as never), "user-approval");
+  const card = String(await approval.prompt({ input } as never));
+  assert.match(card, /03\/08\/2027.*09:00.*America\/New_York/);
+  t.mock.timers.enable({ apis: ["Date"], now: shown.getTime() + (late ? 300_000 : -300_000) });
+  const resumed = await rebuild(new Date());
+  assert.ok(resumed);
+  const result = await resumed.schedule_task.execute(input, approved(who)) as { task: { id: string; nextRunAt: string }; note?: string };
+  const row = await db.query.reminder.findFirst({ where: { id: result.task.id } }).then(requireRow);
+  assert.equal(row.nextRunAt?.toISOString(), due.toISOString());
+  if (late) assert.match(result.note ?? "", /moved.*2027-03-15T09:00.*America\/New_York/);
+  else assert.equal(result.note, undefined);
+  assert.match(card, /Destination: .*Web.*Waka/);
+  const sent: string[] = [];
+  const dispatch = (now: Date) => dispatchDueReminders(async job => { sent.push(job.target.chatRowId); }, now, { reminderIds: [row.id] });
+  await dispatch(new Date(due.getTime() - 1));
+  assert.deepEqual(sent, []);
+  await dispatch(due);
+  assert.deepEqual(sent, [who.chatId]);
+});
+
 test("schedule_task approval prompt includes readable recurrence summary before approval", async () => {
   const who = await member();
   const { tools } = await chatTools(who);
@@ -129,7 +167,7 @@ test("schedule_task approval prompt includes readable recurrence summary before 
   } as never));
   assert.match(zhInterval, /安排「整点巡检」吗？/);
   // No clock time: it would move while the card waits, and a typed yes only counts for an unchanged card.
-  assert.match(zhInterval, /每 1 小时 · 首次：批准后 1 小时\n/);
+  assert.match(zhInterval, /每 1 小时 · 首次：批准后 1 小时 \(UTC\)\n发送位置：Waka 网页私聊/);
   assert.doesNotMatch(zhInterval, /接着原对话运行|每次独立运行|WhatsApp ·|Slack ·|Telegram ·|Web chat ·/);
 
   const zhSeparate = String(await approval.prompt({
@@ -142,12 +180,13 @@ test("schedule_task approval prompt includes readable recurrence summary before 
     input: { kind: "interval", everyMinutes: 45, title: "Service check", instruction: "Check service health every 45 minutes." },
   } as never));
   assert.match(enInterval, /Schedule Service check\?/);
-  assert.match(enInterval, /Every 45 min · First run: 45 min after approval\n/);
+  assert.match(enInterval, /Every 45 min · First run: 45 min after approval \(UTC\)\nDestination: Private Web chat with Waka/);
   assert.doesNotMatch(enInterval, /Runs in this chat|Runs separately each time|WhatsApp ·|Slack ·|Telegram ·|Web chat ·/);
 
   const ptInterval = String(await approval.prompt({
     input: { kind: "interval", everyMinutes: 60, title: "Verificação horária", instruction: "Verificar o status do serviço a cada hora." },
   } as never));
+  assert.match(ptInterval, /Destino: Conversa privada com o Waka no Chat na web/);
   assert.match(ptInterval, /Agendar “Verificação horária”\?/);
   assert.match(ptInterval, /A cada 1h · Primeira execução:/);
   assert.doesNotMatch(ptInterval, /Executa nesta conversa|Executa separadamente|WhatsApp ·|Slack ·|Telegram ·|Web chat ·/);
@@ -157,6 +196,18 @@ test("schedule_task approval prompt includes readable recurrence summary before 
   } as never));
   assert.match(zhOnce, /单次 · /);
   assert.doesNotMatch(zhOnce, /接着原对话运行|每次独立运行|WhatsApp ·|Slack ·|Telegram ·|Web chat ·/);
+});
+
+test("the confirmation for an unapproved follow-up includes local time and private destination", async () => {
+  const who = await member("Asia/Tokyo");
+  const { tools, request } = await chatTools(who);
+  const input = once(new Date(Date.now() + DAY));
+  assert.equal(await request(input), "not-applicable");
+  const saved = await tools.schedule_task.execute(input, who.toolCtx);
+  assert.ok("task" in saved);
+  assert.ok(saved.task.nextRunAt?.startsWith(input.at.replace(" ", "T")));
+  assert.match(saved.task.nextRunAt ?? "", /Asia\/Tokyo/);
+  assert.equal(saved.task.destination, "Private Web chat with Waka");
 });
 
 test("a task created in chat reports who created it and where, never its text", async (t) => {
@@ -265,8 +316,12 @@ test("a scheduled run of a personal once task gets only update and cancel for th
   assert.equal(tools.update_scheduled_task?.approval, undefined);
   assert.equal(tools.cancel_scheduled_task?.approval, undefined);
 
+  // Every run lists the same texts, or runs could not share the cached prompt. The tool refuses instead.
   const weekly = await startRun(await member(), { kind: "weekly" });
-  assert.deepEqual(Object.keys(await runTools(weekly)), ["cancel_scheduled_task"]);
+  const weeklyTools = await runTools(weekly);
+  assert.equal(JSON.stringify(weeklyTools), JSON.stringify(tools));
+  assert.doesNotMatch(JSON.stringify(weeklyTools), new RegExp(weekly.reminderId));
+  await assert.rejects(weeklyTools.update_scheduled_task!.execute({ id: weekly.reminderId, schedule: { kind: "once", at: wall(minute(Date.now() + DAY)) } }, weekly.toolCtx), /only move a one-off task/);
   const team = await startRun(await member(), { visibility: "org" });
   assert.equal(await scheduledRunTools(context(team.session)), null);
 });
@@ -330,8 +385,10 @@ test("cancel in a run removes only its own task; a cancelled task is never moved
   assert.equal(cancelled.nextRunAt, null);
   await assert.rejects(tools.update_scheduled_task!.execute({ id: run.reminderId, schedule: { kind: "once", at: wall(later) } }, run.toolCtx));
   assert.equal((await reminderOf(run.reminderId)).status, "cancelled");
-  // The run's task is gone, so a new evaluation of the run gets no task tools.
-  assert.equal(await scheduledRunTools(context(run.session)), null);
+  // The list stays as it was, or the provider would read the whole conversation again. The tools refuse.
+  const after = await runTools(run);
+  assert.deepEqual(Object.keys(after), Object.keys(tools));
+  await assert.rejects(after.cancel_scheduled_task!.execute({ id: run.reminderId }, run.toolCtx), /can no longer be changed/);
 
   // Cancelling from a chat still asks for approval.
   const { tools: chat } = await chatTools(who);

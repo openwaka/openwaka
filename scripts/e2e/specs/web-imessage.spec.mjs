@@ -159,7 +159,8 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     await page.goto(web.url + "/channels");
     // Once set up, iMessage is a personal chat app: each member connects their own number.
     const card = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" });
-    await card.getByRole("button", { name: "Connect", exact: true }).click();
+    // The first visit compiles the page and its API routes.
+    await card.getByRole("button", { name: "Connect", exact: true }).click({ timeout: 60_000 });
     const dialog = page.getByRole("dialog", { name: "iMessage" });
     const open = dialog.getByRole("link", { name: "Open Messages" });
     await open.waitFor();
@@ -372,7 +373,8 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     const page = await t.page(member);
     await page.goto(web.url + "/channels");
     const card = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" });
-    await card.getByRole("button", { name: "Connect", exact: true }).click();
+    // The first visit compiles the page and its API routes.
+    await card.getByRole("button", { name: "Connect", exact: true }).click({ timeout: 60_000 });
     const dialog = page.getByRole("dialog", { name: "iMessage" });
     await dialog.getByText("Text this code from iMessage to the number your admin gave you:").waitFor();
     const code = await dialog.locator("code").textContent();

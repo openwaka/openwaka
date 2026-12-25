@@ -22,7 +22,7 @@ To show figures from a connected account without letting people enter anything, 
 ## Availability and prerequisites
 
 - Sites with sign-in have to be turned on for your team. If Waka says it cannot build one, ask the person who runs your installation.
-- Ask in a direct chat with Waka or in a room only your team can read. Rooms with guests or other companies, scheduled tasks and event handlers cannot create or change these sites.
+- Ask in a direct chat with Waka or in a room only your team can read. Rooms with guests or other companies and automations cannot create or change these sites.
 - The person who created the site and team admins can change, restore, share or delete it, and manage its clients and data in chat.
 
 ## How to use it
@@ -41,7 +41,7 @@ To show figures from a connected account without letting people enter anything, 
 
 **Use the data in chat.** “Which clients have not approved their delivery?” Waka looks it up. It asks for your approval before it changes any data.
 
-**Get messages.** The site can write to the chat where you asked for it, for example when a client approves a delivery. Tell Waka what you want to hear about. To stop the messages, delete the event handler. The site keeps working and you can still change it.
+**Get messages.** The site can write to the chat where you asked for it, for example when a client approves a delivery. Tell Waka what you want to hear about. To stop the messages, delete its automation. The site keeps working and you can still change it.
 
 **Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Waka. Only the site itself goes back. The stored data stays as it is now. This takes up to two minutes.
 

@@ -2,7 +2,7 @@
 id: sites
 title: Websites mit Live-Daten
 summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem verbundenen Konto, wählen Sie die Felder und erfahren Sie, wann Daten aktualisiert werden oder enden.
-source: 8fbe8dc19cf1
+source: 9300f497999b
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 
 - In jedem verifizierten internen Chat kann eine Website die Konten des Teams nutzen, im Direktchat auch Ihre eigenen. Ein Konto, das ein Teammitglied für Sie freigegeben hat, darf nicht auf einer Website erscheinen.
 - Eine neue Website mit Daten aus Ihrem eigenen Konto können zunächst nur Sie und die Team-Admins öffnen. Danach können Sie sie teilen.
-- In externen Slack-Räumen, in Räumen mit Gästen und in geplanten Aufgaben lassen sich Live-Daten weder hinzufügen noch ändern. Eine geplante Aufgabe kann den Rest der Seite aktualisieren.
+- In externen Slack-Räumen, in Räumen mit Gästen und in Automatisierungen lassen sich Live-Daten weder hinzufügen noch ändern. Eine geplante Automatisierung kann den Rest der Seite aktualisieren.
 
 ## Verwendung
 

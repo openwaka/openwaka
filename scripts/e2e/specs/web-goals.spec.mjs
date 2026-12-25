@@ -61,10 +61,10 @@ test("goals: list, answer, pause, change the cap and stop", async (t) => {
     const page = await t.page(ada);
     await page.goto(web.url + "/channels");
     await page.getByRole("link", { name: "Add to Slack", exact: true }).waitFor({ timeout: 60_000 });
-    t.assert.equal(await nav(page).filter({ hasText: "Goals" }).count(), 0, "no Goals without Slack or a goal");
+    t.assert.equal(await nav(page).filter({ hasText: "Goals" }).count(), 1, "Goals shows before Slack is connected");
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
     await page.getByRole("link", { name: "Allow" }).click();
-    await nav(page).filter({ hasText: "Goals" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Skip for now" }).click();
     t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Chat apps"]);
 
     const interviews = await seed(ada, {

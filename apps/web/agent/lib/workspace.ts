@@ -1,16 +1,19 @@
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
+import { createHmac } from "node:crypto";
 import { posix } from "node:path";
-import { db, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
+import { databaseSecret, db, parseWebThreadId, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
 import type { SandboxSession } from "eve/sandbox";
 import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 
 import { logEvent } from "../../lib/event-log";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import { PERSONAL_CONTEXT_PATH } from "../../lib/api/personal-context";
 import { automatedTurn, chatAudience, requireTeamAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { requireMember } from "./tool-support";
+import { verifiedChat } from "./verified-chat";
 
 type SandboxRun = Pick<SandboxSession, "run">;
 type WorkspaceSpace = SandboxSpace & { automated?: boolean };
@@ -19,6 +22,8 @@ type Credentials = { accessKeyId: string; secretAccessKey: string; sessionToken?
 type Auth = ToolContext["session"]["auth"];
 
 export const SCRATCH_WORKSPACE = "/tmp/waka-scratch";
+/** Long tool results of an internal shared chat. They can come from one member's account, so they stay out of the team's files. */
+export const SHARED_RESULTS = "/tmp/waka-results";
 const TEAM_SKILLS_PATH = `/team${SKILLS_DIR}`;
 const TEAM_SKILLS_REFUSAL = "Only an admin can change team skills. Tell the user to ask an admin, or offer to save it in their private files under /member instead.";
 
@@ -30,12 +35,24 @@ async function canChangeTeamSkills(auth: Auth): Promise<boolean> {
   return isOrgAdminRole(member.role);
 }
 
+/** Names the way to submit a draft only where it works. This is a tool result, so the cached prompt stays the same. */
+async function teamSkillsRefusal(auth: Auth) {
+  const { orgId } = sessionIdentity(auth.current ? { current: auth.current } : undefined);
+  if (!await isSkillSubmissionsEnabled(orgId) || !await verifiedChat(auth)) return TEAM_SKILLS_REFUSAL;
+  return "Only an admin can change team skills. Finish the draft in drafts/<name>/ of the workspace and call workspace_settings submit_team_skill, which asks the user to confirm and sends it to the admins. An admin publishes it or returns it with a reason. If that is refused, tell the user to ask an admin, or offer to save the draft in their private files under /member.";
+}
+
 function workspaceIdentity(auth: Auth) {
   const current = auth.current;
   const identity = sessionIdentity(current ? { current } : undefined);
   if (auth.initiator) {
     const owner = sessionIdentity({ current: auth.initiator });
-    if (identity.orgId !== owner.orgId || identity.userId !== owner.userId || identity.memberId !== owner.memberId) {
+    // A shared web session keeps its first speaker as initiator. The audience of
+    // this turn still decides every mount, including the return to a private chat.
+    const web = current?.authenticator === "waka-web" && auth.initiator.authenticator === "waka-web" &&
+      current.attributes.webThreadId === auth.initiator.attributes.webThreadId && parseWebThreadId(current.attributes.webThreadId);
+    const sameGoal = web && web.conversation && (current?.attributes.webAudience || web.memberId === identity.memberId);
+    if (identity.orgId !== owner.orgId || (!sameGoal && (identity.userId !== owner.userId || identity.memberId !== owner.memberId))) {
       throw new Error("The session's workspace identity changed.");
     }
   }
@@ -216,13 +233,48 @@ export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace,
   }
 }
 
-/** Files here belong to this session's sandbox only. They are never stored for the team or a member. */
+/**
+ * Files here belong to this session's sandbox only. They are never stored for the team or a member. A goal with colleagues works here.
+ * Results from the time the room was internal go away, as the team's files do.
+ */
 export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
   const result = await sandbox.run({
-    command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
+    command: `rm -rf ${SHARED_RESULTS} && test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
   });
   if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
   return SCRATCH_WORKSPACE;
+}
+
+/**
+ * Docker keeps one /workspace for the whole session, and the model can use sudo there. While colleagues are in a goal, the
+ * owner's files wait outside it in one encrypted archive. The key is derived here: the model never sees it, and a copy of
+ * the agent, which starts without session state, gets the same one.
+ */
+const PRIVATE_FILES = ["set -euo pipefail", "install -d -m 700 /var/lib/waka-private", "cd /var/lib/waka-private", "exec 9>lock", "flock 9"];
+const CIPHER = "-aes-256-cbc -pbkdf2 -pass env:WAKA_FILES_KEY";
+const SEAL = [...PRIVATE_FILES,
+  "if test ! -e sealed; then",
+  "  mkdir -p open",
+  "  find /workspace -mindepth 1 -maxdepth 1 ! -name .eve -exec mv -t open {} +",
+  `  tar c -C open . | openssl enc ${CIPHER} -out new`,
+  "  mv new sealed",
+  "fi",
+  "rm -rf open",
+].join("\n");
+const UNSEAL = [...PRIVATE_FILES,
+  "test -e sealed || exit 0",
+  `openssl enc -d ${CIPHER} -in sealed | tar xp --no-overwrite-dir -C /workspace`,
+  "rm sealed",
+].join("\n");
+
+async function keepPrivateFiles(sandbox: SandboxRun, sealed: boolean, threadId: string, signal?: AbortSignal) {
+  const secret = process.env.BETTER_AUTH_SECRET?.trim() || databaseSecret("goal-files");
+  if (!secret) throw new Error("Set BETTER_AUTH_SECRET to keep a goal's private files.");
+  const result = await sandbox.run({
+    command: "exec sudo -n -E bash --noprofile --norc -c " + shellQuote(sealed ? SEAL : UNSEAL),
+    env: { BASH_ENV: "", ENV: "", WAKA_FILES_KEY: createHmac("sha256", secret).update("waka:goal-files:").update(threadId).digest("hex") }, signal,
+  });
+  if (result.exitCode !== 0) throw new Error("Could not prepare the goal's private files.");
 }
 
 export async function workspaceDirectory(ctx: {
@@ -231,7 +283,8 @@ export async function workspaceDirectory(ctx: {
   abortSignal?: AbortSignal;
 }): Promise<string> {
   const auth = ctx.session.auth;
-  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
+  const goal = auth.current?.authenticator === "waka-web" && parseWebThreadId(auth.current.attributes.webThreadId)?.conversation;
+  if (!process.env.VERCEL && !goal && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
   const identity = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);
@@ -250,14 +303,17 @@ export async function workspaceDirectory(ctx: {
   }
   const space = spaceForAudience(auth, identity, audience);
   if (!process.env.VERCEL) {
+    if (goal) await keepPrivateFiles(await ctx.getSandbox(), space.kind === "org", String(auth.current!.attributes.webThreadId), ctx.abortSignal);
     if (space.kind === "user") return "/workspace";
     const sandbox = await ctx.getSandbox();
     const result = await sandbox.run({ command: 'test -d /team/workspace || sudo -n install -d -o "$(id -u)" -g "$(id -g)" /team/workspace', signal: ctx.abortSignal });
     if (result.exitCode !== 0) throw new Error("Could not prepare the team workspace.");
-    return "/team/workspace";
+  } else {
+    space.teamSkillsWritable = await canChangeTeamSkills(auth);
+    await mountWorkspace(await ctx.getSandbox(), space, ctx.abortSignal);
   }
-  space.teamSkillsWritable = await canChangeTeamSkills(auth);
-  await mountWorkspace(await ctx.getSandbox(), space, ctx.abortSignal);
+  // Only the people in a goal may read its files. /team is open to the whole team.
+  if (auth.current?.attributes.webAudience) return scratchWorkspace(await ctx.getSandbox(), ctx.abortSignal);
   return space.kind === "user" ? "/member/workspace" : "/team/workspace";
 }
 
@@ -265,7 +321,8 @@ function isTeamSkillsPath(path: string) {
   return path === TEAM_SKILLS_PATH || path.startsWith(TEAM_SKILLS_PATH + "/");
 }
 
-export function workspacePath(path: string, directory: string): string {
+/** `team`: /team is open although the turn works in the scratch folder, as in a goal with colleagues. */
+export function workspacePath(path: string, directory: string, team = false): string {
   // Eve expands these roots inside the sandbox, after this check.
   if (path.startsWith("~/") || path.startsWith("$HOME/") || (directory === SCRATCH_WORKSPACE && path.startsWith("$EVE_SKILLS_DIR/"))) {
     if (path.split("/").includes("..")) {
@@ -276,8 +333,8 @@ export function workspacePath(path: string, directory: string): string {
     return path;
   }
   const absolute = posix.resolve(directory, path);
-  if ((directory === SCRATCH_WORKSPACE && /^\/(?:team|member|linked-member)(?:\/|$)/.test(absolute)) ||
-      (directory === "/team/workspace" && /^\/(?:member|linked-member)(?:\/|$)/.test(absolute))) {
+  if ((directory === SCRATCH_WORKSPACE && !team && /^\/team(?:\/|$)/.test(absolute)) ||
+      ([SCRATCH_WORKSPACE, "/team/workspace"].includes(directory) && /^\/(?:member|linked-member)(?:\/|$)/.test(absolute))) {
     throw new Error("That workspace is unavailable in this session.");
   }
   return absolute;
@@ -326,7 +383,7 @@ async function siblingWritersSettled(ctx: ToolContext) {
 
 export function withWorkspace<Input, Output>(
   tool: ToolDefinition<Input, Output>,
-  fromWorkspace: (input: Input, directory: string) => Input,
+  fromWorkspace: (input: Input, directory: string, team: boolean) => Input,
   writtenPaths?: (input: Input) => string[],
 ) {
   return defineTool({
@@ -336,9 +393,9 @@ export function withWorkspace<Input, Output>(
       let completed = false;
       try {
         const directory = await workspaceDirectory(ctx);
-        const resolved = fromWorkspace(input, directory);
+        const resolved = fromWorkspace(input, directory, !!ctx.session.auth.current?.attributes.webAudience);
         const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
-        if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(TEAM_SKILLS_REFUSAL);
+        if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(await teamSkillsRefusal(ctx.session.auth));
         const result = await Promise.resolve(tool.execute(resolved, ctx)).catch(async (error: unknown) => {
           // The model may read a file in the same step as the command that creates it.
           if (finish || !(await siblingWritersSettled(ctx))) throw error;

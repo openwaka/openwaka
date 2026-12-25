@@ -1,4 +1,4 @@
-import { db, readCreditBalance, readCreditPeriod } from "@waka/db";
+import { db, readAvailableCredits, readCreditPeriod } from "@waka/db";
 import { billingEnabled, readCreditUsd } from "@waka/db/credits";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
@@ -21,7 +21,8 @@ const inputSchema = z.object({ range: z.enum(usageRanges).default("30d") }).stri
 
 const usageBalance = defineTool({
   description: "Read the current team credit balance, plan and usage for the requested date range. Only admins see team usage. " +
-    "In shared rooms report only the requester's own usage or an admin-requested team summary. Never share private task titles.",
+    "In shared rooms report only the requester's own usage or an admin-requested team summary. Never share private task titles. " +
+    "`availableCredits` appears while unfinished jobs, such as a video, hold part of the balance: it is all the team can spend now.",
   inputSchema,
   async execute(value, ctx) {
     const { range } = parseToolInput(inputSchema, value);
@@ -35,7 +36,7 @@ const usageBalance = defineTool({
     const { organizationId: orgId, userId } = member;
     const actor = { organizationId: orgId, userId, role: current.role };
     const now = new Date();
-    const [balance, subscription] = await Promise.all([readCreditBalance(orgId), findCurrentSubscription(orgId)]);
+    const [{ balance, available }, subscription] = await Promise.all([readAvailableCredits(orgId), findCurrentSubscription(orgId)]);
     const [usage, team] = await Promise.all([
       readUsageBreakdown(actor, range, subscription, { now, sharedRoom, source: "agent" }),
       isOrgAdminRole(current.role) ? Promise.all([
@@ -48,6 +49,7 @@ const usageBalance = defineTool({
     const common = {
       billingEnabled: true,
       balanceCredits: formatCredits(balance, "en", usd, { grouping: false }),
+      ...(available < balance && { availableCredits: formatCredits(available, "en", usd, { grouping: false }) }),
       plan: subscription && { name: subscription.plan, status: subscription.status, periodEnd: subscription.periodEnd?.toISOString() ?? null },
     };
     const summary = {

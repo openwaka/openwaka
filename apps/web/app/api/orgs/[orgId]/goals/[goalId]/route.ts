@@ -16,7 +16,7 @@ export async function GET(request: Request, { params }: Params) {
 
 const STATUS_OF: Record<string, number> = { not_found: 404, conflict: 409 };
 
-/** Body: { action: "pause" | "resume" | "stop" } or { action: "cap", capCredits: whole number above the credits used }. */
+/** Body: { action: "pause" | "resume" | "stop" } or a cap or visibility change. */
 export async function PATCH(request: Request, { params }: Params) {
   const { orgId, goalId } = await params;
   const ctx = await requireOrgMember(request, orgId);

@@ -7,51 +7,63 @@ import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
   en: {
+    page: (title: string) => `Waka couldn’t read the page for “${title}” three times in a row. I’ll keep checking. If the page was redesigned, pause the watch and resume it to start from the new version.`,
+    silent: (title: string) => `The page for “${title}” keeps changing, but the last 10 changes had nothing you asked for. Reviewing each change costs credits. You can ask me to check less often or to stop the watch.`,
     approval: (title: string) => `“${title}” stopped because it needs your approval.`,
     approvalShared: (title: string) => `“${title}” stopped because a step needs approval.`,
-    turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the task into smaller steps or ask an admin to raise the limit.`,
+    turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the automation into smaller steps or ask an admin to raise the limit.`,
     credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,
     lowBalanceBusy: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later or add credits.`,
-    other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the task.`,
-    delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
+    other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the automation.`,
+    saved: (title: string) => `Waka saved the result of “${title}”. Fix the delivery issue, then choose Send again on the run page.`,
+    delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the automation.`,
     resume: "You can continue it from the run page.",
-    resumeShared: "The person who created the task can continue it from the run page.",
+    resumeShared: "The person who created the automation can continue it from the run page.",
     viewRun: "View this run",
   },
   zh: {
+    page: (title: string) => `「${title}」已连续三次无法读取网页。我会继续检查。如果网页改版了，先暂停监控再继续，我会从新版本开始。`,
+    silent: (title: string) => `「${title}」关注的网页经常变化，但最近连续 10 次变化都没有你要的内容。每次查看变化都会消耗积分。你可以让我降低检查频率，或停止监控。`,
     approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
     approvalShared: (title: string) => `「${title}」已停止，因为有一步需要批准。`,
     turnLimit: (title: string) => `「${title}」已达到本次运行的用量上限。请将任务拆成几个小步骤，或联系管理员提高上限。`,
     credits: (title: string) => `「${title}」未能运行，因为团队积分已用完。请联系管理员充值。`,
     lowBalanceBusy: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试或补充积分。`,
     other: (title: string) => `「${title}」运行时出错，未能完成。请重试或查看任务。`,
+    saved: (title: string) => `Waka 已保存「${title}」的结果。解决发送问题后，可在运行页面点「重新发送」。`,
     delivery: (title: string) => `Waka 未能发送「${title}」的结果。请重试或查看任务。`,
     resume: "你可以在运行页面继续。",
     resumeShared: "创建这个任务的人可以在运行页面继续。",
     viewRun: "查看这次运行",
   },
   "pt-BR": {
-    approval: (title: string) => `A tarefa “${title}” parou porque precisa da sua aprovação.`,
-    approvalShared: (title: string) => `A tarefa “${title}” parou porque uma etapa precisa de aprovação.`,
-    turnLimit: (title: string) => `A tarefa “${title}” atingiu o limite de uso desta execução. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.`,
-    credits: (title: string) => `A tarefa “${title}” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.`,
-    lowBalanceBusy: (title: string) => `A tarefa “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
-    other: (title: string) => `A tarefa “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a tarefa.`,
-    delivery: (title: string) => `A Waka não conseguiu enviar o resultado da tarefa “${title}”. Tente novamente ou verifique a tarefa.`,
+    page: (title: string) => `Não consegui ler a página de “${title}” em três verificações seguidas. Vou continuar verificando. Se a página foi reformulada, pause e retome o monitoramento para começar pela nova versão.`,
+    silent: (title: string) => `A página de “${title}” muda com frequência, mas as últimas 10 mudanças não tinham nada do que você pediu. Analisar cada mudança consome créditos. Você pode me pedir para verificar com menos frequência ou parar o monitoramento.`,
+    approval: (title: string) => `A automação “${title}” parou porque precisa da sua aprovação.`,
+    approvalShared: (title: string) => `A automação “${title}” parou porque uma etapa precisa de aprovação.`,
+    turnLimit: (title: string) => `A automação “${title}” atingiu o limite de uso desta execução. Divida a automação em etapas menores ou peça a um administrador para aumentar o limite.`,
+    credits: (title: string) => `A automação “${title}” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.`,
+    lowBalanceBusy: (title: string) => `A automação “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
+    other: (title: string) => `A automação “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a automação.`,
+    saved: (title: string) => `A Waka salvou o resultado de “${title}”. Resolva o problema de envio e selecione Enviar novamente na página da execução.`,
+    delivery: (title: string) => `A Waka não conseguiu enviar o resultado da automação “${title}”. Tente novamente ou verifique a automação.`,
     resume: "Você pode continuá-la na página da execução.",
-    resumeShared: "Quem criou a tarefa pode continuá-la na página da execução.",
+    resumeShared: "Quem criou a automação pode continuá-la na página da execução.",
     viewRun: "Ver esta execução",
   },
   de: {
+    page: (title: string) => `Ich konnte die Seite für „${title}“ dreimal in Folge nicht lesen. Ich prüfe sie weiter. Wenn die Seite neu gestaltet wurde, pausieren Sie die Überwachung und setzen Sie sie fort, damit ich mit der neuen Version beginne.`,
+    silent: (title: string) => `Die Seite für „${title}“ ändert sich oft, aber die letzten 10 Änderungen enthielten nichts, wonach Sie gefragt haben. Jede geprüfte Änderung kostet Guthaben. Sie können mich bitten, seltener zu prüfen oder die Überwachung zu beenden.`,
     approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
     approvalShared: (title: string) => `„${title}“ wurde angehalten, weil ein Schritt eine Freigabe braucht.`,
-    turnLimit: (title: string) => `„${title}“ hat das Nutzungslimit für diesen Durchlauf erreicht. Teilen Sie die Aufgabe in kleinere Schritte auf oder bitten Sie einen Admin, das Limit zu erhöhen.`,
+    turnLimit: (title: string) => `„${title}“ hat das Nutzungslimit für diesen Durchlauf erreicht. Teilen Sie die Automatisierung in kleinere Schritte auf oder bitten Sie einen Admin, das Limit zu erhöhen.`,
     credits: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. Bitten Sie einen Admin, Guthaben aufzuladen.`,
     lowBalanceBusy: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut oder laden Sie Guthaben auf.`,
-    other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
-    delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
-    resume: "Auf der Seite des Durchlaufs können Sie die Aufgabe fortsetzen.",
-    resumeShared: "Wer die Aufgabe erstellt hat, kann sie auf der Seite des Durchlaufs fortsetzen.",
+    other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Automatisierung.`,
+    saved: (title: string) => `Waka hat das Ergebnis von „${title}“ gespeichert. Beheben Sie das Zustellproblem und wählen Sie auf der Seite des Durchlaufs „Erneut senden“.`,
+    delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Automatisierung.`,
+    resume: "Auf der Seite des Durchlaufs können Sie die Automatisierung fortsetzen.",
+    resumeShared: "Wer die Automatisierung erstellt hat, kann sie auf der Seite des Durchlaufs fortsetzen.",
     viewRun: "Diesen Durchlauf ansehen",
   },
 };
@@ -113,13 +125,25 @@ export async function finishScheduledRun(id: string, error: string | null, parts
   return db
     .update(tables.message)
     .set({
-      parts: JSON.parse(JSON.stringify(boundRow(parts))),
+      // A late recipient check can still fail before a manual post. Keep its saved result for a later request.
+      parts: error && !parts.length
+        ? sql`CASE WHEN ${tables.message.parts} @> '[{"type":"data-refused-result"}]'::jsonb THEN ${tables.message.parts} ELSE '[]'::jsonb END`
+        : JSON.parse(JSON.stringify(boundRow(parts))),
       status: error ? "failed" : "done",
       error,
       finishedAt: new Date(),
     })
-    .where(whereSql("message", { id, status: "unknown", ...(error === null && { error: { isNull: true } }) }))
+    .where(whereSql("message", { id, status: "unknown", ...(error === null && { error: { isNull: true } }),
+      // A late quiet-turn settlement must not consume a manual delivery in progress.
+      ...(!error && !parts.length && { RAW: message => sql`NOT (${message.parts} @> '[{"type":"data-refused-result"}]'::jsonb)` }),
+    }))
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+}
+
+/** A lost receipt (including any accepted prefix) must survive the normal turn settlement hook. */
+export async function markDeliveryUnknown(id: string, channel: string, parts: MessagePart[] = []) {
+  await db.update(tables.message).set({ error: channel + "_delivery_unknown", parts: boundRow(parts) })
+    .where(whereSql("message", { id, status: "unknown", error: { isNull: true } }));
 }
 
 /** `hint` says that the creator can continue the run there. */
@@ -160,27 +184,40 @@ export async function unfinishedRunLine(segmentId: string, markdown = false) {
   return link ? linkLine(link, markdown) : "";
 }
 
+const openRun = (id: string) => db.query.message.findFirst({
+  where: { id, status: "unknown" },
+  columns: { error: true },
+  with: { turn: { columns: { parts: true }, with: {
+    createdBy: { columns: { locale: true } },
+    occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
+  } } },
+});
+
+/** The result a person can send again. Goals and event runs have no run page to send it from. */
+function resultParts(run: Awaited<ReturnType<typeof openRun>>, text?: string): MessagePart[] {
+  return text && run && !run.error && run.turn.occurrence && run.turn.occurrence.reminder.capMicros == null
+    ? [{ type: "data-refused-result", data: { text } }] : [];
+}
+
+/** The destination failed its check, so nothing was sent and no notice can go there either. */
+export async function withholdScheduledRun(id: string, error: string, text: string) {
+  return finishScheduledRun(id, error, resultParts(await openRun(id), text));
+}
+
 /** `deliver` gets the whole notice as text, and as Markdown or in parts for channels that show a link as its label. */
 export async function failScheduledRun(
   id: string,
   error: string,
   deliver: (text: string, notice: { markdown: string; message: string; link: RunLink | null }) => Promise<unknown>,
+  refusedText?: string,
 ) {
-  const run = await db.query.message
-    .findFirst({
-      where: { id, status: "unknown" },
-      columns: { error: true },
-      with: { turn: { columns: { parts: true }, with: {
-        createdBy: { columns: { locale: true } },
-        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
-      } } },
-    })
-    .then((row) => row ?? null);
-  if (!run) return;
+  const run = await openRun(id);
+  if (!run || run.error?.endsWith("_delivery_unknown")) return;
   // Eve can also fail directly when a session cannot ask for a continuation.
   const reason = run.error ?? (error === "SESSION_USAGE_LIMIT_REACHED" ? "turn_limit_reached" : error);
   // Only the handler that records the failure can attempt the notice.
-  if (!(await finishScheduledRun(id, reason)).count) return;
+  const parts = resultParts(run, refusedText);
+  if (!(await finishScheduledRun(id, reason, parts)).count) return;
   const trigger = scheduledTriggerOf(readParts(run.turn.parts));
   if (!trigger || trigger.executionMode === "memory" || !run.turn.createdBy) return;
   // A goal keeps waking up. Report a failure that repeats once, until a wake succeeds or fails for another reason.
@@ -194,7 +231,7 @@ export async function failScheduledRun(
     : reason === "turn_limit_reached" ? copy.turnLimit
     // Other members read a team task's notice too.
     : reason === "approval_required" ? run.turn.occurrence?.reminder.visibility === "org" ? copy.approvalShared : copy.approval
-    : undelivered ? copy.delivery : copy.other;
+    : parts.length ? copy.saved : undelivered ? copy.delivery : copy.other;
   const occurrence = run.turn.occurrence;
   // Without credits a new message cannot run either.
   const resumable = !undelivered && await keepStoppedRun(id, reason) && reason !== "credits_exhausted" && reason !== "low_balance_busy";

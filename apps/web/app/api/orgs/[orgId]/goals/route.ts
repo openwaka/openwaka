@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ orgId: string }> };
 
-/** The signed-in member's own Slack goals. */
+/** The signed-in member's goals and web goals shared with the team. */
 export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);

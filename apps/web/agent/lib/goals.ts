@@ -122,7 +122,7 @@ export async function goalCardLocale(userId: string, ...text: string[]) {
 export function currentBoard(board: GoalRow["board"]) {
   if (!board) return null;
   const { plan, progress, waitingFor, result, postTo } = board;
-  return { plan, progress, waitingFor, result, ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started" }) };
+  return { plan, progress, waitingFor, result, ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They cannot open files sent here or a private Doc, so link only a Doc they can open." }) };
 }
 
 export const goalUrl = (id: string) => new URL(`/goals/${id}`, authBaseURL()).href;

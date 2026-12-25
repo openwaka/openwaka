@@ -48,9 +48,8 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     return res.json();
   };
   const card = async () => {
-    const last = (await history(owner)).messages.at(-1);
-    const marker = /<!--waka-answers:(.*?)-->/.exec(last?.parts[0].text);
-    t.assert.ok(marker, JSON.stringify(last));
+    // The reply can end just before its card is saved.
+    const marker = await waitFor(async () => /<!--waka-answers:(.*?)-->/.exec((await history(owner)).messages.at(-1)?.parts[0].text), { message: "card in history" });
     const [interactionId, optionId] = JSON.parse(decodeURIComponent(marker[1]));
     t.assert.equal(optionId, "approve");
     return (user, status) => send(user, "[waka:answer:" + encodeURIComponent(interactionId) + "] Approve", { answer: { interactionId, optionId } }, status);

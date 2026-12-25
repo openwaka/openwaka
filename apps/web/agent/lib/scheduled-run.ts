@@ -11,6 +11,7 @@ import {
   type ScheduledRunJob,
 } from "@waka/db";
 import { and, eq } from "drizzle-orm";
+import { parseModelCommand } from "../../lib/model-command";
 import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
@@ -219,11 +220,14 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
   turn: { turnId: string; segmentId: string }, event?: Record<string, unknown>) {
   const { occurrenceId, target } = job;
   try {
+    // Outside participants' tasks have no member and keep the usual model.
+    const modelCommand = !job.goal && target.memberId ? parseModelCommand(job.instruction) : null;
     const extra = {
       // Never queue a new occurrence behind a conversation waiting for its creator.
       ...(!job.goal && job.contextMode === "conversation" && await waitingInChat(target.chatRowId) && { scheduledOverlap: "true" }),
       ...(job.goal && { goalId: job.reminderId }),
       ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
+      ...(modelCommand && { scheduledModelCommand: modelCommand }),
       scheduledOccurrenceId: occurrenceId, scheduledTurnId: turn.turnId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,
       scheduledReminderId: job.reminderId, scheduledContextMode: job.contextMode, scheduledVisibility: job.visibility,
       scheduledTrigger: job.trigger, scheduledKind: job.scheduleKind, scheduledAt: job.scheduledAt.toISOString(),

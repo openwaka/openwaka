@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asksForSecret, changes, madeOnly, pointsToConsole } from "./checks";
+import { asksForSecret, changes, madeOnly, pointsToConsole, taskLevels } from "./checks";
 
 const call = (toolName: string, input: Record<string, unknown>) => ({ toolName, input });
 
@@ -21,6 +21,12 @@ test("lookups are not changes, and only the one expected change passes", () => {
   assert.equal(madeOnly(pick({}), model), true);
   assert.equal(madeOnly(pick({ teamsTeam: "Sales" }), model), true);
   assert.equal(madeOnly(pick({ teamsTeam: "Support" }), model), false);
+});
+
+test("a saved task counts as deep only when its run would use that level", () => {
+  const save = (instruction: string) => call("schedule_task", { title: "Suppliers !deep", instruction });
+  assert.deepEqual(taskLevels([call("manual", { action: "list" }), save("!deep Compare the suppliers."), save("Compare the suppliers."), save("Use `!deep`.")]), ["deep", null, null]);
+  assert.deepEqual(taskLevels([]), []);
 });
 
 test("a console handoff is recognized and a request for a secret is not mistaken for a warning", () => {

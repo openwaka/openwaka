@@ -360,7 +360,7 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string, re
 // (no pipe label spoofing, no <!channel>/<!here>/<!everyone>/<!subteam...>, no <url|text> links).
 const SAFE_SLACK_ENTITY_TAG_RE = /<(?:@[UW][A-Z0-9]{6,14}|#[CG][A-Z0-9]{6,14})>/g;
 
-function escapeSlackTextChunk(value: string): string {
+export function escapeSlackTextChunk(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
@@ -375,8 +375,11 @@ export function escapeSlackMrkdwn(value: string): string {
   return out + escapeSlackTextChunk(value.slice(lastIndex));
 }
 
+const SLACK_CHANNEL_TAG_RE = /<#[CG][A-Z0-9]{6,14}>/;
+
 function slackDmPreview(lines: string[], headerLines: number) {
-  const header = escapeSlackTextChunk(lines.slice(0, headerLines).join("\n"));
+  // Only the first line can name a private channel, by its tag. Slack shows the name to those who may see it.
+  const header = escapeSlackTextChunk(lines.slice(0, headerLines).join("\n")).replace(/^(.*?)&lt;(#[CG][A-Z0-9]{6,14})&gt;/, "$1<$2>");
   const body = slackPreviewMrkdwn(lines.slice(headerLines).join("\n"));
   return [header, body].filter(Boolean).join("\n");
 }
@@ -447,8 +450,8 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   if (lines.length < 2 && !structured) return localized;
 
   const [heading, ...detailLines] = lines;
-  // Keep long recipient lists visible below Slack's short container title.
-  const shortHeading = (heading?.length ?? 0) <= 140;
+  // Keep long recipient lists visible below Slack's short container title. The title is plain text and cannot show a channel tag.
+  const shortHeading = (heading?.length ?? 0) <= 140 && !(dm && SLACK_CHANNEL_TAG_RE.test(heading ?? ""));
   const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação", de: "Anfrage prüfen" }[locale];
   const details = (shortHeading ? detailLines : lines).join("\n");
   const detailBlocks: SlackBlock[] = !details ? [] : dm
@@ -511,7 +514,7 @@ export function localizeSlackApprovalCard(
   const locale = kind === "budget" ? fallbackLocale : inferApprovalLocale(prompt, fallbackLocale);
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
-  const dm = tool === "send_slack_dm";
+  const dm = tool === "send_slack_dm" || tool === "post_to_slack_channel";
   const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
     "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel"].includes(tool ?? "");
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
@@ -534,7 +537,7 @@ export function localizeSlackApprovalCard(
     const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action", card.requester);
     const controls = tool === "connector_execute_batch" && card.interaction.interactionId
       ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks;
-    const part = (tool === "connector_execute_action" || tool === "connector_execute_batch") && shownPart(prompt);
+    const part = (tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "post_to_slack_channel") && shownPart(prompt);
     return { ...parts, controls: { ...parts.controls, blocks: part ? withSlackViewAll(controls, part) : controls } };
   }
 

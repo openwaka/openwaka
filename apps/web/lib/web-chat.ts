@@ -87,6 +87,24 @@ const GOAL_PLAN = /<!--waka-goal:[\w-]+\.([\w-]+)--> *\n/;
 export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
 export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
 
+/** A member who asked to open a Doc. */
+export type DocAccessRequest = { docId: string; memberId: string };
+const DOC_ACCESS = /^\s*<!--waka-doc-access(?::([\w-]+):([\w-]+))?-->\s*/;
+
+/** Opens the card of a request to open a Doc, or without one the message that tells the requester they can. */
+export const docAccessMarker = (request?: DocAccessRequest) => `<!--waka-doc-access${request ? `:${request.docId}:${request.memberId}` : ""}-->`;
+
+/** A message about access to a Doc without its marker, and the request if it is a card. Null for any other message. */
+export function docAccessMessage(text: string): { body: string; request?: DocAccessRequest } | null {
+  const found = DOC_ACCESS.exec(text);
+  if (!found) return null;
+  const [marker, docId, memberId] = found;
+  return { body: text.slice(marker.length), ...(docId && memberId && { request: { docId, memberId } }) };
+}
+
+/** A card or note that Waka puts into the chat by itself, not as a reply. It does not count as the start of a conversation. */
+export const isPostedCard = (text: string) => skillReviewId(text) !== undefined || docAccessMessage(text) !== null;
+
 /** The session of the browser that works right now, from a reply as it streams. */
 export const workingBrowser = (text: string) => /<!--waka-browser:([^>]*)-->$/.exec(text)?.[1];
 
@@ -481,7 +499,7 @@ export function withAsides<T extends { id: string; text: string; colleague: bool
 }
 
 /** A result or card that Waka posts in the chat without being asked there. */
-const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skillReviewId(text) !== undefined;
+const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || isPostedCard(text);
 
 /**
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own

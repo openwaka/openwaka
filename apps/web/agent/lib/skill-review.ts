@@ -227,6 +227,14 @@ export async function tellSubmitter({ organizationId, id }: DecidedSkill, channe
   await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", organizationId, team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
 }
 
+/** Posts a message or card in the member's own Teams chat with Waka. */
+export async function postTeamsPrivately(member: { organizationId: string; memberId: string; userId: string }, activity: object) {
+  const room = await privateTeamsRoom(member.organizationId, { id: member.memberId, userId: member.userId });
+  const target = room && teamsTarget(room);
+  const posted = target && await target.request(activities(room.conversationId), JSON.parse(JSON.stringify(activity)));
+  if (!posted?.ok) throw new Error("teams_recipient_unavailable");
+}
+
 /** Sends a message to the member's own chat on this channel. For WhatsApp it returns the message, which Meta can still refuse in a later status. */
 export async function deliverPrivately(
   channel: "whatsapp" | "telegram" | "imessage" | "slack" | "teams", member: { organizationId: string; memberId: string; userId: string }, text: string,
@@ -234,13 +242,7 @@ export async function deliverPrivately(
   const { memberId } = member;
   switch (channel) {
     case "slack": return void await postMemberDm(member, text);
-    case "teams": {
-      const room = await privateTeamsRoom(member.organizationId, { id: memberId, userId: member.userId });
-      const target = room && teamsTarget(room);
-      const posted = target && await target.request(activities(room.conversationId), { type: "message", textFormat: "markdown", text });
-      if (!posted?.ok) throw new Error("teams_recipient_unavailable");
-      return;
-    }
+    case "teams": return postTeamsPrivately(member, { type: "message", textFormat: "markdown", text });
     case "whatsapp": {
       const [settings, binding] = await Promise.all([readWhatsappSettings(), db.query.whatsappBinding.findFirst({ where: { memberId }, columns: { waUserId: true } })]);
       if (!settings || !binding?.waUserId) throw new Error("whatsapp_not_linked");

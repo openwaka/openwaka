@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Automações por horário e follow-ups
 summary: Automações são trabalhos que a Waka começa sozinha. Agende lembretes ou relatórios, escolha o destino e pause, retome ou cancele.
-source: e550db971e5c
+source: e908897c3f3d
 ---
 
 ## O que faz
@@ -34,7 +34,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - E-mail: quando o e-mail está configurado na instalação, uma automação que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).
 - Se ninguém reagir a uma automação recorrente por uma semana, a Waka pode perguntar em particular a quem a criou se ela deve continuar. Sem resposta em 7 dias, ela passa a rodar uma vez por semana e cada resultado avisa isso. Uma resposta, um emoji no Slack, a abertura de um Doc do resultado, Executar agora, uma edição ou Manter traz o horário de volta. A Waka nunca a pausa sozinha. O WhatsApp e os canais e grupos do Teams ficam de fora.
 - Clique em Executar agora ou peça no chat e confirme. Se repetir em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A automação precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
-- Se a Waka não conseguiu entregar um resultado, corrija o problema e selecione Enviar novamente na execução ou peça no chat e confirme. A Waka envia só o resultado salvo ao destino atual da automação, sem repetir o trabalho nem cobrar mais créditos. Se houver dúvida sobre a entrega, confira o chat. Nesse caso, a Waka não reenvia.
+- Se a Waka não conseguiu entregar um resultado (no Slack, [uma DM explica o motivo](slack-notices.md)), corrija o problema e selecione Enviar novamente na execução ou peça no chat e confirme. A Waka envia só o resultado salvo ao destino atual da automação, sem repetir o trabalho nem cobrar mais créditos. Se houver dúvida sobre a entrega, confira o chat. Nesse caso, a Waka não reenvia.
 - Ao atingir o limite (em geral 25 minutos), só quem criou a automação pode [continuar a execução](approvals.md). A espera aparece no histórico e a próxima execução continua no horário.
 - Se a entrega no Telegram falhar, abra Apps de mensagens pelo histórico. Restabeleça o vínculo ou peça a um administrador para configurar o bot se ele estiver ausente.
 - Se uma execução parar ou deixar algo por fazer, a mensagem traz o link dessa execução. Ela também avisa quando falta uma aprovação.

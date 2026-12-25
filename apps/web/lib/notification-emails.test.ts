@@ -9,6 +9,7 @@ import { after, describe, it } from "node:test";
 import { resultSummary } from "../agent/lib/web-scheduled";
 import type { EmailMessage } from "./email";
 import { remindUnpaidRenewals } from "./billing/grace-reminders";
+import { docReaderPath } from "./doc-path";
 import { goalLinkPath } from "./goals";
 import { LOCALES } from "./locale";
 import { noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type Notice } from "./notification-emails";
@@ -33,6 +34,9 @@ const NOTICES: Notice[] = [
   ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: goalLinkPath(ORG, "g1") })),
   { kind: "task_failed", organizationId: ORG, task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
   { kind: "task_unread", organizationId: ORG, task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
+  { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: true },
+  { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: false },
+  { kind: "doc_shared", title: "Stock <check>", path: docReaderPath("d1") },
   { kind: "skill_submitted", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
   { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },
@@ -64,8 +68,7 @@ describe("notice emails", () => {
   });
 
   it("opens a page of the console in every language, with the team it is about", () => {
-    const console = fileURLToPath(new URL("../app/(app)/(workbench)", import.meta.url));
-    const routes = globSync("**/page.tsx", { cwd: console })
+    const routes = ["(app)/(workbench)", "(docs)"].flatMap((group) => globSync("**/page.tsx", { cwd: fileURLToPath(new URL(`../app/${group}`, import.meta.url)) }))
       .map((file) => new RegExp(`^/${file.replace(/\/?page\.tsx$/, "").replace(/\[[^\]]+\]/g, "[^/]+")}$`));
     for (const locale of LOCALES) {
       for (const notice of NOTICES) {
@@ -76,8 +79,8 @@ describe("notice emails", () => {
         }
         const url = new URL(link);
         assert.ok(routes.some((route) => route.test(url.pathname)), `${locale} ${notice.kind} ${url.pathname}`);
-        // A welcome comes before the first team.
-        assert.equal(url.searchParams.get("org"), notice.kind === "welcome" ? null : ORG, `${locale} ${notice.kind}`);
+        // A welcome comes before the first team, and the Doc reader does not depend on the open team.
+        assert.equal(url.searchParams.get("org"), ["welcome", "doc_shared"].includes(notice.kind) ? null : ORG, `${locale} ${notice.kind}`);
         if (notice.kind === "connector_expired") assert.equal(url.pathname, "/connector/gmail", locale);
       }
     }

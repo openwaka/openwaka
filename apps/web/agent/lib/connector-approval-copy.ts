@@ -251,10 +251,10 @@ function reviewLines(value: unknown): string[] {
   });
 }
 
-/** Everything a pending single or batch call will send, from its own input. */
+/** Everything a pending single or batch call, or a Slack post, will send, from its own input. */
 export function reviewText(call: unknown) {
-  const { input, items } = (nested(call) ? call : {}) as { input?: unknown; items?: unknown };
-  if (!Array.isArray(items)) return nested(input) ? reviewLines(input).join("\n") : "";
+  const { input, items, text } = (nested(call) ? call : {}) as { input?: unknown; items?: unknown; text?: unknown };
+  if (!Array.isArray(items)) return nested(input) ? reviewLines(input).join("\n") : typeof text === "string" ? text : "";
   return items.flatMap((item, i) => labelled(`${i + 1}.`, reviewLines((item as Item).input ?? {}))).join("\n");
 }
 

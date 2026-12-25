@@ -168,7 +168,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
     trackProductEvent("waka_scheduled_resend_clicked", { org_id: organizationId, channel: item.channel });
     try {
       const response = await fetch(`/api/orgs/${organizationId}/reminders/${reminderId}/runs/${run.id}/resend`, { method: "POST" });
-      if (!response.ok || (await response.json()).status === "failed") toast.error(t("remindersResendFailed"));
+      const status = response.ok ? (await response.json()).status : "failed";
+      if (status === "failed") toast.error(t("remindersResendFailed"));
+      else if (status === "awaiting_approval") toast.success(t("remindersResendReview"));
     } catch {
       toast.error(t("remindersResultUnknown"));
     } finally {

@@ -20,8 +20,7 @@ import { logOomolFailure } from "../../lib/upstream-events";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { conversationKey, suggestedBudgetMicros } from "./aisa-budget";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
-import noteActions from "./connector-note-actions.json";
-import { USAGE_NOTES } from "./connector-search";
+import { ACTION_TIPS } from "./connector-search";
 import { SEARCH_INLINE_RESULT_CHARS } from "./external-output";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
@@ -71,23 +70,27 @@ function assertSavedRows(summary: unknown, files: Map<string, string>, folder: s
   assert.ok(JSON.stringify(view).length < 1_000);
 }
 
-test("action search adds required arguments and usage notes without risking the hits", async t => {
+test("action search adds arguments and tips without risking the hits", async t => {
   const organizationId = randomUUID();
   await db.insert(tables.organization).values({ id: organizationId, name: "Search", slug: organizationId });
   const me = await member(organizationId);
   const schema = {
     type: "object", required: ["pageId", "properties", "rows", "size", "title", "loose"], properties: {
-      pageId: { type: "string" }, properties: { type: "object" }, rows: { type: "array", items: { type: ["string", "number"] } },
-      size: { anyOf: [{ type: "integer" }, { type: "null" }] }, title: { type: ["string", "null"] }, loose: {}, icon: { type: "object" },
+      pageId: { type: "string" }, icon: { type: "object" }, properties: { type: "object" }, rows: { type: "array", items: { type: ["string", "number"] } },
+      size: { anyOf: [{ type: "integer" }, { type: "null" }] }, title: { type: ["string", "null"] }, loose: {}, cover: { type: "object" },
     },
   };
-  const required = "pageId: string, properties: object, rows: (string|number)[], size: integer, title: string, loose: any";
+  const required = "pageId: string, properties: object, rows: (string|number)[], size: integer, title: string, loose: any", other = "icon, cover";
+  const tipped = "posthog.run_query", tip = ACTION_TIPS[tipped];
   let hits: Record<string, unknown>[] = [];
   const listed: string[] = [];
   const lists: Record<string, () => Response | Promise<Response>> = {};
   t.mock.method(globalThis, "fetch", async (input: string, options: RequestInit) => {
     const url = new URL(input);
-    if (url.pathname === "/v1/mcp") return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { actions: hits } } });
+    if (url.pathname === "/v1/mcp") {
+      const { params } = JSON.parse(String(options.body));
+      return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: params.name === "connector_get_action" ? { action: hits[0] } : { actions: hits } } });
+    }
     assert.equal(url.pathname, "/v1/actions");
     assert.equal(new Headers(options.headers).get("authorization"), "Bearer team-key");
     const service = url.searchParams.get("service")!;
@@ -102,36 +105,41 @@ test("action search adds required arguments and usage notes without risking the 
     const result = await tools.connector_search_actions.execute({ q: "page" }, context(me));
     assert.ok("actions" in result);
     assert.deepEqual(result.actions.map(action => (action as Record<string, unknown>).actionId), actions.map(action => action.actionId));
-    return { ...result, required: result.actions.map(action => action.required) };
+    return { result, hints: result.actions.map(({ required, other, tip }) => ({ ...(required && { required }), ...(other && { other }), ...(tip && { tip }) })) };
   };
 
-  await t.test("arguments come from the service's action list, read once, and a note appears once per service", async () => {
-    lists.notion = list("notion.update_page");
+  await t.test("arguments come from the service's action list, read once, and a tip only from its own action", async () => {
+    lists.posthog = list(tipped, "posthog.list_insights");
     lists.wiki = list("wiki.edit");
     for (let i = 0; i < 2; i++) {
-      const result = await search(hit("notion.update_page"), hit("notion.new_action"), hit("wiki.edit"));
-      assert.deepEqual(result.required, [required, undefined, required]);
-      assert.deepEqual(result.notes, USAGE_NOTES);
+      const { hints } = await search(hit(tipped), hit("posthog.list_insights"), hit("posthog.new_action"), hit("wiki.edit"));
+      assert.deepEqual(hints, [{ required, other, tip }, { required, other }, {}, { required, other }]);
     }
-    assert.deepEqual(listed.splice(0).sort(), ["notion", "wiki"]);
-    assert.equal((await search(hit("wiki.edit"))).notes, undefined);
+    assert.deepEqual(listed.splice(0).sort(), ["posthog", "wiki"]);
   });
 
   await t.test("a schema in the search result is used and never shown", async () => {
-    const result = await search(hit("inline.edit", { inputSchema: schema, outputSchema: schema }), hit("inline.list", { inputSchema: { type: "object" } }));
-    assert.deepEqual(result.required, [required, undefined]);
+    const { result, hints } = await search(
+      hit("inline.edit", { inputSchema: schema, outputSchema: schema }), hit("inline.list", { inputSchema: { type: "object" } }),
+      hit("inline.find", { inputSchema: { type: "object", properties: { query: { type: "string" } } } }),
+    );
+    assert.deepEqual(hints, [{ required, other }, {}, { other: "query" }]);
     assert.doesNotMatch(JSON.stringify(result), /Schema/);
     assert.deepEqual(listed, []);
   });
 
-  await t.test("of alternative input forms, only what all of them require is shown", async () => {
+  await t.test("of alternative input forms, only what all of them require is required", async () => {
     const form = (type: string) => ({ type: "object", required: ["pageId", "type", type], properties: { pageId: { type: "string" }, type: { type: "string", const: type }, [type]: { type: "object" } } });
-    const result = await search(
+    const { hints } = await search(
       hit("forms.edit", { inputSchema: { oneOf: [form("insert_content"), form("replace_content")] } }),
       hit("forms.move", { inputSchema: { ...schema, required: ["pageId"], anyOf: [{ required: ["title", "rows"] }, { required: ["title", "size"] }] } }),
       hit("forms.find", { inputSchema: { ...schema, required: undefined, anyOf: [{ required: ["pageId"] }, { required: ["title"] }] } }),
     );
-    assert.deepEqual(result.required, ["pageId: string, type: string", "pageId: string, title: string", undefined]);
+    assert.deepEqual(hints, [
+      { required: "pageId: string, type: string", other: "insert_content, replace_content" },
+      { required: "pageId: string, title: string", other: "icon, properties, rows, size, loose, cover" },
+      { other: "pageId, icon, properties, rows, size, title, loose, cover" },
+    ]);
   });
 
   await t.test("a failed or slow list leaves out only its own arguments", async () => {
@@ -142,42 +150,41 @@ test("action search adds required arguments and usage notes without risking the 
     lists.quick = list("quick.edit");
     const actions = [hit("failing.edit"), hit("malformed.edit"), hit("slow.edit"), hit("quick.edit")];
     const started = Date.now();
-    assert.deepEqual((await search(...actions)).required, [undefined, undefined, undefined, required]);
+    assert.deepEqual((await search(...actions)).hints, [{}, {}, {}, { required, other }]);
     assert.ok(Date.now() - started < 5_000);
     answer(list("slow.edit")());
-    assert.deepEqual((await search(...actions)).required, [undefined, undefined, required, required]);
+    assert.deepEqual((await search(...actions)).hints, [{}, {}, { required, other }, { required, other }]);
     assert.deepEqual(listed.splice(0).sort(), ["failing", "malformed", "quick", "slow"]);
   });
 
-  await t.test("near the inline limit the note goes first, then the arguments, never a hit", async () => {
+  await t.test("near the inline limit other names go first, then the tip, then the required arguments, never a hit", async () => {
+    const size = (hint: object) => JSON.stringify(hint).length - 1;
     const sized = async (left: number) => {
-      const plain = { actions: [{ ...hit("notion.update_page", { description: "" }), connected: false, accounts: [] }] };
-      const result = await search(hit("notion.update_page", { description: "x".repeat(SEARCH_INLINE_RESULT_CHARS - JSON.stringify(plain).length - left) }));
-      if (left >= 0) assert.match(JSON.stringify(await tools.connector_search_actions.toModelOutput!({ ...result, required: undefined } as never)), /"actions":\[/, "the model sees every hit");
-      return [Boolean(result.notes), Boolean(result.required[0])];
+      const plain = { actions: [{ ...hit(tipped, { description: "" }), connected: false, accounts: [] }] };
+      const { result, hints } = await search(hit(tipped, { description: "x".repeat(SEARCH_INLINE_RESULT_CHARS - JSON.stringify(plain).length - left) }));
+      if (left >= 0) assert.match(JSON.stringify(await tools.connector_search_actions.toModelOutput!(result as never)), /"actions":\[/, "the model sees every hit");
+      return Object.keys(hints[0]);
     };
-    const extra = JSON.stringify({ required }).length - 1, note = JSON.stringify({ notes: USAGE_NOTES }).length - 1;
-    assert.deepEqual(await sized(extra + note), [true, true]);
-    assert.deepEqual(await sized(extra + note - 1), [false, true]);
-    assert.deepEqual(await sized(extra), [false, true]);
-    assert.deepEqual(await sized(extra - 1), [false, false]);
-    assert.deepEqual(await sized(-1), [false, false]);
+    const all = size({ required }) + size({ other }) + size({ tip });
+    assert.deepEqual(await sized(all), ["required", "other", "tip"]);
+    assert.deepEqual(await sized(all - 1), ["required", "tip"]);
+    assert.deepEqual(await sized(all - size({ other }) - 1), ["required"]);
+    assert.deepEqual(await sized(size({ required }) - 1), []);
+    assert.deepEqual(await sized(-1), []);
   });
-});
 
-test("usage notes name only actions and arguments their service has", () => {
-  for (const [service, note] of Object.entries(USAGE_NOTES)) {
-    const actions: Record<string, string[]> = noteActions[service as keyof typeof noteActions];
-    for (const line of note.split("\n")) {
-      const names = [...line.matchAll(/`([^`]+)`/g)].map(([, name]) => name);
-      const used = names.filter(name => name.startsWith(service + "."));
-      assert.ok(used.length, `Name the action in: ${line}`);
-      for (const name of used) assert.ok(actions[name], `${name} is not an action`);
-      for (const name of names.filter(name => !used.includes(name))) {
-        assert.ok(used.some(action => actions[action].includes(name)), `${name} is not an argument of ${used.join(" or ")}`);
-      }
-    }
-  }
+  await t.test("reading an action shows its tip, also when the schema is saved to a file", async () => {
+    const read = async (action: Record<string, unknown>) => {
+      hits = [action];
+      const result = await tools.connector_get_action.execute({ actionId: String(action.actionId) }, context(me));
+      return JSON.stringify(await tools.connector_get_action.toModelOutput!(result as never));
+    };
+    const shown = JSON.stringify({ tip }).slice(1, -1);
+    assert.ok((await read(hit(tipped, { inputSchema: schema }))).includes(shown));
+    const large = await read(hit(tipped, { inputSchema: { ...schema, description: "x".repeat(9_000) } }));
+    assert.ok(large.includes(shown) && large.includes('"truncated":true'));
+    assert.doesNotMatch(await read(hit("wiki.edit", { inputSchema: schema })), /"tip"/);
+  });
 });
 
 test("connector_manage_account binds one rename confirmation to the requester and the whole plan", async t => {

@@ -39,7 +39,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
-import { requiredByAction, searchResult } from "../lib/connector-search";
+import { ACTION_TIPS, argumentsByAction, searchResult } from "../lib/connector-search";
 import { formatProviderName } from "../lib/connected-summary";
 import { goalAccounts } from "../lib/goals";
 import { isGoalWake } from "../lib/goal-auth";
@@ -888,11 +888,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         const filtered = activeExternalProviders
           ? found.filter((action) => activeExternalProviders.has(String(action.service)))
           : found;
-        const required = await requiredByAction(team, filtered);
+        const names = await argumentsByAction(team, filtered);
         return searchResult(filtered.map(({ inputSchema: _input, outputSchema: _output, ...action }) => {
           const matches = visible.filter((account) => account.provider === action.service);
           return { ...action, connected: matches.some(({ status }) => status === "active"), accounts: accountViews(matches, audience) };
-        }), required);
+        }), names);
       },
     }),
     connector_list_actions: defineTool({
@@ -909,13 +909,14 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     connector_get_action: defineTool({
       description: "Read an action's full connector schema and operation type before executing it.",
       inputSchema: z.object({ actionId }),
-      toModelOutput: projectOutput,
+      toModelOutput: externalOutput<{ action: Record<string, unknown>; tip?: string }>({ session, folder: "connectors", metadata: ({ tip }) => ({ ...(tip && { tip }) }) }),
       async execute(input, ctx) {
         await requireMember(ctx.session.auth);
         const audience = await connectorAudience(ctx.session.auth);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
         if (audience === "external-team") await requireExternalService(ctx.session.auth, provider);
-        return { action };
+        const tip = ACTION_TIPS[canonicalId(action, input.actionId)];
+        return { ...(tip && { tip }), action };
       },
     }),
     connector_execute_action: defineTool({

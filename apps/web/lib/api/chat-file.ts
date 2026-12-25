@@ -61,7 +61,8 @@ async function conversationReader(orgId: string, userId: string, chatId: string)
 /**
  * The key of a file in a shared goal. One from before the goal was shared is still in the owner's folder only, so the
  * conversation must show it. A colleague can make Waka repeat any link, so for them a reply counts only when its turn began
- * before they joined, and for someone who only reads along when it answers no colleague.
+ * before they joined. For someone who only reads along it counts when it answers the owner, and a check's reply, which answers
+ * no message, only from before any colleague wrote, because their words can be in it.
  */
 export async function conversationFileKey(orgId: string, userId: string, chatId: string, hash: string, filename: string) {
   const reader = await conversationReader(orgId, userId, chatId);
@@ -75,11 +76,14 @@ export async function conversationFileKey(orgId: string, userId: string, chatId:
     eq(lists.listKey, "msg-history:" + reader.threadId), or(isNull(lists.expiresAt), gt(lists.expiresAt, new Date()))));
   const messages = rows.map(({ value }) => ({ value, ...JSON.parse(value) as { id: string; author: { isMe: boolean; userId: string }; metadata: { dateSent: string } } }));
   const answered = (reply: typeof messages[number]) => messages.filter(asked => !asked.author.isMe && reply.id.startsWith(webReplyPrefix(asked.id)));
-  const early = ({ metadata }: typeof messages[number]) => !!since && new Date(metadata.dateSent) < since;
+  const sent = ({ metadata }: typeof messages[number]) => new Date(metadata.dateSent).getTime();
+  const colleagues = messages.filter(({ author }) => !author.isMe && author.userId !== ownerMemberId);
+  const before = since?.getTime() ?? Math.min(...colleagues.map(sent));
+  const early = (message: typeof messages[number]) => sent(message) < before;
   const link = chatFileUrl(orgId, hash, filename).pathname + '"';
   return messages.some(message => message.author.isMe && message.value.includes(link) && (since
     ? early(message) || answered(message).some(early)
-    : ownerId === userId || answered(message).every(({ author }) => author.userId === ownerMemberId)))
+    : ownerId === userId || early(message) || answered(message).some(({ author }) => author.userId === ownerMemberId)))
     ? chatFileKey(orgId, ownerId, hash, filename) : null;
 }
 

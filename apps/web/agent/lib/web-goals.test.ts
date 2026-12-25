@@ -760,13 +760,15 @@ test("the whole team reads an open goal and its files, and writes, answers and s
   const turn = inbox.at(-1)!.auth;
   assert.ok(await requireMember({ current: turn }));
   await f.web.appendReply(threadId, webReplyPrefix(asked) + "turn", `[hidden.txt](<${hidden.url}>)`);
+  await f.web.appendReply(threadId, "check", `[hidden.txt](<${hidden.url}>)`);
   await f.people();
   await assert.rejects(requireMember({ current: turn }), /changed/);
   await refused(409);
-  assert.equal((await f.get()).messages.length, seen.messages.length + 4);
+  assert.equal((await f.get()).messages.length, seen.messages.length + 5);
   for (const reader of [guest, third]) {
     f.as(reader);
-    assert.equal((await get(hidden.url + here)).status, 404, "a link that Waka repeated for a colleague opens nothing");
+    assert.equal((await get(hidden.url + here)).status, 404, "a link that Waka repeated for a colleague, or in a check after they wrote, opens nothing");
+    assert.equal((await get(list.url + here)).status, 200, "what the conversation showed before they wrote stays open");
   }
 
   f.as(userId);

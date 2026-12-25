@@ -89,7 +89,8 @@ async function checkInboxSetup(t, base) {
   await connector.close();
   await button(dialog, "Skip this tool").click();
   await button(dialog, "Set up automation").click();
-  await page.waitForURL(url => url.pathname === "/chat");
+  // This server builds the chat page only now.
+  await page.waitForURL(url => url.pathname === "/chat", { timeout: 120_000 });
   const draft = page.getByRole("textbox", { name: "Message Waka" });
   await t.waitFor(async () => /Morning inbox triage/.test(await draft.inputValue()), { message: "the setup message in web chat", timeout: 60_000 });
   await shot(t, page, "05-started", "Web chat opens with the setup message. No task has been scheduled yet.");

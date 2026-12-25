@@ -2,6 +2,8 @@ import { cancelReminder, editReminder, effectiveContextMode, scheduleFromColumns
 import { assertLockedReminderUpdateAllowed, type ReminderActor } from "@waka/db/reminder-management";
 import { captureProductEvent } from "./analytics/product-server";
 import { captureQuiet, closeQuestion } from "./quiet-tasks";
+import { endsConsents } from "../agent/lib/scheduled-consent";
+import { taskConsents } from "../agent/lib/scheduled-consent-store";
 
 type Row = typeof tables.reminder.$inferSelect;
 type Actor = { organizationId: string; userId: string | null };
@@ -28,9 +30,12 @@ export async function editTrackedReminder(
   actor: Actor, source: Source, channel: string | undefined, ...[id, patch, now, guard]: Parameters<typeof editReminder>
 ) {
   let before: Row | undefined;
-  const after = await editReminder(id, patch, now, (locked, tx) => {
+  const after = await editReminder(id, patch, now, async (locked, tx) => {
     before = locked;
-    return guard?.(locked, tx);
+    // Every edit passes here, from chat and the console alike. A chat edit then saves what its own card showed.
+    const approvers = (await taskConsents.read(id, tx)).map(consent => consent.approvedByUserId);
+    if (approvers.length && endsConsents(locked, patch, approvers, actor.userId)) await taskConsents.clear(id, tx);
+    await guard?.(locked, tx);
   });
   if (!before || !after) return after;
   const changes = [];
@@ -59,5 +64,8 @@ export function cancelTrackedReminder(actor: ReminderActor, source: Source, chan
     captureProductEvent("waka_scheduled_task_changed", {
       userId: actor.userId, orgId: actor.organizationId, source, key: row.id + ":cancel", at: row.updatedAt,
     }, { action: "cancel", change_group: "status", frequency_band: frequency(row), channel });
-  }, (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked));
+  }, async (locked, tx) => {
+    await assertLockedReminderUpdateAllowed(tx, actor, locked);
+    await taskConsents.clear(id, tx);
+  });
 }

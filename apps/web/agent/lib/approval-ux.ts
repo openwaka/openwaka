@@ -19,6 +19,7 @@ import { splitScript } from "../../lib/script-approval";
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
 import { rejectedApproval } from "./product-events";
+import { hasConsentSection } from "./scheduled-consent-copy";
 import { sameInteractiveRequester, type MemberAuth } from "./tool-support";
 
 /** Eve supplies a fixed English budget prompt, so use the configured reply language for these cards. */
@@ -513,8 +514,9 @@ export function localizeSlackApprovalCard(
   const dm = tool === "send_slack_dm";
   const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
     "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel"].includes(tool ?? "");
-  const structured = dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || Object.hasOwn(REVIEWED_CHANGES, tool ?? "") || splitScript(prompt) !== null;
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
+  // A task card that approves actions shows them in full, as plain text.
+  const structured = dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || (Object.hasOwn(REVIEWED_CHANGES, tool ?? "") && !scheduledTask) || hasConsentSection(prompt) || splitScript(prompt) !== null;
   const open = card.interaction.status === "open" && card.interaction.answer === undefined;
   // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.
   if (kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {

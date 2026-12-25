@@ -438,6 +438,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await secondInput.press("Enter");
     await secondTab.locator(".is-assistant", { hasText: "Shown while" }).waitFor({ timeout: 30_000 });
     t.assert.equal(await secondTab.getByText("Still working…").count(), 0);
+    await t.screenshot(secondTab, "right-away", { caption: "A message sent while the last reply is still being saved: its reply shows as it is written." });
     rightAwayHeld.resolve();
     await secondTab.locator(".is-assistant", { hasText: "Shown while it streams." }).waitFor({ timeout: 30_000 });
     await secondTab.getByRole("button", { name: "Send" }).waitFor();

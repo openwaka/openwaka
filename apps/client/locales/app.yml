@@ -60,6 +60,54 @@ signin.privacy:
   pt-BR: "Política de Privacidade"
   de: "Datenschutzerklärung"
 
+signin.finish:
+  en: "Finish in your browser"
+  zh: "去浏览器里登录"
+  pt-BR: "Continue no navegador"
+  de: "Weiter in Ihrem Browser"
+
+signin.finish_about:
+  en: "We opened a tab for you to sign in."
+  zh: "登录页已经在浏览器里打开了。"
+  pt-BR: "Abrimos uma aba para você entrar."
+  de: "Dort ist ein Tab zum Anmelden offen."
+
+signin.open_again:
+  en: "Open it again"
+  zh: "再打开一次"
+  pt-BR: "Abrir de novo"
+  de: "Noch einmal öffnen"
+
+signin.digits:
+  en: "Or type the code from the browser"
+  zh: "或者输入浏览器里显示的数字"
+  pt-BR: "Ou digite o código do navegador"
+  de: "Oder den Code aus dem Browser eingeben"
+
+signin.wrong_digits:
+  en: "That didn't work. Check the code, or open the browser again."
+  zh: "没登录成功。看看数字对不对，或者再打开一次浏览器。"
+  pt-BR: "Não funcionou. Confira o código ou abra o navegador de novo."
+  de: "Das hat nicht geklappt. Prüfen Sie den Code oder öffnen Sie den Browser noch einmal."
+
+signin.other_way:
+  en: "Sign in another way"
+  zh: "换个方式登录"
+  pt-BR: "Entrar de outro jeito"
+  de: "Anders anmelden"
+
+offline.title:
+  en: "No internet"
+  zh: "没有网络"
+  pt-BR: "Sem internet"
+  de: "Kein Internet"
+
+offline.about:
+  en: "Waka reconnects by itself when you're back online."
+  zh: "网络恢复后，Waka 会自动连上。"
+  pt-BR: "A Waka se reconecta sozinha quando a internet voltar."
+  de: "Waka verbindet sich von selbst, sobald Sie wieder online sind."
+
 sample.sales_channel:
   en: "daily-numbers"
   zh: "每日数据"
@@ -2123,6 +2171,108 @@ account.on_web:
   zh: "在网页上打开账号"
   pt-BR: "Abrir sua conta na web"
   de: "Konto im Web öffnen"
+
+computer.title:
+  en: "This computer"
+  zh: "这台电脑"
+  pt-BR: "Este computador"
+  de: "Dieser Computer"
+
+computer.about:
+  en: "Notifications, and when Waka opens"
+  zh: "通知，以及 Waka 什么时候打开"
+  pt-BR: "Notificações e quando a Waka abre"
+  de: "Mitteilungen und wann Waka startet"
+
+computer.notify:
+  en: "Notifications"
+  zh: "通知"
+  pt-BR: "Notificações"
+  de: "Mitteilungen"
+
+computer.notify_about:
+  en: "When Waka needs your yes, or an update is ready"
+  zh: "Waka 等你点头，或者有新结果时"
+  pt-BR: "Quando a Waka precisa do seu sim ou algo fica pronto"
+  de: "Wenn Waka Ihr Ja braucht oder etwas fertig ist"
+
+computer.notify_denied:
+  en: "Turned off in your computer's settings. Turn them on there."
+  zh: "在电脑的系统设置里关掉了，请到那里打开。"
+  pt-BR: "Desativadas nos ajustes do computador. Ative por lá."
+  de: "In den Einstellungen Ihres Computers ausgeschaltet. Schalten Sie sie dort ein."
+
+computer.login:
+  en: "Open when the computer starts"
+  zh: "开机时打开"
+  pt-BR: "Abrir ao ligar o computador"
+  de: "Beim Start des Computers öffnen"
+
+computer.login_about:
+  en: "So you don't miss anything"
+  zh: "这样什么都不会错过"
+  pt-BR: "Para você não perder nada"
+  de: "Damit Sie nichts verpassen"
+
+computer.stays:
+  en: "Keep running when the window is closed"
+  zh: "关掉窗口后继续运行"
+  pt-BR: "Continuar ao fechar a janela"
+  de: "Weiterlaufen, wenn das Fenster zu ist"
+
+computer.stays_about:
+  en: "Notifications still arrive"
+  zh: "照样能收到通知"
+  pt-BR: "As notificações continuam chegando"
+  de: "Mitteilungen kommen weiterhin an"
+
+computer.ask:
+  en: "Know when Waka needs you"
+  zh: "Waka 找你时，马上知道"
+  pt-BR: "Saiba quando a Waka precisa de você"
+  de: "Wissen, wann Waka Sie braucht"
+
+computer.ask_about:
+  en: "Get a notification when Waka needs your yes, or when an update is ready."
+  zh: "Waka 等你点头，或者有新结果时，会发通知告诉你。"
+  pt-BR: "Receba uma notificação quando a Waka precisar do seu sim ou quando algo ficar pronto."
+  de: "Sie bekommen eine Mitteilung, wenn Waka Ihr Ja braucht oder etwas fertig ist."
+
+computer.turn_on:
+  en: "Turn on notifications"
+  zh: "打开通知"
+  pt-BR: "Ativar notificações"
+  de: "Mitteilungen einschalten"
+
+computer.not_now:
+  en: "Not now"
+  zh: "暂时不用"
+  pt-BR: "Agora não"
+  de: "Jetzt nicht"
+
+computer.open:
+  en: "Open Waka"
+  zh: "打开 Waka"
+  pt-BR: "Abrir a Waka"
+  de: "Waka öffnen"
+
+computer.update:
+  en: "A new version of Waka is ready."
+  zh: "Waka 有新版本了。"
+  pt-BR: "Há uma nova versão da Waka."
+  de: "Eine neue Version von Waka ist bereit."
+
+computer.update_failed:
+  en: "The new version couldn't start. Try again."
+  zh: "新版本没装上，再试一次。"
+  pt-BR: "Não foi possível abrir a nova versão. Tente de novo."
+  de: "Die neue Version ließ sich nicht starten. Versuchen Sie es erneut."
+
+computer.restart:
+  en: "Restart to update"
+  zh: "重启更新"
+  pt-BR: "Reiniciar para atualizar"
+  de: "Neu starten"
 
 common.back:
   en: "Back"

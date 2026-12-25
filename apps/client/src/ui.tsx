@@ -253,6 +253,17 @@ export function Field(props: { label: string; value: string; onChange: (value: s
   );
 }
 
+/** Says that the device has no network, where nothing else can be shown. `children` is the way to try again. */
+export function NoInternet(props: { onBlue?: boolean; children: JSX.Element }) {
+  return (
+    <View testID="no-internet" class="items-center gap-1.5">
+      <Text role="header" class={`text-center text-[22px] font-bold leading-7 ${props.onBlue ? "text-white" : "text-foreground"}`}>{t("offline.title")}</Text>
+      <Text class={`text-pretty pb-4 text-center text-base leading-6 ${props.onBlue ? "text-white/80" : "text-muted-foreground"}`}>{t("offline.about")}</Text>
+      {props.children}
+    </View>
+  );
+}
+
 /** What a list says when it has nothing to show, and the way to try again. */
 export function Blank(props: { text: string; onRetry?: () => void }) {
   return (
@@ -274,11 +285,14 @@ export function Waiting(props: { class?: string }) {
   );
 }
 
+/** A newer version waits for a restart. The bar that says so takes the top of the window. */
+export const updateReady = signal(false);
+
 /**
  * How far a page's first line keeps from the top of the window. Pages measure from the window's own safe area: while iOS
  * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end.
  */
-export const topSpace = () => wide() ? 24 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
+export const topSpace = () => wide() ? 24 : updateReady() ? 8 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
 
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };

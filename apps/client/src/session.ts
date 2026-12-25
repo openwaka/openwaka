@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "crypto";
-import { batch, cleanup, computed, effect, lifecycle, locale, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
+import { batch, cleanup, computed, effect, lifecycle, locale, network, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
 import { t } from "nsh/i18n";
 
 import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
@@ -13,7 +13,7 @@ const SIGN_IN = "sign-in";
 
 let server = DEFAULT_SERVER;
 /** The sign-in that is open in the browser. */
-let pending: { state: string; verifier: string } | null = null;
+let pending: { state: string; verifier: string; method?: SignInMethod } | null = null;
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
@@ -34,7 +34,7 @@ export async function restoreSession() {
   pending = JSON.parse(await Storage.getItem(SIGN_IN) ?? "null");
   token.set(await Storage.getItem("token"));
   // The link that started the app comes now, too.
-  UrlScheme.on("open", ({ url }) => void finishSignIn(url));
+  UrlScheme.on("open", ({ url }) => void followLink(url));
 }
 
 /**
@@ -124,13 +124,24 @@ export async function switchTeam(organizationId: string) {
   });
 }
 
-/** Reads from the server now, whenever the person comes back to the app, and every `ms` while it is open. */
-export function whileOpen(ms: number, read: () => void) {
+/** The device has a network, as far as it can tell. */
+export const online = computed(() => network().online);
+
+/** How often the app reads while nobody can see it. */
+const HIDDEN_MS = 60_000;
+
+/**
+ * Reads from the server now, whenever the person comes back to the app or the network to the device, and every `ms` while the
+ * app is open. `stays` says whether it goes on, less often, while the app is out of sight.
+ */
+export function whileOpen(ms: number, read: () => void, stays = () => false) {
   effect(() => {
     wakeCount();
-    if (lifecycle() === "background") return;
+    online();
+    const hidden = lifecycle() === "background";
+    if (hidden && !stays()) return;
     untracked(read);
-    const timer = setInterval(read, ms);
+    const timer = setInterval(read, hidden ? Math.max(ms, HIDDEN_MS) : ms);
     cleanup(() => clearInterval(timer));
   });
 }
@@ -159,32 +170,44 @@ export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/meth
 
 /** Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). */
 export async function startSignIn(method?: SignInMethod) {
-  signInError.set(false);
-  pending = { state: secret(), verifier: secret() };
+  pending = { state: secret(), verifier: secret(), method };
   await Storage.setItem(SIGN_IN, JSON.stringify(pending));
-  const query = new URLSearchParams({
-    challenge: base64url(createHash("sha256").update(pending.verifier).digest()),
-    state: pending.state,
-    ...(method ? { method } : {}),
-  });
-  await openUrl(`${server}/native-sign-in?${query}`);
+  await openSignIn();
+}
+
+/** The page that answers the open sign-in, in whichever browser. */
+export function signInPage() {
+  const { state, verifier, method } = pending!;
+  const challenge = base64url(createHash("sha256").update(verifier).digest());
+  return `${server}/native-sign-in?${new URLSearchParams({ challenge, state, ...(method && { method }) })}`;
+}
+
+export async function openSignIn() {
+  signInError.set(false);
+  await openUrl(signInPage());
 }
 
 /** Any page can open a `waka://` link, so only the one that answers this sign-in counts. */
-async function finishSignIn(url: string) {
+async function followLink(url: string) {
   const link = new URL(url);
   if (link.host !== "signed-in" || token()) return;
-  const request = pending;
-  if (!request || link.searchParams.get("state") !== request.state) return signInError.set(true);
+  if (!pending || link.searchParams.get("state") !== pending.state) return signInError.set(true);
+  await finishSignIn(link.searchParams.get("code") ?? "");
+}
+
+/** Signs in with what the browser gave: the code in its link, or the six digits that the person types. */
+export async function finishSignIn(code: string) {
+  if (!pending) return;
+  signInError.set(false);
+  const response = await api("/api/auth/native-app/session", { method: "POST", body: { code, verifier: pending.verifier } }).catch(() => null);
+  const issued = response?.ok ? response.headers.get("set-auth-token") : null;
+  // The other way in may have come first.
+  if (token()) return;
+  if (!issued) return signInError.set(true);
   pending = null;
   await Storage.removeItem(SIGN_IN);
-  const response = await api("/api/auth/native-app/session", {
-    method: "POST", body: { code: link.searchParams.get("code"), verifier: request.verifier },
-  }).catch(() => null);
-  const issued = response?.ok ? response.headers.get("set-auth-token") : null;
-  if (!issued) return signInError.set(true);
   await Storage.setItem("token", issued);
-  batch(() => { signInError.set(false); token.set(issued); });
+  token.set(issued);
 }
 
 export async function forgetSession() {

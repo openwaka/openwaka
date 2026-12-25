@@ -3,7 +3,12 @@
   "id": "com.openwaka.client",
   "version": "0.1.0",
   "build": 1,
+  "icon": {
+    "ios": "assets/icon.svg", "macos": "assets/icon-macos.svg", "windows": "assets/icon-windows.svg",
+    "android": { "foreground": "assets/icon-android.png", "background": "#1029d6" }
+  },
   "schemes": ["waka"],
+  "singleInstance": true,
   "android": { "usesCleartextTraffic": true, "permissions": ["MODIFY_AUDIO_SETTINGS"] },
   "ios": {
     "infoPlist": { "NSMicrophoneUsageDescription": "Waka turns what you say into text in the message box." },
@@ -24,7 +29,7 @@
   "capabilities": {
     "network": { "hosts": ["*"] },
     "webview": { "hosts": ["*"], "media": ["microphone"] },
-    "openUrl": true, "windows": true, "statusBar": true, "clipboard": true, "application": true
+    "openUrl": true, "windows": true, "statusBar": true, "clipboard": true, "application": true, "notifications": true
   },
   "theme": {
     "cssVars": {

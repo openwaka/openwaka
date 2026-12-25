@@ -1,4 +1,4 @@
-import { batch, cleanup, computed, signal } from "nsh";
+import { batch, cleanup, computed, lifecycle, signal } from "nsh";
 import { Haptics } from "nsh/mobile";
 
 import type { ChatHistory, JobResult, NewJob } from "../../../packages/protocol/src/api";
@@ -10,6 +10,7 @@ import {
 } from "../../../packages/protocol/src/web-chat";
 import { asFile, type Attachment } from "./files";
 import type { OpenJob } from "./jobs";
+import { notifies } from "./notify";
 import { api, whileOpen } from "./session";
 
 /** `files` are the ones the person sent with it. */
@@ -62,7 +63,9 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   });
 
   async function load(watch?: string) {
-    const query = new URLSearchParams({ ...(job && { job: job.id }), ...(watch && { watch }) }).toString();
+    // What comes in while the person looks elsewhere stays unread.
+    const unread = job && lifecycle() !== "active";
+    const query = new URLSearchParams({ ...(job && { job: job.id }), ...(unread && { unread: "1" }), ...(watch && { watch }) }).toString();
     const response = await api(query ? `${CHAT}?${query}` : CHAT);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const history = await response.json() as ChatHistory;
@@ -282,7 +285,8 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const open = computed(() => waiting().find(({ id }) => id === picked()) ?? waiting().at(-1) ?? null);
 
   if (job?.start) begin();
-  whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); });
+  // How a job stands comes with the list of jobs, so out of sight only the member's own conversation is read.
+  whileOpen(IDLE_REFRESH_MS, () => { if (!sending() && (!job?.start || messages().length)) void refresh(); }, () => !job && notifies());
   cleanup(() => { closed = true; });
 
   return { items, shown, results, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, greet, begin, refresh, send, stop, answer, promptOf };

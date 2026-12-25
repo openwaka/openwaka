@@ -138,6 +138,7 @@ The session cookie is sent only after the workspace is connected. If a later ste
 
 - A code and its digits work once, for 5 minutes, and only with the PKCE verifier of the client that asked. Five wrong codes end the request, because six digits can be guessed. Asking again on the page replaces both. Signing out in the browser before the exchange cancels them.
 - Whoever sends someone else the address of their own client's request can sign in as that person, once the person confirms and also tells them the digits. The page therefore asks people to continue only when they opened the app themselves.
+- On a computer the browser does not cover the client, so the client says to go on there. It can open the page again or copy its address, and has a field for the digits.
 - The client keeps its open request across a restart, because the system can close it while the person is in the browser. It exchanges only a code whose `state` is that of this request. Any other link shows an error.
 - The new session starts with the browser's active team and sign-in time. Later, switching teams or signing out in one leaves the other alone.
 - An unsigned session token, as the database stores it, is refused.

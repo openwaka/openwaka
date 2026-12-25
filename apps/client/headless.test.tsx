@@ -223,3 +223,157 @@ test("keeps the days and the time a person picks while the jobs are read again",
   await app.press("role:button[Save, 19:00]");
   expect(saved).toEqual([{ schedule: { kind: "weekly", time: "19:00", weekdays: [1, 2, 3, 4, 5, 6] } }]);
 });
+
+/** A Mac or a Windows computer, whose window has room for the home page beside another one. */
+const COMPUTER = { platform: "macos", width: 1280, height: 800 } as const;
+
+test("signs in on a computer with the digits from the browser when its link opens nothing", async () => {
+  const entered: string[] = [];
+  const app = await open("./App.tsx", {
+    ...COMPUTER,
+    network: {
+      [METHODS]: { body: { methods: ["google"], legal: { terms: null, privacy: null } } satisfies SignInMethods },
+      [`POST ${SERVER}/api/auth/native-app/session`]: (request: { body?: string | null }) => {
+        const { code } = JSON.parse(request.body!) as { code: string };
+        entered.push(code);
+        return code === "048213" ? { headers: { "set-auth-token": TOKEN }, body: { ok: true } } : { status: 400 };
+      },
+      [`GET ${SERVER}/eve/v1/web`]: hello(),
+    },
+  });
+  await app.press("role:button[Continue with Google]");
+  await app.waitFor("text:Finish in your browser");
+  await app.press("role:button[Open it again]");
+  await app.press("role:button[Copy link]");
+  const [page, again] = app.openedUrls();
+  expect([again, app.clipboard()]).toEqual([page, page]);
+
+  await app.type("id:digits", "048214");
+  await app.waitFor("text:That didn't work. Check the code, or open the browser again.");
+  // The same request takes the right ones.
+  await app.type("id:digits", "048213");
+  await app.waitFor("id:ask");
+  expect(entered).toEqual(["048214", "048213"]);
+});
+
+test("tells the person on a computer what waits for them, but only while they look elsewhere", async () => {
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null };
+  let mine: Job[] | null = null;
+  let reply = "Hi, I'm Waka.";
+  let permission = "default";
+  const shown: unknown[] = [];
+  const closed: string[] = [];
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN }, clock: {},
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: reply, role: "assistant", parts: [{ type: "text", text: reply }] }] } satisfies ChatHistory }),
+      [`GET ${SERVER}/api/orgs/org/jobs`]: () => mine ? { body: { mine, team: [] } satisfies JobList } : { status: 503 },
+    },
+    modules: { nsh: {
+      "Notifications.permission": () => permission,
+      "Notifications.requestPermission": () => permission = "granted",
+      "Notifications.show": (options: unknown) => { shown.push(options); return true; },
+      "Notifications.close": (id: string) => { closed.push(id); },
+      "Notifications.closeAll": () => null,
+    } },
+  });
+  const read = () => app.clock!.runFor(60_000);
+  await app.press("role:button[Turn on notifications]");
+  await app.waitFor("text:Know when Waka needs you", { state: "gone" });
+
+  // The app may open behind other windows when the computer starts. What it finds then is not new.
+  await app.setLifecycle("background");
+  mine = [{ ...stock, state: "failed" }];
+  await read();
+  await app.setLifecycle("active");
+  mine = [{ ...stock, state: "asks", at: "2026-12-20T08:01:00Z" }];
+  await read();
+  await app.waitFor("id:job-stock >> text:Needs your answer");
+  await app.setLifecycle("background");
+  await read();
+  expect(shown).toEqual([]);
+
+  mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
+  reply = "Ben answered your email.";
+  await read();
+  expect(shown.length).toBe(2);
+  expect(shown).toContainEqual({ id: "stock", title: "Stock check", body: "Ready for you to check" });
+  expect(shown).toContainEqual({ id: "chat", title: "Waka", body: "Ready for you to check" });
+  // Read on the phone meanwhile.
+  mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
+  await read();
+  await read();
+  expect([shown.length, closed]).toEqual([2, ["stock"]]);
+});
+
+test("does not ask again about notifications after a no, and says where they can be turned on", async () => {
+  let permission = "default";
+  const start = (storage: Record<string, string>) => open("./App.tsx", {
+    ...COMPUTER, storage, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { nsh: { "Notifications.permission": () => permission, "Notifications.closeAll": () => null } },
+  });
+  const first = await start({ token: TOKEN });
+  await first.press("role:button[Not now]");
+  const app = await start(first.storage());
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  permission = "denied";
+  await app.setLifecycle("background");
+  await app.setLifecycle("active");
+  await app.press("role:button[Your account]");
+  await app.press("text:This computer");
+  await app.waitFor("text:Turned off in your computer's settings. Turn them on there.");
+  await app.press("text:Notifications");
+  expect(app.openedUrls().at(-1)).toMatch(/^x-apple\.systempreferences:/);
+});
+
+test("goes on without its window on a computer, or ends with it when the person prefers that", async () => {
+  let opens = false;
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/desktop": { "Application.launchAtLogin": () => opens, "Application.setLaunchAtLogin": (on: boolean) => { opens = on; } } },
+  });
+  await app.press("role:button[Your account]");
+  await app.press("text:This computer");
+  await app.press("text:Open when the computer starts");
+  expect(opens).toBe(true);
+
+  const shown = () => app.window("main").state()?.visible;
+  await app.window("main").pressClose();
+  expect([app.quit(), shown()]).toEqual([false, false]);
+  await app.reopen();
+  expect(shown()).toBe(true);
+  await app.press("text:Keep running when the window is closed");
+  await app.window("main").pressClose();
+  expect(app.quit()).toBe(true);
+});
+
+test("says that there is no internet before anything is read, and goes on when it is back", async () => {
+  let down = true;
+  const answer = <T,>(reply: T) => () => down ? { error: "offline" } : reply;
+  const app = await open("./App.tsx", {
+    storage: { token: TOKEN },
+    network: { [CONTEXT]: answer(context({ id: "org", name: "Green Foods" })), [`GET ${SERVER}/api/orgs/org/jobs`]: answer({ body: { mine: [], team: [] } satisfies JobList }), [`GET ${SERVER}/eve/v1/web`]: answer(hello()) },
+  });
+  await app.setNetworkState({ kind: "none" });
+  await app.waitFor("text:No internet");
+  await app.press("role:button[Try again]");
+  await app.waitFor("text:No internet");
+  down = false;
+  await app.setNetworkState({ kind: "wifi" });
+  await app.waitFor("text:Give Waka its first job", { timeout: 2000 });
+});
+
+test("offers to restart once a new version is there", async () => {
+  const done: string[] = [];
+  const app = await open("./App.tsx", {
+    ...COMPUTER, storage: { token: TOKEN }, network: { [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello() },
+    modules: { "nsh/updater": {
+      checkForUpdate: () => ({ version: "0.2.0", url: "https://waka.test/waka.zip", canInstall: true, shell: false }),
+      downloadUpdate: () => { done.push("downloaded"); }, installAndRestart: () => { done.push("restarted"); },
+    } },
+  });
+  await app.press("role:button[Restart to update]");
+  expect(done).toEqual(["downloaded", "restarted"]);
+});

@@ -1,4 +1,4 @@
-import { batch, signal, Text, View } from "nsh";
+import { batch, platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
@@ -8,7 +8,7 @@ import type { ConnectorsState } from "./connectors";
 import { api, forgetSession, get, isAdmin, me, myTeam, openLink, signOut } from "./session";
 import { Blank, Cta, Field, onOpening, Option, Options, Panel, Trouble, Waiting } from "./ui";
 
-export type AccountPlace = "tools" | "apps" | "docs";
+export type AccountPlace = "tools" | "apps" | "docs" | "computer";
 
 /** What belongs to the member: their tools, the way out, and the end of their account. */
 export function AccountPanel(props: { open: boolean; connectors: ConnectorsState; apps: ChatAppsState; onOpen: (place: AccountPlace) => void; onClose: () => void }) {
@@ -33,6 +33,7 @@ export function AccountPanel(props: { open: boolean; connectors: ConnectorsState
           <Option title={t("account.tools")} detail={tools()} action={t("account.manage")} onPress={() => go("tools")} />
           <Option title={t("apps.title")} detail={chats()} action={t("account.manage")} onPress={() => go("apps")} />
           <Option title={t("docs.title")} detail={t("account.docs")} onPress={() => go("docs")} />
+          <If when={platform.desktop}><Option title={t("computer.title")} detail={t("computer.about")} onPress={() => go("computer")} /></If>
           <Option title={t("common.sign_out")} detail={t("account.sign_out")} onPress={() => { props.onClose(); void signOut(); }} />
           <Option look="danger" title={t("account.delete")} detail={t("account.delete_about")} onPress={() => { props.onClose(); deleting.set(true); }} />
         </Options>

@@ -11,7 +11,7 @@ import type { Room } from "./room";
 import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { askedAdmin } from "./slack";
-import { Blank, Face, FLOATS, Icon, IconButton, Mark, onOpening, Option, Options, Panel, panelHeight, Tile, topSpace, Waiting, wide } from "./ui";
+import { Blank, Face, FLOATS, Icon, IconButton, Mark, onOpening, Option, Options, Panel, panelHeight, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite";
@@ -170,7 +170,7 @@ export function Home(props: {
   const shares = () => team().length > 0 || Boolean(slack()?.configured && !slack()?.connected && slack()?.canManage) || Boolean(slack()?.connected && isAdmin() && (props.people.at("new").length || props.people.at("invited").length));
   const row = (job: () => Job) => <JobLine job={job()} selected={props.at === job().id} onPress={() => props.onJob(job())} />;
   return (
-    <View testID="home" class={`flex-1 ${wide() ? "bg-sidebar" : "bg-background"}`} desktop={{ windowDrag: true }} style={{ paddingTop: wide() ? 44 : topSpace() }}>
+    <View testID="home" class={`flex-1 ${wide() ? "bg-sidebar" : "bg-background"}`} desktop={{ windowDrag: true }} style={{ paddingTop: wide() && !updateReady() ? 44 : wide() ? 8 : topSpace() }}>
       <View class={`flex-row items-center justify-between gap-3 pb-1 ${wide() ? "px-3" : "px-4"}`}>
         <TeamPill onOpen={() => props.onOpen("team")} />
         <Button accessibilityLabel={t("account.title")} onPress={props.onAccount} class="rounded-full active:opacity-70 focus-visible:ring-2 focus-visible:ring-link"><Face round name={me()?.user?.name || "?"} image={me()?.user?.image} size={wide() ? 40 : 46} /></Button>

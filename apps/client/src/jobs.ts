@@ -4,6 +4,7 @@ import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { Job, JobDetail, JobList, JobTask, NewJob, TaskSchedule } from "../../../packages/protocol/src/api";
+import { notifies } from "./notify";
 import { api, get, language, randomId, teamPath, whileOpen } from "./session";
 
 const REFRESH_MS = 20_000;
@@ -82,7 +83,7 @@ export function createJobs() {
     return action === "delete" && save(job, "DELETE", `jobs/${job.id}`);
   }
 
-  whileOpen(REFRESH_MS, () => void load());
+  whileOpen(REFRESH_MS, () => void load(), notifies);
   cleanup(() => { closed = true; });
 
   return { list, failed, unsaved, all, find, load, read, change, setActive, remove };

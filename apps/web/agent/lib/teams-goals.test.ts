@@ -714,6 +714,11 @@ test("a question takes one of its options or the person's own words, once", asyn
   assert.equal((await page.said()).at(-1), "12, without returns");
   await second.settle();
   assert.match(f.updated()[0]!.text, /How many orders\?\nAnswer: 12, without returns$/);
+
+  // On the page of a shared goal a colleague can answer. Waka reads whose words they are, and the card names the person.
+  const third = await page.asks({ kind: "question", prompt: "Which region?", options: [] });
+  await third.settle("accepted", { text: '["Bo \\"B\\"", an added colleague, not the owner] North\nand East' });
+  assert.match(f.updated()[0]!.text, /Which region\?\nAnswer: Bo "B": North\nand East$/);
 });
 
 test("words for a question on the board become the owner's message with the question they answer", async t => {

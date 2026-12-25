@@ -514,7 +514,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal((await goalRows())[0].status, "completed");
     t.assert.ok(prompts.some(call => call.fullPrompt.includes(goalAnswer)), "the check reads the answer");
     const answeredCard = await waitFor(() => posts.find(p => p.path === directPath + "/" + questionCard.id), { message: "the answered question" });
-    t.assert.equal(cardLines(answeredCard).at(-1), "Answer sent.");
+    t.assert.equal(cardLines(answeredCard).at(-1), "Answer: " + goalAnswer);
     t.assert.equal(posts.filter(p => p.path.includes("/room") && JSON.stringify(p).includes(goalQuestion)).length, 0, "the room never sees the question");
     const goalDecisions = () => t.posthog.events.filter(e => e.event === "waka_approval_resolved" && e.properties.approval_kind === "goal");
     await waitFor(() => goalDecisions().length, { message: "the goal start to be counted" });

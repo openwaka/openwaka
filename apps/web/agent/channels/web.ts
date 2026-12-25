@@ -428,7 +428,7 @@ const bridge = chatSdkChannel({
             AND CASE WHEN key_prefix = 'web' AND cache_key LIKE 'prompt:%' THEN value::jsonb ->> 'id' END = ${data.interactionId}`);
           const settled = interaction(ctx.view, data.interactionId);
           await settleTeamsCard(ctx.session.id, data.interactionId, data.response?.text === MESSAGE_FIRST ? "withdrawn" : data.outcome, {
-            request: settled?.request, response: data.response,
+            request: settled?.request, response: { ...data.response, ...(typeof data.response?.text === "string" && { text: answerForPeople(data.response.text) }) },
             always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
           });
         }
@@ -897,11 +897,20 @@ function answerToCheck({ question, request }: GoalCheck, words: string, shown: b
   const typed = shown ? resolveTypedApprovalInput({ wakaPendingApprovals: { [interactionId]: request } }, words) : null;
   if (colleague !== undefined) {
     const choice = typed?.kind === "answer" && request.options?.find(option => option.id === typed.answer.optionId)?.label;
-    return { interactionId, text: `[${JSON.stringify(colleague)}, an added colleague, not the owner] ${choice || words}` };
+    return { interactionId, text: `[${JSON.stringify(colleague)}${NOT_OWNER}${choice || words}` };
   }
   if (typed?.kind === "answer") return typed.answer;
   if (question) return { interactionId, text: words };
   return { interactionId, optionId: "deny", text: shown ? words : "Written before I saw this request: " + words };
+}
+
+const NOT_OWNER = ", an added colleague, not the owner] ";
+
+/** An answer as a card shows it: a colleague's name replaces the note that tells Waka whose words they are. */
+function answerForPeople(text: string) {
+  const [, name] = /^\[("(?:[^"\\]|\\.)*")/.exec(text) ?? [];
+  const note = "[" + name + NOT_OWNER;
+  return name && text.startsWith(note) ? JSON.parse(name) + ": " + text.slice(note.length) : text;
 }
 
 /** The open request a click answers, and the option it picks. */

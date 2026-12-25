@@ -278,7 +278,7 @@ test("WhatsApp queues one localized failure notice through the existing template
   const deliver = async (text: string) => { messages.push(text); return { messageId: "failure-text" }; };
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
-  assert.deepEqual(messages, ["A automação “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Fale com um administrador da equipe."]);
+  assert.deepEqual(messages, ["A automação “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos."]);
   assert.equal((await readRun(run.id)).status, "failed");
   assert.equal((await readRun(run.id)).error, "credits_exhausted");
 });

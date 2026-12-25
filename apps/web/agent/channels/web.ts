@@ -50,6 +50,7 @@ import {
   parseClickMessage,
   parseChatSignIn,
   commentCardForPage,
+  docAccessMarker,
   isCommentCard,
   promptAnswers,
   skillReviewMarker,
@@ -57,6 +58,7 @@ import {
   withoutPromptAnswers,
   webReplyPrefix,
   type ChatSignInSettled,
+  type DocAccessRequest,
 } from "../../lib/web-chat";
 import {
   clearTrackedInteractions,
@@ -827,6 +829,17 @@ export async function deliverSkillReview(memberId: string, submissionId: string,
   await appendReply(webThreadId(memberId), SKILL_REVIEW_ID + submissionId, `${skillReviewMarker(submissionId)}\n\n${text}`);
 }
 
+const DOC_ACCESS_ID = "doc-access:";
+
+/**
+ * A request to open a Doc: the card for whoever decides, or without `request` the note that tells the requester they can open it.
+ * `asked` keeps a later request for the same Doc from counting as one that is already here. `text` can quote what a person wrote.
+ */
+export async function deliverDocAccess(memberId: string, { docId, asked, request, text }: { docId: string; asked: Date; request?: DocAccessRequest; text: string }) {
+  const id = [DOC_ACCESS_ID + docId, ...(request ? [request.memberId] : []), asked.toISOString()].join(":");
+  await appendReply(webThreadId(memberId), id, `${docAccessMarker(request)}\n\n${text.replaceAll("<!--", "< !--")}`);
+}
+
 /** Post Waka's own notice in a member's private chat. No model turn runs. `text` can quote what a person wrote. */
 export async function deliverNotice(memberId: string, id: string, text: string) {
   await appendReply(webThreadId(memberId), id, text.replaceAll("<!--", "< !--"));
@@ -877,12 +890,12 @@ export async function appendReply(threadId: string, id: string, text: string, sc
 
 /**
  * True for the one request that may introduce Waka in this conversation: the conversation has nothing but the
- * page's hidden first messages and skills waiting for an admin, and no request claimed the introduction before (a permanent key, so a second tab,
- * a reload or an expired history never brings it back).
+ * page's hidden first messages, skills waiting for an admin and requests to open a Doc, and no request claimed the introduction before (a
+ * permanent key, so a second tab, a reload or an expired history never brings it back).
  */
 async function claimIntroduction(threadId: string) {
   for await (const earlier of bridge.bot.history.thread.collect(threadId)) {
-    if (earlier.text.trim() !== WEB_CHAT_INTRO && !earlier.id.startsWith(SKILL_REVIEW_ID)) return false;
+    if (earlier.text.trim() !== WEB_CHAT_INTRO && ![SKILL_REVIEW_ID, DOC_ACCESS_ID].some(card => earlier.id.startsWith(card))) return false;
   }
   return state.setIfNotExists(`intro:${threadId}`, true);
 }

@@ -217,7 +217,7 @@ test("web chat approves a scheduled task and shows its background result on the 
     const beforeCredits = modelCalls;
     await tickSchedules();
     await tickSchedules();
-    const enNotice = "“Evening reminder” couldn’t run because your team is out of credits. Please contact a team admin.";
+    const enNotice = `“Evening reminder” couldn’t run because your team is out of credits. Ask an admin (${owner.name}) to add credits.`;
     await page.goto(web.url + "/chat");
     await page.getByText(enNotice, { exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.getByText(enNotice, { exact: true }).count(), 1);

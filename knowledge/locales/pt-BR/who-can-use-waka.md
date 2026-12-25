@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Quem pode usar a Waka
 summary: Quem pode falar com a Waka em cada app, quem pode adicioná-la ao Slack, o que muda ao entrar com o Slack e quando o Slack Connect permite participantes externos.
-source: 71fa8eb9a0a8
+source: aae792741e85
 ---
 
 ## O que faz
@@ -40,7 +40,7 @@ No [piloto do Microsoft Teams](channel-teams.md), funcionários elegíveis podem
 - Para adicionar a Waka sem ter uma conta nela, é preciso ser membro pleno do workspace, não convidado, e ter o e-mail confirmado no Slack. A nova conta usa seu nome, e-mail e fuso horário do Slack. Se esse e-mail já tiver uma conta na Waka que nunca foi verificada, entre nela primeiro.
 - Um workspace do Slack pertence a uma só equipe da Waka. Só os admins dessa equipe podem adicionar a Waka de novo. Os outros membros plenos do workspace entram na equipe ao fazer login com o Slack.
 - Pessoas externas precisam mencionar a Waka com @ em um canal habilitado. Elas não se tornam membros da equipe. Bots e contas excluídas não podem fazer pedidos.
-- Por padrão, só quem enviou a mensagem vê o aviso de restrição de acesso. Se os avisos públicos estiverem ativos, todos na thread veem a primeira recusa. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso.
+- Por padrão, só quem enviou a mensagem vê o [aviso](slack-notices.md) de restrição de acesso. Se os avisos públicos estiverem ativos, todos na thread veem a primeira recusa. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso.
 - Por padrão, canais compartilhados usam apenas a memória do canal. As [permissões do Slack Connect](channel-slack.md) também podem permitir ler e atualizar a memória da equipe.
 - A memória pessoal só é usada em conversas individuais: chat na web, WhatsApp, Telegram ou iMessage vinculados e DMs no Slack ou no piloto do Teams (para quem tem conta completa). Nos canais, a Waka usa a memória da equipe e do canal, conforme o canal permitir.
 - As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, da Islândia, de Liechtenstein, da Noruega, do Brasil e da Turquia recebem respostas. Outros números podem ser vinculados, mas recebem um aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região.

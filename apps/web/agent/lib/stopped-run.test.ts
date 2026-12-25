@@ -379,8 +379,33 @@ test("the notice says why in each language, with a link; continuing is offered o
       assert.match(text, /View this run: https/);
     }
   }
-  assert.match((await notice("credits_exhausted")).text, /out of credits\. Please contact a team admin\./);
+  assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin \(Member\) to add credits\./);
   assert.match((await notice("turn_limit_reached")).text, /raise the limit\.\n\nYou can continue it/);
+});
+
+test("in Teams a run that stopped for credits never asks for payment or names admins", async (t) => {
+  const contact = { en: "Please contact a team admin.", zh: "请联系团队管理员。", "pt-BR": "Fale com um administrador da equipe.", de: "Wenden Sie sich an einen Team-Admin." };
+  t.after(() => db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId)));
+  for (const locale of ["zh", "pt-BR", "de", "en"] as const) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+    for (const reason of ["credits_exhausted", "low_balance_busy"]) {
+      const { segmentId } = await dueRun();
+      const inWeb = await db.query.message.findFirst({ where: { id: segmentId }, columns: { chatId: true } });
+      const chat = eq(tables.chat.id, inWeb!.chatId);
+      await db.update(tables.chat).set({ platform: "teams" }).where(chat);
+      const texts: string[] = [];
+      try {
+        await failScheduledRun(segmentId, reason, async (text, { markdown, outside }) => { texts.push(text, markdown, outside); });
+      } finally {
+        await db.update(tables.chat).set({ platform: "web" }).where(chat);
+      }
+      assert.equal(texts.length, 3);
+      for (const text of texts) {
+        assert.doesNotMatch(text, /top.?up|add credits|pay|billing|充值|补充积分|付款|账单|adicion|recarga|Cobrança|Faturamento|auflad|aufzuladen|Abrechnung|Member/i);
+        if (reason === "credits_exhausted") assert.ok(text.includes(contact[locale]), text);
+      }
+    }
+  }
 });
 
 test("a run that belongs to no scheduled task, such as a request in a file comment, is not kept or linked", async () => {

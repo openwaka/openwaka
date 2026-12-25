@@ -330,7 +330,8 @@ test("invitations are listed in private only, and revoked or sent again by addre
     ["one@example.test", "member", "Member", false], ["two@example.test", "member", "Member", false],
   ]);
   assert.doesNotMatch(JSON.stringify(invitations), /http|boss-/, "no link or invitation ID");
-  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)), /only in a direct chat/);
+  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)),
+    /only in a direct chat.*app_redirect.*\/members\?org=/);
   await assert.rejects(tool.execute({ action: "list_invitations" }, peerCtx), /Only a team admin/);
   assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext("DADMIN"))).invitations.length, 4);
 
@@ -675,7 +676,7 @@ test("disconnect reviews the requester's own link", async t => {
   const { f, card } = await setup(t);
   const input = (app: string) => ({ action: "disconnect_chat_app", app, language: "en" });
   const room = f.makeContext("CROOM");
-  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat/);
+  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat.*app_redirect.*\/channels\?org=/);
   const memberId = f.memberId;
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: f.userId, boundAt: new Date(1000) });
   const stale = card(input("telegram"));

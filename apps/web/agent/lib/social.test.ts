@@ -744,6 +744,7 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   const privately = await run(tools.social_connect, room, { platform: "twitter", language: "zh" }, "call-connect-room");
   assert.deepEqual([privately.status, privately.sessionId, privately.platformName], ["link_sent_privately", "cs_1", "X"]);
   assert.doesNotMatch(JSON.stringify(privately), /connect\.example\.test/, "the link never reaches the room");
+  assert.match(String(privately.openUrl), /^https:\/\/slack\.com\/app_redirect\?/);
   assert.equal(dms.length, 1);
   assert.deepEqual(dms[0].slice(0, 2), ["post", "USENDER"]);
   assert.match(dms[0][2], /\[为团队连接 X\]\(https:\/\/connect\.example\.test\/s\/cs_1\)[^]*当前登录的是哪个 X 账号[^]*每个人都可以用它发帖/);

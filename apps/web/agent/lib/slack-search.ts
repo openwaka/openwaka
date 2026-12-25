@@ -6,7 +6,7 @@ import { z } from "zod";
 import { slackHistoryLimits } from "../../lib/slack-config";
 import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
 import { modelSelection } from "./model-selection";
-import { RECONNECT, requireScopes } from "./slack-channel-manage";
+import { missingScope, requireScopes } from "./slack-channel-manage";
 import { SLACK_SEARCH_PREFIX } from "./slack-thread-cache";
 import { record, type MemberAuth } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
@@ -113,7 +113,7 @@ export async function searchSlack(input: Input, { session, abortSignal, callId }
     if (limited) break;
     const data = record(await response?.json().catch(() => null));
     if (data?.error === "invalid_action_token") throw new Error(EXPIRED);
-    if (data?.error === "missing_scope") throw new Error(RECONNECT);
+    if (data?.error === "missing_scope") throw await missingScope(connection.botToken);
     limited = data?.error === "ratelimited";
     if (limited) break;
     const results = record(data?.results);

@@ -13,6 +13,7 @@ import { GET as slackOAuthCallback } from "../../app/api/slack/oauth/callback/ro
 import { setActiveOrgSwitcherForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { connectsDirectly, readChatConnect, setConnectCallbackDeliveryForTests, startChatConnect, startChatConnectDirect } from "../../lib/api/chat-connect";
 import { setSlackConnectCallbackDeliveryForTests } from "../../lib/api/slack-oauth";
+import { loginHref, sanitizeNextPath } from "../../lib/auth/post-auth-destination";
 import { sealConnectLink, type ConnectLink } from "../../lib/connect-link";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { chatAppAuthKey, chatAppSignIn, chatAppSignInInstructions } from "./chat-app-sign-in";
@@ -303,7 +304,7 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   assert.ok(slackOnly);
   t.after(async () => { await db.delete(tables.user).where(eq(tables.user.id, slackOnly.userId)); });
   const slackOnlySession = { auth: { current: memberAuth("waka-slack", slackOnly, attrs("DSECOND:1.0", room.peer)) } };
-  const slackOnlyRes = await exec<{ ok: boolean; status: string }>(chatAppTools(false, env).connect_chat_app, { channel: "telegram" }, {
+  const slackOnlyRes = await exec<{ ok: boolean; status: string; message: string; openUrl: string }>(chatAppTools(false, env).connect_chat_app, { channel: "telegram" }, {
     session: slackOnlySession,
     callId: "c-slack-only",
     abortSignal: new AbortController().signal,
@@ -314,6 +315,19 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   } as unknown as ToolContext);
   assert.equal(slackOnlyRes.ok, false);
   assert.equal(slackOnlyRes.status, "requires_web_account");
+  assert.match(slackOnlyRes.message, /sign in to Waka on the web with Slack, then link Telegram/);
+  assert.equal(slackOnlyRes.openUrl, `${base}/channels?connect=telegram&org=${slackOnly.orgId}`);
+  // Signing in leads back to the same address, where the page opens the dialog.
+  const { pathname, search } = new URL(slackOnlyRes.openUrl);
+  assert.equal(sanitizeNextPath(new URL(loginHref(pathname + search), base).searchParams.get("next")), pathname + search);
+  const whatsappEnv = { ...env, SLACK_CLIENT_ID: "", WHATSAPP_PHONE_NUMBER_ID: "wa-phone-1", WHATSAPP_ACCESS_TOKEN: "wa-token-1", WHATSAPP_APP_SECRET: "wa-secret-1",
+    WHATSAPP_VERIFY_TOKEN: "wa-verify-1", WHATSAPP_DISPLAY_NUMBER: "15550001111" };
+  const whatsappRes = await exec<{ status: string; message: string; openUrl: string }>(chatAppTools(false, whatsappEnv).connect_chat_app, { channel: "whatsapp" }, {
+    session: slackOnlySession, callId: "c-slack-only-wa", abortSignal: new AbortController().signal,
+    async getToken() { signInCalled = true; return { token: "unused" }; },
+  } as unknown as ToolContext);
+  assert.match(whatsappRes.message, /on the web with the email address of their Slack profile, then link WhatsApp/);
+  assert.equal(whatsappRes.openUrl, `${base}/channels?connect=whatsapp&org=${slackOnly.orgId}`);
   assert.equal(signInCalled, false);
 
   // Defense-in-depth: non-admin invoking slack connect directly is denied with teamAdmins.

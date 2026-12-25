@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: e23341502fb3
+source: d8eb83ab4d74
 ---
 
 ## Überblick
@@ -34,7 +34,7 @@ Manche Dienste verlangen eine registrierte OAuth-App. Ist eine App der Installat
 
 Beim Ersetzen oder Entfernen der Team-App müssen alle darüber verbundenen Konten einschließlich privater neu angemeldet werden. Ohne eigene App greift die App der Installation oder Plattform, falls vorhanden. Sonst erneut einrichten.
 
-Microsoft kann verlangen, dass ein Administrator Waka genehmigt, etwa bei OneDrive oder Outlook. Schließen Sie diese Seite. Die Seite des Dienstes zeigt dann **Genehmigungslink kopieren**, ebenso die Seite hinter einem Anmeldelink aus dem Chat. Senden Sie ihn an den Microsoft-Administrator Ihrer Organisation. Nach einer Genehmigung können sich alle dort verbinden. Gibt es keinen Link, verbindet der Administrator zuerst das eigene Konto und stimmt für die Organisation zu.
+Microsoft kann verlangen, dass ein Administrator Waka genehmigt, etwa bei OneDrive, Outlook oder [SharePoint](sharepoint.md). Schließen Sie diese Seite. Die Seite des Dienstes zeigt dann **Genehmigungslink kopieren**, ebenso die Seite hinter einem Anmeldelink aus dem Chat. Senden Sie ihn an den Microsoft-Administrator Ihrer Organisation. Nach einer Genehmigung können sich alle dort verbinden. Gibt es keinen Link, verbindet der Administrator zuerst das eigene Konto und stimmt für die Organisation zu.
 
 Zusatzfelder ausfüllen, Listen zeilenweise, beim Ersetzen Geheimnisse erneut eingeben. Bei QuickBooks Online für Produktionsschlüssel `production`, für Entwicklungsschlüssel `sandbox` wählen.
 

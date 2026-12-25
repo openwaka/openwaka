@@ -46,7 +46,7 @@ Approve creating, editing, resuming, live-testing or deleting [event automations
 
 Only the requester can decide. Use the right card’s button, exact label or number.
 
-- Web buttons lock after a choice or new message and return on reconnect.
+- Web buttons lock after a choice or new message. [Google comment](google-comments.md) cards stay open: click only.
 - WhatsApp has buttons or a numbered list. iMessage always uses numbers.
 - Telegram buttons apply to one request in your linked DM.
 - In Slack, only the requester can approve, including authorized outsiders. Address typed decisions only to Waka. Mentioning colleagues leaves the card open. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
@@ -72,6 +72,5 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 ## Common misconceptions
 
 - By default, saving a draft runs directly and sending it asks first.
-- Only the requester can approve.
 - **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you can confirm first use of each personal account. Even Auto reads wait. Everyone can see the result. Change personal [permissions](connected-accounts.md) privately.
 - "My automation will wait for approval." Ask again after the run.

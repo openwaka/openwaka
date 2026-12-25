@@ -374,8 +374,11 @@ export function escapeSlackMrkdwn(value: string): string {
   return out + escapeSlackTextChunk(value.slice(lastIndex));
 }
 
+const SLACK_CHANNEL_TAG_RE = /<#[CG][A-Z0-9]{6,14}>/;
+
 function slackDmPreview(lines: string[], headerLines: number) {
-  const header = escapeSlackTextChunk(lines.slice(0, headerLines).join("\n"));
+  // Only the first line can name a private channel, by its tag. Slack shows the name to those who may see it.
+  const header = escapeSlackTextChunk(lines.slice(0, headerLines).join("\n")).replace(/^(.*?)&lt;(#[CG][A-Z0-9]{6,14})&gt;/, "$1<$2>");
   const body = slackPreviewMrkdwn(lines.slice(headerLines).join("\n"));
   return [header, body].filter(Boolean).join("\n");
 }
@@ -446,8 +449,8 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   if (lines.length < 2 && !structured) return localized;
 
   const [heading, ...detailLines] = lines;
-  // Keep long recipient lists visible below Slack's short container title.
-  const shortHeading = (heading?.length ?? 0) <= 140;
+  // Keep long recipient lists visible below Slack's short container title. The title is plain text and cannot show a channel tag.
+  const shortHeading = (heading?.length ?? 0) <= 140 && !(dm && SLACK_CHANNEL_TAG_RE.test(heading ?? ""));
   const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação", de: "Anfrage prüfen" }[locale];
   const details = (shortHeading ? detailLines : lines).join("\n");
   const detailBlocks: SlackBlock[] = !details ? [] : dm

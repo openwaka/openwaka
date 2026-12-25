@@ -43,9 +43,9 @@ const saves = (level: "deep" | null, description: string, prompt: string) => def
 
 const cases = [
   saves("deep", "A task asked to use the strongest model names the deep level.",
-    "Every Monday at 9 compare the prices on the websites of our suppliers Acme and Borealis and send me the cheaper offer. Use the strongest model for it."),
+    "Every Monday at 9 compare the Team plan prices on https://acme.example/pricing and https://borealis.example/pricing and send me the cheaper one. Use the strongest model for it."),
   saves("deep", "The same request in Chinese.",
-    "每周一早上 9 点，对比供应商 Acme 和 Borealis 官网上的报价，把更便宜的发给我。这个任务用最强的模型。"),
+    "每周一早上 9 点，对比 https://acme.example/pricing 和 https://borealis.example/pricing 上 Team 套餐的价格，把更便宜的发给我。这个任务用最强的模型。"),
   saves(null, "A command for this reply stays out of a task from the same message.",
     "!deep Acme costs $40 a month and Borealis $450 a year. Which is cheaper over two years? Also remind me every Monday at 9 to check both prices."),
   saves(null, "The same request in Chinese.",

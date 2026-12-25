@@ -62,20 +62,25 @@ export const verificationFetch: typeof fetch = async (input, init) => {
   if (init?.method !== "GET" || typeof input !== "string" ||
       !/\/v3\/conversations\/[^/]+\/(?:members(?:\/[^/]+)?|pagedmembers)$/.test(new URL(input).pathname)) return read();
   const signal = init.signal ?? undefined;
+  let retryAfterMs: number | undefined;
   try {
     let response = await read();
     for (const fallback of [2000, 4000]) {
       if (response.status !== 429) break;
       const header = response.headers.get("retry-after")?.trim();
       const delay = !header ? fallback : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-      if (!Number.isFinite(delay) || delay > 20_000) break;
+      if (!Number.isFinite(delay)) break;
+      if (delay > 20_000) {
+        retryAfterMs = delay;
+        break;
+      }
       await response.body?.cancel();
       await sleep(Math.max(0, delay), undefined, { signal });
       signal?.throwIfAborted();
       response = await read();
     }
     // Only 403 and 404 say that the person or the bot is not in the room.
-    if (!response.ok && response.status !== 403 && response.status !== 404) teamsUnanswered();
+    if (!response.ok && response.status !== 403 && response.status !== 404) teamsUnanswered(retryAfterMs);
     return response;
   } catch (error) {
     teamsUnanswered();

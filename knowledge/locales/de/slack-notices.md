@@ -2,7 +2,7 @@
 id: slack-notices
 title: Karten, Entwürfe und Hinweise in Slack
 summary: Wo Freigabekarten, Entwürfe und private Hinweise von Waka in Slack erscheinen, was eine Schaltfläche bewirkt hat und warum Waka nicht geantwortet oder nichts gepostet hat.
-source: 60430fb8f880
+source: 297ef567b8b7
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Sie müssen nichts einrichten. In einem Kanal, den nur Ihr Team lesen kann, blei
 ## Verwendung
 
 - **Eine Karte in Ihrer DM öffnen.** Folgen Sie dem Link im Hinweis, den Waka in dem Thread hinterlässt, in dem Sie gefragt haben. Andere sehen weder den Hinweis noch die Karte.
-- **In einem Kanal mit externen Personen posten.** Bitten Sie in einem internen Kanal: „Poste diese Zusammenfassung in #partner-launch.“ Die Karte mit dem ganzen Text erscheint im selben Thread, und nur Sie können sie freigeben. Danach antwortet Waka dort mit einem Link zum Beitrag.
+- **In einem Kanal mit externen Personen posten.** Bitten Sie in einem internen Kanal: „Poste diese Zusammenfassung in #partner-launch.“ Die Karte mit dem Text erscheint im selben Thread, und nur Sie können sie freigeben. **Alles ansehen** zeigt den Rest eines langen Textes. Danach antwortet Waka dort mit einem Link zum Beitrag.
 - **Sehen, was eine Schaltfläche bewirkt hat.** Eine Zeile ersetzt den Entwurf in Ihrer DM: veröffentlicht, mit Link, oder verworfen. Konnte Waka nicht posten, nennt Waka den Grund, und der Entwurf bleibt. Beheben Sie die Ursache, laden Sie zum Beispiel @Waka in den Kanal ein, und klicken Sie erneut.
 - **Weiterarbeiten, während Waka auf jemanden wartet.** Wenn Sie Waka in einem Thread erwähnen, in dem jemand anderes noch einen Schritt erledigen muss, sagt Waka, wer das ist. Wenn es eilt, erwähnen Sie Waka in einem neuen Thread.
 - **Stoppen oder stummschalten.** Läuft gerade keine Antwort oder verfolgt Waka den Thread nicht, sagt Waka Ihnen das nach `!stop` oder `!mute`.

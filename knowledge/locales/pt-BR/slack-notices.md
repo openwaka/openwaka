@@ -2,7 +2,7 @@
 id: slack-notices
 title: Cartões, rascunhos e avisos no Slack
 summary: Onde aparecem no Slack os cartões de aprovação, os rascunhos e os avisos privados da Waka, o que um botão fez e por que ela não respondeu ou não publicou.
-source: 60430fb8f880
+source: 297ef567b8b7
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 ## Como usar
 
 - **Abrir um cartão que está na sua DM.** Use o link do aviso que a Waka deixa na conversa em que você fez o pedido. As outras pessoas não veem o aviso nem o cartão.
-- **Publicar em um canal com pessoas de fora.** Peça em um canal interno: “Publique este resumo em #partner-launch.” O cartão com o texto completo aparece na mesma conversa, e só você pode aprovar. Depois, a Waka responde ali com o link da mensagem.
+- **Publicar em um canal com pessoas de fora.** Peça em um canal interno: “Publique este resumo em #partner-launch.” O cartão com o texto aparece na mesma conversa, e só você pode aprovar. **Ver tudo** mostra o restante de um texto longo. Depois, a Waka responde ali com o link da mensagem.
 - **Saber o que um botão fez.** Uma linha substitui o rascunho na sua DM: publicado, com o link, ou descartado. Se a Waka não conseguiu publicar, ela explica o motivo e o rascunho continua lá. Resolva a causa, por exemplo convidando @Waka para o canal, e clique de novo.
 - **Continuar enquanto a Waka espera um colega.** Se você mencionar a Waka em uma conversa em que outra pessoa ainda precisa concluir uma etapa, ela diz quem é. Se for urgente, mencione a Waka em uma nova conversa.
 - **Parar ou silenciar.** Se não houver resposta em andamento, ou se a Waka não estiver acompanhando a conversa, `!stop` e `!mute` avisam você.

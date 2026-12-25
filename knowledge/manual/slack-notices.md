@@ -22,7 +22,7 @@ You do not need to set anything up. In a channel that only your team can read, a
 ## How to use it
 
 - **Open a card that is in your DM.** Follow the link in the note that Waka leaves in the thread where you asked. Other people see neither the note nor the card.
-- **Post in a channel with people from outside.** Ask in an internal channel: “Post this summary in #partner-launch.” The card with the full text appears in the same thread, and only you can approve it. Waka then replies there with a link to the post.
+- **Post in a channel with people from outside.** Ask in an internal channel: “Post this summary in #partner-launch.” The card with the text appears in the same thread, and only you can approve it. **View all** shows the rest of a long text. Waka then replies there with a link to the post.
 - **See what a button did.** One line replaces the draft in your DM: posted, with a link, or discarded. If Waka could not post, it tells you why and the draft stays. Fix the cause, for example invite @Waka to the channel, and press the button again.
 - **Continue while Waka waits for a colleague.** If you mention Waka in a thread where someone else still has to finish a step, Waka says who. If it cannot wait, mention Waka in a new thread.
 - **Stop or mute.** If nothing is running, or Waka does not follow the thread, `!stop` and `!mute` tell you so.

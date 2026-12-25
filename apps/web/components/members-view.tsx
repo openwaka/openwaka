@@ -385,8 +385,9 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       header: t("membersColMember"),
       sortValue: (member) => member.user.name || visibleEmail(member.user.email),
       headClassName: `${HEAD} pl-4`,
-      cellClassName: `${CELL} pl-4`,
-      cell: (member) => <div className="min-w-56">{renderIdentity(member)}</div>,
+      // Takes the room the other columns leave, so a long email is cut instead of pushing the actions out of view.
+      cellClassName: `${CELL} w-full max-w-0 pl-4`,
+      cell: renderIdentity,
     },
     {
       id: "role",
@@ -412,8 +413,8 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
       header: t("membersColJoined"),
       sortValue: (member) => new Date(member.createdAt).getTime() || null,
       firstDirection: "desc",
-      headClassName: `${HEAD} w-[140px]`,
-      cellClassName: CELL,
+      headClassName: `${HEAD} w-[140px] max-xl:hidden`,
+      cellClassName: `${CELL} max-xl:hidden`,
       cell: (member) => <span className="text-[13px] text-foreground/80 tabular-nums">{formatDate(member.createdAt, locale)}</span>,
     },
     ...(isAdmin

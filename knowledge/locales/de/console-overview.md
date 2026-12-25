@@ -2,12 +2,12 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 8ea68d138e94
+source: 4a2019fdbd2e
 ---
 
 ## Überblick
 
-Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, Optionen ganz unten zu den Einstellungen.
+Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, Optionen ganz unten zu den Einstellungen. In der schmalen Leiste am Computer heißen Automatisierungen Abläufe und Integrationen Tools. Am Handy öffnet das Zahnrad neben Ihrem Namen die Einstellungen.
 
 - Chat: Ihr privater Webchat im aktuellen Team.
 - [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Automatisierungen.

@@ -2,12 +2,12 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 8ea68d138e94
+source: 4a2019fdbd2e
 ---
 
 ## O que faz
 
-Converse pelo navegador. Use a barra lateral para trabalhar e Ajustes, no fim dela, para abrir as configurações.
+Converse pelo navegador. Use a barra lateral para trabalhar e Ajustes, no fim dela, para abrir as configurações. No celular, toque na engrenagem ao lado do seu nome.
 
 - Chat: conversa privada na web na equipe atual.
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.

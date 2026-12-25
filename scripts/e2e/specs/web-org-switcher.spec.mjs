@@ -169,3 +169,31 @@ test("org switcher: scrolls cleanly with 22 teams on desktop and mobile without 
   await mobilePage.getByText(/Switched to Team 01/).first().waitFor({ timeout: 15_000 });
   t.assert.deepEqual(mobilePage.errors, []);
 }, { timeout: 180_000 });
+
+test("console at 1024px: a long email leaves Remove in view, and a short window scrolls to the open page", async (t) => {
+  const admin = await t.user("Greta");
+  const team = await t.team(admin, "Wide Emails");
+  const colleague = await t.user("Bartholomew Featherstonehaugh");
+  await t.query(`update "user" set email = $2 where id = $1`, [colleague.userId, `bartholomew.featherstonehaugh.${colleague.userId.slice(0, 6).toLowerCase()}@example.test`]);
+  await t.query(`insert into member (id, "organizationId", "userId", role, "createdAt") values ($1, $2, $3, 'member', now())`, [randomUUID(), team.id, colleague.userId]);
+  const page = await t.page(admin, { viewport: { width: 1024, height: 640 } });
+  await page.goto("/members", { timeout: 60_000 });
+  const row = page.getByRole("row", { name: /Bartholomew/ });
+  await row.waitFor({ timeout: 60_000 });
+  const action = await row.getByRole("button").last().boundingBox();
+  const table = await page.getByRole("table").evaluate((el) => {
+    const { left, right } = el.parentElement.getBoundingClientRect();
+    return { left, right };
+  });
+  t.assert.ok(action.x >= table.left && action.x + action.width <= table.right, `the row's menu (${action.x}) ends inside the table (${table.right})`);
+  await t.screenshot(page, "members-1024", { caption: "Members at 1024px with a long email: the email is cut and the row's menu stays in view." });
+
+  await page.goto("/skills", { timeout: 60_000 });
+  const skills = page.getByRole("navigation", { name: "Navigation" }).getByRole("link", { name: "Skills", exact: true });
+  await skills.waitFor({ timeout: 60_000 });
+  await t.waitFor(() => skills.evaluate((el) => {
+    const item = el.getBoundingClientRect(), view = el.closest('[data-sidebar="content"]').getBoundingClientRect();
+    return item.top >= view.top && item.bottom <= view.bottom;
+  }), { timeout: 10_000, message: "the open page's item is in view" });
+  await t.screenshot(page, "skills-short-window", { caption: "Skills opened in a 640px high window: its item in the narrow sidebar is in view." });
+}, { timeout: 180_000 });

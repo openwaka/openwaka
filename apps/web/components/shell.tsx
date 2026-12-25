@@ -130,6 +130,7 @@ const NAV_CONFIG: NavItemConfig[] = [
   {
     key: "connector",
     titleKey: "navConnector",
+    shortKey: "navConnectorShort",
     href: "/connector",
     match: (pathname: string) => pathname.startsWith("/connector"),
     icon: Plug,

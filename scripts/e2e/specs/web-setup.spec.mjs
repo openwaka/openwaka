@@ -93,6 +93,12 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   await card.click();
   const details = page.getByRole("dialog", { name: "Set up Waka" });
   await details.getByText("0/3 done", { exact: true }).waitFor();
+  // Opened from the keyboard, a second Enter goes on with setup. It must not hide the guide for good.
+  await page.keyboard.press("Escape");
+  await details.waitFor({ state: "detached" });
+  await card.press("Enter");
+  await details.waitFor();
+  await waitFor(() => details.getByRole("link", { name: "Continue setup" }).evaluate((el) => el === document.activeElement), { timeout: 5_000, message: "the way on has the focus" });
   await t.screenshot(page, "sidebar-card", { caption: "A member of a team with steps left sees Set up Waka at the bottom of the sidebar, with the steps done so far. A click shows the way back to setup." });
 
   await details.getByRole("link", { name: "Continue setup" }).click();

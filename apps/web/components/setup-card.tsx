@@ -64,6 +64,7 @@ type SetupCardProps = { card: NonNullable<ReturnType<typeof setupCard>>; onDismi
 export function SetupEntry({ card, onDismiss }: SetupCardProps) {
   const { t } = useLocale();
   const [open, setOpen] = React.useState(false);
+  const next = React.useRef<HTMLAnchorElement>(null);
   const { setupRequired } = useWorkbenchOrg();
   const warm = useWarmLink(SETUP_HREF);
   const format = useCredits();
@@ -86,7 +87,7 @@ export function SetupEntry({ card, onDismiss }: SetupCardProps) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="right" align="end" sideOffset={12} collisionPadding={8} className="isolate z-50">
-          <Popover.Popup className="flex w-64 flex-col gap-3 rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-overlay outline-none">
+          <Popover.Popup initialFocus={next} className="flex w-64 flex-col gap-3 rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-overlay outline-none">
             <div className="flex items-center gap-2">
               <Popover.Title className="flex-1 text-sm font-medium">{t("setupCardTitle")}</Popover.Title>
               <span className="text-2sm text-muted-foreground tabular-nums">{t("setupCardDone", steps)}</span>
@@ -94,7 +95,7 @@ export function SetupEntry({ card, onDismiss }: SetupCardProps) {
             </div>
             <SetupBar card={card} />
             {card.locked > 0 ? <p className="text-xs font-medium text-primary tabular-nums dark:text-sidebar-selected-foreground">{t("setupCardLocked", { credits: format(card.locked) })}</p> : null}
-            <Link href={SETUP_HREF} onClick={() => setOpen(false)} className={buttonVariants({ size: "sm", className: "text-sm" })} {...warm}>{t("setupContinue")}</Link>
+            <Link ref={next} href={SETUP_HREF} onClick={() => setOpen(false)} className={buttonVariants({ size: "sm", className: "text-sm" })} {...warm}>{t("setupContinue")}</Link>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

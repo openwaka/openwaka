@@ -30,9 +30,15 @@ export function RailLink({ icon: Icon, name, short = name, strong = false, locke
 }) {
   const { t } = useLocale();
   const prominent = strong && !locked;
+  const ref = React.useRef<HTMLAnchorElement>(null);
+  // On a short screen the navigation scrolls, and the open page may be further down.
+  React.useEffect(() => {
+    if (isActive) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [isActive]);
   const link = (
     <Link
       {...props}
+      ref={ref}
       aria-current={isActive ? "page" : undefined}
       className={cn(
         RAIL_BLOCK,

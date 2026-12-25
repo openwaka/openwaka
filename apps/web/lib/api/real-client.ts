@@ -5,6 +5,7 @@
 import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
+import type { DocAccessRequest } from "../web-chat";
 import type { UsageRange } from "../billing-model";
 import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
@@ -345,6 +346,18 @@ export function fetchSkillSubmissions(orgId: string) {
 
 export function fetchSkillSubmission(orgId: string, id: string) {
   return getJson(`/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}`);
+}
+
+const DOC_REQUEST_API = "/eve/v1/doc-access/decision";
+
+export const docRequestUrl = ({ docId, memberId }: DocAccessRequest) => `${DOC_REQUEST_API}?${new URLSearchParams({ doc: docId, member: memberId })}`;
+
+export function fetchDocRequest(request: DocAccessRequest) {
+  return getJson(docRequestUrl(request));
+}
+
+export function sendDocRequestAnswer(request: DocAccessRequest, decision: "allow" | "decline") {
+  return sendJson(DOC_REQUEST_API, "POST", { ...request, decision });
 }
 
 export function skillSubmissionExportUrl(orgId: string, id: string) {

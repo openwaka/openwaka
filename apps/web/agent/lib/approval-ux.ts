@@ -359,7 +359,7 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string, re
 // (no pipe label spoofing, no <!channel>/<!here>/<!everyone>/<!subteam...>, no <url|text> links).
 const SAFE_SLACK_ENTITY_TAG_RE = /<(?:@[UW][A-Z0-9]{6,14}|#[CG][A-Z0-9]{6,14})>/g;
 
-function escapeSlackTextChunk(value: string): string {
+export function escapeSlackTextChunk(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 

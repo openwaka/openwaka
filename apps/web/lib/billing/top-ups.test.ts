@@ -1,4 +1,4 @@
-import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, sealChannelSecret, tables } from "@waka/db";
+import { db, grantManualCredits, grantStripeCredits, readCreditBalance, recordAisaAsyncJob, requireRow, sealChannelSecret, tables } from "@waka/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -1135,6 +1135,25 @@ it("shows the team trial to both roles, including a spent grant, without treatin
   assert.deepEqual((await read(member)).teamTrial, { ...trial, remainingMicros: "0" });
   await db.update(tables.creditGrant).set({ expiresAt: new Date(0) }).where(eq(tables.creditGrant.id, grant.id));
   assert.equal((await read(member)).teamTrial, undefined);
+});
+
+it("shows both roles what is left to spend while an unfinished job holds part of the balance", async (t) => {
+  const { organizationId } = await team();
+  const members = [await memberOf(organizationId, "admin"), await memberOf(organizationId, "member")];
+  t.after(() => setSessionResolverForTests());
+  const read = async (id: string): Promise<BillingReport> => {
+    setSessionResolverForTests(async () => id);
+    return (await getOrgBilling(new Request(baseUrl + "/api/orgs/" + organizationId + "/billing"), organizationId)).json();
+  };
+  for (const id of members) assert.equal("availableMicros" in await read(id), false);
+  const jobId = "video_task_" + randomUUID();
+  await recordAisaAsyncJob({ jobId, organizationId, anchorMessageId: null, heldMicros: BigInt(2_000_000), readCall: null });
+  for (const id of members) {
+    const { balanceMicros, availableMicros } = await read(id);
+    assert.deepEqual({ balanceMicros, availableMicros }, { balanceMicros: "25000000", availableMicros: "23000000" });
+  }
+  await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, jobId));
+  for (const id of members) assert.equal("availableMicros" in await read(id), false);
 });
 
 it("reads the account menu's balance from the database without calling Stripe", async (t) => {

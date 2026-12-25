@@ -63,7 +63,7 @@ test("deletion: sole-admin block -> promote peer -> delete solo org + account wi
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
 
-test("deletion: admin deletes team from /team with name + 6-digit email OTP; member cannot delete via API", async (t) => {
+test("deletion: admin deletes team from /team with name + 6-digit email OTP, then the account without a team; member cannot delete via API", async (t) => {
   const admin = await t.user("Lia");
   const team = await t.team(admin, "Lia Launch Team");
   const member = await t.user("Max");
@@ -94,7 +94,22 @@ test("deletion: admin deletes team from /team with name + 6-digit email OTP; mem
   await t.screenshot(page, "04-team-delete-ready-with-otp");
 
   await dialog.getByTestId("team-delete-submit").click();
-  await page.waitForURL(/\/(chat|onboarding|orgs)/, { timeout: 60_000 });
+  await page.waitForURL(/\/onboarding\/org/, { timeout: 60_000 });
   t.assert.deepEqual(await t.query(`select id from organization where id = $1`, [team.id]), []);
+
+  // Without a team, the profile still opens from the page that asks for one, and the account can be deleted there.
+  await page.getByRole("link", { name: "Profile" }).click();
+  await page.waitForURL(/\/account$/, { timeout: 60_000 });
+  await page.getByTestId("account-delete-open").waitFor({ timeout: 30_000 });
+  await page.getByRole("link", { name: "Create team" }).waitFor();
+  await t.screenshot(page, "05-profile-without-a-team");
+  await page.getByTestId("account-delete-open").click();
+  const account = page.getByTestId("account-delete-dialog");
+  const afterTeam = t.mailCursor();
+  await account.getByTestId("account-delete-send-code").click();
+  await account.getByTestId("account-delete-code").fill(await t.latestSignInCode(admin.email, { after: afterTeam }));
+  await account.getByTestId("account-delete-submit").click();
+  await page.waitForURL(/\/login\?deleted=1/, { timeout: 60_000 });
+  t.assert.deepEqual(await t.query(`select id from "user" where id = $1`, [admin.userId]), []);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });

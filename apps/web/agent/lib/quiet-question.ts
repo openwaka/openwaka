@@ -86,7 +86,7 @@ async function deliverQuestion({ reminder, chat, member, since }: QuietTask, now
   }
   const path = `/reminders/${reminder.id}`;
   const message = `${text}\n\n[${link}](${new URL(path, authBaseURL()).href})`;
-  if (chat.platform !== "web") return deliverPrivately(chat.platform as "teams" | "telegram" | "imessage", { ...to, id: reminder.id }, message);
+  if (chat.platform !== "web") return deliverPrivately(chat.platform as "teams" | "telegram" | "imessage", to, message);
   const { deliverNotice } = await import("../channels/web");
   await deliverNotice(member.memberId, `quiet-task:${reminder.id}:${now.toISOString()}`, message);
   // Web chat is only seen when opened, so the question follows its results to the creator's email.

@@ -3,7 +3,8 @@ import type { CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput } from "eve/tools";
 import { z } from "zod";
 
-import { shareChatFile } from "../../lib/api/chat-file";
+import { webGoalRoom } from "../lib/web-conversation";
+import { shareChatFile, shareConversationFile } from "../../lib/api/chat-file";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
 import { requireSlackDeliveryTarget } from "../lib/slack-auth";
 import { recordWakaSlackPost } from "../lib/slack-thread-cache";
@@ -42,7 +43,7 @@ export function fileSender(
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       await waitForWorkspaceWriters(ctx);
-      const file = await resolveChatFile(sandbox, path, directory, ctx.abortSignal);
+      const file = await resolveChatFile(sandbox, path, directory, ctx.abortSignal, !!auth?.attributes.webAudience);
       const defaultLimit = auth?.authenticator === "waka-slack" ? SLACK_FILE_LIMIT : CHAT_FILE_LIMIT;
       const sharedTeamsRoom = teams?.teamsConversationType === "channel" || teams?.teamsConversationType === "groupChat";
       const upload = await workspaceUpload(sandbox, file, ctx.abortSignal, sharedTeamsRoom ? 100 * 1024 * 1024 : defaultLimit);
@@ -83,6 +84,8 @@ export function fileSender(
         case "waka-web": {
           const sameThread = Boolean(metadata?.threadId) && metadata?.threadId === attrs?.webThreadId;
           if (!sameThread && !localEvalWebChat(attrs, process.env)) throw new Error("Web chat is unavailable.");
+          const room = attrs?.webAudience ? await webGoalRoom(identity, String(attrs.webThreadId)) : null;
+          if (room) return deliver(room.chatId, () => shareConversationFile(identity.orgId, room.chatId, upload));
           // Team tasks run as a service but deliver to the verified member's own web thread.
           const userId = identity.userId ?? attrs?.webRecipientUserId;
           if (typeof userId !== "string" || !userId) throw new Error("Web chat has no file recipient.");

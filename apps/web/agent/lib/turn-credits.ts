@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, requireRow, tables } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, requireRow, tables, webThreadId } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -365,7 +365,10 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
       .then((row) => row ?? null);
     if (segment) return segment.chatId;
   } else if (scope.memberId && scope.userId && await db.query.user.findFirst({ where: { id: scope.userId }, columns: { id: true } })) {
-    const destination = reminderChatOf(auth.current);
+    // A colleague's interactive charge belongs to their own web chat, outside the goal cap.
+    const destination = auth.current?.authenticator === "waka-web" && attrs?.webAudience
+      ? { platform: "web" as const, channelId: attrs.webParticipant ? webThreadId(scope.memberId) : String(attrs.webThreadId), chatType: "p2p" as const }
+      : reminderChatOf(auth.current);
     if (destination) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }
   // Never skip a charge because its conversation is gone: bill the organization on an unattributed chat.

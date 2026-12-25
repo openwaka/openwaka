@@ -145,6 +145,7 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     if (task) grants.task = task;
     return grants;
   }
+  if (principal.authenticator === "waka-web" && attrs.webAudience) return memoryGrants(identity, "private", scheduled);
   if (principal.authenticator === "waka-web" && memberId && parseWebThreadId(attrs.webThreadId)?.memberId !== memberId) return {};
   if (principal.authenticator === "waka-whatsapp" && memberId) {
     const linked = typeof attrs.waUserId === "string" && await whatsappLinkedMemberOf(attrs.waUserId);

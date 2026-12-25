@@ -158,8 +158,8 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
   }
 }
 
-/** Web, WhatsApp and Telegram key private sessions by member. Only their incoming messages
- * can join a run. A message that stopped a paused run must wait for its handoff instead. */
+/** Web, WhatsApp and Telegram key private sessions by member, so only their own messages can join a run. The web channel
+ * overrides this in a goal with colleagues. A message that stopped a paused run must wait for its handoff instead. */
 export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null) {
   const thread = auth?.attributes.webThreadId;
   const answer = await messageScheduledBudget(auth, text, typeof thread === "string" ? thread : undefined);

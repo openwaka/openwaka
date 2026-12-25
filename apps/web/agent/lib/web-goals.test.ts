@@ -1,15 +1,41 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { registerHooks } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, claimGoalGrants, db, grantManualCredits, setGoalApproval, startGoal, tables, webConversationThreadId, webThreadId } from "@waka/db";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { changeGoal, claimGoalGrants, db, grantManualCredits, parseWebThreadId, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
+import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
+import { creditsToMicros } from "../../lib/billing-model";
+import { goalPlan } from "../../lib/goal-plan";
+import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
+import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
+import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
+import goalsHook from "../hooks/goals";
+import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
+import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
+import { shareChatFile } from "../../lib/api/chat-file";
+import { chatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
+import { approvalCard } from "./approval-fixture";
+import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
+import { fileSender } from "../tools/send_file";
+import { memoryGrant } from "./memory-scope";
+import { externalOutput } from "./external-output";
+import { sandboxSpace, workspaceDirectory } from "./workspace";
+import { browserRoom, chatAudience } from "./chat-audience";
+import { requireMember } from "./tool-support";
+import { runtimeCapabilities } from "./runtime-capabilities";
+import localTime from "../instructions/local-time";
+import { goalMayRun, notifyWebGoal } from "./goals";
+import { webGoalRoom } from "./web-conversation";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
-import { goalMayRun } from "./goals";
+import { userSettings } from "../tools/user_settings";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordTurnCharge } from "./turn-credits";
 import { memberAuth } from "./whatsapp-auth";
@@ -34,7 +60,8 @@ async function fixture(t: TestContext) {
   const threadId = webConversationThreadId(memberId, conversation);
   const actor = { app: "web" as const, organizationId: orgId, userId, memberId, threadId };
   t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
-    RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test" });
+    RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+    BETTER_AUTH_SECRET: "local-test-secret-at-least-32-chars" });
   const emails: { subject: string; text: string; html: string }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     assert.equal(String(url), "https://api.resend.com/emails");
@@ -74,7 +101,7 @@ test("grants expire after one day even when a first wake was missed", async t =>
 });
 
 test("Stop cancels only a matching receipt in the signed-in member's goal conversation", async t => {
-  const { web, threadId, conversation } = await fixture(t);
+  const { web, memberId, threadId, conversation, start } = await fixture(t);
   const receipt = "session:delivery";
   await db.insert(tables.chatStateCache).values([
     { keyPrefix: "web", cacheKey: `receipt:${threadId}:msg`, value: JSON.stringify(receipt) },
@@ -89,6 +116,18 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   }
   assert.equal(cancel.mock.callCount(), 1);
   assert.deepEqual(cancel.mock.calls[0].arguments, [{ turnId: "turn" }]);
+
+  // Start over drops the whole talk, also when its turn only waits with a plan card. That ends once the goal has started.
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `settled:${receipt}`, value: '"awaiting-input"' });
+  const drop = async (query: string) => (await remove(new Request("http://localhost/eve/v1/web" + query, { method: "DELETE" }), { attachSession } as never)).status;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `active:${webThreadId(memberId)}`, value: JSON.stringify({ sessionId: "session", turnId: "main", receipts: [] }) });
+  assert.deepEqual([await drop(""), await drop("?conversation=chat"), await drop(`?messageId=msg&conversation=${conversation}`)], [400, 409, 409]);
+  assert.equal(cancel.mock.callCount(), 1);
+  assert.equal(await drop(`?conversation=${conversation}`), 202);
+  assert.deepEqual(cancel.mock.calls[1].arguments, [{ turnId: "turn" }]);
+  await start();
+  assert.equal(await drop(`?conversation=${conversation}`), 409);
+  assert.equal(cancel.mock.callCount(), 2);
 });
 
 test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires", async t => {
@@ -155,6 +194,96 @@ test("waiting starts once per question or approval, recent presence suppresses m
   }
 });
 
+test("the page reads the plan card of the main chat in every language, and the goal starts apart from it with the cap the person chose", async t => {
+  const { orgId, userId, memberId } = await fixture(t);
+  Object.assign(process.env, { WAKA_FLAG_WEB_GOALS: "1", WAKA_CREDIT_USD: "0.0025" });
+  const [account] = await db.insert(tables.connection).values({
+    organizationId: orgId, provider: "gmail", accountLabel: "Orders", ownerMemberId: memberId,
+    connectedAccountId: "orders", remoteUserId: "user", providerConfigId: "pc", remoteProjectId: orgId,
+    status: "active", connectedByUserId: userId,
+  }).returning();
+  const context = (thread: string, attributes = {}) => ({ session: { id: "session", auth: { current: memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: thread, ...attributes }) } } });
+  const main = webThreadId(memberId);
+  const proposal = { title: "Orders", doneWhen: "Both counts match", plan: ["Count", "Count again"], capCredits: 300 };
+  const plan = { title: "Orders", doneWhen: proposal.doneWhen, steps: proposal.plan, cap: 300 };
+  for (const locale of LOCALES) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+    const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
+    assert.equal(await plain.request(), "user-approval");
+    assert.deepEqual(goalPlan(plain.prompt()), { ...plan, locale, shared: false, accounts: [] });
+    await plain.answer("deny");
+    const card = approvalCard(goal, { action: "start", ...proposal, visibility: "org", connectionIds: [account!.id] }, context(main));
+    const chosen = (goalCap: string) => context(main, { goalCap }).session.auth.current;
+    for (const cap of ["0", "2.5", "-1", "many"]) {
+      assert.equal(await card.request(), "user-approval");
+      assert.equal((await card.answer("approve", chosen(cap))).status, "rejected", cap);
+      await card.answer("deny");
+    }
+    assert.equal(await card.request(), "user-approval");
+    const [shown] = await db.query.connection.findMany({ where: { id: account!.id }, columns: { accountLabel: true } });
+    assert.deepEqual(goalPlan(card.prompt()), { ...plan, locale, shared: true, accounts: [{ provider: "gmail", label: shown!.accountLabel }] });
+    assert.equal((await card.answer("approve", chosen("2500"))).status, "allowed");
+    const { path } = await card.execute();
+    const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
+    assert.equal(row?.capMicros, BigInt(creditsToMicros(2500, "0.0025")));
+    assert.match(parseWebThreadId(row!.chat!.channelId)?.conversation ?? "", /^goal-/);
+    // Only the card that starts a goal offers this.
+    const change = approvalCard(goal, { action: "cap", capCredits: 3000 }, context(row!.chat!.channelId));
+    assert.equal(await change.request(), "user-approval");
+    assert.equal(goalPlan(change.prompt()), null);
+    assert.equal((await change.answer("approve", chosen("9000"))).status, "rejected");
+  }
+});
+
+type ChatFile = { filename: string; url: string };
+
+/** Runs one check that sends a file, then ends as `end` says. Its last event arrives twice. Returns what the conversation shows of it. */
+function checks({ web, history }: Awaited<ReturnType<typeof fixture>>, goalId: string) {
+  const adapter = Reflect.get(web.channel, "adapter"), jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  return async (file: ChatFile, end: (ctx: ToolContext) => unknown, last: object) => {
+    const seen = (await history()).length, row = await db.query.reminder.findFirst({ where: { id: goalId } });
+    await dispatchDueReminders(async job => { jobs.push(job); }, row!.nextRunAt!, { reminderIds: [goalId] });
+    const current = jobs.at(-1)!.auth, turnId = randomUUID(), callId = randomUUID(), view = emptySessionView();
+    const segment = (current.attributes as Record<string, string>).scheduledSegmentId;
+    const session = { id: "wake", sessionId: "wake", auth: { current }, turn: { id: turnId } };
+    const context = new ContextContainer();
+    context.set(SessionKey, session);
+    const fold = (type: string, data: object) => {
+      const fact = { type, scope: { turnId }, data };
+      foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+      return fact;
+    };
+    fold("turn.started", { turnId, cause: { deliveryId: turnId } });
+    fold("model.requested", { runId: turnId, owner: { turnId } });
+    fold("call.requested", { callId, owner: { runId: turnId }, capability: { kind: "tool", name: "send_file" } });
+    fold("call.settled", { callId, outcome: "completed", output: file });
+    await end({ session } as unknown as ToolContext);
+    const settled = fold("turn.settled", { turnId, ...last });
+    for (let i = 0; i < 2; i++) await contextStorage.run(context, () => adapter["turn.settled"](settled, { view, state: {}, session, channel: { state: {} }, waitUntil() {} }));
+    return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]).slice(seen);
+  };
+}
+const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
+const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
+
+test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
+  const f = await fixture(t), row = await f.start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
+  const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${f.orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
+  const run = checks(f, row.id), check = (name: string, ...rest: [(ctx: ToolContext) => unknown, object]) => run(file(name), ...rest);
+  const link = (name: string) => `[${name}](${file(name).url})`;
+  assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
+  const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
+  assert.match(failed[0][1], /hit an error/);
+  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", link("half.csv")]]);
+  // Waka cancels the turn after the goal ends, unless its last step also ended the turn.
+  for (const [outcome, id] of [["cancelled", "check:files"], ["completed", "check"]]) {
+    assert.deepEqual(await check("final.csv", finish, { outcome }), [["check:result", "Ten orders"], [id, link("final.csv")]]);
+    assert.equal((await saved())?.board?.result, "Ten orders");
+    const next = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 4 * 3600_000);
+    await db.update(tables.reminder).set({ status: "active", localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, row.id));
+  }
+});
+
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {
   test("one pause in the goal conversation for " + reason, async t => {
     const { orgId, memberId, threadId, history, emails, start } = await fixture(t);
@@ -187,3 +316,784 @@ for (const [reason, text] of [["access", /no longer use/], ["credits", /out of c
     }
   });
 }
+
+const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { isSteeringDelivery } = eve("#kernel/admission.js");
+const { principalOf } = eve("#kernel/principal.js");
+const { ContextContainer, contextStorage } = eve("#context/container.js");
+const { SessionKey } = eve("#context/keys.js");
+const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
+const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
+
+type Input = { address: string; message?: string; answers?: unknown; auth: ReturnType<typeof memberAuth> & { attributes: Record<string, string> }; context?: string[]; answerText?: string; turnPolicy?: string | object };
+
+async function sharing(t: TestContext) {
+  const f = await fixture(t);
+  const dir = await mkdtemp(join(tmpdir(), "waka-goal-file-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  Object.assign(process.env, { S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "", WAKA_LOCAL_BLOB_DIR: dir, VERCEL: "" });
+  const { web, actor, orgId, userId, conversation, threadId } = f;
+  const other = await makeTestOrg();
+  const [guest, third, outside] = await Promise.all([makeTestUser(), makeTestUser(), makeTestUser()]);
+  await makeTestMember(orgId, guest);
+  await makeTestMember(orgId, third);
+  await makeTestMember(other, outside);
+  t.after(async () => { await dropTestOrgs([other]); await dropTestUsers([guest, third, outside]); });
+  await db.update(tables.user).set({ name: "Ada" }).where(eq(tables.user.id, userId));
+  await db.update(tables.user).set({ name: "Bo", locale: "zh" }).where(eq(tables.user.id, guest));
+  const joined = `m-${orgId}-${guest}`;
+  const row = await f.start();
+  const people = (...memberIds: string[]) => changeGoalForMember(actor, row.id, { action: "people", memberIds });
+  // The owner's browser has a short ID. Everyone else asks for the full address.
+  let place = conversation;
+  const as = (id: string) => {
+    place = id === userId ? conversation : threadId;
+    setSessionResolverForTests(async () => id);
+    setActiveOrgResolverForTests(async () => id === outside ? other : orgId);
+  };
+  const inbox: Input[] = [], lost = { answers: false };
+  const sessionId = randomUUID();
+  const cancelled: string[] = [];
+  const call = async (method: string, body?: object, query = "") => {
+    const handler = Reflect.get(web.channel.routes.find(route => route.method === method)!, "handler");
+    // Self-hosted servers see an internal address here, never the public one.
+    const request = new Request(`http://127.0.0.1:4274/eve/v1/web${method === "POST" ? "" : `?conversation=${place}${query}`}`, { method, body: body && JSON.stringify(body) });
+    const from = (address: string) => {
+      const accept = (input: Input) => {
+        inbox.push(input);
+        return { sessionId, deliveryId: input.auth.attributes.webMessageId, stream: async function* () {} };
+      };
+      return {
+        send: (message: string, options: Input) => accept({ ...options, address, message }),
+        respond: (answers: unknown, options: Input) => {
+          if (lost.answers) throw new Error("Eve did not answer");
+          return accept({ ...options, address, answers });
+        },
+      };
+    };
+    return await handler(request, { from, waitUntil() {}, attachSession: () => ({ cancel: ({ turnId }: { turnId: string }) => cancelled.push(turnId) }) } as never) as Response;
+  };
+  const post = async (text: string, metadata = {}, id = randomUUID(), files: object[] = []) => {
+    const response = await call("POST", { id: place, messages: [{ role: "user", id, metadata, parts: [{ type: "text", text }, ...files] }] });
+    const body = await response.text();
+    assert.doesNotMatch(body, /errorText/);
+    return { status: response.status, body };
+  };
+  const get = async (query = "") => (await call("GET", undefined, query)).json();
+  const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
+    VALUES ('web', ${key + threadId}, ${JSON.stringify(value)}) ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = excluded.value`);
+  /** A check of the goal waits on this request. A record from before checks knew about colleagues has no `shared`. */
+  const asks = async (interactionId: string, question = true, shared = true) => {
+    await save("prompt:", { id: interactionId, check: { sessionId, turnId: "ask", question, ...(shared && { shared }), request: { interactionId } } });
+    return { interactionId };
+  };
+  return { ...f, asks, row, people, joined, guest, third, outside, as, inbox, post, call, get, sessionId, save, cancelled, lost };
+}
+
+test("web goal approval stays with the owner while a colleague writes, then removal cuts off the next request", async t => {
+  const f = await sharing(t);
+  const { inbox, post, threadId, as, guest, joined, get, sessionId, web, row, actor } = f;
+  await post("Private message");
+  const privateTurn = inbox[0];
+  const queries = t.mock.method(db.$client, "query");
+  assert.equal(privateTurn.address, threadId);
+  assert.equal(privateTurn.context, undefined);
+  assert.deepEqual(privateTurn.turnPolicy, { mode: "steer", principal: "retain" });
+  assert.deepEqual(await chatAudience({ current: privateTurn.auth }), { audience: "direct", teamAllowed: true });
+  assert.equal(queries.mock.callCount(), 0);
+  queries.mock.restore();
+  assert.deepEqual(await f.people(joined), { ok: true });
+  await post("Please send the report");
+  const current = inbox[1].auth;
+  assert.match(String(inbox[1].context), /Ada.*owner/);
+  const turnId = randomUUID(), interactionId = randomUUID(), callId = randomUUID();
+  const session = { id: sessionId, sessionId, auth: { current, initiator: privateTurn.auth }, turn: { id: turnId } };
+  const view = emptySessionView(), state = {};
+  const scope = { turnId };
+  const adapter = Reflect.get(web.channel, "adapter");
+  const context = new ContextContainer();
+  context.set(SessionKey, session);
+  const fold = (type: string, data: object) => {
+    const fact = { type, scope, data };
+    foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+    return fact;
+  };
+  const emit = (fact: { type: string }) => contextStorage.run(context, () =>
+    adapter[fact.type](fact, { view, state, session, channel: { state }, waitUntil() {} }));
+  fold("turn.started", { turnId, cause: { deliveryId: "start" } });
+  fold("call.requested", { callId, owner: { runId: "model" }, capability: { kind: "tool", name: "connector_execute_action" } });
+  const request = { kind: "approval", prompt: "Send the report?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const opened = fold("interaction.opened", { interactionId, subject: { callId }, request });
+  await emit(opened);
+  await goalsHook.events["interaction.opened"]!(opened as never, { session, view: snapshotOf(view) } as never);
+  await emit(fold("turn.paused", { turnId, awaiting: [{ interactionId }] }));
+  const waiting = async () => (await db.query.reminder.findFirst({ where: { id: row.id } }))?.board?.approval;
+  assert.equal(await waiting(), request.prompt);
+  as(guest);
+  const msg = randomUUID();
+  assert.equal((await post("yes, approve it", {}, msg)).status, 200);
+  const queued = inbox[2];
+  assert.equal(queued.address, threadId);
+  assert.equal(queued.auth.principalId, guest);
+  assert.equal(queued.answerText, "");
+  assert.equal(queued.answers, undefined);
+  assert.match(String(queued.context), /Bo.*added colleague.*Ada/);
+  assert.equal(isSteeringDelivery(queued, { principal: principalOf(current) }, { heldOnPerson: true }), false);
+  assert.equal(isSteeringDelivery(queued, { principal: principalOf(queued.auth) }), true);
+  assert.equal(inbox[1].turnPolicy, "steer");
+  assert.equal(isSteeringDelivery(inbox[1], { principal: principalOf(queued.auth) }), false);
+  const before = await get("&watch=" + msg);
+  assert.deepEqual(before.pending, [msg]);
+  assert.equal(before.goalId, row.id);
+  const authors = (messages: { role: string; metadata?: { author?: unknown } }[]) => messages.filter(item => item.role === "user").map(item => item.metadata?.author);
+  const ada = { memberId: actor.memberId, name: "Ada" }, bo = { memberId: joined, name: "Bo" };
+  assert.deepEqual(authors(before.messages), [ada, ada, undefined]);
+  as(actor.userId);
+  assert.deepEqual(authors((await get()).messages), [undefined, undefined, bo]);
+  as(guest);
+  const answer = { interactionId, optionId: "approve" };
+  assert.equal((await post(clickMessage(interactionId, "Approve"))).status, 403);
+  for (const metadata of [{ answer }, { alwaysApprove: "s.i" }, { budgetInteraction: "s.i", budgetMicros: "1" },
+    { batchInteraction: "s.i", batchSelection: "0", batchPreview: "[]" }, { run: "other" }]) {
+    assert.equal((await post("Approve", metadata)).status, 403);
+  }
+  for (const text of ["Approve", "1", "yes"]) {
+    await post(text);
+    const delivery = await adapter.deliver(inbox.at(-1), { state, session });
+    assert.equal(delivery.message, text);
+    assert.equal(delivery.answers, undefined);
+  }
+  assert.equal(await waiting(), request.prompt);
+  assert.ok(inbox.every(item => !item.answers));
+  as(actor.userId);
+  assert.equal((await post(clickMessage(interactionId, "Approve"), { answer })).status, 200);
+  assert.deepEqual(inbox.at(-1)?.answers, [answer]);
+  const settled = fold("interaction.settled", { interactionId, outcome: "accepted", response: answer });
+  await emit(settled);
+  await goalsHook.events["interaction.settled"]!(settled as never, { session, view: snapshotOf(view) } as never);
+  assert.equal(await waiting(), undefined);
+  const delivered = await adapter.deliver(queued, { state, session });
+  assert.equal(delivered.message, "yes, approve it");
+  // Supply deterministic model output to the same channel settlement handler used in production.
+  fold("turn.settled", { turnId, outcome: "completed" });
+  session.auth.current = queued.auth;
+  session.turn.id = scope.turnId = randomUUID();
+  fold("turn.started", { turnId: scope.turnId, cause: { deliveryId: msg } });
+  const reply = "Bo wrote " + delivered.message;
+  fold("content.completed", { partId: "after", kind: "text", phase: "reply", value: reply });
+  await emit(fold("turn.settled", { turnId: scope.turnId, outcome: "completed", reply: ["after"] }));
+  as(guest);
+  assert.equal((await get()).messages.at(-1).parts[0].text, reply);
+  const shut = async () => {
+    assert.deepEqual(await get(), { error: "not_found" });
+    const count = inbox.length;
+    assert.equal((await post("Let me in")).status, 404);
+    assert.equal((await f.call("DELETE", undefined, "&messageId=" + msg)).status, 404);
+    assert.equal(inbox.length, count);
+  };
+  for (const other of [f.third, f.outside]) {
+    as(other);
+    await shut();
+  }
+  await f.people();
+  session.turn.id = scope.turnId = randomUUID();
+  fold("turn.started", { turnId: scope.turnId, cause: { deliveryId: "late" } });
+  fold("content.completed", { partId: "late", kind: "text", phase: "reply", value: "Audience changed" });
+  await emit(fold("turn.settled", { turnId: scope.turnId, outcome: "completed", reply: ["late"] }));
+  as(actor.userId);
+  assert.equal((await get()).messages.at(-1).parts[0].text, reply);
+  assert.ok(authors((await get()).messages).some(author => JSON.stringify(author) === JSON.stringify(bo)));
+  as(guest);
+  await shut();
+  await assert.rejects(requireMember({ current: queued.auth }));
+  // A short ID is always one's own conversation, even with the same name. It never keeps anyone out of the goal.
+  await (await f.call("POST", { id: f.conversation, messages: [{ role: "user", id: randomUUID(), parts: [{ type: "text", text: "Mine" }] }] })).text();
+  assert.equal(inbox.at(-1)?.address, webConversationThreadId(joined, f.conversation));
+  assert.equal(inbox.at(-1)?.auth.attributes.webAudience, undefined);
+  assert.deepEqual(await f.people(joined), { ok: true });
+  assert.equal((await get()).messages.at(-1).parts[0].text, reply);
+  assert.equal((await post("Back again")).status, 200);
+  assert.equal(inbox.at(-1)?.address, threadId);
+});
+
+test("only owner presence silences notices, a colleague can answer a check's question, and Stop stays with its speaker", async t => {
+  const f = await sharing(t);
+  const { row, actor, guest, joined, post, save, call, get } = f;
+  await f.people(joined);
+  f.emails.length = 0;
+  await setGoalApproval(actor, "How many?", "question");
+  await f.asks("ask");
+  f.as(guest);
+  await get();
+  const id = randomUUID();
+  await post("Three", {}, id);
+  // A colleague's words answer what a check asks. The first answer counts, and Eve gets that one only.
+  const three = { interactionId: "ask", text: '["Bo", an added colleague, not the owner] Three' };
+  assert.deepEqual(f.inbox[0].answers, [three]);
+  assert.equal(f.inbox[0].auth.principalId, guest);
+  assert.equal(f.inbox[0].context, undefined);
+  const { deliver } = Reflect.get(f.web.channel, "adapter"), at = { state: {}, session: { id: f.sessionId } };
+  assert.deepEqual((await deliver(f.inbox[0], at)).answers, [three]);
+  for (const other of ["card", undefined]) {
+    assert.equal(await deliver({ ...f.inbox[0], answers: [three, { interactionId: other, optionId: "approve" }] }, at), undefined);
+  }
+  await post("Too late");
+  await f.asks("card", false);
+  await post("Yes");
+  await save("prompt:", { id: "own" });
+  await post("For Ada");
+  assert.deepEqual(f.inbox.slice(1).map(item => [item.message, item.answers]), [["Too late", undefined], ["Yes", undefined], ["For Ada", undefined]]);
+  assert.deepEqual(await listGoalQuestions({ organizationId: f.orgId, userId: guest }), []);
+  assert.equal((await listGoalQuestions(actor)).length, 1);
+  await notifyWebGoal(row.id, "waiting");
+  assert.equal(f.emails.length, 1);
+  const active = (memberId: string) => save("active:", { sessionId: f.sessionId, turnId: "running", memberId,
+    messageId: id, since: Date.now(), receipts: [f.sessionId + ":" + id] });
+  const stop = () => call("DELETE", undefined, "&messageId=" + id);
+  await active(actor.memberId);
+  assert.equal((await stop()).status, 403);
+  assert.equal((await get()).running, undefined);
+  await active(joined);
+  assert.equal((await get()).running.messageId, id);
+  assert.equal((await stop()).status, 202);
+  f.as(actor.userId);
+  assert.equal((await stop()).status, 202);
+  await get();
+  await notifyWebGoal(row.id, "waiting");
+  assert.equal(f.emails.length, 1);
+  await f.asks("next");
+  await post("Four");
+  assert.deepEqual(f.inbox.at(-1)?.answers, [{ interactionId: "next", text: "Four" }]);
+  f.as(guest);
+  for (const [action, error] of [["pause", "goal_paused"], ["stop", "goal_finished"]] as const) {
+    await changeGoal(actor, row.id, { action });
+    assert.equal((await get()).goalId, row.id);
+    const rejected = await post("More");
+    assert.equal(rejected.status, 409);
+    assert.equal(JSON.parse(rejected.body).error, error);
+  }
+  await f.people();
+  assert.equal((await stop()).status, 404);
+  assert.equal(f.cancelled.length, 2);
+});
+
+test("a question from before anyone was added takes the owner's answer, while a colleague's words end its check", async t => {
+  const f = await sharing(t), yields = t.mock.method(sessions, "respond", async () => {});
+  const days = 24 * 3600_000, next = async () => (await db.query.reminder.findFirst({ where: { id: f.row.id } }))!.nextRunAt!.getTime() - Date.now();
+  await db.update(tables.reminder).set({ nextRunAt: new Date(Date.now() + 5 * days) }).where(eq(tables.reminder.id, f.row.id));
+  await f.people(f.joined);
+  const last = () => { const { message, answers } = f.inbox.at(-1)!; return [message, answers, yields.mock.callCount()]; };
+  await f.asks("mine", true, false);
+  await f.post("Three");
+  assert.deepEqual(last(), [undefined, [{ interactionId: "mine", text: "Three" }], 0]);
+  f.as(f.guest);
+  // A card waits for the owner.
+  await f.asks("card", false, false);
+  await f.post("Four");
+  assert.deepEqual(last(), ["Four", undefined, 0]);
+  assert.ok(await next() > 4 * days);
+  await f.asks("old", true, false);
+  await f.post("Five");
+  assert.deepEqual(last(), ["Five", undefined, 1]);
+  const [sessionId, [answer], { auth }] = yields.mock.calls[0].arguments as unknown as [string, { interactionId: string; text: string }[], { auth: { principalId: string } }];
+  assert.deepEqual([sessionId, answer.interactionId, answer.text.includes("Five"), auth.principalId], [f.sessionId, "old", false, f.userId]);
+  // The question can still need its answer, so the goal looks again soon.
+  assert.ok(await next() < 2 * 3600_000);
+  // An upgrade can end a session. A message in the next one does not wait behind a question of the old one, nor the other way round.
+  await f.save("prompt:", { id: "gone", check: { sessionId: randomUUID(), turnId: "ask", question: true, request: { interactionId: "gone" } } });
+  await f.post("Six");
+  assert.deepEqual(last(), ["Six", undefined, 1]);
+  assert.deepEqual(f.cancelled, []);
+});
+
+test("a participant cannot open an interaction, even for sign-in or a budget", async t => {
+  const f = await sharing(t);
+  await f.people(f.joined);
+  f.as(f.guest);
+  const adapter = Reflect.get(f.web.channel, "adapter");
+  for (const kind of ["approval", "sign-in", "budget", "question"]) {
+    await f.post("Try " + kind);
+    const current = f.inbox.at(-1)!.auth;
+    const session = { id: f.sessionId, auth: { current }, turn: { id: randomUUID() } };
+    const cancel = t.mock.fn();
+    const event = { data: { interactionId: randomUUID(), request: { kind, prompt: "Hidden", link: { url: "https://private.example" } } } };
+    await goalsHook.events["interaction.opened"]!(event as never, { session, cancel } as never);
+    assert.equal(cancel.mock.callCount(), 1);
+    const context = new ContextContainer();
+    context.set(SessionKey, { ...session, sessionId: f.sessionId });
+    await contextStorage.run(context, () => adapter["interaction.opened"](event, { state: {}, session, view: emptySessionView() }));
+    const history = await f.get();
+    assert.match(history.messages.at(-1).parts[0].text, /只有 Ada 能做这件事，请 Ada 在这段对话里提出来/);
+    assert.doesNotMatch(JSON.stringify(history), /Hidden|private.example|waka-answers/);
+  }
+});
+
+test("the same goal session loses private memory and mounts for every speaker and wake, then regains them only for the owner", async t => {
+  const f = await sharing(t);
+  const { orgId, userId, joined, guest, post, inbox, threadId } = f;
+  await post("Before");
+  const initiator = inbox[0].auth;
+  const personal = (current: Input["auth"]) => memoryGrant("personal", { current }, new AbortController().signal);
+  assert.ok(await personal(initiator));
+  const original = await sandboxSpace({ current: initiator, initiator } as never);
+  assert.equal(original.kind, "user");
+  await f.web.appendReply(threadId, "connect", chatSignInMarkdown("Sign in", "Store", "https://waka.example.test/connect/owner"));
+  await f.people(joined);
+  // What started in private finishes in private.
+  assert.ok(await requireMember({ current: initiator }));
+  assert.equal((await chatAudience({ current: initiator })).audience, "direct");
+  await post("Shared");
+  f.as(guest);
+  await post("Me too");
+  assert.doesNotMatch(JSON.stringify(await f.get()), /connect\/owner/);
+  const ctx = (current: Input["auth"]) => ({ session: { auth: { current, initiator } } } as unknown as ToolContext);
+  await assert.rejects(async () => goal.execute({ action: "pause" }, ctx(inbox[2].auth)), /Only the goal's owner/);
+  await assert.rejects(async () => goal.execute({ action: "watch", webhook: "Orders", match: { id: ["1"] } }, ctx(inbox[1].auth)), /private chat first/);
+  await assert.rejects(async () => userSettings.execute({ action: "remember_context", preference: "Only charts" }, ctx(inbox[1].auth)), /one-to-one/);
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, f.row.nextRunAt!, { reminderIds: [f.row.id] });
+  const wake = jobs[0].auth;
+  assert.ok(await goalMayRun({ current: wake }));
+  const { dynamicEvaluate } = eve("#dynamic/definition.js");
+  for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
+    const auth = { current, initiator };
+    const time = await dynamicEvaluate(localTime)({ session: { auth }, turn: { id: "turn" }, now: new Date(), memo: async (_: unknown, run: () => unknown) => run() });
+    if (current !== wake) assert.match(time?.content ?? "", /current local time is/);
+    assert.partialDeepStrictEqual(await runtimeCapabilities(auth, new AbortController().signal), { channel: "web", audience: "private" });
+    const queries = t.mock.method(db.$client, "query");
+    assert.equal((await chatAudience(auth)).audience, "private");
+    assert.equal(queries.mock.callCount(), 0);
+    queries.mock.restore();
+    assert.equal((await browserRoom(auth)).teamAllowed, false);
+    assert.equal(await memoryGrant("personal", auth, new AbortController().signal), undefined);
+    assert.ok(await memoryGrant("organization", auth, new AbortController().signal));
+    assert.deepEqual(await sandboxSpace(auth as never), { kind: "org", organizationId: orgId });
+    // A large result of the owner's account stays with this goal's session, never in the team's stored files.
+    for (const VERCEL of ["", "1"]) {
+      Object.assign(process.env, { VERCEL, WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_REGION: "us-east-1", WAKA_AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/test" });
+      const written: string[] = [];
+      const getSandbox = async () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }), writeTextFile: async ({ path }: { path: string }) => { written.push(path); } });
+      assert.equal(await workspaceDirectory({ session: { auth }, getSandbox } as never), "/tmp/waka-scratch");
+      await externalOutput({ session: { auth } as never, folder: "connectors" })({ mail: "x".repeat(9_000) }, { getSandbox } as never);
+      assert.match(written.join(), /^\/tmp\/waka-scratch\/drafts\/connectors\/[\da-f-]+\.json$/);
+    }
+  }
+  const other = memberAuth("waka-web", { orgId, userId: f.third, memberId: `m-${orgId}-${f.third}` }, { webThreadId: threadId });
+  await assert.rejects(requireMember({ current: other }), /changed/);
+  await assert.rejects(sandboxSpace({ current: other, initiator } as never));
+  await grantManualCredits(orgId, BigInt(1000000));
+  await recordTurnCharge({ auth: { current: inbox[2].auth }, sessionId: f.sessionId, turnId: "chat", chargeId: "guest", costMicrosUsd: 200 });
+  const charged = await db.query.message.findFirst({ where: { organizationId: orgId, createdByUserId: guest }, with: { chat: true } });
+  assert.equal(charged?.chat.channelId, webThreadId(joined));
+  await f.people();
+  assert.ok(await requireMember({ current: inbox[1].auth }));
+  assert.ok(await goalMayRun({ current: wake }));
+  await assert.rejects(requireMember({ current: inbox[2].auth }), /changed/);
+  f.as(userId);
+  await post("After");
+  const after = inbox.at(-1)!;
+  assert.equal(after.address, threadId);
+  assert.deepEqual(after.context, inbox[0].context);
+  assert.deepEqual(await chatAudience({ current: after.auth }), { audience: "direct", teamAllowed: true });
+  assert.deepEqual(await sandboxSpace({ current: after.auth, initiator } as never), original);
+  assert.ok(await personal(after.auth));
+});
+
+test("a colleague still reads a goal whose owner left the team, and can no longer write there", async t => {
+  const f = await sharing(t);
+  await f.post("The list is ready");
+  await f.people(f.joined);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  f.as(f.guest);
+  assert.match(JSON.stringify(await f.get()), /The list is ready/);
+  const room = await webGoalRoom({ orgId: f.orgId, userId: f.guest, memberId: f.joined }, f.threadId);
+  assert.deepEqual([room?.owner, room?.memberIds], ["Ada", [f.joined]]);
+  assert.deepEqual([await f.post("Anyone?"), f.inbox.length], [{ status: 409, body: '{"error":"goal_paused"}' }, 1]);
+  await dispatchDueReminders(async () => assert.fail("no check runs"), f.row.nextRunAt!, { reminderIds: [f.row.id] });
+  assert.equal((await db.query.reminder.findFirst({ where: { id: f.row.id } }))?.status, "paused");
+  assert.equal((await f.get()).messages.length, 2);
+  f.as(f.third);
+  assert.equal((await f.call("GET")).status, 404);
+});
+
+test("a reply stops streaming to a colleague within a second of their removal, and the owner's needs no lookup", async t => {
+  const f = await sharing(t);
+  await f.people(f.joined);
+  const { webMemberById } = await import("./web-member");
+  const text = async (memberId: string, room?: { threadId: string }) => {
+    const member = await webMemberById(memberId);
+    assert.ok(member);
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const say = (value: string) => ({ type: "content.delta", scope: { turnId: "turn" }, data: { kind: "text", partId: "reply", delta: value } });
+    const stream = async function* () {
+      yield { type: "delivery.consumed", data: { deliveryId: "sent", turnId: "turn" } };
+      yield say("One. ");
+      t.mock.timers.tick(1000);
+      yield say("Two. ");
+      await f.people();
+      yield say("Three. ");
+      t.mock.timers.tick(1000);
+      yield say("Four. ");
+    };
+    let shown = "";
+    for await (const part of f.web.replyText({ sessionId: f.sessionId, deliveryId: "sent", stream } as never, member, false, false, room)) shown += part;
+    t.mock.timers.reset();
+    return shown.replace(/<!--.*?-->\s*/g, "");
+  };
+  assert.equal(await text(f.joined, { threadId: f.threadId }), "One. Two. Three. ");
+  assert.equal(await text(f.memberId), "One. Two. Three. Four. ");
+});
+
+test("a colleague's turn reads the goal and brings its next check forward, but changes nothing else", async t => {
+  const f = await sharing(t);
+  await f.people(f.joined);
+  f.as(f.guest);
+  await f.post("Here is the last total");
+  const context = { session: { id: f.sessionId, auth: { current: f.inbox[0].auth } } }, ctx = context as unknown as ToolContext;
+  const hours = (n: number) => new Date(Math.ceil(Date.now() / 3_600_000 + n) * 3_600_000).toISOString();
+  await db.update(tables.reminder).set({ nextRunAt: new Date(hours(48)) }).where(eq(tables.reminder.id, f.row.id));
+  for (const [at, next] of [[hours(72), hours(48)], [hours(5), hours(5)], [hours(6), hours(5)]]) {
+    assert.equal(await approvalCard(goal, { action: "check", at }, context).request(), "not-applicable");
+    assert.partialDeepStrictEqual(await goal.execute({ action: "check", at }, ctx), { title: "Orders", nextRunAt: next });
+  }
+  assert.partialDeepStrictEqual(await goal.execute({ action: "read" }, ctx), { title: "Orders", nextRunAt: hours(5) });
+  const plan = [{ step: "Count", done: true }];
+  for (const input of [{ action: "pause" }, { action: "resume" }, { action: "stop" }, { action: "cap", capCredits: 900 }, { action: "accounts", service: "gmail" },
+    { action: "update", plan, progress: "Done" }, { action: "finish", result: "Done" }, { action: "authorize", connectionId: "any" },
+    { action: "watch", webhook: "Orders", match: { id: ["1"] } }, { action: "unwatch", sourceId: "any" }] as const) {
+    assert.match(JSON.stringify(await approvalCard(goal, input, context).request()), /denied.*Only the goal's owner/);
+    await assert.rejects(async () => goal.execute(input as Parameters<typeof goal.execute>[0], ctx), /Only the goal's owner/);
+  }
+  await f.people();
+  await assert.rejects(async () => goal.execute({ action: "check", at: hours(1) }, ctx), /no longer in the goal/);
+  const row = await db.query.reminder.findFirst({ where: { id: f.row.id } });
+  assert.deepEqual([row?.status, row?.capMicros, row?.nextRunAt?.toISOString()], ["active", BigInt(1000), hours(5)]);
+});
+
+test("the owner's words wait for the owner's own turn that started before the goal was shared or private again", async t => {
+  const f = await sharing(t);
+  const policy = async (memberId: string, shared?: boolean) => {
+    await f.save("active:", { sessionId: f.sessionId, turnId: "turn", receipts: [], memberId, shared });
+    await f.post("One more thing");
+    return f.inbox.at(-1)!.turnPolicy;
+  };
+  const alone = await policy(f.memberId, false);
+  assert.notEqual(alone, "queue");
+  assert.equal(await policy(f.memberId, true), "queue");
+  assert.deepEqual(await policy(f.joined, true), alone);
+  await f.people(f.joined);
+  for (const shared of [undefined, false]) assert.equal(await policy(f.memberId, shared), "queue");
+  assert.equal(await policy(f.memberId, true), "steer");
+  assert.equal(await policy(f.joined, false), "steer");
+});
+
+test("the capability list of a shared goal has the owner's own accounts only in the owner's turn, and never their names", async t => {
+  const f = await sharing(t);
+  Object.assign(process.env, { OOMOL_PERSONAL_API_KEY: "fixture" });
+  const { orgId: organizationId, memberId, joined, guest, inbox } = f, thirdId = `m-${organizationId}-${f.third}`;
+  for (const [provider, ownerMemberId] of [["gmail", memberId], ["notion", thirdId], ["hubspot", null]] as const) {
+    const [{ id }] = await db.insert(tables.connection).values({ organizationId, provider, accountLabel: provider + " label", ownerMemberId,
+      connectedAccountId: provider, remoteUserId: "user", providerConfigId: "pc", remoteProjectId: organizationId, status: "active" }).returning();
+    if (ownerMemberId === thirdId) {
+      await db.insert(tables.connectionMemberAccess).values([memberId, joined].map(memberId => ({ connectionId: id, organizationId, memberId })));
+    }
+  }
+  await f.people(joined);
+  await f.post("Can you use my mail?");
+  f.as(guest);
+  await f.post("And mine?");
+  const seen = async (current: Input["auth"]) => {
+    const { connectors, personalConnectorsVisibility } = await runtimeCapabilities({ current }, new AbortController().signal);
+    assert.ok(connectors && "accounts" in connectors);
+    return [personalConnectorsVisibility, connectors.accounts!.map(({ provider, name }) => [provider, name]).sort()];
+  };
+  assert.deepEqual(await seen(inbox[0].auth), ["visible", [["gmail", undefined], ["hubspot", "hubspot label"]]]);
+  assert.deepEqual(await seen(inbox[1].auth), ["dm_only", [["hubspot", "hubspot label"]]]);
+});
+
+test("a new account needs a fresh card once a colleague can read the results, but not for each further change of people", async t => {
+  const f = await sharing(t);
+  const [account] = await db.insert(tables.connection).values({ organizationId: f.orgId, provider: "gmail", accountLabel: "Orders",
+    ownerMemberId: f.memberId, connectedAccountId: "orders", remoteUserId: "user", providerConfigId: "pc", remoteProjectId: f.orgId,
+    status: "active", connectedByUserId: f.userId }).returning();
+  const card = () => approvalCard(goal, { action: "authorize", connectionId: account.id }, { session: { id: f.sessionId, auth: { current } } });
+  await f.post("Use my mail");
+  const { auth: current } = f.inbox[0];
+  await contextStorage.run(new ContextContainer(), async () => {
+    const alone = card();
+    assert.doesNotMatch(await alone.approve(), /Everyone in this goal/);
+    await f.people(f.joined);
+    await assert.rejects(alone.execute(), /changed/);
+    const told = card();
+    assert.match(await told.approve(), /Everyone in this goal/);
+    await f.people(f.joined, `m-${f.orgId}-${f.third}`);
+    assert.deepEqual(await told.execute(), { authorized: true });
+  });
+});
+
+async function goalPublisher(t: TestContext) {
+  const f = await sharing(t);
+  const blobs = new MemoryBlobStore();
+  const tool = publishDocTool(() => blobs, "https://example.test");
+  const ctx = (current: unknown) => ({ session: { id: f.sessionId, auth: { current }, turn: { id: randomUUID() } } } as unknown as ToolContext);
+  const speaker = async (userId: string) => {
+    f.as(userId);
+    assert.equal((await f.post("Publish the report")).status, 200);
+    return ctx(f.inbox.at(-1)!.auth);
+  };
+  const publish = async (context: ToolContext, input: Parameters<typeof tool.execute>[0]) => {
+    assert.equal(await approvalCard(tool, input, context).request(), "not-applicable");
+    const result = await tool.execute(input, context);
+    assert.ok("docId" in result);
+    return result;
+  };
+  const open = (docId: string, userId: string) => readDocHtml({ docId, userId, blobs });
+  const thirdId = `m-${f.orgId}-${f.third}`;
+  const report = { title: "Report", markdown: "Orders received" };
+  return { ...f, blobs, tool, ctx, speaker, publish, open, thirdId, report };
+}
+
+test("web goal Docs use the current people for both speakers and checks, regardless of the proposed readers", async t => {
+  const f = await goalPublisher(t);
+  const { userId, guest, third, joined, speaker, report, open, publish } = f;
+  await contextStorage.run(new ContextContainer(), async () => {
+    const before = await speaker(userId);
+    // Only the owner sees this goal, so a new Doc starts the same way. Naming the team opens it to the team.
+    const own = await publish(before, report);
+    assert.ok(!("sharing" in own));
+    assert.equal((await open(own.docId, userId)).doc.createdByUserId, userId);
+    await assert.rejects(open(own.docId, third), /not_found/);
+    const team = await publish(before, { ...report, visibility: "team" });
+    assert.equal(team.visibility, "team");
+    assert.equal((await open(team.docId, third)).doc.createdByUserId, userId);
+    const privateDoc = await publish(before, { ...report, visibility: "private" });
+    await assert.rejects(open(privateDoc.docId, guest), /not_found/);
+    await f.people(joined);
+    await changeGoal(f.actor, f.row.id, { action: "visibility", visibility: "org" });
+    const owner = await speaker(userId), colleague = await speaker(guest);
+    assert.equal((await publish(owner, { docId: privateDoc.docId, expectedVersion: 1, markdown: "Updated" })).version, 2);
+    await assert.rejects(open(privateDoc.docId, guest), /not_found/);
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, f.row.nextRunAt!, { reminderIds: [f.row.id] });
+    assert.equal(jobs.length, 1);
+    const wake = f.ctx(jobs[0].auth);
+    const { dynamicEvaluate } = eve("#dynamic/definition.js");
+    for (const ctx of [owner, colleague, wake]) {
+      const tools = await dynamicEvaluate((await import("../tools/docs")).default)(ctx);
+      assert.deepEqual(Object.keys(tools).sort(), ["export_doc_pdf", "list_docs", "publish_doc", "read_doc"]);
+    }
+    await db.update(tables.user).set({ name: "Outside reader" }).where(eq(tables.user.id, third));
+    const cases: [ToolContext, string, Parameters<typeof publish>[1]][] = [
+      [owner, userId, {}], [colleague, guest, { visibility: "private" }], [wake, userId, {}],
+      [owner, userId, { visibility: "team" }], [colleague, guest, { visibility: "specific", sharedWith: ["Outside reader", f.outside] }],
+      [wake, userId, { visibility: "team", sharedWith: [f.thirdId] }],
+    ];
+    for (const [who, creator, requested] of cases) {
+      const created = await publish(who, { ...report, ...requested });
+      assert.equal(created.visibility, "specific");
+      assert.match(created.sharing!, /currently in this goal/);
+      if (requested.visibility === "team") assert.match(created.sharing!, /direct chat.*approve/);
+      for (const reader of [userId, guest]) {
+        const found = await open(created.docId, reader);
+        assert.match(Buffer.from(found.bytes).toString(), /Orders received/);
+        assert.equal(found.doc.createdByUserId, creator);
+        assert.equal(found.canManage, reader === creator);
+      }
+      for (const reader of [third, f.outside]) await assert.rejects(open(created.docId, reader), /not_found/);
+      const edit = { docId: created.docId, expectedVersion: 1, markdown: "Updated" };
+      assert.equal((await publish(who, edit)).version, 2);
+      assert.equal((await open(created.docId, guest)).version.createdByUserId, creator);
+      await assert.rejects(async () => f.tool.execute({ ...edit, expectedVersion: 2 }, creator === userId ? colleague : owner), /creator/);
+    }
+    await f.people();
+    assert.equal((await publish(await speaker(userId), report)).visibility, "team");
+  });
+});
+
+test("a check keeps updating its own Doc after its goal opens to the whole team", async t => {
+  const { actor, row, publish, report, open, ctx, userId, third, people, joined } = await goalPublisher(t);
+  const check = async (hours: number) => {
+    const { nextRunAt } = await changeGoal(actor, row.id, { action: "check", at: new Date(Date.now() + hours * 3600_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, nextRunAt!, { reminderIds: [row.id] });
+    return ctx(jobs[0].auth);
+  };
+  const listed = async (wake: ToolContext) => {
+    const result = await listDocsTool("https://example.test").execute({}, wake);
+    assert.ok("items" in result);
+    return result.items.map(item => item.docId);
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const { docId } = await publish(await check(1), report);
+    await assert.rejects(open(docId, third), /not_found/);
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+    const next = await check(2);
+    assert.deepEqual(await listed(next), [docId]);
+    assert.equal((await publish(next, { docId, expectedVersion: 1, markdown: "Orders sent" })).version, 2);
+    await assert.rejects(open(docId, third), /not_found/);
+    // A new Doc follows the goal, and belongs to its owner.
+    const { doc } = await open((await publish(next, report)).docId, third);
+    assert.deepEqual([doc.visibility, doc.createdByUserId], ["team", userId]);
+    await people(joined);
+    assert.deepEqual(await listed(await check(3)), [doc.id]);
+  });
+});
+
+test("a shared goal updates any Doc its speaker could update elsewhere, and later changes of people leave the readers alone", async t => {
+  const f = await goalPublisher(t);
+  const { userId, guest, joined, third, thirdId, publish, report, open, actor, speaker, tool } = f;
+  const edit = (docId: string, expectedVersion = 1) => ({ docId, expectedVersion, markdown: "Revision " + expectedVersion });
+  const other = f.ctx(memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) }));
+  const elsewhere = await publish(other, { ...report, visibility: "private" });
+  await contextStorage.run(new ContextContainer(), async () => {
+    await f.people(joined);
+    const own = await publish(await speaker(userId), report);
+    const theirs = await publish(await speaker(guest), report);
+    await f.people(thirdId);
+    const owner = await speaker(userId);
+    for (const [{ docId }, readers] of [[elsewhere, []], [own, [guest]]] as const) {
+      assert.equal((await publish(owner, edit(docId))).version, 2);
+      for (const reader of [guest, third]) {
+        if (readers.some(id => id === reader)) assert.equal((await open(docId, reader)).currentVersion, 2);
+        else await assert.rejects(open(docId, reader), /not_found/);
+      }
+    }
+    await assert.rejects(async () => tool.execute(edit(theirs.docId), owner), /creator/);
+    await assert.rejects(async () => readDocTool(() => f.blobs).execute({ docId: elsewhere.docId }, owner), /not_found/);
+    await updateDoc(actor, own.docId, { visibility: "team" });
+    assert.equal((await publish(owner, edit(own.docId, 2))).visibility, "team");
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+    assert.equal((await publish(owner, edit(theirs.docId))).version, 2);
+    const all = await publish(owner, report);
+    assert.equal((await open(all.docId, third)).currentVersion, 1);
+    await assert.rejects(open(all.docId, guest), /not_found/);
+  });
+});
+
+test("whoever joins while a check runs opens the files that check sent, however it ends", async t => {
+  const f = await sharing(t), { orgId, userId, guest, joined } = f, run = checks(f, f.row.id);
+  const warn = t.mock.method(console, "warn", () => {});
+  const open = (url: string) => {
+    const [hash, filename] = new URL(url).pathname.split("/").slice(-2);
+    return download(new Request(url + "?chat=" + f.row.chatId), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  };
+  const share = (name: string) => shareChatFile(orgId, userId, { filename: name, data: Buffer.from(name) });
+  const lost = { filename: "lost.txt", url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/lost.txt` };
+  const stored = await share("the list (1).txt"), unsent = await share("unsent.txt");
+  // A file that is in the conversation already needs no copy.
+  await f.people(joined);
+  await run({ ...lost, url: lost.url + "?chat=" + f.row.chatId }, again(5), { outcome: "completed" });
+  // The last person can leave and someone can join again during a check. It sends its file while nobody else is there.
+  for (const [file, last, end, before] of [[stored, { outcome: "completed" }, again(1), []], [lost, { outcome: "completed" }, again(2), []],
+    [await share("half.txt"), { outcome: "failed", error: { code: "server_error" } }, again(3), []], [await share("back.txt"), { outcome: "completed" }, again(4), [joined]],
+    [await share("final.txt"), { outcome: "cancelled" }, finish, []]] as const) {
+    f.as(userId);
+    await f.people(...before);
+    const shown = await run(file, async ctx => {
+      await f.people();
+      await f.people(joined);
+      // The database's clock, which says when the colleague joined, can run a little behind this one.
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await end(ctx);
+    }, last);
+    // Markdown escapes the parentheses of a name.
+    assert.ok(JSON.stringify(shown).replaceAll("\\", "").includes(new URL(file.url).pathname));
+    f.as(guest);
+    assert.equal((await open(file.url)).status, file === lost ? 404 : 200, last.outcome);
+    assert.equal((await open(unsent.url)).status, 404);
+  }
+  assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).startsWith("Could not copy")).length, 2);
+});
+
+test("a goal's people open every file its history shows, also from before they joined, and no other file of the owner", async t => {
+  const f = await sharing(t);
+  const { orgId, userId, guest, joined, threadId } = f;
+  const get = (link: string) => {
+    const url = new URL(link, "https://waka.example.test"), [kind, hash, filename] = url.pathname.split("/").slice(-3);
+    return (kind === "uploads" ? downloadUpload : download)(new Request(url), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  };
+  const share = (name: string) => shareChatFile(orgId, userId, { filename: name + " (1).txt", data: Buffer.from(name) });
+  const old = await share("old"), late = await share("late"), hidden = await share("hidden");
+  const attached = await receiveChatUploadPart({ orgId, userId, uploadId: randomUUID(), part: 0, parts: 1, name: "contract.txt", bytes: Buffer.from("contract") });
+  const loose = await receiveChatUploadPart({ orgId, userId, uploadId: randomUUID(), part: 0, parts: 1, name: "loose.txt", bytes: Buffer.from("loose") });
+  assert.ok(attached && loose);
+  const asked = randomUUID();
+  await f.post("Check this", {}, asked, [{ type: "file", ...attached }]);
+  const link = (file: { filename: string; url: string }) => `[${file.filename}](<${file.url}>)`;
+  await f.web.appendReply(threadId, "early", link(old));
+  // The database's clock, which says when the colleague joined, can run a little behind this one.
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await f.people(joined);
+  // The owner's turn that already ran when the colleague joined. Later, a colleague can make Waka repeat a link.
+  await f.web.appendReply(threadId, webReplyPrefix(asked) + "turn", link(late));
+  await f.web.appendReply(threadId, "echo", link(hidden));
+  const urls: string[] = [];
+  for (const sender of [userId, guest]) {
+    f.as(sender);
+    const upload = await receiveChatUploadPart({ orgId, userId: sender, uploadId: randomUUID(), part: 0, parts: 1,
+      name: "report.txt", bytes: Buffer.from(sender) });
+    assert.ok(upload);
+    await f.post("See report", {}, randomUUID(), [{ type: "file", ...upload }]);
+    const url = (await f.get()).messages.at(-1).parts[0].url;
+    assert.equal(new URL(url).searchParams.get("chat"), f.row.chatId);
+    assert.equal(await (await get(url)).text(), sender);
+    urls.push(url);
+    // With a question open, Eve gets the files first and holds them for the check. Without the answer, the question stays open.
+    const { interactionId } = await f.asks("file-" + sender), before = f.inbox.length, retain = { mode: "steer", principal: "retain" };
+    assert.equal(f.inbox.at(-1)?.turnPolicy, "steer");
+    f.lost.answers = true;
+    await f.post("", {}, randomUUID(), [{ type: "file", ...upload }]);
+    f.lost.answers = false;
+    await f.post("", {}, randomUUID(), [{ type: "file", ...upload }]);
+    const sent = f.inbox.slice(before);
+    assert.deepEqual(sent.map(item => [item.turnPolicy, item.answerText, item.auth.principalId]),
+      [[retain, "", sender], [retain, "", sender], [undefined, undefined, sender]]);
+    assert.match(JSON.stringify(sent[1].message), /report\.txt/);
+    assert.partialDeepStrictEqual(sent[2].answers, [{ interactionId }]);
+    assert.match(JSON.stringify(sent[2].answers), /report\.txt/);
+    // The session that asked is gone, so Eve starts another with the files. That one already has the words too.
+    const lost = "lost-" + sender, count = f.inbox.length;
+    await f.save("prompt:", { id: lost, check: { sessionId: randomUUID(), turnId: "ask", question: true, shared: true, request: { interactionId: lost } } });
+    await f.post("Use this", {}, randomUUID(), [{ type: "file", ...upload }]);
+    assert.deepEqual(f.inbox.slice(count).map(item => item.answers), [undefined]);
+  }
+  const current = f.inbox.at(-1)!.auth;
+  const ctx = {
+    session: { auth: { current } }, channel: { metadata: { threadId } }, abortSignal: new AbortController().signal,
+    getSandbox: async () => ({
+      run: async () => ({ exitCode: 0, stdout: "/tmp/waka-scratch/outputs/summary.md", stderr: "" }),
+      readFile: async () => new Response("summary").body,
+    }),
+  } as unknown as ToolContext;
+  const send = async () => contextStorage.run(new ContextContainer(), () => fileSender().execute({ path: "outputs/summary.md" }, ctx));
+  const sent = await send();
+  assert.ok("url" in sent && sent.url);
+  urls.push(sent.url);
+  const doc = await publishDocTool(() => new MemoryBlobStore(), "https://example.test").execute({ title: "Summary", markdownPath: "outputs/summary.md" }, ctx);
+  assert.ok("docId" in doc);
+  assert.ok(f.row.chatId);
+  // Markdown escapes the parentheses of a name.
+  const links = async () => JSON.stringify(await f.get()).replaceAll("\\", ""), here = "?chat=" + f.row.chatId, history = await links();
+  for (const [url, text] of [[old.url, "old"], [late.url, "late"], [attached.url, "contract"]]) {
+    assert.ok(history.includes(url + here), text);
+    assert.equal(await (await get(url + here)).text(), text);
+    assert.equal((await get(url)).status, 404);
+    urls.push(url + here);
+  }
+  for (const url of [hidden.url, loose.url, chatUploadUrl(orgId, "a".repeat(24), "contract.txt")]) assert.equal((await get(url + here)).status, 404);
+  assert.equal((await get(sent.url.replace(f.row.chatId, randomUUID()))).status, 404);
+  for (const viewer of [userId, guest, f.third, f.outside]) {
+    f.as(viewer);
+    for (const url of urls) assert.equal((await get(url)).ok, viewer === userId || viewer === guest);
+  }
+  await f.people();
+  f.as(guest);
+  for (const url of urls) assert.equal((await get(url)).status, 404);
+  await assert.rejects(send, /changed/);
+  f.as(userId);
+  const own = await links();
+  assert.ok(own.includes(old.url) && !own.includes(old.url + here));
+  assert.equal(await (await get(old.url)).text(), "old");
+  assert.equal(await (await get(attached.url)).text(), "contract");
+  assert.equal(await (await get(sent.url)).text(), "summary");
+});

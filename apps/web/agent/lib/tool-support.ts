@@ -3,6 +3,7 @@ import type { z } from "zod";
 
 import { reminderChannelName, sessionIdentity } from "./identity";
 import { externalRoom } from "./teams-external";
+import { patientTeamsCheck } from "./teams-channel-members";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { teamsEnabled } from "../../lib/teams-config";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
@@ -12,6 +13,7 @@ import { goalWakeIssuerPrefix, isGoalWake } from "./goal-auth";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
+import { webTurnAllowed } from "./web-conversation";
 import { verifyWebScheduledRun } from "./web-scheduled";
 import { MEMBER_AUTHENTICATORS, verifyInteractiveWhatsapp, verifyScheduledRun } from "./whatsapp-auth";
 
@@ -71,8 +73,9 @@ export async function requireMember(auth: MemberAuth) {
     return scope;
   }
   const attrs = auth.current?.attributes;
+  if (!await webTurnAllowed(auth.current)) throw new Error("This goal conversation has changed.");
   if (scheduledTeamsPrincipal(auth.current)) {
-    if (!await teamsRun(auth.current).catch(() => undefined)) throw new Error("teams_recipient_unavailable");
+    if (!(await patientTeamsCheck(() => teamsRun(auth.current).catch(() => undefined))).value) throw new Error("teams_recipient_unavailable");
     return scope;
   }
   if (attrs?.scheduledOccurrenceId) {

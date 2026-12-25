@@ -7,9 +7,15 @@ export type GoalSummary = {
   id: string;
   app: "web" | "slack";
   mine: boolean;
+  access: "owner" | "participant" | "team";
+  people?: { memberId: string; name: string }[];
   owner: { name: string };
   visibility: "personal" | "org";
   waitingSince: string | null;
+  /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for members who only see the overview. */
+  waitingFor?: string | null;
+  /** The goal waits on a card, not a question. */
+  approval?: true;
   steps: { done: number; total: number };
   title: string;
   state: GoalState;
@@ -17,25 +23,32 @@ export type GoalSummary = {
   nextCheckAt: string | null;
   /** When a done or stopped goal ended. */
   endedAt: string | null;
-  direct?: boolean;
-  /** Null when Slack did not name the channel. */
-  channelName?: string | null;
 };
+
+/** Credits are left out while billing is off. */
+export type TeamGoal = GoalSummary & { creditsUsed?: number };
+/** One person's unfinished goals whose titles the admin may not see. They are only counted. */
+export type PrivateGoals = { name: string; open: number; waitingLong: number; creditsUsed?: number };
+export type TeamGoals = { goals: TeamGoal[]; private: PrivateGoals[] };
+
+const DAY = 24 * 60 * 60_000;
+/** Whether it has waited for more than a day. */
+export const waitsLong = ({ state, waitingSince }: Pick<GoalSummary, "state" | "waitingSince">, now = Date.now()) =>
+  state === "waiting" && !!waitingSince && now - Date.parse(waitingSince) > DAY;
 
 /** What continues the goal before its next check: a reply in one email or Slack thread, a new Slack message, or another event from `name`. */
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
-  /** Only the owner receives private details and the web conversation ID. */
+  /** Only the owner and participants get this and the other private details. The owner's is a short ID, a participant's the full address. */
   conversation?: string;
   doneWhen?: string;
-  waitingFor?: string | null;
   plan: { step: string; done: boolean }[];
   /** Newest first. */
   log?: { at: string; text: string }[];
   result: string | null;
   watches?: GoalWatch[];
-  /** The goal's thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
+  /** For a goal in Slack: its thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
   slackUrl?: string | null;
   /** Whole credits. Left out while billing is off: no cap applies then. */
   credits?: { used: number; cap: number };

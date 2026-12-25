@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma automação pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 08680168794b
+source: 7f83b695eee5
 ---
 
 ## O que faz
@@ -42,7 +42,7 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 
 ## Limites
 
-- Use uma conversa direta para buscar, ler, atualizar ou exportar Docs restritos. Conversas compartilhadas e automações da equipe não têm acesso a esses Docs.
+- Use uma conversa direta para buscar, ler, atualizar ou exportar Docs restritos. Em conversas compartilhadas e automações da equipe, a Waka não pode buscar, ler ou exportar esses Docs.
 - O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos nem enviar formulários. Os dados ficam como foram publicados até que uma automação ou nova versão os mude. O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
 
 - Automações não podem renomear, restaurar, compartilhar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.

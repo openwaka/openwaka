@@ -178,7 +178,7 @@ export type PlanContext = Pick<ToolContext, "session" | "abortSignal" | "getSand
 /** A workspace image in the form the page saves. The page shrinks it in the browser, here the model makes a small copy first. */
 async function picture(path: string, ctx: PlanContext) {
   const sandbox = await ctx.getSandbox();
-  const file = await resolveChatFile(sandbox, path, await workspaceDirectory(ctx), ctx.abortSignal);
+  const file = await resolveChatFile(sandbox, path, await workspaceDirectory(ctx), ctx.abortSignal, !!ctx.session.auth.current?.attributes.webAudience);
   const { filename, data, mimeType } = await workspaceUpload(sandbox, file, ctx.abortSignal);
   return { filename, logo: `data:${mimeType};base64,${data.toString("base64")}` };
 }

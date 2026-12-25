@@ -16,6 +16,7 @@ import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
+import { SHARED_GOAL_RULES, webGoalRoom } from "./web-conversation";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { quietTasks } from "./quiet-question";
@@ -167,7 +168,9 @@ export async function scheduledAuth(target: ScheduledRunJob["target"], visibilit
     }
   } else if (target.platform === "web") {
     const owner = { orgId: target.organizationId, memberId: target.memberId, userId: target.userId };
-    auth = memberAuth("waka-web", extra.goalId ? owner : memberIdentity, { ...extra, webThreadId: target.threadId, webRecipientUserId: target.userId });
+    const room = extra.goalId ? await webGoalRoom(owner, target.threadId) : null;
+    auth = memberAuth("waka-web", extra.goalId ? owner : memberIdentity, { ...extra,
+      ...(room && { webAudience: room.audience, webGoalOwner: room.owner }), webThreadId: target.threadId, webRecipientUserId: target.userId });
     if (extra.goalId) {
       const prefix = goalWakeIssuerPrefix(auth.attributes);
       if (!prefix || !extra.scheduledOccurrenceId || extra.threadId !== target.threadId) throw new Error("web_member_unavailable");
@@ -238,7 +241,9 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       await db.update(tables.message).set({ status: "done", finishedAt: new Date() }).where(eq(tables.message.id, turn.segmentId));
       return false;
     }
-    const text = scheduledTriggerText(job) + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
+    const owner = (auth.attributes as Record<string, string>).webGoalOwner;
+    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. Everyone in this goal can read results. Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
+    const text = shared + scheduledTriggerText(job) + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
     await send({ occurrenceId, target, title: job.title, text, auth });
     return true;
   } catch (error) {

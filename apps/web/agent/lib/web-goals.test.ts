@@ -810,6 +810,8 @@ for (const end of ["Stop", "a handover"]) test("a card that a check left open ta
   assert.equal((await changeGoalForMember(end === "Stop" ? f.actor : { ...f.actor, userId: guest }, f.row.id, change)).ok, true);
   // The owner's own request in the same conversation still works, so its card stays.
   assert.deepEqual((await listWaitingApprovals(orgId, userId)).map(item => item.interactionId), ["own"]);
+  assert.deepEqual((await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, orgId))).map(row => [row.kind, row.title, row.outcome]),
+    [["approval", card.title, "withdrawn"]]);
   f.as(userId);
   const answer = { interactionId, optionId: "approve" };
   assert.equal((await f.post(clickMessage(interactionId, "Approve"), { answer })).status, 409);

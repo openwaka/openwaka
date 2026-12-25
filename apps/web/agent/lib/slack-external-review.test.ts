@@ -183,6 +183,8 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     settle: (outcome = "completed") => emit("turn.settled", { outcome }),
     files: async () => (await readdir(directory)).filter(name => name !== "objects"),
     doc, userId, tool, publicAtPost, ctx,
+    /** What the requester's Activity page keeps of the previews. */
+    ended: async () => (await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, orgId))).map(row => row.outcome),
     pending: () => db.query.chatStateCache.findFirst({ where: { cacheKey: buttons()[0].value } }),
     failNext: (operation: string) => { fail = operation; },
     delayVerification: (gate: Promise<void>) => { verification = gate; },
@@ -268,6 +270,7 @@ test("external Slack reviews show the entire draft and both previews, acknowledg
   assert.deepEqual(f.all("files.delete").map(d => d.file), previews.map(p => JSON.parse(p.files)[0].id));
   assert.equal(f.all("chat.delete").length, messages.length);
   assert.ok(f.all("chat.delete").every(m => m.channel === "DPREVIEW" && m.ts));
+  assert.deepEqual(await f.ended(), ["approved"]);
   assert.deepEqual(await f.files(), []);
   assert.equal(await f.pending(), undefined);
 });
@@ -283,6 +286,7 @@ for (const [locale, warning, approve, decline] of [
     assert.deepEqual(f.buttons().map(b => b.text.text), [approve, decline]);
     await (await f.click(reject)).finished;
     await (await f.click(post)).finished;
+    assert.deepEqual(await f.ended(), ["denied"], "the first answer counts");
     f.privateOnly();
     assert.equal(f.all("files.delete").length, 1);
     assert.equal(f.all("chat.delete").length, f.all("chat.postMessage").length);
@@ -730,6 +734,7 @@ test("the scheduled cleanup removes every team's expired drafts without another 
   assert.equal(await expireAllSlackReviews(1), 1, "one run removes at most the limit");
   assert.ok(await expireAllSlackReviews() >= 1);
   await draft.removed();
+  assert.deepEqual(await f.ended(), ["expired"]);
   assert.equal(await f.pending(), undefined);
   assert.equal(f.all("files.delete").length, 1);
   assert.equal((await f.files()).length, 1, "the busy team's file is still current");

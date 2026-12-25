@@ -445,7 +445,7 @@
   "goalsStoppedUsed": "Encerrada em {time}, {used} créditos usados",
   "goalsSee": "Quem pode ver",
   "goalsSeeMe": "Só eu",
-  "goalsSeeMeDesc": "Ninguém mais vê esta meta.",
+  "goalsSeeMeDesc": "Ninguém mais pode abrir esta meta.",
   "goalsSeePeople": "Pessoas que eu escolher",
   "goalsSeePeopleDesc": "Leem tudo aqui e podem escrever para a Waka.",
   "goalsSeePeopleEnded": "Leem tudo aqui.",

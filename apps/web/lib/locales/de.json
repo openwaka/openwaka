@@ -445,7 +445,7 @@
   "goalsStoppedUsed": "Beendet am {time}, {used} Credits verbraucht",
   "goalsSee": "Wer es sehen kann",
   "goalsSeeMe": "Nur ich",
-  "goalsSeeMeDesc": "Niemand sonst sieht dieses Ziel.",
+  "goalsSeeMeDesc": "Niemand sonst kann dieses Ziel öffnen.",
   "goalsSeePeople": "Ausgewählte Personen",
   "goalsSeePeopleDesc": "Lesen hier alles und können Waka schreiben.",
   "goalsSeePeopleEnded": "Lesen hier alles.",

@@ -30,7 +30,7 @@ In a verified internal Slack conversation, a temporary 👀 reaction on your DM 
 
 ## Limits and boundaries
 
-An active command comes first, then the Slack or Teams channel model, your personal model and the workspace model. Scheduled tasks use the channel or workspace model. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply. You can still use `!fast`. In Teams, drafts for external rooms use the channel or workspace model unless you request `!fast`. Teams group chats have no model of their own.
+An active command comes first, then the Slack or Teams channel model, your personal model and the workspace model. Automations use the channel or workspace model. Those that run a [script](event-triggers.md) use none. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply. You can still use `!fast`. In Teams, drafts for external rooms use the channel or workspace model unless you request `!fast`. Teams group chats have no model of their own.
 
 Waka ignores commands in code or quoted lines. If you include both commands, Waka keeps the usual model.
 

@@ -1,8 +1,8 @@
 ---
 id: online-docs
 title: Docs online
-summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 551da6a5d48c
+summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma automação pessoal, baixe arquivos, restaure versões ou exclua um Doc.
+source: 7f83b695eee5
 ---
 
 ## O que faz
@@ -15,7 +15,7 @@ A Waka também pode buscar Docs da equipe pelo título, carregar uma versão pub
 
 ## Disponibilidade e pré-requisitos
 
-Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar PDFs no chat na web, Slack, WhatsApp, Telegram, iMessage e em [conversas privadas ou internas do Teams](channel-teams.md). Em conversas internas verificadas, tarefas da equipe podem localizar e ler Docs da equipe, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a tarefa precisa continuar na equipe e ser o autor do Doc ou admin. Nenhuma tarefa agendada pode atualizar um Doc público.
+Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar PDFs no chat na web, Slack, WhatsApp, Telegram, iMessage e em [conversas privadas ou internas do Teams](channel-teams.md). Em conversas internas verificadas, automações da equipe por horário podem localizar e ler Docs da equipe, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a automação precisa continuar na equipe e ser o autor do Doc ou admin. As iniciadas por um evento, da equipe ou enviadas a um canal do Slack, só podem publicar novos Docs da equipe. Nenhuma automação pode atualizar um Doc público.
 
 Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da equipe** por padrão. Quem criou o Doc e os admins podem alterar o acesso em **Compartilhar** ou restringi-lo em uma conversa direta com a Waka. Membros plenos do workspace do Slack conectado podem entrar na equipe com "Continuar com Slack". A partir do link de um Doc da equipe, isso abre o workspace certo.
 
@@ -29,7 +29,7 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 
 Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, quem criou o Doc ou um administrador pode adicionar um domínio como status.example.com. Copie os registros DNS para o provedor do domínio e selecione **Verificar novamente** em até duas horas. Se o prazo expirar, adicione o domínio de novo. O certificado é automático. Quando estiver **No ar**, o domínio abre a versão mais recente. Cada equipe pode conectar até 20 domínios, cada um a um único Doc. Restringir o acesso pausa todos os domínios do Doc até ele voltar a ser público. **Remover** desconecta um domínio e mantém o link público. Gerencie domínios apenas na versão web.
 
-- Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” Confirme a tarefa recorrente. A tarefa pessoal atualiza o Doc sem mudar o acesso.
+- Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” Confirme a automação recorrente. A automação pessoal atualiza o Doc sem mudar o acesso.
 - Para compartilhar um novo Doc com pessoas específicas, informe seus nomes ou e-mails da equipe. Em caso de nomes iguais, use o e-mail.
 - “Deixe só a Ana e o Leo abrirem o Doc de onboarding.” Você também pode adicionar ou remover colegas, tornar o Doc privado ou desativar o link público. O cartão mostra quem pode abrir antes e depois. Em particular, peça para abrir o Doc à equipe toda ou a qualquer pessoa com o link. Confira os dados ao vivo. Com o link público, qualquer pessoa pode baixar versões futuras.
 - "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega a versão atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.
@@ -42,10 +42,10 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 
 ## Limites
 
-- Use uma conversa direta para buscar, ler, atualizar ou exportar Docs restritos. Em conversas compartilhadas e tarefas da equipe, a Waka não pode buscar, ler ou exportar Docs restritos.
-- O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos nem enviar formulários. Os dados ficam como foram publicados até que uma tarefa ou nova versão os mude. O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
+- Use uma conversa direta para buscar, ler, atualizar ou exportar Docs restritos. Em conversas compartilhadas e automações da equipe, a Waka não pode buscar, ler ou exportar esses Docs.
+- O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos nem enviar formulários. Os dados ficam como foram publicados até que uma automação ou nova versão os mude. O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
 
-- Tarefas agendadas não podem renomear, restaurar, compartilhar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
+- Automações não podem renomear, restaurar, compartilhar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
 - Para Docs criados por membros, só quem criou o Doc ou um admin da equipe pode publicar uma nova versão. Atualizar um Doc atualmente compartilhado publicamente espera a aprovação do membro que pediu, porque qualquer pessoa com o link público vê a nova versão imediatamente.
 - O texto em Markdown pode ter até 2 MB. As imagens podem usar links HTTPS ou até 32 arquivos locais estáticos PNG, JPEG ou WebP (10 MB no total, até 20 milhões de pixels cada, sem animação). Uma versão pode incluir até 16 anexos para download (10 MB no total; atualizações mantêm os anexos da versão anterior se você não os substituir ou remover). Os arquivos que a Waka gera recebem nomes no idioma do Doc que descrevem o conteúdo, a menos que você escolha um nome. Os arquivos que você envia mantêm o nome original.
 - Publicar texto, imagens e anexos sem alterações não cria uma versão duplicada.

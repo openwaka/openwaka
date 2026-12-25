@@ -2,7 +2,7 @@
 id: link-telegram
 title: Telegram verknüpfen
 summary: Verknüpfen Sie Ihr Telegram-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos und Dokumente zu senden, Freigaben per Schaltfläche zu beantworten und Dateien zurückzuerhalten.
-source: 2d638ef90354
+source: 33b25adb6fb9
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 - Dateien, die Sie senden: Fotos und Dokumente, mit oder ohne Bildunterschrift.
 - Dateien, die Waka sendet, kommen als Anhänge an.
 - Nutzen Sie die Freigabetasten oder tippen Sie deren Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten. Nur Sie können sie beantworten, und eine Schaltfläche aus einer älteren Unterhaltung kann keine neue Anfrage beantworten.
-- Trennen: Wählen Sie unter Chat-Apps neben Telegram „Verwalten“, dann „Trennen“, und bestätigen Sie. Geplante Aufgaben kommen dann nicht mehr in Telegram an.
+- Trennen: Wählen Sie unter Chat-Apps neben Telegram „Verwalten“, dann „Trennen“, und bestätigen Sie. Ergebnisse von Automatisierungen kommen dann nicht mehr in Telegram an.
 
 Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
 
@@ -34,7 +34,7 @@ Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach d
 - Ein Telegram-Konto gehört immer nur einem Mitglied. Um es einem anderen Mitglied zu übergeben, prüfen Sie in Telegram beide Teamnamen und die anfragende E-Mail-Adresse. Antworten Sie innerhalb von fünf Minuten mit `/confirm_move` oder mit `/cancel_move`, um abzubrechen. Der bisherige Unterhaltungsverlauf wird nicht mitgenommen. Beide Befehle funktionieren auch mit dem @Benutzernamen dieses Bots. Waka meldet, wenn keine Verschiebung ansteht. Ist die Bestätigung abgelaufen, starten Sie die Verknüpfung erneut.
 - Sprachnachrichten, Audio und Video werden nicht an Waka weitergegeben. Senden Sie stattdessen Text, ein Foto oder ein Dokument.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt, und eingehende Dateien über 25 MB werden nicht abgerufen. Zusätzlich gelten die eigenen Grenzen von Telegram.
-- Ein Entwurf zeigt, woran Waka arbeitet, und dann die entstehende Antwort. Die endgültige Nachricht ersetzt den Entwurf. Geplante Aufgaben senden nur ihr Ergebnis. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.
+- Ein Entwurf zeigt, woran Waka arbeitet, und dann die entstehende Antwort. Die endgültige Nachricht ersetzt den Entwurf. Automatisierungen senden nur ihr Ergebnis. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.
 - Antworten vermeiden Tabellen und nutzen kurze Absätze oder nummerierte Zeilen.
 
 ## Häufige Irrtümer

@@ -36,7 +36,7 @@ Admins can ask Waka to allow or block use in external channels. Check the connec
 
 ## Limits and boundaries
 
-- Tools run without asking only when the server marks them as read-only. Every other tool waits for approval from the person who asked. In a scheduled run, such a tool is refused; ask for it in chat instead.
+- Tools run without asking only when the server marks them as read-only. Every other tool waits for approval from the person who asked. In an automation, such a tool is refused; ask for it in chat instead.
 - Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md) and external [Teams chats](channel-teams.md), only enabled servers marked **External** by an admin are available.
 - The address must be secure (https) and public. Private and local network addresses are refused, and redirects are not followed.
 - Servers that need an app registered by hand in their developer console are not supported for OAuth.

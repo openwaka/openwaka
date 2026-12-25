@@ -48,7 +48,6 @@ const NOT_CONVERTED = new Set([
   "components/docs-view.tsx",
   "components/email-code-sign-in.tsx",
   "components/email-sign-in.tsx",
-  "components/event-form-dialog.tsx",
   "components/event-handlers.tsx",
   "components/live-browser-view.tsx",
   "components/locale-picker-menu.tsx",

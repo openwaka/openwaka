@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 8c3664e257c5
+source: ddc7d0af8645
 ---
 
 ## O que faz
@@ -30,7 +30,7 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 
 ## Limites
 
-- As ferramentas só rodam sem perguntar quando o servidor as marca como somente leitura. Todas as outras esperam a aprovação de quem fez o pedido. Numa execução agendada, uma ferramenta dessas é recusada; peça no chat.
+- As ferramentas só rodam sem perguntar quando o servidor as marca como somente leitura. Todas as outras esperam a aprovação de quem fez o pedido. Numa automação, uma ferramenta dessas é recusada; peça no chat.
 - Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
 - Servidores que exigem um app registrado manualmente no console de desenvolvedor deles não são compatíveis com OAuth.

@@ -2,17 +2,17 @@
 id: files-and-code
 title: Arquivos, código e mídia
 summary: A Waka trabalha com arquivos no espaço da equipe e no seu espaço privado, executa código, lida com documentos e mídia, lê páginas públicas e envia arquivos no chat.
-source: a7678bcd7846
+source: 57dbbefdd560
 ---
 
 ## O que faz
 
 A Waka pode trabalhar com dois conjuntos de arquivos salvos:
 
-- Arquivos da equipe ficam disponíveis em chats individuais, conversas internas verificadas do Slack e do [Teams](channel-teams.md), [canais do Slack Connect](channel-slack.md) habilitados e tarefas da equipe nesses chats.
-- Seus arquivos privados são seus. Só os seus chats e as suas tarefas agendadas pessoais conseguem abri-los.
+- Arquivos da equipe ficam disponíveis em chats individuais, conversas internas verificadas do Slack e do [Teams](channel-teams.md), [canais do Slack Connect](channel-slack.md) habilitados e automações da equipe nesses chats.
+- Seus arquivos privados são seus. Só os seus chats e as suas automações pessoais que enviam o resultado só para você conseguem abri-los. Automações que usam um [script](event-triggers.md) não veem nenhum arquivo salvo.
 
-Por padrão, a Waka trabalha nos seus arquivos privados (nos arquivos da equipe, em uma conversa interna do Slack ou do Teams ou tarefa da equipe) e mantém rascunhos separados do trabalho pronto.
+Por padrão, a Waka trabalha nos seus arquivos privados (nos arquivos da equipe, em uma conversa interna do Slack ou do Teams ou automação da equipe) e mantém rascunhos separados do trabalho pronto.
 
 Em canais do Slack Connect sem acesso à equipe, conversas externas do Teams, conversas com convidados ou cujo público a Waka não consegue verificar, os arquivos da equipe e os privados ficam indisponíveis. No Slack, a Waka ainda pode executar scripts e criar arquivos em uma pasta temporária. Para relatórios longos, peça um novo Doc ou um PDF. Confira o conteúdo na DM do Slack antes de compartilhar. Aprovar um Doc o torna público para qualquer pessoa com o link.
 

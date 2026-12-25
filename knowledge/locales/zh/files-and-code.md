@@ -2,7 +2,7 @@
 id: files-and-code
 title: 文件、代码和媒体
 summary: Waka 在团队共享空间和你的私有空间里处理文件，运行代码，处理文档和媒体，读取公开网页，并把文件发到聊天里。
-source: a7678bcd7846
+source: 57dbbefdd560
 ---
 
 ## 功能说明
@@ -10,7 +10,7 @@ source: a7678bcd7846
 Waka 可以使用两类已保存的文件：
 
 - 一对一聊天、已核实的 Slack 和 [Teams](channel-teams.md) 内部会话、已开放团队资源的 [Slack Connect 频道](channel-slack.md)及这些会话中的团队任务可以使用团队文件。
-- 你的私有文件只属于你。只有你自己的聊天和你的个人定时任务能打开。
+- 你的私有文件只属于你。只有你自己的聊天和只向你汇报的个人自动任务能打开。运行[脚本](event-triggers.md)的自动任务看不到任何已保存的文件。
 
 Waka 默认在你的私有文件里工作（Slack 和 Teams 内部会话及团队任务则在团队文件里），并把草稿和成品分开存放。
 

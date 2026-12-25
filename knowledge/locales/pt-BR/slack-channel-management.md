@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Gerenciar canais e consultar a disponibilidade de colegas no Slack
 summary: Crie ou arquive canais, mude o tópico, convide ou remova pessoas, peça à Waka para entrar ou sair e veja se um colega está ativo no Slack.
-source: 9a51aa47d379
+source: e6e2094ab90d
 ---
 
 ## O que faz
@@ -41,7 +41,7 @@ Se houver nomes iguais, a Waka pergunta de quem se trata. Use uma @menção para
 - Não é possível gerenciar canais compartilhados com outras empresas nem tratar DMs em grupo como canais. Admins ainda podem adicionar a Waka a um canal público compartilhado por outro chat ou em Apps de mensagens. O cartão avisa que pessoas de fora da equipe veem o que a Waka publica.
 - Admins podem [gerenciar o Slack](change-settings-in-chat.md) em qualquer chat interno verificado, inclusive DMs em grupo. A lista mostra canais públicos, o canal atual e quantos privados foram omitidos. Se citar outro canal privado, todos na conversa poderão ver o nome no cartão.
 - A Waka não pode arquivar o canal geral, renomear canais nem excluí-los.
-- Tarefas agendadas não podem gerenciar canais nem consultar a disponibilidade de colegas.
+- Automações não podem gerenciar canais nem consultar a disponibilidade de colegas.
 - Nomes de canais não têm espaços e têm no máximo 80 caracteres.
 
 ## Equívocos comuns

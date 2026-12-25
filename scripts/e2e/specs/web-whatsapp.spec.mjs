@@ -257,7 +257,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       [randomUUID(), team.id, member.userId, failedTitle],
     );
     t.assert.equal((await tick()).status, 200);
-    const failureNotices = () => outbound.filter((input) => input.text?.body.includes(`A tarefa “${failedTitle}” não pôde ser executada`));
+    const failureNotices = () => outbound.filter((input) => input.text?.body.includes(`A automação “${failedTitle}” não pôde ser executada`));
     await waitFor(() => failureNotices().length === 1, { message: "scheduled WhatsApp failure notice in Portuguese" });
     t.assert.equal(failureNotices()[0].to, sender);
     t.assert.deepEqual((await (await tick()).json()).sessionIds, []);

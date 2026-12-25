@@ -47,7 +47,7 @@ If several people share a name, Waka asks which one you mean. Use an @mention to
 - You cannot manage channels shared with other companies or treat a group DM as a channel. Admins can still add Waka to a public shared channel, from another chat or in Chat apps. The card then says that people outside your team can see what Waka posts.
 - To [manage Slack settings](change-settings-in-chat.md), admins can use any verified internal chat, including a group DM. Shared lists show public channels, the current channel and how many private channels were omitted. If you name another private channel, everyone here can see the name on the card.
 - Waka cannot archive the general channel, rename channels or delete them.
-- Scheduled tasks cannot manage channels or check availability.
+- Automations cannot manage channels or check availability.
 - Channel names have no spaces and at most 80 characters.
 
 ## Common misconceptions

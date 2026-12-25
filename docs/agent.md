@@ -171,7 +171,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `save_attachment` | WhatsApp only | — | [WhatsApp creator joined](channels.md#whatsapp) | — |
 | `search_files` | Mounted spaces | Enabled team space | Member and team | Team only |
 | `manual`, `ask_question` | Yes | Yes | — | — |
-| `connect_chat_app` | Web or Slack DM | — | — | — |
+| `connect_chat_app` | Web, or a one-to-one Slack, WhatsApp or Telegram chat | — | — | — |
 | `usage_balance` | Yes | — | — | — |
 | `list_app_triggers`, `list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger` | Yes, personal Slack and Teams listeners only in direct chats | — | — | — |
 | `list_team_members` | Yes | — | Yes | Yes |

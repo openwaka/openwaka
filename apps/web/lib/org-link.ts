@@ -15,7 +15,7 @@ export const chatPath = (path: string, organizationId: string, authenticator?: s
   authenticator === "waka-web" ? path : withOrg(path, organizationId);
 
 /** The full address of a console page, for a link in a chat app or an email. */
-export const consoleUrl = (path: string, organizationId: string) => new URL(withOrg(path, organizationId), authBaseURL()).href;
+export const consoleUrl = (path: string, organizationId: string, env = process.env) => new URL(withOrg(path, organizationId), authBaseURL(env)).href;
 
 /** The list a page about one thing belongs to, or null. Another team does not have that thing, so switching teams opens its list. */
 export function listOfPage(pathname: string): string | null {

@@ -8,7 +8,7 @@ import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { slackAttribution, slackLabel, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember } from "./slack-auth";
-import { RECONNECT, requireScopes } from "./slack-channel-manage";
+import { missingScope, requireScopes } from "./slack-channel-manage";
 import { readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
@@ -139,7 +139,7 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
     if (dm.recipients.length > 1) {
       const users = dm.recipients.map(person => person.id).join(",");
       const opened = await requestSlack({ botToken, signal }, "conversations.open", { users });
-      if (opened.error === "missing_scope") return { ok: false, error: "missing_scope", message: RECONNECT };
+      if (opened.error === "missing_scope") return { ok: false, error: "missing_scope", message: (await missingScope(botToken)).message };
       const id = record(opened.channel)?.id;
       if (!opened.ok || typeof id !== "string" || !/^[CG][A-Z0-9]+$/.test(id)) throw new Error("slack_dm_unavailable");
       channel = id;

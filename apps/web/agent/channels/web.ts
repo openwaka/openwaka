@@ -256,7 +256,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
       // One can still ask for something after the goal ended. Before it starts, its plan waits on the page of a new goal.
-      ...(inGoal && { url: `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? "new"}` }),
+      ...(inGoal && { url: `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? `new?talk=${parseWebThreadId(attrs.webThreadId)!.conversation}`}` }),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }

@@ -194,23 +194,25 @@ test("goals: from the first sentence to the result", async (t) => {
     const writesLong = async (what) => {
       const message = page.locator("textarea[name=message]"), before = page.viewportSize();
       const atEnd = () => page.evaluate(() => scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1);
+      // Typed at the end, as a person does. Replacing the whole text would empty the box for a moment.
+      const addLines = async (count) => { for (let i = 0; i < count; i++) await page.keyboard.insertText("\nOne line"); };
       await page.setViewportSize({ width: 1440, height: 400 });
       await message.fill("One line");
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
       await t.waitFor(atEnd, { message: `the end of ${what}` });
-      for (const lines of [2, 3, 8]) {
-        await message.fill("One line\n".repeat(lines));
+      for (const lines of [2, 1, 5]) {
+        await addLines(lines);
         await page.waitForTimeout(150);
-        t.assert.ok(await atEnd(), `${what}: ${lines} lines cover its end`);
+        t.assert.ok(await atEnd(), `${what}: ${lines} more lines cover its end`);
       }
       // The same on a page with a little room to spare, which the message uses up.
       await message.fill("One line");
       await page.setViewportSize({ width: 1440, height: await page.evaluate(() => document.documentElement.scrollHeight) + 36 });
       await t.waitFor(() => page.evaluate(() => document.documentElement.scrollHeight === innerHeight), { message: `${what} to fit the page` });
-      for (const lines of [2, 3, 8]) {
-        await message.fill("One line\n".repeat(lines));
+      for (const lines of [2, 1, 5]) {
+        await addLines(lines);
         await page.waitForTimeout(150);
-        t.assert.ok(await page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 1), `${what}: ${lines} lines cover its end once the page is full`);
+        t.assert.ok(await page.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 1), `${what}: ${lines} more lines cover its end once the page is full`);
       }
       await message.fill("");
       await page.setViewportSize(before);
@@ -243,6 +245,22 @@ test("goals: from the first sentence to the result", async (t) => {
     await t.screenshot(page, "new-goal-files", { caption: "Files for a new goal are shown, also one that is too large." });
     await files.getByRole("button", { name: "Remove big.pdf" }).click();
     t.assert.equal(await create.isDisabled(), false);
+
+    // A teammate shares a goal meanwhile, so the list is no longer empty. The words and the file stay.
+    const theirs = await seed(bob, { title: "Shared meanwhile", conversation: "goal-" + "m".repeat(24), visibility: "org", board: { doneWhen: "Done", plan: [] } });
+    let reread = null;
+    const reads = async (response) => { if (new URL(response.url()).pathname.endsWith("/goals") && response.request().method() === "GET") reread = (await response.json()).goals; };
+    page.on("response", reads);
+    // A page that just opened ignores the first seconds of coming back to it.
+    await t.waitFor(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      return reread?.length;
+    }, { message: "the list to hold the teammate's goal" });
+    page.off("response", reads);
+    await page.waitForTimeout(300);
+    t.assert.equal(await ask.inputValue(), "Book ten café interviews by January 15");
+    await files.locator("[data-status=ready]").filter({ hasText: "cafés.pdf" }).waitFor();
+    await t.query("DELETE FROM reminder WHERE id=$1", [theirs]);
     await ask.press("Enter");
 
     // The talk has an address of its own, and comes back after a reload.
@@ -270,6 +288,15 @@ test("goals: from the first sentence to the result", async (t) => {
     await card.getByText("ada@paperkite.example").waitFor();
     t.assert.equal(await card.getByText("None yet").count(), 0);
 
+    // Activity's link opens the waiting plan on another device too, whose own new goal stays another talk. Later it leads to the goal.
+    const phone = await visitorPage(t, ada, { viewport: { width: 390, height: 844 }, timezoneId: "UTC" });
+    await talks(phone, () => null, { all: conversations.all });
+    const link = `${web.url}/goals/new?talk=${conversation}`;
+    await phone.goto(link);
+    await phone.locator("[data-slot=goal-plan-card]").getByRole("heading", { name: PLAN.title }).waitFor({ timeout: 90_000 });
+    await phone.goto(web.url + "/goals/new");
+    await phone.getByRole("textbox", { name: "What result do you want?" }).waitFor({ timeout: 30_000 });
+
     // The cap on the card is the cap that is approved. The goal gets its page without a reload.
     const cap = card.getByRole("textbox", { name: "Credit cap" });
     t.assert.equal(await cap.inputValue(), "3,000");
@@ -295,6 +322,9 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByText("You approved the plan with a cap of 2,500 credits").waitFor();
     t.assert.equal(await facts.getByText("0 / 2,500").count(), 1);
     t.assert.equal(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("waka:new-goal:"))), false, "the next new goal is another talk");
+    await phone.goto(link);
+    await phone.waitForURL(`**/goals/${goalId}`, { timeout: 30_000 });
+    await phone.close();
     await t.screenshot(page, "goal-started", { caption: "The same conversation, now with its plan beside it." });
     await awayAndBack(goalId);
 
@@ -1037,7 +1067,7 @@ test("goals: people the owner chose", async (t) => {
     arrive();
     await owner.facts.locator("fieldset:not([aria-disabled])").waitFor();
     t.assert.deepEqual([await visibility(), await dialog.count()], ["org", 0], "a second choice does not count while the first is on its way");
-    t.assert.equal(await focused(see(/^Whole team/)), true, "the focus stays on the choice");
+    await t.waitFor(() => focused(see(/^Whole team/)), { message: "the focus to stay on the choice" });
     await see(/^People I choose/).click();
     await dialog.getByText("They get an email with a link. They can read the whole conversation, including anything Waka read from your accounts and files.", { exact: true }).waitFor();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "cn";
 import type { UIMessage } from "ai";
@@ -22,7 +22,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { headline } from "@/lib/goal-days";
-import { endGoalDraft, goalDraft, keepDraft, lastVisit, saveVisit, startOver } from "@/lib/goal-draft";
+import { endGoalDraft, goalDraft, isGoalConversation, keepDraft, lastVisit, saveVisit, startOver } from "@/lib/goal-draft";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
@@ -67,6 +67,8 @@ export function NewGoalView({ inline = false }: { inline?: boolean }) {
   const pathname = usePathname();
   // Going back to a goal that started here brings back this page, under the address of the goal.
   const [startedId] = React.useState(() => /^\/goals\/(?!new$)([^/]+)$/.exec(pathname)?.[1]);
+  // Activity links to the talk whose plan waits, also when it began on another device.
+  const talk = useSearchParams().get("talk");
   const { data } = useGoals();
   // Teams without goals in web chat have nothing to begin here.
   const off = !startedId && !inline && data?.webGoals === false;
@@ -75,16 +77,17 @@ export function NewGoalView({ inline = false }: { inline?: boolean }) {
   }, [off, router]);
   if (startedId) return <GoalView goalId={startedId} />;
   if (!orgId || off) return <GoalPaneSkeleton draft />;
-  return <NewGoal key={orgId} orgId={orgId} inline={inline} />;
+  return <NewGoal key={orgId} orgId={orgId} inline={inline} linked={isGoalConversation(talk) ? talk : null} />;
 }
 
-function NewGoal({ orgId, inline }: { orgId: string; inline: boolean }) {
+function NewGoal({ orgId, inline, linked }: { orgId: string; inline: boolean; linked: string | null }) {
   const { t } = useLocale();
-  const [conversation, setConversation] = React.useState(() => goalDraft(orgId));
+  const [conversation, setConversation] = React.useState(() => linked ?? goalDraft(orgId));
   const [goalId, setGoalId] = React.useState<string | null>(null);
   const opened = React.useRef(false);
   const again = () => {
     opened.current = false;
+    if (linked) window.history.replaceState(null, "", "/goals/new");
     setConversation(startOver(orgId));
   };
   const startAgain = () => {
@@ -112,9 +115,9 @@ function NewGoal({ orgId, inline }: { orgId: string; inline: boolean }) {
       onHistory={(history, messages) => {
         const first = !opened.current;
         opened.current = true;
-        // The goal started in another tab or as this page was left, so a new goal is another talk.
-        if (first && history.goalId) return again();
-        if (first) trackProductEvent("waka_goal_draft_opened", { org_id: orgId, resumed: messages > 0 });
+        // The goal started in another tab or as this page was left, so a new goal is another talk. A link leads to the goal instead.
+        if (first && history.goalId && conversation !== linked) return again();
+        if (first && !history.goalId) trackProductEvent("waka_goal_draft_opened", { org_id: orgId, resumed: messages > 0 });
         if (!history.goalId || goalId) return;
         endGoalDraft(orgId, conversation);
         window.history.replaceState(null, "", `/goals/${history.goalId}`);

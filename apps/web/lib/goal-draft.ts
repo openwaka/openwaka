@@ -16,6 +16,8 @@ export function newGoalConversation(): string {
   return "goal-" + btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_");
 }
 
+export const isGoalConversation = (value: string | null) => /^goal-[\w-]{24,64}$/.test(value ?? "");
+
 /** The conversation about a goal that has not started, so leaving and coming back goes on with it. */
 export function goalDraft(orgId: string): string {
   return read(draftKey(orgId)) ?? startOver(orgId);

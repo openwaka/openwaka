@@ -88,7 +88,7 @@ test("a goal's plan card comes back from history word for word, with its time", 
 
   // Activity leads to where the card is: the page of a new goal, then the goal's, also after it ended.
   const waits = async (id: string) => (await listWaitingApprovals(orgId!, userId!)).find(card => card.interactionId === id)?.url;
-  assert.equal(await waits(interactionId!), "/goals/new");
+  assert.equal(await waits(interactionId!), "/goals/new?talk=" + conversation);
   const goal = await startGoal({ app: "web", organizationId: orgId!, userId: userId!, memberId: memberId!, threadId }, { title: "Interviews", instruction: "Ten booked", plan: ["Find people"], capMicros: BigInt(1000) });
   await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, goal.id));
   await emit("interaction.settled", { interactionId, outcome: "answered" });

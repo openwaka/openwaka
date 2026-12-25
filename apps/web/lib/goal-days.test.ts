@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { goalDays, gutter, headline, sinceVisit, soon, waited } from "./goal-days";
-import { endGoalDraft, goalDraft, lastVisit, newGoalConversation, saveVisit, startOver } from "./goal-draft";
+import { endGoalDraft, goalDraft, isGoalConversation, lastVisit, newGoalConversation, saveVisit, startOver } from "./goal-draft";
 
 const zone = "Asia/Shanghai";
 const now = Date.parse("2026-12-24T10:42:00+08:00");
@@ -93,6 +93,7 @@ test("a new goal keeps its conversation until it starts or someone starts over",
   endGoalDraft("team", next);
   assert.notEqual(goalDraft("team"), next);
   assert.equal(new Set(Array.from({ length: 50 }, newGoalConversation)).size, 50);
+  assert.deepEqual([id, null, "chat", "goal-1", `web:m1:${id}`, id + "?x"].map(isGoalConversation), [true, false, false, false, false, false], "a link names no other chat");
 });
 
 test("the last visit is kept for each goal, and a browser without storage still works", () => {

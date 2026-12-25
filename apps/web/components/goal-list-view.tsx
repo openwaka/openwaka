@@ -26,7 +26,11 @@ export function GoalListView() {
   const pathname = usePathname();
   const { data: page, error, reload } = useGoals();
   // The first goal begins right on the empty list. Its talk then has an address of its own.
-  if (pathname !== "/goals" || (page?.webGoals && !page.goals.length)) return <NewGoalView inline />;
+  const begins = pathname === "/goals" && !!page?.webGoals && !page.goals.length;
+  // A teammate can share a goal while this person writes theirs. What they wrote stays until they leave the page.
+  const [writing, setWriting] = React.useState(begins);
+  if (begins ? !writing : writing && pathname !== "/goals") setWriting(begins);
+  if (pathname !== "/goals" || begins || writing) return <NewGoalView inline />;
   if (page) return <GoalPageBody>{page.goals.length ? <Goals {...page} /> : <SlackOnly slackUrl={page.slackUrl} />}</GoalPageBody>;
   return error
     ? <GoalPageBody><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalPageBody>

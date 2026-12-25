@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { keepTogether, keepWords } from "@/components/landing/keep-words";
+import de from "@/messages/de.json";
+import en from "@/messages/en.json";
+import ptBR from "@/messages/pt-BR.json";
+import zh from "@/messages/zh.json";
+
+/** Every string under `value`, however deep. */
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (value && typeof value === "object") return Object.values(value).flatMap(strings);
+  return [];
+}
+
+/** The pieces that hold some of `word`, for each place `word` appears in `text`. */
+function piecesOf(text: string, word: string): string[][] {
+  const pieces = keepTogether(text);
+  const found: string[][] = [];
+  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+    let start = 0;
+    found.push(pieces.filter((piece) => {
+      const end = start + piece.length;
+      const overlaps = start < at + word.length && end > at;
+      start = end;
+      return overlaps;
+    }));
+  }
+  return found;
+}
+
+describe("Chinese headings", () => {
+  it("keep each word on one line", () => {
+    // Headings from the site that used to break inside the word named after them.
+    const cases: [string, string[]][] = [
+      ["群里刚聊到的问题，就在群里解决。", ["问题", "群里", "解决"]],
+      ["用哪些工具，给哪些权限，由你决定。", ["哪些", "工具", "权限", "决定"]],
+      ["团队的做法，教一次就能复用。", ["做法", "教一次", "复用"]],
+      ["弄清楚你的用户一直在要什么", ["用户", "什么"]],
+      ["别再靠手动翻广告库截图凑创意周报", ["手动", "广告库", "截图", "创意", "周报"]],
+      ["用一条消息拉出下一批目标市场达人短名单", ["消息", "下一批", "达人", "名单"]],
+      ["别再靠首页截图和手工拼表做亚马逊选品", ["手工", "拼表", "亚马逊", "选品"]],
+      ["一次关键词调研实际交付什么", ["关键词", "调研"]],
+      ["别再凭感觉猜有没有人要你的东西", ["有没有", "你的"]],
+      ["别再猜对手的访客为什么比你多", ["访客", "为什么"]],
+      ["周一开会前，先知道你的市场在聊什么", ["开会前", "知道"]],
+      ["暂停广告组「秋季上新」", ["广告组", "上新"]],
+    ];
+    for (const [text, words] of cases) {
+      for (const word of words) {
+        const found = piecesOf(text, word);
+        assert.ok(found.length > 0, `${word} is in ${text}`);
+        for (const pieces of found) assert.equal(pieces.length, 1, `${text}: ${word} is split across ${pieces.join(" | ")}`);
+      }
+    }
+  });
+
+  it("start no line with a particle and leave no character alone at the end", () => {
+    assert.deepEqual(keepTogether("群里刚聊到的问题").filter((piece) => piece.startsWith("的")), []);
+    assert.equal(keepTogether("五个运动品牌的一周长什么样").at(-1), "长什么样");
+    assert.equal(keepTogether("越来越多买家先问 AI，再下单").at(-1), "再下单");
+  });
+
+  it("change no character of any Chinese copy, and leave a line of words short enough for a phone", () => {
+    for (const text of strings(zh)) {
+      const pieces = keepTogether(text);
+      assert.equal(pieces.join(""), text);
+      const html = renderToStaticMarkup(<>{keepWords(text)}</>);
+      for (const [, kept] of html.matchAll(/<span class="whitespace-nowrap">([^<]*)<\/span>/g)) assert.ok([...kept].length <= 6, `${kept} in ${text}`);
+    }
+  });
+
+  it("leave the other languages' text as it is", () => {
+    for (const text of [...strings(en), ...strings(ptBR), ...strings(de)].filter((value) => !/\p{Script=Han}/u.test(value))) {
+      assert.equal(keepWords(text), text);
+    }
+    assert.equal(renderToStaticMarkup(<>{keepWords("Meet Waka, your team’s AI coworker.")}</>), "Meet Waka, your team’s AI coworker.");
+  });
+
+  it("go through keepWords on every public page", () => {
+    // A heading whose whole content is one piece of copy. A client component is left out: it would cut the words again in
+    // the browser, whose dictionary can differ from the server's.
+    const heading = /<h([123])\b[^\n]*?>\s*\{([^{}\n]+)\}\s*<\/h\1>/g;
+    const root = new URL("../../", import.meta.url);
+    const files = [...globSync("components/landing/*.tsx", { cwd: root }), ...globSync("app/*/*/**/page.tsx", { cwd: root }).filter((file) => file.startsWith("app/(landing)/"))].filter((file) => !file.endsWith(".test.tsx"));
+    assert.ok(files.some((file) => file.endsWith("slack/page.tsx")) && files.some((file) => file.endsWith("landing-view.tsx")), "public page sources");
+    let checked = 0;
+    for (const file of files) {
+      const source = readFileSync(new URL(file, root), "utf8");
+      if (/^\s*["']use client["']/.test(source)) continue;
+      for (const [, , content] of source.matchAll(heading)) {
+        checked += 1;
+        assert.match(content, /^keepWords\(/, `${file}: write the heading as {keepWords(${content})}, so its Chinese words do not break across lines`);
+      }
+    }
+    assert.ok(checked > 60, `headings checked: ${checked}`);
+  });
+
+  it("wrap a Chinese word in a span that does not break, with the text unchanged around it", () => {
+    assert.equal(
+      renderToStaticMarkup(<h2>{keepWords("有了 Waka，团队少做哪几步？")}</h2>).replace(/<\/?span[^>]*>/g, ""),
+      "<h2>有了 Waka，团队少做哪几步？</h2>",
+    );
+    assert.match(renderToStaticMarkup(<>{keepWords("常见问题")}</>), /<span class="whitespace-nowrap">常见<\/span><span class="whitespace-nowrap">问题<\/span>/);
+  });
+});

@@ -8,6 +8,7 @@ import { SURFACES, type LandingCopy, type Surface } from "@/components/landing/c
 import { DemoBookingLink, EntryLink } from "@/components/landing/entry-link";
 import { HomeDemo } from "@/components/landing/home-demo";
 import { Illustration } from "@/components/landing/illustration";
+import { keepWords } from "@/components/landing/keep-words";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { LandingClosingCta } from "@/components/landing/landing-primitives";
 import { LaunchFilm } from "@/components/landing/launch-film";
@@ -107,7 +108,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
           <div className={`${FRAME} flex flex-wrap items-end justify-between gap-x-10 gap-y-5`}>
             <div className="flex max-w-[640px] flex-col gap-2.5">
               <h2 id="landing-integrations" className="text-[26px] leading-[1.18] font-bold tracking-[-0.03em] sm:text-[34px]">
-                {copy.integrations.title}
+                {keepWords(copy.integrations.title)}
               </h2>
               <p className={`text-pretty text-[15px] leading-[1.7] sm:text-base ${MUTED}`}>{copy.integrations.body}</p>
             </div>
@@ -195,7 +196,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
 
         <section id="channels" aria-labelledby="landing-channels" className="scroll-mt-16 border-t border-[#EFEFEF]">
           <div className={`${FRAME} flex flex-col gap-10 py-16 sm:py-28`}>
-            <h2 id="landing-channels" className={H2}>{copy.channels.title}</h2>
+            <h2 id="landing-channels" className={H2}>{keepWords(copy.channels.title)}</h2>
             <ul className="grid gap-4 md:grid-cols-3">
               {SURFACES.map((id) => {
                 const card = copy.channels.cards[id];
@@ -203,7 +204,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
                 return (
                   <li key={id} className="flex flex-col gap-3.5 rounded-xl border border-[#E5E5E5] bg-white p-7">
                     <ChannelLogo id={id} className="size-10" />
-                    <h3 className="text-[22px] font-bold">{card.name}</h3>
+                    <h3 className="text-[22px] font-bold">{keepWords(card.name)}</h3>
                     <p className={`text-pretty text-[15.5px] leading-[1.75] ${MUTED}`}>{card.body}</p>
                     {/* Each card opens the demo above on its app's tab (home-demo.tsx reads the hash). Slack also has an install page. */}
                     <div className="mt-auto flex flex-wrap gap-x-5 gap-y-2">
@@ -225,7 +226,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
           <div className={`${FRAME} flex flex-col gap-9 py-16 sm:py-28`}>
             <div className="flex flex-col gap-3.5">
               <p className={KICKER}>{copy.compare.kicker}</p>
-              <h2 id="landing-compare" className={H2}>{copy.compare.title}</h2>
+              <h2 id="landing-compare" className={H2}>{keepWords(copy.compare.title)}</h2>
               <p className={`max-w-[640px] text-pretty text-[17px] leading-[1.65] sm:text-[18px] ${MUTED}`}>{copy.compare.body}</p>
             </div>
             <CompareTabs copy={copy.compare} />
@@ -239,7 +240,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
           <div className={FRAME}>
             <div className="pricing-intro">
               <Illustration scene="pricing" />
-              <h2 id="home-pricing">{pricing.hero.title}</h2>
+              <h2 id="home-pricing">{keepWords(pricing.hero.title)}</h2>
               <p>{pricing.hero.body}</p>
               <Link href={PRICING_PATH} className="font-semibold text-[#142cc6] hover:underline">{copy.nav.pricing} →</Link>
             </div>
@@ -290,7 +291,7 @@ function Collab({ copy }: { copy: LandingCopy }) {
       <div className={`${FRAME} flex flex-wrap items-center gap-x-[72px] gap-y-12 py-16 sm:py-28`}>
         <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
           <Illustration scene="team" className="max-w-72" />
-          <h2 id="landing-collab" className={H2}>{c.title}</h2>
+          <h2 id="landing-collab" className={H2}>{keepWords(c.title)}</h2>
           <p className={`text-pretty text-[17px] leading-[1.75] ${MUTED}`}>{c.body}</p>
         </div>
         <figure aria-label={c.label} className="m-0 flex min-w-0 flex-[1.3_1_480px] flex-col gap-[18px] overflow-hidden rounded-[16px] border border-[#E5E5E5] bg-white p-5 text-sm sm:p-6">
@@ -349,14 +350,14 @@ function Why({ copy }: { copy: LandingCopy }) {
       <div className={`${FRAME} flex flex-col gap-12 py-20 sm:py-32`}>
         <div className="flex max-w-[760px] flex-col gap-3.5">
           <p className={KICKER}>{w.kicker}</p>
-          <h2 id="landing-why" className={H2_BIG}>{w.title}</h2>
+          <h2 id="landing-why" className={H2_BIG}>{keepWords(w.title)}</h2>
         </div>
         <div className="grid gap-6 md:grid-cols-3">
           {w.items.map((item, index) => (
             <div key={item.title} className="flex flex-col overflow-hidden rounded-xl border border-[#E5E5E5]">
               <div aria-hidden className="flex h-[220px] flex-col justify-center border-b border-[#E5E5E5] bg-[#F7F7F7] p-6">{pictures[index]}</div>
               <div className="flex flex-col gap-2.5 p-6">
-                <h3 className="text-[21px] font-bold">{item.title}</h3>
+                <h3 className="text-[21px] font-bold">{keepWords(item.title)}</h3>
                 <p className={BODY}>{item.body}</p>
               </div>
             </div>
@@ -393,7 +394,7 @@ function Steps({ copy }: { copy: LandingCopy }) {
     <section aria-labelledby="landing-steps" className="bg-[#F7F7F7]">
       <div className={`${FRAME} flex flex-col gap-12 py-16 sm:py-28`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 id="landing-steps" className={H2}>{s.title}</h2>
+          <h2 id="landing-steps" className={H2}>{keepWords(s.title)}</h2>
           <EntryLink placement="getting_started" className={`h-12 px-6 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} arrow={false} />
         </div>
         <ol className="grid gap-6 md:grid-cols-3">
@@ -402,7 +403,7 @@ function Steps({ copy }: { copy: LandingCopy }) {
               <span aria-hidden className="flex h-[150px] items-center justify-center border-b border-[#E5E5E5]">{pictures[index]}</span>
               <span className="flex flex-col gap-2 p-6">
                 <span className="text-[13px] font-semibold tabular-nums text-[#1029D6]">{String(index + 1).padStart(2, "0")}</span>
-                <h3 className="text-[20px] font-bold">{item.title}</h3>
+                <h3 className="text-[20px] font-bold">{keepWords(item.title)}</h3>
                 <p className={BODY}>{item.body}</p>
               </span>
             </li>
@@ -421,7 +422,7 @@ function Trust({ copy }: { copy: LandingCopy }) {
       <div className={`${FRAME} flex flex-wrap items-center gap-x-[72px] gap-y-12 py-16 sm:py-28`}>
         <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-6">
           <Illustration scene="approval" className="max-w-64" />
-          <h2 id="landing-trust" className={H2}>{t.title}</h2>
+          <h2 id="landing-trust" className={H2}>{keepWords(t.title)}</h2>
           <ul className="flex flex-col gap-4">
             {t.points.map((point) => (
               <li key={point} className="flex gap-3 text-base leading-[1.65]">
@@ -470,7 +471,7 @@ function FaqSection({ faq }: { faq: LandingCopy["faq"] }) {
     <section id="faq" aria-labelledby="landing-faq" className="scroll-mt-16 border-t border-[#EFEFEF]">
       <div className={`${FRAME} grid gap-x-16 gap-y-8 py-16 sm:py-28 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]`}>
         <div>
-          <h2 id="landing-faq" className={H2}>{faq.title}</h2>
+          <h2 id="landing-faq" className={H2}>{keepWords(faq.title)}</h2>
           <Illustration scene="support" className="hidden max-w-56 lg:block" />
         </div>
         <div className="flex flex-col">

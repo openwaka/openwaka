@@ -216,20 +216,22 @@ test("web: a solution page in Portuguese links its tasks to the playbooks and fi
 
 test("web: the agencies and tech pages open with their own Slack sample in Chinese, and every drawing loads", async (t) => {
   const page = await t.page(null, { locale: "zh" });
-  // The lines of the title as they are drawn.
+  // The lines of the title as they are drawn. Its words are in spans of their own (keep-words.tsx), so read every text node.
   const titleLines = () => page.getByRole("heading", { level: 1 }).evaluate((el) => {
-    const node = el.firstChild;
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const lines = [];
     let top = null;
-    for (let i = 0; i < node.textContent.length; i += 1) {
-      const range = document.createRange();
-      range.setStart(node, i);
-      range.setEnd(node, i + 1);
-      const box = range.getClientRects()[0];
-      if (!box) continue;
-      if (top === null || Math.abs(box.top - top) > 5) lines.push("");
-      top = box.top;
-      lines[lines.length - 1] += node.textContent[i];
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (let i = 0; i < node.data.length; i += 1) {
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const box = range.getClientRects()[0];
+        if (!box) continue;
+        if (top === null || Math.abs(box.top - top) > 5) lines.push("");
+        top = box.top;
+        lines[lines.length - 1] += node.data[i];
+      }
     }
     return lines;
   });

@@ -487,3 +487,110 @@ test("web: landing navigation and social links match the homepage metadata", asy
   await t.screenshot(phone, "resources-drawer", { caption: "On a phone, Resources is a section of the menu drawer." });
   t.assert.deepEqual(phone.errors, []);
 }, { timeout: 120_000 });
+
+test("web: the homepage, the Resources menu and the footer lead to the Slack page and the template library", async (t) => {
+  const COPY = {
+    en: { prefix: "", add: "Add to Slack", templates: "Automation templates", resources: "Resources" },
+    zh: { prefix: "/zh", add: "添加到 Slack", templates: "自动化模板", resources: "资源" },
+    "pt-BR": { prefix: "/pt-br", add: "Adicionar ao Slack", templates: "Modelos de automação", resources: "Recursos" },
+    de: { prefix: "/de", add: "Zu Slack hinzufügen", templates: "Automatisierungsvorlagen", resources: "Ressourcen" },
+  };
+  for (const [locale, { prefix, add, templates, resources }] of Object.entries(COPY)) {
+    const page = await t.page(null, { locale, viewport: { width: 1440, height: 900 } });
+    await page.goto(prefix || "/");
+    await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
+    // The Slack card keeps its demo link and adds the install page, in the page's language.
+    const card = page.locator("#channels").getByRole("link", { name: add });
+    t.assert.equal(await card.getAttribute("href"), `${prefix}/slack`, `${locale}: Slack card`);
+    const footer = page.getByRole("contentinfo");
+    t.assert.equal(await footer.getByRole("link", { name: "Slack", exact: true }).getAttribute("href"), `${prefix}/slack`, `${locale}: footer Slack`);
+    t.assert.equal(await footer.getByRole("link", { name: templates, exact: true }).getAttribute("href"), `${prefix}/templates`, `${locale}: footer templates`);
+    // The Teams pilot's guide is published but not promoted.
+    t.assert.equal(await page.locator('a[href$="/teams"]').count(), 0, `${locale}: no link to the Teams pilot guide`);
+    const menuButton = page.getByRole("banner").getByRole("button", { name: resources });
+    await menuButton.click();
+    const menuLink = page.locator("#nav-resources").getByRole("link", { name: templates, exact: true });
+    t.assert.equal(await menuLink.getAttribute("href"), `${prefix}/templates`, `${locale}: Resources menu`);
+    if (locale === "en") {
+      await t.screenshot(page, "resources-menu-templates", { fullPage: false, caption: "The Resources menu lists Automation templates under Docs." });
+      await page.keyboard.press("Escape");
+      await card.scrollIntoViewIfNeeded();
+      await t.screenshot(page, "slack-card-install", { caption: "The homepage's Slack card links the demo and the install page.", locator: page.locator("#channels") });
+      await t.screenshot(page, "footer-slack-templates", { caption: "The footer lists Slack under Product and Automation templates under Resources.", locator: footer });
+    }
+    if (locale === "zh") {
+      await page.keyboard.press("Escape");
+      await card.click();
+      await page.waitForURL("**/zh/slack");
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await page.goto("/zh/templates");
+      await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
+      await page.getByRole("banner").getByRole("button", { name: resources }).click();
+      t.assert.equal(await page.locator('#nav-resources a[aria-current="page"]').textContent(), templates, "the menu marks the template library as the current page");
+      await t.screenshot(page, "resources-menu-templates-zh", { fullPage: false, caption: "中文模板库页：「资源」菜单里的「自动化模板」标为当前页。" });
+    }
+    t.assert.deepEqual(page.errors, []);
+    await page.close();
+  }
+
+  // Phone: the drawer lists the template library under Resources.
+  const phone = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
+  await phone.goto("/zh");
+  await phone.getByRole("button", { name: "菜单" }).click();
+  const drawer = phone.getByRole("dialog");
+  t.assert.equal(await drawer.getByRole("link", { name: "自动化模板", exact: true }).getAttribute("href"), "/zh/templates");
+  await drawer.getByRole("link", { name: "自动化模板", exact: true }).scrollIntoViewIfNeeded();
+  await t.screenshot(phone, "drawer-templates-zh", { fullPage: false, caption: "手机菜单的「资源」里有「自动化模板」。" });
+}, { timeout: 180_000 });
+
+test("web: a Chinese heading breaks between words on a desktop and a phone", async (t) => {
+  // The lines of a heading as they are drawn.
+  const lines = (heading) => heading.evaluate((el) => {
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const drawn = [];
+    let top = null;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (let i = 0; i < node.data.length; i += 1) {
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const box = range.getClientRects()[0];
+        if (!box) continue;
+        if (top === null || Math.abs(box.top - top) > 5) drawn.push("");
+        top = box.top;
+        drawn[drawn.length - 1] += node.data[i];
+      }
+    }
+    return drawn;
+  });
+  // Each of these headings used to end a line inside one of the words listed after it.
+  const HEADINGS = [
+    ["/zh", "群里刚聊到的问题，就在群里解决。", ["问题", "群里", "解决"]],
+    ["/zh/product", "用哪些工具，给哪些权限，由你决定。", ["哪些", "工具", "权限", "决定"]],
+    ["/zh/product", "团队的做法，教一次就能复用。", ["做法", "教一次", "复用"]],
+    ["/zh/solutions/ad-library-spy", "别再靠手动翻广告库截图凑创意周报", ["手动", "广告库", "截图", "创意", "周报"]],
+    ["/zh/solutions/voice-of-customer-miner", "弄清楚你的用户一直在要什么", ["用户", "什么"]],
+  ];
+  for (const [device, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
+    const page = await t.page(null, { locale: "zh", viewport });
+    for (const [path, name, words] of HEADINGS) {
+      await page.goto(path);
+      const heading = page.getByRole("heading", { name, exact: true }).first();
+      await heading.waitFor({ timeout: 60_000 });
+      await page.evaluate(() => document.fonts.ready);
+      const drawn = await lines(heading);
+      t.assert.equal(drawn.join(""), name, `${path}: the heading's text is unchanged`);
+      for (const word of words) t.assert.ok(drawn.some((line) => line.includes(word)), `${path} on a ${device}: 「${word}」 is split across lines: ${drawn.join(" / ")}`);
+      t.assert.ok(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${path} on a ${device}: the heading fits its column`);
+      if (path !== "/zh/solutions/voice-of-customer-miner") {
+        await heading.scrollIntoViewIfNeeded();
+        await t.screenshot(page, `zh-heading-${device}-${HEADINGS.findIndex(([, text]) => text === name) + 1}`, {
+          caption: `${device === "desktop" ? "电脑" : "手机"}上的标题「${name}」：每一行都在词和词之间换行。`,
+          locator: heading,
+        });
+      }
+    }
+    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no horizontal scroll on a ${device}`);
+    await page.close();
+  }
+}, { timeout: 180_000 });

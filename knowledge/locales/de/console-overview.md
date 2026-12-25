@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 88d93c260782
+source: ae78762a67ae
 ---
 
 ## Überblick
@@ -11,6 +11,7 @@ Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neb
 
 - Chat: Ihr privater Webchat im aktuellen Team.
 - [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Automatisierungen.
+- [Ziele](slack-goals.md): Ergebnisse, an denen Waka über mehrere Tage arbeitet.
 - Chat-Apps: WhatsApp, Telegram oder iMessage verbinden und den Slack- oder Teams-Chat des Teams öffnen.
 - [Automatisierungen](scheduled-tasks.md): eigene und die des Teams in einer Liste, geplante auch als Kalender. Nach Auslöser filtern. Unter Neue Automatisierung eine [Vorlage](automation-templates.md) oder einen eigenen Auftrag wählen. Geplante lassen sich bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen, durch Ereignisse gestartete pausieren, fortsetzen oder löschen. Mit **Wenn etwas passiert** startet eine Automatisierung bei einem [Webhook](event-triggers.md). Für Apps, Slack-Kanäle und [Webseiten](watch-pages.md) fragen Sie im Chat. Der Filter [Systemroutinen](proactive-updates.md) zeigt, was Waka von sich aus prüft.
 - Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen. Werbekonten für AIsa Ads und Social-Media-Konten für AIsa Social werden stattdessen im Chat verbunden; siehe [Werbekampagnen](ad-campaigns.md) und [Social-Media-Beiträge](social-media.md).
@@ -41,7 +42,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im 
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
 - Nur Admins erstellen, importieren, bearbeiten, schalten oder löschen Teamskills, veröffentlichen [eingereichte Skills](skill-submissions.md) und schalten integrierte Skills.
 - Team: [Persönliches Modell](model-selection.md) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.
-- Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) ein.
+- Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein.
 - Abrechnung: Alle sehen Guthaben und Tarif und können Admins um Guthaben bitten. Nur Admins wechseln Tarif, kaufen Guthaben, richten automatisches Aufladen ein und sehen Rechnungen. Nutzung zeigt Eigenverbrauch, Admins auch das ganze Team.
 - Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
 

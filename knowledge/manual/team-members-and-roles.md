@@ -19,8 +19,8 @@ A team shares Waka’s skills, files, connections and memory. It has two roles:
 - A Waka admin who is a Microsoft Teams or Global admin can connect an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
 - Members chat on the web or in linked apps, view members and team settings, add and [share](connected-accounts.md) their own accounts, and manage their automations.
 - Members can view team tool permissions. Admins and whoever last connected the account set them. Only you can set your own account’s.
-- Everyone can check the team balance and their own usage. Only admins see the team breakdown. See [Credits and billing](credits-and-billing.md).
-- Only admins let Waka [cover for away teammates](proactive-updates.md) (Members → Settings).
+- Everyone can check the team balance and their own usage. Only admins see the [team breakdown](credits-and-billing.md).
+- Only admins let Waka [cover for others](proactive-updates.md) or [use websites](use-websites.md) (Members → Settings).
 - Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
 In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. Private, external or unverified chats and automations cannot use this lookup.

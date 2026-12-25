@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Sandbox } from "@vercel/sandbox";
-import { db, webThreadId } from "@waka/db";
+import { db, tables, webThreadId } from "@waka/db";
+import { eq } from "drizzle-orm";
 import { DEFAULT_EVE_GIT_SANDBOX_IMAGE } from "eve/sandbox/docker";
 import type { SandboxRunOptions } from "eve/sandbox";
 
@@ -107,6 +108,7 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
 }, async t => {
   const f = await slackWorkspace(t);
   process.env.WAKA_FLAG_CLOUD_BROWSER = f.orgId;
+  await db.update(tables.organization).set({ cloudBrowserEnabled: true }).where(eq(tables.organization.id, f.orgId));
   process.env.BETTER_AUTH_URL = "http://localhost:3000";
   if (WHERE === "vercel") process.env.VERCEL = "1";
   const context = f.makeContext("CROOM");

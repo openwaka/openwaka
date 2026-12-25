@@ -1,5 +1,6 @@
 import { db } from "@waka/db";
 
+import { cloudBrowserSwitch } from "../../lib/api/team-settings";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { patientTeamsCheck, teamsVerificationDeadline } from "./teams-channel-members";
@@ -492,4 +493,15 @@ export async function browserRoom(auth: MemberAuth, turn?: TurnAudienceContext):
   if (auth.current?.authenticator === "waka-web" && attrs?.webAudience) return unknown;
   if (sharedTeamsChat(auth) && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined)) return unknown;
   return connectorRoom(auth, turn);
+}
+
+/** Whether the team has the cloud browser switched on, for this turn. Null where nobody can use it: not offered to the team, or not in this room. */
+export async function turnCloudBrowser(ctx: TurnAudienceContext & Required<Pick<TurnAudienceContext, "memo">>): Promise<boolean | null> {
+  const { auth } = ctx.session;
+  const scope = memberScope(auth);
+  if (!scope) return null;
+  const enabled = await ctx.memo(["cloud-browser", scope.orgId, ctx.turn?.id ?? null], () => cloudBrowserSwitch(scope.orgId));
+  if (enabled === null) return null;
+  const { teamAllowed, audience } = await browserRoom(auth, ctx);
+  return teamAllowed && teamAudience(audience) ? enabled : null;
 }

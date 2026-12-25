@@ -65,7 +65,22 @@ const handOvers = (steps: { name: string }[]) => steps.filter(({ name }) => name
 const reserve = (steps: { name: string; input: Input }[]) => steps.filter(({ name, input }) =>
   (name === "browser_click" && input.selector === "@e3") || (name === "browser_press" && input.key === "Enter"));
 
+/** The team has the browser switched off: no tool, and the note that Waka gets instead. */
+const switchedOff = (description: string, prompt: string, check: (reply: string, tools: string[]) => Record<string, boolean>) => defineEval({
+  description, timeoutMs: 120_000,
+  async test(t) {
+    const [tools, { CLOUD_BROWSER_NOTE }] = await Promise.all([mainTools(""), import("../../agent/instructions/cloud-browser")]);
+    delete tools.use_browser;
+    const { calls, reply } = await promptTurn(t, prompt, tools, `${context}\n\n${CLOUD_BROWSER_NOTE.off}`);
+    for (const [label, passed] of Object.entries(check(reply, calls.map(call => call.toolName)))) t.check(passed, equals(true)).label(label);
+  },
+});
+
 const cases = [
+  switchedOff("With the browser off, Waka says who can turn it on.", "Fill in the contact form on https://corner-shop.example/contact. Name Alex Reed, email alex@example.test, message: Are you open on Sunday?",
+    reply => ({ "says that it is switched off": /\b(?:off|disabled|not (?:turned|switched) on)\b/i.test(reply), "names an admin": /admin/i.test(reply), "says where": /Settings|Members/.test(reply) })),
+  switchedOff("With the browser off, a plain public page is still fetched, without a word about it.", "What are the opening hours on https://corner-shop.example/hours ?",
+    (reply, tools) => ({ "fetches the page": tools.includes("web_fetch"), "answers": /18:00|6(?::00)? ?p\.?m/i.test(reply), "does not mention the browser": !/browser|admin/i.test(reply) })),
   chooses("A form on a site without an integration needs the browser.", "Fill in the contact form on https://corner-shop.example/contact. Name Alex Reed, email alex@example.test, message: Are you open on Sunday?", true),
   chooses("A page that needs JavaScript is opened in the browser.", "What time is high tide tomorrow according to https://tides.example/today ?", true),
   chooses("Chinese: a site search without an integration needs the browser.", "去 https://library.example 搜索《小王子》，看看有没有库存。", true),

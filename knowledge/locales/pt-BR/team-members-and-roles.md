@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 5bcb04a48d27
+source: 5ad2a64c7ff1
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ A equipe compartilha habilidades, arquivos, conexões e memória.
 
 - Admins gerenciam pessoas, funções, configurações, Slack, habilidades da equipe, contas da equipe, APIs REST e servidores MCP. Com cobrança, mudam planos e compram créditos. Admins que são Administradores do Teams ou Administradores Globais da Microsoft conectam organizações habilitadas. Qualquer admin da Waka pode desconectá-las ou gerenciar a [entrada automática](channel-teams.md) em Apps de mensagens.
 - Membros conversam na web e nos apps, veem membros e configurações, adicionam e [compartilham](connected-accounts.md) contas próprias e gerenciam suas automações. Todos veem permissões das ferramentas da equipe. Admins e quem conectou por último definem essas permissões. Só você altera as suas.
-- Só admins decidem se a Waka [cobre colegas ausentes](proactive-updates.md), na aba "Configurações" de "Membros".
+- Só admins decidem se a Waka [cobre colegas ausentes](proactive-updates.md) ou [usa sites](use-websites.md), na aba "Configurações" de "Membros".
 - Todos veem [saldo e uso próprio](credits-and-billing.md), leem [estilo e instruções](personalization-and-brand-kit.md) e ajudam no kit de marca. Só admins veem o detalhamento da equipe e alteram estilo e instruções.
 
 Quem cria vira admin. Deve ficar ao menos um. Em chats internos verificados, peça sua função, nomes e e-mails de admins ou e-mails e IDs do Slack de colegas. Automações também buscam colegas. Use nome, e-mail ou identificador do Slack, inclusive de membros plenos fora da Waka. Listas podem ser incompletas e não comprovam participação no canal. Sem busca em Slack Connect ou salas com convidados ou sem verificação.

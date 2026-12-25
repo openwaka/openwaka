@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 7f9468a6bd4a
+source: 0131ce7ca280
 ---
 
 ## Überblick
@@ -51,7 +51,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Letzte Admins mit weiteren Konsolenmitgliedern müssen vor Kontolöschung jemanden befördern oder das Team löschen.
 - Teamlöschung, auch per Einzelkontolöschung, blockiert bei offenen oder aktiven Stripe-Abos (auch zum Laufzeitende gekündigt) oder unbezahlten Pix-Upgrades. Zuerst unter Abrechnung kündigen. Bei Stripe-Ausfall später versuchen. Bestätigung beendet offene Bezahlvorgänge und storniert unbezahlte Aufladungen vor erneuter Aboprüfung.
 - Bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und externe Telemetrie kann Waka nicht löschen.
-- Passwörter nur über Integrationen oder private Links eingeben. [API](custom-integrations.md)-Zugangsdaten bleiben verschlüsselt außerhalb des Gedächtnisses und werden mit der API gelöscht. Im [Pilotversuch](use-websites.md) bleiben Website-Anmeldungen nur erhalten, wenn Sie das wählen.
+- Passwörter nur über Integrationen oder private Links eingeben. [API](custom-integrations.md)-Zugangsdaten bleiben verschlüsselt außerhalb des Gedächtnisses und werden mit der API gelöscht. [Website-Anmeldungen](use-websites.md) bleiben nur erhalten, wenn Sie das wählen.
 
 ## Häufige Irrtümer
 

@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 88d93c260782
+source: ae78762a67ae
 ---
 
 ## O que faz
@@ -11,6 +11,7 @@ Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao la
 
 - Chat: conversa privada na web na equipe atual.
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
+- [Metas](slack-goals.md): resultados em que a Waka trabalha por vários dias.
 - Apps de mensagens: conecte WhatsApp, Telegram ou iMessage e abra a conversa da equipe no Slack ou no Teams.
 - [Automações](scheduled-tasks.md): as suas e as da equipe em uma só lista. As de horário também têm calendário. Filtre por horário ou evento. Em Nova automação, escolha [modelo](automation-templates.md) ou crie a sua. Ali, escolha Quando algo acontecer para começar com um [webhook](event-triggers.md). Edite, duplique, pause, retome ou cancele as de horário. Pause, retome ou exclua as iniciadas por evento. Para acompanhar um app, um canal do Slack ou uma [página](watch-pages.md), peça no chat. O filtro [Rotinas do sistema](proactive-updates.md) mostra o que a Waka verifica por conta própria.
 - Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados. Contas de anúncios do AIsa Ads e contas de redes sociais do AIsa Social são conectadas pelo chat; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
@@ -41,7 +42,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.
 - Só admins criam, importam, editam, ativam, desativam ou excluem habilidades da equipe, publicam [as enviadas por membros](skill-submissions.md) e ativam ou desativam as incluídas.
 - Equipe: escolha seu [modelo pessoal](model-selection.md). Só admins alteram configurações comuns, transferem administração ou excluem a equipe.
-- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) na aba "Configurações".
+- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) ou o [uso de sites](use-websites.md) na aba "Configurações".
 - Cobrança: todos veem saldo e plano e podem pedir créditos ao admin. Só admins alteram plano, compram créditos, configuram recarga automática e veem faturas. Uso mostra consumo pessoal e, para admins, o da equipe.
 - Perfil → Contexto pessoal: edite as notas que a Waka usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
 

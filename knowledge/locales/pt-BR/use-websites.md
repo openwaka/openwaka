@@ -1,13 +1,13 @@
 ---
 id: use-websites
 title: Deixe a Waka usar um site
-summary: Em um piloto, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Quando o site exige, você mesmo entra na sua conta, e a Waka pergunta antes de enviar ou alterar qualquer coisa.
-source: 5546a86d1f9c
+summary: Quando um admin da equipe ativa o recurso, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Você mesmo faz o login, e ela pergunta antes de enviar ou alterar algo.
+source: 488730aa5278
 ---
 
 ## O que faz
 
-Alguns serviços não têm integração com a Waka. Neste piloto, a Waka pode usar o site deles por você em um navegador que roda na nuvem, não no seu computador. Ela abre páginas, pesquisa, segue links, escolhe itens em listas e preenche formulários, e depois conta o que encontrou.
+Alguns serviços não têm integração com a Waka. A Waka pode usar o site deles por você em um navegador que roda na nuvem, não no seu computador. Ela abre páginas, pesquisa, segue links, escolhe itens em listas e preenche formulários, e depois conta o que encontrou.
 
 Se o site exigir que você entre na sua conta, a Waka envia um link para o navegador dela. Você faz o login ali, e a Waka continua a tarefa.
 
@@ -15,7 +15,9 @@ Antes de enviar um formulário, fazer um pedido ou uma reserva, ou alterar qualq
 
 ## Disponibilidade e pré-requisitos
 
-O piloto vem desativado. Quem administra a sua instalação o ativa para as equipes escolhidas. Se a Waka disser que não pode usar um site dessa forma, sua equipe não está no piloto.
+O uso de sites vem desativado. Um administrador da equipe o ativa para todos: em **Configurações → Membros**, abra a aba **Configurações** e ative **Usar sites em um navegador na nuvem**. Administradores também podem pedir à Waka [no chat](change-settings-in-chat.md). Os outros membros veem se está ativado. Se a opção não aparecer, sua instalação não oferece o recurso à sua equipe.
+
+Isso consome mais créditos do que uma integração, porque um site exige mais passos. Não há cobrança separada.
 
 Funciona em conversas individuais e em salas do Slack ou do Teams que só a sua equipe pode ler. Não está disponível em salas com convidados ou pessoas de outras empresas.
 
@@ -54,7 +56,7 @@ No chat na web, escolha **Ver o navegador** para acompanhar a Waka. O link apare
 - Automações podem ler sites. Em um site em que você continua conectado, a sua própria automação por horário pode abrir páginas e seguir links. Automações não podem fazer login, enviar nem alterar nada, porque não há ninguém presente.
 - A Waka não baixa arquivos de um site nem envia arquivos para ele.
 - Alguns sites bloqueiam navegadores automatizados.
-- Usar um site exige mais passos do que uma integração, por isso consome mais créditos.
+- Quando um administrador desativa o recurso, a Waka para de usar sites, inclusive em uma tarefa em andamento. Os sites em que você continua conectado são mantidos, mas não usados. Você ainda pode vê-los e removê-los, e eles são apagados depois de 30 dias sem uso.
 
 ## Equívocos comuns
 

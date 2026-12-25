@@ -14,6 +14,7 @@ import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/appro
 import { readLiveBrowser } from "../../lib/browser-live";
 import { REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { LOCALES } from "../../lib/locale";
+import browserNote, { CLOUD_BROWSER_NOTE } from "../instructions/cloud-browser";
 import agent from "../subagents/browser/agent";
 import useBrowser from "../tools/use_browser";
 import { approvalCard } from "./approval-fixture";
@@ -30,6 +31,7 @@ import { memberAuth } from "./whatsapp-auth";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const offered = dynamicEvaluate(useBrowser);
+const note = async (ctx: unknown) => (await dynamicEvaluate(browserNote)(ctx))?.content ?? null;
 after(() => db.$client.end());
 
 const send = { selector: "@e3", effect: "changes_something", description: "Send the message to the shop" };
@@ -81,7 +83,31 @@ test("the main agent is offered the browser only in the listed teams' own rooms"
   for (const off of ["", "0", "someone-else"]) {
     process.env.WAKA_FLAG_CLOUD_BROWSER = off;
     assert.equal(await offered(web), null);
+    assert.equal(await note(web), null, "nobody in the team can change that, so Waka does not suggest it");
   }
+});
+
+test("the team's switch takes the browser away, says so, and stops a run that is going", async t => {
+  const { f, web, withBrowser, switchBrowser, page, call } = await setup(t, "1");
+  const slack = withBrowser(f.makeContext("CROOM"));
+  assert.equal(await note(web), CLOUD_BROWSER_NOTE.on);
+  await call(tools.open, { url: FORM, ...browse });
+  const card = approvalCard(tools.click, send, web);
+  await card.approve();
+  const before = page();
+
+  await switchBrowser(false);
+  for (const ctx of [web, slack]) assert.deepEqual([await offered(ctx), await note(ctx)], [null, CLOUD_BROWSER_NOTE.off]);
+  await assert.rejects(call(tools.snapshot, {}), /not available in this chat/);
+  await assert.rejects(async () => card.execute(), /not available in this chat/);
+  assert.deepEqual(page(), before, "the approved step did not run");
+  f.room.guest = true;
+  assert.equal(await note(f.makeContext("CROOM")), null, "the browser would not work in this room anyway");
+
+  f.room.guest = false;
+  await switchBrowser(true);
+  assert.ok(await offered(web));
+  await call(tools.snapshot, {});
 });
 
 test("a build without WAKA_FLAG_CLOUD_BROWSER installs nothing, and FLAGS alone cannot turn the browser on", async t => {

@@ -22,7 +22,7 @@ import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
 import { graphEnabled, graphRoomFiles, teamsShareLinks } from "./teams-graph-files";
 import { isTeamsRoomFile, offerTeamsUpload } from "./teams-upload-card";
-import { clearWorking, createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotice, type TeamsTurnState } from "./teams-feedback";
+import { clearWorking, createTeamsTypingEvents, privateTeamsIntro, restartTeamsProgress, stopTeamsTyping, teamsNotice, type TeamsTurnState } from "./teams-feedback";
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
@@ -596,6 +596,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         return teamsInteractionEvents["interaction.opened"](event, {
           ...ctx, channel: replyContext(ctx.channel, ctx.session.auth.current),
         });
+      },
+      "interaction.settled"(event, ctx) {
+        restartTeamsProgress(ctx.channel.state);
+        return teamsInteractionEvents["interaction.settled"](event, ctx);
       },
     },
     async onAnswers() { return null; },

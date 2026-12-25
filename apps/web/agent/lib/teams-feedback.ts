@@ -117,6 +117,8 @@ export type TeamsTurnState = TeamsChannelState & {
   working?: { conversationId: string; activityId: string };
 };
 
+const PROGRESS_AFTER_MS = 30_000;
+
 type Progress = TeamsTurnState & {
   lastTypingAt?: number;
   progressTurnId?: string;
@@ -129,6 +131,11 @@ export function stopTeamsTyping(state: Progress) {
   delete state.lastTypingAt;
   delete state.progressTurnId;
   delete state.progressDueAt;
+}
+
+/** Time spent waiting for the person does not count, or their answer would at once be met with "I'm still working". */
+export function restartTeamsProgress(state: Progress) {
+  if (state.progressDueAt !== undefined) state.progressDueAt = Date.now() + PROGRESS_AFTER_MS;
 }
 
 // An explicit rate limit is the only safe retry. Recheck the turn and destination
@@ -192,7 +199,7 @@ export function createTeamsTypingEvents(replyContext: ReplyContext) {
     const now = Date.now();
     if (start) {
       state.progressTurnId = turnId;
-      state.progressDueAt = now + 30_000;
+      state.progressDueAt = now + PROGRESS_AFTER_MS;
     } else if (state.progressTurnId !== turnId) return;
 
     if (start || (state.lastTypingAt !== undefined && now - state.lastTypingAt >= 4000)) {

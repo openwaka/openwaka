@@ -17,6 +17,7 @@ import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
 import { privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { submitTeamsSkill } from "./skill-review-teams";
+import { submitTeamsDocAccess } from "./doc-access";
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
 import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
@@ -393,6 +394,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         return Response.json({});
       }
       if (await submitTeamsSkill(activity, ctx.teams, scope.waitUntil)) return;
+      if (await submitTeamsDocAccess(activity, ctx.teams, scope.waitUntil)) return;
       await submitCard(activity, ctx, scope.resolve);
     },
     async onMessage(ctx, activity) {
@@ -401,6 +403,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
       if (!stopping && resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
         if (activity.value) {
           if (await submitTeamsSkill(activity, ctx.teams, waitUntil)) return null;
+          if (await submitTeamsDocAccess(activity, ctx.teams, waitUntil)) return null;
           await submitCard(activity, ctx, resolve);
           return null;
         }

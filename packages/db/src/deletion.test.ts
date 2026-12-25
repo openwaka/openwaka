@@ -14,6 +14,7 @@ import {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   DOC_OPENED_PREFIX,
+  DOC_REQUEST_PREFIX,
   eveMemoryObjectKey,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
@@ -47,9 +48,12 @@ async function seedWebState(memberId: string) {
     value: cacheKey === offer ? memberId : cacheKey.startsWith("receipt:") ? JSON.stringify(receipt) : "{}" })));
   const lists = threads.map(thread => "msg-history:" + thread);
   await db.insert(tables.chatStateLists).values(lists.map(listKey => ({ keyPrefix: "web", listKey, value: "{}" })));
+  const requests = DOC_REQUEST_PREFIX + memberId;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: requests, cacheKey: randomUUID(), value: "open" });
   return async () => {
     assert.deepEqual(await db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: { in: keys } } }), []);
     assert.deepEqual(await db.query.chatStateLists.findMany({ where: { keyPrefix: "web", listKey: { in: lists } } }), []);
+    assert.deepEqual(await db.query.chatStateCache.findMany({ where: { keyPrefix: requests } }), []);
   };
 }
 

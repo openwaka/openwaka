@@ -8,6 +8,7 @@ import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
 import { withOrg } from "./org-link";
+import { DOC_ACCESS_COPY } from "./doc-access-copy";
 import { SKILL_REVIEW_COPY } from "./skill-review-copy";
 
 /** The button opens a page of this team, which the reader may not have open. A goal's path already names its team. */
@@ -33,6 +34,8 @@ export type Notice =
   | InTeam & { kind: "task_failed"; task: string; detail: string; path: string }
   | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
+  | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
+  | { kind: "doc_shared"; title: string; path: string }
   | InTeam & { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
   | InTeam & { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
@@ -150,6 +153,16 @@ function en(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Keep or pause it", path: notice.path }, reason: "You received this because you created this automation.",
     };
+    case "doc_requested": return {
+      subject: `${notice.member} wants to see “${notice.title}”`, title: [{ accent: notice.member }, " wants to see a document"],
+      paragraphs: [DOC_ACCESS_COPY.en[notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `The document belongs to ${notice.team}. Allow or refuse it in your chat with Waka.`],
+      action: { label: DOC_ACCESS_COPY.en.answer, path: "/chat" }, reason: "You received this because you can share this document.",
+    };
+    case "doc_shared": return {
+      subject: `“${notice.title}” is now shared with you`, title: [{ accent: notice.title }, " is now shared with you"],
+      paragraphs: [`You asked to see “${notice.title}” in Waka. You can open it now.`],
+      action: { label: DOC_ACCESS_COPY.en.open, path: notice.path }, reason: "You received this because you asked to see this document.",
+    };
     case "skill_submitted": return {
       subject: `${notice.member} submitted the skill ${notice.skill}`, title: [{ accent: notice.skill }, " is waiting for you"],
       paragraphs: [`${notice.member} submitted the skill ${notice.skill} for ${notice.team} on Waka. The team can use it once an admin publishes it.`],
@@ -258,6 +271,16 @@ function zh(notice: Notice): Content {
       subject: `还需要「${notice.task}」吗？`, title: ["还需要", { accent: `「${notice.task}」` }, "吗？"],
       paragraphs: [notice.detail],
       action: { label: "保持不变或暂停", path: notice.path }, reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
+    };
+    case "doc_requested": return {
+      subject: `${notice.member}想查看「${notice.title}」`, title: [{ accent: notice.member }, "想查看一份文档"],
+      paragraphs: [DOC_ACCESS_COPY.zh[notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `这份文档属于「${notice.team}」。请在和 Waka 的聊天里选择允许或不允许。`],
+      action: { label: DOC_ACCESS_COPY.zh.answer, path: "/chat" }, reason: "你收到这封邮件，是因为你可以分享这份文档。",
+    };
+    case "doc_shared": return {
+      subject: `「${notice.title}」现在可以查看了`, title: [{ accent: `「${notice.title}」` }, "现在可以查看了"],
+      paragraphs: [`你在 Waka 申请查看「${notice.title}」，现在可以打开了。`],
+      action: { label: DOC_ACCESS_COPY.zh.open, path: notice.path }, reason: "你收到这封邮件，是因为你申请查看这份文档。",
     };
     case "skill_submitted": return {
       subject: `${notice.member}提交了技能 ${notice.skill}`, title: [{ accent: notice.skill }, " 等你发布"],
@@ -368,6 +391,16 @@ function pt(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Manter ou pausar", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta automação.",
     };
+    case "doc_requested": return {
+      subject: `${notice.member} quer ver “${notice.title}”`, title: [{ accent: notice.member }, " quer ver um documento"],
+      paragraphs: [DOC_ACCESS_COPY["pt-BR"][notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `O documento é da equipe ${notice.team}. Permita ou recuse na sua conversa com a Waka.`],
+      action: { label: DOC_ACCESS_COPY["pt-BR"].answer, path: "/chat" }, reason: "Você recebeu este e-mail porque pode compartilhar este documento.",
+    };
+    case "doc_shared": return {
+      subject: `“${notice.title}” agora está compartilhado com você`, title: [{ accent: notice.title }, " agora está compartilhado com você"],
+      paragraphs: [`Você pediu para ver “${notice.title}” na Waka. Agora já pode abrir.`],
+      action: { label: DOC_ACCESS_COPY["pt-BR"].open, path: notice.path }, reason: "Você recebeu este e-mail porque pediu para ver este documento.",
+    };
     case "skill_submitted": return {
       subject: `${notice.member} enviou a habilidade ${notice.skill}`, title: [{ accent: notice.skill }, " aguarda você"],
       paragraphs: [`${notice.member} enviou a habilidade ${notice.skill} para ${notice.team} na Waka. A equipe pode usá-la depois que um administrador publicar.`],
@@ -477,6 +510,16 @@ function de(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Beibehalten oder pausieren", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
     };
+    case "doc_requested": return {
+      subject: `${notice.member} möchte „${notice.title}“ sehen`, title: [{ accent: notice.member }, " möchte ein Dokument sehen"],
+      paragraphs: [DOC_ACCESS_COPY.de[notice.created ? "toCreator" : "toAdmin"](notice.member, notice.title), `Das Dokument gehört zu ${notice.team}. Erlauben Sie es oder lehnen Sie es in Ihrem Chat mit Waka ab.`],
+      action: { label: DOC_ACCESS_COPY.de.answer, path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Dokument freigeben können.",
+    };
+    case "doc_shared": return {
+      subject: `„${notice.title}“ ist jetzt für Sie freigegeben`, title: [{ accent: notice.title }, " ist jetzt für Sie freigegeben"],
+      paragraphs: [`Sie wollten „${notice.title}“ in Waka sehen. Jetzt können Sie das Dokument öffnen.`],
+      action: { label: DOC_ACCESS_COPY.de.open, path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie dieses Dokument sehen wollten.",
+    };
     case "skill_submitted": return {
       subject: `${notice.member} hat den Skill ${notice.skill} eingereicht`, title: [{ accent: notice.skill }, " wartet auf Sie"],
       paragraphs: [`${notice.member} hat den Skill ${notice.skill} für ${notice.team} in Waka eingereicht. Das Team kann ihn nutzen, sobald ein Admin ihn veröffentlicht.`],
@@ -557,7 +600,7 @@ async function deliverNotice(list: NoticeRecipient[], notice: Notice | ((locale:
   }
 }
 
-const MAX_ADMIN_RECIPIENTS = 5;
+export const MAX_ADMIN_RECIPIENTS = 5;
 
 /** Up to five of a team's earliest verified admins with real addresses, and the team name. */
 export async function teamAdminRecipients(organizationId: string) {

@@ -52,6 +52,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { authClient } from "@/lib/auth/client";
 import { docsErrorText, docsRequest, DocsRequestError } from "@/lib/docs-client";
 import { docUrl } from "@/lib/docs-origin";
+import { DOC_ACCESS_COPY } from "@/lib/doc-access-copy";
 import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
@@ -328,12 +329,12 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
   }
 
   if (failed) {
-    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, slackWorkspace, onRetry: () => {
+    const props = { docId, kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, slackWorkspace, onRetry: () => {
       if (!publicDocs) trackProductEvent("waka_recovery_action_taken", { action: "retry", surface: "reader", failure_class: "doc_load" });
       setReload((n) => n + 1);
     } };
     // The isolated public-docs host strips cookies and redirects /api/auth/* cross-origin, so it never asks for a session.
-    return publicDocs ? <DocFailure {...props} session={null} /> : <DocFailureWithSession {...props} />;
+    return publicDocs ? <DocFailure key={docId} {...props} session={null} /> : <DocFailureWithSession key={docId} {...props} />;
   }
 
   if (!doc) {
@@ -721,7 +722,7 @@ function IconAction({ label, disabled, onClick, children }: { label: string; dis
   );
 }
 
-type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; slackWorkspace: string | null; onRetry: () => void };
+type FailureProps = { docId: string; kind: "access" | "error"; status: number | null; login: string; backLabel: string; slackWorkspace: string | null; onRetry: () => void };
 type SessionUser = { id: string; name: string; email: string };
 
 /** Reads the session only once a load has failed, so a doc that opens never asks for one. */
@@ -731,9 +732,11 @@ function DocFailureWithSession(props: FailureProps) {
 }
 
 /** The reader's full-page failure: no access (401/403/404, one message either way unless their Slack workspace has the Doc) or a load error with Retry. */
-function DocFailure({ kind, status, login, backLabel, slackWorkspace, onRetry, session }: FailureProps & { session: SessionUser | null }) {
-  const { tr } = useDocsText();
+function DocFailure({ docId, kind, status, login, backLabel, slackWorkspace, onRetry, session }: FailureProps & { session: SessionUser | null }) {
+  const { tr, locale } = useDocsText();
+  const copy = DOC_ACCESS_COPY[locale];
   const [busy, setBusy] = useState(false);
+  const [request, setRequest] = useState<"sending" | "sent" | null>(null);
   const [error, setError] = useState("");
   // A channel placeholder email shows as "", so fall back to the name, then to a generic label.
   const label = session ? visibleEmail(session.email) || session.name || tr("your current account", "当前账号", "sua conta atual", "Ihr aktuelles Konto") : "";
@@ -762,6 +765,20 @@ function DocFailure({ kind, status, login, backLabel, slackWorkspace, onRetry, s
       signInFailed("slack", "submit", started.error);
     }
     window.location.assign(login);
+  }
+
+  /** The answer is the same for every Doc ID, so this page never says whether the Doc exists. */
+  async function requestAccess() {
+    if (request) return;
+    setRequest("sending");
+    setError("");
+    trackProductEvent("waka_doc_access_requested", { surface: "reader" });
+    const status = await fetch("/eve/v1/doc-access/request", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId }),
+    }).then((response) => response.status, () => 0);
+    if (status === 401) return window.location.assign(login);
+    setRequest(status === 202 ? "sent" : null);
+    if (status !== 202) setError(copy.notSent);
   }
 
   if (kind === "error") {
@@ -797,13 +814,14 @@ function DocFailure({ kind, status, login, backLabel, slackWorkspace, onRetry, s
           <>
             {tr("It may have been deleted, or ", "文档可能已经删除，或者 ", "Ele pode ter sido excluído, ou ", "Es wurde möglicherweise gelöscht, oder ")}
             <span className="font-medium text-foreground">{label}</span>
-            {tr(" doesn't have access. Ask the person who shared it to invite you.", " 没有访问权限。可以请分享人邀请你。", " não tem acesso. Peça a quem compartilhou para convidar você.", " hat keinen Zugriff. Bitten Sie die Person, die es geteilt hat, Sie einzuladen.")}
+            {tr(" doesn't have access.", " 没有访问权限。", " não tem acesso.", " hat keinen Zugriff.")}
           </>
         ) : (
           tr("It may have been deleted, or you need to sign in with an account that has access.", "文档可能已经删除，或者需要用有权限的账号登录。", "Ele pode ter sido excluído, ou você precisa entrar com uma conta que tenha acesso.", "Es wurde möglicherweise gelöscht, oder Sie müssen sich mit einem Konto anmelden, das Zugriff hat.")
         )
       }
-      aside={error ? <p role="alert" className="text-destructive">{error}</p> : null}
+      aside={error ? <p role="alert" className="text-destructive">{error}</p>
+        : request === "sent" ? <p role="status" className="max-w-[460px]">{copy.sent}</p> : null}
     >
       {session ? (
         <>
@@ -812,8 +830,13 @@ function DocFailure({ kind, status, login, backLabel, slackWorkspace, onRetry, s
               <ChannelLogo id="slack" className="size-5" />
               <span className="truncate">{tr(`Open ${slackWorkspace}`, `进入 ${slackWorkspace}`, `Abrir ${slackWorkspace}`, `${slackWorkspace} öffnen`)}</span>
             </Button>
-          ) : null}
-          <Link className={buttonVariants({ variant: slackWorkspace ? "outline" : "default", className: STATUS_ACTION_CLASS })} href="/pages">
+          ) : request === "sent" ? null : (
+            <Button className={STATUS_ACTION_CLASS} disabled={busy || request !== null} onClick={() => void requestAccess()}>
+              {request ? <Loader2 className="animate-spin" /> : null}
+              {copy.request}
+            </Button>
+          )}
+          <Link className={buttonVariants({ variant: "outline", className: STATUS_ACTION_CLASS })} href="/pages">
             <ArrowLeft />
             {backLabel}
           </Link>

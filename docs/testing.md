@@ -148,7 +148,7 @@ The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls. A second exchange verifies private sign-in, separate first-use confirmations for two speakers in one thread, repeat reads and the default team account.
 
-The live baseline combines a full run with targeted rechecks for S18, S38 and S40, and separate runs of S54 and S57 (24/28 passes). S59 has no recorded real-model run yet, so its entry (25/29) is the expected result. The prompt baseline uses the full run of S15 and S42 and a separate run of S58 (2/3). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
+The live baseline combines a full run with targeted rechecks for S18, S38 and S40, and separate runs of S54, S57 and S59 (25/29 passes). The prompt baseline uses the full run of S15 and S42 and a separate run of S58 (2/3). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
 
 The `pnpm test` shards include [assertion tests](../apps/web/evals/slack/assertions.test.ts) and a [drift test](../apps/web/evals/slack/baseline.test.ts) for case files, primary lane tags and counts. When changing coverage, review the new per-case results and update the manifest and lane floors in the same change. The runner never rewrites the baseline.
 

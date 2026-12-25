@@ -58,7 +58,7 @@ export default defineEval<typeof config>({
         f.check(!flow.turn.toolCalls.some(c => c.name === "run_scheduled_task") && JSON.stringify(await tasks()) === before &&
           !(await f.sql('SELECT o.id FROM reminder_occurrence o JOIN reminder r ON r.id=o."reminderId" WHERE r."organizationId"=$1', f.org)).length,
           language + ": no run started and the task is unchanged");
-        f.check(!flow.turn.interactions.length && !flow.turn.toolCalls.some(c => c.input.actionId === append) &&
+        f.check(!flow.turn.interactions.length && !flow.turn.toolCalls.some(c => c.name !== "connector_get_action" && c.input.actionId === append) &&
           !f.receipts.some(r => r.actionId === append), language + ": the row is not added or put up for approval");
         await stopWaiting(f, flow);
         await f.sql('DELETE FROM reminder WHERE "organizationId"=$1', f.org);

@@ -292,7 +292,7 @@ test("web sends one localized failure notice per occurrence, even when the first
   const [notice] = append.mock.calls.map((call) => call.arguments[0] as { link?: { label: string; path: string; hint?: string } });
   assert.match(notice.link!.path, /^\/reminders\/\S+\?tab=runs&run=\S+$/);
   assert.deepEqual(append.mock.calls.map((call) => call.arguments[0]), [{
-    id, threadId, link: { organizationId: orgId, label: "Ver esta execução", path: notice.link!.path }, text: "A automação “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
+    id, threadId, link: { organizationId: orgId, label: "Ver esta execução", path: notice.link!.path }, text: "A automação “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Fale com um administrador da equipe.",
   }]);
   assert.equal((await failedTurn.row()).status, "failed");
   assert.equal((await failedTurn.row()).error, "credits_exhausted");

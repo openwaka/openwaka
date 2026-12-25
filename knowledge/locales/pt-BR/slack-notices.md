@@ -2,7 +2,7 @@
 id: slack-notices
 title: Cartões, rascunhos e avisos no Slack
 summary: Onde aparecem no Slack os cartões de aprovação, os rascunhos e os avisos privados da Waka, o que um botão fez e por que ela não respondeu ou não publicou.
-source: 297ef567b8b7
+source: e2848171bbc2
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ A Waka responde onde você perguntou. Se o próximo passo for em outro lugar, ou
 
 ## Disponibilidade e pré-requisitos
 
-Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartões de aprovação e os rascunhos ficam na conversa. Se pessoas de fora da equipe puderem ler o canal, ou se a Waka não conseguir confirmar quem pode, eles chegam à sua DM com a Waka.
+Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartões de aprovação e os rascunhos ficam na conversa. Se pessoas de fora da equipe puderem ler o canal, ou se a Waka não conseguir confirmar quem pode, eles chegam à sua DM com a Waka. A exceção é um canal do Slack Connect em que um administrador ativou as respostas automáticas. Ali, os cartões e as respostas aparecem na conversa, onde todos podem ver.
 
 ## Como usar
 
@@ -19,8 +19,8 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 - **Publicar em um canal com pessoas de fora.** Peça em um canal interno: “Publique este resumo em #partner-launch.” O cartão com o texto aparece na mesma conversa, e só você pode aprovar. **Ver tudo** mostra o restante de um texto longo. Depois, a Waka responde ali com o link da mensagem.
 - **Saber o que um botão fez.** Uma linha substitui o rascunho na sua DM: publicado, com o link, ou descartado. Se a Waka não conseguiu publicar, ela explica o motivo e o rascunho continua lá. Resolva a causa, por exemplo convidando @Waka para o canal, e clique de novo.
 - **Continuar enquanto a Waka espera um colega.** Se você mencionar a Waka em uma conversa em que outra pessoa ainda precisa concluir uma etapa, ela diz quem é. Se for urgente, mencione a Waka em uma nova conversa.
-- **Parar ou silenciar.** Se não houver resposta em andamento, ou se a Waka não estiver acompanhando a conversa, `!stop` e `!mute` avisam você.
-- **Descobrir por que uma automação não publicou.** Se uma [automação](scheduled-tasks.md) não puder rodar ou publicar no canal do Slack, quem a criou recebe uma DM com o motivo e o link da execução. Para receber os resultados nessa DM a partir de agora, responda como a mensagem sugere.
+- **Parar ou silenciar.** Se não houver resposta que a Waka possa interromper, ou se ela não estiver acompanhando a conversa, `!stop` e `!mute` avisam você. Automações e metas continuam. Você pode pausá-las nas páginas delas.
+- **Descobrir por que uma automação não publicou.** Se uma [automação](scheduled-tasks.md) não puder rodar ou publicar no canal do Slack, quem a criou recebe uma DM com o motivo e o link da execução. Para receber os resultados nessa DM a partir de agora, responda como a mensagem sugere. Se um rascunho não chegou à DM, **Enviar novamente** na execução envia um novo.
 
 ## Limites
 
@@ -28,7 +28,7 @@ Não é preciso configurar nada. Em um canal que só a sua equipe lê, os cartõ
 - O Slack pode remover avisos privados, por exemplo quando você reabre o app. O cartão continua na sua DM com a Waka.
 - Se você não puder usar a Waka em um canal, o aviso diz o que ajuda, como um convite de um administrador.
 - Se faltar uma permissão do Slack, a Waka informa a quais administradores pedir e envia o link de Apps de mensagens, onde um administrador pode reconectar o Slack.
-- A Waka avisa uma vez sobre o mesmo problema de uma automação, até que uma execução termine de outra forma. O rascunho de uma automação chega só à DM de quem a criou, sem aviso no canal.
+- A Waka avisa uma vez sobre o mesmo problema de uma automação, até que uma execução dê certo. O rascunho de uma automação chega só à DM de quem a criou, sem aviso no canal.
 - Se o Slack também não aceitar a DM, o histórico de execuções da automação mostra o problema.
 
 ## Equívocos comuns

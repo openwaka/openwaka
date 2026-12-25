@@ -17,7 +17,7 @@ Waka answers where you asked. If your next step is somewhere else, or Waka canno
 
 ## Availability and prerequisites
 
-You do not need to set anything up. In a channel that only your team can read, approval cards and drafts stay in the thread. If people outside your team can read the channel, or Waka cannot check who can, they come to your DM with Waka.
+You do not need to set anything up. In a channel that only your team can read, approval cards and drafts stay in the thread. If people outside your team can read the channel, or Waka cannot check who can, they come to your DM with Waka. The exception is a Slack Connect channel where an admin turned on automatic replies. There, cards and replies appear in the thread, where everyone can see them.
 
 ## How to use it
 
@@ -25,8 +25,8 @@ You do not need to set anything up. In a channel that only your team can read, a
 - **Post in a channel with people from outside.** Ask in an internal channel: “Post this summary in #partner-launch.” The card with the text appears in the same thread, and only you can approve it. **View all** shows the rest of a long text. Waka then replies there with a link to the post.
 - **See what a button did.** One line replaces the draft in your DM: posted, with a link, or discarded. If Waka could not post, it tells you why and the draft stays. Fix the cause, for example invite @Waka to the channel, and press the button again.
 - **Continue while Waka waits for a colleague.** If you mention Waka in a thread where someone else still has to finish a step, Waka says who. If it cannot wait, mention Waka in a new thread.
-- **Stop or mute.** If nothing is running, or Waka does not follow the thread, `!stop` and `!mute` tell you so.
-- **Find out why an automation did not post.** If an [automation](scheduled-tasks.md) cannot run or post in its Slack channel, its creator gets a DM with the reason and a link to the run. To get the results in that DM from now on, reply as the message suggests.
+- **Stop or mute.** If there is no reply to stop, or Waka does not follow the thread, `!stop` and `!mute` tell you so. Automations and goals keep running. Pause them on their own pages.
+- **Find out why an automation did not post.** If an [automation](scheduled-tasks.md) cannot run or post in its Slack channel, its creator gets a DM with the reason and a link to the run. To get the results in that DM from now on, reply as the message suggests. If a draft did not reach the DM, **Send again** on the run sends a new one.
 
 ## Limits and boundaries
 
@@ -34,7 +34,7 @@ You do not need to set anything up. In a channel that only your team can read, a
 - Slack may remove private notes, for example when you reopen the app. The card stays in your DM with Waka.
 - If you cannot use Waka in a channel, the note says what helps, such as an invitation from an admin.
 - If Waka lacks a Slack permission, it names the admins to ask and links to Chat apps, where an admin can reconnect Slack.
-- Waka reports the same problem with an automation once, until a run ends in another way. A draft from an automation comes only to its creator’s DM, without a note in the channel.
+- Waka reports the same problem with an automation once, until a run succeeds. A draft from an automation comes only to its creator’s DM, without a note in the channel.
 - If Slack does not accept the DM either, the automation’s run history shows the problem.
 
 ## Common misconceptions

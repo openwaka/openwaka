@@ -125,20 +125,25 @@ async function peopleOf(rows: Visible[]) {
   return people;
 }
 
-function summaryOf({ row, platform, name, memberId, participant }: Visible, actor: { userId: string; memberId: string },
+const accessOf = ({ row, memberId, participant }: Visible, actor: { userId: string; memberId: string }) =>
+  row.createdByUserId === actor.userId && memberId === actor.memberId ? "owner" : participant ? "participant" : "team";
+/** Who reads the whole conversation, of those who see the title. Everyone else gets the overview. */
+const readsAll = (item: Visible, actor: { userId: string; memberId: string }) => accessOf(item, actor) !== "team" || item.takeOver;
+
+function summaryOf(item: Visible, actor: { userId: string; memberId: string },
   people: Awaited<ReturnType<typeof peopleOf>>): GoalSummary {
-  const mine = row.createdByUserId === actor.userId && memberId === actor.memberId;
-  const access = mine ? "owner" : participant ? "participant" : "team";
-  const state = stateOf(row);
+  const { row, platform, name, takeOver } = item, access = accessOf(item, actor), reads = readsAll(item, actor);
+  // Without its owner no check runs. The next one that is due saves that.
+  const state = takeOver ? "paused" : stateOf(row);
   const board: GoalRow["board"] = row.board;
   return {
     id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
-    mine, access, ...(access !== "team" && { people: people.get(row.chatId!) ?? [] }),
+    mine: access === "owner", access, ...(takeOver && { takeOver }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
     owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
     waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
     // What a goal asks can name people and mail, so only those who read its conversation get it.
-    ...(access !== "team" && { waitingFor: state === "waiting" ? board?.approval ?? board?.waitingFor ?? null : null }),
-    ...(access !== "team" && state === "waiting" && board?.approval && { approval: true as const }),
+    ...(reads && { waitingFor: state === "waiting" ? board?.approval ?? board?.waitingFor ?? null : null }),
+    ...(reads && state === "waiting" && board?.approval && { approval: true as const }),
     steps: { done: board?.plan.filter(step => step.done).length ?? 0, total: board?.plan.length ?? 0 },
     progress: board?.progress ?? null, nextCheckAt: row.nextRunAt?.toISOString() ?? null,
     endedAt: state === "done" || state === "stopped" ? row.updatedAt.toISOString() : null,
@@ -225,7 +230,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   const [item] = creator ? await visibleGoals(creator, id, await openChannels(creator, await goalChannels(creator, id))) : [];
   if (!item) return null;
   const { row, threadId, platform } = item;
-  const { board } = row;
+  const board: GoalRow["board"] = row.board;
   const offer = platform === "web" ? await goalOffer(id) : null;
   const creditUsd = readCreditUsd();
   const shared = {
@@ -235,13 +240,15 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
     } } : {}),
   };
   const slackUrl = async () => ({ slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) });
-  if (shared.access === "team") return platform === "web" ? shared : { ...shared, ...await slackUrl() };
+  if (!readsAll(item, creator!)) return platform === "web" ? shared : { ...shared, ...await slackUrl() };
+  const [earlier] = board?.takenFrom ? await visibleGoals(creator!, board.takenFrom) : [];
   const own = {
     ...shared, doneWhen: row.instruction,
     log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
     ...(offer && (shared.mine || offer.memberId === creator!.memberId) && { offer: { name: offer.name } }),
+    ...(earlier && readsAll(earlier, creator!) && { earlier: earlier.row.id }),
   };
-  if (platform === "web") return { ...own, conversation: shared.access === "participant" ? threadId : parseWebThreadId(threadId)?.conversation ?? undefined };
+  if (platform === "web") return { ...own, conversation: shared.mine ? parseWebThreadId(threadId)?.conversation ?? undefined : threadId };
   return { ...own, ...await slackUrl() };
 }
 
@@ -249,25 +256,24 @@ type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_lo
 /** `goalId`: the new goal of the person who took one over. */
 type ChangeResult = { ok: true; goalId?: string } | { ok: false; error: ChangeError };
 
-/** Offer a goal to someone in it, end that offer, or take the goal over. */
+/** Offer a goal to someone in it, end that offer, or take the goal over: when it was offered, or as an admin once its owner left the team. */
 async function handOver(actor: OrgActor, creator: Creator, id: string, change: z.infer<typeof handoverSchema>): Promise<ChangeResult> {
   const [item] = await visibleGoals(creator, id);
   if (!item) return { ok: false, error: "not_found" };
-  const done = (action: "offer" | "take_back" | "decline" | "accept", goalId?: string) => {
+  const done = (action: "offer" | "take_back" | "decline" | "accept" | "take_over", goalId?: string) => {
     captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action });
     return { ok: true, ...(goalId && { goalId }) } as const;
   };
   if (change.action === "accept") {
-    const offer = await goalOffer(id);
-    if (!offer) return { ok: false, error: "conflict" };
+    const offer = await goalOffer(id), offered = offer?.memberId === creator.memberId;
     const { title, instruction, createdByUserId } = item.row, board: GoalRow["board"] = item.row.board;
     const [entry, postTo] = await Promise.all([
-      handoverEntry(actor.userId, { from: item.name, to: offer.name }, title, instruction),
+      handoverEntry(actor.userId, offered ? "offered" : "left", item.name, title, instruction),
       handoverRoom(actor.organizationId, { from: createdByUserId!, to: actor.userId }, board?.postTo),
     ]);
     const result = await acceptGoal(creator, id, { entry, postTo,
       capMicros: change.capCredits === undefined ? undefined : BigInt(creditsToMicros(change.capCredits, readCreditUsd())) });
-    return result.error ? { ok: false, error: result.error } : done("accept", result.id);
+    return result.error ? { ok: false, error: result.error } : done(offered ? "accept" : "take_over", result.id);
   }
   if (change.memberId === null) {
     const result = await endGoalOffer(creator, id);

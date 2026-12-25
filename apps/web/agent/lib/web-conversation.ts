@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, parseWebThreadId, tables, webConversationThreadId } from "@waka/db";
+import { db, mayTakeOver, parseWebThreadId, tables, webConversationThreadId } from "@waka/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import type { Locale } from "../../lib/locale";
@@ -17,28 +17,30 @@ export async function resolveWebConversation(speaker: WebMember, id: unknown) {
   return room && { threadId: String(id), room };
 }
 
-/** The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. It stays readable after its owner leaves the team. */
+/**
+ * The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. It stays readable after
+ * its owner leaves the team, then also for an admin who may take it over. It is paused by then, so nobody can write.
+ */
 export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
   const rows = await db.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
-    ownerId: member.id, memberId: grant.memberId, since: grant.createdAt })
+    ownerId: member.id, memberId: grant.memberId, since: grant.createdAt, takeOver: mayTakeOver({ organizationId: speaker.orgId, userId: speaker.userId }) })
     .from(chat).innerJoin(reminder, and(eq(reminder.chatId, chat.id), eq(reminder.organizationId, chat.organizationId), isNotNull(reminder.capMicros)))
-    .innerJoin(user, eq(user.id, reminder.createdByUserId)).innerJoin(grant, eq(grant.chatId, chat.id))
+    .innerJoin(user, eq(user.id, reminder.createdByUserId)).leftJoin(grant, eq(grant.chatId, chat.id))
     .leftJoin(member, and(eq(member.id, chat.threadRootId), eq(member.userId, reminder.createdByUserId), eq(member.organizationId, chat.organizationId)))
     .where(and(eq(chat.platform, "web"), eq(chat.organizationId, speaker.orgId), eq(chat.threadRootId, web.memberId), eq(chat.channelId, threadId),
       sql`exists (select 1 from member speaker where speaker.id = ${speaker.memberId} and speaker."organizationId" = ${speaker.orgId}
         and speaker."userId" = ${speaker.userId})`))
     .orderBy(grant.memberId);
-  if (!rows.length) return null;
   const participant = speaker.memberId !== web.memberId;
-  if (participant && !rows.some(row => row.memberId === speaker.memberId)) return null;
+  if (!rows.some(row => row.takeOver || (participant ? row.memberId === speaker.memberId : row.memberId))) return null;
   const { id, chatId, owner, ownerId } = rows[0];
   // The scheduler pauses the goal when its next check is due. Nobody can decide anything in it before that either.
   const status = !ownerId && rows[0].status === "active" ? "paused" : rows[0].status;
   // The owner's consent to use a personal account covers these readers only.
   const audience = createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
-  return { id, status, chatId, owner, participant, audience, memberIds: [...ownerId ? [ownerId] : [], ...rows.map(row => row.memberId)] };
+  return { id, status, chatId, owner, participant, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
 }
 
 /** Colleagues see the conversation from its start, but not what Waka read for it. */

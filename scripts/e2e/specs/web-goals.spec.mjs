@@ -1244,6 +1244,8 @@ test("goals: a goal handed over to a teammate", async (t) => {
     t.assert.equal(await taker.main.getByText("Weekdays only, please").count(), 0, "a new conversation");
     await counted("accept", bob);
     await looks(t, taker.page, "handover-new", "The new goal of the person who took it over.");
+    await taker.main.getByRole("link", { name: "Earlier conversation" }).click();
+    await taker.page.waitForURL(`**/goals/${goal}`);
 
     // The old goal has ended for good, and its conversation stays readable for everyone who was in it.
     for (const { page, main } of [owner, other, taker]) {
@@ -1310,6 +1312,95 @@ test("goals: a goal handed over to a teammate", async (t) => {
     await close();
   }
 }, { timeout: 420_000, billing: true });
+
+test("goals: an admin takes over the goal of someone who left the team", async (t) => {
+  const { ada, bob, team, members, seed, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
+  try {
+    const cleo = await t.member(ada, team, "Cleo"), title = "Book ten café interviews", all = new Map();
+    const start = async (letter) => {
+      const conversation = "goal-" + letter.repeat(32), at = new Date().toISOString();
+      const goal = await seed(bob, { title, conversation, cap: 3000, spent: 400, next: hours(20), visibility: "personal", board: {
+        doneWhen: "Ten interviews have a confirmed time", progress: "6 of 10 interviews booked",
+        plan: [{ step: "Pick 30 cafés", done: true }, { step: "Invite in batches", done: false }],
+        log: [{ at: hours(-30), text: "30 cafés picked" }, { at: hours(-3), text: "6 of 10 interviews booked" }],
+      } });
+      all.set(conversation, { goalId: goal, shared: true, messages: [
+        { id: "m1", role: "user", by: { memberId: members.get(bob), name: "Bob" }, metadata: { at }, parts: [{ type: "text", text: "Weekdays only, please" }] },
+        { id: "reply:m1:1", role: "assistant", metadata: { at }, parts: [{ type: "text", text: "Understood. I only offer weekdays." }] },
+      ] });
+      return goal;
+    };
+    const goal = await start("o");
+    const open = async (user, options = {}) => {
+      const page = await visitorPage(t, user, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC", ...options });
+      await talks(page, async () => "Noted.", { all, viewer: { memberId: members.get(user) } });
+      return { page, main: page.getByRole("main"), facts: page.getByRole("complementary").filter({ visible: true }) };
+    };
+    const admin = await open(ada), member = await open(cleo), titled = admin.main.getByRole("link", { name: new RegExp(title) });
+
+    // While Bob is in the team, the admin sees a number and nothing else.
+    await admin.page.goto(web.url + "/goals?tab=team");
+    await admin.main.getByText("1 open", { exact: true }).waitFor({ timeout: 90_000 });
+    t.assert.equal(await titled.count(), 0);
+    await admin.page.goto(`${web.url}/goals/${goal}`);
+    await admin.main.getByText("Goal not found").waitFor({ timeout: 30_000 });
+
+    await t.api(ada, "/api/auth/organization/remove-member", { method: "POST", body: { memberIdOrEmail: members.get(bob), organizationId: team.id } });
+    await admin.page.goto(web.url + "/goals?tab=team");
+    await titled.waitFor({ timeout: 30_000 });
+    await looks(t, admin.page, "left-team", "The goal of someone who left the team, among the team’s goals.");
+    await titled.click();
+    await admin.main.getByText("Bob has left the team. You can go on in a new goal with the plan, the progress and the remaining credits. From then on Waka uses your accounts, and you approve what it does.").waitFor({ timeout: 30_000 });
+    await admin.main.getByText("Weekdays only, please").waitFor();
+    await admin.main.getByText("Understood. I only offer weekdays.").waitFor();
+    await admin.main.getByText("This goal is paused, so nobody can write here.").waitFor();
+    t.assert.equal(await admin.main.getByRole("textbox").or(admin.main.getByRole("radio")).count(), 0, "the admin only reads");
+    t.assert.equal(await admin.main.getByRole("button", { name: /^(Accept|Decline|Hand over|Pause|Resume|Stop goal|Change)/ }).count(), 0);
+    await looks(t, admin.page, "left-goal", "The admin reads the whole conversation and can take the goal over.");
+    await admin.main.getByRole("link", { name: "Goals", exact: true }).click();
+    await titled.click({ timeout: 30_000 });
+
+    // A member finds nothing of it.
+    await member.page.goto(`${web.url}/goals/${goal}`);
+    await member.main.getByText("Goal not found").waitFor({ timeout: 90_000 });
+
+    await admin.main.getByRole("button", { name: "Take over", exact: true }).click({ timeout: 30_000 });
+    const goalsOfAda = () => t.query('SELECT id, "capMicros"::int AS cap, status FROM reminder WHERE "createdByUserId"=$1 AND "capMicros" IS NOT NULL', [ada.userId]);
+    await t.waitFor(async () => (await goalsOfAda()).length === 1, { message: "the new goal" });
+    const [taken] = await goalsOfAda(), entry = "Ada took this goal over after Bob left the team.";
+    await admin.page.waitForURL(`**/goals/${taken.id}`);
+    t.assert.deepEqual([taken.cap, taken.status], [2_600 * CREDIT, "active"]);
+    await admin.main.getByText(entry).waitFor({ timeout: 30_000 });
+    await admin.facts.getByText("0 / 2,600").waitFor();
+    await admin.main.getByRole("button", { name: "Stop goal" }).waitFor();
+    t.assert.equal(await admin.main.getByText("Weekdays only, please").count(), 0, "a new conversation");
+    await admin.facts.getByText("Nobody else can open this goal. If you leave the team before it ends, admins can read it and take it over.").waitFor();
+    await t.waitFor(() => t.posthog.events.some(({ event, distinct_id, properties }) => event === "waka_goal_changed" && properties.action === "take_over" && distinct_id === ada.userId), { message: "the event" });
+    await looks(t, admin.page, "left-new", "The admin’s new goal.");
+
+    // The old goal has ended. The new one leads to it, and the admin can still read it.
+    await admin.main.getByRole("link", { name: "Earlier conversation" }).click();
+    await admin.page.waitForURL(`**/goals/${goal}`);
+    await admin.main.getByRole("button", { name: entry }).click({ timeout: 30_000 });
+    await admin.main.getByText("Understood. I only offer weekdays.").waitFor();
+    t.assert.equal(await admin.main.getByRole("button", { name: "Take over", exact: true }).count(), 0);
+
+    // Every language, with a long name, on the narrowest page.
+    const long = await start("l");
+    await t.query('UPDATE "user" SET name=$2 WHERE id=$1', [bob.userId, "Maximilian-Alexander Freiherr von Hohenstein"]);
+    for (const [locale, name] of [["zh", "接手"], ["pt-BR", "Assumir"], ["de", "Übernehmen"]]) {
+      await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
+      const local = await open(ada, { locale });
+      await local.page.goto(`${web.url}/goals/${long}`);
+      await local.main.getByRole("button", { name, exact: true }).waitFor({ timeout: 30_000 });
+      await looks(t, local.page, `left-goal-${locale}`, "What the admin reads, in another language.");
+      await local.page.close();
+    }
+    for (const { page } of [admin, member]) t.assert.deepEqual(page.errors.filter((error) => !/40[049]/.test(error)), []);
+  } finally {
+    await close();
+  }
+}, { timeout: 300_000, billing: true });
 
 test("goals: Slack goals, a teammate's goal, phones and languages", async (t) => {
   const { ada, bob, team, members, channels, seed, web, close } = await workspace(t);
@@ -1631,7 +1722,7 @@ test("goals: the team's goals for an admin, and a channel's goals for whoever is
     t.assert.equal(await main.getByRole("region", { name: "Private goals" }).getByRole("link").count(), 0);
     t.assert.doesNotMatch(await main.innerText(), /PRIVATE/);
     await looks(t, page, "team", "The team’s goals, for an admin.");
-    const opened = () => t.posthog.events.filter(({ event }) => event === "waka_team_goals_opened").map(({ properties: { goal_count, private_count, waiting_count, org_id } }) => ({ goal_count, private_count, waiting_count, org_id }));
+    const opened = () => t.posthog.events.filter(({ event, properties }) => event === "waka_team_goals_opened" && properties.org_id === team.id).map(({ properties: { goal_count, private_count, waiting_count, org_id } }) => ({ goal_count, private_count, waiting_count, org_id }));
     await t.waitFor(() => opened().length === 2, { message: "both visits to be counted" });
     t.assert.deepEqual(opened(), [{ goal_count: 0, private_count: 0, waiting_count: 0, org_id: team.id }, { goal_count: 6, private_count: 2, waiting_count: 2, org_id: team.id }]);
     t.assert.doesNotMatch(JSON.stringify(t.posthog.events.filter(({ event }) => event === "waka_team_goals_opened")), /interviews|Bob|Karoline/);

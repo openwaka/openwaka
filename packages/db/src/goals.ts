@@ -9,8 +9,9 @@ type Row = typeof reminder.$inferSelect;
 /**
  * `postTo`: the Teams place a goal was started in, as `teamsDestination` writes it. Every write of the board keeps it.
  * `takenOver`: the goal came from a teammate and its first check has not started yet.
+ * `takenFrom`: the ID of the goal it came from. Every write of the board keeps it.
  */
-type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true };
+type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
 type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
@@ -68,11 +69,21 @@ function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
 const slackChannel = sql<string>`split_part(${chat.channelId}, ':', 1)`;
 
 /**
- * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
- * see, and for a goal in a Slack channel whoever can open that channel. The list, the goal page and the team view all ask
- * here. `channels` are the ones Slack just confirmed for this member, so without an answer a title stays hidden.
+ * An admin reads the whole of an unfinished web goal, with its conversation and files, and may take it over while its owner is
+ * not in the team. Both facts are read each time and never stored, so the right ends when either changes.
  */
-const maySeeTitle = (actor: Creator, channels: string[]) => or(ownedBy(actor),
+export const mayTakeOver = ({ organizationId, userId }: Pick<Creator, "organizationId" | "userId">) => sql<boolean>`(
+  ${and(eq(chat.platform, "web"), isUnfinished)}
+  AND EXISTS (SELECT 1 FROM member m WHERE m."organizationId" = ${organizationId} AND m."userId" = ${userId} AND m.role = 'admin')
+  AND NOT EXISTS (SELECT 1 FROM member m WHERE m."organizationId" = ${organizationId} AND m."userId" = ${reminder.createdByUserId}))`;
+
+/**
+ * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
+ * see, an admin for one whose owner left the team, and for a goal in a Slack channel whoever can open that channel. The list,
+ * the goal page and the team view all ask here. `channels` are the ones Slack just confirmed for this member, so without an
+ * answer a title stays hidden.
+ */
+const maySeeTitle = (actor: Creator, channels: string[]) => or(ownedBy(actor), mayTakeOver(actor),
   and(eq(chat.platform, "web"), or(eq(reminder.visibility, "org"), isNotNull(chatParticipant.memberId))),
   and(eq(chat.platform, "slack"), inArray(slackChannel, channels)));
 
@@ -111,7 +122,7 @@ const isUnfinished = inArray(reminder.status, ["active", "paused"]);
 /** The goals whose title this member may see. Without `channels` those that others have in Slack are left out. */
 export async function visibleGoals(actor: Creator, id?: string, channels: string[] = []) {
   await membership(db, actor);
-  const query = () => db.select({ row: reminder, participant: chatParticipant.memberId, name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
+  const query = () => db.select({ row: reminder, participant: chatParticipant.memberId, takeOver: mayTakeOver(actor), name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
     .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
     .leftJoin(chatParticipant, and(eq(chatParticipant.chatId, chat.id), eq(chatParticipant.memberId, actor.memberId)));
   const visible = and(goalsOf(actor.organizationId), maySeeTitle(actor, channels));
@@ -186,7 +197,7 @@ export async function goalOffer(id: string, tx: Database = db) {
 /** Holds the row of an unfinished web goal, so an offer, its answer and the goal's end follow one another. */
 async function lockWebGoal(tx: Database, actor: Creator, id: string) {
   await membership(tx, actor);
-  const [goal] = await tx.select({ row: reminder, chatId: chat.id, threadId: chat.channelId, memberId: chat.threadRootId, owner: user.name })
+  const [goal] = await tx.select({ row: reminder, chatId: chat.id, threadId: chat.channelId, memberId: chat.threadRootId, owner: user.name, takeOver: mayTakeOver(actor) })
     .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
     .where(and(goalsOf(actor.organizationId), eq(chat.platform, "web"), isUnfinished, eq(reminder.id, id))).for("update", { of: reminder });
   return goal && { ...goal, mine: goal.row.createdByUserId === actor.userId && goal.memberId === actor.memberId };
@@ -220,24 +231,27 @@ export async function endGoalOffer(actor: Creator, id: string) {
 }
 
 /**
- * The person a goal was offered to takes it over. A goal never changes its owner: this ends it as Stop does and starts one of
- * theirs in a new conversation, with the plan, the progress, the log and the credits that are left. The old owner's accounts,
- * watches and open cards stay behind. `entry` says in both logs who handed over to whom.
+ * The person a goal was offered to takes it over, or an admin after its owner left the team. A goal never changes its owner:
+ * this ends it as Stop does and starts one of theirs in a new conversation, with the plan, the progress, the log and the
+ * credits that are left. The old owner's accounts, watches and open cards stay behind. `entry` says in both logs who took over
+ * from whom.
  */
 export async function acceptGoal(actor: Creator, id: string, { entry, capMicros, postTo }: { entry: string; capMicros?: bigint; postTo?: string }) {
   return transaction(async tx => {
     const goal = await lockWebGoal(tx, actor, id);
-    if (!goal || (await goalOffer(id, tx))?.memberId !== actor.memberId) return { error: "conflict" } as const;
+    if (!goal || (!goal.takeOver && (await goalOffer(id, tx))?.memberId !== actor.memberId)) return { error: "conflict" } as const;
     const { organizationId, userId, memberId } = actor, { title, instruction } = goal.row;
     const left = goal.row.capMicros! - (billingEnabled() ? await goalSpend(organizationId, id, tx) : BigInt(0));
     const cap = left > 0 ? left : capMicros;
     if (!cap) return { error: "goal_cap_too_low" } as const;
     const previous: Board = goal.row.board!, log = appendLog(previous, entry);
+    // The goal ends here, and with it the admin's right to read it. Whoever took it over stays among its people.
+    if (goal.takeOver) await tx.insert(chatParticipant).values({ organizationId, chatId: goal.chatId, memberId, addedByUserId: userId }).onConflictDoNothing();
     await leaveGoal(tx, id, goal.threadId);
     await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, board: { ...previous, log }, scheduleVersion: version }).where(eq(reminder.id, id));
     const target = await ensureChat({ organizationId, platform: "web", chatType: "p2p", threadRootId: memberId,
       channelId: webConversationThreadId(memberId, "goal-" + randomUUID()) }, tx);
-    const board: Board = { plan: previous.plan, progress: previous.progress, log, postTo, takenOver: true };
+    const board: Board = { plan: previous.plan, progress: previous.progress, log, postTo, takenOver: true, takenFrom: id };
     const [created] = await tx.insert(reminder).values({
       title, instruction, capMicros: cap, board, organizationId, createdByUserId: userId, chatId: target.id,
       visibility: "personal", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
@@ -369,7 +383,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       if (change.action === "finish") {
         const previous: Board = row.board!;
         const board: Board = {
-          plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo,
+          plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo, takenFrom: previous.takenFrom,
         };
         return save({ status: "completed", nextRunAt: null, board });
       }
@@ -389,7 +403,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       const board: Board = {
         plan: change.plan, progress: change.progress, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
-        log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver,
+        log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom,
       };
       return save({ board });
     }

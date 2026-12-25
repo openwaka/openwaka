@@ -385,8 +385,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const ended = !!goal && goalEnded(goal);
   const capped = !!goal && goalCapped(goal);
   const web = goal ? goal.app === "web" : true;
-  /** Whom everything here waits for, on the page of someone they chose. */
-  const owner = goal?.access === "participant" ? goal.owner.name : null;
+  /** Whom everything here waits for, on the page of someone else. */
+  const owner = goal && !goal.mine ? goal.owner.name : null;
   const { toEnd, stay } = useNewest(!ended || back, !!(goal || chat?.messages.length), stream);
   const toggle = (key: string) => {
     stay();
@@ -747,7 +747,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 
   const plan = goal?.plan ?? [];
   const step = plan.findIndex(({ done }) => !done);
-  const tick = goal && !ended ? goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
+  const tick = goal && !ended ? goal.takeOver ? t("goalsPaused") : goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
     : owner && (capped || goal.state === "waiting") ? mayAnswer && !capped ? t("goalsTickAnswer") : t("goalsTickOwner", { name: owner })
     : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickWaiting" : "goalsTickPaused") : null;
   const [reached, ...terms] = (goal?.doneWhen ?? "").split(/\n+/);
@@ -755,7 +755,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     <>
       <GoalRoute steps={plan} ended={ended} over={goal.state === "done"} tick={tick} end={reached} endNote={terms.join("\n")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
       {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={ended || owner ? undefined : () => setDialog("cap")} /></div> : null}
-      {owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
+      {goal.takeOver ? null : owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
     </>
   ) : null;
 
@@ -767,6 +767,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       <div ref={root} className="flex min-h-[calc(100svh-var(--above,0px))] flex-col">
         {chat?.dropping}
         {page.inline && !talking ? null : <GoalHeader
+          back={goal?.access === "team" ? "/goals?tab=team" : undefined}
           title={goal ? goal.title : t("goalsNewTitle")}
           badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} capped={capped} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(capped ? "goalsCapped" : owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
           scrolled={scrolled}
@@ -809,6 +810,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
               <>
                 <div ref={stream} role="log" tabIndex={-1} aria-label={goal?.title ?? t("goalsNewTitle")} className="flex-1 pt-3 pb-5 outline-hidden @max-[640px]/pane:pb-3">
                   {goal && ended ? <GoalResult goal={goal} /> : null}
+                  {goal?.earlier ? <Row id="earlier"><Link href={`/goals/${goal.earlier}`} className="justify-self-start text-sm leading-6 text-muted-foreground underline underline-offset-4 hover:text-foreground">{t("goalsEarlier")}</Link></Row> : null}
                   {away ? (
                     <>
                       {before.length ? (
@@ -830,7 +832,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                     </>
                   )}
                   {typing}
-                  {goal?.offer ? <OfferRow owner={owner} name={goal.offer.name} busy={busy} onAccept={() => void accept()} onEnd={() => void act({ action: "offer", memberId: null })} /> : null}
+                  {goal?.offer ? <OfferRow owner={owner} name={goal.offer.name} busy={busy} onAccept={() => void accept()} onEnd={() => void act({ action: "offer", memberId: null })} />
+                    : goal?.takeOver ? <TakeOverRow text={t("goalsTakeOverDesc", { name: goal.owner.name })}><Button disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={() => void accept()}>{t("goalsTakeOver")}</Button></TakeOverRow> : null}
                 </div>
                 <div className="sticky bottom-0 z-4 bg-background pt-3 pb-6 @max-[640px]/pane:pb-4">
                   {chat ? chat.composer : goal?.slackUrl ? (
@@ -1011,13 +1014,20 @@ function OfferRow({ owner, name, busy, onAccept, onEnd }: { owner: string | null
     </Row>
   );
   return (
+    <TakeOverRow text={t("goalsOffer", { name: owner })}>
+      <Button disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onAccept}>{t("goalsOfferAccept")}</Button>
+      <Button variant="outline" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onEnd}>{t("goalsOfferDecline")}</Button>
+    </TakeOverRow>
+  );
+}
+
+/** What changes for whoever takes the goal over, above the buttons that decide. */
+function TakeOverRow({ text, children }: { text: string; children: React.ReactNode }) {
+  return (
     <Row id="offer" wide className="mt-4">
       <div className="min-w-0">
-        <p className="max-w-[560px] leading-[26px] text-pretty break-words">{t("goalsOffer", { name: owner })}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onAccept}>{t("goalsOfferAccept")}</Button>
-          <Button variant="outline" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onEnd}>{t("goalsOfferDecline")}</Button>
-        </div>
+        <p className="max-w-[560px] leading-[26px] text-pretty break-words">{text}</p>
+        <div className="mt-3 flex flex-wrap gap-2">{children}</div>
       </div>
     </Row>
   );

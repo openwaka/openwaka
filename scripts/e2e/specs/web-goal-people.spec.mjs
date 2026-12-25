@@ -143,6 +143,19 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     const mine = async () => (await (await readAt(peer, address.split(":").at(-1))).json()).messages;
     await waitFor(async () => (await mine()).length === 1, { message: "the reply of the first check" });
     t.assert.equal((await read()).board.log.at(-1).text, "Sam handed this goal over to Robin.");
+
+    // The new owner leaves the team. Its admin reads that private conversation, writes nothing there and takes the goal over.
+    const opened = async user => { const res = await readAt(user, address); return res.ok ? (await res.json()).messages.length : res.status; };
+    t.assert.equal(await opened(owner), 404);
+    await t.api(owner, "/api/auth/organization/remove-member", { method: "POST", body: { memberIdOrEmail: member.id, organizationId: team.id } });
+    t.assert.deepEqual([await opened(owner), await opened(outsider), await opened(peer)], [1, 404, 401]);
+    const words = await fetch(url, { method: "POST", headers: { cookie: owner.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ id: address, messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text: "Go on" }] }] }) });
+    t.assert.equal(words.status, 409);
+    const { goalId: own } = await t.api(owner, "/api/orgs/" + team.id + "/goals/" + taken, { method: "PATCH", body: { action: "accept" } });
+    const { goal } = await t.api(owner, "/api/orgs/" + team.id + "/goals/" + own);
+    t.assert.deepEqual([goal.log[0].text, goal.earlier], ["Sam took this goal over after Robin left the team.", taken]);
+    t.assert.deepEqual([await opened(owner), await opened(outsider)], [1, 404]);
   } finally {
     await eve.stop();
   }

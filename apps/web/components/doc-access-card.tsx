@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
+import { AnswerNote } from "@/components/answer-note";
 import { PageLoadError } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,7 +42,8 @@ export function DocAccessCard({ request }: { request: DocAccessRequest }) {
       : <Skeleton className="mt-3 h-24 w-full max-w-[560px] rounded-xl" />;
   }
   const outcome = missing || !data ? answer === "forbidden" ? answer : "ended"
-    : data.state !== "open" ? data.state : answer && settlesDocRequest(answer) ? answer : null;
+    // While an answer is being saved, the request reads as ended.
+    : data.state !== "open" && !busy ? data.state : answer && settlesDocRequest(answer) ? answer : null;
   const open = missing ? null : (
     <Link href={docReaderPath(request.docId)} className="text-2sm leading-6 text-primary underline-offset-2 hover:underline">{copy.open}</Link>
   );
@@ -49,7 +51,7 @@ export function DocAccessCard({ request }: { request: DocAccessRequest }) {
     <div data-slot="doc-access-request" data-state={outcome ?? "open"} className="mt-3 max-w-[560px] rounded-xl border border-border bg-card px-4 py-3">
       {outcome ? (
         <>
-          <p role="status" className="text-sm leading-6 break-words">{docAccessText(outcome, data, locale)}</p>
+          <AnswerNote focus={answer !== null} className="text-sm leading-6 break-words">{docAccessText(outcome, data, locale)}</AnswerNote>
           {open}
         </>
       ) : (
@@ -57,11 +59,11 @@ export function DocAccessCard({ request }: { request: DocAccessRequest }) {
           {data?.email ? <p className="mb-3 text-sm leading-6 break-all text-muted-foreground">{data.email}</p> : null}
           {answer ? <p role="alert" className="mb-3 text-sm leading-6 break-words">{docAccessText(answer, data, locale)}</p> : null}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-            <Button disabled={busy !== null} onClick={() => void decide("allow")}>
+            <Button disabled={busy !== null} focusableWhenDisabled onClick={() => void decide("allow")}>
               {busy === "allow" ? <Loader2 className="animate-spin" /> : null}
               {copy.allow}
             </Button>
-            <Button variant="outline" disabled={busy !== null} onClick={() => void decide("decline")}>
+            <Button variant="outline" disabled={busy !== null} focusableWhenDisabled onClick={() => void decide("decline")}>
               {busy === "decline" ? <Loader2 className="animate-spin" /> : null}
               {copy.decline}
             </Button>

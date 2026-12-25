@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 
+import { AnswerNote } from "@/components/answer-note";
 import { ChannelLogo } from "@/components/brand-icons";
 import { DocEditInstructionDialog, DocManageDialog } from "@/components/doc-actions";
 import { DocDataStatus, DocLinkDialog, docLinkHref, useDocData } from "@/components/doc-live-data";
@@ -821,7 +822,7 @@ function DocFailure({ docId, kind, status, login, backLabel, slackWorkspace, onR
         )
       }
       aside={error ? <p role="alert" className="text-destructive">{error}</p>
-        : request === "sent" ? <p role="status" className="max-w-[460px]">{copy.sent}</p> : null}
+        : request === "sent" ? <AnswerNote focus className="max-w-[460px]">{copy.sent}</AnswerNote> : null}
     >
       {session ? (
         <>
@@ -831,7 +832,7 @@ function DocFailure({ docId, kind, status, login, backLabel, slackWorkspace, onR
               <span className="truncate">{tr(`Open ${slackWorkspace}`, `进入 ${slackWorkspace}`, `Abrir ${slackWorkspace}`, `${slackWorkspace} öffnen`)}</span>
             </Button>
           ) : request === "sent" ? null : (
-            <Button className={STATUS_ACTION_CLASS} disabled={busy || request !== null} onClick={() => void requestAccess()}>
+            <Button className={STATUS_ACTION_CLASS} disabled={busy || request !== null} focusableWhenDisabled onClick={() => void requestAccess()}>
               {request ? <Loader2 className="animate-spin" /> : null}
               {copy.request}
             </Button>

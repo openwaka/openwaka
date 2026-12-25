@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -79,7 +79,7 @@ jobs:
       - name: Keep new containers from interrupting the browser
         run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 net.ipv6.conf.docker0.disable_ipv6=1
 
-      - run: pnpm e2e --shard ${{ matrix.part }}/5
+      - run: pnpm e2e --shard ${{ matrix.part }}/7
 
       - name: Upload e2e output
         if: failure() || cancelled()

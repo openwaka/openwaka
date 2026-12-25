@@ -48,9 +48,23 @@ async function slackOf(organizationId: string) {
 }
 type Slack = Awaited<ReturnType<typeof slackOf>>;
 
+// Slack answers about 50 of these a minute for a workspace, and Waka needs the same call before it speaks in a channel.
+const ROOM_TTL_MS = 60_000;
+const rooms = new Map<string, { room: Awaited<ReturnType<typeof readSlackRoom>>; expiresAt: number }>();
+
+async function channelRoom(botToken: string, teamId: string, channel: string, signal: AbortSignal) {
+  const key = `${teamId}:${channel}`, now = Date.now(), kept = rooms.get(key);
+  if (kept && kept.expiresAt > now) return kept.room;
+  const room = await readSlackRoom(botToken, channel, signal);
+  for (const [id, { expiresAt }] of rooms) if (expiresAt <= now) rooms.delete(id);
+  if (room.audience !== "unknown") rooms.set(key, { room, expiresAt: now + ROOM_TTL_MS });
+  return room;
+}
+
 /**
- * The Slack channels with goals of others that this member can open: public ones, and those their linked account is in now.
- * A group DM is a private chat like a DM. Whatever Slack does not answer in time is left out, so its goals stay hidden.
+ * The Slack channels with goals of others that this member can open with their linked account, which Slack must confirm as a
+ * full member: public channels, and those the account is in now. A group DM is a private chat like a DM. Whatever Slack does
+ * not answer in time is left out, so its goals stay hidden.
  */
 async function openChannels({ organizationId, userId }: Creator, channels: string[]) {
   if (!channels.length) return [];
@@ -62,11 +76,12 @@ async function openChannels({ organizationId, userId }: Creator, channels: strin
   };
   let account: ReturnType<typeof linked> | undefined;
   const open = await Promise.all(channels.map(async (channel) => {
-    const room = await readSlackRoom(botToken, channel, signal);
+    const room = await channelRoom(botToken, teamId, channel, signal);
     if (room.audience === "unknown" || room.isGroupDm) return false;
-    if (room.isPublic) return true;
-    const [slackUserId, members] = await Promise.all([account ??= linked().catch(() => undefined), slackChannelMembers(botToken, channel, signal)]);
-    return !!slackUserId && !!members?.has(slackUserId);
+    const [slackUserId, members] = await Promise.all([
+      account ??= linked().catch(() => undefined), room.isPublic ? null : slackChannelMembers(botToken, channel, signal),
+    ]);
+    return !!slackUserId && (room.isPublic || !!members?.has(slackUserId));
   }));
   return channels.filter((_, index) => open[index]);
 }

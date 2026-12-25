@@ -18,6 +18,7 @@ import { resolveSlackBotToken, slackConnectionForTeam } from "../../lib/slack-co
 import { saveWaitingApproval, SLACK_REVIEW_SESSION } from "../../lib/waiting-approvals";
 import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
+import { deliverFinalReply } from "./final-reply";
 import { slackDeliveryTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackPausedNotice } from "./slack-external-access";
@@ -705,6 +706,15 @@ export async function postSlackChannelMessage(token: string, channel: string, te
     ts ??= message.id;
   }
   return ts;
+}
+
+/** Post without sending again. `RefusedDelivery` means that nothing was posted. After any other failure it may have arrived. */
+export function postSlackOnce(token: string, channel: string, text: string, threadTs?: string) {
+  const signal = AbortSignal.timeout(15_000);
+  // The signal stops later parts of a message, not a request that Slack leaves hanging.
+  const late = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  return deliverFinalReply("slack", () => Promise.race([postSlackChannelMessage(token, channel, text, signal, threadTs), late]),
+    undefined, undefined, "scheduled");
 }
 
 export async function reviewSlackReply(ctx: Context, turnId: string, text = "", recipient?: SlackReviewRecipient) {

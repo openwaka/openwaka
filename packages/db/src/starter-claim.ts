@@ -60,12 +60,16 @@ function hmacSubject(secret: string, subject: string): string {
   return createHmac("sha256", secret).update(`openwaka:starter-claim:v1:${subject}`).digest("hex");
 }
 
-/** Compute primary write digests and all lookup digests (across active + rotation secrets) for a user's verified identities. */
-export function starterClaimHashes(
-  input: StarterClaimIdentityInput,
+/** Primary write digests and all lookup digests (across active + rotation secrets) for a user's verified identities. */
+export function starterClaimHashes(input: StarterClaimIdentityInput, env: NodeJS.ProcessEnv = process.env) {
+  return starterSubjectHashes(starterClaimSubjects(input), env);
+}
+
+/** The digest to write for each subject, in the same order, and every digest under which an earlier claim may be stored. */
+export function starterSubjectHashes(
+  subjects: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
 ): { primaryHashes: string[]; lookupHashes: string[] } {
-  const subjects = starterClaimSubjects(input);
   if (subjects.length === 0) return { primaryHashes: [], lookupHashes: [] };
   const { primary, lookup } = resolveStarterClaimSecrets(env);
   const primaryHashes = subjects.map((subject) => hmacSubject(primary, subject));

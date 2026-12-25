@@ -17,7 +17,7 @@ Waka can ask for several details at once or collect the same answers from severa
 
 ## Availability and prerequisites
 
-Use a DM or a verified internal channel or group DM. Only full workspace members in the conversation can submit. Forms are unavailable in scheduled runs and rooms with guests or outside organizations.
+Use a DM or a verified internal channel or group DM. Only full workspace members in the conversation can submit. Forms are unavailable in automations and rooms with guests or outside organizations.
 
 ## How to use it
 

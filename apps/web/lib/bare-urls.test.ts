@@ -19,8 +19,14 @@ test("a bare address ends before wide punctuation, and the text after it is Mark
   assert.deepEqual(links(`${page}、https://openwaka.com/b_(c)。`), [[page, page], ["https://openwaka.com/b_(c)", "https://openwaka.com/b_(c)"]]);
 });
 
+test("every address of a row ends, in a long text too", () => {
+  const row = Array.from({ length: 40 }, (_, i) => `https://openwaka.com/${i}`);
+  const source = `来源：${row.join("、")}。\n\n` + "正文 **一段**。\n\n".repeat(8_000);
+  assert.deepEqual(links(source).map(([href]) => href), row);
+});
+
 test("addresses without wide punctuation, links with their own text and code stay as they are", () => {
-  for (const text of ["See https://openwaka.com/a?b=1.", "https://zh.wikipedia.org/wiki/北京 见", "[报告](https://openwaka.com/a)。", "[a](https://openwaka.com/（a）)",
+  for (const text of ["See https://openwaka.com/a?b=1.", "https://zh.wikipedia.org/wiki/北京 见", "https://ja.wikipedia.org/wiki/佐々木 を見る", "[报告](https://openwaka.com/a)。", "[a](https://openwaka.com/（a）)",
     "`https://openwaka.com/a。`", "```\nhttps://openwaka.com/a。\n```", "<https://openwaka.com/a>。", "没有链接。"]) {
     assert.equal(endBareUrls(text), text);
   }

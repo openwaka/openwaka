@@ -4,7 +4,7 @@ import * as tables from "./schema";
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
-import { pauseGoal } from "./goals";
+import { ensureGoalCheck, pauseGoal } from "./goals";
 import { ensureChat, parseWebThreadId } from "./chat";
 
 import { errorReason } from "./failure-reason";
@@ -542,6 +542,7 @@ export async function pollDueReminders(input: {
     orderBy: { scheduledAt: "asc", id: "asc" },
     limit: EXECUTION_BUDGET,
     columns: { id: true, reminderId: true },
+    with: { reminder: { columns: { organizationId: true } } },
   });
 
   for (const target of pending) {
@@ -554,6 +555,8 @@ export async function pollDueReminders(input: {
       // Stop leaving the occurrence pending at the limit so it cannot retry every tick indefinitely.
       const givenUp = await noteOccurrenceStartFailed(target.id, reason).catch(() => false);
       outcomes.push({ reminderId: target.reminderId, occurrenceId: target.id, outcome: givenUp ? "failed" : null, reason });
+      // A goal has only this one check. Ordinary tasks are left alone.
+      if (givenUp) await ensureGoalCheck(target.reminder.organizationId, target.reminderId);
     }
   }
   return { outcomes, missed };

@@ -433,6 +433,26 @@ test("deliveryTurnEvents filters out an overlapping earlier turn's events from a
   assert.deepEqual(ended, ["session.ended"]);
 });
 
+test("a run that cannot be claimed does not hold up the others, and the next tick starts it", async t => {
+  const chat = await ensureChat({ organizationId: orgId, platform: "web", channelId: threadId, threadRootId: memberId, chatType: "p2p" });
+  const due = new Date(Math.ceil(Date.now() / 60_000) * 60_000), started: string[] = [];
+  const reminderIds = await Promise.all(["Stock", "Orders"].map(async title => (await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, title, instruction: "Check it.",
+    visibility: "personal", timeZone: "UTC", schedule: { kind: "once", at: due.toISOString().slice(0, 16) }, now: new Date(+due - 60_000),
+  })).id));
+  const tick = () => dispatchDueReminders(async job => { started.push(job.title); }, due, { reminderIds });
+  const pool = db.$client, connect = pool.connect.bind(pool) as (...args: unknown[]) => unknown;
+  let claims = 0;
+  // Only a transaction asks for a connection without a callback.
+  const broken = t.mock.method(pool, "connect", ((...args: unknown[]) =>
+    args.length || claims++ ? connect(...args) : Promise.reject(new Error("Transaction timed out"))) as never);
+  await assert.rejects(tick(), /Transaction timed out/);
+  broken.mock.restore();
+  assert.equal(started.length, 1);
+  await tick();
+  assert.deepEqual(started.sort(), ["Orders", "Stock"]);
+});
+
 test("only the creator can resume the original occurrence and the next slot still runs once", async t => {
   const chat = await ensureChat({ platform: "web", channelId: threadId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
   const reminder = await createReminder({

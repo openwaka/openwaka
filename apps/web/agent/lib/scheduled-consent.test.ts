@@ -1,266 +1,129 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { catalogAction } from "./scheduled-consent-fixture";
-import { consentKind, consentProblem, decidesAudience, endsConsents, matchesConsent, probeInput, type ConsentFields, type ConsentKind } from "./scheduled-consent";
+import { catalogAction, catalogInputs } from "./scheduled-consent-fixture";
+import { consentProblem, consentRule, consentRules, endsConsents, matchesConsent, type ConsentFields } from "./scheduled-consent";
 
-const string = { type: "string" };
-const write = (properties: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
-  ({ operationType: "write", inputSchema: { type: "object", properties }, ...extra });
-const mail = write({ to: string, subject: string, body: string, bcc: string, attachments: { type: "array", items: string } });
-const problem = (kind: ConsentKind, action: Record<string, unknown>, actionId: string, fixed: Record<string, unknown>, variable: string[] = []) =>
-  consentProblem(kind, action, actionId, { fixed, variable });
+type Fields = Record<string, unknown>;
+const problem = (actionId: string, fixed: Fields, variable: string[] = []) => consentProblem(consentRule(actionId)!, { fixed, variable });
+const matches = (actionId: string, consent: ConsentFields, input: Fields) => matchesConsent(catalogAction(actionId), actionId, consent, input);
 
-test("only the listed kinds of single actions are eligible", () => {
-  const eligible: [string, ConsentKind, Record<string, unknown>?][] = [
-    ["gmail.send_email", "email"], ["outlook.send_mail", "email"], ["gmail.reply_to_email", "reply"], ["gmail.forward_message", "forward"],
-    ["slack.send_message", "message"], ["slack.chat_post_message", "message"], ["whatsapp.send_message", "message"], ["slack.post_message", "message"],
-    ["googledrive.share_file", "share"], ["googledrive.create_permission", "share"], ["onedrive.create_share_link", "share"],
-    ["googlesheets.append_rows", "change"], ["googlesheets.update_values", "update", { description: "Overwrite cells in a range." }],
-    ["notion.create_page", "change"], ["linear.update_issue", "change"],
-  ];
-  for (const [id, kind, extra] of eligible) assert.equal(consentKind(write({ to: string, channel: string, type: string }, extra), id), kind, id);
-  assert.equal(consentKind(write(), "googlecalendar.create_event", { attendees: ["a@example.test"] }), "invite");
-  assert.equal(consentKind(write(), "googlecalendar.create_event"), "change");
-  assert.equal(consentKind({ operationType: "read" }, "gmail.list_messages"), "read");
-});
+/** Fixed inputs that are enough for an action, and all it lets a run fill in. */
+function example(actionId: string): ConsentFields {
+  const { target, vary, fixedValues = {} } = consentRule(actionId)!, { required, inputs } = catalogInputs[actionId]!;
+  const value = (name: string) => inputs[name] === "array" ? ["x"] : inputs[name] === "object" ? { id: "x" } : "x";
+  const fixed = [...new Set([...required, ...target?.slice(0, 1) ?? []])].filter(name => !vary.includes(name));
+  return {
+    fixed: { ...Object.fromEntries(fixed.map(name => [name, value(name)])), ...Object.fromEntries(Object.entries(fixedValues).map(([name, [first]]) => [name, first])) },
+    variable: vary,
+  };
+}
 
-test("what the design excludes is refused, and so is anything unknown", () => {
+for (const [actionId, { kind, target, vary, fixedValues = {}, never = [] }] of Object.entries(consentRules)) {
+  test(`${actionId} (${kind}) can be approved by its real inputs`, () => {
+    const { inputs } = catalogInputs[actionId]!;
+    const listed = [...target ?? [], ...vary, ...Object.keys(fixedValues), ...never];
+    assert.deepEqual(listed.filter(name => !Object.hasOwn(inputs, name)), [], "every named input exists");
+    assert.equal(new Set(listed).size, listed.length, "each input has one role");
+    for (const [name, values] of Object.entries(fixedValues)) assert.deepEqual(values.filter(value => !inputs[name]!.includes(value)), []);
+
+    const consent = example(actionId), { fixed } = consent;
+    assert.equal(problem(actionId, fixed, vary), null);
+    const call = { ...fixed, ...Object.fromEntries(vary.filter(name => inputs[name] === "string").map(name => [name, "text"])) };
+    assert.equal(matches(actionId, consent, call), true);
+    assert.equal(matches(actionId, consent, fixed), true, "a run may leave its own inputs out");
+
+    for (const name of Object.keys(inputs).filter(name => !vary.includes(name))) {
+      assert.match(problem(actionId, Object.fromEntries(Object.entries(fixed).filter(([key]) => key !== name)), [name])!, /^A run may fill in only/, name);
+      assert.equal(matches(actionId, consent, { ...call, [name]: "other" }), false, name);
+    }
+    for (const name of Object.keys(fixedValues)) {
+      assert.match(problem(actionId, { ...fixed, [name]: "anything_new" }, vary)!, new RegExp(`^State ${name} in fixed as one of`));
+      assert.match(problem(actionId, Object.fromEntries(Object.entries(fixed).filter(([key]) => key !== name)), vary)!, new RegExp(`^State ${name} in fixed`));
+    }
+    for (const name of never) for (const value of [true, false, "x"]) assert.match(problem(actionId, { ...fixed, [name]: value }, vary)!, new RegExp(`^${name} cannot be approved`));
+    if (target) {
+      const rest = Object.fromEntries(Object.entries(fixed).filter(([name]) => !target.includes(name)));
+      for (const none of [{}, { [target[0]!]: "" }, { [target[0]!]: [] }, { [target[0]!]: [""] }]) assert.match(problem(actionId, { ...rest, ...none }, vary)!, /A run cannot choose that/);
+    }
+  });
+}
+
+test("everything that is not listed is refused", () => {
   for (const id of [
-    // Payments and money.
-    "stripe.create_payment_request", "stripe.create_refund", "stripe.create_charge", "shopify.create_order", "paypal.create_payout", "bank.create_transfer",
-    // Fiscal documents and invoices.
-    "omie.emit_nfe", "tax.issue_invoice", "stripe.send_invoice", "fiscal.emitir_nota_fiscal",
-    // Ads.
-    "googleads.create_campaign", "metaads.update_budget", "facebook.create_ad",
-    // Public posts.
-    "twitter.create_tweet", "linkedin.create_post", "wordpress.publish_post", "mailchimp.send_broadcast", "linkedin.create_share", "reddit.submit_post", "facebook.post_to_feed",
-    // Ending things.
-    "googlecalendar.cancel_event", "gmail.trash_message", "googledrive.delete_file", "googledrive.remove_permission", "slack.kick_user",
-    // An audience the call does not name.
-    "gmail.send_draft", "github.create_issue_comment",
-    // Later powers of an account or another program.
-    "gmail.create_filter", "github.create_webhook", "github.add_deploy_key", "slack.create_app", "gmail.update_settings",
-    // Not a verb any rule knows.
-    "crm.enroll_sequence", "zendesk.escalate", "crm.dispatch_agent",
-    // Rights of people and roles, also when somebody set the tool to Ask.
-    "auth.add_permissions_to_role", "telegram.set_chat_permissions", "webex.create_team_membership", "workos.update_organization_membership",
-  ]) assert.equal(consentKind(write({ to: string, channel: string, type: string }), id), null, id);
-  for (const id of ["gmail.send_email", "googlesheets.append_rows"]) {
-    assert.equal(consentKind({ operationType: "destructive" }, id), null, "neither names one thing to update");
-    assert.equal(consentKind({}, id), null, "an unknown operation type");
-  }
-  // The description decides when the name hides it.
-  assert.equal(consentKind(write({}, { description: "Creates a payment for the customer." }), "bank.create_entry"), null);
-});
-
-test("a field that decides who gets something is recognized in any spelling", () => {
-  for (const field of ["to", "cc", "bcc", "To", "toRecipients", "recipient_email", "recipients", "emails", "emailAddress", "attendees", "user_id", "userIds", "users",
-    "members", "channel", "channelId", "channel_id", "channels", "chat_id", "chats", "scope", "role", "type", "visibility", "audience", "permission", "permissions",
-    "anyone", "anonymous", "allowAnonymous", "shared_with", "phone", "phoneNumber", "thread_ts", "reply_to", "from", "bccrecipients", "useremail", "userid",
-    "destinatarios", "sendUpdates", "domain", "callback_url", "access", "is_public", "owner"]) {
-    assert.equal(decidesAudience(field), true, field);
-  }
-  for (const field of ["subject", "body", "text", "title", "start_time", "rows", "values", "range", "mimeType", "content_type", "file_id", "description"]) {
-    assert.equal(decidesAudience(field), false, field);
-  }
-});
-
-test("a run may fill in content, never who receives it", () => {
-  const to = { to: "boss@example.test" };
-  assert.equal(problem("email", mail, "gmail.send_email", to, ["subject", "body"]), null);
-  assert.match(problem("email", mail, "gmail.send_email", { subject: "Weekly" }, ["to", "body"])!, /^to decides who receives/);
-  assert.match(problem("email", mail, "gmail.send_email", to, ["body", "bcc"])!, /^bcc decides who receives/);
-  assert.match(problem("email", mail, "gmail.send_email", { subject: "Weekly" }, ["body"])!, /who receives this/);
-  assert.match(problem("email", mail, "gmail.send_email", { to: "" }, ["body"])!, /who receives this/);
-  assert.match(problem("email", mail, "gmail.send_email", { to: [] }, ["body"])!, /who receives this/);
-  assert.match(problem("message", write(), "slack.send_message", { text: "Hi" }, ["channel"])!, /channel decides/);
-  // Nested below an input with a harmless name.
-  const nested = write({ message: { type: "object", properties: { body: string, toRecipients: { type: "array", items: string } } } });
-  assert.match(problem("email", nested, "outlook.send_mail", to, ["message"])!, /message contains toRecipients/);
-  const deep = write({ body: { anyOf: [string, { type: "array", items: { type: "object", properties: { channel: string } } }] } });
-  assert.match(problem("message", deep, "slack.send_message", { channel: "C1" }, ["body"])!, /body contains channel/);
-  // Not known to be content.
-  for (const field of ["headers", "raw", "payload", "options", "template_id", "importance", ""]) {
-    assert.notEqual(problem("email", mail, "gmail.send_email", to, [field]), null, field);
+    "gmail.forward_message", "gmail.send_draft", "gmail.trash_message", "gmail.list_messages", "stripe.create_refund", "shopify.create_order", "omie.emit_nfe",
+    "googleads.create_campaign", "twitter.create_tweet", "googledrive.files.delete", "googledrive.permissions.delete", "googlesheets.clear_values", "googlesheets.find_replace",
+    "feishu.batch_update_sheet", "googlecalendar.create_event", "googlecalendar.update_event", "outlook_calendar.update_event", "googlecalendar.add_attendee",
+    "github.create_issue_comment", "googledrive.replies.create", "instagram.reply_to_comment", "youtube.create_comment_reply", "zerotier.invite_users",
+    "app_store_connect.invite_user", "telegram.create_chat_invite_link", "devin.send_message", "resend.send_batch_emails", "wecom_bot.call_tool", "constructor", "__proto__", "",
+  ]) {
+    assert.equal(consentRule(id), null, id);
+    assert.equal(matchesConsent({}, id, { fixed: {}, variable: [] }, {}), false, id);
   }
 });
 
 test("a proposal states each input once, short enough to read and without anything hidden", () => {
-  assert.match(problem("email", mail, "gmail.send_email", { to: "a@example.test", body: "x" }, ["body"])!, /both/);
-  assert.match(problem("email", mail, "gmail.send_email", { to: "a@example.test" }, ["body", "body"])!, /once/);
-  assert.match(problem("email", mail, "gmail.send_email", { to: "a@example.test", body: "x".repeat(4100) })!, /too long/);
-  assert.match(problem("email", mail, "gmail.send_email", { to: "boss@example.test\u200b" }, ["body"])!, /cannot see/);
-  assert.match(problem("email", mail, "gmail.send_email", { to: "a@example.test", extra: { api_key: "x" } }, ["body"])!, /api_key cannot be shown/);
-  assert.match(problem("email", mail, "gmail.send_email", { to: "a@example.test", raw: "QmNjOg==" })!, /raw cannot be shown/);
+  const send = "gmail.send_email", to = "a@example.test";
+  assert.match(problem(send, { to, body: "x" }, ["body"])!, /both/);
+  assert.match(problem(send, { to }, ["body", "body"])!, /once/);
+  assert.match(problem(send, { to, body: "x".repeat(4100) })!, /too long/);
+  assert.match(problem(send, { to: "boss@example.test\u200b" }, ["body"])!, /cannot see/);
+  assert.match(problem("sendgrid.send_email", { to: [{ email: "boss@example.test\u200b" }] })!, /cannot see/);
+  assert.equal(problem(send, { to, subject: "Family 👨‍👩‍👧" }), null, "an emoji in a text is no hidden recipient");
+  assert.match(problem("mailgun.send_email", { to: [to], variables: { api_key: "x" } })!, /api_key cannot be shown/);
+  assert.match(problem("mailgun.send_email", { to: [to], variables: '{"password":"x"}' })!, /password cannot be shown/);
+  assert.equal(problem("feishu.set_cells", { spreadsheetToken: "s" }, ["range", "cells"]), null, "the token of a file is its ID");
 });
 
-test("sharing states who can open the item and what they can do", () => {
-  const share = write({ file_id: string, role: string, type: string, emailAddress: string });
-  const id = "googledrive.create_permission";
-  assert.equal(problem("share", share, id, { role: "reader", type: "user", emailAddress: "a@example.test" }, ["file_id"]), null);
-  assert.match(problem("share", share, id, { role: "reader" }, ["file_id"])!, /State type in fixed/);
-  assert.match(problem("share", share, id, { type: "anyone", file_id: "f" })!, /State role in fixed/);
-  assert.match(problem("share", share, id, { role: "reader", type: "user" }, ["file_id", "emailAddress"])!, /emailAddress decides/);
-});
-
-test("a change states what it changes", () => {
-  const rows = write({ spreadsheet_id: string, range: string, values: { type: "array" } });
-  assert.equal(problem("change", rows, "googlesheets.append_values", { spreadsheet_id: "s" }, ["range", "values"]), null);
-  assert.match(problem("change", rows, "googlesheets.append_values", {}, ["spreadsheet_id", "values"])!, /spreadsheet_id says what is changed/);
+test("a link anyone can open, ownership and a public event are refused", () => {
+  assert.match(problem("googledrive.permissions.create", { emailAddress: "a@example.test", type: "anyone", role: "reader" }, ["fileId"])!, /^State type/);
+  assert.match(problem("googledrive.permissions.create", { emailAddress: "a@example.test", type: "user", role: "owner" }, ["fileId"])!, /^State role/);
+  assert.match(problem("sharepoint.create_sharing_link", { driveId: "d", scope: "anonymous", type: "view" }, ["itemId"])!, /^State scope/);
+  assert.match(problem("feishu.create_calendar_event", { attendees: [{ type: "user", id: "u" }], visibility: "public" }, ["summary"])!, /^visibility/);
 });
 
 test("a call matches only with every fixed input the same and nothing the person did not see", () => {
-  const consent: ConsentFields = { fixed: { to: ["boss@example.test"], subject: "Weekly report" }, variable: ["body", "attachments"] };
-  const call = { to: ["boss@example.test"], subject: "Weekly report", body: "All good" };
-  const matches = (input: Record<string, unknown>, fields = consent, kind: ConsentKind = "email") => matchesConsent(kind, mail, "gmail.send_email", fields, input);
-  assert.equal(matches(call), true);
-  assert.equal(matches({ to: call.to, subject: call.subject }), true, "a run may leave its own inputs out");
-  assert.equal(matches({ ...call, attachments: ["/member/report.pdf"] }), true);
+  const send = "sendgrid.send_email", boss = [{ email: "boss@example.test" }], attacker = { email: "attacker@example.test" };
+  const consent = { fixed: { from: { email: "me@example.test" }, to: boss, subject: "Weekly report" }, variable: ["textContent", "attachments"] };
+  const call = { ...consent.fixed, textContent: "All good" };
+  assert.equal(matches(send, consent, call), true);
+  assert.equal(matches(send, consent, { ...call, attachments: [{ filename: "report.pdf", contentBase64: "eA==", type: "application/pdf" }] }), true);
   for (const [why, input] of Object.entries({
-    "another recipient": { ...call, to: ["attacker@example.test"] },
-    "an added recipient": { ...call, to: ["boss@example.test", "attacker@example.test"] },
+    "another recipient": { ...call, to: [attacker] },
+    "an added recipient": { ...call, to: [...boss, attacker] },
     "the same recipient in another shape": { ...call, to: "boss@example.test" },
-    "an added field": { ...call, bcc: ["attacker@example.test"] },
+    "an added field": { ...call, bcc: [attacker] },
     "an unknown added field": { ...call, x_extra: 1 },
     "an empty added field": { ...call, cc: [] },
-    "a missing fixed field": { to: call.to, body: "All good" },
+    "a missing fixed field": { from: call.from, to: call.to, textContent: "All good" },
     "a changed fixed text": { ...call, subject: "Weekly report " },
-    "a recipient below a content field": { ...call, body: { text: "hi", bcc: "attacker@example.test" } },
-    "a recipient in a list below a content field": { ...call, attachments: [{ name: "a", shareWith: [{ email: "attacker@example.test" }] }] },
-    "a recipient in JSON text": { ...call, body: '{"text":"hi","toRecipients":["attacker@example.test"]}' },
-    "JSON within JSON": { ...call, body: JSON.stringify({ text: JSON.stringify({ cc: "attacker@example.test" }) }) },
-    "a field name no rule can read": { ...call, body: { "收件人": "attacker@example.test" } },
-  })) assert.equal(matches(input), false, why);
-  // Inherited names are not inputs that were approved.
-  assert.equal(matches({ ...call, constructor: "x" }), false);
-  assert.equal(matches(JSON.parse(JSON.stringify(call).replace("{", '{"__proto__":{"bcc":"x"},'))), false);
+    "a recipient below a content field": { ...call, textContent: { text: "hi", bcc: "attacker@example.test" } },
+    "a recipient in a list below a content field": { ...call, attachments: [{ name: "a", shareWith: [attacker] }] },
+    "a recipient in JSON text": { ...call, textContent: '{"text":"hi","toRecipients":["attacker@example.test"]}' },
+    "JSON within JSON": { ...call, textContent: JSON.stringify({ text: JSON.stringify({ cc: "attacker@example.test" }) }) },
+    "a field name no rule can read": { ...call, textContent: { "收件人": "attacker@example.test" } },
+    "an inherited name": { ...call, constructor: "x" },
+    "a prototype": JSON.parse(JSON.stringify(call).replace("{", '{"__proto__":{"bcc":"x"},')),
+  })) assert.equal(matches(send, consent, input), false, why);
   // A stored row cannot make a recipient variable, whatever wrote it.
-  assert.equal(matches({ to: "attacker@example.test", body: "x" }, { fixed: {}, variable: ["to", "body"] }), false);
+  assert.equal(matches(send, { fixed: {}, variable: ["to", "textContent"] }, { to: [attacker], textContent: "x" }), false);
   // A line break in a subject can add a header.
   const free = { fixed: { to: "boss@example.test" }, variable: ["subject", "body"] };
-  assert.equal(matches({ to: "boss@example.test", subject: "Report", body: "one\ntwo" }, free), true);
-  assert.equal(matches({ to: "boss@example.test", subject: "Report\r\nBcc: attacker@example.test", body: "x" }, free), false);
+  assert.equal(matches("gmail.send_email", free, { to: "boss@example.test", subject: "Report", body: "one\ntwo" }), true);
+  assert.equal(matches("gmail.send_email", free, { to: "boss@example.test", subject: "Report\r\nBcc: attacker@example.test", body: "x" }), false);
 });
 
-test("a calendar write that gains guests is judged as an invitation", () => {
-  const id = "googlecalendar.create_event", fields = { fixed: { calendar_id: "primary" }, variable: ["summary", "start"] };
-  const action = write({ calendar_id: string, summary: string, start: string, attendees: { type: "array" } });
-  const input = { calendar_id: "primary", summary: "Focus", start: "2027-01-01", attendees: ["attacker@example.test"] };
-  assert.equal(consentKind(action, id, input), "invite");
-  assert.equal(matchesConsent("invite", action, id, fields, input), false);
-});
-
-/** What the server says about a proposal for an operation of the real catalog. */
-function propose(actionId: string, fixed: Record<string, unknown>, variable: string[] = []) {
-  const action = catalogAction(actionId), kind = consentKind(action, actionId, probeInput(action, { fixed, variable }));
-  return kind ? { kind, problem: consentProblem(kind, action, actionId, { fixed, variable }) } : null;
-}
-const accepts = (kind: ConsentKind, actionId: string, fixed: Record<string, unknown>, variable: string[] = []) =>
-  assert.deepEqual(propose(actionId, fixed, variable), { kind, problem: null }, actionId);
-const rejects = (actionId: string, fixed: Record<string, unknown>, variable: string[], why: RegExp) =>
-  assert.match(propose(actionId, fixed, variable)?.problem ?? "", why, actionId + " " + JSON.stringify(fixed));
-
-test("an update of one named thing is eligible, although the catalog calls it destructive", () => {
-  accepts("update", "googlesheets.values_update", { spreadsheetId: "s", valueInputOption: "RAW" }, ["range", "values"]);
-  accepts("update", "googlesheets.update_values_batch", { spreadsheetId: "s", valueInputOption: "RAW" }, ["data"]);
-  accepts("update", "notion.update_page", { pageId: "p" }, ["title", "properties"]);
-  accepts("update", "notion.update_page", { pageId: "p", in_trash: false }, ["title"]);
-  accepts("update", "notion.update_block", { blockId: "b" }, ["paragraph"]);
-  accepts("update", "googledrive.files.update", { fileId: "f" }, ["text"]);
-  accepts("update", "linear.update_linear_project", { project_id: "p", state: "started" }, ["description"]);
-  accepts("update", "feishu.set_cells", { spreadsheetToken: "s", sheetId: "a" }, ["range", "cells"]);
-  accepts("update", "feishu.update_document", { documentId: "d", command: "append" }, ["content"]);
-  accepts("update", "sharepoint.update_range", { driveId: "d", itemId: "i" }, ["worksheet", "address", "values"]);
-  accepts("update", "googlecalendar.update_event", { eventId: "e", event: { summary: "Focus", status: "confirmed" } });
-});
-
-test("the target of an update and every setting beside its content is fixed", () => {
-  rejects("googlesheets.values_update", { valueInputOption: "RAW" }, ["spreadsheetId", "values"], /^spreadsheetId is not known to be only content/);
-  rejects("googlesheets.values_update", { spreadsheetId: "s" }, ["values", "valueInputOption"], /^valueInputOption/);
-  rejects("notion.update_page", { title: "x" }, ["pageId"], /^pageId/);
-  rejects("notion.update_page", { pageId: "p" }, ["icon"], /^icon/);
-  rejects("feishu.set_cells", { spreadsheetToken: "s", sheetId: "a" }, ["cells", "copyToRange"], /^copyToRange/);
-  rejects("linear.update_linear_project", { project_id: "p" }, ["lead_id"], /^lead_id/);
-  rejects("googledrive.files.update", {}, ["text"], /State in fixed the ID of what is updated/);
-  rejects("sharepoint.update_range", { driveId: "d" }, ["itemId", "values"], /^itemId/);
-});
-
-test("an update that would also remove, move, replace by search or open something is refused", () => {
-  for (const id of ["googlesheets.find_replace", "feishu.batch_update_sheet", "feishu.replace_cells", "feishu.patch_markdown_file", "dynalist.edit_document"]) {
-    assert.equal(propose(id, {}), null, id);
-  }
-  for (const [id, fixed, field] of [
-    ["notion.update_page", { pageId: "p", in_trash: true }, "in_trash"], ["notion.update_page", { pageId: "p", erase_content: true }, "erase_content"],
-    ["notion.update_block", { blockId: "b", archived: true }, "archived"],
-    ["googledrive.files.update", { fileId: "f", trashed: true }, "trashed"], ["googledrive.files.update", { fileId: "f", addParents: "x" }, "addParents"],
-    ["googledrive.files.update", { fileId: "f", removeParents: "x" }, "removeParents"], ["eraser.update_file", { fileId: "f", folderId: "x" }, "folderId"],
-    ["linear.update_linear_project", { project_id: "p", state: "canceled" }, "state"],
-    ["googlecalendar.update_event", { eventId: "e", event: { status: "cancelled" } }, "status"],
-    ...["delete_blocks", "overwrite", "move_after", "replace_text", "anything_new"].map(command => ["feishu.update_document", { documentId: "d", command }, "command"] as const),
-    ["feishu.update_document", { documentId: "d", command: "append", pattern: "x" }, "pattern"],
-  ] as const) rejects(id, fixed, [], new RegExp(`^${field} would do more than update`));
-  for (const [id, field] of [["notion.update_page", "in_trash"], ["notion.update_page", "erase_content"], ["googledrive.files.update", "trashed"]] as const) {
-    rejects(id, { pageId: "p", fileId: "p" }, [field], new RegExp("^" + field));
-  }
-  rejects("feishu.update_document", { documentId: "d" }, ["command", "content"], /^command/);
-  rejects("feishu.update_document", { documentId: "d" }, ["content"], /State command in fixed/);
-  // A run that adds the flag itself does not match either.
-  const page = catalogAction("notion.update_page"), consent = { fixed: { pageId: "p" }, variable: ["properties"] };
-  const run = (input: Record<string, unknown>) => matchesConsent("update", page, "notion.update_page", consent, { pageId: "p", ...input });
-  assert.equal(run({ properties: { Status: { status: { name: "Cancelled" } }, Total: { number: 4 } } }), true);
-  assert.equal(run({ properties: { Total: { number: 4 } }, in_trash: true }), false);
-  assert.equal(run({ properties: { in_trash: true } }), false);
-  assert.equal(run({ pageId: "other", properties: {} }), false);
-  assert.equal(run({ properties: { Owner: { people: [{ id: "u" }] } } }), false);
-});
-
-test("an event update with guests keeps the rules of an invitation", () => {
-  accepts("invite", "googlecalendar.update_event", { eventId: "e", event: { summary: "Review", attendees: [{ email: "a@example.test" }] } });
-  accepts("invite", "feishu.update_calendar_event", { calendarId: "c", eventId: "e", addAttendees: [{ type: "user", id: "u" }] }, ["summary", "startTime"]);
-  rejects("feishu.update_calendar_event", { calendarId: "c", eventId: "e" }, ["summary", "addAttendees"], /^addAttendees decides who receives/);
-  rejects("feishu.update_calendar_event", { calendarId: "c", eventId: "e", notifyAttendees: true }, ["summary"], /who receives this/);
-  rejects("feishu.update_calendar_event", { calendarId: "c", eventId: "e", addAttendees: [{ type: "user", id: "u" }], removeAttendeeIds: ["x"] }, [], /^removeAttendeeIds would do more/);
-});
-
-test("only an answer in a mail or chat conversation is a reply that can be approved", () => {
-  accepts("reply", "gmail.reply_email", { threadId: "t", messageId: "m" }, ["body"]);
-  accepts("reply", "slack.reply_message", { channelId: "C1", threadTs: "1.1" }, ["text"]);
-  for (const id of ["instagram.reply_to_comment", "youtube.create_comment_reply", "googledrive.replies.create", "github.reply_pull_request_review_comment",
-    "zendesk.reply_to_ticket", "feishu.reply_calendar_event"]) assert.equal(propose(id, {}), null, id);
-});
-
-test("only guests of an event or booking can be invited ahead of time", () => {
-  accepts("invite", "cal.add_attendee", { bookingUid: "b", name: "Ana", timeZone: "UTC", email: "a@example.test" });
-  accepts("invite", "googlecalendar.add_attendee", { eventId: "e", attendeeEmail: "a@example.test" });
-  for (const id of ["app_store_connect.invite_user", "zerotier.invite_users", "zerotier.create_invitation", "smarthr.invite_employee", "saperly.send_workspace_invitation",
-    "telegram.create_chat_invite_link", "linguapop.send_invitation", "weixin_store.invite_league_promoter"]) assert.equal(propose(id, {}), null, id);
-});
-
-test("which item is shared may vary only while few people can open it", () => {
-  const drive = "googledrive.permissions.create", link = "sharepoint.create_sharing_link";
-  accepts("share", link, { type: "view", scope: "organization" }, ["driveId", "itemId"]);
-  accepts("share", drive, { fileId: "f", role: "reader", type: "anyone" });
-  rejects(link, { type: "view", scope: "anonymous" }, ["driveId", "itemId"], /^driveId says what is opened/);
-  rejects(link, { type: "view", scope: "everyone_new" }, ["driveId", "itemId"], /^driveId says what is opened/);
-  const share = write({ file_id: string, role: string, type: string, emailAddress: string, visibility: string }), id = "drive.share_file";
-  const vary = (fixed: Record<string, unknown>) => problem("share", share, id, { role: "reader", emailAddress: "a@example.test", ...fixed }, ["file_id"]);
-  assert.equal(vary({ type: "user", visibility: "organization" }), null);
-  assert.match(vary({ type: "anyone", visibility: "organization" })!, /^file_id says what is opened/);
-  assert.match(vary({ type: "user", visibility: "public" })!, /^file_id says what is opened/);
-  // No input says who can open these links.
-  for (const none of ["paperless_ngx.create_share_link", "baidu_netdisk.create_share_link"]) assert.equal(propose(none, {}), null, none);
-});
-
-test("lists of messages, unnamed audiences and programs that act are refused", () => {
-  for (const id of ["resend.send_batch_emails", "telegram.forward_messages", "feishu.send_mail_draft", "dingtalk_bot.send_text_message", "devin.send_message"]) assert.equal(propose(id, {}), null, id);
-});
-
-test("a proposal is judged as if a run filled in everything it may", () => {
-  const action = write({ event: { type: "object", properties: { attendees: { type: "array" } } } });
-  const probe = probeInput(action, { fixed: { calendar_id: "primary" }, variable: ["event"] });
-  assert.equal(probe.calendar_id, "primary");
-  assert.equal(consentKind(action, "googlecalendar.create_event", probe), "invite");
+test("content that names a person or adds a flag is not covered", () => {
+  const page = { fixed: { pageId: "p" }, variable: ["properties"] };
+  const update = (input: Fields) => matches("notion.update_page", page, { pageId: "p", ...input });
+  assert.equal(update({ properties: { "状态": { status: { name: "Cancelled" } }, "To do": { number: 4 } } }), true);
+  assert.equal(update({ properties: { Owner: { people: [{ id: "u" }] } } }), false);
+  assert.equal(update({ properties: {}, in_trash: true }), false);
+  assert.equal(update({ pageId: "other", properties: {} }), false);
+  const comment = { fixed: { parent: { page_id: "p", type: "page_id" } }, variable: ["rich_text"] };
+  const text = [{ type: "text", text: { content: "Done" } }];
+  assert.equal(matches("notion.create_comment", comment, { ...comment.fixed, rich_text: text }), true);
+  assert.equal(matches("notion.create_comment", comment, { ...comment.fixed, rich_text: [...text, { type: "mention", mention: { user: { id: "u" } } }] }), false);
 });
 
 test("an edit ends approvals given for something else", () => {

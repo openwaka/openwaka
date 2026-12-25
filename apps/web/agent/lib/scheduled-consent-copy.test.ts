@@ -6,13 +6,13 @@ import { consentSection, hasConsentSection, type ShownConsent } from "./schedule
 
 const account = { provider: "gmail", label: "work@example.test", scope: "personal" as const, sharedBy: null };
 const mail: ShownConsent = {
-  kind: "email", action: { operationType: "write", service: "gmail" }, actionId: "gmail.send_email", account,
+  action: { operationType: "write", service: "gmail" }, actionId: "gmail.send_email", account,
   fixed: { to: ["boss@example.test", "team@example.test"], subject: "Weekly report" }, variable: ["body", "attachments"],
 };
 const share: ShownConsent = {
-  kind: "share", action: { operationType: "write", service: "googledrive" }, actionId: "googledrive.create_permission",
+  action: { operationType: "write", service: "googledrive" }, actionId: "googledrive.permissions.create",
   account: { ...account, provider: "googledrive", label: "Team drive", scope: "team" },
-  fixed: { type: "anyone", role: "reader" }, variable: ["file_id"],
+  fixed: { type: "group", role: "reader", emailAddress: "sales@example.test" }, variable: ["fileId"],
 };
 const section = (consents: ShownConsent[], locale: Locale = "en", channel = "waka-web") => consentSection(consents, locale, channel);
 
@@ -32,10 +32,10 @@ test("every language has the whole section", () => {
   const seen = new Set<string>();
   for (const locale of LOCALES) {
     const lines = section([mail, share], locale);
-    assert.equal(lines.length, 9, locale);
+    assert.equal(lines.length, 10, locale);
     assert.ok(hasConsentSection(["Title", ...lines].join("\n")), locale);
     assert.ok(lines.some(line => line.includes("boss@example.test")));
-    assert.ok(lines.some(line => line.includes("(anyone)")) && lines.some(line => line.includes("(reader)")), "the stored value stays visible");
+    assert.ok(lines.some(line => line.includes("(group)")) && lines.some(line => line.includes("(reader)")), "the stored value stays visible");
     seen.add(lines[0]!).add(lines.at(-1)!);
   }
   assert.equal(seen.size, LOCALES.length * 2);
@@ -43,7 +43,17 @@ test("every language has the whole section", () => {
 });
 
 test("a shared file says who can open it", () => {
-  assert.deepEqual(section([share]).slice(2, 4), ["Who can open it: Anyone with the link (anyone)", "What they can do: View (reader)"]);
+  assert.deepEqual(section([share]).slice(2, 4), ["Who can open it: Everyone in the group named (group)", "What they can do: View (reader)"]);
+});
+
+test("an account that is one chat says so, and a changed page keeps the tool's name", () => {
+  const bot = { action: {}, actionId: "dingtalk_bot.send_text_message", account: { ...account, provider: "dingtalk_bot", label: "Sales group" }, fixed: {}, variable: ["content"] };
+  const lines = section([bot]);
+  assert.match(lines[1]!, / · Send a message · Sales group/);
+  assert.deepEqual(lines.slice(2), ["To: The chat this account posts to", "Waka fills in on each run: Message"]);
+  const draft = section([{ ...bot, action: { displayName: "Create Email Draft" }, actionId: "gmail.create_email_draft" }]);
+  assert.match(draft[1]!, /Create Email Draft/i);
+  assert.equal(draft.length, 3);
 });
 
 test("a teammate's account names its owner, and an unknown field keeps its own name", () => {

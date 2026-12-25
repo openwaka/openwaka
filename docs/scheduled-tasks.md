@@ -81,19 +81,23 @@ Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%2
 
 Nobody is there to approve a step during a scheduled run. `schedule_task` and `update_scheduled_task` therefore accept `actions`: up to 10 connector actions, each with an `actionId`, an `account` and `scope`, the `fixed` inputs and the names of the `variable` inputs a run fills in. The card lists them under "After you approve, this task will do the following without asking again:". One **Approve** covers them for this task and account only. Ordinary chats still ask.
 
-**What can be listed.** The server decides, not the model. [`consentKind` and `consentProblem`](../apps/web/agent/lib/scheduled-consent.ts) use an allowlist, and an action or input they do not recognize is refused with the reason.
+**What can be listed.** The server decides, not the model. [`consentRules`](../apps/web/agent/lib/scheduled-consent.ts) is the complete list of actions. For each one it names the target that must be fixed, the inputs a run may fill in, the values some inputs are limited to, and flags that are refused. Every other input is fixed exactly or left out. An action that is not in the list is refused, and still needs approval in chat or its tool set to **Auto**. Check the action's schema before adding a line.
 
-| Can be approved | Rules |
-| --- | --- |
-| Email, forward, chat message, or a reply in a mail or chat conversation | The recipients or the conversation are fixed. |
-| Adding guests to an event or booking | The guests are fixed. |
-| Sharing a file or folder | The people, role and scope are fixed. The item may vary only when the stated audience is named people, a group, or the organization. |
-| Updating one named sheet, page, document or record | The target is fixed. A run may vary only content, such as cell values, text or a title. |
-| A read or an ordinary write that is set to **Ask** | Everything that decides the target or the audience is fixed. |
+| Kind | Services | Rules |
+| --- | --- | --- |
+| Email and replies | Gmail, Outlook, SendGrid, Resend, Mailgun, Postmark, QQ, NetEase, Zoho, Feishu, Lark, IMAP mailboxes. Replies only in Gmail and Outlook. | Recipients, or the thread or message replied to, are fixed. A run writes the text and, where the service has them, attachments. |
+| Chat messages | Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk, Twilio | The chat or number is fixed, and so is the thread of a reply in Slack or Teams. For a webhook bot, the account itself is one group chat and the card says so. |
+| Sharing | Google Drive, SharePoint | People, group, domain or organization, and what they can do, are fixed. The item may vary. Links that anyone can open are not covered. |
+| Events with guests | Feishu, Lark | Guests are fixed. |
+| Updating one thing | Google Sheets, Google Drive, Excel, OneDrive, SharePoint, Notion, Feishu, Lark, Linear | The file, page or project is fixed. A run writes only content. |
+| Comments | Linear, Notion | The issue, page or discussion is fixed. |
+| Writes that ask only when set to **Ask** | Adding rows in Google Sheets, Gmail drafts, new Linear issues | The spreadsheet or team is fixed. |
+
+A varying attachment, property or cell that names a person or recipient is refused during the run.
 
 When someone set a tool to **Ask** explicitly, only a person who manages the account can approve it here.
 
-- **Never.** Deleting, clearing, moving, cancelling, payments, ad spending, invoices and other fiscal documents, public posts and replies, memberships and roles, search and replace across a file, batches, custom APIs, MCP tools, and the ads and social tools. A flag such as `in_trash` or a delete command in an otherwise allowed update is refused too.
+- **Not listed on purpose.** Forwarding, other invitations, deleting, moving, cancelling, payments, ad spending, invoices, public posts, memberships and roles, batches, custom APIs, MCP tools, and the ads and social tools. Google and Outlook calendar events are left out because their whole event is one input.
 - **Left off the card.** An action that already runs without asking needs no approval. One set to **Off** is refused.
 - **Accounts.** A personal task uses its creator's accounts, a team task only team accounts.
 - **Where.** A verified internal chat. Goals, [event handlers](#event-handlers), requests in Google comments, Slack Connect and other external rooms have no such approvals.

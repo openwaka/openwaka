@@ -17,10 +17,12 @@ Nobody is there to approve a step while a [scheduled automation](scheduled-tasks
 
 You can approve:
 
-- Sending or forwarding an email or a chat message, or replying in a mail or chat conversation, to recipients named on the card.
-- Adding named guests to a calendar event or booking.
-- Sharing a file or folder with the people named on the card. A different file on each run is possible only for named people or your organization, not for a link anyone can open.
-- Updating the content of one named sheet, page, document or record.
+- Emails to the recipients on the card, for example from Gmail or Outlook, and replies in one Gmail or Outlook conversation.
+- Messages to one chat or number in Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk or Twilio.
+- Sharing Google Drive or SharePoint files with named people, a group or your organization. The file may differ on each run. Links anyone can open are not possible.
+- New content in one Google Sheets, Excel, OneDrive, SharePoint or Google Drive file, one Notion page, one Feishu or Lark document or sheet, or one Linear project description.
+- Comments on one Linear issue or Notion page, and Feishu or Lark events with fixed guests.
+- Adding rows in Google Sheets, Gmail drafts and new Linear issues, if those tools are set to **Ask**.
 
 Your approval counts for this automation and this account only. In chat, Waka still asks as usual.
 
@@ -39,7 +41,7 @@ Your approval counts for this automation and this account only. In chat, Waka st
 
 ## Limits and boundaries
 
-- Never in advance: deleting, clearing, moving or cancelling, payments, ad spending, invoices, public posts and replies, members and roles, several items at once, [custom APIs](custom-integrations.md), [custom MCP tools](custom-mcp-servers.md), and ad or social media tools.
+- Every other action still needs approval in chat, or its tool set to **Auto** where that is possible. This includes forwarding, Google and Outlook calendar invitations, deleting, moving, payments, ad spending, invoices, public posts, several items at once, [custom APIs](custom-integrations.md), [custom MCP tools](custom-mcp-servers.md), and ad or social media tools.
 - Up to 10 steps per automation. Recipients and the item to change stay fixed.
 - A step that is not on the list, or differs from it, is still skipped. Waka names it in its report, and you can ask for it in chat.
 - These end an approval: changing the instruction or who can see the automation, someone else changing its schedule or destination, and cancelling. When you change the instruction in chat, Waka can list the steps again on the new card. A copy starts without approvals.

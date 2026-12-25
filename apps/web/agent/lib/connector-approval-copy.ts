@@ -11,7 +11,7 @@ type Item = { actionId: string; input?: Record<string, unknown> };
 type CatalogAction = Record<string, unknown>;
 type Words = Record<Locale, string>;
 
-export const actionNames = {
+export const actions = {
   read: { en: "Run this lookup", zh: "执行这项查询", "pt-BR": "Fazer esta consulta", de: "Diese Abfrage ausführen" },
   draft: { en: "Send this draft", zh: "发送这份草稿", "pt-BR": "Enviar este rascunho", de: "Diesen Entwurf senden" },
   email: { en: "Send an email", zh: "发送邮件", "pt-BR": "Enviar um e-mail", de: "E-Mail senden" },
@@ -28,13 +28,13 @@ export const actionNames = {
   change: { en: "Make this change", zh: "执行这项更改", "pt-BR": "Fazer esta alteração", de: "Diese Änderung vornehmen" },
 } satisfies Record<string, Words>;
 
-export type Kind = keyof typeof actionNames;
+type Kind = keyof typeof actions;
 function words(key: string) {
   return key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_.:/-]+/g, " ").trim().toLowerCase();
 }
 
 // Only use catalog labels to recognize a known operation. Never put a provider's action ID on the card.
-export function actionKind(id: string, action?: CatalogAction): Kind {
+function actionKind(id: string, action?: CatalogAction): Kind {
   if (action?.operationType === "read") return "read";
   if (sendsDraft(action ?? {}, id)) return "draft";
   const operation = id.includes(".") ? id.slice(id.indexOf(".") + 1) : id;
@@ -87,8 +87,8 @@ const textField = /^(?:text|body|content|message|description|html|plain text|bod
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 export const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
 /** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
-export const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
-export const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
+const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
+const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
 
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();
@@ -168,7 +168,7 @@ const SHOWN_ROWS = 3;
 /** Shorter values may name the place an action changes, so they stay complete. */
 const LONG = 200;
 /** Who gets it and which cells change. "Email body" and the like are content. */
-export const people = /\b(?:to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|members?|users?|people|e ?mails?|phones?|channels?|chats?|groups?|teams?|rooms?|targets?|destinations?|audiences?|assignees?|reviewers?|permissions?|collaborators?|subscribers?|ranges?)\b(?!.*\b(?:text|body|content|message|html|description|notes?)$)/;
+const people = /\b(?:to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|members?|users?|people|e ?mails?|phones?|channels?|chats?|groups?|teams?|rooms?|targets?|destinations?|audiences?|assignees?|reviewers?|permissions?|collaborators?|subscribers?|ranges?)\b(?!.*\b(?:text|body|content|message|html|description|notes?)$)/;
 /** Single values that name what is changed. */
 const place = /\b(?:ids?|names?|title|subject|urls?|uri|links?|path|address|location|file|folder|sheet)\b/;
 /** Entries that name the things an action touches, such as the files to move or the records to update. */
@@ -345,7 +345,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
   const prompt = fitPreview(limits[channel] ?? 1024, excerpt => {
     const short = slack && excerpt !== Infinity ? shorten(item, kind, excerpt) : null;
     const { to, subject, body, extra } = fields(short ? { ...item, input: short.input } : item, locale, short ? Infinity : excerpt, web, channel === "waka-teams");
-    const verb = actionNames[kind][locale];
+    const verb = actions[kind][locale];
     const targeted = ["email", "draft", "message", "invite", "reply", "forward"].includes(kind) && to;
     const heading = locale === "de"
       ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
@@ -463,7 +463,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
       if (!parts.length && !message && !shared) throw new Error("Each batch item needs a visible destination or content.");
       if (!emails && !files) parts.unshift(input.channelService && kinds[i] === "change"
         ? displayText(connectorToolName(catalog?.get(item.actionId), item.actionId), web)
-        : actionNames[kinds[i]!][locale]);
+        : actions[kinds[i]!][locale]);
       return (web ? "- " : "• ") + parts.join(" — ") + message;
     });
     const prompt = header + (web ? "\n\n" : "\n") + rows.join("\n") +

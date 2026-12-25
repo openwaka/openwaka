@@ -18,13 +18,13 @@ import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
-const send = "gmail.send_email", list = "gmail.list_messages", add = "gmail.add_label", trash = "gmail.trash_message", draft = "gmail.send_draft";
+const send = "gmail.send_email", list = "gmail.list_messages", add = "gmail.create_email_draft", trash = "gmail.trash_message", draft = "gmail.send_draft";
 const object = (names: string[]) => ({ type: "object", properties: Object.fromEntries(names.map(name => [name, {}])), additionalProperties: false });
 const catalog = [
   { actionId: send, service: "gmail", operationType: "write", displayName: "Send email", inputSchema: object(["to", "cc", "subject", "body"]) },
   { actionId: draft, service: "gmail", operationType: "write", displayName: "Send draft", inputSchema: object(["id"]) },
   { actionId: list, service: "gmail", operationType: "read", inputSchema: object(["query"]) },
-  { actionId: add, service: "gmail", operationType: "write", description: "Adds a label to a message", inputSchema: object(["id", "label"]) },
+  { actionId: add, service: "gmail", operationType: "write", displayName: "Create email draft", inputSchema: object(["to", "body"]) },
   { actionId: trash, service: "gmail", operationType: "destructive", inputSchema: object(["id"]) },
 ];
 const report = { actionId: send, fixed: { to: "boss@example.test", subject: "Weekly report" }, variable: ["body"] };
@@ -145,8 +145,8 @@ test("the server refuses what cannot be approved ahead of time and says why", as
   const denial = async (...actions: unknown[]) => (await s.create(actions)).denial();
   assert.match(await denial({ actionId: trash, fixed: { id: "1" }, variable: [] }), /trash_message cannot be approved ahead of time/);
   assert.match(await denial({ actionId: draft, fixed: { id: "1" }, variable: [] }), /send_draft cannot be approved ahead of time/);
-  assert.match(await denial({ ...report, fixed: { subject: "Weekly report" }, variable: ["to", "body"] }), /to decides who receives/);
-  assert.match(await denial({ ...report, variable: ["body", "cc"] }), /cc decides who receives/);
+  assert.match(await denial({ ...report, fixed: { subject: "Weekly report" }, variable: ["to", "body"] }), /A run may fill in only.*Put to in fixed/);
+  assert.match(await denial({ ...report, variable: ["body", "cc"] }), /Put cc in fixed/);
   assert.match(await denial({ ...report, variable: ["body", "nonsense"] }), /Accepted fields: to, cc, subject, body/);
   assert.match(await denial(report, { actionId: trash, fixed: { id: "1" }, variable: [] }), /trash_message/, "one bad action refuses the call");
   assert.match(await denial(...Array.from({ length: 11 }, () => report)), /Invalid tool arguments/);
@@ -172,7 +172,7 @@ test("a tool a person set to Ask is approved only by someone who manages the acc
   assert.match(await (await s.create([report])).approve(), heading);
   // An ordinary write that somebody set to Ask is eligible too.
   await s.policy(id, add, "ask");
-  assert.match(await (await s.create([{ actionId: add, fixed: { id: "1" }, variable: ["label"] }])).approve(), /Add label/i);
+  assert.match(await (await s.create([{ actionId: add, fixed: {}, variable: ["body"] }])).approve(), /Create email draft/i);
 });
 
 test("a team task covers team accounts only", async t => {

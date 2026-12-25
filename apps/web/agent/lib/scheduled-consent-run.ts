@@ -1,7 +1,7 @@
 import { db, listConnectionAccounts, readConnectionToolPolicy, type ConnectionAccount } from "@waka/db";
 
 import { managesTeamAccount } from "../../lib/api/org-role";
-import { consentKind, matchesConsent } from "./scheduled-consent";
+import { matchesConsent } from "./scheduled-consent";
 import { taskConsents, type TaskConsent } from "./scheduled-consent-store";
 import { liveScheduledTask } from "./scheduled-task-row";
 import type { MemberAuth } from "./tool-support";
@@ -37,13 +37,11 @@ export async function approvedForTask(auth: MemberAuth, { action, actionId, rawI
   if (account?.status !== "active") return false;
   const task = await consentingTask(auth);
   if (!task || (task.visibility === "org" && account.scope !== "team")) return false;
-  const kind = consentKind(action, actionId, input);
-  if (!kind) return false;
   for (const consent of await taskConsents.read(task.id)) {
     if (consent.connectionId !== account.id || consent.connectedAccountId !== account.connectedAccountId || consent.actionId !== actionId) continue;
     // A personal task runs with its creator's accounts, so nobody else can approve for it.
     if (task.visibility === "personal" && consent.approvedByUserId !== task.createdByUserId) continue;
-    if (matchesConsent(kind, action, actionId, consent, input) && await approverMayUse(consent, task.organizationId, account, [actionId, rawId])) return true;
+    if (matchesConsent(action, actionId, consent, input) && await approverMayUse(consent, task.organizationId, account, [actionId, rawId])) return true;
   }
   return false;
 }

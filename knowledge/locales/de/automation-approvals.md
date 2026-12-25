@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Schritte einer Automatisierung vorab freigeben
 summary: Einmal freigeben, dann sendet, teilt oder aktualisiert eine geplante Automatisierung bei jedem Lauf. Was vorab möglich ist, was nicht und was die Freigabe beendet.
-source: 012580455952
+source: c24978985a7e
 ---
 
 ## Überblick
@@ -11,10 +11,12 @@ Während eine [geplante Automatisierung](scheduled-tasks.md) läuft, ist niemand
 
 Freigeben können Sie:
 
-- Eine E-Mail oder Chatnachricht an die auf der Karte genannten Empfänger senden oder weiterleiten oder in einer Mail- oder Chatunterhaltung antworten.
-- Genannte Gäste zu einem Kalendertermin oder einer Buchung hinzufügen.
-- Eine Datei oder einen Ordner mit den auf der Karte genannten Personen teilen. Eine andere Datei je Lauf ist nur bei genannten Personen oder Ihrer Organisation möglich, nicht bei einem Link, den alle öffnen können.
-- Den Inhalt einer bestimmten Tabelle, Seite, Datei oder eines bestimmten Eintrags aktualisieren.
+- E-Mails an die Empfänger auf der Karte, zum Beispiel über Gmail oder Outlook, und Antworten in einer Gmail- oder Outlook-Unterhaltung.
+- Nachrichten an einen Chat oder eine Nummer in Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk oder Twilio.
+- Dateien aus Google Drive oder SharePoint mit genannten Personen, einer Gruppe oder Ihrer Organisation teilen. Die Datei darf je Lauf eine andere sein. Links, die alle öffnen können, sind nicht möglich.
+- Neuer Inhalt in einer Datei in Google Sheets, Excel, OneDrive, SharePoint oder Google Drive, einer Notion-Seite, einem Dokument oder einer Tabelle in Feishu oder Lark oder einer Linear-Projektbeschreibung.
+- Kommentare zu einem Linear-Ticket oder einer Notion-Seite sowie Termine in Feishu oder Lark mit festen Gästen.
+- Zeilen in Google Sheets hinzufügen, Gmail-Entwürfe und neue Linear-Tickets, wenn diese Tools auf **Fragen** stehen.
 
 Die Freigabe gilt nur für diese Automatisierung und dieses Konto. Im Chat fragt Waka weiterhin nach.
 
@@ -33,7 +35,7 @@ Die Freigabe gilt nur für diese Automatisierung und dieses Konto. Im Chat fragt
 
 ## Grenzen
 
-- Nie vorab: löschen, leeren, verschieben oder absagen, Zahlungen, Werbeausgaben, Rechnungen, öffentliche Beiträge und Antworten, Mitglieder und Rollen, mehrere Elemente auf einmal, [eigene APIs](custom-integrations.md), [eigene MCP-Tools](custom-mcp-servers.md) sowie Werbe- und Social-Media-Tools.
+- Jede andere Aktion braucht weiterhin eine Freigabe im Chat oder, wo möglich, ein Tool auf **Auto**. Dazu gehören Weiterleiten, Einladungen in Google Kalender und Outlook, Löschen, Verschieben, Zahlungen, Werbeausgaben, Rechnungen, öffentliche Beiträge, mehrere Elemente auf einmal, [eigene APIs](custom-integrations.md), [eigene MCP-Tools](custom-mcp-servers.md) sowie Werbe- und Social-Media-Tools.
 - Bis zu 10 Schritte pro Automatisierung. Empfänger und das zu ändernde Element bleiben fest.
 - Ein Schritt, der nicht auf der Liste steht oder davon abweicht, wird weiterhin übersprungen. Waka nennt ihn im Ergebnis, und Sie können ihn im Chat anfordern.
 - Diese Änderungen beenden eine Freigabe: eine neue Anweisung oder Sichtbarkeit, ein neuer Zeitplan oder ein neues Ziel durch eine andere Person und das Abbrechen. Ändern Sie die Anweisung im Chat, kann Waka die Schritte auf der neuen Karte wieder aufführen. Eine Kopie beginnt ohne Freigaben.

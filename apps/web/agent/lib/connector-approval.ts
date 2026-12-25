@@ -56,7 +56,7 @@ const outgoingWriteVerb = /^(?:sends?|resends?|forwards?|repl(?:y|ies)|publish(?
 const overwritesContent = /^overwrites? (?:(?:an?|the|existing) )*(?:cells?|(?:\w+ ){0,2}files?)\b/;
 const postDraftOrTemplate = /^posts? (?:(?:create|save|update) )?(?:an? |the )?(?:new )?(?:(?:email|message|post|comment) )?(?:draft|template)s?$/;
 
-export function eventHasInvitees(input: Record<string, unknown>) {
+function eventHasInvitees(input: Record<string, unknown>) {
   // Set iteration also visits newly added containers, once per object even for cyclic inputs.
   const pending = new Set<object>([input]);
   for (const fields of pending) {
@@ -88,22 +88,12 @@ export function eventHasInvitees(input: Record<string, unknown>) {
  * calendar write only becomes an invitation when it has recipients or requests notifications. Reads and ordinary
  * internal writes (including drafts) use the normal path. */
 export function connectorNeedsApproval(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
-  return action.operationType === "destructive" || overwritesExistingContent(action) || outgoingConnectorAction(action, actionId, input);
+  return action.operationType === "destructive" ||
+    action.operationType === "write" && overwritesContent.test(words(action.description)) ||
+    outgoingConnectorAction(action, actionId, input);
 }
 
-export function overwritesExistingContent(action: Record<string, unknown>) {
-  return action.operationType === "write" && overwritesContent.test(words(action.description));
-}
-
-export function issuesFiscalDocument(action: Record<string, unknown>, actionId: string) {
-  return operationLabels(action, actionId).some(label => fiscalIssuance.some(pattern => pattern.test(label)));
-}
-
-export function changesEvent(action: Record<string, unknown>, actionId: string) {
-  return operationLabels(action, actionId).some(label => eventLabel.test(label));
-}
-
-export function operationLabels(action: Record<string, unknown>, actionId: string) {
+function operationLabels(action: Record<string, unknown>, actionId: string) {
   const labels = [words(action.name), words(action.displayName), words(action.description)];
   const servicePrefix = words(action.service) + " ";
   for (const id of new Set([actionId, action.actionId])) {
@@ -120,7 +110,6 @@ export function operationLabels(action: Record<string, unknown>, actionId: strin
   return labels;
 }
 
-const eventLabel = /\b(?:calendar events?|events?|meetings?)\b/;
 const sendDraft = /^(?:sends? (?:(?:an?|the|saved|email) )*drafts?\b|(?:users )?drafts? send$)/;
 
 export function sendsDraft(action: Record<string, unknown>, actionId: string) {
@@ -133,5 +122,5 @@ export function outgoingConnectorAction(action: Record<string, unknown>, actionI
   if (labels.some(label => sendDraft.test(label))) return true;
   if (action.operationType === "write" && labels.some(label => outgoingWriteVerb.test(label) && !postDraftOrTemplate.test(label))) return true;
   if (labels.some(label => outgoing.some(pattern => pattern.test(label)))) return true;
-  return labels.some(label => eventLabel.test(label)) && eventHasInvitees(input);
+  return labels.some(label => /\b(?:calendar events?|events?|meetings?)\b/.test(label)) && eventHasInvitees(input);
 }

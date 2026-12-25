@@ -875,7 +875,7 @@ describe("approval-ux channel card rendering", () => {
 
   it("shows the actions a scheduled task may take in full and as plain text", () => {
     const actions = consentSection([{
-      kind: "email", action: {}, actionId: "gmail.send_email", account: { provider: "gmail", label: "work@example.test", scope: "personal", sharedBy: null },
+      action: {}, actionId: "gmail.send_email", account: { provider: "gmail", label: "work@example.test", scope: "personal", sharedBy: null },
       fixed: { to: "boss@example.test", subject: "Report <!channel>" }, variable: ["body"],
     }], "en", "waka-slack");
     const prompt = ["Schedule Weekly report?", "Every Mon 09:00", "x".repeat(2000), "y".repeat(1500), ...actions].join("\n");

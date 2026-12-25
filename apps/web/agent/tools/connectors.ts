@@ -45,7 +45,7 @@ import { isGoalWake } from "../lib/goal-auth";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
-import { consentKind, consentProblem, probeInput, type ConsentFields, type ConsentKind } from "../lib/scheduled-consent";
+import { consentProblem, consentRule, type ConsentFields } from "../lib/scheduled-consent";
 import { approvedForTask } from "../lib/scheduled-consent-run";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
@@ -285,7 +285,7 @@ export const taskAction = z.object({
 }).strict();
 
 export type ReviewedTaskAction = {
-  consent: TaskConsent; kind: ConsentKind; action: Record<string, unknown>; account: ConnectionAccount;
+  consent: TaskConsent; action: Record<string, unknown>; account: ConnectionAccount;
   /** What the person approves besides the consent itself. A change before the click asks again. */
   policy: ToolPolicyMode | null;
 };
@@ -697,22 +697,22 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       if (audience === "external-team" || audience === "event-source") throw new Error("Actions for a task can only be approved in an internal chat.");
       const { action, provider } = await getAction(actionId, signal);
       const fields: ConsentFields = { fixed: connectorInput(action, proposal.fixed), variable: proposal.variable };
-      const probe = { actionId, account: proposal.account, scope, input: probeInput(action, fields) };
+      // An input that a run fills in counts as given, so a call that could ask is never taken for one that runs without asking.
+      const probe = { actionId, account: proposal.account, scope, input: { ...fields.fixed, ...Object.fromEntries(fields.variable.map(name => [name, "all"])) } };
       const account = await resolveActionAccount(auth, probe, provider, audience, action.operationType);
       if (account?.status !== "active" || !account.connectedAccountId) throw new Error(`No working ${provider} account is available for ${actionId}. Ask the person to connect one first, then create or change the task.`);
       const id = canonicalId(action, actionId);
       if (!await needsActionApproval(account, action, probe)) continue;
-      const kind = consentKind(action, id, probe.input);
-      if (!kind) throw new Error(`${actionId} cannot be approved ahead of time for a task. Remove it from actions and tell the person that this step needs them in chat each time.`);
-      const problem = connectorInputProblem(action, { ...fields.fixed, ...Object.fromEntries(fields.variable.map(name => [name, null])) })
-        ?? consentProblem(kind, action, id, fields);
+      const rule = consentRule(id);
+      if (!rule) throw new Error(`${actionId} cannot be approved ahead of time for a task. Remove it from actions and tell the person that this step needs them in chat each time.`);
+      const problem = connectorInputProblem(action, probe.input) ?? consentProblem(rule, fields);
       if (problem) throw new Error(`${actionId}: ${problem}`);
       const policy = await readConnectionToolPolicy(account.id, [id, actionId]);
       if (policy === "ask" && !await managesAccount(auth, account)) {
         throw new Error(`${actionId} is set to always ask on this account, so only someone who manages the account can approve it for a task. Remove it from actions and tell the person.`);
       }
       const consent = { ...fields, connectionId: account.id, connectedAccountId: account.connectedAccountId, actionId: id, approvedByUserId: userId };
-      reviewed.set(stableJson(consent), { consent, kind, action, account, policy });
+      reviewed.set(stableJson(consent), { consent, action, account, policy });
     }
     return [...reviewed.values()];
   }
@@ -728,8 +728,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const policy = await readConnectionToolPolicy(account.id, consent.actionId);
       if (policy === "off" || (policy === "ask" && !await managesAccount(auth, account))) continue;
       const { action } = await getAction(consent.actionId, signal);
-      const kind = consentKind(action, consent.actionId, probeInput(action, consent));
-      if (kind && !consentProblem(kind, action, consent.actionId, consent)) kept.push({ consent, kind, action, account, policy });
+      const rule = consentRule(consent.actionId);
+      if (rule && !consentProblem(rule, consent)) kept.push({ consent, action, account, policy });
     }
     return kept;
   }

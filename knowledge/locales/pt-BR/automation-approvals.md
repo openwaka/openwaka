@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Aprovar etapas de uma automação com antecedência
 summary: Aprove uma vez e a automação por horário envia, compartilha ou atualiza algo em cada execução. O que dá para aprovar antes, o que não dá e o que encerra a aprovação.
-source: 012580455952
+source: c24978985a7e
 ---
 
 ## O que faz
@@ -11,10 +11,12 @@ Ninguém está presente para aprovar uma etapa quando uma [automação por horá
 
 Você pode aprovar:
 
-- Enviar ou encaminhar um e-mail ou uma mensagem de chat, ou responder em uma conversa de e-mail ou chat, para os destinatários indicados no cartão.
-- Adicionar convidados indicados a um evento da agenda ou a uma reserva.
-- Compartilhar um arquivo ou uma pasta com as pessoas indicadas no cartão. O arquivo só pode mudar a cada execução quando o acesso é de pessoas indicadas ou da sua organização, não com um link que qualquer pessoa abre.
-- Atualizar o conteúdo de uma planilha, página, documento ou registro específico.
+- E-mails para os destinatários do cartão, por exemplo pelo Gmail ou Outlook, e respostas em uma conversa do Gmail ou Outlook.
+- Mensagens para um chat ou número no Slack, Microsoft Teams, Telegram, WhatsApp, Feishu, Lark, WeCom, DingTalk ou Twilio.
+- Compartilhar arquivos do Google Drive ou SharePoint com pessoas indicadas, um grupo ou sua organização. O arquivo pode mudar a cada execução. Links que qualquer pessoa abre não são possíveis.
+- Novo conteúdo em um arquivo do Google Sheets, Excel, OneDrive, SharePoint ou Google Drive, uma página do Notion, um documento ou planilha do Feishu ou Lark, ou a descrição de um projeto do Linear.
+- Comentários em uma tarefa do Linear ou página do Notion, e eventos do Feishu ou Lark com convidados fixos.
+- Adicionar linhas no Google Sheets, rascunhos do Gmail e novas tarefas no Linear, se essas ferramentas estiverem em **Perguntar**.
 
 A aprovação vale só para esta automação e esta conta. No chat, a Waka continua perguntando.
 
@@ -33,7 +35,7 @@ A aprovação vale só para esta automação e esta conta. No chat, a Waka conti
 
 ## Limites
 
-- Nunca com antecedência: excluir, limpar, mover ou cancelar, pagamentos, gastos com anúncios, notas fiscais, publicações e respostas públicas, membros e funções, vários itens de uma vez, [APIs personalizadas](custom-integrations.md), [ferramentas MCP personalizadas](custom-mcp-servers.md) e ferramentas de anúncios ou redes sociais.
+- Qualquer outra ação ainda precisa de aprovação no chat, ou da ferramenta em **Auto** quando isso é possível. Isso inclui encaminhar, convites do Google Agenda e do Outlook, excluir, mover, pagamentos, gastos com anúncios, notas fiscais, publicações, vários itens de uma vez, [APIs personalizadas](custom-integrations.md), [ferramentas MCP personalizadas](custom-mcp-servers.md) e ferramentas de anúncios ou redes sociais.
 - Até 10 etapas por automação. Os destinatários e o item a alterar ficam fixos.
 - Uma etapa fora da lista, ou diferente dela, continua sendo pulada. A Waka avisa no resultado, e você pode pedi-la no chat.
 - Encerram a aprovação: mudar a instrução ou quem pode ver a automação, outra pessoa mudar o horário ou o destino, e cancelar. Quando você muda a instrução no chat, a Waka pode listar as etapas de novo no novo cartão. Uma cópia começa sem aprovações.

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { appBaseURL } from "../../lib/auth/origin";
 import { acceptLanguageLocale, emailLocale } from "../../lib/locale";
+import { withOrg } from "../../lib/org-link";
 import { decisionProblem, SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
 import { decideSkill, pendingSkillDraft, skillCards } from "./skill-review";
 import { teamsSettledSkillCard, teamsSkillCard } from "./skill-review-cards";
@@ -17,12 +18,12 @@ const submission = z.object({
 });
 
 /** Without its saved record (it expired or was never saved), a card cannot be matched to an admin. Point the person to the page instead. */
-async function sayExpired(activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle, tenantId: string) {
+async function sayExpired(activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle, tenantId: string, organizationId: string) {
   if (!await teamsSender(activity, target, tenantId)) return;
   const { locale } = activity.raw;
   const copy = SKILL_REVIEW_COPY[acceptLanguageLocale(typeof locale === "string" ? locale : null) ?? "en"];
   const base = appBaseURL()?.replace(/\/+$/, "");
-  await target.sendActivity({ textFormat: "markdown", text: base ? `${copy.expired}\n\n[${copy.open}](${base}/skills)` : copy.expired })
+  await target.sendActivity({ textFormat: "markdown", text: base ? `${copy.expired}\n\n[${copy.open}](${base}${withOrg("/skills", organizationId)})` : copy.expired })
     .catch(() => console.warn("Could not answer an old Teams skill card"));
 }
 
@@ -38,7 +39,7 @@ export async function submitTeamsSkill(
   if (!link) return true;
   const card = (await skillCards(data.wakaSkill)).find(item => item.platform === "teams" && item.tenantId === tenantId && item.conversationId === conversation.id);
   if (!card) {
-    await sayExpired(activity, target, tenantId);
+    await sayExpired(activity, target, tenantId, link.organizationId);
     return true;
   }
   if (!await currentTeamsSender(activity, target, { teamsTenantId: tenantId, teamsConnectionId: link.id, userId: card.userId })) return true;
@@ -55,7 +56,7 @@ export async function submitTeamsSkill(
     if (result.error === "forbidden" || result.error === "not_found") await target.sendActivity(copy.adminOnly).catch(() => undefined);
     else {
       const draft = await pendingSkillDraft(actor, data.wakaSkill);
-      if (draft) await refresh(teamsSkillCard(draft, locale, result.error === "reason_invalid" ? copy.reason : decisionProblem(result.error, locale)));
+      if (draft) await refresh(teamsSkillCard(draft, actor.organizationId, locale, result.error === "reason_invalid" ? copy.reason : decisionProblem(result.error, locale)));
     }
   }
   return true;

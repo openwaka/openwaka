@@ -115,6 +115,8 @@ type ChatConnectRead = {
   link: ConnectLink;
   summary: ChatConnectSummary;
   adminRequired: boolean;
+  /** The person the link is for is no admin of the team, so no sign-in opens it. */
+  notForAdmin: boolean;
   signInRequired: boolean;
   signedInAsOther: boolean;
 };
@@ -173,8 +175,9 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   const adminRequired = link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
   // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
   const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
-  const signedInAsOther = signInRequired && Boolean(sessionUserId);
-  return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther };
+  const notForAdmin = adminRequired && !isOrgAdminRole(summary.actor.role);
+  const signedInAsOther = (adminRequired || signInRequired) && Boolean(sessionUserId) && sessionUserId !== link.userId;
+  return { ok: true, link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther };
 }
 
 /**

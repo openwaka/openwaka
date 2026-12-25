@@ -177,6 +177,8 @@ test("every admin is asked where they are, and publishing in Slack settles every
   assert.match(card, /SKILL\.md, line 6: li…@acme\.co/);
   assert.match(card, /Ask li\.lei@acme\.co first/);
   assert.match(textOf(w.teamsCard()), /Lin hat einen Skill/);
+  const page = `https://waka.example.test/skills/weekly-report?submission=${id}&org=${w.orgId}`;
+  for (const sent of [w.slackCard(), w.teamsCard()]) assert.ok(textOf(sent).includes(page), "the card opens the draft in its own team");
 
   await w.click("waka_skill_file");
   assert.deepEqual(w.slackCalls.filter(call => call.operation.startsWith("views.")).map(call => call.operation), ["views.open", "views.update"]);
@@ -258,7 +260,7 @@ test("a Teams card whose saved record is gone sends the admin to the Skills page
   assert.equal(await w.answerTeams(publish.data, { raw: { channelId: "msteams", locale: "de-DE" } }), true);
   const { operation, body } = w.teamsCalls.at(-1)!;
   assert.equal(operation, "POST ");
-  assert.equal(body.text, `${SKILL_REVIEW_COPY.de.expired}\n\n[In Skills öffnen](https://waka.example.test/skills)`);
+  assert.equal(body.text, `${SKILL_REVIEW_COPY.de.expired}\n\n[In Skills öffnen](https://waka.example.test/skills?org=${w.orgId})`);
   assert.equal((await w.status(id)).status, "pending");
   await w.click("waka_skill_publish");
   assert.equal((await w.status(id)).status, "published");

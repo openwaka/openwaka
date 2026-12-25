@@ -13,9 +13,11 @@ import {
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
+  DOC_OPENED_PREFIX,
   eveMemoryObjectKey,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  QUIET_TASK_PREFIX,
   USAGE_ALERT_PREFIX,
   withDeletionLock,
 } from "./deletion";
@@ -133,6 +135,17 @@ describe("packages/db deletion primitives", () => {
       }).returning();
       await db.insert(tables.connectionMemberAccess).values({ connectionId: sharedAccount!.id, organizationId: orgA, memberId: memberSlackExclusive });
       const checkWeb = await seedWebState(memberAdmin);
+      const quiet = [];
+      for (const [organizationId, userId] of [[orgA, adminUser], [orgB, sharedSlackUser]] as const) {
+        const [task] = await db.insert(tables.reminder).values({
+          organizationId, createdByUserId: userId, title: "Digest", instruction: "Report", timeZone: "UTC", visibility: "org",
+          kind: "weekly", minuteOfDay: 540, weekdays: [1, 2], status: "active", nextRunAt: new Date(),
+        }).returning({ id: tables.reminder.id });
+        const doc = randomUUID();
+        await db.insert(tables.doc).values({ id: doc, organizationId, createdByUserId: userId, title: "Report" });
+        await db.insert(tables.chatStateCache).values([[QUIET_TASK_PREFIX, task!.id], [DOC_OPENED_PREFIX, doc]].map(([keyPrefix, cacheKey]) => ({ keyPrefix: keyPrefix!, cacheKey: cacheKey!, value: "" })));
+        quiet.push(task!.id, doc);
+      }
 
       // Seed org files, keep-org files, and Eve memory objects across all 4 slots.
       await putText(`${orgA}/team/workspace/report.txt`, "org file");
@@ -187,6 +200,8 @@ describe("packages/db deletion primitives", () => {
       assert.deepEqual(routines, [{ organizationId: orgB }]);
       const alerts = await db.query.chatStateCache.findMany({ where: { keyPrefix: USAGE_ALERT_PREFIX }, columns: { cacheKey: true } });
       assert.deepEqual(alerts, [{ cacheKey: orgB + ":period:70" }]);
+      const left = await db.query.chatStateCache.findMany({ where: { cacheKey: { in: quiet } }, columns: { cacheKey: true } });
+      assert.deepEqual(new Set(left.map(row => row.cacheKey)), new Set(quiet.slice(2)));
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, exclusiveSlackUser)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);

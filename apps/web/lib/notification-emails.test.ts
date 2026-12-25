@@ -28,6 +28,7 @@ const NOTICES: Notice[] = [
   { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "top_up" },
   ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: "/goals/g1" })),
   { kind: "task_failed", task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
+  { kind: "task_unread", task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
   { kind: "skill_submitted", team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
   { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
   { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },

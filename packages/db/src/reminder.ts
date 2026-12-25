@@ -182,7 +182,8 @@ export async function cancelReminder(
 }
 
 /**
- * After materializing a slot, set nextRunAt to the first slot after now.
+ * After materializing a slot, set nextRunAt to the first slot after now. updatedAt stays: it tells when a person last
+ * changed the task.
  * Write only if scheduleVersion still matches so a concurrent user edit or status change wins.
  */
 export async function advanceReminderNextRunAt(
@@ -191,7 +192,7 @@ export async function advanceReminderNextRunAt(
 ) {
   await db
     .update(tables.reminder)
-    .set({ nextRunAt: nextRunAtFor(reminder, now) })
+    .set({ nextRunAt: nextRunAtFor(reminder, now), updatedAt: sql`${tables.reminder.updatedAt}` })
     .where(
       and(eq(tables.reminder.id, reminder.id), eq(tables.reminder.scheduleVersion, reminder.scheduleVersion)),
     );

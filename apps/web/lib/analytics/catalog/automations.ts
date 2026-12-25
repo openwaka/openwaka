@@ -33,6 +33,9 @@ export const events = {
   waka_scheduled_task_changed: {
     action: ["update", "pause", "resume", "cancel"], change_group: ["content", "timing", "audience", "budget", "status", "multiple"], frequency_band, channel,
   },
+  waka_quiet_task_changed: {
+    action: ["asked", "kept", "weekly", "paused"], channel, answered_by: ["button", "console", "chat", "edit", "run_now", "reply", "emoji", "doc"],
+  },
   waka_goal_draft_opened: { resumed: "boolean" },
   waka_goal_draft_started: {},
   waka_goal_plan_decided: { decision: ["approved", "declined"], cap_changed: "boolean", surface: ["goal", "chat"] },

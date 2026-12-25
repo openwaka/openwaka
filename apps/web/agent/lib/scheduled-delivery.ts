@@ -59,8 +59,8 @@ export async function recordScheduledReply(
   const identity = sessionIdentity({ current: auth });
   const eventTitle = typeof auth.attributes.eventTitle === "string" ? auth.attributes.eventTitle : undefined;
   // A result released from the WhatsApp window hold may already include the run link.
-  const runLine = await unfinishedRunLine(scheduledSegmentId, false, "chat");
-  const message = text.endsWith(runLine) ? text : text + runLine;
+  const { line, stopped } = await unfinishedRunLine(scheduledSegmentId, false, "chat");
+  const message = text.endsWith(line) ? text : text + line;
   let sent;
   try {
     sent = await deliver(message, async (recipient) => {
@@ -85,7 +85,7 @@ export async function recordScheduledReply(
   const parts = [sentPart(messageId, text)];
   if (delivery.templateName) parts.push(resultPart(message, { eventTitle }));
   await finishScheduledRun(scheduledSegmentId, null, parts);
-  await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, !!runLine);
+  await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, stopped);
   const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
   // A status webhook (window closed or Brazil retry) can arrive before Graph's successful response is recorded.
   await recordScheduledMessage(messageId, ref, delivery.state, delivery);

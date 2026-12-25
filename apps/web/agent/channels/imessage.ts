@@ -40,15 +40,15 @@ export async function deliverScheduledImessage(
     await withholdScheduledRun(segmentId, "imessage_not_linked", text);
     return;
   }
-  const runLine = await unfinishedRunLine(segmentId, false, "chat");
+  const { line, stopped } = await unfinishedRunLine(segmentId, false, "chat");
   try {
-    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: text + runLine }), undefined, agentActor(auth, key));
+    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: text + line }), undefined, agentActor(auth, key));
     if (!messageId) throw new Error("Missing iMessage receipt");
     const part: MessagePart = {
       type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
     };
     await finishScheduledRun(segmentId, null, [part]);
-    await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, !!runLine);
+    await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, stopped);
   } catch (error) {
     // Linq propagates the HTTP status. Photon wraps its API error in a Chat SDK AdapterError.
     const status = error instanceof Error && "status" in error ? error.status :

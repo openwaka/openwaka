@@ -146,10 +146,12 @@ export type SlackPeople = {
   people: SlackPerson[];
   /** What Waka would write to the first of them who is new. Null when nobody is. */
   message: string | null;
+  /** With `?groups`, the smaller public channels with who is in them, to choose people by. */
+  groups?: { id: string; name: string; people: string[] }[];
 };
-/** `invited` got a message from Waka and has not joined the team yet. */
-export type SlackPerson = { id: string; name: string; image: string | null; state: "joined" | "invited" | "new" };
-/** `POST /api/orgs/{orgId}/channels/slack/people` with `{ "ids": [...] }`: who got a message now, and who did not. */
+/** `invited` got a message from Waka and has not joined the team yet. A `remindable` one got it a day ago or more, and nothing since. */
+export type SlackPerson = { id: string; name: string; image: string | null; state: "joined" | "invited" | "new"; remindable?: boolean };
+/** `POST /api/orgs/{orgId}/channels/slack/people` with `{ "ids": [...] }`: who got an invitation or a reminder now, and who did not. */
 export type SlackInvitations = { sent: string[]; failed: string[] };
 
 /** `GET /api/orgs/{orgId}/channels/teams`: the team's Microsoft Teams connection. */

@@ -23,12 +23,13 @@ async function admin(request: Request, { params }: Params) {
 
 const answer = (result: object) => json(result, "error" in result ? STATUS_OF[String(result.error)] : 200);
 
+/** With `?groups` also who is in the workspace's smaller channels. */
 export async function GET(request: Request, params: Params) {
   const inviter = await admin(request, params);
-  return inviter instanceof Response ? inviter : answer(await slackPeople(inviter));
+  return inviter instanceof Response ? inviter : answer(await slackPeople(inviter, new URL(request.url).searchParams.has("groups")));
 }
 
-/** Body: `{ ids }`, up to 100 Slack user IDs. Waka sends each of them one DM on the admin's behalf. */
+/** Body: `{ ids }`, up to 100 Slack user IDs. Waka sends each of them one DM on the admin's behalf: an invitation, or a reminder of it. */
 export async function POST(request: Request, params: Params) {
   const inviter = await admin(request, params);
   if (inviter instanceof Response) return inviter;

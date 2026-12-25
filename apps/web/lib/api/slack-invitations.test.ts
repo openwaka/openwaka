@@ -37,7 +37,7 @@ async function setup(t: TestContext) {
   ];
   const posts: { to: string; text: string }[] = [];
   const lists: URLSearchParams[] = [];
-  const slack: { list?: () => Response; post?: (to: string, attempt: number) => Response | Promise<Response> } = {};
+  const slack: { list?: () => Response; post?: (to: string, attempt: number) => Response | Promise<Response>; channels?: (operation: string, channel: string) => object } = {};
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
@@ -46,6 +46,7 @@ async function setup(t: TestContext) {
       lists.push(fields);
       return slack.list?.() ?? Response.json({ ok: true, members: directory });
     }
+    if (slack.channels && operation?.startsWith("conversations.")) return Response.json(slack.channels(operation, fields.get("channel") ?? ""));
     if (operation !== "chat.postMessage") return fetch(input, init);
     const to = fields.get("channel")!;
     const attempt = posts.push({ to, text: fields.get("markdown_text")! });
@@ -56,15 +57,19 @@ async function setup(t: TestContext) {
   return { ...workspace, slackTeamId, person, directory, posts, lists, slack };
 }
 
-async function call(w: Workspace, ids?: unknown, { userId = w.userId as string, orgId = w.orgId } = {}) {
+async function call(w: Workspace, ids?: unknown, { userId = w.userId as string, orgId = w.orgId, query = "" } = {}) {
   setSessionResolverForTests(async () => userId);
   const params = { params: Promise.resolve({ orgId }) };
-  const url = "http://localhost/api";
+  const url = "http://localhost/api" + query;
   const response = await (ids === undefined ? GET(new Request(url), params) : POST(new Request(url, { method: "POST", body: JSON.stringify({ ids }) }), params));
   return { status: response.status, ...await response.json() };
 }
 
 const states = async (w: Workspace) => Object.fromEntries((await call(w)).people.map((person: { id: string; state: string }) => [person.id, person.state]));
+
+/** Moves what Waka remembers about someone's invitation back in time. */
+const age = (w: Workspace, id: string, change: { updatedAt?: ReturnType<typeof sql>; expiresAt?: ReturnType<typeof sql> }) => db.update(tables.chatStateCache).set(change)
+  .where(and(eq(tables.chatStateCache.keyPrefix, SLACK_INVITATION_PREFIX), like(tables.chatStateCache.cacheKey, `${w.orgId}:%:${id}`)));
 
 /** Colleagues with IDs UNEW0, UNEW1 and so on. */
 function addColleagues(w: Workspace, count: number) {
@@ -155,8 +160,8 @@ test("everyone is written to once, in their own language", async t => {
   const event = await events.next();
   assert.equal(event.event, "waka_slack_teammates_invited");
   assert.equal(event.distinct_id, userId);
-  const { sent_count, failed_count } = ownProperties(event);
-  assert.deepEqual([sent_count, failed_count], [4, 1]);
+  const { sent_count, failed_count, reminded_count } = ownProperties(event);
+  assert.deepEqual([sent_count, failed_count, reminded_count], [4, 1, 0]);
   assert.doesNotMatch(JSON.stringify(event), /Lena|ULENA|UGUEST|Rui/);
 
   assert.deepEqual(await states(w), { UKIM: "invited", ULENA: "invited", UMIA: "new", UNOOR: "invited", URUI: "invited" });
@@ -166,9 +171,69 @@ test("everyone is written to once, in their own language", async t => {
 
   // Another admin did not add Waka, so the message does not say so. A week later the same person can be asked again.
   await db.update(tables.slackConnection).set({ createdById: null }).where(eq(tables.slackConnection.organizationId, w.orgId));
-  await db.update(tables.chatStateCache).set({ expiresAt: sql`now()` }).where(and(eq(tables.chatStateCache.keyPrefix, SLACK_INVITATION_PREFIX), like(tables.chatStateCache.cacheKey, w.orgId + ":%:UKIM")));
+  await age(w, "UKIM", { expiresAt: sql`now()` });
   assert.deepEqual(await call(w, ["UKIM", "ULENA"]), { status: 200, sent: ["UKIM"], failed: [] });
   assert.match(posts.at(-1)!.text, /Daniel asked me to write to you\./);
+});
+
+test("whoever has not come a day after the invitation gets one reminder, however often an admin asks", async t => {
+  const w = await setup(t);
+  const { posts, slack } = w;
+  const mia = async () => (await call(w)).people.find((person: { id: string }) => person.id === "UMIA");
+  const nobody = { status: 200, sent: [], failed: [] };
+  await call(w, ["UMIA"]);
+  await age(w, "UMIA", { updatedAt: sql`now() - interval '23 hours'` });
+  assert.equal((await mia()).remindable, undefined);
+  assert.deepEqual(await call(w, ["UMIA"]), nobody);
+
+  await age(w, "UMIA", { updatedAt: sql`now() - interval '24 hours'` });
+  assert.deepEqual([(await mia()).state, (await mia()).remindable], ["invited", true]);
+  // Slack refuses the first try, so the next one still may.
+  slack.post = () => Response.json({ ok: false, error: "messages_tab_disabled" });
+  assert.deepEqual(await call(w, ["UMIA"]), { status: 200, sent: [], failed: ["UMIA"] });
+  assert.equal((await mia()).remindable, true);
+  delete slack.post;
+  posts.length = 0;
+  const events = captureProductEvents(t);
+  const [one, two] = await Promise.all([call(w, ["UMIA"]), call(w, ["UMIA"])]);
+  assert.deepEqual([...one.sent, ...two.sent, ...one.failed, ...two.failed], ["UMIA"]);
+  assert.deepEqual(posts, [{ to: "UMIA", text: "_From Daniel via Waka_\n\nHi Mia, I'm still here if you want a hand. Ask me a question or give me something to do, right here in this chat." }]);
+  const { sent_count, reminded_count } = ownProperties(await events.next());
+  assert.deepEqual([sent_count, reminded_count], [1, 1]);
+
+  await age(w, "UMIA", { updatedAt: sql`now() - interval '3 days'` });
+  assert.deepEqual([(await mia()).state, (await mia()).remindable], ["invited", undefined]);
+  assert.deepEqual(await call(w, ["UMIA"]), nobody);
+  // A week after the reminder she is new, and an invitation can be followed by a reminder again.
+  await age(w, "UMIA", { expiresAt: sql`now()` });
+  assert.deepEqual((await call(w, ["UMIA"])).sent, ["UMIA"]);
+  assert.match(posts.at(-1)!.text, /added me to your Slack/);
+  await age(w, "UMIA", { updatedAt: sql`now() - interval '1 day'` });
+  assert.equal((await mia()).remindable, true);
+  // Without a clear answer the reminder may have arrived, so it is not sent again.
+  slack.post = () => { throw new TypeError("connection reset"); };
+  assert.deepEqual((await call(w, ["UMIA"])).failed, ["UMIA"]);
+  assert.equal((await mia()).remindable, undefined);
+});
+
+test("an admin can choose people by a small channel, which names only those on the list", async t => {
+  const w = await setup(t);
+  const ids = addColleagues(w, 3);
+  const channel = (id: string, name: string, num_members: number, more = {}) => ({ id, name, num_members, is_channel: true, is_private: false, is_shared: false, is_ext_shared: false, is_member: false, ...more });
+  const channels = [
+    channel("CTEAMA", "marketing", 5), channel("CTEAMB", "sales", 9), channel("CTEAMC", "waka", 3, { is_member: true }), channel("CPAIR", "pair", 2), channel("CALL", "general", 51),
+    channel("CSHARED", "partners", 6, { is_ext_shared: true, is_shared: true }), channel("CLOST", "lost", 8),
+  ];
+  w.slack.channels = (operation, id) => operation === "conversations.list" ? { ok: true, channels }
+    : id === "CLOST" ? { ok: false, error: "ratelimited" } : { ok: true, members: ["USENDER", "UBOT", "UGUEST", ...id === "CTEAMB" ? ids : ["UMIA"]] };
+  assert.deepEqual((await call(w, undefined, { query: "?groups" })).groups, [
+    { id: "CTEAMC", name: "waka", people: ["UMIA"] }, { id: "CTEAMB", name: "sales", people: ids }, { id: "CTEAMA", name: "marketing", people: ["UMIA"] },
+  ]);
+  // Without channels the list still comes.
+  w.slack.channels = () => ({ ok: false, error: "missing_scope" });
+  const { status, people, groups } = await call(w, undefined, { query: "?groups" });
+  assert.deepEqual([status, people.length, groups], [200, 4, []]);
+  assert.equal("groups" in await call(w), false);
 });
 
 test("two requests at once never write to anyone twice", async t => {

@@ -74,6 +74,13 @@ const YES = new Set(["yes", "y", "sim", "s", "ja", "j", "是", "好", "确认", 
   ...labels("yes")]);
 const NO = new Set(["no", "n", "não", "nao", "nein", "否", "不", "取消", "no thanks", ...labels("no")]);
 
+/** A greeting or thanks on its own. */
+const SMALL_TALK = new Set(["hi", "hello", "hey", "hi there", "hello there", "hey there", "good morning", "good afternoon", "good evening",
+  "are you there", "thanks", "thank you", "thx", "你好", "您好", "你好呀", "嗨", "哈喽", "在吗", "在么", "在不在", "早", "早上好", "下午好", "晚上好",
+  "谢谢", "谢谢你", "多谢", "oi", "olá", "ola", "bom dia", "boa tarde", "boa noite", "tudo bem", "oi tudo bem", "olá tudo bem", "obrigado", "obrigada", "valeu",
+  "hallo", "guten morgen", "guten tag", "guten abend", "moin", "danke", "danke schön", "vielen dank"]);
+const isSmallTalk = (text: string) => SMALL_TALK.has(plain(text).replace(/[^\p{L}\p{N}]+$/u, "").replace(/\s*waka$/, ""));
+
 /** True for a yes, false for a no, and null when the whole message is neither. */
 function answerIn(text: string): boolean | null {
   const reply = plain(text);
@@ -97,13 +104,13 @@ async function remove(row: Row) {
 }
 
 /**
- * Keeps what an unlinked sender wrote, in place of their earlier question. A bare yes or no, or text without a letter,
- * asks nothing and leaves the earlier question. Callers leave out link codes and commands. Never throws: the sign-in
+ * Keeps what an unlinked sender wrote, in place of their earlier question. A bare yes or no, a greeting or thanks on its
+ * own, or text without a letter asks nothing and leaves the earlier question. Callers leave out link codes and commands. Never throws: the sign-in
  * reply matters more.
  */
 export async function keepFirstQuestion(channel: ChatApp, sender: string, text: string, hasFiles: boolean) {
   const question = text.trim();
-  if (!hasFiles && (!/\p{L}/u.test(question) || answerIn(question) !== null)) return;
+  if (!hasFiles && (!/\p{L}/u.test(question) || answerIn(question) !== null || isSmallTalk(question))) return;
   try {
     const value = JSON.stringify({ sealed: hasFiles || question.length > MAX_CHARS ? null : sealChannelSecret(question) } satisfies State);
     const expiresAt = sql`now() + make_interval(mins => ${KEEP_MINUTES})`;

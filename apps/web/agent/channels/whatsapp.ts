@@ -43,6 +43,10 @@ function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
   return { post, authorize, userId: auth?.attributes.userId };
 }
 
+const lastMessageKey = (threadId: string) => `last-message:${threadId}`;
+// Waka can write freely for 24 hours after someone's message.
+const LAST_MESSAGE_TTL_MS = 24 * 60 * 60 * 1000;
+
 const FIRST_QUESTION = { yes: "first-question:yes", no: "first-question:no" };
 
 /** WhatsApp cuts a message with buttons at 1,024 characters. The question must show whole, so a longer one takes a typed answer. */
@@ -61,9 +65,12 @@ function createBridge(settings: WhatsappSettings) {
   });
   const brazil = createBrazilFallback(state, settings);
   const whatsapp = createWhatsAppAdapter({ ...settings, fetch: wrapWhatsappFetch(fetchFinalReply, brazil) });
-  // The adapter asks Chat SDK to copy every message to the database, also those of people who are not linked. Nothing
-  // reads the copy: Eve keeps the conversation.
-  Object.assign(whatsapp, { persistThreadHistory: false });
+  // The adapter asks Chat SDK to copy every message to the database, also those of people who are not linked. It reads the
+  // copy only to find the message that "typing…" and the read receipt belong to, so keep just that ID, of linked people.
+  Object.assign(whatsapp, {
+    persistThreadHistory: false,
+    resolveTypingTargetMessageId: (threadId: string) => state.get<string>(lastMessageKey(threadId)),
+  });
   const postMessage = whatsapp.postMessage.bind(whatsapp);
   whatsapp.postMessage = (threadId, message) => {
     if (typeof message !== "object" || !("markdown" in message)) return postMessage(threadId, message);
@@ -181,6 +188,7 @@ function createBridge(settings: WhatsappSettings) {
     const member = intake.kind === "turn" ? intake.member
       : intake.kind === "reply" && (intake.reason === "linked" || intake.reason === "link_invalid")
         ? await whatsappLinkedMemberOf(waUserId) : null;
+    if (member) await state.set(lastMessageKey(thread.id), message.id, LAST_MESSAGE_TTL_MS).catch(() => console.warn("Could not save which WhatsApp message to mark as read"));
     if (member && whatsappSenderAiChatAvailable(waUserId, { organizationId: member.organizationId })) {
       await deliverPendingScheduledResults(member, waUserId, thread.id,
         (text) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), undefined, undefined, "scheduled"), state);

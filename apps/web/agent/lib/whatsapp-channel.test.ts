@@ -40,7 +40,7 @@ const graph = createServer(async (request, response) => {
     rejectNext = 0;
     return response.end(JSON.stringify({ error: { code: rejectCode, message: "Delivery refused" } }));
   }
-  response.end(JSON.stringify({ messages: [{ id: `wamid.out.${posted.length}` }] }));
+  response.end(JSON.stringify({ success: true, messages: [{ id: `wamid.out.${posted.length}` }] }));
 });
 let hook: ReturnType<typeof registerHooks>;
 
@@ -316,6 +316,29 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
   assert.equal(respond.mock.callCount(), 3);
   assert.deepEqual(turnsOf(member), ids(question), "an ordinary message ends the wait and gets its own turn");
   assert.equal(turns.at(-1)?.turnPolicy, "steer");
+});
+
+test("typing and the read receipt go to a linked member's latest message, and to nobody else", async () => {
+  const { configuredWhatsapp } = await import("../channels/whatsapp");
+  const active = await configuredWhatsapp();
+  assert.ok(active);
+  const typed = async (threadId: string) => {
+    const start = posted.length;
+    await active.whatsapp.startTyping(threadId);
+    return posted.slice(start);
+  };
+  const member = await linkedMember();
+  assert.deepEqual(await typed(member.threadId), []);
+  await deliver(webhook(inbound(member, text("Hello"))));
+  const latest = inbound(member, text("Which orders are late?"));
+  await deliver(webhook(latest));
+  assert.deepEqual(await typed(member.threadId),
+    [{ messaging_product: "whatsapp", status: "read", message_id: latest.id, typing_indicator: { type: "text" } }]);
+
+  const waUserId = `3519${randomInt(10_000_000, 100_000_000)}`;
+  const stranger = { ...member, waUserId, threadId: whatsappThreadId(phoneNumberId, waUserId) };
+  await deliver(webhook(inbound(stranger, text("Which orders are late?"))));
+  assert.deepEqual(await typed(stranger.threadId), []);
 });
 
 /** Someone who writes `question` before linking, then `more`, then links with a code. `offer` is the last message Waka sent them. */

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 
 import { LOCALES } from "../../lib/locale";
 import { expireFirstQuestions, firstQuestionOffered, keepFirstQuestion, linkedReply, offerFirstQuestion, takeFirstQuestion, withdrawFirstQuestionOffer } from "./first-question";
@@ -10,14 +10,17 @@ import { expireFirstQuestions, firstQuestionOffered, keepFirstQuestion, linkedRe
 process.env.CHANNEL_SECRET_KEY = "first-question-tests-only";
 const cache = tables.chatStateCache;
 const PREFIX = "openwaka:first-question";
-const rows = () => db.select().from(cache).where(eq(cache.keyPrefix, PREFIX));
+// Test files that run at the same time share the database, so touch only the rows of this test's sender.
+let keys: string[] = [];
+const own = () => and(eq(cache.keyPrefix, PREFIX), inArray(cache.cacheKey, keys));
+const rows = () => db.select().from(cache).where(own());
 const used = "That question was already answered or is no longer saved. If you still need it, please send it again.";
 const declined = "Okay. Send me a message whenever you need something.";
 
 /** One sender per test, so the only row it adds is its own. */
 async function person(t: TestContext) {
-  await db.delete(cache).where(eq(cache.keyPrefix, PREFIX));
   const sender = randomUUID();
+  keys = ["telegram", "whatsapp", "imessage"].map((channel) => createHash("sha256").update(JSON.stringify([channel, sender])).digest("hex"));
   const member = { memberId: randomUUID(), userId: randomUUID(), organizationId: randomUUID() };
   const ask = (text: string, hasFiles = false) => keepFirstQuestion("telegram", sender, text, hasFiles);
   /** `unsent` stops before the chat app accepts the offer. */
@@ -31,7 +34,7 @@ async function person(t: TestContext) {
   const type = (text: string, extra: { hasFiles?: boolean; sentAt?: number } = {}, as = member) =>
     takeFirstQuestion("telegram", sender, who(as), { text, hasFiles: false, ...extra });
   const press = (offerId: string, yes = true, as = member) => takeFirstQuestion("telegram", sender, who(as), { offerId, yes });
-  t.after(() => db.delete(cache).where(eq(cache.keyPrefix, PREFIX)));
+  t.after(() => db.delete(cache).where(own()));
   return { sender, member, ask, offer, type, press };
 }
 
@@ -49,6 +52,17 @@ test("a linked sender sees their last question whole and a yes runs exactly that
   assert.deepEqual(await rows(), []);
   assert.deepEqual(await press(made.id), { reply: used, used: true });
   assert.equal(await type("yes"), null, "a yes after it ran is an ordinary message");
+});
+
+test("a greeting or thanks on its own is not kept and leaves the earlier question", async (t) => {
+  const { ask, offer } = await person(t);
+  for (const text of ["Hi", "Hello, Waka!", "你好", "在吗？", "Oi, tudo bem?", "Guten Tag!", "thanks 🙏"]) await ask(text);
+  assert.deepEqual(await rows(), []);
+  await ask("Which orders are late?");
+  await ask("Are you there?");
+  assert.match((await offer()).text, /You wrote: "Which orders are late\?"/);
+  await ask("Hi, which orders are new?");
+  assert.match((await offer()).text, /You wrote: "Hi, which orders are new\?"/);
 });
 
 test("the saved question is sealed and belongs to one sender in one chat app", async (t) => {
@@ -223,9 +237,9 @@ test("answers that arrive together run the question once", async (t) => {
 
 test("a question lasts one hour, however often it is offered, and cleanup removes only expired ones", async (t) => {
   const { sender, member, ask, offer, type, press } = await person(t);
-  const age = (minutes: number) => db.update(cache).set({ expiresAt: sql`${cache.expiresAt} - make_interval(mins => ${minutes})` }).where(eq(cache.keyPrefix, PREFIX));
+  const age = (minutes: number) => db.update(cache).set({ expiresAt: sql`${cache.expiresAt} - make_interval(mins => ${minutes})` }).where(own());
   await ask("Do the thing");
-  const { rows: [left] } = await db.execute<{ minutes: number }>(sql`SELECT extract(epoch FROM expires_at - now())::float / 60 AS minutes FROM chat_state_cache WHERE key_prefix = ${PREFIX}`);
+  const [left] = await db.select({ minutes: sql<number>`extract(epoch FROM ${cache.expiresAt} - now())::float / 60` }).from(cache).where(own());
   assert.ok(left!.minutes > 59 && left!.minutes <= 60);
   await age(59);
   const { id } = await offer();
@@ -263,17 +277,17 @@ test("the reply to a link offers the question, says what was not kept, or welcom
     text: usual.text + "\nI couldn't keep your last message because it had a file or was too long. Please send it again.", welcome,
   });
   const offers: Record<string, string> = {
-    en: 'Linked to My Bakery. You wrote: "Hi". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.',
-    zh: "已关联「My Bakery」。你刚才说「Hi」，现在接着处理吗？\n回复“是”现在就做，回复“否”跳过。",
-    "pt-BR": "Vinculado à equipe My Bakery. Você escreveu: “Hi”. Posso continuar com isso agora?\nResponda SIM para fazer agora ou NÃO para pular.",
-    de: "Mit dem Team My Bakery verknüpft. Sie haben geschrieben: „Hi“. Soll ich jetzt damit weitermachen?\nAntworten Sie JA, um es jetzt zu erledigen, oder NEIN, um es zu überspringen.",
+    en: 'Linked to My Bakery. You wrote: "Any news?". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.',
+    zh: "已关联「My Bakery」。你刚才说「Any news?」，现在接着处理吗？\n回复“是”现在就做，回复“否”跳过。",
+    "pt-BR": "Vinculado à equipe My Bakery. Você escreveu: “Any news?”. Posso continuar com isso agora?\nResponda SIM para fazer agora ou NÃO para pular.",
+    de: "Mit dem Team My Bakery verknüpft. Sie haben geschrieben: „Any news?“. Soll ich jetzt damit weitermachen?\nAntworten Sie JA, um es jetzt zu erledigen, oder NEIN, um es zu überspringen.",
   };
-  await ask("Hi");
+  await ask("Any news?");
   for (const locale of LOCALES) {
     const { text, offer } = await link(locale);
     assert.equal(text, offers[locale]);
     // WhatsApp shows at most 20 characters of a button.
     assert.ok(offer && offer.yes.length <= 20 && offer.no.length <= 20);
   }
-  assert.equal((await db.select().from(cache).where(and(eq(cache.keyPrefix, PREFIX), like(cache.value, "%Hi%")))).length, 0);
+  assert.equal((await db.select().from(cache).where(and(eq(cache.keyPrefix, PREFIX), like(cache.value, "%Any news%")))).length, 0);
 });

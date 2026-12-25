@@ -4,6 +4,7 @@ import { emailLocale } from "../../lib/locale";
 import { consoleUrl } from "../../lib/org-link";
 import { runPath } from "../../lib/run-link";
 import { ranWeekly } from "../../lib/quiet-tasks";
+import { adminsForCredits } from "./credit-notice";
 import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
@@ -13,7 +14,7 @@ export const failureCopy = {
     approval: (title: string) => `“${title}” stopped because it needs your approval.`,
     approvalShared: (title: string) => `“${title}” stopped because a step needs approval.`,
     turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the automation into smaller steps or ask an admin to raise the limit.`,
-    credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,
+    credits: (title: string, admins: string) => `“${title}” couldn’t run because your team is out of credits. ${admins}`,
     lowBalanceBusy: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later or add credits.`,
     other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the automation.`,
     saved: (title: string) => `Waka saved the result of “${title}”. Fix the delivery issue, then choose Send again on the run page.`,
@@ -35,7 +36,7 @@ export const failureCopy = {
     approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
     approvalShared: (title: string) => `「${title}」已停止，因为有一步需要批准。`,
     turnLimit: (title: string) => `「${title}」已达到本次运行的用量上限。请将任务拆成几个小步骤，或联系管理员提高上限。`,
-    credits: (title: string) => `「${title}」未能运行，因为团队积分已用完。请联系管理员充值。`,
+    credits: (title: string, admins: string) => `「${title}」未能运行，因为团队积分已用完。${admins}`,
     lowBalanceBusy: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试或补充积分。`,
     other: (title: string) => `「${title}」运行时出错，未能完成。请重试或查看任务。`,
     saved: (title: string) => `Waka 已保存「${title}」的结果。解决发送问题后，可在运行页面点「重新发送」。`,
@@ -57,7 +58,7 @@ export const failureCopy = {
     approval: (title: string) => `A automação “${title}” parou porque precisa da sua aprovação.`,
     approvalShared: (title: string) => `A automação “${title}” parou porque uma etapa precisa de aprovação.`,
     turnLimit: (title: string) => `A automação “${title}” atingiu o limite de uso desta execução. Divida a automação em etapas menores ou peça a um administrador para aumentar o limite.`,
-    credits: (title: string) => `A automação “${title}” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.`,
+    credits: (title: string, admins: string) => `A automação “${title}” não pôde ser executada porque sua equipe está sem créditos. ${admins}`,
     lowBalanceBusy: (title: string) => `A automação “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
     other: (title: string) => `A automação “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a automação.`,
     saved: (title: string) => `A Waka salvou o resultado de “${title}”. Resolva o problema de envio e selecione Enviar novamente na página da execução.`,
@@ -79,7 +80,7 @@ export const failureCopy = {
     approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
     approvalShared: (title: string) => `„${title}“ wurde angehalten, weil ein Schritt eine Freigabe braucht.`,
     turnLimit: (title: string) => `„${title}“ hat das Nutzungslimit für diesen Durchlauf erreicht. Teilen Sie die Automatisierung in kleinere Schritte auf oder bitten Sie einen Admin, das Limit zu erhöhen.`,
-    credits: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. Bitten Sie einen Admin, Guthaben aufzuladen.`,
+    credits: (title: string, admins: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. ${admins}`,
     lowBalanceBusy: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut oder laden Sie Guthaben auf.`,
     other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Automatisierung.`,
     saved: (title: string) => `Waka hat das Ergebnis von „${title}“ gespeichert. Beheben Sie das Zustellproblem und wählen Sie auf der Seite des Durchlaufs „Erneut senden“.`,
@@ -249,7 +250,7 @@ export async function unfinishedRunLine(segmentId: string, markdown = false, way
 const openRun = (id: string) => db.query.message.findFirst({
   where: { id, status: "unknown" },
   columns: { error: true, organizationId: true },
-  with: { turn: { columns: { parts: true }, with: {
+  with: { chat: { columns: { platform: true } }, turn: { columns: { parts: true }, with: {
     createdBy: { columns: { locale: true } },
     occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
   } } },
@@ -286,7 +287,10 @@ export async function failScheduledRun(
   // A goal keeps waking up. Report a failure that repeats once, until a wake succeeds or fails for another reason.
   if (run.turn.occurrence?.reminder.capMicros != null &&
       (await goalFailures(run.turn.occurrence.reminderId, id))[0] === reason) return;
-  const copy = failureCopy[emailLocale(run.turn.createdBy.locale)];
+  const locale = emailLocale(run.turn.createdBy.locale);
+  const copy = failureCopy[locale];
+  // A Teams room can include outsiders.
+  const admins = reason === "credits_exhausted" ? await adminsForCredits(run.organizationId, locale, run.chat.platform !== "teams") : "";
   const title = trigger.title.trim().replace(/\s+/g, " ");
   const format = reason === "credits_exhausted" ? copy.credits
     : reason === "low_balance_busy" ? copy.lowBalanceBusy
@@ -300,7 +304,7 @@ export async function failScheduledRun(
   const resumable = stopped && reason !== "credits_exhausted" && reason !== "low_balance_busy";
   const link = occurrence && occurrence.reminder.capMicros == null
     ? { organizationId: run.organizationId, label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", way) }) } : null;
-  const message = format(title);
+  const message = format(title, admins);
   try {
     await deliver(message + (link ? linkLine(link, false) : ""), { markdown: message + (link ? linkLine(link, true) : ""), message, link, stopped });
   } catch {

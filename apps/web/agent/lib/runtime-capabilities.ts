@@ -41,7 +41,11 @@ export async function teamAdminsForOrg(orgId: string): Promise<TeamAdminSummary[
 
 /** Up to three admin names, for a notice that says whom to ask. Empty when none is known. */
 export async function adminNames(orgId: string) {
-  const names = (await teamAdminsForOrg(orgId)).map(admin => admin.name.replace(/[<>\s]+/g, " ").trim()).filter(Boolean);
+  return namesOf(await teamAdminsForOrg(orgId));
+}
+
+export function namesOf(admins: { name: string }[]) {
+  const names = admins.map(admin => admin.name.replace(/[<>\s]+/g, " ").trim()).filter(Boolean);
   return names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "");
 }
 

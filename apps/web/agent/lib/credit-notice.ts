@@ -4,10 +4,12 @@ import { calls, parts, runs, type SessionView, type TurnSettledData } from "eve/
 import { createHash } from "node:crypto";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { claimLowCreditNotice, readLowCreditNotice } from "../../lib/billing/low-credit-notice";
+import { adminsTold, claimLowCreditNotice, readLowCreditNotice } from "../../lib/billing/low-credit-notice";
 import { formatCredits } from "../../lib/credits";
-import { isLocale } from "../../lib/locale";
+import { isLocale, type Locale } from "../../lib/locale";
+import { teamAdminRecipients } from "../../lib/notification-emails";
 import { consoleUrl } from "../../lib/org-link";
+import { adminNames, namesOf } from "./runtime-capabilities";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 
@@ -57,6 +59,45 @@ const outOfCreditsUnfinished = {
     card: "Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Laden Sie Guthaben auf und bitten Sie mich dann, weiterzumachen.",
   },
 };
+
+/** The same two notices for a member, around the sentence that names the admins. */
+const askAdmins = {
+  en: {
+    ask: (names: string) => `Ask an admin${names && ` (${names})`} to add credits.`, told: (names: string) => `I’ve told the admins (${names}).`,
+    empty: (admins: string) => `Your team is out of credits. ${admins} After a top-up, ask me to continue.`,
+    stopped: (admins: string) => `Your team ran out of credits, so I stopped before finishing. ${admins} After a top-up, ask me to continue.`,
+  },
+  zh: {
+    ask: (names: string) => `请联系管理员${names && `（${names}）`}充值。`, told: (names: string) => `已通知管理员（${names}）。`,
+    empty: (admins: string) => `你的团队积分已用完。${admins}充值后回来说一声「继续」。`,
+    stopped: (admins: string) => `团队积分已用完，这个请求还没做完就停止了。${admins}充值后回来说一声「继续」。`,
+  },
+  "pt-BR": {
+    ask: (names: string) => `Peça a um administrador${names && ` (${names})`} para adicionar créditos.`, told: (names: string) => `Já avisei os administradores (${names}).`,
+    empty: (admins: string) => `Sua equipe está sem créditos. ${admins} Depois da recarga, peça para eu continuar.`,
+    stopped: (admins: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. ${admins} Depois da recarga, peça para eu continuar.`,
+  },
+  de: {
+    ask: (names: string) => `Bitten Sie einen Admin${names && ` (${names})`}, Guthaben aufzuladen.`, told: (names: string) => `Die Admins (${names}) sind informiert.`,
+    empty: (admins: string) => `Das Team hat kein Guthaben mehr. ${admins} Bitten Sie mich nach dem Aufladen, weiterzumachen.`,
+    stopped: (admins: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. ${admins} Bitten Sie mich nach dem Aufladen, weiterzumachen.`,
+  },
+};
+
+/**
+ * Whom to ask for credits, by name. It says that the admins know only once the DM about the empty balance reached all of
+ * them. For chats inside the team only: `named` is false where outsiders may read along.
+ */
+export async function adminsForCredits(orgId: string, locale: Locale, named = true) {
+  const { ask, told } = askAdmins[locale];
+  if (!named) return ask("");
+  try {
+    const reached = await adminsTold(orgId) && namesOf((await teamAdminRecipients(orgId))?.recipients ?? []);
+    return reached ? told(reached) : ask(await adminNames(orgId));
+  } catch {
+    return ask("");
+  }
+}
 
 const lowBalanceBusy = {
   en: {
@@ -148,6 +189,8 @@ export type CreditNotice = {
   unstarted: boolean;
   /** What anyone in the chat may read. It never points to Billing. */
   member: string;
+  /** Credits ran out: the member's text for a chat inside the team, with the names of the admins. */
+  named?: () => Promise<string>;
   /** Admins only: the same notice with a Billing link, or as card text with a top-up button. */
   admin?: { text: string; card: string; button: { title: string; url: string } };
 };
@@ -191,15 +234,16 @@ export async function readCreditNotice(
   const copy = kind === "exhausted" ? (started ? outOfCreditsUnfinished : outOfCredits)[locale]
     : kind === "held" ? creditsHeld[locale] : lowBalanceBusy[locale];
   const unstarted = kind === "exhausted" && !started;
-  if (!isOrgAdminRole(member.role)) return { unstarted, member: copy.member };
+  if (!isOrgAdminRole(member.role)) return { unstarted, member: copy.member,
+    ...(kind === "exhausted" && { named: async () => askAdmins[locale][started ? "stopped" : "empty"](await adminsForCredits(scope.orgId, locale)) }) };
   const url = webMember ? "/billing" : consoleUrl("/billing", scope.orgId);
   return { unstarted, member: copy.member, admin: { text: copy.admin(url), card: copy.card, button: { title: addCredits[locale], url } } };
 }
 
-/** The notice as one text, with a Billing link for admins. */
+/** The notice as one text, with a Billing link for admins. For one person's chat or a room inside the team. */
 export async function creditNotice(...args: Parameters<typeof readCreditNotice>): Promise<string | null> {
   const notice = await readCreditNotice(...args);
-  return notice && (notice.admin?.text ?? notice.member);
+  return notice && (notice.admin?.text ?? await notice.named?.() ?? notice.member);
 }
 
 /** The member of an interactive turn for lowCreditNotice. Scheduled runs never get the warning. */

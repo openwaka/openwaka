@@ -5,6 +5,7 @@ import { db, grantManualCredits, grantStripeCredits, readCreditBalance, revokePl
 import { dropTestOrgs, dropTestUsers, makeTestOrg } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
+import { adminsForCredits } from "../../agent/lib/credit-notice";
 import { recordTurnCharge } from "../../agent/lib/turn-credits";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { captureProductEvents } from "../analytics/capture-fixture";
@@ -331,6 +332,28 @@ test("five alert moments send localized link buttons only to verified admins and
     assert.equal(await held(), null);
   }
   await events.none();
+});
+
+test("members read that the admins know only after the DM about an empty balance reached all of them", async t => {
+  const { orgId, spend, outcome, slack, users } = await slackTeam(t);
+  await db.update(tables.user).set({ name: "Rin <!channel>" }).where(eq(tables.user.id, users[0]!));
+  for (const [i, name] of ["Ari", "Bo", "Cleo"].entries()) await db.update(tables.user).set({ name }).where(eq(tables.user.id, users[i + 1]!));
+  const names = "Rin !channel, Ari, Bo, …";
+  const { send } = slack;
+  slack.send = async (channel, signal) => channel === "U1" ? Response.json({ ok: false, error: "missing_scope" }) : send(channel, signal);
+  await spend(1_000);
+  await outcome("empty", "partial");
+  assert.equal(await adminsForCredits(orgId, "en"), `Ask an admin (${names}) to add credits.`);
+  slack.send = send;
+  await grantManualCredits(orgId, BigInt(100 * CREDIT));
+  await spend(100);
+  await outcome("empty", "all");
+  assert.deepEqual(await Promise.all((["en", "zh", "pt-BR", "de"] as const).map(locale => adminsForCredits(orgId, locale))), [
+    `I’ve told the admins (${names}).`, `已通知管理员（${names}）。`, `Já avisei os administradores (${names}).`, `Die Admins (${names}) sind informiert.`,
+  ]);
+  assert.equal(await adminsForCredits(orgId, "en", false), "Ask an admin to add credits.", "outsiders may read along");
+  await grantManualCredits(orgId, BigInt(100 * CREDIT));
+  assert.equal(await adminsForCredits(orgId, "en"), `Ask an admin (${names}) to add credits.`);
 });
 
 test("the sent email and DM open with the work, also when nothing is left", async t => {

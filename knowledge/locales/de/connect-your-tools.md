@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 4c88e2b3cd3e
+source: 00400f2a40f1
 ---
 
 ## Überblick
@@ -38,12 +38,12 @@ Microsoft kann verlangen, dass ein Administrator Waka genehmigt, etwa bei OneDri
 
 Zusatzfelder ausfüllen, Listen zeilenweise, beim Ersetzen Geheimnisse erneut eingeben. Bei QuickBooks Online für Produktionsschlüssel `production`, für Entwicklungsschlüssel `sandbox` wählen.
 
-In [Teams](channel-teams.md) Anmeldung und persönliche Konten nur privat. Geprüfte interne Kanäle und Gruppen nutzen vorhandene Teamkonten, auch in geplanten Aufgaben. Externe Räume nutzen nur Teamkonten mit dem Abzeichen **External**, sobald ein Admin das erlaubt.
+In [Teams](channel-teams.md) Anmeldung und persönliche Konten nur privat. Geprüfte interne Kanäle und Gruppen nutzen vorhandene Teamkonten, auch in Automatisierungen. Externe Räume nutzen nur Teamkonten mit dem Abzeichen **External**, sobald ein Admin das erlaubt.
 
 ## Grenzen
 
 - Katalogdienste, die einen API-Schlüssel oder eingegebene Zugangsdaten brauchen, werden auf der Seite Integrationen verbunden. Ein Chat-Link kann sie nicht hinzufügen.
-- Erkennt Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Fordern Sie für abgelaufene oder verwendete Links einen neuen an. Geplante Aufgaben senden keine Anmeldelinks.
+- Erkennt Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Fordern Sie für abgelaufene oder verwendete Links einen neuen an. Automatisierungen senden keine Anmeldelinks.
 - Waka nutzt nur Aktionen, die der Dienst anbietet. Ausgehende und destruktive Aktionen fragen standardmäßig nach. Prüfen Sie die [Tool-Berechtigungen pro Konto](connected-accounts.md).
 - Läuft eine Änderung in ein Zeitlimit, kann Waka nicht sagen, ob sie stattgefunden hat. Er prüft das Ergebnis, bevor er es erneut versucht.
 - Bei Katalogdiensten gehen API-Schlüssel und Zugangsdaten an den Integrationsanbieter, der die Anmeldung und die Aktionen ausführt. Waka speichert sie nicht.

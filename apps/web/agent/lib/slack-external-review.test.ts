@@ -1063,7 +1063,7 @@ test("an admin can post a Slack Connect draft and switch the channel to direct p
   await f.reply("Draft");
   f.privateOnly();
   assert.deepEqual(f.buttons().map(b => b.action_id), [post, postAuto, reject]);
-  assert.match(f.buttons()[1].confirm!.text.text, /in #partners without asking you first\. Email, scheduled tasks and paid lookups still need approval/);
+  assert.match(f.buttons()[1].confirm!.text.text, /in #partners without asking you first\. Email, automations and paid lookups still need approval/);
   await (await f.click(postAuto, { user: "UPARTNER" })).finished;
   assert.deepEqual(f.writes(), []);
   await (await f.click(postAuto)).finished;

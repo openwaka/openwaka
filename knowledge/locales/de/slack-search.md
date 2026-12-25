@@ -2,7 +2,7 @@
 id: slack-search
 title: Öffentliche Slack-Kanäle durchsuchen
 summary: Finden Sie Entscheidungen, Nachrichten und Dateien in öffentlichen Slack-Kanälen und prüfen Sie die Quellen.
-source: 2612804f78f3
+source: 439c4f16af67
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Fragen Sie etwa „Was haben wir letzte Woche zum Start beschlossen?“ Über di
 
 ## Grenzen
 
-Private Kanäle und DMs bleiben ausgeschlossen. In Slack Connect, Chats mit Gästen, geplanten Aufgaben und Ereignishandlern ist die Suche nicht verfügbar. Ist der Zugriff abgelaufen, fragen Sie erneut per DM oder @Erwähnung. Bei einem Suchlimit warten Sie eine Minute.
+Private Kanäle und DMs bleiben ausgeschlossen. In Slack Connect, Chats mit Gästen und Automatisierungen ist die Suche nicht verfügbar. Ist der Zugriff abgelaufen, fragen Sie erneut per DM oder @Erwähnung. Bei einem Suchlimit warten Sie eine Minute.
 
 ## Häufige Irrtümer
 

@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele in Slack
 summary: Lassen Sie Waka mehrere Tage an einem Ziel arbeiten. Im selben Thread können Sie den Fortschritt prüfen, Aktionen freigeben und ein Gesamtlimit für Credits festlegen.
-source: d2bf851f8b51
+source: fbd2ab409091
 ---
 
 ## Überblick

@@ -78,11 +78,11 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
   </thead>
   <tbody>
     <tr>
-      <td><strong>跟进 Slack 讨论</strong><br><sub><a href="docs/channels.md">聊天</a> · <a href="docs/scheduled-tasks.md">定时任务</a></sub></td>
+      <td><strong>跟进 Slack 讨论</strong><br><sub><a href="docs/channels.md">聊天</a> · <a href="docs/scheduled-tasks.md">自动任务</a></sub></td>
       <td>总结这个讨论串，列出每个人答应做的事和还没定下来的问题。明天上午 10 点在这里提醒我跟进。</td>
     </tr>
     <tr>
-      <td><strong>周一经营报告</strong><br><sub><a href="docs/scheduled-tasks.md">定时任务</a> · <a href="docs/integrations.md#setup">应用集成</a></sub></td>
+      <td><strong>周一经营报告</strong><br><sub><a href="docs/scheduled-tasks.md">自动任务</a> · <a href="docs/integrations.md#setup">应用集成</a></sub></td>
       <td>每周一纽约时间上午 9 点，汇总上周的 Stripe 回款和 Google Ads 广告支出，与前一周对比。把结果发回这个 Slack 讨论串，附上明细表。</td>
     </tr>
     <tr>
@@ -112,7 +112,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 ### 团队功能
 
-- **[操作审批](docs/security.md#actions-that-need-a-members-approval)** — 对外发送和破坏性的连接器操作、非只读的 MCP 工具、超出预算的付费查询、大多数新建的定时任务，以及会话花费达到上限，都会等成员批准。定时任务运行时无法批准，这类操作会被拒绝。
+- **[操作审批](docs/security.md#actions-that-need-a-members-approval)** — 对外发送和破坏性的连接器操作、非只读的 MCP 工具、超出预算的付费查询、大多数新建的自动任务，以及会话花费达到上限，都会等成员批准。自动任务运行时无法批准，这类操作会被拒绝。
 - **[内置技能](docs/skills.md#waka-provided-skills)** — Word、Excel、PowerPoint 和 PDF，以及广告库、亚马逊类目、B2B 线索、红人外联、竞品网站、关键词、社媒趋势、需求信号、用户评价、账号追踪、中文社媒内容和 AI 搜索可见度等调研。
 - **[记忆](docs/agent.md#conversation-memory)** — 团队、个人和频道记忆：一个成员教会 Waka 的事能帮到全队，个人信息不会外泄。
 - **[模型](docs/deploy/env.md)** — Vercel AI Gateway 上的任意模型，用 `WAKA_MODEL` 设置，默认 Claude Sonnet 5.6。
@@ -121,19 +121,19 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 - **[多语言控制台](knowledge/locales/zh/console-overview.md)** — 在个人资料中选择英文、简体中文、巴西葡萄牙语或德语。Waka 会按你最近一条消息的语言回复。
 
 <details>
-<summary><strong>查看网页聊天、定时任务和审批截图</strong></summary>
+<summary><strong>查看网页聊天、自动任务和审批截图</strong></summary>
 
 <p align="center">
-  <img src="docs/images/web-chat.png" width="860" alt="网页聊天：Waka 回答订单问题，下方是定时任务发来的结果" />
+  <img src="docs/images/web-chat.png" width="860" alt="网页聊天：Waka 回答订单问题，下方是自动任务发来的结果" />
 </p>
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="定时任务页面上的三个任务" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="「自动任务」页面：两个按时间运行，一个由 Webhook 触发" /></td>
     <td width="45%"><img src="docs/images/approval.png" alt="审批示例：Waka 先把 30 个已下架商品导出到表格存档，等 Mia 确认后再删除" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>定时任务</sub></td>
+    <td align="center"><sub>自动任务</sub></td>
     <td align="center"><sub>破坏性操作前的审批（示例）</sub></td>
   </tr>
 </table>
@@ -211,7 +211,7 @@ docker compose logs -f web    # 等待出现 "start OpenWaka"
 | 你想做什么 | 相关文档 |
 | --- | --- |
 | 邀请团队使用 | [产品文档](https://openwaka.com/zh/docs) · [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
-| 设置自动化任务 | [应用集成与 MCP](docs/integrations.md) · [技能](docs/skills.md) · [定时任务](docs/scheduled-tasks.md) |
+| 设置自动化任务 | [应用集成与 MCP](docs/integrations.md) · [技能](docs/skills.md) · [自动任务](docs/scheduled-tasks.md) |
 | 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
 | 了解数据访问范围 | [安全与审批](docs/security.md) · [隐私与遥测](docs/privacy.md) · [可观测性](docs/observability.md) |
 | 参与开发 | [CONTRIBUTING.md](CONTRIBUTING.md) · [架构](docs/architecture.md) · [智能体与沙盒](docs/agent.md) · [测试](docs/testing.md) · [AGENTS.md](AGENTS.md) |
@@ -220,7 +220,7 @@ docker compose logs -f web    # 等待出现 "start OpenWaka"
 
 ### 为什么只支持 Vercel？可以用 Docker 或 VPS 部署吗？
 
-Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compose](#用-docker-compose-运行) 在一台机器上试用完整的一套服务。生产环境依赖 Vercel 的多项服务。[Eve](https://www.npmjs.com/package/eve) 通过 Vercel Workflow 持久化每轮对话，并使用 Vercel Schedules 调度定时任务。迁移到其他平台还需要解决[沙盒文件挂载](apps/web/agent/sandbox.ts)、AI Gateway 和 S3 的认证问题。目前没有支持其他生产环境的计划。如有需要，欢迎提交 Issue 或发起讨论。
+Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compose](#用-docker-compose-运行) 在一台机器上试用完整的一套服务。生产环境依赖 Vercel 的多项服务。[Eve](https://www.npmjs.com/package/eve) 通过 Vercel Workflow 持久化每轮对话，并使用 Vercel Schedules 调度按时间运行的自动任务。迁移到其他平台还需要解决[沙盒文件挂载](apps/web/agent/sandbox.ts)、AI Gateway 和 S3 的认证问题。目前没有支持其他生产环境的计划。如有需要，欢迎提交 Issue 或发起讨论。
 
 <details>
 <summary><strong>对比 Vercel 生产环境和本地开发环境</strong></summary>
@@ -231,7 +231,7 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 | AI Gateway | 通过 OIDC 认证，`WAKA_MODEL` 指定网关中的模型。 | 需要 `AI_GATEWAY_API_KEY`，不支持直连模型厂商。 |
 | OIDC | 用于访问 AI Gateway、获取 S3 的 AWS 角色，并识别决定任务调度频率的套餐。 | 不可用。 |
 | 存储 | Amazon S3 保存团队和成员文件、技能以及已发布的文档。 | 使用本地目录，或通过 AWS 凭证连接开发环境的 S3 存储桶。 |
-| 定时任务 | Vercel Schedules 定期检查任务，个人电脑关机也能运行。 | 仅在开发服务器运行期间执行。 |
+| 按时间运行的自动任务 | Vercel Schedules 定期检查任务，个人电脑关机也能运行。 | 仅在开发服务器运行期间执行。 |
 | 登录保护 | BotID 检查和 WAF [按 IP 限流](docs/auth-and-teams.md#rate-limiting-and-bot-protection)。 | 不提供这些 Vercel 防护。 |
 
 </details>

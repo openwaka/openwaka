@@ -295,7 +295,7 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await t.screenshot(page, "Threshold equal to the pack", { caption: "The form explains why the threshold must be below 20,000 credits. The saved reminder still uses 4,000." });
     await page.reload();
     const paused = page.getByRole("alert").filter({ hasText: "Waka is paused: your team is out of credits" });
-    await paused.getByText(/^The Pix code that Waka sent admins on .+ at .+ is not paid\. Until credits come back, Waka answers new requests with a link to this page and skips scheduled tasks\./).waitFor();
+    await paused.getByText(/^The Pix code that Waka sent admins on .+ at .+ is not paid\. Until credits come back, Waka answers new requests with a link to this page and skips scheduled automations\./).waitFor();
     await credits.getByText("Top up or move to a larger plan to start Waka again.").waitFor();
     await page.getByRole("listitem").filter({ hasText: "Auto top-up" }).getByRole("link", { name: /^Pay invoice from / }).waitFor();
     await t.screenshot(page, "Paused with an unpaid Pix code", { caption: "Pix 团队积分用完：横幅说明 Waka 何时把 Pix 码发给管理员、还没人付款；充值提醒已开启，发票里这张 Pix 码可以直接去付。" });

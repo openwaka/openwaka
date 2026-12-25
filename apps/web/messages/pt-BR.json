@@ -13,7 +13,7 @@
     "teamsPost": "nova mensagem no Teams a cada execução",
     "group": "chat em grupo",
     "channel": "canal",
-    "preview": "Primeiro por mensagem direta no Slack para a revisão de quem criou a tarefa"
+    "preview": "Primeiro por mensagem direta no Slack para a revisão de quem criou a automação"
   },
   "Landing": {
     "signIn": "Entrar",

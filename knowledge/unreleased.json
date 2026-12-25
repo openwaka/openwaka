@@ -7,6 +7,6 @@
   {
     "id": "resume-runs",
     "reason": "Continuing a stopped task run is awaiting release.",
-    "terms": ["continue a stopped run", "continue a run that stopped"]
+    "terms": ["continue a stopped run", "continue a run that stopped", "reply in the thread to continue"]
   }
 ]

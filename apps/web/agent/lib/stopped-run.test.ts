@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, readParts, scheduledTriggerOf, tables, webThreadId } from "@waka/db";
+import { cancelReminder, createReminder, db, ensureChat, readParts, scheduledTriggerOf, tables, webThreadId } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -11,14 +11,14 @@ import { GET } from "../../app/api/orgs/[orgId]/runs/[runId]/route";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { getReminderDetailForOrg } from "../../lib/api/reminders-api";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { clearStoppedRuns, readStoppedRun } from "../../lib/stopped-runs";
+import { clearStoppedRuns, dropStopNotices, readStopNotice, readStoppedRun, saveStopNotice } from "../../lib/stopped-runs";
 import scheduledHook from "../hooks/scheduled";
 import reportProblem from "../tools/report_problem";
-import { continueRun as sendContinued } from "./continued-run";
+import { continueRun as sendContinued, continueRunInThread as sendInThread } from "./continued-run";
 import { runSteps, stepRequested, stepSettled, stepsOf, stepsRecovered } from "./run-steps";
 import { closeScheduledBudget, showScheduledBudget } from "./scheduled-budget";
 import { dispatchDueReminders } from "./scheduled-run";
-import { failScheduledRun, failureCopy, unfinishedRunLine } from "./scheduled-result";
+import { failScheduledRun, failureCopy, recordScheduledOutcome, unfinishedRunLine } from "./scheduled-result";
 import { needsUserApproval } from "./tool-support";
 import { turnMark } from "./turn-limits";
 import { settleWebScheduledRun } from "./web-scheduled";
@@ -62,10 +62,10 @@ after(async () => {
 });
 
 /** A real due run whose hook events can be played inside one Eve session. */
-async function dueRun(visibility: "personal" | "org" = "personal") {
+async function dueRun(visibility: "personal" | "org" = "personal", title = "Weekly sales report") {
   const chat = await ensureChat({ platform: "web", channelId: webThreadId(memberId), threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
   const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
-  const task = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Weekly sales report", instruction: "Send the report.",
+  const task = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id, title, instruction: "Send the report.",
     visibility, timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000) });
   const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
   await dispatchDueReminders(async (job) => { jobs.push(job); }, undefined, { reminderIds: [task.id] });
@@ -125,6 +125,11 @@ test("a run refused an approval delivers its reply with the link and can be cont
   assert.match(text!, /- NOT DONE, NEEDED APPROVAL: send_email \{"to":"team@example\.test"\}/);
   assert.match(text!, /It already sent: "The report is ready but not sent\."/);
   assert.doesNotMatch(text!, /(FINISHED|UNCONFIRMED|ERROR): (send_email|call_api)/);
+  // In a room others can read, what the run sent stays out.
+  await saveStopNotice(run.runId, "slack:C1:" + run.runId);
+  const shared = await continueRunInThread(ada, "slack:C1:" + run.runId, "m2", SHARED, idle);
+  assert.match(shared!, /- FINISHED: read_file\n/);
+  assert.doesNotMatch(shared!, /not sent|It already sent/);
 });
 
 test("a refused run that then resolves every gap is finished", async () => {
@@ -335,10 +340,10 @@ test("the notice says why in each language, with a link; continuing is offered o
     "pt-BR": "A automação “Weekly sales report” parou porque uma etapa precisa de aprovação.",
     de: "„Weekly sales report“ wurde angehalten, weil ein Schritt eine Freigabe braucht.",
   } as const;
-  const notice = async (reason: string, visibility?: "org") => {
+  const notice = async (reason: string, visibility?: "org", inThread?: boolean) => {
     const run = await dueRun(visibility);
     const got: { text: string; markdown: string }[] = [];
-    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); });
+    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); }, undefined, inThread);
     assert.equal(got.length, 1);
     return { ...got[0]!, run };
   };
@@ -352,16 +357,24 @@ test("the notice says why in each language, with a link; continuing is offered o
     // Others in the team read a team task's notice too, and only its creator can continue it.
     const shared = await notice("approval_required", "org");
     assert.equal(shared.text, `${expectedShared[locale]}\n\n${copy.resumeShared} ${copy.viewRun}: ${shared.run.url}`);
+    const inThread = await notice("approval_required", undefined, true);
+    assert.equal(inThread.markdown, `${expected[locale]}\n\n${copy.reply} [${copy.viewRun}](${inThread.run.url})`);
+    const sharedThread = await notice("approval_required", "org", true);
+    assert.equal(sharedThread.markdown, `${expectedShared[locale]}\n\n${copy.replyShared} [${copy.viewRun}](${sharedThread.run.url})`);
     process.env.WAKA_FLAG_RESUME_RUNS = "";
     const off = await notice("approval_required");
     assert.equal(off.text, `${expected[locale]}\n\n${copy.viewRun}: ${off.run.url}`);
     assert.equal(await off.run.record(), null);
+    const offThread = await notice("approval_required", undefined, true);
+    assert.equal(offThread.markdown, `${expected[locale]}\n\n[${copy.viewRun}](${offThread.run.url})`);
   }
   process.env.WAKA_FLAG_RESUME_RUNS = orgId;
   for (const reason of ["credits_exhausted", "low_balance_busy", "web_send_failed"]) {
-    const { text } = await notice(reason);
-    assert.doesNotMatch(text, /continue it/, reason);
-    assert.match(text, /View this run: https/);
+    for (const inThread of [false, true]) {
+      const { text } = await notice(reason, undefined, inThread);
+      assert.doesNotMatch(text, /continue it|Reply/, reason);
+      assert.match(text, /View this run: https/);
+    }
   }
   assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin to add credits\./);
   assert.match((await notice("turn_limit_reached")).text, /raise the limit\.\n\nYou can continue it/);
@@ -423,6 +436,161 @@ test("a second message is told that work may have gone on; the same message sent
   // A late save must not forget it.
   await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
   assert.match((await continueRun(ada, run.runId, "third"))!, /already continued/);
+});
+
+const SHARED = { channel: "slack", shared: true, person: "<@UADA>" } as const;
+const DIRECT = { ...SHARED, shared: false };
+const idle = async () => false;
+/** Replies in the thread with a message that is accepted, and gives its context. */
+const continueRunInThread = (member: typeof ada, thread: string, messageId: string, reply: Parameters<typeof sendInThread>[3], busy: () => Promise<boolean>) =>
+  sendInThread(member, thread, messageId, reply, busy, async (context) => context);
+
+test("a reply under the notice brings the steps: names and outcomes in a shared room, everything in a direct chat", async () => {
+  const thread = "slack:C1:" + randomUUID();
+  const run = await dueRun("org");
+  await run.call("a", "send_email", { to: "secret@example.test" }, { outcome: "completed", output: {} });
+  await run.call("b", "write_doc", { text: "private" });
+  await run.play("interaction.opened", { interactionId: "i", subject: { callId: "b" }, request: { kind: "approval", prompt: "Publish the private numbers?" } });
+  await run.play("turn.paused", { turnId: "turn", awaiting: [{ interactionId: "i" }] });
+  await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+  await saveStopNotice(run.runId, thread);
+
+  assert.equal(await continueRunInThread({ orgId, userId: bobId }, thread, "m0", SHARED, idle), null, "an admin of the team");
+  assert.equal(await continueRunInThread({ orgId: otherOrgId, userId }, thread, "m0", SHARED, idle), null, "the creator in another team");
+  assert.equal(await continueRunInThread(ada, thread + "1", "m0", SHARED, idle), null, "another thread");
+  assert.equal(await continueRunInThread(ada, thread, "m0", SHARED, async () => true), null, "an open request there comes first");
+  assert.equal((await readStoppedRun(ada, run.runId))?.continued, undefined, "none of them used the notice");
+
+  const shared = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
+  assert.match(shared, /a reply from <@UADA>.*their own scheduled task/);
+  assert.match(shared, /Only <@UADA> can continue this run/);
+  assert.match(shared, /Task: "Weekly sales report"/);
+  assert.match(shared, /- FINISHED: send_email\n- NOT DONE, NEEDED APPROVAL: write_doc\n/);
+  assert.doesNotMatch(shared, /secret@|private|Send the report|already continued/);
+  assert.equal(await continueRunInThread(ada, thread, "m1", SHARED, idle), shared, "the same message delivered twice");
+  assert.equal(await continueRunInThread(ada, thread, "m2", SHARED, idle), null, "later replies are ordinary: the conversation has the steps");
+
+  // A notice elsewhere for a run that was already continued says so.
+  await saveStopNotice(run.runId, "slack:D1:" + run.runId);
+  const direct = (await continueRunInThread(ada, "slack:D1:" + run.runId, "m3", DIRECT, idle))!;
+  assert.match(direct, /Task instruction: "Send the report\."/);
+  assert.match(direct, /waiting for an answer to: "Publish the private numbers\?"/);
+  assert.match(direct, /send_email \{"to":"secret@example\.test"\}/);
+  assert.match(direct, /already continued this run at 20/);
+  assert.doesNotMatch(direct, /Other people can read/);
+});
+
+test("a reply that is not accepted leaves the notice to the next one", async () => {
+  const thread = "slack:C1:" + randomUUID();
+  const run = await dueRun("org");
+  await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+  await saveStopNotice(run.runId, thread);
+  await assert.rejects(sendInThread(ada, thread, "m1", SHARED, idle, async () => { throw new Error("Eve is down"); }), /Eve is down/);
+  const next = await continueRunInThread(ada, thread, "m2", SHARED, idle);
+  assert.match(next!, /Task: "Weekly sales report"/);
+  assert.doesNotMatch(next!, /already continued/);
+  assert.equal(await continueRunInThread(ada, thread, "m3", SHARED, idle), null);
+});
+
+test("the latest notice in a thread wins and names the creator's other stopped tasks", async () => {
+  const thread = "slack:C1:" + randomUUID();
+  const stop = async (title: string) => {
+    const run = await dueRun("org", title);
+    await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+    await saveStopNotice(run.runId, thread);
+    return run;
+  };
+  const first = await stop("Invoices");
+  await stop("Ads check");
+  const last = await stop("Payroll");
+  await saveStopNotice(last.runId, thread);
+  assert.deepEqual((await readStopNotice(ada, thread))?.earlier?.at(-1), first.runId);
+  const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
+  assert.match(text, /Task: "Payroll"/);
+  assert.match(text, /Other tasks of theirs also stopped in this thread: .*ask which one/);
+  assert.ok(text.includes('"Invoices"') && text.includes('"Ads check"'));
+  // Once a reply used a notice, the next notice starts afresh.
+  await stop("Refunds");
+  const next = (await continueRunInThread(ada, thread, "m2", SHARED, idle))!;
+  assert.match(next, /Task: "Refunds"/);
+  assert.doesNotMatch(next, /Other tasks|Payroll/);
+  for (let i = 0; i < 8; i++) await stop("Task " + i);
+  assert.equal((await readStopNotice(ada, thread))?.earlier?.length, 5);
+});
+
+test("a shared room gets the title the task had when it ran, not a later one", async () => {
+  const thread = "slack:C1:" + randomUUID();
+  for (const title of ["Invoices", "Payroll"]) {
+    const run = await dueRun("org", title);
+    await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+    await saveStopNotice(run.runId, thread);
+    await db.update(tables.reminder).set({ title: "My raise", visibility: "personal" }).where(eq(tables.reminder.id, run.taskId));
+  }
+  const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
+  assert.match(text, /Task: "Payroll"/);
+  assert.match(text, /Other tasks of theirs also stopped in this thread: "Invoices"/);
+  assert.doesNotMatch(text, /My raise/);
+});
+
+test("a finished run settles only its own task's unanswered notices in that thread", async () => {
+  const thread = "slack:C1:" + randomUUID();
+  const stop = async (title: string) => {
+    const run = await dueRun("org", title);
+    await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+    await saveStopNotice(run.runId, thread);
+    return run;
+  };
+  const invoices = await stop("Invoices");
+  const payroll = await stop("Payroll");
+  const later = await dueRun("org", "Payroll");
+  await db.update(tables.reminderOccurrence).set({ reminderId: later.taskId, scheduledAt: new Date(0) }).where(eq(tables.reminderOccurrence.id, payroll.runId));
+  await dropStopNotices(later.runId, thread);
+  assert.equal((await readStopNotice(ada, thread))?.runId, payroll.runId, "a run that has not finished settles nothing");
+  await recordScheduledOutcome(later.segmentId);
+  await dropStopNotices(later.runId, thread + "1");
+  assert.equal((await readStopNotice(ada, thread))?.runId, payroll.runId, "another thread");
+  const finishedAt = (createdAt: Date) => db.update(tables.reminderOccurrence).set({ createdAt }).where(eq(tables.reminderOccurrence.id, later.runId));
+  await finishedAt(new Date(0));
+  await dropStopNotices(later.runId, thread);
+  assert.equal((await readStopNotice(ada, thread))?.runId, payroll.runId, "the result of an older run, sent again");
+  await finishedAt(new Date());
+  await dropStopNotices(later.runId, thread);
+  assert.deepEqual(await readStopNotice(ada, thread), { ...ada, runId: invoices.runId, earlier: [] });
+  const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
+  assert.match(text, /Task: "Invoices"/);
+  assert.doesNotMatch(text, /Payroll/);
+});
+
+test("a notice continues nothing once its task is deleted, it expires or the flag is off; a cancelled task still can", async () => {
+  const stop = async () => {
+    const run = await dueRun("org");
+    await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+    const thread = "slack:C1:" + run.runId;
+    await saveStopNotice(run.runId, thread);
+    return { ...run, reply: () => continueRunInThread(ada, thread, "m1", SHARED, idle), thread };
+  };
+  const deleted = await stop();
+  await db.delete(tables.reminder).where(eq(tables.reminder.id, deleted.taskId));
+  assert.equal(await deleted.reply(), null);
+
+  const expired = await stop();
+  await db.update(tables.chatStateCache).set({ expiresAt: new Date(Date.now() - 1_000) }).where(eq(tables.chatStateCache.cacheKey, expired.runId));
+  assert.equal(await expired.reply(), null, "the run expired");
+  await saveStopNotice(expired.runId, "slack:C2:1");
+  assert.equal(await readStopNotice(ada, "slack:C2:1"), null, "a run that is not kept leaves no notice");
+
+  const off = await stop();
+  process.env.WAKA_FLAG_RESUME_RUNS = "";
+  assert.equal(await off.reply(), null);
+  process.env.WAKA_FLAG_RESUME_RUNS = orgId;
+
+  const cancelled = await stop();
+  assert.ok(await cancelReminder(cancelled.taskId, "org"));
+  assert.match((await cancelled.reply())!, /Task: "Weekly sales report"/);
+
+  const cleared = await stop();
+  await clearStoppedRuns({ userId });
+  assert.equal(await readStopNotice(ada, cleared.thread), null);
 });
 
 test("a message that is not accepted leaves no mark and no event, so a retry is not warned", async (t) => {

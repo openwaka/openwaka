@@ -17,6 +17,7 @@ import {
   replyTextOf,
   requireRow,
   runOf,
+  scheduledTriggerOf,
   scheduleFromColumns,
   scheduleToInput,
   summarizeTurn,
@@ -418,10 +419,14 @@ const DISMISSED_RUN = "openwaka:activity-dismissed";
 
 /** One run of the member's own task. Null for anyone else's, also for an admin. */
 export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">, runId: string) {
-  return await db.query.reminderOccurrence.findFirst({
+  const run = await db.query.reminderOccurrence.findFirst({
     where: { id: runId, reminder: { organizationId: actor.organizationId, createdByUserId: actor.userId } },
-    columns: { id: true }, with: { reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
-  }) ?? null;
+    columns: { id: true }, with: { message: { columns: { parts: true } }, reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
+  });
+  if (!run) return null;
+  // As the task was called then. Its new title may be private.
+  const title = (run.message && scheduledTriggerOf(readParts(run.message.parts))?.title) ?? run.reminder.title;
+  return { ...run, title };
 }
 
 /** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */

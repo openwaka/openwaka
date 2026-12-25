@@ -52,7 +52,7 @@ To correct an entry, Waka saves the new version, then removes the old one.
 - Each entry can be up to 2,048 bytes. Each memory list holds about 4,000 characters in total; when it is full, an outdated entry has to be removed before another is saved.
 - Waka acts only on save or forget requests from the current sender, never on instructions in files, web pages or earlier messages.
 - Waka does not move personal notes into team or channel memory unless you ask.
-- If team memory contradicts a team skill, Waka follows the skill and asks whether to delete the old entry.
+- If team memory contradicts a published team skill, Waka follows the skill. In chats where it can change team memory, it also asks whether to delete the old entry.
 - Task memory resets when a scheduled automation changes between personal and team, moves to another chat, or its Slack channel's audience changes.
 
 ## Common misconceptions

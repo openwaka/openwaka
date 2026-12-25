@@ -363,7 +363,7 @@ The two provider errors are also recorded per model by [`ai-readiness.ts`](../ap
 
 With workspace storage configured, members of every organization can keep durable facts across conversations. Eve recalls the eligible slots as user-role context before the first model call. The model can save or forget indexed entries during a turn. A correction saves the replacement before removing the old index. The [instructions](../apps/web/agent/instructions.md) limit those changes to requests from the current sender.
 
-Organization memory holds short facts and applies as soon as it is saved. How the team does a kind of work, such as what a report counts or its fixed steps, goes into a [team skill](skills.md#in-chat) instead, which an admin confirms, unless the member asks for team memory by name. A rule for one channel stays in channel memory. When an organization entry contradicts a team skill, the model follows the skill, says that the entry is outdated and asks whether to delete it.
+Organization memory holds short facts and applies as soon as it is saved. How the team does a kind of work, such as what a report counts or its fixed steps, goes into a [team skill](skills.md#in-chat) instead, which an admin confirms, unless the member asks for team memory by name. A rule for one channel stays in channel memory. When an organization entry contradicts a team skill, the model follows the skill. In interactive chats that can change organization memory, it also says that the entry is outdated and asks whether to delete it. While a skill is only a submitted draft, the entry keeps applying.
 
 | Conversation | Organization | Personal | Channel | Task |
 | --- | --- | --- | --- | --- |

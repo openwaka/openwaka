@@ -31,6 +31,7 @@ import {
 } from "@waka/db";
 import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
+import { FIRST_UPDATE_MAX } from "@waka/protocol/morning-updates";
 import { sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
 import { reminderRoom } from "../../agent/lib/reminder-room";
@@ -504,9 +505,6 @@ export function defaultVisibility(chatId: string | null): "org" | "personal" {
   return chatId ? "org" : "personal";
 }
 
-/** A report that goes out ahead of a task's first run may be this long. */
-const FIRST_RESULT_MAX = 4000;
-
 /**
  * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation, or with
  * `platform: "slack"` their own Slack DM with Waka or the channel in `channelId`.
@@ -548,7 +546,7 @@ export async function createReminderForOrg(
   // Every run starts a new message in Slack, so there is no conversation to go on with, as for a team task.
   const contextMode = contextModeFor(body.contextMode, inSlack ? "org" : visibility);
   if (!contextMode.ok) return { ok: false as const, error: "context_mode_invalid" as const };
-  const firstResult = textField(body.firstResult, FIRST_RESULT_MAX);
+  const firstResult = textField(body.firstResult, FIRST_UPDATE_MAX);
   if (body.firstResult !== undefined && (!firstResult || !inSlack || visibility === "org")) return { ok: false as const, error: "first_result_invalid" as const };
   const aisaBudget = parseAisaBudgetMicros(body.aisaBudgetMicros);
   if (!aisaBudget.ok) return { ok: false as const, error: aisaBudget.error };

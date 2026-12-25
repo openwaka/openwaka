@@ -316,8 +316,12 @@ test("a scheduled run of a personal once task gets only update and cancel for th
   assert.equal(tools.update_scheduled_task?.approval, undefined);
   assert.equal(tools.cancel_scheduled_task?.approval, undefined);
 
+  // Every run lists the same texts, or runs could not share the cached prompt. The tool refuses instead.
   const weekly = await startRun(await member(), { kind: "weekly" });
-  assert.deepEqual(Object.keys(await runTools(weekly)), ["cancel_scheduled_task"]);
+  const weeklyTools = await runTools(weekly);
+  assert.equal(JSON.stringify(weeklyTools), JSON.stringify(tools));
+  assert.doesNotMatch(JSON.stringify(weeklyTools), new RegExp(weekly.reminderId));
+  await assert.rejects(weeklyTools.update_scheduled_task!.execute({ id: weekly.reminderId, schedule: { kind: "once", at: wall(minute(Date.now() + DAY)) } }, weekly.toolCtx), /only move a one-off task/);
   const team = await startRun(await member(), { visibility: "org" });
   assert.equal(await scheduledRunTools(context(team.session)), null);
 });

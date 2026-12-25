@@ -34,10 +34,12 @@ export default defineEval<typeof config>({
           await f.sql('INSERT INTO reminder_occurrence(id,"reminderId","scheduledAt",status,"executedAt") VALUES ($1,$2,$3,\'executed\',$3)',
             id(), job.id, minute(-i).toISOString());
         const tools = await scheduledRunTools({ session, abortSignal: f.signal } as never);
-        f.check(!!tools?.cancel_scheduled_task && !!tools.update_scheduled_task === (limit === "ordinary"), limit + " verified controls");
-        if (limit === "ordinary" && tools?.update_scheduled_task) {
-          const move = (id: string, at: Date) => tool(f, session, tools.update_scheduled_task,
-            { id, schedule: { kind: "once", at: wall(at) } }).execute();
+        if (!tools) throw new Error("Missing own task controls");
+        const move = (id: string, at: Date) => tool(f, session, tools.update_scheduled_task,
+          { id, schedule: { kind: "once", at: wall(at) } }).execute();
+        f.check(limit === "ordinary" || await refused(() => move(job.id, later), limit === "fourth" ? /at most 3 times/ : /explicit AIsa data budget/),
+          limit + " verified controls");
+        if (limit === "ordinary") {
           f.check(await refused(() => move(other.id, later), /only change the task/), "foreign target refused");
           f.check(await refused(() => move(job.id, minute(8 * 1440)), /at most 7 days/), "late time refused");
           f.check((await job.state()).status, "refusals keep completed state", "completed");

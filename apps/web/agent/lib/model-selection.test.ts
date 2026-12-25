@@ -175,6 +175,11 @@ test("the same turn resolves once, in command, channel, personal, workspace and 
   assert.equal(decision.commandApplied, true);
   assert.deepEqual(modelSelection(env, decision), { model: "anthropic/claude-haiku-5.5", modelContextWindowTokens: 90000 });
   assert.equal(modelSelection(env, await pick(slack)), "google/gemini-3.8-flash");
+  // Scheduled runs keep the prompt cache for an hour. Eve refuses the setting for other models.
+  const modelOptions = { promptCache: { anthropic: { ttl: "1h" } } };
+  assert.deepEqual(modelSelection(env, decision, true), { model: "anthropic/claude-haiku-5.5", modelContextWindowTokens: 90000, modelOptions });
+  assert.deepEqual(modelSelection({}, undefined, true), { model: "anthropic/claude-sonnet-5.6", modelOptions });
+  assert.equal(modelSelection(env, await pick(slack), true), "google/gemini-3.8-flash");
   await db.update(tables.organization).set({ fastModel: "default", deepModel: "default" }).where(eq(tables.organization.id, f.orgId));
   assert.deepEqual(await resolveTurnModel(run.ctx, env), decision);
   assert.equal(run.reads(), 1);

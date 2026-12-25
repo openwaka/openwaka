@@ -57,7 +57,7 @@ const copy = {
 export async function slackPausedNotice(orgId: string, locale: Locale, userId: string | null) {
   const next = SLACK_PAUSED[locale];
   const member = userId && await db.query.member.findFirst({ where: { organizationId: orgId, userId }, columns: { role: true } });
-  if (!member) return next.outside;
+  if (!member) return SLACK_REFUSAL.outside[locale];
   const base = appBaseURL()?.replace(/\/+$/, "");
   return notice.paused[locale] + (locale === "zh" ? "" : " ") +
     (isOrgAdminRole(member.role) ? next.admin(base && `${base}/channels`) : next.member(await adminNames(orgId)));

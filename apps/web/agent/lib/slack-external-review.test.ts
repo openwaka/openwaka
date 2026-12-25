@@ -118,11 +118,14 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
       case "files.delete":
       case "chat.delete": return Response.json({ ok: true });
       case "pressed": return new Response("ok");
+      case "chat.postEphemeral":
+        notices.push({ user: fields.user, text: fields.text, thread: fields.thread_ts });
+        return Response.json({ ok: true });
       default: throw new Error("Unexpected Slack request " + operation);
     }
   });
   const posts: unknown[] = [];
-  const notices: { user: string; text: string }[] = [];
+  const notices: { user: string; text: string; thread?: string }[] = [];
   const status: (string | undefined)[] = [];
   const context = new ContextContainer();
   context.set(SessionKey, { sessionId: session.id, ...session });
@@ -618,6 +621,8 @@ test("a scheduled run never opens a continuation in a shared Slack channel", asy
 for (const native of [false, true]) {
   test(`external approvals open and settle only in the DM ${native ? "with" : "without"} im:write`, async t => {
     const f = await fixture(t);
+    // Slack hides a private notice in a thread without replies, so a question at channel level gets it in the channel.
+    f.ctx.state.triggeringMessageTs = native ? "123.789" : "123.456";
     const calls: [string, Record<string, unknown>][] = [];
     t.mock.method(f.ctx.slack, "request", async (op: string, body: Record<string, unknown>) => {
       calls.push([op, body]);
@@ -638,7 +643,8 @@ for (const native of [false, true]) {
     await f.emit("interaction.settled", { interactionId: approval.interactionId, outcome: "accepted" });
     assert.deepEqual(calls.slice(4).map(([op, body]) => [op, body.channel, body.ts]), [["chat.update", "DDM", "2.0"]]);
     assert.deepEqual(f.ctx.state.interactionCards, []);
-    assert.deepEqual(f.notices, [{ user: "USENDER", text: `This needs a step from you. I sent it to your DM with Waka. <${permalink}|Open it>` }],
+    assert.deepEqual(f.notices, [{ user: "USENDER", text: `This needs a step from you. I sent it to your DM with Waka. <${permalink}|Open it>`,
+      thread: native ? "123.456" : undefined }],
       "the requester learns where the card is, and nothing about what it asks");
     f.privateOnly();
   });
@@ -1092,6 +1098,20 @@ test("Slack Connect previews allow only the internal requester, and a workspace 
   assert.match(f.told().at(-1)!, /^Nothing was posted\. Slack didn't confirm who can see this channel\./);
   await (await f.click(reject)).finished;
   assert.equal(await f.pending(), undefined);
+});
+
+test("a draft whose automation was turned off says so when pressed and can still be rejected", async t => {
+  const f = await fixture(t);
+  await f.reply("Draft");
+  const draft = (await f.pending())!;
+  await db.update(tables.chatStateCache).set({ value: JSON.stringify({ ...JSON.parse(draft.value), eventRunId: randomUUID() }) })
+    .where(eq(tables.chatStateCache.cacheKey, draft.cacheKey));
+  await (await f.click(post)).finished;
+  f.privateOnly();
+  assert.match(f.told().join(), /^Nothing was posted\. The automation behind this draft is off or was changed\./);
+  assert.ok(await f.pending());
+  await (await f.click(reject)).finished;
+  assert.deepEqual([await f.pending(), f.outcomes()], [undefined, ["Draft discarded. Nothing was posted."]]);
 });
 
 for (const [locale, hint] of [

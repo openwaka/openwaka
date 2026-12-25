@@ -243,13 +243,15 @@ export async function postToSlackChannel(auth: MemberAuth, input: SlackPostInput
     return denied("destination_changed", "The approved post changed. Request a new approval.");
   }
   let text = draft?.text ?? post.text;
+  const { slackMessageTs } = auth.current?.attributes ?? {};
+  const messageTs = typeof slackMessageTs === "string" ? slackMessageTs : undefined;
   signal.throwIfAborted();
   if (target.review && !draft) {
     if (!scope?.userId || !scope.memberId) return currentOnly;
     const review = await reviewSlackPost({
       orgId: scope.orgId, memberId: scope.memberId, userId: scope.userId, slackUserId,
       channelId, connectionId: connection.id, teamId: connection.slackTeamId,
-    }, connection.botToken, text, destination.threadTs, current).catch(() => undefined);
+    }, connection.botToken, text, destination.threadTs, current && { ...current, askedTs: messageTs }).catch(() => undefined);
     if (!review) return denied("slack_preview_failed", "Could not send the DM preview. Nothing was posted to the channel.");
     return { ok: true, status: "pending_review", ...destination,
       message: "Sent a preview to your DM for review before posting to the channel." };

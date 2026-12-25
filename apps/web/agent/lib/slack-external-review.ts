@@ -14,7 +14,7 @@ import type { Locale } from "../../lib/locale";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { resolveSlackChannelPolicy, saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
-import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { resolveSlackBotToken, slackConnectionForTeam } from "../../lib/slack-connection";
 import { saveWaitingApproval, SLACK_REVIEW_SESSION } from "../../lib/waiting-approvals";
 import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
@@ -26,7 +26,7 @@ import { buildSlackReplyPayload, slackMarkdownChunks } from "./slack-markdown";
 import { adminNames } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { postSlackResponseNotice } from "./slack-sign-in";
-import { fetchSlack, requestSlack, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
+import { fetchSlack, postSlackNotice, slackPermalink, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 import { slackCardPlace } from "./waiting-approvals";
 
@@ -647,7 +647,9 @@ async function preview(id: string, review: Review, api: SlackApi): Promise<{ url
 export async function privateSlackNotice(ctx: Context, text: string | null) {
   const user = (ctx.session.auth.current ?? ctx.session.auth.initiator)?.attributes.slackUserId;
   if (text && typeof user === "string") {
-    await ctx.channel.thread.postEphemeral(user, { text }).catch(() => console.warn("Slack private notice failed"));
+    const { channelId, threadTs, installationTeamId, triggeringMessageTs } = ctx.channel.state;
+    const botToken = channelId && await resolveSlackBotToken({ teamId: installationTeamId ?? undefined }).catch(() => null);
+    if (botToken) await postSlackNotice(botToken, { channelId, threadTs, askedTs: triggeringMessageTs }, user, text);
   }
 }
 
@@ -668,16 +670,14 @@ async function queueReview(review: Review, api: SlackApi, ctx?: Context) {
 
 // A separate post must never consume files or Docs staged for the reply in the originating thread.
 export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review, "eventRunId" | "orgId" | "connectionId" | "teamId" | "channelId">,
-  botToken: string, text: string, threadTs = "", askedIn?: { channelId: string; threadTs?: string }) {
+  botToken: string, text: string, threadTs = "", askedIn?: { channelId: string; threadTs?: string; askedTs?: string }) {
   const api = slackApi(botToken);
   const review: Review = { ...target, text, locale: await memberLocale(target.userId), threadTs, post: true,
     files: [], docs: [], dmChannelId: "", messages: [], previews: [] };
   try {
     const queued = await queueReview(review, api);
     if (queued && askedIn && !askedIn.channelId.startsWith("D")) {
-      await requestSlack({ botToken }, "chat.postEphemeral", {
-        channel: askedIn.channelId, thread_ts: askedIn.threadTs, user: review.slackUserId, text: copy[review.locale].sent(queued.url, review.channelId),
-      }).catch(() => console.warn("Slack private notice failed"));
+      await postSlackNotice(botToken, askedIn, review.slackUserId, copy[review.locale].sent(queued.url, review.channelId));
     }
     return queued;
   } catch {

@@ -1401,7 +1401,27 @@ test("goals: an admin takes over the goal of someone who left the team", async (
       await looks(t, local.page, `left-goal-${locale}`, "What the admin reads, in another language.");
       await local.page.close();
     }
-    for (const { page } of [admin, member]) t.assert.deepEqual(page.errors.filter((error) => !/40[049]/.test(error)), []);
+
+    // Bob comes back as a new member. His goal is among his own again, the admin loses it, and he goes on with it.
+    await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, "en"]);
+    await t.query('UPDATE "user" SET name=$2 WHERE id=$1', [bob.userId, "Bob"]);
+    await t.query('INSERT INTO member (id, "organizationId", "userId", role) VALUES ($1, $2, $3, $4)', ["back-" + bob.userId, team.id, bob.userId, "member"]);
+    await admin.page.goto(`${web.url}/goals/${long}`);
+    await admin.main.getByText("Goal not found").waitFor({ timeout: 30_000 });
+    members.set(bob, "back-" + bob.userId);
+    const back = await open(bob);
+    await back.page.goto(web.url + "/goals");
+    await back.main.getByRole("link", { name: new RegExp(title) }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await back.main.getByRole("heading", { name: "Team", exact: true }).count(), 0, "his own goal, not one of the team");
+    await looks(t, back.page, "back-list", "The goal of someone who came back, among their own.");
+    await back.main.getByRole("link", { name: new RegExp(title) }).click();
+    await back.main.getByText("After you left the team, this goal was paused.").waitFor({ timeout: 30_000 });
+    await looks(t, back.page, "back-goal", "Whoever came back can go on with their goal.");
+    await back.main.getByRole("button", { name: "Resume", exact: true }).click();
+    await back.page.waitForURL((url) => /\/goals\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith(long));
+    await back.main.getByText("Bob came back to the team and continued this goal.").waitFor({ timeout: 30_000 });
+    await back.main.getByRole("button", { name: "Stop goal" }).waitFor();
+    for (const { page } of [admin, member, back]) t.assert.deepEqual(page.errors.filter((error) => !/40[049]/.test(error)), []);
   } finally {
     await close();
   }

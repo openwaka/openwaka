@@ -302,7 +302,7 @@ test("after a handover the result still goes to the room only if the new owner i
   const owner = { organizationId: f.orgId, userId: f.userId, role: "member" } as Parameters<typeof changeGoalForMember>[0];
   /** `meanwhile`: what changes in Teams before the colleague accepts. */
   async function handOver(scope: Scope, meanwhile: Partial<typeof f.state> = {}) {
-    Object.assign(f.state, { mode: "ok", alone: false });
+    Object.assign(f.state, { mode: "ok", alone: false, gone: false });
     const { started: { id } } = await f.start(f.context(scope));
     for (const change of [{ action: "people", memberIds: [memberId] }, { action: "offer", memberId }]) assert.ok((await changeGoalForMember(owner, id, change)).ok);
     Object.assign(f.state, meanwhile, { lookups: 0 });
@@ -313,8 +313,9 @@ test("after a handover the result still goes to the room only if the new owner i
     return { lookups, place: await f.postTo(accepted.goalId), finish: () => changeGoal({ app: "web", organizationId: f.orgId, userId: colleague, memberId, threadId: chat!.channelId },
       accepted.goalId!, { action: "finish", result: "Total: 12" }).then(() => notifyWebGoal(accepted.goalId!, "finished")) };
   }
-  for (const scope of ["groupChat", "channel"] as const) {
-    const goal = await handOver(scope);
+  for (const scope of ["groupChat", "channel"] as const) for (const gone of [false, true]) {
+    // Whoever left the company is usually gone from the room too.
+    const goal = await handOver(scope, { gone });
     assert.partialDeepStrictEqual(JSON.parse(goal.place!), { teamsUserId: "peer", teamsAadObjectId: f.peer.aadObjectId, teamsConversationType: scope });
     assert.doesNotMatch(goal.place!, /sender/);
     await goal.finish();

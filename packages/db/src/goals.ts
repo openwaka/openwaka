@@ -69,17 +69,19 @@ function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
 const slackChannel = sql<string>`split_part(${chat.channelId}, ':', 1)`;
 
 /**
- * An admin reads the whole of an unfinished web goal, with its conversation and files, and may take it over while its owner is
- * not in the team. Both facts are read each time and never stored, so the right ends when either changes.
+ * Who may read the whole of an unfinished web goal, with its conversation and files, and take it over once the membership that
+ * owns it has ended: an admin while its owner is not in the team, or the owner after coming back as a new member. All of it is
+ * read each time and never stored, so the right ends when any of it changes.
  */
 export const mayTakeOver = ({ organizationId, userId }: Pick<Creator, "organizationId" | "userId">) => sql<boolean>`(
   ${and(eq(chat.platform, "web"), isUnfinished)}
-  AND EXISTS (SELECT 1 FROM member m WHERE m."organizationId" = ${organizationId} AND m."userId" = ${userId} AND m.role = 'admin')
-  AND NOT EXISTS (SELECT 1 FROM member m WHERE m."organizationId" = ${organizationId} AND m."userId" = ${reminder.createdByUserId}))`;
+  AND NOT EXISTS (SELECT 1 FROM member m WHERE m.id = ${chat.threadRootId})
+  AND EXISTS (SELECT 1 FROM member m WHERE m."organizationId" = ${organizationId} AND m."userId" = ${userId} AND (m."userId" = ${reminder.createdByUserId}
+    OR m.role = 'admin' AND NOT EXISTS (SELECT 1 FROM member o WHERE o."organizationId" = ${organizationId} AND o."userId" = ${reminder.createdByUserId}))))`;
 
 /**
  * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
- * see, an admin for one whose owner left the team, and for a goal in a Slack channel whoever can open that channel. The list,
+ * see, whoever may take it over, and for a goal in a Slack channel whoever can open that channel. The list,
  * the goal page and the team view all ask here. `channels` are the ones Slack just confirmed for this member, so without an
  * answer a title stays hidden.
  */
@@ -231,7 +233,7 @@ export async function endGoalOffer(actor: Creator, id: string) {
 }
 
 /**
- * The person a goal was offered to takes it over, or an admin after its owner left the team. A goal never changes its owner:
+ * The person a goal was offered to takes it over, or whoever `mayTakeOver` names. A goal never changes its owner:
  * this ends it as Stop does and starts one of theirs in a new conversation, with the plan, the progress, the log and the
  * credits that are left. The old owner's accounts, watches and open cards stay behind. `entry` says in both logs who took over
  * from whom.
@@ -245,7 +247,7 @@ export async function acceptGoal(actor: Creator, id: string, { entry, capMicros,
     const cap = left > 0 ? left : capMicros;
     if (!cap) return { error: "goal_cap_too_low" } as const;
     const previous: Board = goal.row.board!, log = appendLog(previous, entry);
-    // The goal ends here, and with it the admin's right to read it. Whoever took it over stays among its people.
+    // The goal ends here, and with it this right to read it. Whoever took it over stays among its people.
     if (goal.takeOver) await tx.insert(chatParticipant).values({ organizationId, chatId: goal.chatId, memberId, addedByUserId: userId }).onConflictDoNothing();
     await leaveGoal(tx, id, goal.threadId);
     await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, board: { ...previous, log }, scheduleVersion: version }).where(eq(reminder.id, id));

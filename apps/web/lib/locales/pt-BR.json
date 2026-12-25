@@ -471,6 +471,7 @@
   "goalsOfferDecline": "Recusar",
   "goalsTakeOver": "Assumir",
   "goalsTakeOverDesc": "{name} saiu da equipe. Você pode continuar em uma nova meta com o plano, o progresso e os créditos restantes. A partir daí, a Waka usa as suas contas, e quem aprova é você.",
+  "goalsReturnedDesc": "Depois que você saiu da equipe, esta meta foi pausada. Você pode continuar em uma nova meta com o plano, o progresso e os créditos restantes. A Waka pergunta de novo antes de usar as suas contas.",
   "goalsShared": "Compartilhadas comigo",
   "goalsWaitsForOwner": "Aguardando {name}. Depois, a Waka lê suas mensagens.",
   "goalsYouCanAnswer": "A Waka aguarda uma resposta. Você também pode responder.",

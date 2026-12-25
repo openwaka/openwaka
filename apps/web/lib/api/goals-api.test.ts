@@ -658,7 +658,7 @@ test("without credits left, taking over needs a new cap and changes nothing befo
   assert.equal((await w.stored(row.id)).status, "cancelled");
 });
 
-test("an admin reads and takes over the unfinished web goal of someone who left the team, and only then", async t => {
+test("an admin reads and takes over the unfinished web goal of someone who left the team, and only until they are back", async t => {
   const w = await shared(t), { ids } = w, plan = [{ step: "Find people", done: true }, { step: "Book calls", done: false }];
   const [dan, eve] = await Promise.all([makeTestUser(), makeTestUser()]), elsewhere = await makeTestOrg();
   t.after(async () => { await dropTestOrgs([elsewhere]); await dropTestUsers([dan, eve]); });
@@ -685,7 +685,6 @@ test("an admin reads and takes over the unfinished web goal of someone who left 
   for (const user of [w.bob, w.cleo]) await hidden(user);
   assert.partialDeepStrictEqual(await team(), { goals: [], private: [{ name: "Ada", open: 2 }] }, "only a number, while the owner is in the team");
   const leave = () => db.delete(tables.member).where(and(eq(tables.member.organizationId, w.orgId), eq(tables.member.userId, w.ada)));
-  // Whoever comes back is a new member and does not get the old goal back.
   const rejoin = () => db.insert(tables.member).values({ id: randomUUID(), organizationId: w.orgId, userId: w.ada, role: "member" });
   await leave();
   await hidden(w.cleo);
@@ -695,10 +694,10 @@ test("an admin reads and takes over the unfinished web goal of someone who left 
   for (const goal of [ended.row.id, slack.row.id]) await hidden(w.bob, goal);
 
   const listed = await team();
-  assert.deepEqual(listed.goals.map(({ title, state, owner, takeOver, creditsUsed }) => [title, state, owner.name, takeOver, creditsUsed]), [["Hire a cook", "paused", "Ada", true, 60]]);
+  assert.deepEqual(listed.goals.map(({ title, state, owner, takeOver, creditsUsed }) => [title, state, owner.name, takeOver, creditsUsed]), [["Hire a cook", "paused", "Ada", "left", 60]]);
   assert.partialDeepStrictEqual(listed.private, [{ name: "Ada", open: 1 }], "the Slack goal stays a number");
   const seen = await w.seen(w.bob, id);
-  assert.partialDeepStrictEqual(seen, { mine: false, takeOver: true, doneWhen: "Ten confirmed calls", progress: "Booked 2", plan, people: [], conversation: actor.threadId, credits: { used: 60, cap: 100 } });
+  assert.partialDeepStrictEqual(seen, { mine: false, takeOver: "left", doneWhen: "Ten confirmed calls", progress: "Booked 2", plan, people: [], conversation: actor.threadId, credits: { used: 60, cap: 100 } });
   assert.equal(seen.log!.length, 1);
   for (const change of [{ action: "pause" }, { action: "resume" }, { action: "stop" }, { action: "cap", capCredits: 500 }, { action: "visibility", visibility: "org" },
     { action: "people", memberIds: [ids.bob] }, { action: "offer", memberId: ids.cleo }, { action: "offer", memberId: null }]) {
@@ -735,6 +734,34 @@ test("an admin reads and takes over the unfinished web goal of someone who left 
   for (const goal of [id, next.id]) assert.equal((await w.read(goal)).status, 404, "the goal has ended, and the new one is personal");
   await rejoin();
   assert.equal((await w.seen(first, id)).conversation, actor.threadId, "also after the old owner is back");
+});
+
+test("someone who left the team and came back finds their unfinished web goal paused and goes on with it", async t => {
+  const w = await shared(t), { row: { id }, actor } = await w.begin("Hire a cook", "personal", []);
+  await w.spend({ id, chatId: (await w.stored(id)).chatId }, 60);
+  const ended = await w.begin("Rent a van", "personal", []), before = await w.stored(id), accept = { action: "accept" };
+  await changeGoal(ended.actor, ended.row.id, { action: "finish", result: "Rented" });
+  await db.delete(tables.member).where(and(eq(tables.member.organizationId, w.orgId), eq(tables.member.userId, w.ada)));
+  w.as(w.ada);
+  assert.ok((await w.read(id)).status !== 200, "not while they are out of the team");
+  const memberId = randomUUID();
+  await db.insert(tables.member).values({ id: memberId, organizationId: w.orgId, userId: w.ada, role: "member" });
+
+  assert.partialDeepStrictEqual(await w.seen(w.ada, id), { mine: false, takeOver: "returned", state: "paused", conversation: actor.threadId, people: [] });
+  assert.deepEqual((await w.list()).body.goals.map(goal => [goal.title, goal.takeOver]), [["Hire a cook", "returned"]], "a finished one stays closed");
+  for (const user of [w.bob, w.cleo]) assert.deepEqual(await w.by(user, id, accept), [404, "not_found"], "an admin's right ended");
+  for (const change of [{ action: "resume" }, { action: "stop" }, { action: "people", memberIds: [w.ids.bob] }]) {
+    assert.ok([404, 409].includes((await w.by(w.ada, id, change))[0] as number), change.action);
+  }
+  assert.deepEqual(await w.stored(id), before);
+
+  assert.equal((await w.by(w.ada, id, accept))[0], 200);
+  const next = (await db.query.reminder.findMany({ where: { organizationId: w.orgId, status: "active" }, with: { chat: true } }))[0]!;
+  assert.partialDeepStrictEqual(next, { title: "Hire a cook", createdByUserId: w.ada, capMicros: BigInt(40 * credit), chat: { threadRootId: memberId } });
+  assert.equal(next.board!.log.at(-1)!.text, "Ada came back to the team and continued this goal.");
+  assert.partialDeepStrictEqual(await w.seen(w.ada, id), { state: "stopped", conversation: actor.threadId });
+  assert.partialDeepStrictEqual(await w.seen(w.ada, next.id), { mine: true, state: "active", earlier: id });
+  assert.deepEqual(await w.by(w.ada, id, accept), [409, "conflict"], "once");
 });
 
 test("an admin finds every goal that waits longer than a day, and private ones only as numbers next to a name", async t => {

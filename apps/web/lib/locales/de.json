@@ -471,6 +471,7 @@
   "goalsOfferDecline": "Ablehnen",
   "goalsTakeOver": "Übernehmen",
   "goalsTakeOverDesc": "{name} hat das Team verlassen. Sie können mit dem Plan, dem Fortschritt und den restlichen Credits in einem neuen Ziel weitermachen. Ab dann nutzt Waka Ihre Konten, und Sie erteilen die Freigaben.",
+  "goalsReturnedDesc": "Nachdem Sie das Team verlassen haben, wurde dieses Ziel pausiert. Sie können mit dem Plan, dem Fortschritt und den restlichen Credits in einem neuen Ziel weitermachen. Waka fragt Sie erneut, bevor es Ihre Konten nutzt.",
   "goalsShared": "Mit mir geteilt",
   "goalsWaitsForOwner": "Wartet auf {name}. Danach liest Waka Ihre Nachrichten.",
   "goalsYouCanAnswer": "Waka wartet auf eine Antwort. Auch Sie können antworten.",

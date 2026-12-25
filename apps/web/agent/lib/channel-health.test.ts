@@ -93,11 +93,12 @@ test("a FLAGGED number, a RED quality rating and other HTTP errors fail", async 
 });
 
 test("a timeout or network error is logged as exception without throwing", async () => {
-  const { events } = await run({ ...whatsappEnv, ...telegramEnv }, () => {
+  const { events } = await run({ ...whatsappEnv, ...telegramEnv }, (url) => {
+    if (url.startsWith("https://slack.com")) throw new TypeError("fetch failed", { cause: Object.assign(new Error(TG_TOKEN), { code: "ECONNRESET" }) });
     throw new DOMException(`The operation timed out: https://api.telegram.org/bot${TG_TOKEN}/getMe`, "TimeoutError");
   }, [{ id: "slack_conn_1", organizationId: "org_1" }]);
-  assert.deepEqual(events.map((e) => [e.attributes.platform, e.attributes.ok, e.attributes.reason]).sort(), [
-    ["slack", false, "exception"], ["telegram", false, "exception"], ["whatsapp", false, "exception"],
+  assert.deepEqual(events.map((e) => [e.attributes.platform, e.attributes.ok, e.attributes.reason, e.attributes.detail]).sort(), [
+    ["slack", false, "exception", "ECONNRESET"], ["telegram", false, "exception", "TimeoutError"], ["whatsapp", false, "exception", "TimeoutError"],
   ]);
   assertNoSecrets(events);
 });
@@ -272,5 +273,5 @@ test("Teams checks the shared credential once for active pilots without logging 
     assert.deepEqual(events, [{ attributes: { platform: "teams", ok: false, reason }, failed: true }]);
   }
   const failed = await run(env, () => { throw new Error(env.TEAMS_APP_PASSWORD); });
-  assert.deepEqual(failed.events, [{ attributes: { platform: "teams", ok: false, reason: "exception" }, failed: true }]);
+  assert.deepEqual(failed.events, [{ attributes: { platform: "teams", ok: false, reason: "exception", detail: "Error" }, failed: true }]);
 });

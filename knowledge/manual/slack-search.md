@@ -25,7 +25,7 @@ Try “What did we decide about the launch last week?” Follow the links in the
 
 ## Limits and boundaries
 
-Search excludes private channels and DMs. It is unavailable in Slack Connect, rooms with guests, scheduled tasks and event handlers. If access expires, send your question again by DM or @mention. If Slack limits searches, wait a minute.
+Search excludes private channels and DMs. It is unavailable in Slack Connect, rooms with guests and automations. If access expires, send your question again by DM or @mention. If Slack limits searches, wait a minute.
 
 ## Common misconceptions
 

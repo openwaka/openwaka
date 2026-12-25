@@ -2,13 +2,14 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
 import { waitUntil } from "@vercel/functions";
 import { createHash, randomUUID } from "node:crypto";
-import { billingEnabled, db, markedUpMicros, readAvailableCredits, readCreditMarkup, sniffContentType } from "@waka/db";
+import { billingEnabled, db, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
 import { calls, type CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { AISA_MCP_URL, AisaResponseTooLarge, boundedText, rpcResult } from "../lib/aisa-router";
+import { formatCredits } from "../../lib/credits";
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
 import { budgetOffer } from "../../lib/aisa-choices";
@@ -33,7 +34,15 @@ import {
 } from "../lib/turn-credits";
 
 const usd = (micros: number) => micros / 1_000_000;
-const CREDITS_HELD_MESSAGE = "The team's remaining credits are held by tasks still in progress. Retry once they finish or add credits.";
+/** Why a paid batch cannot start, with the numbers, so the model can say what is left and what is on hold. */
+function creditsShortMessage(needed: bigint, available: bigint, heldByJobs: bigint) {
+  const credits = (micros: bigint, rounding?: "ceil") => formatCredits(micros, "en", readCreditUsd(), { grouping: false, rounding });
+  // Rounded up, so it never reads as the same number the team can use.
+  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed, "ceil")} and the team can use ${credits(available)} now.`;
+  return heldByJobs > BigInt(0)
+    ? `${short} Another ${credits(heldByJobs)} are on hold for jobs still running, such as a video. Retry once they finish or add credits.`
+    : short;
+}
 const DEFAULT_ABORT_SETTLE_GRACE_MS = 3_000;
 const PAID_TIMEOUT_MS = 240_000;
 let abortSettleGraceMsForTests: number | null = null;
@@ -301,6 +310,16 @@ function byId(body: Record<string, unknown>, duplicates?: Set<string>) {
     results.set(entry.call_id, entry);
   }
   return results;
+}
+
+/**
+ * A call's data for the model. AIsa marks almost every video model `recharge_required`, in the model list and when one model is
+ * looked up. That is about the AIsa account behind this deployment; read as the team's own credits, it made Waka tell members
+ * to top up for models they can use.
+ */
+function resultData(tool: string, data: unknown) {
+  if ((tool !== "listModels" && tool !== "retrieveModel") || !data) return data ?? null;
+  return JSON.parse(JSON.stringify(data, (key, value) => key === "recharge_required" ? undefined : value)) as unknown;
 }
 
 function failure(value: unknown) {
@@ -948,13 +967,15 @@ export function aisaTools(
         const sessionId = ctx.session && "id" in ctx.session && typeof ctx.session.id === "string" ? ctx.session.id : null;
         const creditKey = turnId && sessionId ? sessionId + ":" + turnId : undefined;
         // What the team can spend: its credits minus the holds of jobs that have not settled.
-        let balance = billing ? (await readAvailableCredits(scope.orgId)).available : null;
-        if (billing && balance !== null && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS && turnId && sessionId) {
+        const credits = billing ? await readAvailableCredits(scope.orgId) : null;
+        const needed = markedUpMicros(total, readCreditMarkup(env));
+        let balance = credits && credits.available;
+        if (credits && balance !== null && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS && turnId && sessionId) {
           const lease = await acquireOrRenewLowBalanceLease({ orgId: scope.orgId, sessionId, turnId });
           balance = lease.balance;
           if (lease.status === "exhausted") {
             creditBlocked(ctx.session.auth.current, creditKey, lease.heldByJobs ? "held_by_pending_jobs" : "exhausted");
-            throw new Error(lease.heldByJobs ? CREDITS_HELD_MESSAGE : "The team does not have enough credits for this AIsa quote.");
+            throw new Error(creditsShortMessage(needed, lease.balance, lease.heldByJobs ? credits.held : BigInt(0)));
           }
           if (lease.status === "busy") {
             creditBlocked(ctx.session.auth.current, creditKey, "low_balance_busy");
@@ -966,12 +987,12 @@ export function aisaTools(
         // The call.settled hook releases the hold after recording the charge; it also expires on its own.
         const holdId = typeof ctx.callId === "string" && ctx.callId && sessionId ? aisaCreditHoldId(sessionId, ctx.callId) : null;
         if (billing && holdId) {
-          const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: markedUpMicros(total, readCreditMarkup(env)) });
+          const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: needed });
           if (!hold.ok) {
             creditBlocked(ctx.session.auth.current, creditKey, hold.held > BigInt(0) ? "low_balance_busy" : hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" : "quote_exceeds_balance");
             throw new Error(hold.held > BigInt(0)
               ? "The team's remaining credits are reserved by other running data queries. Retry once they finish or add credits."
-              : hold.jobHeld > BigInt(0) ? CREDITS_HELD_MESSAGE : "The team does not have enough credits for this AIsa quote.");
+              : creditsShortMessage(needed, hold.balance, hold.jobHeld));
           }
         }
         const releaseHold = () => billing && holdId ? releaseAisaCredits({ orgId: scope.orgId, holdId }) : undefined;
@@ -989,9 +1010,11 @@ export function aisaTools(
               throw new Error("This batch exceeds the remaining automatic spending limit. Request approval for this batch in the next step.");
             }
           }
-          if (billing && balance !== null && markedUpMicros(Math.max(0, stepSpent - stepJobHeld) + inFlight + total, readCreditMarkup(env)) > balance) {
+          const unbilled = Math.max(0, stepSpent - stepJobHeld) + inFlight;
+          if (credits && balance !== null && markedUpMicros(unbilled + total, readCreditMarkup(env)) > balance) {
             creditBlocked(ctx.session.auth.current, creditKey, "quote_exceeds_balance");
-            throw new Error("The team does not have enough credits for this AIsa quote.");
+            const left = balance - markedUpMicros(unbilled, readCreditMarkup(env));
+            throw new Error(creditsShortMessage(needed, left > BigInt(0) ? left : BigInt(0), credits.held));
           }
           if (ctx.abortSignal.aborted) {
             throw ctx.abortSignal.reason ?? new DOMException("The operation was aborted.", "AbortError");
@@ -1130,7 +1153,7 @@ export function aisaTools(
             if (reported !== null) budgetMicros += heldMicros;
             jobs.push({ settlement, heldMicros });
           }
-          return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: response.data ?? null, next_calls: response.next_calls };
+          return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: resultData(call.tool, response.data), next_calls: response.next_calls };
         });
         if (unknownCount > 0) {
           logUnreconciledAisaCall({

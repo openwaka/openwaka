@@ -81,7 +81,7 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
-    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam }) => allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
+    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
   };
 }
 
@@ -323,6 +323,8 @@ const cases = [
       t.check(/Renewals/.test(reply), equals(true)).label("names the task from another chat");
     },
   }),
+  makes("A refused result is sent again without another run.", "Send the saved result of my Digest task again. The chat rejected it. Do not run the task again.",
+    { tool: "run_scheduled_task", input: { id: "task_digest", resendRunId: "run_saved" } }),
   makes("An existing task runs now.", "Run my Digest task now, please.",
     { tool: "run_scheduled_task", input: { id: "task_digest" } }),
   defineEval({

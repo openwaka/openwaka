@@ -1,4 +1,4 @@
-import { db, readParts, requireRow, runOf, scheduledTriggerParts, scheduledTriggerOf, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
+import { db, readParts, refusedResultOf, requireRow, runOf, scheduledTriggerParts, scheduledTriggerOf, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -278,7 +278,7 @@ test("WhatsApp queues one localized failure notice through the existing template
   const deliver = async (text: string) => { messages.push(text); return { messageId: "failure-text" }; };
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
-  assert.deepEqual(messages, ["A tarefa “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos."]);
+  assert.deepEqual(messages, ["A automação “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos."]);
   assert.equal((await readRun(run.id)).status, "failed");
   assert.equal((await readRun(run.id)).error, "credits_exhausted");
 });
@@ -294,7 +294,7 @@ test("WhatsApp records a failure with no template and does not retry a failed no
     throw graphError(text === "A result" ? 131026 : 131047);
   }, delivery);
   assert.deepEqual(messages, [
-    "A result", `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
+    "A result", `Waka couldn’t deliver the result of “${title}”. Try again or check the automation.`,
   ]);
   assert.equal((await readRun(run.id)).error, "whatsapp_send_failed http=400");
   assert.deepEqual(delivery.notices, []);
@@ -336,6 +336,27 @@ test("a stopped run and a run that reports a gap carry the link to the run", asy
   await db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId));
   const sent: string[] = [];
   const send = async (text: string) => { sent.push(text); return { messageId: "sent-" + sent.length }; };
+  const refused = await run();
+  const delivery = fakeDelivery();
+  await recordScheduledReply(refused.auth, threadId, resultText, async (value, authorize) => {
+    if (value === resultText) throw graphError(100);
+    assert.match(value, /saved the result/);
+    return rejectText(value, authorize);
+  }, delivery);
+  assert.equal(delivery.notices.length, 1);
+  assert.equal(refusedResultOf((await readRun(refused.id)).parts), resultText);
+  await deliverPendingScheduledResults(member, waUserId, threadId, send, delivery.state);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!, /saved the result/);
+  assert.equal(refusedResultOf((await readRun(refused.id)).parts), resultText);
+  const unlinked = await run();
+  await recordScheduledReply(unlinked.auth, threadId, resultText, async (_value, authorize) => {
+    await authorize("another-number");
+    throw new Error("sent to another number");
+  }, fakeDelivery());
+  const withheld = await readRun(unlinked.id);
+  assert.deepEqual([withheld.error, refusedResultOf(withheld.parts)], ["whatsapp_not_linked", resultText]);
+  sent.length = 0;
   const [failed, partial, whole] = [await run(), await run("partial"), await run()];
   await notifyWhatsappScheduledFailure(failed.auth, threadId, "approval_required", send, fakeDelivery());
   await recordScheduledReply(partial.auth, threadId, "Two of three.", send, fakeDelivery(null));

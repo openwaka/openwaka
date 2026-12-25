@@ -1,7 +1,7 @@
 ---
 id: resume-runs
-title: Continue a stopped task
-summary: Pick up a scheduled task that stopped part-way, on its run page or by replying to its message in Slack. Who can do it and for how long.
+title: Continue a stopped automation
+summary: Pick up an automation on a schedule that stopped part-way, on its run page or by replying to its message in Slack. Who can do it and for how long.
 category: automations
 visibility: public
 status: beta
@@ -13,16 +13,16 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-A [scheduled task](scheduled-tasks.md) can stop before it is done, for example because a step needs your approval, a file is missing or the run reached its limit. You can then continue that run. Waka knows which steps it finished and does not repeat them.
+An [automation on a schedule](scheduled-tasks.md) can stop before it is done, for example because a step needs your approval, a file is missing or the run reached its limit. You can then continue that run. Waka knows which steps it finished and does not repeat them.
 
 ## Availability and prerequisites
 
-You need to have created the task. Other members cannot continue your run, admins included. You have 7 days after the run stopped.
+You need to have created the automation. Other members cannot continue your run, admins included. You have 7 days after the run stopped.
 
 ## How to use it
 
-1. In Slack, reply in the thread of the message that says the task stopped. Write “Continue”, answer what was missing or send the file. You do not need to mention @Waka, also in a channel.
-2. For a task in any other chat, follow the link in the message to the run and choose **Continue**. Then write your message in web chat.
+1. In Slack, reply in the thread of the message that says it stopped. Write “Continue”, answer what was missing or send the file. You do not need to mention @Waka, also in a channel.
+2. For an automation in any other chat, follow the link in the message to the run and choose **Continue**. Then write your message in web chat.
 3. Approve the steps that need it. Approvals appear as usual.
 
 ## Limits and boundaries
@@ -30,7 +30,7 @@ You need to have created the task. Other members cannot continue your run, admin
 - In a Slack channel, Waka reads only the names of the steps and whether they worked, because others can read the conversation. It may ask you for details. In a direct message with Waka it has the full background.
 - If Waka cannot tell whether a step worked, it checks or asks you before doing it again.
 - In Slack, only a reply in that thread counts. A new message outside it starts a new request.
-- If several of your tasks stopped in one thread, your reply counts for the latest. Name the task if you mean another one.
+- If several of your automations stopped in one thread, your reply counts for the latest. Name the automation if you mean another one.
 - If someone muted the thread with `!mute`, mention @Waka in your reply.
 - If the team is out of credits, add credits or ask an admin first.
 - If Waka could not deliver a result, use the link in the message.
@@ -38,4 +38,4 @@ You need to have created the task. Other members cannot continue your run, admin
 
 ## Common misconceptions
 
-Continuing does not run the whole task again and does not change its schedule. If you write to a colleague in the thread, Waka does not take that as a request to continue.
+Continuing does not run the whole automation again and does not change its schedule. If you write to a colleague in the thread, Waka does not take that as a request to continue.

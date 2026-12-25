@@ -51,7 +51,7 @@ test("a member can list every team task from another chat, and a shared room nev
   for (let i = 0; i < 30; i++) await add(`Task ${i}`, "org");
   const many = await list(web, { allTeam: true });
   assert.deepEqual([many.tasks.length, many.total], [30, 31]);
-  assert.match(many.more!, /Scheduled tasks page/);
+  assert.match(many.more!, /Automations page/);
 
   // Outside a verified internal chat the field does not exist, and the tool refuses it.
   const run = await scheduledToolsContext(f, "DDM:123.456", "personal");

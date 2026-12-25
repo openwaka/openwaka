@@ -5,6 +5,7 @@ import { AUTO_TOP_UP_PACK_IDS, DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS, t
 import { fillStarterOffer } from "@/components/landing/starter-offer-copy";
 import type { ProductMessages } from "@/components/landing/product-copy";
 import { navMenus } from "@/components/landing/product-nav";
+import { SECURITY } from "@/components/landing/security-content";
 import { APPROVAL_COPY } from "@/lib/approval-copy";
 import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "@/lib/chat-upload-limits";
 import { DOCS_LOCALES, SECURITY_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
@@ -47,10 +48,19 @@ function assertWhatsappFacts(text: string, where: string) {
   assert.doesNotMatch(text, /doesn't open photos|not read photos|reads text and the caption|只读文字|不看图片|não lê fotos|só lê textos/i, `${where} says WhatsApp ignores files: "${text}"`);
   // A question promises nothing.
   if (where.endsWith(".q")) return;
-  if (/WhatsApp/.test(text) && /schedul|定时|agendad/i.test(text)) assert.match(text, /24/, `${where} schedules on WhatsApp without the 24-hour rule: "${text}"`);
+  if (/WhatsApp/.test(text) && /schedul|定时|agendad|automation|自动任务|automaç|geplant|automatisierung/i.test(text)) assert.match(text, /24/, `${where} schedules on WhatsApp without the 24-hour rule: "${text}"`);
 }
 
 describe("public page messages", () => {
+  it("calls scheduled and event work automations, as the console does", () => {
+    for (const locale of LOCALES) {
+      const { Landing, Product, Pricing } = MESSAGES[locale];
+      for (const [path, text] of strings({ Landing, Product, Pricing, security: SECURITY[locale] })) {
+        assert.doesNotMatch(text, /scheduled tasks?|定时任务|tarefas? agendadas?|geplanten? Aufgaben?/i, `${locale}.${path}: "${text}"`);
+      }
+    }
+  });
+
   it("explains pilot setup and message access in every Teams translation", () => {
     for (const locale of LOCALES) {
       const copy = MESSAGES[locale].Teams;
@@ -168,7 +178,7 @@ describe("homepage demo copy", () => {
   it("describes web chat scheduling in the FAQ", () => {
     for (const locale of LOCALES) {
       const { faq } = LANDING_COPY[locale];
-      const scheduleAnswer = faq.items.find(({ q }) => /scheduled tasks|定时任务|tarefas agendadas|geplante Aufgaben/i.test(q))?.a ?? "";
+      const scheduleAnswer = faq.items.find(({ q }) => /automations|自动任务|automações|Automatisierungen/i.test(q))?.a ?? "";
       assert.match(scheduleAnswer, /in Web chat|在网页聊天|no chat na web|im Web-Chat/i);
     }
   });

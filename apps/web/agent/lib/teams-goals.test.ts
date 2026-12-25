@@ -750,8 +750,9 @@ test("the record of a card holds no text of the goal, and an answer to a questio
   const page = await f.begin("channel");
   await page.update("Which store?");
   const card = f.card();
-  const records = await db.query.chatStateCache.findMany({ where: { keyPrefix: { like: "openwaka:teams-card:%" } } });
-  const [record, ...others] = records.map(row => openChannelSecret(row.value)).filter(value => value.includes(page.id));
+  const keyPrefix = "openwaka:teams-card:" + createHash("sha256").update(JSON.stringify([f.tenant, "sender"])).digest("hex");
+  const [record, ...others] = (await db.query.chatStateCache.findMany({ where: { keyPrefix } })).map(row => openChannelSecret(row.value));
+  assert.ok(record!.includes(page.id));
   assert.equal(others.length, 0);
   assert.doesNotMatch(record!, /store/i);
   // Rewording sends no second card and changes no answer that is on its way.

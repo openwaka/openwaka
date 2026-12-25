@@ -7,6 +7,7 @@ import { z } from "zod";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { acceptLanguageLocale, isLocale } from "../../lib/locale";
+import { withOrg } from "../../lib/org-link";
 import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
@@ -520,7 +521,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
       const origin = readTeamsSettings()?.appOrigin;
       if (!team) return null;
       if (denied && !fingerprint) {
-        await respond(ask((await teamAdminNames(link.organizationId)).join(or) || admin) + (origin ? ` [${settings}](${origin}/channels/teams)` : ""));
+        await respond(ask((await teamAdminNames(link.organizationId)).join(or) || admin) + (origin ? ` [${settings}](${new URL(withOrg("/channels/teams", link.organizationId), origin)})` : ""));
       } else if (person && fingerprint && !denied && (unsupported || !open)) {
         await respond(withPrivateChatLink(external[locale][open ? "textOnly" : "closed"], locale).text);
       } else {

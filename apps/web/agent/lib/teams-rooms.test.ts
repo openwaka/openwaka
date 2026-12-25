@@ -19,7 +19,7 @@ import { memberAuth } from "./whatsapp-auth";
 after(async () => { await db.$client.end(); });
 
 const FAST = "anthropic/claude-haiku-5.5", DEEP = "anthropic/claude-opus-5.6";
-const refused = "Your Waka admin limits who can use Waka in Teams. To get access, ask Dana Admin. [Admins can add people here](https://example.test/channels/teams)";
+const refused = (orgId: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask Dana Admin. [Admins can add people here](https://example.test/channels/teams?org=${orgId})`;
 const sales = "19:sales@thread.tacv2", deals = "19:deals@thread.tacv2", ops = "19:ops@thread.tacv2", secret = "19:secret@thread.tacv2";
 
 async function workspace(t: TestContext) {
@@ -69,7 +69,7 @@ test("access lists decide who can use Waka in Teams, and refused people learn wh
   const saved = await events.next();
   assert.deepEqual(ownProperties(saved), { product: "waka", source: "web", org_id: w.orgId, channel: "teams", policy_kind: "access_list", enabled: true });
   assert.equal(await ask(sam), null);
-  assert.deepEqual(notices.splice(0), [refused]);
+  assert.deepEqual(notices.splice(0), [refused(w.orgId)]);
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", source: "agent", org_id: w.orgId,
     channel: "teams", reason: "not_listed", audience_class: "direct" });
   assert.equal(await reply(), false, "an answer still being written is not delivered either");
@@ -121,7 +121,7 @@ test("each refused colleague in a room learns why, while outsiders share one gen
   await saveTeamsAccess(w.admin, { connectionId: w.connectionId, emails: [w.users[0]!.email], access: "allow" });
 
   for (const from of [ana, ben, ana, ben]) assert.equal(await ask(from), null);
-  assert.deepEqual(notices.splice(0), [refused, refused], "once per person in 10 minutes");
+  assert.deepEqual(notices.splice(0), [refused(w.orgId), refused(w.orgId)], "once per person in 10 minutes");
 
   roster = [ana, ben, guest];
   for (const from of [guest, ana, ben, guest]) assert.equal(await ask(from, "with-guest"), null);

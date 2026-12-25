@@ -534,7 +534,7 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
 
 test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects to /channels?connect=whatsapp, stays reusable, switches active org, and resumes chat once on link", async (t) => {
   const configured = chatAppTools(true, { ...process.env, BETTER_AUTH_URL: base, LINQ_API_KEY: "fixture", LINQ_WEBHOOK_SECRET: "fixture", LINQ_PHONE_NUMBER: "+15555550123" }).connect_chat_app;
-  assert.equal((await exec(configured, { channel: "imessage" }, webCtx(adminUserId, adminMemberId) as unknown as ToolContext)).openUrl, base + "/channels?connect=imessage");
+  assert.equal((await exec(configured, { channel: "imessage" }, webCtx(adminUserId, adminMemberId) as unknown as ToolContext)).openUrl, `${base}/channels?connect=imessage&org=${orgId}`);
   const waEnv = {
     ...process.env,
     BETTER_AUTH_URL: base,

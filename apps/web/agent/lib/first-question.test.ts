@@ -5,7 +5,7 @@ import { db, tables } from "@waka/db";
 import { and, eq, like, sql } from "drizzle-orm";
 
 import { LOCALES } from "../../lib/locale";
-import { expireFirstQuestions, keepFirstQuestion, linkedReply, offerFirstQuestion, takeFirstQuestion, withdrawFirstQuestionOffer } from "./first-question";
+import { expireFirstQuestions, firstQuestionOffered, keepFirstQuestion, linkedReply, offerFirstQuestion, takeFirstQuestion, withdrawFirstQuestionOffer } from "./first-question";
 
 process.env.CHANNEL_SECRET_KEY = "first-question-tests-only";
 const cache = tables.chatStateCache;
@@ -20,9 +20,11 @@ async function person(t: TestContext) {
   const sender = randomUUID();
   const member = { memberId: randomUUID(), userId: randomUUID(), organizationId: randomUUID() };
   const ask = (text: string, hasFiles = false) => keepFirstQuestion("telegram", sender, text, hasFiles);
-  const offer = async (memberId = member.memberId) => {
+  /** `unsent` stops before the chat app accepts the offer. */
+  const offer = async (memberId = member.memberId, unsent = false) => {
     const made = await offerFirstQuestion("telegram", sender, { memberId, team: "Bakery", locale: "en" });
     assert.ok(made && made !== "lost");
+    if (!unsent) await firstQuestionOffered("telegram", made);
     return made;
   };
   const who = (as = member) => ({ member: async () => as, locale: "en" as const });
@@ -127,6 +129,73 @@ test("nothing runs without an open offer to this member", async (t) => {
   assert.deepEqual(await press(first.id, true, other), { reply: used, used: true });
   assert.equal((await rows()).length, 1);
   assert.deepEqual(await press(second.id, true, other), { run: "Do the thing", failed: used });
+});
+
+test("a typed answer counts only once the chat app has the offer, a button always", async (t) => {
+  const { ask, offer, type, press, member } = await person(t);
+  await ask("Do the thing");
+  const first = await offer(member.memberId, true);
+  for (const text of ["yes", "no"]) assert.equal(await type(text, { sentAt: Date.now() + 60_000 }), "early", text);
+  assert.equal(await type("yes"), "early");
+  const second = await offer(member.memberId, true);
+  await firstQuestionOffered("telegram", first);
+  assert.equal(await type("yes"), "early", "an offer that was replaced does not open the new one");
+  await firstQuestionOffered("telegram", second);
+  assert.deepEqual(await type("yes"), { run: "Do the thing", failed: used });
+  await firstQuestionOffered("telegram", second);
+  assert.deepEqual(await rows(), []);
+
+  await ask("Do the thing");
+  assert.deepEqual(await press((await offer(member.memberId, true)).id), { run: "Do the thing", failed: used });
+});
+
+test("an answer that arrives while the offer is marked as sent still counts once", async (t) => {
+  const { sender, member, ask, offer, press } = await person(t);
+  // The member is looked up after the question is read and before it is deleted.
+  const during = async (answer: Parameters<typeof takeFirstQuestion>[3]) => {
+    await ask("Do the thing");
+    const made = await offer(member.memberId, true);
+    const id = "offerId" in answer ? made.id : "";
+    const result = await takeFirstQuestion("telegram", sender, { locale: "en", member: async () => {
+      await firstQuestionOffered("telegram", made);
+      return member;
+    } }, id ? { offerId: id, yes: true } : answer);
+    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await press(made.id), { reply: used, used: true });
+    return result;
+  };
+  assert.deepEqual(await during({ offerId: "", yes: true }), { run: "Do the thing", failed: used });
+  assert.equal(await during({ text: "What sold best?", hasFiles: false }), null);
+});
+
+test("an offer that cannot be marked as sent is withdrawn", async (t) => {
+  const { ask, offer, type, press, member } = await person(t);
+  await ask("Do the thing");
+  const made = await offer(member.memberId, true);
+  const warn = t.mock.method(console, "warn", () => undefined);
+  const update = t.mock.method(db, "update");
+  update.mock.mockImplementationOnce(() => { throw new Error("The database is down"); });
+  await firstQuestionOffered("telegram", made);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(await type("yes"), null);
+  assert.deepEqual(await press(made.id), { reply: used, used: true });
+  assert.equal((await rows()).length, 1);
+});
+
+test("the offer's time is rounded down only for chat apps that report whole seconds", async (t) => {
+  const { sender, member } = await person(t);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-05T10:00:00.700Z") });
+  for (const [channel, result] of [["telegram", "run"], ["whatsapp", "run"], ["imessage", "early"]] as const) {
+    await keepFirstQuestion(channel, sender, "Do the thing", false);
+    const made = await offerFirstQuestion(channel, sender, { memberId: member.memberId, team: "Bakery", locale: "en" });
+    assert.ok(made && made !== "lost");
+    await firstQuestionOffered(channel, made);
+    const answer = (sentAt: string) => takeFirstQuestion(channel, sender, { member: async () => member, locale: "en" },
+      { text: "yes", hasFiles: false, sentAt: Date.parse(sentAt) });
+    assert.equal(await answer("2026-01-05T09:59:59.999Z"), "early", channel);
+    const taken = await answer("2026-01-05T10:00:00.000Z");
+    assert.equal(taken === "early" ? taken : taken && "run" in taken && "run", result, channel);
+  }
 });
 
 test("a yes sent before Waka asked is ignored", async (t) => {

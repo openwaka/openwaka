@@ -178,15 +178,17 @@ function createBridge(settings: WhatsappSettings) {
     const member = intake.kind === "turn" ? intake.member
       : intake.kind === "reply" && (intake.reason === "linked" || intake.reason === "link_invalid")
         ? await whatsappLinkedMemberOf(waUserId) : null;
+    const offer = intake.kind === "reply" ? intake.offer : undefined;
+    // An offer goes out first: it is already saved, and results that cannot be delivered must not hold it back.
+    if (intake.kind === "reply" && offer) await postLinkReply("whatsapp", intake.welcome, () => thread.post(offerMessage(offer)), offer);
     if (member && whatsappSenderAiChatAvailable(waUserId, { organizationId: member.organizationId })) {
       await deliverPendingScheduledResults(member, waUserId, thread.id,
         (text) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), undefined, undefined, "scheduled"), state);
     }
-    if ((!message.text.trim() && !hasFiles) || intake.kind === "ignore") return;
+    if ((!message.text.trim() && !hasFiles) || intake.kind === "ignore" || offer) return;
     if (intake.kind === "reply") {
-      const { offer } = intake;
       if (intake.reason === "not_linked" && !isWhatsappMoveReply(message.text)) await keepFirstQuestion("whatsapp", waUserId, message.text, hasFiles);
-      await postLinkReply("whatsapp", intake.welcome, () => thread.post(offer ? offerMessage(offer) : intake.text), offer);
+      await postLinkReply("whatsapp", intake.welcome, () => thread.post(intake.text));
       return;
     }
     const { member: linkedMember } = intake;

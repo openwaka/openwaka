@@ -81,11 +81,11 @@ In one-to-one Telegram, WhatsApp and iMessage chats, Waka keeps the last questio
 | Yes | Deletes the row, then starts one turn with exactly the quoted text |
 | No | Deletes the row and says to write any time |
 | Any other message | Deletes the row and runs as usual |
-| A yes or no sent before the offer | Ignored |
+| A yes or no typed before the chat app accepted the offer | Ignored |
 | A button whose question was answered, replaced or has expired | Says to send the question again. Nothing runs |
 
 - **Moving to another team.** Asking whether to move the account withdraws an open offer, so a yes answers only the move. After the move, Waka offers the question again for the new team.
-- **Failures.** The row goes before the turn starts, so a webhook delivered twice cannot run it twice. If the turn cannot start, Waka asks to send the question again. If the offer cannot be sent, it is withdrawn and the question stays until the next message or the end of its hour.
+- **Failures.** The row goes before the turn starts, so a webhook delivered twice cannot run it twice. If the turn cannot start, Waka asks to send the question again. If the offer cannot be sent, or Waka cannot record that it was, it is withdrawn and the question stays until the next message or the end of its hour.
 - **Cleanup.** An expired row cannot be read. The [reminder schedule](scheduled-tasks.md#how-runs-are-triggered) deletes it on its next run.
 
 ## Reply model commands

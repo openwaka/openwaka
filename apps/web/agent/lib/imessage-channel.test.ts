@@ -15,13 +15,21 @@ import { imessageAuth } from "./imessage-auth";
 const sent: { path: string; body: { message?: { parts?: { value?: string }[]; idempotency_key?: string } } }[] = [];
 const read: string[] = [];
 let rejectNext = false;
+/** Keeps the next message Waka sends on its way until `until` settles. */
+let hold: { arrived: () => void; until: Promise<void> } | undefined;
 const linq = createServer((request, response) => {
   let raw = "";
   request.on("data", (chunk) => { raw += chunk; });
-  request.on("end", () => {
+  request.on("end", async () => {
     const path = request.url ?? "";
     if (request.method === "GET" && path.startsWith("/media/")) return response.end(`bytes of ${path.slice("/media/".length)}`);
     if (request.method === "POST" && path.endsWith("/messages")) sent.push({ path, body: JSON.parse(raw) });
+    if (hold && path.endsWith("/messages")) {
+      const { arrived, until } = hold;
+      hold = undefined;
+      arrived();
+      await until;
+    }
     if (path.endsWith("/read")) read.push(path.split("/").at(-2)!);
     response.setHeader("content-type", "application/json");
     if (rejectNext && path.endsWith("/messages")) {
@@ -204,6 +212,27 @@ describe("imessage channel", { concurrency: 1 }, () => {
     await deliver(signed(yes));
     await deliver(signed(received(chatId, handle, "YES")));
     assert.deepEqual(turns.map(({ message }) => message).slice(1), ["YES"]);
+  });
+
+  it("ignores a second YES that arrives before the offer does", async () => {
+    const [chatId, handle] = [`chat-${randomUUID()}`, newHandle()];
+    turns.length = 0;
+    await deliver(signed(received(chatId, handle, "Which orders are late?")));
+    await deliver(signed(received(chatId, handle, (await startImessageBinding(memberId)).code)));
+    const arrived = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    hold = { arrived: arrived.resolve, until: gate.promise };
+    const linking = deliver(signed(received(chatId, handle, "YES")));
+    await arrived.promise;
+    await deliver(signed(received(chatId, handle, "YES")));
+    const third = received(chatId, handle, "YES");
+    gate.resolve();
+    await linking;
+    // Sent while the offer was on its way, handled after it arrived.
+    await deliver(signed(third));
+    assert.equal(turns.length, 0);
+    await deliver(signed(received(chatId, handle, "YES")));
+    assert.deepEqual(turns.map(({ message }) => message), ["Which orders are late?"]);
   });
 
   it("starts no turn on NO, on a YES from before the offer, or when a move question is what YES would answer", async () => {

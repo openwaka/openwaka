@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { db, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
-import { and, eq, gt, lte, sql } from "drizzle-orm";
+import { and, eq, gt, like, lte, sql } from "drizzle-orm";
 
 import type { Locale } from "../../lib/locale";
 import type { WelcomeRecipient } from "./channel-welcome";
@@ -18,8 +18,11 @@ const PREFIX = "openwaka:first-question";
 const KEEP_MINUTES = 60;
 const MAX_CHARS = 500;
 
-/** `sealed` is null for a message that was not kept: it had a file or was too long. `offer` is there once Waka asked. */
-type State = { sealed: string | null; offer?: { id: string; memberId: string; at: string } };
+/**
+ * `sealed` is null for a message that was not kept: it had a file or was too long. `offer` is there once Waka asks. Its
+ * `at` is when the chat app had accepted the offer. Until then nobody can have read it.
+ */
+type State = { sealed: string | null; offer?: { id: string; memberId: string; at?: string } };
 type Row = { key: string; value: string; state: State };
 
 const copy: Record<Locale, {
@@ -78,8 +81,9 @@ function answerIn(text: string): boolean | null {
 
 const keyOf = (channel: ChatApp, sender: string) => createHash("sha256").update(JSON.stringify([channel, sender])).digest("hex");
 const at = (key: string) => and(eq(cache.keyPrefix, PREFIX), eq(cache.cacheKey, key));
-// Another request may have answered, replaced or offered the question since it was read. That request wins.
-const unchanged = (row: Row) => and(at(row.key), eq(cache.value, row.value));
+// Another request may have answered, replaced or offered the question since it was read. That request wins. An offer keeps
+// its random ID when its `at` is added, so a press at that moment still counts.
+const unchanged = (row: Row) => and(at(row.key), row.state.offer ? like(cache.value, `%${row.state.offer.id}%`) : eq(cache.value, row.value));
 
 async function read(channel: ChatApp, sender: string): Promise<Row | null> {
   const key = keyOf(channel, sender);
@@ -113,7 +117,8 @@ export type FirstQuestionOffer = { id: string; sender: string; text: string; yes
 
 /**
  * The question to ask a sender who just linked. An earlier offer stops working. "lost" when their last message was not
- * kept, and null when there is nothing to offer. Offering does not keep the question any longer.
+ * kept, and null when there is nothing to offer. Offering does not keep the question any longer. Call
+ * `firstQuestionOffered` once it is sent.
  */
 export async function offerFirstQuestion(
   channel: ChatApp, sender: string, { memberId, team, locale }: { memberId: string; team: string; locale: Locale },
@@ -126,12 +131,24 @@ export async function offerFirstQuestion(
     const { offer, yes, no, hint } = copy[locale];
     const text = offer(teamName(team), openChannelSecret(sealed));
     const id = randomBytes(8).toString("hex");
-    const value = JSON.stringify({ sealed, offer: { id, memberId, at: new Date().toISOString() } } satisfies State);
+    const value = JSON.stringify({ sealed, offer: { id, memberId } } satisfies State);
     const offered = await db.update(cache).set({ value }).where(unchanged(row)).returning({ key: cache.cacheKey });
     return offered.length ? { id, sender, text, yes, no, hint } : null;
   } catch {
     console.warn("Could not offer a question asked before linking");
     return null;
+  }
+}
+
+/** The chat app accepted this offer: from now on a typed yes or no can answer it. Never throws, because the offer is out. */
+export async function firstQuestionOffered(channel: ChatApp, { id, sender }: Pick<FirstQuestionOffer, "id" | "sender">) {
+  const now = JSON.stringify(new Date().toISOString());
+  try {
+    await db.update(cache).set({ value: sql`jsonb_set(${cache.value}::jsonb, '{offer,at}', ${now}::jsonb)::text` })
+      .where(and(at(keyOf(channel, sender)), like(cache.value, `%${id}%`)));
+  } catch {
+    console.warn("Could not record that a question asked before linking was offered");
+    await withdrawFirstQuestionOffer(channel, sender);
   }
 }
 
@@ -168,7 +185,7 @@ type Answer = { text: string; hasFiles: boolean; sentAt?: number } | { offerId: 
  * - `run`: start a turn with this text. The question is already deleted, so nothing runs it again. Say `failed` if the
  *   turn cannot start.
  * - `reply`: say this and start no turn. `used` marks a button whose question is gone.
- * - "early": a yes or no sent before Waka asked. Ignore it.
+ * - "early": a yes or no sent before the offer arrived. Ignore it.
  * - null: an ordinary message. Any message but a yes or no deletes the question.
  *
  * `member` is looked up only when needed, so an ordinary message costs one read.
@@ -192,8 +209,12 @@ export async function takeFirstQuestion(
     return null;
   }
   if (!row || !offer) return null;
-  // Chat apps report whole seconds.
-  if (!press && answer.sentAt !== undefined && answer.sentAt < Math.floor(Date.parse(offer.at) / 1_000) * 1_000) return "early";
+  if (!press) {
+    if (!offer.at) return "early";
+    // Telegram and WhatsApp report whole seconds.
+    const unit = channel === "imessage" ? 1 : 1_000;
+    if (answer.sentAt !== undefined && answer.sentAt < Math.floor(Date.parse(offer.at) / unit) * unit) return "early";
+  }
   if (!await remove(row)) return gone;
   if (!yes) return { reply: say.declined, used: false };
   try {

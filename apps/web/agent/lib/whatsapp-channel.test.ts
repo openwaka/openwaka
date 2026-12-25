@@ -400,6 +400,23 @@ test("someone whose question cannot start is asked to send it again, once", asyn
   assert.deepEqual(texts(), []);
 });
 
+test("the offer goes out before scheduled results that wait, also when those cannot be read", async (t) => {
+  const { member } = await askThenLink("Which orders are late?");
+  await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, member.memberId));
+  await deliver(webhook(inbound(member, text("Which orders are late?"))));
+  const { code } = await startWhatsappBinding(member.memberId);
+  const start = posted.length;
+  const results = t.mock.method(db.query.message, "findMany", async () => {
+    assert.match(posted.slice(start).find((body) => body.to === member.waUserId)?.interactive?.body.text ?? "", /You wrote/);
+    throw new Error("The database is down");
+  });
+  await deliver(webhook(inbound(member, text(code)))).catch(() => undefined);
+  assert.equal(results.mock.callCount(), 1);
+  results.mock.restore();
+  await deliver(webhook(inbound(member, text("yes"))));
+  assert.deepEqual(turns.filter((turn) => turn.address === JSON.stringify([member.threadId, member.memberId])).map((turn) => turn.message), ["Which orders are late?"]);
+});
+
 test("an offer WhatsApp refuses is closed, and one too long for a card asks for a typed answer", async () => {
   const refused = await askThenLink("Which orders are late?");
   await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, refused.member.memberId));

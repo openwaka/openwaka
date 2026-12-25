@@ -50,7 +50,7 @@ import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type Con
 import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
-import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
+import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import { channelEvent, commentRun, isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
@@ -876,7 +876,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     connector_search_actions: defineTool({
       description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. Shared Teams chats can use existing team accounts only. In chats that allow sign-in, running an action without an account opens sign-in.",
       inputSchema: z.object({ q: z.string().trim().min(1).max(200), service: service.optional(), limit: z.number().int().min(1).max(20).optional() }),
-      toModelOutput: projectOutput,
+      toModelOutput: externalOutput({ session, folder: "connectors", inlineLimit: SEARCH_INLINE_RESULT_CHARS }),
       async execute(input, ctx) {
         const audience = await connectorAudience(ctx.session.auth);
         const visible = await accounts(ctx.session.auth, input.service);

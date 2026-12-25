@@ -1,6 +1,6 @@
 import type { OomolTeamClient } from "@waka/connector-client";
 import { logOomolFailure } from "../../lib/upstream-events";
-import { INLINE_RESULT_CHARS } from "./external-output";
+import { SEARCH_INLINE_RESULT_CHARS } from "./external-output";
 import { record } from "./tool-support";
 
 type Action = Record<string, unknown>;
@@ -102,5 +102,5 @@ export function searchResult<T extends Action>(actions: T[], required: Map<strin
     return names ? { ...action, required: names } : action;
   });
   const choices: Result[] = [{ ...(Object.keys(notes).length && { notes }), actions: detailed }, { actions: detailed }];
-  return choices.find(choice => JSON.stringify(choice).length <= INLINE_RESULT_CHARS) ?? { actions } as Result;
+  return choices.find(choice => JSON.stringify(choice).length <= SEARCH_INLINE_RESULT_CHARS) ?? { actions } as Result;
 }

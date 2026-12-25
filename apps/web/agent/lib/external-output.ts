@@ -5,7 +5,7 @@ import { recordSeenEvidence } from "./research-grounding";
 import { record } from "./tool-support";
 import { SHARED_RESULTS, workspaceDirectory } from "./workspace";
 
-export const INLINE_RESULT_CHARS = 8_000;
+const INLINE_RESULT_CHARS = 8_000;
 // A search result is a short menu the model must see whole to pick a tool.
 export const SEARCH_INLINE_RESULT_CHARS = 12_000;
 

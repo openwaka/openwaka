@@ -22,6 +22,7 @@ import { conversationKey, suggestedBudgetMicros } from "./aisa-budget";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 import noteActions from "./connector-note-actions.json";
 import { USAGE_NOTES } from "./connector-search";
+import { SEARCH_INLINE_RESULT_CHARS } from "./external-output";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
 import { CALL_FAILED, record } from "./tool-support";
@@ -151,7 +152,8 @@ test("action search adds required arguments and usage notes without risking the 
   await t.test("near the inline limit the note goes first, then the arguments, never a hit", async () => {
     const sized = async (left: number) => {
       const plain = { actions: [{ ...hit("notion.update_page", { description: "" }), connected: false, accounts: [] }] };
-      const result = await search(hit("notion.update_page", { description: "x".repeat(8_000 - JSON.stringify(plain).length - left) }));
+      const result = await search(hit("notion.update_page", { description: "x".repeat(SEARCH_INLINE_RESULT_CHARS - JSON.stringify(plain).length - left) }));
+      if (left >= 0) assert.match(JSON.stringify(await tools.connector_search_actions.toModelOutput!({ ...result, required: undefined } as never)), /"actions":\[/, "the model sees every hit");
       return [Boolean(result.notes), Boolean(result.required[0])];
     };
     const extra = JSON.stringify({ required }).length - 1, note = JSON.stringify({ notes: USAGE_NOTES }).length - 1;

@@ -7,7 +7,7 @@ import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
 import { ensureChat, parseWebThreadId, webThreadId } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
-import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, reminderOccurrence } from "./schema";
+import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, reminderOccurrence, user } from "./schema";
 
 type Actor = { organizationId: string; userId: string };
 type Source = typeof source.$inferSelect;
@@ -84,14 +84,16 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     eq(run.handlerId, handler.id), inArray(run.status, ["completed", "failed", "skipped"]),
     or(ne(run.status, "skipped"), isNotNull(run.outputSummary)),
   )).orderBy(desc(run.createdAt)).limit(1).as("latest");
-  const handlers = await tx.select({ item: handler, platform: chats.platform, channelId: chats.channelId, installation: slackConnection.id, status: latest.status, output: latest.output }).from(handler)
+  const handlers = await tx.select({ item: handler, platform: chats.platform, channelId: chats.channelId, installation: slackConnection.id, status: latest.status, output: latest.output,
+    createdBy: { id: user.id, name: user.name, image: user.image } }).from(handler)
+    .leftJoin(user, eq(user.id, handler.createdByUserId))
     .leftJoin(chats, and(eq(chats.id, handler.targetChatId), eq(chats.organizationId, handler.organizationId)))
     .leftJoin(slackConnection, and(eq(slackConnection.id, chats.threadRootId), eq(slackConnection.organizationId, handler.organizationId)))
     .leftJoinLateral(latest, sql`true`).where(and(eq(handler.organizationId, actor.organizationId),
       isNull(handler.reminderId), inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
-  const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output }) => ({
-    isCreator: createdByUserId === actor.userId,
+  const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output, createdBy }) => ({
+    isCreator: createdByUserId === actor.userId, createdBy,
     deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
     deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",

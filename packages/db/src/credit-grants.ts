@@ -2,10 +2,11 @@ import cuid from "cuid";
 import * as tables from "./schema";
 import { db as database, requireRow, transaction, type Database } from "./client";
 import { USAGE_ALERT_PREFIX } from "./deletion";
-import { eq, sql, type SQL } from "drizzle-orm";
+import { eq, inArray, sql, type SQL } from "drizzle-orm";
 type CreditGrant = typeof tables.creditGrant.$inferSelect;
 
 import { readStarterStages, STARTER_SOURCES, STARTER_STAGES, type StarterSource, type StarterStage } from "./credits";
+import { starterSubjectHashes } from "./starter-claim";
 
 const activeAt = (time: SQL) => sql`"remainingMicros" > 0 AND ("expiresAt" IS NULL OR "expiresAt" > ${time})`;
 const ACTIVE = activeAt(sql`now()`);
@@ -18,28 +19,32 @@ const SPEND_ORDER = sql`
   "createdAt", id
 `;
 
-/**
- * When each starter stage unlocks, as a condition on the team row `o`: at once for `signup`, a connected Slack workspace
- * or Microsoft Teams organization, a member's linked WhatsApp, Telegram or iMessage account, and a second member or a paid plan (an active or
- * past-due Stripe subscription).
- */
-const STARTER_CONDITIONS: Record<StarterStage, SQL> = {
+/** What unlocks the sign-up stage (always) and the team stage (a second member or an active or past-due Stripe subscription), on the team row `o`. */
+const STARTER_CONDITIONS = {
   signup: sql`true`,
-  // Keep the historical grant source and unique index. Connecting both earns the same stage once.
-  slack: sql`EXISTS (SELECT 1 FROM slack_connection s WHERE s."organizationId" = o.id)
-    OR EXISTS (SELECT 1 FROM teams_connection t WHERE t."organizationId" = o.id)`,
-  chat_app: sql`EXISTS (SELECT 1 FROM member m JOIN whatsapp_binding w ON w."memberId" = m.id
-      WHERE m."organizationId" = o.id AND w."waUserId" IS NOT NULL)
-    OR EXISTS (SELECT 1 FROM member m JOIN telegram_binding t ON t."memberId" = m.id
-      WHERE m."organizationId" = o.id AND t."telegramUserId" IS NOT NULL)
-    OR EXISTS (SELECT 1 FROM member m JOIN imessage_binding i ON i."memberId" = m.id
-      WHERE m."organizationId" = o.id AND i.handle IS NOT NULL)`,
   team: sql`(SELECT count(*) FROM member m WHERE m."organizationId" = o.id) > 1
     OR EXISTS (SELECT 1 FROM subscription s WHERE s."referenceId" = o.id
       AND s."stripeSubscriptionId" IS NOT NULL AND s.status IN ('active', 'past_due'))`,
 };
+/**
+ * What unlocks the other stages: the team's connected Slack workspace or Microsoft Teams organization, and its members'
+ * linked WhatsApp, Telegram and iMessage accounts. Each unlocks a stage once (`starter_credit_claim`). Without that, one
+ * workspace moved from team to team would bring each new team the same credits.
+ */
+const STARTER_PROOFS = {
+  // Keep the historical grant source and unique index. Connecting both earns the same stage once.
+  slack: sql`ARRAY(SELECT 'slack:' || s."slackTeamId" FROM slack_connection s WHERE s."organizationId" = o.id
+    UNION SELECT 'teams:' || t."teamsTenantId" FROM teams_connection t WHERE t."organizationId" = o.id)`,
+  chat_app: sql`ARRAY(SELECT 'whatsapp:' || w."waUserId" FROM member m JOIN whatsapp_binding w ON w."memberId" = m.id
+      WHERE m."organizationId" = o.id AND w."waUserId" IS NOT NULL
+    UNION SELECT 'telegram:' || t."telegramUserId" FROM member m JOIN telegram_binding t ON t."memberId" = m.id
+      WHERE m."organizationId" = o.id AND t."telegramUserId" IS NOT NULL
+    UNION SELECT 'imessage:' || i.handle FROM member m JOIN imessage_binding i ON i."memberId" = m.id
+      WHERE m."organizationId" = o.id AND i.handle IS NOT NULL)`,
+};
 // Stage names are fixed identifiers from STARTER_STAGE_CONFIG, so they can name the result columns.
-const STARTER_DUE = sql.join(STARTER_STAGES.map((stage) => sql`(${STARTER_CONDITIONS[stage]}) AS ${sql.raw(`"${stage}"`)}`), sql`, `);
+const STARTER_DUE = sql.join(Object.entries({ ...STARTER_CONDITIONS, ...STARTER_PROOFS })
+  .map(([stage, value]) => sql`(${value}) AS ${sql.raw(`"${stage}"`)}`), sql`, `);
 
 type StarterOffer = {
   /** What the team has received of the offer so far. */
@@ -48,11 +53,20 @@ type StarterOffer = {
   stages: { stage: StarterStage; amountMicros: bigint; unlocked: boolean }[];
 };
 
-type StarterState = { eligible: boolean; granted: StarterSource[]; grantedMicros: bigint; due: Record<StarterStage, boolean> };
+type StarterState = {
+  eligible: boolean;
+  granted: StarterSource[];
+  grantedMicros: bigint;
+  signup: boolean;
+  team: boolean;
+  /** `slack:T123`, `telegram:42` and so on: what the team has connected towards these stages. */
+  slack: string[];
+  chat_app: string[];
+};
 
 /** Read what a team has been granted of its starter offer and which stages' unlock conditions hold now. */
 async function readStarterState(organizationId: string, db: Database): Promise<StarterState | undefined> {
-  const [row] = await db.execute<Omit<StarterState, "due"> & Record<StarterStage, boolean>>(sql`
+  const [row] = await db.execute<StarterState>(sql`
     SELECT o."starterCreditsEligible" AS eligible,
       COALESCE(g.granted, '{}') AS granted, COALESCE(g.total, 0)::bigint AS "grantedMicros",
       ${STARTER_DUE}
@@ -63,23 +77,36 @@ async function readStarterState(organizationId: string, db: Database): Promise<S
     ) g ON true
     WHERE o.id = ${organizationId}
   `, "objects");
-  if (!row) return undefined;
-  const due = Object.fromEntries(STARTER_STAGES.map((stage) => [stage, row[stage] === true])) as Record<StarterStage, boolean>;
-  return { eligible: row.eligible, granted: row.granted, grantedMicros: BigInt(row.grantedMicros), due };
+  return row && { ...row, grantedMicros: BigInt(row.grantedMicros) };
+}
+
+/** The claim to store for the first of a team's workspaces or chat accounts that has not unlocked a stage before. */
+async function newStarterClaim(proofs: string[], db: Database): Promise<string | undefined> {
+  const claim = tables.starterCreditClaim;
+  const hashes = proofs.map((proof) => starterSubjectHashes([proof]));
+  const stored = await db.select().from(claim).where(inArray(claim.identityHash, hashes.flatMap(({ lookupHashes }) => lookupHashes)));
+  const claimed = new Set(stored.map(({ identityHash }) => identityHash));
+  return hashes.find(({ lookupHashes }) => !lookupHashes.some((hash) => claimed.has(hash)))?.primaryHashes[0];
 }
 
 /**
- * The stages still to grant, in order, each capped by what is left of the configured total. A team whose earlier
- * grant already covers the total (such as a one-time grant from before stages existed) gets nothing more.
+ * The team's starter stages in order, each capped by what is left of the configured total. A team whose earlier grant
+ * already covers the total (such as a one-time grant from before stages existed) gets nothing more, and neither does a stage
+ * whose workspace or chat accounts have all unlocked it before. `claim` goes with the grant of a stage that needs one.
  */
-function starterOffer(state: StarterState, amounts: Record<StarterStage, bigint>) {
+async function starterStages(state: StarterState, amounts: Record<StarterStage, bigint>, db: Database) {
   let left = STARTER_STAGES.reduce((sum, stage) => sum + amounts[stage], BigInt(0)) - state.grantedMicros;
-  return STARTER_STAGES.map((stage) => {
+  const stages = [];
+  for (const stage of STARTER_STAGES) {
     const unlocked = state.granted.includes(STARTER_SOURCES[stage]);
-    const amountMicros = unlocked ? BigInt(0) : amounts[stage] < left ? amounts[stage] : left > BigInt(0) ? left : BigInt(0);
-    if (!unlocked) left -= amountMicros;
-    return { stage, amountMicros, unlocked, due: state.due[stage] };
-  });
+    let amountMicros = unlocked || left <= BigInt(0) ? BigInt(0) : amounts[stage] < left ? amounts[stage] : left;
+    const held = state[stage], proofs = Array.isArray(held) ? held : null;
+    const claim = proofs?.length && amountMicros > BigInt(0) ? await newStarterClaim(proofs, db) : undefined;
+    if (proofs?.length && !claim) amountMicros = BigInt(0);
+    left -= amountMicros;
+    stages.push({ stage, amountMicros, unlocked, due: proofs ? proofs.length > 0 : held === true, claim });
+  }
+  return stages;
 }
 
 /**
@@ -92,14 +119,22 @@ export async function ensureStarterCredits(
 ): Promise<void> {
   const state = await readStarterState(organizationId, database);
   if (!state?.eligible) return;
-  for (const { stage, amountMicros, unlocked, due } of starterOffer(state, amounts)) {
-    if (unlocked || !due || amountMicros <= BigInt(0)) continue;
-    const inserted = await database.execute(sql`
-      INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
-      VALUES (${cuid()}, ${organizationId}, ${STARTER_SOURCES[stage]}, ${amountMicros}, ${amountMicros})
-      ON CONFLICT DO NOTHING RETURNING id
-    `, "objects");
-    if (inserted.length) onGranted?.(stage, amountMicros);
+  for (const { stage, amountMicros, due, claim } of await starterStages(state, amounts, database)) {
+    if (!due || amountMicros <= BigInt(0)) continue;
+    const granted = await transaction(async (tx) => {
+      // The grant comes first, so a concurrent call of this team that gets none uses up no workspace or account.
+      const [grant] = await tx.execute<{ id: string }>(sql`
+        INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
+        VALUES (${cuid()}, ${organizationId}, ${STARTER_SOURCES[stage]}, ${amountMicros}, ${amountMicros})
+        ON CONFLICT DO NOTHING RETURNING id
+      `, "objects");
+      if (!grant || !claim) return !!grant;
+      const claimed = await tx.insert(tables.starterCreditClaim).values({ identityHash: claim }).onConflictDoNothing().returning();
+      // Another team claimed it a moment ago: take the grant back before anyone can see it.
+      if (!claimed.length) await tx.delete(tables.creditGrant).where(eq(tables.creditGrant.id, grant.id));
+      return claimed.length > 0;
+    });
+    if (granted) onGranted?.(stage, amountMicros);
   }
 }
 
@@ -109,7 +144,7 @@ export async function readStarterOffer(organizationId: string, amounts = readSta
   if (!state?.eligible) return null;
   return {
     grantedMicros: state.grantedMicros,
-    stages: starterOffer(state, amounts).map(({ stage, amountMicros, unlocked }) => ({ stage, amountMicros, unlocked })),
+    stages: (await starterStages(state, amounts, db)).map(({ stage, amountMicros, unlocked }) => ({ stage, amountMicros, unlocked })),
   };
 }
 

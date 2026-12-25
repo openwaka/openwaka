@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Slack
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 3713faf95e22
+source: cf287399aced
 ---
 
 ## Überblick
@@ -27,7 +27,7 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web können Sie ohne Slack starten
 - Nur wer das Ziel erstellt hat, kann antworten, Aktionen freigeben, pausieren, fortsetzen oder stoppen. Im Web nutzt Waka für automatische Prüfungen nur dafür freigegebene Konten. In einem Slack-Kanal kann Waka zugelassene Teamkonten und freigegebene persönliche Konten des Erstellers nutzen. Alle im Kanal sehen die Ergebnisse. Pro Slack-Thread ist ein offenes Ziel möglich, auch wenn es pausiert.
 - Eine Kontofreigabe allein erlaubt keinen E-Mail-Versand. Jeder Versand braucht eine Freigabe, sofern er für dieses Konto nicht automatisch erfolgt. Verlässt der Ersteller das Team oder verliert den Kanalzugriff, pausiert Waka.
 - Im Web bleiben die letzten 500 Nachrichten aktiver und pausierter Ziele erhalten. Nach Abschluss oder Stopp verfällt der Verlauf nach 90 Tagen ohne neue Nachricht. Der Hauptchat behält die letzten 100 Nachrichten für sieben Tage ohne Aktivität.
-- Erinnerungen und andere geplante Aufgaben, die Sie im Web-Chat eines Ziels anlegen, melden ihr Ergebnis in Ihrem Hauptchat im Web.
+- Erinnerungen und andere Automatisierungen, die Sie im Web-Chat eines Ziels anlegen, melden ihr Ergebnis in Ihrem Hauptchat im Web.
 - Alle automatischen Schritte, Werkzeuge und späteren Abbuchungen zählen zusammen. Ein laufender Schritt kann das Limit überschreiten. Vor dem nächsten Schritt pausiert Waka. Wer das Ziel erstellt hat, kann ein höheres Limit freigeben und damit fortfahren. Hat das Team keine Credits mehr, pausiert Waka ebenfalls und meldet das einmal. Sobald ein Admin Credits aufgeladen hat, geht es mit „Fortsetzen“ weiter. Bei ausgeschalteter Abrechnung gilt kein Limit. Eine Prüfung verbraucht oft 300 Credits oder mehr, weil Waka den Thread jedes Mal neu liest. Wählen Sie ein Gesamtlimit, das die erwarteten Prüfungen abdeckt.
 
 ## Häufige Irrtümer

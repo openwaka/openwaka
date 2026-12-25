@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: 在聊天里修改设置
 summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修改团队设置、技能、自定义集成和邀请。也说明哪些操作仍需在控制台完成。
-source: 2cc6cb02a7ff
+source: 9721b85e2526
 ---
 
 ## 功能说明
@@ -18,17 +18,17 @@ source: 2cc6cb02a7ff
 | 管理员，针对工具 | 给[自定义 API](custom-integrations.md) 或 [MCP 服务](custom-mcp-servers.md)改名、启用或停用，测试 MCP 服务，允许或禁止在外部频道使用某个 API、MCP 服务或[团队账号](connected-accounts.md) |
 | 管理员，针对聊天应用 | 查看或修改 [Slack](channel-slack.md) 的模型、免 @ 回复、团队账号，以及可用的外部提问权限和发送方式。设置 Microsoft Teams 频道模型和使用权限 |
 
-聊天里还能做的其他事情，请看这些文章：[已连接的账号](connected-accounts.md)、[文档](online-docs.md)、[定时任务](scheduled-tasks.md)、[Slack 频道](channel-slack.md)，以及团队的[沟通风格和指令](personalization-and-brand-kit.md)。
+聊天里还能做的其他事情，请看这些文章：[已连接的账号](connected-accounts.md)、[文档](online-docs.md)、[自动任务](scheduled-tasks.md)、[Slack 频道](channel-slack.md)，以及团队的[沟通风格和指令](personalization-and-brand-kit.md)。
 
 ## 适用范围和前提条件
 
-可以在网页聊天、已关联的 WhatsApp、Telegram 或 iMessage，以及已验证的 Slack 或 Microsoft Teams 内部会话里使用。在 Teams 里，审批卡片会发到你的私聊。Slack Connect 频道、有访客的会话、未验证的会话和定时任务都不支持。
+可以在网页聊天、已关联的 WhatsApp、Telegram 或 iMessage，以及已验证的 Slack 或 Microsoft Teams 内部会话里使用。在 Teams 里，审批卡片会发到你的私聊。Slack Connect 频道、有访客的会话、未验证的会话和自动任务都不支持。
 
 修改个人设置需要一个可以登录的 Waka 账号。如果你只通过 Slack 或 Teams 使用 Waka，姓名来自对应的应用。
 
 ## 使用方法
 
-告诉 Waka 你的长期偏好，比如“周报先写结论”。Waka 可以直接保存，无需再次确认。在「个人资料 → 个人偏好与背景」中，可以用 Markdown 编辑，点「取消」放弃未保存的修改，或清空后保存。队友和管理员都看不到这些笔记。Waka 会根据它们回应你在当前团队中的请求。在内部频道和群聊里，Waka 会根据当前发言人的偏好调整回复风格。这时笔记会留在 Waka 对这段对话的记忆里，我们要求它不得透露，但请不要写入敏感信息。你自己的个人定时任务也会参考这些笔记，团队任务和事件处理器不会用到。
+告诉 Waka 你的长期偏好，比如“周报先写结论”。Waka 可以直接保存，无需再次确认。在「个人资料 → 个人偏好与背景」中，可以用 Markdown 编辑，点「取消」放弃未保存的修改，或清空后保存。队友和管理员都看不到这些笔记。Waka 会根据它们回应你在当前团队中的请求。在内部频道和群聊里，Waka 会根据当前发言人的偏好调整回复风格。这时笔记会留在 Waka 对这段对话的记忆里，我们要求它不得透露，但请不要写入敏感信息。你按时间运行的个人自动任务也会参考这些笔记，团队任务和由事件触发的任务不会用到。
 
 - “把我的语言改成德语，时区改成柏林。”修改自己的设置会立即生效。
 - “我能用哪些模型？把 Claude Haiku 设为我的默认模型。”

@@ -14,7 +14,7 @@
     "teamsPost": "nova mensagem no Teams a cada execução",
     "group": "chat em grupo",
     "channel": "canal",
-    "preview": "Primeiro por mensagem direta no Slack para a revisão de quem criou a tarefa"
+    "preview": "Primeiro por mensagem direta no Slack para a revisão de quem criou a automação"
   },
   "Landing": {
     "signIn": "Entrar",
@@ -444,7 +444,7 @@
       "report": {
         "line": "Segunda, 9h · Seu relatório semanal está pronto",
         "title": "Relatório da loja, 3ª semana de novembro",
-        "meta": "Tarefa agendada · segundas às 9h"
+        "meta": "Automação · segundas às 9h"
       },
       "more": "Mais",
       "memory": {
@@ -594,8 +594,8 @@
           "a": "Em Integrações, conecte sua loja, contas de anúncios, e-mail, CRM e ferramentas de análise ou de documentos. Faça login ou informe uma chave de API. Você pode desconectar a conta quando quiser. Para ferramentas internas, use um servidor MCP personalizado. A AIsa já oferece pesquisa na web e dados sobre empresas, e-commerce, SEO, finanças e redes sociais."
         },
         {
-          "q": "Como funcionam as tarefas agendadas?",
-          "a": "Diga à Waka o que fazer e quando, no chat na web, no WhatsApp, no Telegram ou no Slack. Outra opção é usar Tarefas agendadas no console. A tarefa pode ocorrer uma vez, diariamente, em dias úteis, toda semana ou todo mês. O intervalo mínimo é de 10 minutos. O resultado chega na conversa original. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
+          "q": "Como funcionam as automações?",
+          "a": "Diga à Waka o que fazer e quando, no chat na web, no WhatsApp, no Telegram ou no Slack. Outra opção é usar Automações no console. A tarefa pode ocorrer uma vez, diariamente, em dias úteis, toda semana ou todo mês. O intervalo mínimo é de 10 minutos. Uma tarefa também pode começar quando algo acontece, como a chegada de um e-mail no Gmail conectado. O resultado chega na conversa original. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
         },
         {
           "q": "A Waka pode seguir os processos da minha equipe?",
@@ -653,7 +653,7 @@
             "blurb": "Guarde preferências e reutilize processos"
           },
           "scheduled": {
-            "menu": "Tarefas agendadas",
+            "menu": "Automações",
             "blurb": "Programe o envio de relatórios"
           }
         },
@@ -744,7 +744,7 @@
           },
           {
             "k": "Quando trabalha",
-            "v": "Quando você pedir ou no horário combinado"
+            "v": "Quando você pedir, no horário combinado ou quando algo acontecer"
           }
         ]
       },
@@ -777,7 +777,7 @@
       },
       "approvals": {
         "title": "Você autoriza as ações mais delicadas.",
-        "body": "Antes de enviar um e-mail, excluir dados, solicitar um pagamento ou criar uma tarefa recorrente, a Waka pede autorização a quem fez o pedido. Uma mensagem não pode desativar essas regras, e tarefas agendadas não podem aprovar as próprias ações."
+        "body": "Antes de enviar um e-mail, excluir dados, solicitar um pagamento ou criar uma tarefa recorrente, a Waka pede autorização a quem fez o pedido. Uma mensagem não pode desativar essas regras, e as automações não podem aprovar as próprias ações."
       },
       "team": {
         "title": "O que é da equipe e o que é só seu?",
@@ -825,7 +825,7 @@
         },
         {
           "q": "O que a Waka ainda não faz?",
-          "a": "No Telegram, a Waka só atende no privado. Para conversar em grupo, marque @Waka no Slack. O chat no navegador aceita arquivos, mas não transcreve áudios anexados. A Waka trabalha quando você pede ou no horário agendado. Eventos externos não iniciam tarefas."
+          "a": "No Telegram, a Waka só atende no privado. Para conversar em grupo, marque @Waka no Slack. O chat no navegador aceita arquivos, mas não transcreve áudios anexados."
         },
         {
           "q": "Quanto custa?",
@@ -1213,7 +1213,7 @@
           "Sem cartão de crédito",
           "Até 100 membros na equipe",
           "Converse pelo navegador, Slack, Telegram e WhatsApp. O chat com IA no WhatsApp aceita números do Brasil, da Turquia, da UE e do EEE.",
-          "Habilidades prontas, catálogo de integrações, servidores MCP personalizados, tarefas agendadas e documentos compartilhados"
+          "Habilidades prontas, catálogo de integrações, servidores MCP personalizados, automações e documentos compartilhados"
         ],
         "steps": {
           "signup": "{credits} créditos para começar",
@@ -1331,7 +1331,7 @@
         },
         {
           "title": "Quando o saldo acaba",
-          "body": "A Waka pausa até que um administrador adicione créditos. As tarefas agendadas para esse intervalo não são executadas depois."
+          "body": "A Waka pausa até que um administrador adicione créditos. As automações agendadas para esse intervalo não são executadas depois."
         }
       ]
     },
@@ -1340,7 +1340,7 @@
       "items": [
         {
           "q": "Em que a Waka usa os créditos?",
-          "a": "Os créditos cobrem o uso do modelo de IA em respostas, chamadas de ferramentas e tarefas agendadas. Consultas pagas a dados da web e de e-commerce também consomem créditos. Quando for preciso aprovar uma consulta, a Waka mostra o custo estimado. Conectar contas ou servidores MCP próprios não tem custo adicional na Waka."
+          "a": "Os créditos cobrem o uso do modelo de IA em respostas, chamadas de ferramentas e automações que usam IA. Consultas pagas a dados da web e de e-commerce também consomem créditos. Quando for preciso aprovar uma consulta, a Waka mostra o custo estimado. Conectar contas ou servidores MCP próprios não tem custo adicional na Waka."
         },
         {
           "q": "Os créditos que sobrarem expiram?",

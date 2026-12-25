@@ -61,6 +61,9 @@ export async function mergeMember(
   }
   await moveSignIns();
 
+  // Without a membership of the target, these follow the one it takes over.
+  const items = tables.activityItem;
+  await tx.update(items).set({ userId: to.userId }).where(and(eq(items.organizationId, organizationId), eq(items.userId, from.userId)));
   await tx.update(tables.connection).set({ ownerMemberId: to.memberId }).where(eq(tables.connection.ownerMemberId, from.memberId));
   await tx.update(tables.docVersionSource).set({ memberId: to.memberId }).where(eq(tables.docVersionSource.memberId, from.memberId));
   await tx.update(tables.eventSource).set({ ownerMemberId: to.memberId }).where(eq(tables.eventSource.ownerMemberId, from.memberId));

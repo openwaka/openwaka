@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: ebc0d051f773
+source: e23341502fb3
 ---
 
 ## O que faz
@@ -24,9 +24,9 @@ O diretório público de Integrações também abre um rascunho no chat web apó
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.
 4. Peça no chat web os pedidos de ontem da sua loja, por exemplo. Depois de adicionar a conta de um app como Gmail ou Notion, a página sugere eventos que a Waka pode [acompanhar](event-triggers.md). Escolha um para editar e enviar no chat web. No chat, a Waka pode sugerir isso uma vez.
 
-Também pode pedir conexão pelo chat web, Slack, Telegram ou WhatsApp. Em salas internas verificadas do Slack, admins conectam por padrão contas da equipe se permitidas, os demais conectam contas pessoais. Login e gestão pessoal por DM, cartão da equipe na conversa. Confirme o primeiro uso mesmo após entrar. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado, exige **Contas da equipe nos canais do Slack**). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
+Também pode pedir conexão pelo chat web, Slack, Telegram ou WhatsApp. Em salas internas verificadas do Slack, o cartão fica na conversa e só abre para você. Lá você escolhe quem pode usar a conta: para admins começa em equipe, para os demais em só você. Gestão de contas pessoais por DM. Confirme o primeiro uso mesmo após entrar. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado, exige **Contas da equipe nos canais do Slack**). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
 
-Se a única conta daquele tipo expirou, a Waka reconecta, salvo pedido de outra. O link privado vale uma hora e chega por DM em salas do Slack com revisão. Abra, confira o nome sugerido e autorize no serviço. A página também oferece contas que já funcionam. Em DMs, quem não indicou o tipo escolhe ali quem pode usar a conta. Ao reconectar uma conta já tendo entrado com a sua, essa página é pulada. O cartão reflete conclusão ou cancelamento. A conta funciona na hora e a Waka retoma o pedido.
+Se a única conta daquele tipo expirou, a Waka reconecta, salvo pedido de outra. O link privado vale uma hora e chega por DM em salas do Slack com revisão. Abra, confira o nome sugerido e autorize no serviço. A página também oferece contas que já funcionam. Quem não indicou o tipo escolhe ali quem pode usar a conta. Ao reconectar uma conta já tendo entrado com a sua, essa página é pulada. O cartão reflete conclusão ou cancelamento. A conta funciona na hora e a Waka retoma o pedido.
 
 Para desconectar pelo chat, confira serviço, nome e tipo da conta. Só quem pediu confirma. Pode desconectar contas que gerencia, e admins qualquer conta da equipe. Isso revoga o acesso da Waka no serviço. Desconecte WhatsApp, Telegram, iMessage e Slack em Apps de mensagens.
 

@@ -60,6 +60,12 @@ import {
   resolveSignInLocale,
   signInEnding,
   slackSignInEndedCard,
+  slackSignInEndedModal,
+  slackSignInModal,
+  readSlackSignInLink,
+  rememberSlackSignInView,
+  storeSlackSignInLink,
+  takeSlackSignInLink,
   slackSignInOpenCard,
   slackSignInResumingStatus,
   storeSlackSignInResponseUrl,
@@ -121,7 +127,7 @@ import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS } from "../lib/slack-external-access";
-import { resolveSlackMember, resolveSlackSender, slackOnlyMember } from "../lib/slack-member";
+import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { formModal, formSubmission, SLACK_FORM, type SlackForm } from "../lib/slack-form";
 import { rememberSlackSearchToken } from "../lib/slack-search";
 import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
@@ -885,9 +891,7 @@ const slack = slackChannel({
           if (slackUserId && channelId) {
             const isDm = channelId.startsWith("D");
             const member = signInMember(attrs);
-            // Only a team account's link checks who opens it, so only that card may sit in an internal room's thread.
-            // A Slack-only member has no web login to check, so their card goes to their DM too.
-            const inThread = isDm || (target.scope === "team" && !externalTurn(ctx) && !await slackOnlyMember(member));
+            const inThread = isDm || !externalTurn(ctx);
             const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
@@ -903,6 +907,10 @@ const slack = slackChannel({
               interactionId: event.data.interactionId,
               cancel,
               requester: isDm || !inThread ? undefined : slackUserId,
+            });
+            // The link does not check who opens it. A room's card keeps it on the server until Slack says who pressed.
+            if (inThread && !isDm) await storeSlackSignInLink(event.data.interactionId, {
+              slackUserId, url: signIn.url, locale, scope: target.scope, service: serviceName, instructions: signIn.instructions,
             });
             const openedAt = new Date().toISOString();
             const presented = () => {
@@ -1040,7 +1048,13 @@ const slack = slackChannel({
             service: trackedSignIn.serviceName,
             ending,
             account,
+            shared: !trackedSignIn.channelId.startsWith("D"),
           });
+          const link = await takeSlackSignInLink(event.data.interactionId).catch(() => null);
+          if (link?.viewId) {
+            // The person may have closed the dialog. The card in the thread says the same.
+            await ctx.channel.slack.request("views.update", { view_id: link.viewId, view: slackSignInEndedModal(link.locale, ended) }).catch(() => undefined);
+          }
           if (trackedSignIn.mode !== "ephemeral") {
             if (trackedSignIn.ts) {
               await ctx.channel.slack.request("chat.update", {
@@ -1494,6 +1508,22 @@ async function handleThreadControl(
   }
 }
 
+/** Someone pressed a room's sign-in card. Slack signed who, so only the person it waits for gets the link. */
+async function openSlackSignIn(
+  connection: SlackWebhookConnection, interactionId: string,
+  press: { userId?: string; teamId?: string; triggerId?: string; responseUrl: string },
+) {
+  const link = await readSlackSignInLink(interactionId);
+  if (!link || press.teamId !== connection.slackTeamId) return;
+  if (press.userId !== link.slackUserId) {
+    await postSlackResponseNotice(press.responseUrl, REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
+    return;
+  }
+  const opened = await requestSlack(connection, "views.open", { trigger_id: press.triggerId, view: slackSignInModal(link) });
+  const viewId = (opened.view as { id?: unknown } | undefined)?.id;
+  if (typeof viewId === "string") await rememberSlackSignInView(interactionId, link, viewId);
+}
+
 const routes = slack.routes.map((route) => {
   if (route.transport === "websocket") return route;
   return {
@@ -1665,6 +1695,8 @@ const routes = slack.routes.map((route) => {
                 await deliverSlackSignInResponseUrl(responseUrl, settled, fetchSlack);
               } else {
                 await storeSlackSignInResponseUrl(interactionId, responseUrl).catch(() => false);
+                args.waitUntil(openSlackSignIn(connection, interactionId, { userId, teamId, triggerId: payload.trigger_id, responseUrl })
+                  .catch(() => console.warn("Could not open the Slack sign-in")));
               }
             }
             return new Response("ok");

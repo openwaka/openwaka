@@ -50,6 +50,16 @@ export async function click(f: Fixture, msg: Message, value: string, actor: Acto
   return payload;
 }
 
+/** Press a sign-in card. Returns the link in the dialog Slack opened for that person, if any. A DM card holds its own link. */
+export async function openSignIn(f: Fixture, msg: Message, actor: Actor = "alice") {
+  const control = "waka_sign_in:open", from = f.calls.length;
+  const own = nodes(msg.blocks).find(n => n.action_id === control)?.url;
+  await click(f, msg, control, actor);
+  const view = f.calls.slice(from).find(c => c.op === "views.open" && c.ok)?.fields.view;
+  const url = own ?? nodes(typeof view === "string" ? JSON.parse(view) : view).find(n => n.action_id === control)?.url;
+  return url ? new URL(String(url)) : null;
+}
+
 export type Flow = {
   root: string; channel: string; actor: Actor; call: Model; session: EveEvalSession;
   turn: EveEvalTurn; posts: Message[]; reply: string; start: number;

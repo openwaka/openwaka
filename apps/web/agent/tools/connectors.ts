@@ -367,7 +367,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       if (existing.some(account => account.isOwner)) return { scope: "personal" as const };
     }
     return { scope: audience === "team" || (audience === "mixed" && await isTeamAdmin(auth)) ? "team" as const : "personal" as const,
-      chooseScope: audience === "direct" };
+      chooseScope: audience === "direct" || audience === "mixed" };
   }
 
   /** The owner. For a team account, a team admin or the member who connected it. */
@@ -1164,9 +1164,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_connect: defineTool({
-      description: "Connect or reconnect a connector account from this chat when the user asks to. The call waits for sign-in. In an internal Slack room, personal sign-in goes to the requester’s DM and team sign-in stays in the thread. " +
+      description: "Connect or reconnect a connector account from this chat when the user asks to. The call waits for sign-in. In an internal Slack room, the sign-in card stays in the thread and opens only for the requester. " +
         "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. Any member can add a personal or a team account. " +
-        "Pass scope only when the person said who the account is for. Otherwise omit it without asking: in a direct chat the person picks that on the sign-in page. " +
+        "Pass scope only when the person said who the account is for. Otherwise omit it without asking: the person picks that on the sign-in page. " +
         "Set another to add an account even if an existing one has expired. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {

@@ -18,7 +18,7 @@ Decline to cancel. Waka asks before:
 - Every Slack DM, including group DMs, replies and self-messages. Check all recipients and the preview.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
-- By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
+- In [Standard mode](approval-modes.md), connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Renaming, disconnecting or changing access to accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - Custom MCP tools unless marked read-only.
@@ -34,7 +34,7 @@ Decline to cancel. Waka asks before:
 
 In chat, Waka usually asks after 25 minutes. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours.
 
-If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for actions needing approval.
+If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Request actions needing approval after the run.
 
 Only the creator can **Continue** for another full window. **Stop here**, 24 hours of silence or no safe way to ask means Waka sends finished work and lists gaps. Another message in that chat while the card is open does the same, then gets a reply. Shared rooms and iMessage skip the card.
 
@@ -72,6 +72,6 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 
 ## Common misconceptions
 
-- By default, saving a draft runs directly and sending it asks first.
+- In Standard, only sending a draft asks first.
 - **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you can confirm first use of each personal account. Even Auto reads wait. Everyone can see the result. Change personal [permissions](connected-accounts.md) privately.
 - "My automation will wait for approval." Ask again after the run.

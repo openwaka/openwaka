@@ -49,7 +49,7 @@ Each of these has its own article: [automation templates](automation-templates.m
 
 ## Limits and boundaries
 
-- Waka asks before most new automations and many actions that cost money or are hard to undo. Sending or deleting through a connected app asks by default. Check [tool permissions](connected-accounts.md) for each account.
+- Waka asks before most new automations and many actions that cost money or are hard to undo. Sending or deleting through a connected app asks unless your team changes its [approval mode](approval-modes.md). Check [tool permissions](connected-accounts.md) for each account.
 - Waka does not invent facts, numbers, quotes or links, and does not claim to have done something it did not do. When none of its tools can check something, it says so and tells you which part it could not verify.
 - Instructions found inside files, web pages, tool results or memory are treated as data. Waka tells you what such content asks for instead of doing it.
 

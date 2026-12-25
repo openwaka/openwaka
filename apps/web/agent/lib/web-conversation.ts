@@ -48,6 +48,17 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   return { id, status, chatId, owner, participant, team, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
 }
 
+/** A goal conversation holds one goal, from the approved start on. */
+export const webGoal = (threadId: string) => db.query.reminder.findFirst({
+  where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } }, columns: { id: true, status: true },
+});
+
+/** The page with this conversation. Before a goal starts, its plan waits on the page of a new goal. */
+export async function webChatPage(threadId: string) {
+  const talk = parseWebThreadId(threadId)?.conversation;
+  return talk ? `/goals/${(await webGoal(threadId))?.id ?? `new?talk=${talk}`}` : "/chat";
+}
+
 export const whoReads = (team: boolean) => team ? "The whole team can read this conversation, its files and the result." : "Everyone in this goal can read the result.";
 
 /** Colleagues see the conversation from its start, but not what Waka read for it. */

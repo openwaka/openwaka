@@ -9,11 +9,13 @@ import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
 import type { RouteHandlerArgs } from "eve/channels";
+import type { SessionAuthContext } from "eve/context";
 import { slackContinuationToken, type SlackChannelState } from "eve/channels/slack";
 
 import { DEFAULT_SLACK_CHANNEL_POLICY, normalizeSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, resolveSlackBotToken } from "../../lib/slack-connection";
+import { clearStoppedRequests, readStoppedRequest, saveStoppedRequest, stoppedRequestKey } from "../../lib/stopped-requests";
 import slack from "../channels/slack";
 import { turnModel, type TurnModel } from "./model-selection";
 import { QUIET_ACTIONS } from "./quiet-question";
@@ -1791,9 +1793,10 @@ test("signed Slack mute stays quiet across late posts and keeps context until a 
     return Response.json({ ok: true, messages: [], members: [] });
   });
   const pending: Promise<unknown>[] = [], sends: string[] = [];
+  let sender: SessionAuthContext | undefined;
   const routes = {
     resolveSession: async () => ({ async *stream() {} }),
-    from: () => ({ send: async (text: string) => { sends.push(text); } }),
+    from: () => ({ send: async (text: string, options: { auth: SessionAuthContext }) => { sends.push(text); sender = options.auth; } }),
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
   let seq = 0;
@@ -1843,6 +1846,26 @@ test("signed Slack mute stays quiet across late posts and keeps context until a 
     ["chat.postMessage", "DSELF", root, idle],
     ["chat.postEphemeral", channel, undefined, "Send `!mute` as a reply in the thread it's for."],
   ]);
+  // What waits for credits is called off in its thread or, from the top of a private chat, in the whole chat. Only one's own.
+  const mine = String(sender!.attributes.userId);
+  const waits = async (thread: string, userId = mine) => {
+    const sessionId = randomUUID();
+    await saveStoppedRequest({ orgId, userId, sessionId, turnId: "turn", auth: sender!, audience: "public", url: null, channel: "slack", thread,
+      requests: [{ turnId: "turn", title: "Report", text: "Report", digest: sessionId }] }, new AbortController().signal, 5_000);
+    return () => readStoppedRequest(stoppedRequestKey(sessionId, userId));
+  };
+  t.after(() => clearStoppedRequests({ orgId }));
+  const [here, elsewhere, theirs, dm] = [await waits(channel + ":" + root), await waits(channel + ":1.1"), await waits(channel + ":" + root, "colleague"), await waits("DSELF:1.1")];
+  notices = [];
+  await deliver("!stop");
+  await deliver("!stop", { channel: "DSELF", channel_type: "im", thread_ts: undefined });
+  assert.deepEqual(notices.map(([op, where,, text]) => [op, where, text]), [
+    ["chat.postEphemeral", channel, "OK, I won't continue."], ["chat.postMessage", "DSELF", "OK, I won't continue."],
+  ]);
+  assert.deepEqual(await Promise.all([here(), dm()]), [null, null]);
+  assert.ok(await elsewhere());
+  assert.ok(await theirs());
+  assert.deepEqual([(await events.next()).event, (await events.next()).event], Array(2).fill("waka_credit_request_continued"));
   await deliver("Private discussion", { channel: "CUNRELATED" });
   assert.equal(await readSlackThreadCache(connection.id, "CUNRELATED", root), null);
   assert.ok(await followsSlackThread(connection, channel, root));

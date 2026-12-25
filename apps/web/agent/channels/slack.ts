@@ -24,6 +24,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { repliesWithoutMention, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
+import { clearStoppedThread } from "../../lib/stopped-requests";
 import { readStopNotice, updateStopNotice } from "../../lib/stopped-runs";
 import { skipChannelPost } from "../lib/slack-channel-filter";
 import { closedChatTurn } from "../lib/slack-channel-manage";
@@ -77,10 +78,11 @@ import {
 } from "../lib/slack-sign-in";
 import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
-import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope, notContinuing } from "../lib/credit-notice";
 import { deliverFinalReply, RefusedDelivery, sentSlackTs } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued-run";
+import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
 import { answerScheduledBudget, hasOpenCard, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
@@ -1616,7 +1618,11 @@ async function handleThreadControl(
   const token = dm && event.dmRoot ? channelId : slackContinuationToken(event);
   const target = await currentSlackReply(connection.id, token);
   if (dm && target && target.userId !== userId) return;
-  if (!target && event.name && forWaka) await tell(labels.idle);
+  // Also what waits for credits here, with or without a reply that runs. Nobody else's request is touched.
+  const dropped = await clearStoppedThread(actor, target ? channelId + ":" + target.threadTs : token)
+    .catch(() => (console.warn("Could not clear a request that waited for credits"), []));
+  for (const stop of dropped) requestContinued(stop, "dropped", "cancelled");
+  if (!target && event.name && (dropped.length || forWaka)) await tell(dropped.length ? notContinuing[locale] : labels.idle);
   if (target) {
     const recorded = await recordSlackStop(target.key, {
       slackUserId: userId, userId: member.userId, action: event.name ? "stop_text" : "stop_button",

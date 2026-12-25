@@ -502,7 +502,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
         <>
           <div
             aria-hidden
-            className="hidden h-[42px] grid-cols-[minmax(0,1fr)_90px_120px_130px_240px] items-center gap-3 border-b border-border bg-muted/30 pr-3 pl-4 text-[13px] font-medium text-muted-foreground md:grid"
+            className="hidden h-[42px] grid-cols-[minmax(0,1fr)_90px_120px_130px_240px] items-center gap-3 border-b border-border bg-muted/30 pr-3 pl-4 text-[13px] font-medium text-muted-foreground xl:grid"
           >
             <span>{t("membersInviteEmail")}</span>
             <span>{t("membersRoleLabel")}</span>
@@ -516,7 +516,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
               return (
                 <li
                   key={invitation.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-row-hover md:grid md:min-h-[62px] md:grid-cols-[minmax(0,1fr)_90px_120px_130px_240px] md:pr-3"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-row-hover xl:grid xl:min-h-[62px] xl:grid-cols-[minmax(0,1fr)_90px_120px_130px_240px] xl:pr-3"
                 >
                   <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
                     <span className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -620,7 +620,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
         <PageLoadError message={t("membersLoadError")} onRetry={reload} />
       ) : (
         <Tabs value={shownTab} onValueChange={(next) => setTab(next as MembersTab)} className="gap-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <TabsList className="h-10 self-start">
               <TabsTrigger value="members" className="px-3">
                 {t("membersTitle")}
@@ -634,7 +634,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
               ) : null}
               <TabsTrigger value="settings" className="px-3">{t("membersTabSettings")}</TabsTrigger>
             </TabsList>
-            {shownTab === "settings" ? null : <div className="flex flex-col gap-3 sm:ml-auto sm:flex-row sm:items-center">
+            {shownTab === "settings" ? null : <div className="flex max-w-full flex-col gap-3 sm:ml-auto sm:flex-row sm:items-center">
               {showInvites ? null : roleSelect}
               <SearchInput
                 wrapperClassName="sm:w-[280px]"

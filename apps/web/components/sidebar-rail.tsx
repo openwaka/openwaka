@@ -1,0 +1,57 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { Lock } from "lucide-react";
+import { cn } from "cn";
+
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useLocale } from "@/lib/i18n";
+
+/** What every block of the narrow sidebar shares: 76px wide, with the focus ring outside it. */
+export const RAIL_BLOCK =
+  "flex w-full flex-col items-center rounded-md text-xs outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring";
+
+/** 6px on both sides of a block: the sidebar's 1px border counts as part of the right one. */
+export const RAIL_INSET = "-mr-px px-1.5";
+
+/**
+ * One item of the narrow sidebar: an icon over its name. `short` is a shorter name for a word that does not fit; the full
+ * one is then in the tooltip and read aloud. `children` is the count at the corner of the icon.
+ */
+export function RailLink({ icon: Icon, name, short = name, strong = false, locked = false, isActive, children, ...props }: Omit<React.ComponentProps<typeof Link>, "className"> & {
+  icon: React.ComponentType<{ className?: string }>;
+  name: string;
+  short?: string;
+  /** The pages of daily work stand out from the ones that set things up. */
+  strong?: boolean;
+  locked?: boolean;
+  isActive: boolean;
+}) {
+  const { t } = useLocale();
+  const prominent = strong && !locked;
+  const link = (
+    <Link
+      {...props}
+      aria-current={isActive ? "page" : undefined}
+      className={cn(
+        RAIL_BLOCK,
+        "relative min-h-12.5 gap-1 pt-2 pb-1 text-center hover:bg-accent hover:text-foreground",
+        prominent ? "font-medium text-sidebar-strong" : "text-muted-foreground",
+        isActive && "bg-sidebar-selected font-semibold text-sidebar-selected-foreground hover:bg-sidebar-selected-hover hover:text-sidebar-selected-foreground",
+      )}
+    >
+      <Icon className={cn("size-[18px] shrink-0", isActive ? "stroke-[2.1]" : prominent ? "stroke-[1.9]" : "stroke-[1.7]", locked && !isActive && "text-subtle-foreground")} />
+      {short === name ? <span>{name}</span> : <><span aria-hidden>{short}</span><span className="sr-only">{name}</span></>}
+      {children}
+      {locked ? <Lock role="img" aria-label={t("navLocked")} className="absolute top-0 left-[calc(50%+7px)] size-3 text-muted-foreground" /> : null}
+    </Link>
+  );
+  if (short === name) return link;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={link} />
+      <TooltipContent side="right" sideOffset={8} className="px-2 py-1">{name}</TooltipContent>
+    </Tooltip>
+  );
+}

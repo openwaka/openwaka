@@ -60,6 +60,10 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-sidebar-strong: var(--sidebar-strong);
+  --color-sidebar-selected: var(--sidebar-selected);
+  --color-sidebar-selected-hover: var(--sidebar-selected-hover);
+  --color-sidebar-selected-foreground: var(--sidebar-selected-foreground);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -139,6 +143,11 @@
   --sidebar-accent-foreground: #111111;
   --sidebar-border: #e5e5e5;
   --sidebar-ring: #1029d6;
+  /* Main navigation: the names of the daily pages, and the page that is open. */
+  --sidebar-strong: #2b2b2b;
+  --sidebar-selected: #e6eafd;
+  --sidebar-selected-hover: #dce2fc;
+  --sidebar-selected-foreground: #1029d6;
   /* Syntax colors of the skills code viewer (4.5:1 or better on --card). Everything else in code uses --foreground. */
   --code-keyword: var(--primary);
   --code-string: #0e6b4f;
@@ -206,6 +215,10 @@ body {
   --sidebar-accent-foreground: #f4f4f4;
   --sidebar-border: #2e2e2e;
   --sidebar-ring: #6375f3;
+  --sidebar-strong: #d6d6d6;
+  --sidebar-selected: #20264d;
+  --sidebar-selected-hover: #282f5e;
+  --sidebar-selected-foreground: #a9b4fb;
   --code-keyword: #8c9bff;
   --code-string: #5fd0a3;
   --code-number: #f0a45d;

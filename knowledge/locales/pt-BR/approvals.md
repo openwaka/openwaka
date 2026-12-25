@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: 8eff0c7395ac
+source: 420fd2d258ab
 ---
 
 ## O que faz
@@ -48,7 +48,7 @@ Diga “quero aprovar antes” para receber um cartão em uma ação de app cone
 
 No Slack, colegas não aprovam por você. Em threads acompanhadas, peça ajustes sem @Waka. Para aprovar, clique ou mencione só @Waka. Respostas sem menção, mensagens a colegas, `!stop` e `!mute` não aprovam.
 
-No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](teams-other-rooms.md), chegam por DM. Peça cartões ausentes ali. Aprove rascunhos externos na DM em até 24 horas.
+No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](teams-other-rooms.md), aparecem no grupo ou canal interno em que você pediu. Todos ali podem ler, mas só você responde. Nos demais casos, chegam por DM. Peça cartões ausentes ali. Aprove rascunhos externos na DM em até 24 horas.
 
 ## Limites
 

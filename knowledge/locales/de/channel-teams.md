@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 09f4765c8a57
+source: c9c0ecd5bdc6
 ---
 
 ## Überblick
@@ -40,7 +40,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Wenn Sie Waka direkt fragen und die Bearbeitung nach 30 Sekunden weitergeht, kann Waka einmal kurz Bescheid geben, ohne Einzelheiten zur Aufgabe zu nennen.
 - Endet Wakas Antwort an Sie mit einer Frage, bedeutet eine Reaktion mit 👍 oder ✅ „Ja“. Reaktionen geben keine Aktionen frei. Nutzen Sie die Karte oder antworten Sie Waka bei einer einzelnen Aktion direkt im ursprünglichen Chat.
 - Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im internen Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Anleitung und Begrüßung erscheinen in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
-- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. In der ursprünglichen Unterhaltung steht ein kurzer Hinweis mit einem Link zur Karte. Verbinden Sie in einem internen Kanal oder Gruppenchat ein Teamkonto, bleibt die Anmeldekarte dort, und nur Sie können die Anmeldung abschließen. Freigabekarten zeigen Konto, Empfänger, Betreff und Nachricht. Wählen Sie bei langen Nachrichten **Ganzen Text anzeigen**. Nach Ihrer Entscheidung zeigt die Karte Ihren Namen und das Ergebnis. Fehlt die Karte, senden Sie Waka eine private Nachricht. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
+- In einem internen Kanal oder Gruppenchat bleiben Freigabekarten und die Anmeldekarte für ein Teamkonto in der Unterhaltung. Alle dort können sie lesen, aber nur Sie können antworten. Andere Karten kommen im privaten Chat mit Waka an. In der ursprünglichen Unterhaltung steht dann ein kurzer Hinweis mit einem Link zur Karte. Freigabekarten zeigen Konto, Empfänger, Betreff und Nachricht. Wählen Sie bei langen Nachrichten **Ganzen Text anzeigen**. Nach Ihrer Entscheidung zeigt die Karte Ihren Namen und das Ergebnis. Fehlt die Karte, senden Sie Waka eine private Nachricht. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
 - Admins können unter **Chat-Apps → Microsoft Teams → Verwalten** das [Standardmodell eines Kanals](model-selection.md) festlegen. Viele Einstellungen ändert Waka auch [auf Anfrage im Chat](change-settings-in-chat.md).
 - Erstellen Sie eine [Automatisierung nach Zeitplan](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Automatisierungen. Interne Kanäle und Gruppenchats unterstützen Team-Automatisierungen, deren Ergebnisse im ursprünglichen Thread oder an einem von Ihnen genannten Ziel erscheinen.
 - Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka Ihnen im privaten Chat oder bittet Sie, dort noch einmal zu fragen.

@@ -10,6 +10,7 @@ import { teamsExternalFingerprint as externalFingerprint, teamsMembership } from
 import { teamsChannelHost } from "./teams-history";
 import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
 import { budgetOffer } from "../../lib/aisa-choices";
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { connectLinkUrl, type ConnectLink } from "../../lib/connect-link";
 import { alwaysOffer } from "../../lib/connector-always-approve";
 import { singlePrompt } from "./connector-approval-copy";
@@ -56,8 +57,9 @@ async function fixture(t: TestContext) {
   const hints: unknown[] = [];
   const roster = [from];
   await teamsChannelHost({ orgId, connectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
-  t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: tenant, aadObjectId: aad, roles: [] }]);
-  let available = true, failing = 0;
+  t.mock.method(teamsMembership, "channelMembers", async () => roster.map(person =>
+    ({ tenantId: tenant, aadObjectId: person.aadObjectId, roles: person.userRole === "guest" ? ["guest"] : [] })));
+  let available = true, failing = 0, failingRoom = 0;
   const limits = new Map<string, () => void>();
   const channel = teamsMessaging({ credentials: {
     webhookVerifier: request => request.headers.get("x-fixture-replacement") ?? true,
@@ -86,7 +88,8 @@ async function fixture(t: TestContext) {
     paths.push(new URL(url).pathname);
     const path = new URL(url).pathname.replace(/^\/(emea|amer)/, "");
     if (path.endsWith("/members/" + teamsUserId)) return Response.json(from);
-    if (path.includes("/members/")) return new Response(null, { status: 404 });
+    const other = roster.find(person => path.endsWith("/members/" + person.id));
+    if (path.includes("/members/")) return other ? Response.json(other) : new Response(null, { status: 404 });
     if (path.endsWith("/members")) return Response.json(roster);
     if (path.endsWith("/pagedmembers")) return Response.json({ members: roster });
     if (path === "/v3/conversations") return Response.json({ id: dm }, { status: available ? 200 : 403 });
@@ -94,17 +97,14 @@ async function fixture(t: TestContext) {
     const target = /^\/v3\/conversations\/room(%3B[^/]*)?\//.test(path) ? "room" : "private";
     if (target === "room") hints.push(JSON.parse(body));
     else posts.push({ path, body });
-    if (target === "private" && failing > 0) {
-      failing--;
-      return new Response(null, { status: 502 });
-    }
+    if (target === "private" ? failing > 0 && failing-- : failingRoom > 0 && failingRoom--) return new Response(null, { status: 502 });
     const limit = limits.get(target);
     if (limit) {
       limits.delete(target);
       limit();
       return new Response(null, { status: 429, headers: { "retry-after": "0" } });
     }
-    return Response.json({ id: "message-" + posts.length });
+    return Response.json({ id: target === "room" ? "room-" + hints.length : "message-" + posts.length });
   });
   const route = channel.routes[0]!;
   assert.ok(route.transport !== "websocket");
@@ -123,7 +123,8 @@ async function fixture(t: TestContext) {
     return delivery;
   }
   const card = (index = 0) => JSON.parse(posts[index]!.body).attachments[0].content;
-  return { id, dm, botId, adapter, state, ctx, paths, session, from, posts, hints, open, card, settle, incoming, responses, limits, roster,
+  const roomCard = (index = 0) => (hints[index] as { attachments: { content: { body: object[]; actions: { title: string; data: { choice: string } }[] } }[] }).attachments[0]!.content;
+  return { id, dm, botId, adapter, state, ctx, paths, session, from, posts, hints, open, card, roomCard, settle, incoming, responses, limits, roster,
     refuseDm(refused = true) { available = !refused; },
     /** Sends part of the turn's answer. */
     async answer(value: string) {
@@ -135,21 +136,34 @@ async function fixture(t: TestContext) {
       await contextStorage.run(context, () => adapter["content.completed"]({ type: "content.completed", scope: { turnId: "turn" },
         data: { kind: "text", phase: "reply", value } }, { ...ctx.channel, view: emptySessionView() }));
     },
+    /** The conversation the request comes from, instead of the thread `root` in the channel `room`. */
+    place(type: "channel" | "groupChat" | "personal", conversationId = type === "personal" ? dm : "room") {
+      const anchor = type === "personal" ? null : "root";
+      Object.assign(id, { teamsConversationType: type, teamsConversationId: conversationId, teamsReplyToId: anchor ?? "" });
+      Object.assign(state, { conversationType: type, conversationId, replyToActivityId: anchor });
+      ctx.channel = adapter.createAdapterContext({ state });
+    },
+    /** A room cannot say whose approval it needs, so the card stays private. */
+    async nameless() { await db.update(tables.user).set({ name: " " }).where(eq(tables.user.id, userId)); },
+    addColleague() {
+      const colleague = { ...from, id: randomUUID(), aadObjectId: randomUUID(), email: randomUUID() + "@example.test" };
+      roster.push(colleague);
+      return colleague;
+    },
     /** Turns the room into an external one and returns what identifies the people in it. */
     async addGuest() {
-      const guest = { ...from, id: randomUUID(), aadObjectId: randomUUID(), userRole: "guest" };
-      roster.push(guest);
-      t.mock.method(teamsMembership, "channelMembers", async () => [
-        { tenantId: tenant, aadObjectId: aad, roles: [] }, { tenantId: tenant, aadObjectId: guest.aadObjectId, roles: ["guest"] }]);
+      roster.push({ ...from, id: randomUUID(), aadObjectId: randomUUID(), userRole: "guest" });
       const fingerprint = await externalFingerprint(ctx.channel.teams, "room", tenant, botId, { id: teamsUserId, aadObjectId: aad }, connectionId, orgId, userId);
       assert.ok(fingerprint);
       return fingerprint;
     },
     /** The next two posts to the private chat fail: a card, then the note that asks for a message. */
-    failDirect() { failing = 2; } };
+    failDirect() { failing = 2; },
+    /** The next post to the room fails. */
+    failRoom() { failingRoom = 1; } };
 }
 
-test("an existing channel session replies and opens a private approval using the new activity endpoint", async t => {
+test("an existing channel session replies and opens its cards using the new activity endpoint", async t => {
   const f = await fixture(t);
   const rotated = "https://smba.trafficmanager.net/amer/";
   const delivery = await f.incoming({ serviceUrl: rotated, conversation: { id: "room", conversationType: "channel",
@@ -178,10 +192,14 @@ test("an existing channel session replies and opens a private approval using the
     await f.adapter["interaction.opened"]({ type: "interaction.opened", data: { interactionId: "rotated",
       request: { kind: "approval", prompt: "Send?", options } } }, ctx);
     await f.adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId: "rotated", outcome: "declined" } }, ctx);
+    await f.adapter["interaction.opened"]({ type: "interaction.opened", data: { interactionId: "private",
+      request: { kind: "question", prompt: "Which one?", options } } }, ctx);
+    await f.adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId: "private", outcome: "answered" } }, ctx);
     await f.adapter["turn.settled"]({ type: "turn.settled", data: { turnId: "turn", outcome: "completed" } }, ctx);
     assert.equal(f.paths.filter(path => path === reaction).length, 2, "added when the turn starts, removed when it ends");
   });
   assert.ok(f.paths.includes("/amer/v3/conversations/room/activities/root"));
+  assert.ok(f.paths.some(path => /^\/amer\/v3\/conversations\/room\/activities\/room-\d+$/.test(path)), "the approval is updated in the room");
   assert.ok(f.paths.includes("/amer/v3/conversations/direct/activities"));
   assert.ok(f.paths.includes("/amer/v3/conversations/direct/activities/message-1"));
   assert.ok(f.paths.every(path => path.startsWith("/amer/")), f.paths.join(", "));
@@ -243,7 +261,7 @@ test("Teams stops verifying a conversation when the team disables the pilot", as
 test("Teams drops a pending card and its hint if the team disables delivery during a private 429", async t => {
   const f = await fixture(t);
   f.limits.set("private", () => { process.env.WAKA_FLAG_TEAMS_CHANNEL = "off"; });
-  await f.open("disabled", { kind: "approval", prompt: "Send email?", options });
+  await f.open("disabled", { kind: "question", prompt: "Send email?", options });
   assert.equal(f.posts.length, 1);
   assert.equal(f.hints.length, 0);
   process.env.WAKA_FLAG_TEAMS_CHANNEL = f.id.orgId;
@@ -251,9 +269,9 @@ test("Teams drops a pending card and its hint if the team disables delivery duri
   assert.equal(f.posts.length, 1);
 });
 
-test("a card from a shared room leaves one note there, and a room that changed gets none", async t => {
+test("a private card from a shared room leaves one note there, and a room that changed gets none", async t => {
   const f = await fixture(t);
-  const request = { kind: "approval", prompt: "发送报价邮件？", options } as const;
+  const request = { kind: "question", prompt: "发送报价邮件？", options } as const;
   await f.open("first", request);
   await f.open("second", request);
   assert.equal(f.posts.length, 2);
@@ -261,7 +279,7 @@ test("a card from a shared room leaves one note there, and a room that changed g
   const { textFormat, text } = f.hints[0] as { textFormat: string; text: string };
   assert.equal(textFormat, "markdown");
   const card = `https://teams.microsoft.com/l/message/${encodeURIComponent(`19:${f.from.aadObjectId}_${f.botId}@unq.gbl.spaces`)}/message-1?`;
-  assert.ok(text.startsWith("有一项操作需要你批准，请在和我的私聊里处理卡片。 [打开卡片](" + card), text);
+  assert.ok(text.startsWith("我把一张卡片发到了和你的私聊里，请在那里处理。 [打开卡片](" + card), text);
   assert.doesNotMatch(text, /报价/);
   delete f.state.noted;
   f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
@@ -354,7 +372,7 @@ test("an internal room keeps the sign-in card for a team account when only the r
   await f.settle("team");
   assert.equal((f.hints[1] as { text: string }).text, "账号已连接", "the link leaves the room once it was used");
   assert.ok(f.paths.some(path => path.endsWith("/v3/conversations/room%3Bmessageid%3Droot/activities/root")));
-  assert.ok(f.paths.at(-1)!.endsWith("/v3/conversations/room/activities/message-0"));
+  assert.ok(f.paths.at(-1)!.endsWith("/v3/conversations/room/activities/room-1"));
 
   // These links do not always check who opens them, so the room only learns where the card is.
   const cases: [string, string, () => Promise<unknown>][] = [
@@ -472,6 +490,7 @@ test("when the private chat does not take a withheld answer, the room asks the p
 
 test("the note about a card and the note about a withheld answer use the person's language", async t => {
   const f = await fixture(t);
+  await f.nameless();
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
@@ -516,7 +535,7 @@ test("each question in a group chat gets its own notes once, although only the f
       await emit("turn.started", { turnId: anchor });
       f.hints.length = 0;
       for (const card of ["first", "second"]) await emit("interaction.opened", { interactionId: anchor + card,
-        request: { kind: "approval", prompt: "发送报价邮件？", options } });
+        request: { kind: "question", prompt: "发送报价邮件？", options } });
       assert.equal(f.posts.length, 2);
       assert.equal(f.hints.length, 1, "one note covers both cards: " + anchor);
       f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
@@ -536,7 +555,7 @@ test("Teams rechecks the original room before a private-chat hint and after a 42
   const f = await fixture(t);
   f.refuseDm();
   const addGuest = () => f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
-  const request = { kind: "approval", prompt: "Send email?", options } as const;
+  const request = { kind: "question", prompt: "Send email?", options } as const;
   addGuest();
   await f.open("changed", request);
   assert.equal(f.hints.length, 0);
@@ -551,6 +570,7 @@ test("Teams rechecks the original room before a private-chat hint and after a 42
 
 test("Teams delivers privately, binds the exact sender, message, session and batch, then retires the card", async t => {
   const f = await fixture(t);
+  f.place("personal");
   await f.open("items", { kind: "approval", prompt: "Send 2 emails?\n• First\n• Second", options });
   assert.equal(f.posts[0]!.path, "/v3/conversations/direct/activities");
   const card = f.card();
@@ -565,8 +585,7 @@ test("Teams delivers privately, binds the exact sender, message, session and bat
   assert.equal(f.responses[0]?.auth.attributes.batchSelection, "2");
   await f.settle("items");
   assert.equal(f.posts[1]?.path, "/v3/conversations/direct/activities/message-1");
-  const settled = JSON.parse(f.posts[1]!.body).attachments[0].content;
-  assert.deepEqual(settled.actions.map((action: { title: string }) => action.title), ["View conversation"]);
+  assert.equal(JSON.parse(f.posts[1]!.body).attachments.length, 0, "the buttons are gone");
   await f.incoming({ replyToId: "message-1", value });
   await f.incoming({ replyToId: "message-1", value });
   assert.equal(f.responses.length, 1);
@@ -584,14 +603,12 @@ test("a card without a link to its conversation still arrives", async t => {
 test("a private message that brings back a card is also answered, unless the card belongs to that chat", async t => {
   const f = await fixture(t);
   f.refuseDm();
-  await f.open("room", { kind: "approval", prompt: "from the room", options });
+  await f.open("room", { kind: "question", prompt: "from the room", options });
   assert.ok(await f.incoming({ text: "What is on my calendar?" }), "the question itself is not lost");
   assert.match(f.posts[0]!.body, /from the room/);
   await f.settle("room");
 
-  Object.assign(f.id, { teamsConversationId: f.dm, teamsConversationType: "personal", teamsReplyToId: "" });
-  Object.assign(f.state, { conversationId: f.dm, conversationType: "personal", replyToActivityId: null });
-  f.ctx.channel = f.adapter.createAdapterContext({ state: f.state });
+  f.place("personal");
   f.failDirect();
   await assert.rejects(f.open("own", { kind: "approval", prompt: "from this chat", options }));
   f.posts.length = 0;
@@ -601,27 +618,33 @@ test("a private message that brings back a card is also answered, unless the car
   assert.equal(f.posts.length, 2);
 });
 
-test("a later group chat message with its own reply anchor keeps its card on record for a typed answer", async t => {
+test("a later group chat message with its own reply anchor gets its card there, and keeps it on record for a typed answer", async t => {
   const f = await fixture(t);
-  Object.assign(f.id, { teamsConversationType: "groupChat", teamsReplyToId: "second-question" });
-  Object.assign(f.state, { conversationType: "groupChat" });
+  f.place("groupChat");
+  f.id.teamsReplyToId = "second-question";
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
-  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
   const context = new ContextContainer();
   context.set(SessionKey, { sessionId: f.session.id, auth: f.session.auth });
+  const request = { kind: "approval", prompt: "发送报价邮件？\n收件人：ana@example.test", options } as const;
   await contextStorage.run(context, () => f.adapter["interaction.opened"](
-    { type: "interaction.opened", data: { interactionId: "later", request: { kind: "approval", prompt: "发送报价邮件？", options } } },
-    { ...f.adapter.createAdapterContext({ state: f.state }), view: emptySessionView() }));
-  assert.equal(f.posts.length, 1);
+    { type: "interaction.opened", data: { interactionId: "later", request } },
+    { ...f.adapter.createAdapterContext({ state: f.state }), view: requireEve("#protocol/session-projection/fold.js").emptySessionView() }));
+  assert.deepEqual([f.posts.length, f.hints.length], [0, 1]);
+  assert.equal(f.paths.filter(path => !path.includes("/members")).at(-1), "/emea/v3/conversations/room/activities/second-question");
   assert.equal(f.state.wakaShown?.interactionId, "later");
   assert.deepEqual(Object.keys(f.state.wakaPendingApprovals ?? {}), ["later"]);
   assert.equal(f.state.replyToActivityId, "root", "the saved anchor stays with the first message");
+  Object.assign(f.ctx, { view: openedView("later", request) });
+  await f.settle("later");
+  assert.equal(f.paths.at(-1), "/emea/v3/conversations/room/activities/room-1", "the outcome replaces the card in place");
+  assert.deepEqual(texts(f.roomCard(1).body), ["发送报价邮件？", "收件人: ana@example.test", "已批准（Planner）"]);
 });
 
 test("a Teams card in a conversation with earlier turns stays on Activity until it is answered", async t => {
   const f = await fixture(t);
+  f.place("personal");
   t.after(() => clearWaitingApprovals({ orgId: f.id.orgId }));
   const attach = sessions.attach;
   t.mock.method(sessions, "attach", (id: string) => id !== f.session.id ? attach(id) : { id, async *stream() {
@@ -646,6 +669,8 @@ test("Teams opens the browser page with a button, not with a bare address", asyn
   const url = "https://example.test/browser/session_1";
   const prompt = `Waka needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`;
   await f.open("browser", { kind: "question", prompt, options: [{ id: "done", label: "Done" }] });
+  assert.equal(f.hints.length, 1);
+  assert.doesNotMatch(JSON.stringify(f.hints), /browser|shop/, "a live link never reaches the room");
   const { body, actions } = f.card();
   assert.deepEqual(texts(body), ["Waka needs you on shop.example", "Open the browser and do it there yourself."]);
   assert.deepEqual(actions[0], { type: "Action.OpenUrl", title: "Open the browser", url });
@@ -656,6 +681,7 @@ test("Teams opens the browser page with a button, not with a bare address", asyn
 
 test("Teams deduplicates retries of one click without suppressing another answer on an open card", async t => {
   const f = await fixture(t);
+  f.place("personal");
   await f.open("items", { kind: "approval", prompt: "Send 2 emails?\n• First\n• Second", options });
   const [approve, deny] = f.card().actions;
   const click = { id: "a".repeat(256), replyToId: "message-1", value: { ...approve.data, selection: "1" } };
@@ -678,6 +704,7 @@ test("Teams deduplicates retries of one click without suppressing another answer
 
 test("Teams never exposes a blocked private prompt and retries once on verified personal installation", async t => {
   const f = await fixture(t);
+  await f.nameless();
   f.refuseDm();
   await f.open("budget", { kind: "approval", prompt: "私密报价\n" + budgetOffer("zh", 3_000_000), options });
   assert.equal(f.posts.length, 0);
@@ -715,9 +742,9 @@ test("Teams sends a connector login only in private and drops settled requests b
   await f.settle("login");
   assert.ok(!f.posts[1]!.body.includes(url));
   f.refuseDm();
-  await f.open("stale", { kind: "approval", prompt: "old", options });
+  await f.open("stale", { kind: "question", prompt: "old", options });
   await f.settle("stale");
-  await f.open("live", { kind: "approval", prompt: "current", options });
+  await f.open("live", { kind: "question", prompt: "current", options });
   await f.incoming({});
   assert.equal(f.posts.length, 3);
   assert.match(f.posts[2]!.body, /current/);
@@ -733,6 +760,7 @@ test("Teams drops an old installation's card and does not reveal a different mem
   await f.open("channel", { kind: "sign-in", prompt: "Sign in", link: { url: channel } });
   await f.open("wrong", { kind: "sign-in", prompt: "Sign in", link: { url } });
   assert.equal(f.posts.length, 0);
+  f.place("personal");
   await f.open("choice", { kind: "approval", prompt: "Send email?", options });
   const value = f.card().actions[0].data;
   await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, f.id.teamsConnectionId));
@@ -789,6 +817,7 @@ test("Teams never receives an ISO time as a whole run, which it would rewrite", 
 
 test("Teams accepts always approve only from a card that offered it", async t => {
   const f = await fixture(t);
+  f.place("personal");
   await f.open("once", { kind: "approval", prompt: "Send email?", options });
   const plain = f.card().actions[0].data;
   await f.incoming({ replyToId: "message-1", value: { ...plain, always: "true" } });
@@ -804,19 +833,123 @@ test("Teams accepts always approve only from a card that offered it", async t =>
   assert.equal(f.responses[2]?.auth.attributes.alwaysApprove, undefined);
 });
 
+/** The session as Eve shows it once the card is open. */
+const openedView = (interactionId: string, request: InteractionRequest) => foldEvents(emptySessionView(), [
+  { type: "call.requested", data: { callId: "send", capability: { kind: "tool", name: "connector_execute_action" }, owner: { turnId: "turn" } } } as const,
+  { type: "interaction.opened", data: { interactionId, subject: { callId: "send" }, request } } as const,
+].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
+
 test("Teams keeps the reviewed content and names who decided", async t => {
   const f = await fixture(t);
+  f.place("personal");
   const request = { kind: "approval", prompt: "Send an email?\nTo: ana@example.test", options } as const;
   await f.open("named", request);
-  Object.assign(f.ctx, { view: foldEvents(emptySessionView(), [
-    { type: "call.requested", data: { callId: "send", capability: { kind: "tool", name: "connector_execute_action" }, owner: { turnId: "turn" } } } as const,
-    { type: "interaction.opened", data: { interactionId: "named", subject: { callId: "send" }, request } } as const,
-  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } }))) });
+  Object.assign(f.ctx, { view: openedView("named", request) });
   await f.settle("named");
   const card = JSON.parse(f.posts[1]!.body).attachments[0].content;
   assert.deepEqual(texts(card.body), ["Send an email?", "To: ana@example.test", "Approved by Planner"]);
-  assert.deepEqual(card.actions.map((action: { type: string; title: string }) => [action.type, action.title]), [["Action.OpenUrl", "View conversation"]]);
+  assert.deepEqual(card.actions, []);
   await f.open("plain", request);
   await f.settle("plain");
-  assert.deepEqual(texts(JSON.parse(f.posts[3]!.body).attachments[0].content.body), ["Approved by Planner"]);
+  assert.equal(JSON.parse(f.posts[3]!.body).text, "Approved by Planner");
+});
+
+for (const type of ["channel", "groupChat"] as const) test("an approval from an internal " + type + " is answered there, by the requester alone", async t => {
+  const f = await fixture(t);
+  t.after(() => clearWaitingApprovals({ orgId: f.id.orgId }));
+  const conversationId = type === "channel" ? "room;messageid=root" : "room";
+  f.place(type, conversationId);
+  const colleague = f.addColleague();
+  const events = captureProductEvents(t);
+  const request = { kind: "approval", prompt: "发送报价邮件？\n收件人：ana@example.test", options } as const;
+  await f.open("quote", request);
+  assert.deepEqual([f.posts.length, f.hints.length], [0, 1], "no private card, and no note that points elsewhere");
+  assert.ok(f.paths.includes(`/emea/v3/conversations/${encodeURIComponent(conversationId)}/activities/root`));
+  const card = f.roomCard();
+  assert.deepEqual(texts(card.body), ["等待 Planner 批准或拒绝。", "发送报价邮件？", "收件人: ana@example.test"]);
+  assert.deepEqual(card.actions.map((action: { data: { choice: string } }) => action.data.choice), ["approve", "deny"]);
+  const [waiting] = await listWaitingApprovals(f.id.orgId, f.id.userId);
+  assert.equal(waiting!.direct, false);
+  assert.equal(new URL(waiting!.url!).pathname, "/l/message/room/root", "Activity opens the request, where the card is");
+
+  const conversation = { id: conversationId, conversationType: type, tenantId: f.id.teamsTenantId, isGroup: true };
+  const click = { text: "", conversation, replyToId: "room-1", value: card.actions[0].data };
+  const lines = () => f.hints.slice(1).map(hint => (hint as { text: string }).text);
+  for (const attempt of ["first", "again"]) assert.equal(await f.incoming({ ...click, from: colleague }), undefined, attempt);
+  assert.equal(f.responses.length, 0);
+  assert.deepEqual(lines(), ["这张卡片只有 Planner 能处理。"], "said once, and never that the card expired");
+  for (let i = 0; i < 2; i++) {
+    const rejected = await events.next();
+    assert.deepEqual([rejected.event, rejected.distinct_id], ["waka_approval_action_failed", "org:" + f.id.orgId], "a colleague's click names nobody");
+    assert.deepEqual(ownProperties(rejected), { product: "waka", source: "agent", org_id: f.id.orgId, channel: "teams", chat_type: "group", trigger: "message", reason: "wrong_requester" });
+  }
+
+  // Nothing is revealed or answered unless the click comes from this very card.
+  const elsewhere = [{ replyToId: "other" }, { recipient: { id: "other" } }, { conversation: { ...conversation, id: "other" } },
+    { channelData: { tenant: { id: randomUUID() } }, conversation: { ...conversation, tenantId: undefined } }];
+  for (const change of elsewhere) for (const from of [f.from, { ...colleague, id: randomUUID() }]) await f.incoming({ ...click, from, ...change });
+  // Teams did not confirm who clicked.
+  await f.incoming({ ...click, from: { ...f.from, aadObjectId: undefined } });
+  assert.deepEqual([f.responses.length, lines().length], [0, 1]);
+
+  const reads = f.paths.length;
+  assert.equal(await f.incoming(click), undefined, "a click starts no turn");
+  assert.deepEqual(f.paths.slice(reads), [`/emea/v3/conversations/room/members/${f.from.id}`], "one read confirms the requester");
+  await f.incoming({ ...click, conversation: { ...conversation, id: type === "channel" ? "room" : "room;messageid=room-1" } });
+  assert.deepEqual(f.responses.map(response => [response.auth.principalId, response.auth.attributes.teamsConversationId]),
+    [[f.id.userId, conversationId], [f.id.userId, conversationId]]);
+
+  Object.assign(f.ctx, { view: openedView("quote", request) });
+  await f.settle("quote");
+  assert.equal(f.paths.at(-1), "/emea/v3/conversations/room/activities/room-1");
+  const settled = f.roomCard(f.hints.length - 1);
+  assert.deepEqual(texts(settled.body), ["发送报价邮件？", "收件人: ana@example.test", "已批准（Planner）"]);
+  assert.deepEqual(settled.actions, []);
+  for (const from of [f.from, colleague]) await f.incoming({ ...click, from });
+  assert.deepEqual(lines().filter(line => line?.startsWith("This card was already handled")).length, 1, "a late click is told once that it is over");
+  assert.equal(f.responses.length, 2);
+  assert.equal(f.posts.length, 0);
+});
+
+test("a guest never sees a new approval card, and one who joins later does not stop the requester", async t => {
+  const f = await fixture(t);
+  const request = { kind: "approval", prompt: "发送报价邮件？", options } as const;
+  f.limits.set("room", () => { f.roster.push({ ...f.from, id: randomUUID(), aadObjectId: randomUUID(), userRole: "guest" }); });
+  await f.open("limited", request);
+  assert.deepEqual([f.posts.length, f.hints.length], [1, 1], "Teams refused the only post to the room");
+  assert.equal(f.posts[0]!.path, "/v3/conversations/direct/activities");
+  assert.deepEqual(texts(f.card().body), ["发送报价邮件？"]);
+  assert.equal(f.card().actions.at(-1).title, "查看原会话");
+  await f.settle("limited");
+  assert.equal(f.posts[1]!.path, "/v3/conversations/direct/activities/message-1", "the private card is the one on record");
+  assert.equal(f.card(1).actions[0].title, "查看原会话");
+
+  f.roster.pop();
+  const colleague = f.addColleague();
+  await f.open("open", request);
+  assert.equal(f.posts.length, 2);
+  const click = { text: "", conversation: { id: "room", conversationType: "channel", tenantId: f.id.teamsTenantId }, replyToId: "room-2",
+    value: f.roomCard(1).actions[0].data };
+  await f.addGuest();
+  await f.incoming({ ...click, from: colleague });
+  assert.equal(f.hints.length, 2, "nobody is named in a room with a guest");
+  await f.incoming(click);
+  assert.equal(f.responses.length, 1);
+  await f.open("next", request);
+  assert.deepEqual([f.posts.length, f.hints.length], [3, 2]);
+});
+
+test("an approval card Teams did not take in the room comes back with a private message", async t => {
+  const f = await fixture(t);
+  f.failRoom();
+  await f.open("lost", { kind: "budget", prompt: "Continue?", options });
+  assert.deepEqual([f.posts.length, f.hints.length], [0, 2]);
+  assert.match((f.hints[1] as { text: string }).text, /^请打开和 Waka 的私聊/);
+  assert.ok(await f.incoming({ text: "hello" }));
+  assert.match(f.posts[0]!.body, /Continue\?/);
+  await f.incoming({ replyToId: "message-1", value: f.card().actions[0].data });
+  assert.equal(f.responses.length, 1);
+  await db.delete(tables.member).where(eq(tables.member.id, f.id.memberId));
+  await f.incoming({ replyToId: "message-1", value: f.card().actions[0].data });
+  assert.equal(f.responses.length, 1, "someone who left the team answers nothing");
 });

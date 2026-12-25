@@ -559,7 +559,7 @@ test("internal Teams rooms show admins the three switches without the roster or 
   const read = () => tool.execute({ action: "get_teams_settings" }, ctx);
   await assert.rejects(read(), /admin/);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false, changeSwitchesAt: "https://example.test/channels" });
+  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false, changeSwitchesAt: "https://example.test/channels?org=" + f.orgId });
   await assert.rejects(async () => tool.execute({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }, ctx));
   await assert.rejects(async () => tool.execute({ action: "disconnect_chat_app", app: "teams" }, ctx));
   assert.ok(await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId, allowAutoJoin: true } }));

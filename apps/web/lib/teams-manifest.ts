@@ -15,7 +15,7 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
     manifestVersion: "1.25",
-    version: fileConsent ? "1.5.0" : "1.4.8",
+    version: fileConsent ? "1.5.0" : "1.4.9",
     supportsChannelFeatures: "tier1",
     id: packageId ?? appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
@@ -28,7 +28,7 @@ export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin
         "- Message Waka privately, attach a document or image, and ask for a summary or a draft.\n" +
         "- Mention @Waka in an internal channel or group chat to turn a discussion into action items.\n" +
         "- Schedule reminders and reports. Waka posts them in the conversation where you set them up.\n" +
-        "- Review sensitive actions in your private chat before Waka runs them.",
+        "- Review sensitive actions before Waka runs them, in the internal channel or group chat where you asked or in your private chat.",
         "**Before you start**",
         `- You need a Waka account. [Sign up or sign in](${origin}/login).\n` +
         `- One-time setup by an admin: a Waka team admin who is also a Microsoft Teams Administrator or Global Administrator must [connect your organization](${origin}/setup?app=teams) before anyone can use Waka.\n` +

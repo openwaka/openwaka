@@ -6,13 +6,14 @@ import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { acceptLanguageLocale, isLocale } from "../../lib/locale";
+import { acceptLanguageLocale, isLocale, type Locale } from "../../lib/locale";
 import { withOrg } from "../../lib/org-link";
 import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
 import { teamsAiNotice } from "../../lib/teams-ai";
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
 import { claimNotice } from "./notice-limit";
+import { teamsRetryCheck } from "./teams-directory";
 import { withPrivateChatLink } from "./teams-private-chat";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
@@ -52,6 +53,13 @@ const expired = {
   zh: "这张卡片已处理或已过期。如果还需要，请再跟我说一次。",
   "pt-BR": "Este cartão já foi respondido ou expirou. Se ainda precisar, peça de novo.",
   de: "Diese Karte wurde bereits beantwortet oder ist abgelaufen. Falls Sie sie noch brauchen, fragen Sie mich noch einmal.",
+};
+
+const requesterOnly = {
+  en: (name: string) => `Only ${name} can answer this card.`,
+  zh: (name: string) => `这张卡片只有 ${name} 能处理。`,
+  "pt-BR": (name: string) => `Só ${name} pode responder a este cartão.`,
+  de: (name: string) => `Nur ${name} kann diese Karte beantworten.`,
 };
 
 // Anonymous participants may lack Entra identifiers. They must still have a
@@ -378,14 +386,27 @@ export async function teamsInstallerAccess(activity: SenderActivity & { serviceU
 /** Limits public notices to one in 10 minutes for each key. */
 const claimRefusal = (...key: (string | null | undefined)[]) => claimNotice("openwaka:teams-refusal", 10, ...key);
 
-/** Answers a click on a card that no longer has a record, in the clicker's own private chat. It repeats nothing from the card. */
-export async function noteExpiredCard(activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle) {
+type Click = TeamsMessageActivity | TeamsInvokeActivity;
+
+/** One line where the card is, for a click that did nothing. Only for a verified person, and never in a room with outsiders. */
+async function answerClick(activity: Click, target: TeamsHandle, reason: "card" | "requester", text: string) {
   const { tenantId, conversation, replyToId } = activity;
-  if (activity.scope !== "personal" || conversation.isGroup || !tenantId || target.conversationId !== conversation.id ||
-      !await teamsSender(activity, target, tenantId).catch(() => null) || !await claimRefusal(tenantId, conversation.id, "card", replyToId)) return;
+  if ((activity.scope === "personal" && conversation.isGroup) || !tenantId || target.conversationId !== conversation.id) return;
+  const verified = async () => !!await teamsSender(activity, target, tenantId).catch(() => null);
+  if (!await verified() || !await claimRefusal(tenantId, conversation.id, reason, replyToId)) return;
+  await teamsRetryCheck.run(verified, () => target.sendActivity({ textFormat: "plain", text }))
+    .catch(() => console.warn("Could not answer a click on a Teams card"));
+}
+
+/** Answers a click on a card that no longer has a record. It repeats nothing from the card. */
+export async function noteExpiredCard(activity: Click, target: TeamsHandle) {
   const { locale } = activity.raw;
-  await target.sendActivity({ textFormat: "plain", text: expired[acceptLanguageLocale(typeof locale === "string" ? locale : null) ?? "en"] })
-    .catch(() => console.warn("Could not answer an old Teams card"));
+  await answerClick(activity, target, "card", expired[acceptLanguageLocale(typeof locale === "string" ? locale : null) ?? "en"]);
+}
+
+/** Answers a click by someone else on a card in a room. The card names the requester too. */
+export async function noteRequesterCard(activity: Click, target: TeamsHandle, { requester, locale }: { requester: string; locale: Locale }) {
+  await answerClick(activity, target, "requester", requesterOnly[locale](requester));
 }
 
 const unlinked = {

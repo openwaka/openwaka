@@ -2,7 +2,7 @@
 id: automation-templates
 title: Modelos de automação
 summary: Escolha uma rotina pronta, conecte ou pule as ferramentas sugeridas e termine de configurar uma automação pessoal ou da equipe no chat.
-source: 94e75c57fda8
+source: 5e41067743f7
 ---
 
 ## O que faz
@@ -18,7 +18,7 @@ Qualquer pessoa pode explorar a galeria. Depois de entrar, qualquer membro pode 
 1. Em Automações, escolha Nova automação e abra Modelos. Outra opção é escolher Ver modelos, abrir um modelo e selecionar Instalar. Se precisar entrar, você voltará ao modelo.
 2. Busque uma rotina ou ferramenta e filtre por categoria. Confira o público, o horário sugerido e as ações previstas.
 3. Conecte cada ferramenta sugerida em outra aba e volte para verificar a conexão. Você pode escolher Pular esta ferramenta.
-4. Escolha Configurar automação e Continuar no chat web. Revise e envie o rascunho. Se aparecer Abrir no Slack, você também pode copiar o texto e enviá-lo em uma mensagem direta ao Waka no Slack.
+4. Escolha Configurar automação. O chat web abre com a mensagem preenchida. Revise e envie. Se o Waka puder falar com você no Slack, a mensagem aparece primeiro: escolha Continuar no chat web, ou copie o texto, escolha Abrir no Slack e cole na sua mensagem direta com o Waka.
 5. Informe as fontes, o horário e o destino dos resultados. Confira o fuso horário, quem pode ver a automação e as instruções antes de aprovar. Gerencie a automação salva em [Automações](scheduled-tasks.md).
 
 ## Limites

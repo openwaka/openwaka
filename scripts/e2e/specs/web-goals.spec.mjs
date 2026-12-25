@@ -171,7 +171,7 @@ test("goals: from the first sentence to the result", async (t) => {
       sent.push({ said, metadata });
       if (said.startsWith("Book ten")) return question("which", "Which customers should I ask? I found two groups.", ["Bought twice", "Everyone"]);
       if (said.startsWith("[waka:answer:which]")) return planCard("plan-1", PLAN);
-      if (said === "Leave out the last step") return planCard("plan-2", { ...PLAN, steps: PLAN.steps.slice(0, 3), accounts: ["gmail · ada@paperkite.example"] });
+      if (said === "Leave out the last step") return planCard("plan-2", { ...PLAN, steps: PLAN.steps.slice(0, 3), accounts: ["gmail · ada@paperkite.example", "posthog · Team PostHog", "posthog · Café analytics", "google_search_console · Team Google Search Console"] });
       if (said.startsWith("[waka:answer:plan-2]")) {
         goalId = await seed(ada, {
           title: PLAN.title, conversation, cap: Number(metadata.goalCap), next: hours(20),
@@ -272,7 +272,7 @@ test("goals: from the first sentence to the result", async (t) => {
 
     // A file dropped on the question is shown there. One that cannot be sent holds the goal back until it is removed.
     const files = main.getByRole("list", { name: "Attached files" });
-    for (const file of [["big.pdf", 26 * 1024 * 1024], ["cafés.pdf", 2_000]]) {
+    for (const file of [["big.pdf", 101 * 1024 * 1024], ["cafés.pdf", 2_000]]) {
       const dataTransfer = await page.evaluateHandle(([name, size]) => {
         const data = new DataTransfer();
         data.items.add(new File([new Uint8Array(size)], name, { type: "application/pdf" }));
@@ -280,7 +280,7 @@ test("goals: from the first sentence to the result", async (t) => {
       }, file);
       await ask.dispatchEvent("drop", { dataTransfer });
     }
-    await files.getByText("Over 25 MB, can’t be sent").waitFor();
+    await files.getByText("Over 100 MB, can’t be sent").waitFor();
     await files.locator("[data-status=ready]").filter({ hasText: "cafés.pdf" }).waitFor();
     t.assert.equal(await create.isDisabled(), true);
     await t.screenshot(page, "new-goal-files", { caption: "Files for a new goal are shown, also one that is too large." });
@@ -322,12 +322,14 @@ test("goals: from the first sentence to the result", async (t) => {
     await card.getByText("Automatic checks use only accounts you approve for this goal.").waitFor();
     await page.getByRole("textbox", { name: "Message Waka" }).or(page.locator("textarea[name=message]")).first().fill("Leave out the last step");
     await page.keyboard.press("Enter");
-    await t.waitFor(async () => await card.getByRole("listitem").count() === 4, { message: "the new plan" });
+    await t.waitFor(async () => await card.locator("ol").getByRole("listitem").count() === 4, { message: "the new plan" });
     t.assert.deepEqual(sent.at(-1).metadata, { open: "plan-1" }, "words name the card they were written under");
     t.assert.equal(await card.count(), 1);
     t.assert.equal(await card.getByText("Fill the open slots").count(), 0);
     t.assert.equal(await plans.filter({ hasText: "This plan no longer applies" }).getByRole("button").count(), 0);
-    await card.getByText("ada@paperkite.example").waitFor();
+    // One row per account. The service stands beside a label that does not say it.
+    t.assert.deepEqual(await card.locator("dl").getByRole("listitem").evaluateAll((rows) => rows.map((row) => [...row.children].map((part) => part.textContent))),
+      [["ada@paperkite.example", "Gmail"], ["Team PostHog"], ["Café analytics", "PostHog"], ["Team Google Search Console"]]);
     t.assert.equal(await card.getByText("None yet").count(), 0);
 
     // Activity's link opens the waiting plan on another device too, whose own new goal stays another talk. Later it leads to the goal.
@@ -336,6 +338,10 @@ test("goals: from the first sentence to the result", async (t) => {
     const link = `${web.url}/goals/new?talk=${conversation}`;
     await phone.goto(link);
     await phone.locator("[data-slot=goal-plan-card][data-open]").getByRole("heading", { name: PLAN.title }).waitFor({ timeout: 90_000 });
+    const phoneAccounts = phone.locator("[data-slot=goal-plan-card][data-open] dl");
+    await phoneAccounts.scrollIntoViewIfNeeded();
+    t.assert.equal(await phoneAccounts.evaluate((element) => element.scrollWidth <= element.clientWidth), true);
+    await t.screenshot(phone, "plan-card-phone", { caption: "The accounts of the plan on a phone.", fullPage: false });
     await phone.goto(web.url + "/goals/new");
     await phone.getByRole("textbox", { name: "What result do you want?" }).waitFor({ timeout: 30_000 });
 
@@ -378,7 +384,8 @@ test("goals: from the first sentence to the result", async (t) => {
     const progress = "6 of 10 interviews booked. Five [cafés](https://paperkite.example/cafés) have not replied.";
     await board(goalId, {
       progress, waitingFor: "Robin can only do Saturday. Should I say yes?", waitingSince: hours(-2),
-      plan: PLAN.steps.slice(0, 3).map((step, i) => ({ step, done: i < 1 })), log: [{ at: new Date().toISOString(), text: "Interview 6 booked: Tess, January 6" }, { at: new Date().toISOString(), text: progress }],
+      plan: PLAN.steps.slice(0, 3).map((step, i) => ({ step, done: i < 1 })), log: [{ at: new Date().toISOString(), text: "Interview 6 booked: Tess, January 6" },
+        { at: new Date().toISOString(), text: "名单已交付（https://paperkite.example/p/list）。下一步：发邀请。" }, { at: new Date().toISOString(), text: progress }],
     });
     await page.goto(web.url + "/goals");
     const row = main.getByRole("link", { name: /Should I say yes\?/ });
@@ -392,6 +399,8 @@ test("goals: from the first sentence to the result", async (t) => {
     await chat.getByText("Robin can only do Saturday. Should I say yes? You wanted weekdays only.").waitFor({ timeout: 30_000 });
     t.assert.equal(await chat.getByText(/Robin can only do Saturday/).count(), 1, "what the goal waits for is not said again");
     await chat.getByText("Interview 6 booked: Tess, January 6").waitFor();
+    // An address in a Chinese sentence ends where the address does.
+    t.assert.equal(await chat.getByRole("link", { name: "https://paperkite.example/p/list", exact: true }).getAttribute("href"), "https://paperkite.example/p/list");
     t.assert.equal(await chat.getByRole("link", { name: "cafés", exact: true }).getAttribute("href"), "https://paperkite.example/caf%C3%A9s");
     await facts.getByText("Continues when you decide").waitFor();
     await t.screenshot(page, "question", { caption: "The open question in the conversation, with its answers under it." });

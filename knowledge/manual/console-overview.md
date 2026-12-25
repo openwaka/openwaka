@@ -59,7 +59,7 @@ What members and admins can do:
 
 ## Limits and boundaries
 
-- Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
+- Web chat takes text and files up to 100 MB each. Voice recordings are transcribed only in WhatsApp.
 - Everything you see is for the current team.
 - The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
 - Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md).

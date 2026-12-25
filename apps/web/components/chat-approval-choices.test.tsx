@@ -250,9 +250,9 @@ describe("ChatApprovalCard", () => {
 
 describe("GoalPlanCard", () => {
   const plan = { title: "Book ten interviews", steps: ["Pick cafés"], doneWhen: "Ten times are confirmed", accounts: [], cap: 3000, shared: false, locale: "en" as const };
-  const card = (resolved: Partial<ResolvedMessagePrompt>) => renderToStaticMarkup(
+  const card = (resolved: Partial<ResolvedMessagePrompt>, accounts: { provider: string; label: string }[] = []) => renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
-      <GoalPlanCard plan={plan} surface="goal" onSelect={() => {}} resolved={{
+      <GoalPlanCard plan={{ ...plan, accounts }} surface="goal" onSelect={() => {}} resolved={{
         prompt: { kind: "approval", body: "", options: APPROVAL_OPTIONS, goal: plan }, disabled: true, selectedLabel: null, ...resolved,
       }} />
     </LocaleProvider>,
@@ -264,6 +264,12 @@ describe("GoalPlanCard", () => {
     assert.match(html, /3,000/);
     assert.doesNotMatch(html, /<button|<input|no longer applies/);
     assert.match(card({ paused: true }), /<button/, "while its owner waits for a reply the buttons only rest");
+  });
+
+  it("lists each account by its label, with the service only where the label does not say it", () => {
+    const html = card({}, [{ provider: "posthog", label: "Team PostHog" }, { provider: "posthog", label: "Growth" }]);
+    const rows = [...html.matchAll(/<li class="flex[^>]*>(.*?)<\/li>/g)].map(([, row]) => row!.replace(/<[^>]+>/g, "|").split("|").filter(Boolean));
+    assert.deepEqual(rows, [["Team PostHog"], ["Growth", "PostHog"]]);
   });
 
   it("names who decided on the plan of someone else", () => {

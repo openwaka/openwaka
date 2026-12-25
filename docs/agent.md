@@ -26,10 +26,10 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 The [dynamic model](../apps/web/agent/agent.ts) [resolves the choice](../apps/web/agent/lib/model-selection.ts) once per turn with Eve memoization. Turn-tagged state carries the chosen ID, name, command and whether it applied to the Slack renderer. A change during a tool call takes effect on the next turn.
 
-1. A [reply command](channels.md#reply-model-commands) on the current user message selects its workspace override or the deployment's fast or deep model. The stored value `default` skips this step. Deep requires a verified member and a trusted audience. Teams reads commands from the opening delivery’s text parts. A Teams request admitted for an external audience can use the fast command and otherwise uses the channel's model or the workspace default.
+1. A [reply command](channels.md#reply-model-commands) on the current user message selects its workspace override or the deployment's fast or deep model. The stored value `default` skips this step. Deep requires a verified member and a trusted audience. Teams reads commands from the opening delivery’s text parts. A Teams request admitted for an external audience can use the fast command and otherwise uses the channel's model or the workspace default. A scheduled run takes the command only from its task's saved instruction, which [dispatch](../apps/web/agent/lib/scheduled-run.ts) reads with the same parser and signs into the run. It then applies without the member and audience check, so a member's task can use the deep model where it posts to Slack Connect. Goals, event handlers and tasks of outside participants carry no command.
 2. A joined Slack channel's model or a [Teams channel's model](channels.md#internal-teams-message-adapter) applies to its threads and scheduled deliveries. In Teams it also applies to external drafts.
 3. Interactive chats with a verified member in a trusted conversation use that member's model for this team.
-4. The workspace default applies to other conversations and scheduled tasks. Scheduled runs ignore commands and personal preferences.
+4. The workspace default applies to other conversations and scheduled tasks. Scheduled runs ignore personal preferences.
 5. The deployment supplies the fallback. [Selectable IDs](../apps/web/lib/model-catalog.ts) are the curated catalog plus the deployment model. A saved ID that is no longer selectable falls back as if unset. A single custom endpoint bypasses all choices.
 
 ## Tools

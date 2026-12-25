@@ -33,6 +33,8 @@ export type TurnModel = {
 export const turnModel = defineState<(TurnModel & { turnId: string }) | null>("waka.turnModel", () => null);
 type ModelContext = Pick<DynamicContext, "messages" | "session" | "turn" | "memo">;
 
+const signedCommand = (name: unknown): ModelCommand | null => name === "fast" || name === "deep" ? name : null;
+
 async function latestCommand(ctx: ModelContext) {
   const auth = ctx.session.auth.current;
   const attrs = auth?.attributes;
@@ -43,8 +45,7 @@ async function latestCommand(ctx: ModelContext) {
   }
   // Slack wraps prior replies and channel history in the same user message. Only the signed trigger counts.
   if (auth?.authenticator === "waka-slack" && attrs?.slackMessageTs) {
-    const name = attrs.slackModelCommand;
-    return name === "fast" || name === "deep" ? name : null;
+    return signedCommand(attrs.slackModelCommand);
   }
   const latest = (await ctx.messages()).findLast(message => message.role === "user");
   const content = latest?.content;
@@ -63,14 +64,15 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
       return { modelId: deployment.workspace, displayName: modelDisplayName(deployment.workspace),
         command: null, commandApplied: false, locale: "en", internal: false };
     }
-    const { scheduledOccurrenceId, slackTeamId, threadId, slackThreadId } = auth.attributes;
+    const { scheduledOccurrenceId, scheduledModelCommand, slackTeamId, threadId, slackThreadId } = auth.attributes;
     const slack = auth.authenticator === "waka-slack";
     const target = scheduledOccurrenceId ? threadId : slackThreadId;
     const channelId = slack && typeof target === "string" ? /^([CG][A-Z0-9]+)(?::|$)/.exec(target)?.[1] : undefined;
     const { teamsConversationType, teamsConversationId } = auth.attributes;
     const teamsChannel = auth.authenticator === "waka-teams" && teamsConversationType === "channel" && typeof teamsConversationId === "string"
       ? teamsConversationId.split(";messageid=")[0] : undefined;
-    const command = scheduledOccurrenceId ? null : await latestCommand(ctx);
+    // A run takes its level from the saved instruction, as signed at dispatch, and never from message text.
+    const command = scheduledOccurrenceId ? signedCommand(scheduledModelCommand) : await latestCommand(ctx);
     const internal = slack
       ? !scheduledOccurrenceId && auth.principalType === "user" && teamAudience((await chatAudience(ctx.session.auth, ctx.turn)).audience)
       : auth.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint === undefined;
@@ -99,9 +101,9 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
     const fallback = allowed((slack ? org?.slackChannelPolicies : org?.teamsConnection?.rooms)?.[0]?.defaultModel) ?? allowed(member?.defaultModel)
       ?? allowed(org?.defaultModel) ?? deployment.workspace;
     const override = command === "fast" ? org?.fastModel : org?.deepModel;
-    const apply = command && override !== MODEL_USE_DEFAULT && (command === "fast" || (internal && member));
+    const apply = command && override !== MODEL_USE_DEFAULT && (command === "fast" || scheduledOccurrenceId || (internal && member));
     const modelId = apply ? allowed(override) ?? deployment[command] : fallback;
-    if (command) captureProductEvent("waka_model_command", {
+    if (command && !scheduledOccurrenceId) captureProductEvent("waka_model_command", {
       orgId: scope.orgId, userId: scope.userId, source: "agent", key: ctx.session.id + ":" + ctx.turn?.id,
     }, { command, stage: apply ? "applied" : "ignored" });
     return { modelId, command, commandApplied: Boolean(apply), displayName: modelDisplayName(modelId), locale, internal };

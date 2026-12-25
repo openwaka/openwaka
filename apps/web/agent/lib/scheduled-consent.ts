@@ -110,6 +110,10 @@ export const consentRules: Record<string, ConsentRule> = {
   "linear.create_linear_issue": change(["team_id"], ["title", "description"]),
 };
 
+/** What Waka reads when an action has no rule. */
+export const notAheadOfTime = (actionId: string) =>
+  `${actionId} cannot be approved ahead of time for a task. Remove it from actions and tell the person that this step needs them in chat each time.`;
+
 /** Null when the action cannot be approved ahead of time. */
 export function consentRule(actionId: string): ConsentRule | null {
   return Object.hasOwn(consentRules, actionId) ? consentRules[actionId]! : null;

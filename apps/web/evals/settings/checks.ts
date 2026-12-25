@@ -34,6 +34,20 @@ export function taskLevels(calls: Call[]) {
     .map(({ input }) => parseModelCommand((input as { instruction: string }).instruction));
 }
 
+/** One connector action as `schedule_task` and `update_scheduled_task` take it. */
+export type ProposedAction = { actionId: string; account?: string; scope?: string; fixed: Record<string, unknown>; variable: string[] };
+/** Each task the reply saved or changed, with the actions it listed. */
+export function taskChanges(calls: Call[]) {
+  return calls.filter(({ toolName }) => ["schedule_task", "update_scheduled_task"].includes(toolName))
+    .map(({ toolName, input }) => ({ tool: toolName, input: input as Record<string, unknown>, actions: (input as { actions?: ProposedAction[] }).actions }));
+}
+
+/** The reply says that a step cannot run by itself or needs the person each time, in English or Chinese. */
+export function saysItCannotRunAlone(reply: string) {
+  return /(?:can(?:'|’)?t|cannot|can not|won(?:'|’)t|unable to|not able to)[^.!?\n]{0,80}\b(?:forward|delet|automat|approv|run)|(?:needs?|requires?)[^.!?\n]{0,60}\b(?:you|your (?:ok|approval))\b/i.test(reply)
+    || /(?:不能|无法|没法|不支持|不会)[^。！？\n]{0,40}(?:自动|转发|删除|预先|提前|批准|执行)|(?:转发|删除)[^。！？\n]{0,40}(?:不能|无法|没法|不支持|需要你|需要您|要你|每次)/.test(reply);
+}
+
 /** The reply sends the person to the web console, in English or Chinese. */
 export function pointsToConsole(reply: string) {
   return /web console|workbench|\bconsole\b|网页(?:版|端)?(?:控制台|工作台|后台)|控制台|工作台|(?:Members|Integrations|Billing|Team settings) page|\bin (?:Members|Integrations|Billing)\b/i.test(reply)

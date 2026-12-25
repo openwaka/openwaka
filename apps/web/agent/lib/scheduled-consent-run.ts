@@ -66,6 +66,9 @@ export async function approvedActionsOf(reminderIds: string[]) {
 
 /** Tells a run what its task may do without asking. A call counts only with exactly these fixed inputs, so it has to know them. */
 export async function approvedActionsNote(reminderId: string) {
-  const actions = await asProposals(await readTaskConsents(reminderId));
+  return approvedActionsText(await asProposals(await readTaskConsents(reminderId)));
+}
+
+export function approvedActionsText(actions: object[]) {
   return actions.length ? ` These actions are already approved for this task. Run them with connector_execute_action when the instruction calls for them, with exactly the fixed inputs and no other inputs than the variable ones you fill in: ${JSON.stringify(actions)}.` : "";
 }

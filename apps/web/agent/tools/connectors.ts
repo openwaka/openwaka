@@ -45,7 +45,7 @@ import { isGoalWake } from "../lib/goal-auth";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
-import { consentProblem, consentRule, type ConsentFields } from "../lib/scheduled-consent";
+import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
 import { approvedForTask } from "../lib/scheduled-consent-run";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
@@ -705,7 +705,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const id = canonicalId(action, actionId);
       if (!await needsActionApproval(account, action, probe)) continue;
       const rule = consentRule(id);
-      if (!rule) throw new Error(`${actionId} cannot be approved ahead of time for a task. Remove it from actions and tell the person that this step needs them in chat each time.`);
+      if (!rule) throw new Error(notAheadOfTime(actionId));
       const problem = connectorInputProblem(action, probe.input) ?? consentProblem(rule, fields);
       if (problem) throw new Error(`${actionId}: ${problem}`);
       const policy = await readConnectionToolPolicy(account.id, [id, actionId]);

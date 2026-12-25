@@ -121,7 +121,7 @@ import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS } from "../lib/slack-external-access";
-import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
+import { resolveSlackMember, resolveSlackSender, slackOnlyMember } from "../lib/slack-member";
 import { formModal, formSubmission, SLACK_FORM, type SlackForm } from "../lib/slack-form";
 import { rememberSlackSearchToken } from "../lib/slack-search";
 import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
@@ -884,8 +884,10 @@ const slack = slackChannel({
           const slackUserId = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : state.triggeringUserId;
           if (slackUserId && channelId) {
             const isDm = channelId.startsWith("D");
+            const member = signInMember(attrs);
             // Only a team account's link checks who opens it, so only that card may sit in an internal room's thread.
-            const inThread = isDm || (target.scope === "team" && !externalTurn(ctx));
+            // A Slack-only member has no web login to check, so their card goes to their DM too.
+            const inThread = isDm || (target.scope === "team" && !externalTurn(ctx) && !await slackOnlyMember(member));
             const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
@@ -903,7 +905,6 @@ const slack = slackChannel({
               requester: isDm || !inThread ? undefined : slackUserId,
             });
             const openedAt = new Date().toISOString();
-            const member = signInMember(attrs);
             const presented = () => {
               if (member) captureProductEvent("waka_connection_prompt_presented", {
                 ...member, source: "slack", key: event.data.interactionId,

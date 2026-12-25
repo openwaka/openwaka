@@ -133,6 +133,13 @@ async function scheduledPlaceholderPeer(botToken: string, teamId: string, email:
   } while (cursor);
 }
 
+/** Whether this person has only a Slack profile here and no web login. */
+export async function slackOnlyMember(member: { userId: string } | null): Promise<boolean> {
+  if (!member) return false;
+  const user = await db.query.user.findFirst({ where: { id: member.userId }, columns: { email: true } });
+  return Boolean(user && isSlackPlaceholderEmail(user.email));
+}
+
 /**
  * Block (or lift the block on) the Slack account that an email maps to from auto-joining a team. Removing a member
  * blocks their email; this also blocks the Slack user ID behind it, so changing the Slack profile email later does not

@@ -842,7 +842,8 @@ async function history(request: Request) {
   if (!conversation) return Response.json({ error: "Not found" }, { status: 404 });
   const { threadId, jobId, job } = conversation;
   await bridge.bot.initialize();
-  const watching = new Set(new URL(request.url).searchParams.getAll("watch"));
+  const query = new URL(request.url).searchParams;
+  const watching = new Set(query.getAll("watch"));
   // Read settlement before history so a just-finished delivery cannot hide a concurrently appended reply.
   const pending: string[] = [];
   const handled: string[] = [];
@@ -890,7 +891,8 @@ async function history(request: Request) {
     const choice = settled.value === '"continue"' ? "continue" : "stop-here";
     for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, ["continue", "stop-here", choice]);
   }
-  if (jobId && job) {
+  // An app reads on while the member looks elsewhere, and says so.
+  if (jobId && job && !query.has("unread")) {
     // A reply that arrives now is not in this answer, so it stays unread. An expired history has nothing left to read.
     const read = readUpTo || (job.repliedAt ?? "");
     if (read > (job.openedAt ?? "")) await markJobOpened(member.memberId, jobId, read);

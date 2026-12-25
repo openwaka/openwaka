@@ -161,8 +161,8 @@ async function talk(who: Person, id: unknown, text: string, reply: string, optio
   return { ...sent, turn: sent.turn };
 }
 
-async function read(who: Person, job?: string) {
-  const response = await call(who, "GET", job === undefined ? {} : { job });
+async function read(who: Person, job?: string, unread = false) {
+  const response = await call(who, "GET", { ...(job !== undefined && { job }), ...(unread && { unread: "1" }) });
   return response.ok ? await response.json() as ChatHistory : response.status;
 }
 const texts = (history: ChatHistory | number) => typeof history === "number" ? history
@@ -348,6 +348,8 @@ test("the record follows the turn, and a failure to write it never breaks one", 
   assert.equal(await stateOf(ana, job), "ready");
   await read(ben, job);
   assert.equal(await stateOf(ana, job), "ready");
+  assert.equal((texts(await read(ana, job, true)) as string[]).at(-1), "Sent.");
+  assert.equal(await stateOf(ana, job), "ready", "her app reads it while she looks elsewhere");
   await read(ana, job);
   assert.equal(await stateOf(ana, job), "idle", "opening it reads the reply");
 

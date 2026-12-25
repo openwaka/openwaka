@@ -12,6 +12,7 @@ import { noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type
 
 const NOTICES: Notice[] = [
   { kind: "welcome" },
+  { kind: "goal_shared", owner: "Bo <b>", title: "Stock <check>", path: "/goals/g1" },
   { kind: "account_deleted" },
   { kind: "team_deleted", team: "Tea <Co>", byYou: true },
   { kind: "team_deleted", team: "Tea <Co>", byYou: false },
@@ -24,6 +25,7 @@ const NOTICES: Notice[] = [
   { kind: "subscription_ended", team: "Tea <Co>" },
   { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "plan" },
   { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "top_up" },
+  ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: "/goals/g1" })),
   { kind: "task_failed", task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
   { kind: "skill_submitted", team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
   { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },

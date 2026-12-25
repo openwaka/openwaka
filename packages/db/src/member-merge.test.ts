@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
-import { db } from "./client";
-import { copyMemberFiles } from "./member-merge";
-import { MemoryObjectStore } from "./testing";
+import { db, transaction } from "./client";
+import { copyMemberFiles, mergeMember } from "./member-merge";
+import { chatParticipant, member } from "./schema";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, MemoryObjectStore } from "./testing";
 
 after(async () => { await db.$client.end(); });
 
@@ -16,7 +17,7 @@ test("every reference to a user or membership is merged or has a reason not to b
     WHERE c.contype = 'f' AND c.confrelid IN ('"user"'::regclass, 'member'::regclass)
   `, "objects");
   // mergeMember moves these.
-  const merged = ["browser_sign_in.organizationId", "browser_sign_in.userId", "connection.connectedByUserId", "connection.ownerMemberId", "connection_member_access.grantedByUserId", "connection_member_access.memberId",
+  const merged = ["chat_participant.addedByUserId", "chat_participant.memberId", "browser_sign_in.organizationId", "browser_sign_in.userId", "connection.connectedByUserId", "connection.ownerMemberId", "connection_member_access.grantedByUserId", "connection_member_access.memberId",
     "custom_api.createdByUserId", "doc.createdByUserId", "doc_member_access.grantedByUserId", "doc_member_access.memberId", "doc_version.createdByUserId", "doc_version_source.memberId", "event_handler.createdByUserId", "event_source.createdByUserId", "event_source.ownerMemberId",
     "mcp_server.createdByUserId", "member.userId", "message.createdByUserId", "reminder.createdByUserId", "reminder_occurrence.triggeredByUserId", "skill_submission.createdByUserId"];
   // A Teams-only account that never signed in has none of these: they need a session, an admin or a linked phone.
@@ -44,4 +45,30 @@ test("copying personal files keeps both versions, can be repeated and leaves lat
     "new/same.txt": "same", "new/notes.txt": "new notes", "new/from-teams/notes.txt": "earlier notes",
     "new/from-teams/from-teams/notes.txt": "old notes", "old/same.txt": "written meanwhile",
   });
+});
+
+test("chat participants follow a merge once, lose access on removal and cascade with the team", async (t) => {
+  const organizationId = await makeTestOrg();
+  const users = await Promise.all([makeTestUser(), makeTestUser(), makeTestUser()]);
+  t.after(async () => { await dropTestOrgs([organizationId]); await dropTestUsers(users); });
+  const [from, to, other] = await Promise.all(users.map(async userId => {
+    await makeTestMember(organizationId, userId);
+    return { userId, memberId: `m-${organizationId}-${userId}` };
+  }));
+  const [a, b] = await Promise.all([makeTestSession({ organizationId }), makeTestSession({ organizationId })]);
+  const grant = { organizationId, addedByUserId: from.userId, memberId: from.memberId };
+  await db.insert(chatParticipant).values([
+    { ...grant, chatId: a.id }, { ...grant, chatId: b.id }, { ...grant, chatId: b.id, memberId: to.memberId },
+    { ...grant, chatId: a.id, memberId: other.memberId },
+  ]);
+  const rows = () => db.select().from(chatParticipant).where(eq(chatParticipant.organizationId, organizationId));
+  await transaction(tx => mergeMember(tx, { organizationId, from, to }));
+  assert.deepEqual((await rows()).map(r => r.memberId).sort(), [other.memberId, to.memberId, to.memberId].sort());
+  assert.ok((await rows()).every(r => r.addedByUserId === to.userId));
+  await db.delete(member).where(eq(member.id, to.memberId));
+  assert.deepEqual((await rows()).map(r => r.memberId), [other.memberId]);
+  await dropTestUsers([to.userId]);
+  assert.equal((await rows())[0].addedByUserId, null);
+  await dropTestOrgs([organizationId]);
+  assert.deepEqual(await rows(), []);
 });

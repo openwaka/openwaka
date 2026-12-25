@@ -183,7 +183,7 @@ function Goal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; reload
                 <p className="tabular-nums">{t("goalsCapUsed", { used: credits(goal.credits.used), cap: credits(goal.credits.cap) })}</p>
               </SideItem>
             ) : null}
-            {open && goal.state !== "paused" && goal.watches.length ? (
+            {open && goal.state !== "paused" && goal.watches?.length ? (
               <SideItem title={t("goalsWatches")}>
                 <ul className="space-y-1">
                   {goal.watches.map((watch, index) => <li key={index}>{t(WATCH_KEYS[watch.on], { name: watch.name })}</li>)}
@@ -216,7 +216,7 @@ function Goal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; reload
             })}
           </ol>
         </Panel>
-        {goal.log.length ? (
+        {goal.log?.length ? (
           <Panel title={t("goalsHistory")}>
             <ol className="space-y-4">
               {goal.log.map(({ at, text }, index) => (

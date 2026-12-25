@@ -5,30 +5,40 @@ export type GoalState = "active" | "waiting" | "paused" | "done" | "stopped";
 
 export type GoalSummary = {
   id: string;
+  app: "web" | "slack";
+  mine: boolean;
+  access: "owner" | "participant" | "team";
+  people?: { memberId: string; name: string }[];
+  owner: { name: string };
+  visibility: "personal" | "org";
+  waitingSince: string | null;
+  steps: { done: number; total: number };
   title: string;
   state: GoalState;
   progress: string | null;
   nextCheckAt: string | null;
   /** When a done or stopped goal ended. */
   endedAt: string | null;
-  direct: boolean;
+  direct?: boolean;
   /** Null when Slack did not name the channel. */
-  channelName: string | null;
+  channelName?: string | null;
 };
 
 /** What continues the goal before its next check: a reply in one email or Slack thread, a new Slack message, or another event from `name`. */
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
-  doneWhen: string;
-  waitingFor: string | null;
+  /** Only the owner and participants get this and the other private details. The owner's is a short ID, a participant's the full address. */
+  conversation?: string;
+  doneWhen?: string;
+  waitingFor?: string | null;
   plan: { step: string; done: boolean }[];
   /** Newest first. */
-  log: { at: string; text: string }[];
+  log?: { at: string; text: string }[];
   result: string | null;
-  watches: GoalWatch[];
+  watches?: GoalWatch[];
   /** The goal's thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
-  slackUrl: string | null;
+  slackUrl?: string | null;
   /** Whole credits. Left out while billing is off: no cap applies then. */
   credits?: { used: number; cap: number };
 };

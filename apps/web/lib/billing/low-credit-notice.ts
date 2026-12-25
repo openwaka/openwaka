@@ -67,7 +67,7 @@ export async function claimBalanceAlert(tx: Database, organizationId: string, { 
     INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES (${USAGE_ALERT_PREFIX}, ${organizationId + ":balance"}, ${JSON.stringify(value)})
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
   `);
-  if (alert && level) return { level, remainingMicros: after.toString(), usedMicros: (micros - after).toString(), baselineMicros: micros.toString() };
+  if (alert && level) return { level, remainingMicros: after.toString(), baselineMicros: micros.toString() };
 }
 
 /**

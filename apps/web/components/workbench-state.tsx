@@ -122,7 +122,8 @@ export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, 
 
 /**
  * The workbench always uses the organization API. Send signed-out users to /login and users without a team to
- * /onboarding/org. An admin with setup's required steps to do gets the setup page in place of the pages they open.
+ * /onboarding/org, except from their profile. An admin with setup's required steps to do gets the setup page in place
+ * of the pages they open.
  * Wait for session confirmation before rendering product lists.
  */
 export function WorkbenchState({ children }: { children: React.ReactNode }) {
@@ -134,7 +135,8 @@ export function WorkbenchState({ children }: { children: React.ReactNode }) {
   let body = children;
   if (gate === "loading") body = <WorkbenchLoading />;
   if (gate === "signed-out") body = <SignedOutRedirect />;
-  if (gate === "needs-org") body = <NeedsOrgRedirect />;
+  // Someone without a team can still open their profile, for example to delete the account.
+  if (gate === "needs-org" && path !== "/account") body = <NeedsOrgRedirect />;
   if (gate === "error") body = <WorkbenchError reason={reason ?? "unreachable"} />;
   if (heldForSetup) body = <SetupRedirect />;
 

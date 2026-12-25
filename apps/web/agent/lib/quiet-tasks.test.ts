@@ -20,7 +20,7 @@ after(() => db.$client.end());
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 const EVERY_DAY: Schedule = { kind: "weekly", minuteOfDay: 9 * 60, weekdays: [1, 2, 3, 4, 5, 6, 7] };
-const LINE = /\n\nI didn’t hear back, so this now runs once a week\. \[Change it back\]\(\S+\/reminders\/[\w-]+\)$/;
+const LINE = /\n\nI didn’t hear back, so this now runs once a week\. \[Change it back\]\(\S+\/reminders\/[\w-]+\?org=[\w-]+\)$/;
 
 type Post = { channel: string; text: string; blocks?: { elements?: { action_id: string; value: string }[] }[] };
 type Run = { tool?: boolean; text?: string; failed?: boolean };
@@ -266,7 +266,7 @@ test("outside Slack the creator gets a link in their own chat of that app, in th
   await item.tick(new Date("2026-09-08T09:00:00Z"));
   assert.deepEqual([sent.length, String(sent[0]?.chat_id), item.posts.length], [1, telegramUserId, 0]);
   assert.match(sent[0]!.rich_message.markdown, /„Sales digest“ ist seit dem 1\. Sept\. 7-mal gelaufen/);
-  assert.match(sent[0]!.rich_message.markdown, new RegExp(`\\[Beibehalten oder pausieren\\]\\(.*/reminders/${item.task.id}\\)`));
+  assert.match(sent[0]!.rich_message.markdown, new RegExp(`\\[Beibehalten oder pausieren\\]\\(.*/reminders/${item.task.id}\\?org=${item.orgId}\\)`));
   assert.equal((await item.question())?.expiresAt, null, "the question is open");
 });
 

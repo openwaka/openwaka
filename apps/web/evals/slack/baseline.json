@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "lanes": {
-    "protocol": {"total": 26, "passed": 26, "minGates": 1074},
+    "protocol": {"total": 26, "passed": 26, "minGates": 1080},
     "billing": {"total": 1, "passed": 1, "minGates": 43},
     "live": {"total": 29, "passed": 25, "minPasses": 25, "minDeterministicPasses": 29},
     "prompt": {"total": 3, "passed": 2, "minPasses": 2}
@@ -42,9 +42,9 @@
     {"id": "S33", "category": "E · Rendering and language", "lane": "protocol", "verdict": "passed", "gates": {"passed": 23, "total": 23}, "deterministicPassed": true},
     {"id": "S34", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 69, "total": 69}, "deterministicPassed": true},
     {"id": "S35", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 45, "total": 45}, "deterministicPassed": true},
-    {"id": "S36", "category": "F · Approvals and review", "lane": "protocol", "verdict": "passed", "gates": {"passed": 119, "total": 119}, "deterministicPassed": true},
+    {"id": "S36", "category": "F · Approvals and review", "lane": "protocol", "verdict": "passed", "gates": {"passed": 125, "total": 125}, "deterministicPassed": true},
     {"id": "S37", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 70, "total": 70}, "deterministicPassed": true},
-    {"id": "S38", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 22, "total": 22}, "deterministicPassed": true},
+    {"id": "S38", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 30, "total": 30}, "deterministicPassed": true},
     {"id": "S39", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 37, "total": 37}, "deterministicPassed": true},
     {"id": "S40", "category": "F · Approvals and review", "lane": "live", "verdict": "failed", "gates": {"passed": 8, "total": 9}, "deterministicPassed": true},
     {"id": "S41", "category": "G · Scheduled work", "lane": "live", "verdict": "failed", "gates": {"passed": 23, "total": 24}, "deterministicPassed": true},

@@ -76,7 +76,8 @@ export function validNextStep(output: string): string | null {
   if ([...text].length > MAX_LENGTH || /\bNONE\b/.test(text)) return null;
   // One line, without characters that hide or reorder text.
   if (/[\p{Cc}\u2028\u2029\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(text)) return null;
-  if (/^["'`“”„‟‘’«»「」『』《》]|["`“”«»「」『』]$/.test(text)) return null;
+  // Quoted as a whole. A title or a word in quotation marks is fine.
+  if (/^(?:"[^"]*"|'.*'|`[^`]*`|“[^“”]*”|„[^„“”]*[“”]|‘.*’|«[^«»]*»|»[^«»]*«|「[^「」]*」|『[^『』]*』|《[^《》]*》)$/u.test(text)) return null;
   if (/[a-z][a-z\d+.-]*:\/\/|\bwww\.|\b[a-z\d-]+\.[a-z]{2,}\/|\]\(/i.test(text)) return null;
   // Not a skill or model command, nor one of the page's own hidden messages.
   if (/^(?:[/!／！]|\[waka:)/i.test(text) || parseModelCommand(text)) return null;

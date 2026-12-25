@@ -110,7 +110,8 @@ const suggestion = async (message?: string) => (await (await ask(message)).json(
 const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', ${key}, ${JSON.stringify(value)})`);
 
 test("only one plain line that a member could send passes", () => {
-  for (const text of ["Which of them is overdue?", "把这些整理成表格", "What's the total for Q3?", "Compare it with last year's figures", "None of these fit, show me more", "Use the file report.csv"]) {
+  for (const text of ["Which of them is overdue?", "把这些整理成表格", "What's the total for Q3?", "Compare it with last year's figures", "None of these fit, show me more", "Use the file report.csv",
+    "《合同》里有哪些风险？", "“第三季度”的数据有哪些？", "Ändere „Termin“", 'Change the title to "Q3 report"', '"Draft" or "Final", which is newer?']) {
     assert.equal(validNextStep(`  Waka, ${text}\n`), text);
   }
   assert.equal(validNextStep("Waka，" + "界".repeat(120)), "界".repeat(120));
@@ -119,7 +120,7 @@ test("only one plain line that a member could send passes", () => {
   for (const text of ["", "NONE", "none.", "Shall I draft a reply?", "Waka asked a question. So the right output is NONE.", "Waka, NONE", "Waka,"]) {
     assert.equal(validNextStep(text), null, JSON.stringify(text));
   }
-  for (const text of ["a".repeat(121), "Two\nlines", "Two\r\nlines", "a\u2028b", "a\u202Eb", "a\u200Bb", '"Quoted"', "“Quoted”", "「引用」", "`code`", "'Quoted'",
+  for (const text of ["a".repeat(121), "Two\nlines", "Two\r\nlines", "a\u2028b", "a\u202Eb", "a\u200Bb", '"Quoted"', "“Quoted”", "「引用」", "《合同》", "„Zitat“", "«Citation»", "`code`", "'Quoted'", "'What's next'",
     "See https://example.com", "Open www.example.com", "Open example.com/path", "[a](b)", "/skill do it", "／skill", "!deep think", "！deep", "Compare them !deep", "[waka:click] x"]) {
     assert.equal(validNextStep(`Waka, ${text}`), null, JSON.stringify(text));
   }

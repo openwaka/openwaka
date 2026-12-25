@@ -91,11 +91,17 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     await page.getByRole("button", { name: "Send" }).waitFor();
     t.assert.equal(asked.length, 0, "the introduction asks nothing");
 
+    // A screen reader announces it, because the place for its text was there before.
+    const announced = page.locator("form span[role=status]");
+    t.assert.equal(await announced.textContent(), "");
+
     // It appears in the empty box, and Enter there still sends nothing.
     await send("Which invoices are open?");
     await suggestion.getByText(SHORT).first().waitFor({ timeout: 10_000 });
     t.assert.match(asked[0], /echo: Which invoices are open\?/);
     t.assert.equal(await input.inputValue(), "");
+    t.assert.match(await announced.textContent(), /Which of them is overdue\?/);
+    t.assert.equal(await input.getAttribute("aria-describedby"), await announced.getAttribute("id"));
     t.assert.equal(await input.getAttribute("placeholder"), "");
     await suggestion.locator("kbd", { hasText: "Tab" }).waitFor();
     await t.screenshot(page, "desktop", { caption: "Waka finished its reply. The empty box shows one suggested next message with a Tab hint." });

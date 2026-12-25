@@ -430,8 +430,15 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await page.getByText("Finished skip.").waitFor({ timeout: 40_000 });
     t.assert.match(fake.of("skip", true).at(-1).results.at(-1), /"outcome":"skipped"/);
 
+    // The page asks for a suggested next message after the reply that follows the wait, not while the wait is on.
+    const suggestions = [], cards = await page.getByText(REASON).count();
+    page.on("request", request => { if (new URL(request.url()).pathname === "/eve/v1/web/next-step") suggestions.push(request.url()); });
     await say("#e2e late");
+    await waitFor(async () => await page.getByText(REASON).count() > cards, { message: "the last hand-over", timeout: 40_000 });
+    const before = suggestions.length;
     await page.getByText("Finished late.").waitFor({ timeout: 90_000 });
+    await waitFor(() => suggestions.length > before, { message: "the page to ask for a suggestion", timeout: 20_000 });
+    t.assert.equal(suggestions.length, before + 1);
     t.assert.match(fake.of("late", true).at(-1).results.at(-1), /"outcome":"expired"/);
 
     const events = name => posthog.events.filter(event => event.event === name && event.properties.org_id === team.id).map(event => event.properties);

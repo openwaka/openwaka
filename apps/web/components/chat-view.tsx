@@ -50,6 +50,7 @@ import {
   MAX_REPLY_WAIT_MS,
   WEB_CHAT_INTRO,
   answeredElsewhere,
+  continuesElsewhere,
   answersPrompt,
   asksEveryone,
   canRestoreDraft,
@@ -748,7 +749,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     orgId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
     quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
       !resolvedPrompts.some(item => item && !item.disabled) &&
-      !visibleItems.slice(visibleItems.findLastIndex(item => item.role === "user") + 1).some(item => answeredElsewhere(item.text)),
+      !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
     onAccept: text => {
       setDraft(text);
       setCaret(null);
@@ -870,7 +871,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
           </button>
           <div className="relative min-w-0 flex-1">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
-            {nextStep.text ? <NextStepSuggestion id={suggestionId} text={nextStep.text} onTap={() => nextStep.accept("touch")} /> : null}
+            {/* There before its text, because screen readers announce only what changes in it. */}
+            {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
+            {nextStep.text ? <NextStepSuggestion text={nextStep.text} onTap={() => nextStep.accept("touch")} /> : null}
             <textarea
               ref={input}
               name="message"

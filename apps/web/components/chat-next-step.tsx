@@ -93,11 +93,10 @@ export function useNextStep({ orgId, answered, streaming, quiet, empty, onAccept
  * The suggestion in place of the placeholder. It gives the box its height, so all of it can be read, and lies over the text
  * field. Touch screens have an arrow to press. A click or tap on the text reaches the field, to write something else.
  */
-export function NextStepSuggestion({ id, text, onTap }: { id: string; text: string; onTap: () => void }) {
+export function NextStepSuggestion({ text, onTap }: { text: string; onTap: () => void }) {
   const { t } = useLocale();
   return (
     <div data-slot="next-step" className={cn("pointer-events-none relative z-20 min-h-9 text-subtle-foreground", COMPOSER_FIELD_CLASSES)}>
-      <span id={id} role="status" className="sr-only">{t("chatNextStep", { text })}</span>
       <span aria-hidden className="break-words whitespace-pre-wrap">{text}</span>
       <kbd aria-hidden className="ml-2 rounded-xs border border-border px-1 py-0.5 font-sans text-xs whitespace-nowrap text-muted-foreground pointer-coarse:hidden">Tab</kbd>
       <button type="button" tabIndex={-1} aria-label={t("chatNextStepUse")} onMouseDown={event => event.preventDefault()} onClick={onTap}

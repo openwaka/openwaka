@@ -135,6 +135,8 @@ The instructions also tell the model never to save credentials or secrets to mem
 
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls (including AIsa Ads requests, which AIsa sends on to the ad platforms) go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
+When somebody opens a Doc, OpenWaka notes the Doc and the time, at most once an hour, to tell whether [a task that links to it](scheduled-tasks.md#tasks-nobody-reacts-to) is read. It never stores who opened it, and the note expires after 30 days.
+
 ## Published Doc isolation
 
 A Vercel verification covers a project shared by multiple teams. [Domain verification](../apps/web/lib/api/doc-vercel.ts) also requires a TXT record at `_waka.<hostname>` matching an HMAC over a purpose tag, the team ID and the normalized hostname. The value is public and grants no console access. It cannot be reused for another team or hostname. Remove obsolete DNS records when disconnecting or transferring a domain. A new claim must also pass the project and routing checks. An existing project alias is never adopted on a conflict.

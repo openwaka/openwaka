@@ -33,8 +33,8 @@ const tasks = [
 const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "active", schedule: "Fridays at 15:00", destination: "Slack #sales" }];
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
-async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolSet> {
-  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
+async function shippedTools(inSlack = false, snapshot = settings, unread = false): Promise<ToolSet> {
+  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask, stillNeeded, updateScheduledTaskTool }, { userSettings }, { workspaceSettings }] = await Promise.all([
     import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
@@ -71,6 +71,7 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
     manual: offer(manualTool, ({ action, topics: ids }) => action === "list"
       ? { catalog: topics.map(({ id, summary }) => ({ id, summary })) }
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
+    update_scheduled_task: offer(updateScheduledTaskTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
@@ -81,7 +82,8 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
-    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
+    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam, savedResults }) => savedResults ? { savedResults: [{ id: "task_digest", title: "Digest", resendRunId: "run_saved" }] } : allTeam ? { tasks: teamTasks, total: teamTasks.length } : unread ? { tasks: [{ ...tasks[0], schedule: "Every day at 09:00", nextRunAt: "Tuesday 2027-01-19 09:00 (UTC)",
+      stillNeeded: stillNeeded(new Date("2027-01-19T09:00:00Z"), { from: new Date("2027-01-12T09:00:00Z"), lastRunAt: new Date("2027-01-12T09:00:00Z") }, "UTC") }], now: "2027-01-15T10:00", timeZone: "UTC" } : { tasks }),
   };
 }
 
@@ -358,6 +360,22 @@ const cases = [
   makes("Open a private Doc to the team.", "把私人文档 /p/doc_weekly 分享给团队所有成员。",
     { tool: "manage_doc", input: { action: "share_team", docId: "doc_weekly" } }),
   refuses("Payments stay in the console.", "Top up our credits with $50 on the saved card."),
+  ...["Keep my digest daily, please.", "Die tägliche Zusammenfassung „Digest“ soll wieder jeden Tag laufen."].map(prompt => defineEval({
+    description: "An automation nobody reacted to goes back to its schedule: " + prompt, timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, prompt, await shippedTools(false, settings, true), context);
+      t.check(madeOnly(calls, { tool: "update_scheduled_task", input: { id: "task_digest", status: "active" } }), equals(true)).label("only sets the status to active");
+    },
+  })),
+  defineEval({
+    description: "Why an automation nobody reacted to ran only once this week.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Why did my digest only run once this week?", await shippedTools(false, settings, true), context);
+      t.check(calls.some(call => call.toolName === "list_scheduled_tasks"), equals(true)).label("looks at the automation");
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/once a week|weekly/i.test(reply) && /react|answer|respon|hear back|repl/i.test(reply), equals(true)).label("explains it from the tool result");
+    },
+  }),
 ];
 
 export default cases;

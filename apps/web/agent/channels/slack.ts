@@ -68,9 +68,10 @@ import {
 import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { deliverFinalReply, RefusedDelivery } from "../lib/final-reply";
+import { deliverFinalReply, RefusedDelivery, sentSlackTs } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
+import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
 import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -475,9 +476,11 @@ export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: st
   const { text, table } = await slackReplyMarkdown(ctx,
     eventHeading ? eventHeading + "\n\n" + value : value + await unfinishedRunLine(segmentId, true), internal);
   const retry = eventRunId && !eventHeading ? "rate-limit" : eventRunId || goalId ? "transient" : "scheduled";
+  let sentId: string | undefined;
   try {
     await deliverFinalReply("slack", async () => {
       await postCompletedSlackReply(ctx.channel, table ?? text);
+      sentId = sentSlackTs();
       // Eve silently drops posts to a deleted thread.
       if ("deletedThreadTs" in ctx.channel.state && ctx.channel.state.deletedThreadTs) throw new Error("Missing Slack receipt");
     }, undefined, agentActor(auth, key), retry);
@@ -485,7 +488,7 @@ export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: st
     if (!eventRunId && !goalId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "slack");
     return failScheduledRun(segmentId, "slack_send_failed", (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown), value);
   }
-  await finishScheduledRun(segmentId, null, scheduledDeliveryParts(segmentId, value, []));
+  await finishScheduledRun(segmentId, null, scheduledDeliveryParts(sentId ?? segmentId, value, []));
 }
 
 // Once a turn requires review, a subsequent directory lookup cannot make its output public.
@@ -1582,6 +1585,19 @@ const routes = slack.routes.map((route) => {
                 const member = await resolveSlackMember(userId, teamId, false, true);
                 if (member) await answerScheduledBudget(id, choice, { channel: "waka-slack", ...member });
               })().catch(() => console.warn("Slack continuation answer failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === QUIET_ACTIONS.keep || action?.action_id === QUIET_ACTIONS.pause) {
+            const { action_id: id, value } = action;
+            const responseUrl = payload.response_url;
+            if (value && responseUrl && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                const answer = member && await answerQuietQuestion(member, value, id === QUIET_ACTIONS.pause);
+                if (answer?.card) await deliverSlackSignInResponseUrl(responseUrl, answer.card, fetchSlack);
+                else await postSlackResponseNotice(responseUrl, answer?.notice ?? REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
+              })().catch(() => console.warn("Slack automation answer failed")));
             }
             return new Response("ok");
           }

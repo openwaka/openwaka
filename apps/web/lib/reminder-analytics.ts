@@ -1,6 +1,7 @@
 import { cancelReminder, editReminder, effectiveContextMode, scheduleFromColumns, tables } from "@waka/db";
 import { assertLockedReminderUpdateAllowed, type ReminderActor } from "@waka/db/reminder-management";
 import { captureProductEvent } from "./analytics/product-server";
+import { captureQuiet, closeQuestion } from "./quiet-tasks";
 
 type Row = typeof tables.reminder.$inferSelect;
 type Actor = { organizationId: string; userId: string | null };
@@ -38,6 +39,10 @@ export async function editTrackedReminder(
   if (before.visibility !== after.visibility || before.chatId !== after.chatId || effectiveContextMode(before) !== effectiveContextMode(after)) changes.push("audience");
   if (before.aisaBudgetMicros !== after.aisaBudgetMicros) changes.push("budget");
   if (before.status !== after.status) changes.push("status");
+  // A question that stays open here still ends at the next slot, which sees that the task was changed.
+  if (await closeQuestion(id, now ?? new Date()).catch(() => false)) {
+    captureQuiet(after, channel, patch.status === "paused" ? "paused" : "kept", changes.some(change => change !== "status") ? "edit" : source === "web" ? "console" : "chat");
+  }
   if (changes.length) {
     const action = before.status !== after.status && patch.status === "paused" ? "pause"
       : before.status === "paused" && patch.status === "active" ? "resume" : "update";

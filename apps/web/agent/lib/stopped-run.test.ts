@@ -158,6 +158,17 @@ test("a run refused once that gets there another way and ends silently is finish
   assert.equal(await run.record(), null);
 });
 
+test("a run is marked when it did some work, not when it only ended silently, reported a problem or remembered something", async () => {
+  const used = async (...names: string[]) => {
+    const run = await dueRun();
+    for (const name of names) await run.call(name, name, {}, { outcome: "completed", output: {} });
+    await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
+    const segment = await db.query.message.findFirst({ where: { id: run.segmentId }, columns: {}, with: { turn: { columns: { parts: true } } } });
+    return scheduledTriggerOf(readParts(segment!.turn.parts))?.usedTool ?? false;
+  };
+  assert.deepEqual([await used(), await used("no_reply", "report_problem", "task__add", "organization__read"), await used("no_reply", "web_search")], [false, false, true]);
+});
+
 test("a result posted in a chat app is said to be there, without its text", async () => {
   for (const [platform, name] of [["slack", "Slack"], ["teams", "Microsoft Teams"]] as const) {
     const run = await dueRun("org");

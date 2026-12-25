@@ -16,6 +16,7 @@ import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
 import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
+import { quietTasks } from "./quiet-question";
 import { waitingInChat } from "./scheduled-budget";
 import { readTeamsDestination } from "./teams-scheduled";
 import { telegramAuth } from "./telegram-auth";
@@ -183,7 +184,8 @@ type Dispatch = (input: {
  */
 export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds }: { reminderIds?: string[] } = {}) {
   const jobs: ScheduledRunJob[] = [];
-  const { outcomes } = await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job) });
+  const quiet = quietTasks(now);
+  const { outcomes } = await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job), passOver: quiet.passOver });
   // The poll pauses a goal whose creator left the team, and only then skips with this reason.
   for (const { reminderId, outcome, reason } of outcomes) {
     if (outcome === "skipped" && reason === "slack_member_unavailable") await postGoalPaused(reminderId, "access");
@@ -201,6 +203,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
     if (!turn) continue;
     await dispatchScheduledTurn(send, job, turn);
   }
+  await quiet.ask();
 }
 
 export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob,

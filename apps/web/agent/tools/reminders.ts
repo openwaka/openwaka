@@ -27,7 +27,7 @@ import {
   assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isPrivateChatTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
-import { nextSlotAfter, type Schedule } from "@waka/db/reminder-schedule";
+import { nextSlotAfter, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { defineState } from "eve/context";
 import { calls } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet } from "eve/tools";
@@ -35,6 +35,7 @@ import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
+import { quietPaces } from "../../lib/quiet-tasks";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
@@ -506,15 +507,24 @@ function taskDestination(task: Task, locale: Locale, room?: ReminderRoom, creato
   return reminderDestination(channel, locale, room, creator);
 }
 
-function view(task: Task, destination = taskDestination(task, "en")) {
+/** Tells the model about a task nobody reacted to, and how to answer for the creator. */
+export function stillNeeded(nextRunAt: Date, { from }: WeeklyPace, timeZone: string) {
+  return nextRunAt >= from
+    ? "Runs once a week for now instead of on its schedule: nobody reacted to its results, and the creator did not answer whether it is still needed. Status active brings the schedule back."
+    : `Nobody reacted to its results, so the creator was asked whether it is still needed. Without an answer it runs once a week from ${describeInstant(from, timeZone)}. Status active keeps the schedule.`;
+}
+
+function view(task: Task, destination = taskDestination(task, "en"), pace?: WeeklyPace) {
   const schedule = scheduleFromColumns(task);
+  const nextRunAt = pace && schedule && task.nextRunAt ? weeklySlot(schedule, task.timeZone, task.nextRunAt, pace) : task.nextRunAt;
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,
     visibility: task.visibility, contextMode: effectiveContextMode(task), timeZone: task.timeZone, creator: task.createdBy?.name ?? null,
     aisaBudgetUsd: task.aisaBudgetMicros === null ? null : task.aisaBudgetMicros / 1_000_000,
     schedule: schedule ? scheduleToInput(schedule) : null,
-    nextRunAt: task.nextRunAt ? describeInstant(task.nextRunAt, task.timeZone) : null,
+    nextRunAt: nextRunAt ? describeInstant(nextRunAt, task.timeZone) : null,
     destination,
+    ...(pace && nextRunAt && { stillNeeded: stillNeeded(nextRunAt, pace, task.timeZone) }),
   };
 }
 
@@ -606,7 +616,8 @@ export function listScheduledTasksTool(offerTeam: boolean) {
         })) };
       }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
-      const tasks = rows.map(row => view(row)), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
+      const paces = await quietPaces(rows);
+      const tasks = rows.map(row => view(row, undefined, paces.get(row.id))), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {
@@ -656,6 +667,9 @@ export const FOLLOW_UP_LIMIT_MESSAGE = "Not saved: the limit of 5 active once ta
 
 const updateDescription = (posts?: Posts) => `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. ${posts === "slack" ? "To move a Slack team task to a new top-level channel post, set slackChannel with approval. Never move to a DM or another platform." : posts === "teams" ? "To move a Teams team task to a new post in a channel or group chat, set teamsRoom with approval. Never move to a private chat or another platform." : "It cannot change the delivery channel."} contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to ${formatAisaUsd(aisaTurnLimitMicros())}/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat, Slack or Teams tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only.`;
 const updateScheduledSentence = `In a scheduled run of a personal once task without an explicit positive AIsa budget, it can only move that task to a later time, up to ${MAX_SELF_RESCHEDULES} times within 7 days after the task was created, without asking.`;
+export const updateScheduledTaskTool = (minInterval = MIN_INTERVAL_MINUTES, posts?: Posts) => ({
+  description: `${updateDescription(posts)} ${updateScheduledSentence}`, inputSchema: updateTaskSchema(minInterval, posts),
+});
 const cancelDescription = "Permanently cancel a task by an id from list_scheduled_tasks after the user's approval. Use update_scheduled_task to pause it temporarily.";
 const cancelScheduledSentence = "In a scheduled run of a personal task, it can cancel only that task, without asking.";
 
@@ -803,7 +817,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const teams = destination.platform === "teams";
   const posts: Posts = slack ? "slack" : teams ? "teams" : undefined;
   const newTask = newTaskSchema(minInterval, posts);
-  const updateTask = updateTaskSchema(minInterval, posts);
+  const { description: updateText, inputSchema: updateTask } = updateScheduledTaskTool(minInterval, posts);
   const cancelTargets = new Map<string, { title: string; nextRun: string | null }>();
   const updateTargets = new Map<string, {
     title: string;
@@ -919,7 +933,7 @@ export async function reminderTools(ctx: DynamicContext) {
     }),
     list_scheduled_tasks: listScheduledTasksTool(Boolean(canRunNow) && !ctx.session.parent),
     update_scheduled_task: defineTool({
-      description: `${updateDescription(posts)} ${updateScheduledSentence}`,
+      description: updateText,
       inputSchema: updateTask,
       approval: {
         async request({ callId, toolInput, session }) {

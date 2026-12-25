@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale } from "../../lib/locale";
 import { runPath } from "../../lib/run-link";
+import { ranWeekly } from "../../lib/quiet-tasks";
 import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
@@ -18,6 +19,8 @@ export const failureCopy = {
     resume: "You can continue it from the run page.",
     resumeShared: "The person who created the automation can continue it from the run page.",
     viewRun: "View this run",
+    weekly: "I didn’t hear back, so this now runs once a week.",
+    changeBack: "Change it back",
   },
   zh: {
     approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
@@ -31,6 +34,8 @@ export const failureCopy = {
     resume: "你可以在运行页面继续。",
     resumeShared: "创建这个任务的人可以在运行页面继续。",
     viewRun: "查看这次运行",
+    weekly: "我没有收到答复，所以现在每周运行一次。",
+    changeBack: "改回原来的时间",
   },
   "pt-BR": {
     approval: (title: string) => `A automação “${title}” parou porque precisa da sua aprovação.`,
@@ -44,6 +49,8 @@ export const failureCopy = {
     resume: "Você pode continuá-la na página da execução.",
     resumeShared: "Quem criou a automação pode continuá-la na página da execução.",
     viewRun: "Ver esta execução",
+    weekly: "Não tive resposta, então agora executo isto uma vez por semana.",
+    changeBack: "Voltar à programação de antes",
   },
   de: {
     approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
@@ -57,6 +64,8 @@ export const failureCopy = {
     resume: "Auf der Seite des Durchlaufs können Sie die Automatisierung fortsetzen.",
     resumeShared: "Wer die Automatisierung erstellt hat, kann sie auf der Seite des Durchlaufs fortsetzen.",
     viewRun: "Diesen Durchlauf ansehen",
+    weekly: "Ich habe nichts gehört, deshalb läuft das jetzt einmal pro Woche.",
+    changeBack: "Zurück zum bisherigen Zeitplan",
   },
 };
 
@@ -79,6 +88,16 @@ export async function recordApprovalRefused(segmentId: string) {
       WHEN trigger.parts->0->'data'->>'taskOutcome' = 'completed' THEN (trigger.parts->0->'data') - 'taskOutcome' ELSE trigger.parts->0->'data' END)
     FROM message AS segment
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
+      AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
+  `);
+}
+
+/** Kept on the trigger like the outcome. The result can be delivered before this is written. */
+export async function recordToolUse(segmentId: string) {
+  await db.execute(sql`
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,usedTool}', 'true'::jsonb)
+    FROM message AS segment
+    WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
   `);
 }
@@ -138,7 +157,7 @@ export async function markDeliveryUnknown(id: string, channel: string, parts: Me
     .where(whereSql("message", { id, status: "unknown", error: { isNull: true } }));
 }
 
-/** `hint` says that the creator can continue the run there. */
+/** `hint` says why to open it, for example that the creator can continue the run there. */
 export type RunLink = { label: string; path: string; hint?: string };
 
 /** The link as the last lines of a chat message. */
@@ -147,7 +166,10 @@ function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
   return "\n\n" + (hint ? hint + " " : "") + (markdown ? `[${label}](${url})` : `${label}: ${url}`);
 }
 
-/** The link to a run that reported unfinished work, for the message that delivers its result. Goals have no run page. */
+/**
+ * The link for the end of the message that delivers a result: to a run that reported unfinished work, or to a task that
+ * runs once a week because nobody reacted. Goals have no run page.
+ */
 export async function unfinishedRunLink(segmentId: string): Promise<RunLink | null> {
   try {
     await recordScheduledOutcome(segmentId, undefined, true);
@@ -155,22 +177,27 @@ export async function unfinishedRunLink(segmentId: string): Promise<RunLink | nu
       where: { id: segmentId, role: "assistant" }, columns: {},
       with: { turn: { columns: { parts: true }, with: {
         createdBy: { columns: { locale: true } },
-        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
+        occurrence: { columns: { id: true, reminderId: true, scheduledAt: true, trigger: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
       } } },
     });
     const outcome = run && scheduledTriggerOf(readParts(run.turn.parts))?.taskOutcome;
     const occurrence = run?.turn.occurrence;
-    if (!occurrence || occurrence.reminder.capMicros != null || (outcome !== "partial" && outcome !== "blocked")) return null;
+    if (!occurrence || occurrence.reminder.capMicros != null) return null;
     const copy = failureCopy[emailLocale(run.turn.createdBy?.locale)];
-    const resumable = await keepStoppedRun(segmentId, null);
-    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume }) };
+    // Somebody who runs it by hand reacted.
+    const weekly = occurrence.trigger === "schedule" && await ranWeekly(occurrence.reminderId, occurrence.scheduledAt) ? copy.weekly : null;
+    if (outcome !== "partial" && outcome !== "blocked") return weekly ? { hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
+    const resumable = await keepStoppedRun(segmentId, null) ? occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume : null;
+    // The run's page also has the button that brings the usual schedule back.
+    const hint = [weekly, resumable].filter(Boolean).join(" ");
+    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(hint && { hint }) };
   } catch {
     // The result matters more than its link.
     return null;
   }
 }
 
-/** The same link as text to add to the message, empty for a finished run. */
+/** The same link as text to add to the message, empty when there is nothing to say. */
 export async function unfinishedRunLine(segmentId: string, markdown = false) {
   const link = await unfinishedRunLink(segmentId);
   return link ? linkLine(link, markdown) : "";

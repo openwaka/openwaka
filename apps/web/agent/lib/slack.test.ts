@@ -1,5 +1,5 @@
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { db, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
+import { db, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
 import { eq, inArray, sql } from "drizzle-orm";
@@ -16,6 +16,7 @@ import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, resolveSlackBotToken } from "../../lib/slack-connection";
 import slack from "../channels/slack";
 import { turnModel, type TurnModel } from "./model-selection";
+import { QUIET_ACTIONS } from "./quiet-question";
 import { slackModelFooter } from "./slack-follow";
 import {
   announceSlackStop,
@@ -3089,4 +3090,40 @@ test("a signed Slack DM continuation uses the original scheduled identity and a 
   assert.deepEqual(respond.mock.calls[1].arguments[1], [{ interactionId, optionId: "approve", text: "unavailable" }]);
   await contextStorage.run(context, () => adapter["interaction.settled"]({ data: { interactionId, response: { text: "continue" } } }, channel));
   assert.equal(slackHandle.request.mock.callCount(), 1);
+});
+
+test("the buttons under a question about an unread automation answer once, for its creator, in their DM", async t => {
+  const workspace = await slackWorkspace(t);
+  const { ctx, task } = await scheduledToolsContext(workspace, "CROOM");
+  const askedAt = new Date().toISOString();
+  await db.insert(tables.chatStateCache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: task.id, value: askedAt });
+  await db.update(tables.reminder).set({ status: "active", nextRunAt: new Date(Date.now() + 3_600_000) }).where(eq(tables.reminder.id, task.id));
+  const status = async () => (await db.query.reminder.findFirst({ where: { id: task.id } }))?.status;
+  const answers: { text: string; replace_original: boolean }[] = [];
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).startsWith("https://hooks.slack.com/")) return fetch(input, init);
+    answers.push(JSON.parse(String(init?.body)));
+    return new Response("ok");
+  });
+  const pending: Promise<unknown>[] = [];
+  const routes = { waitUntil: (result: Promise<unknown>) => pending.push(result) } as unknown as RouteHandlerArgs<SlackChannelState>;
+  const click = async (user: string, { signedWith = secret, channel = "DCREATOR", action = QUIET_ACTIONS.pause }: { signedWith?: string; channel?: string; action?: string } = {}) => {
+    const body = new URLSearchParams({ payload: JSON.stringify({
+      type: "block_actions", api_app_id: "AAPP", team: { id: ctx.channel.metadata.teamId }, user: { id: user }, channel: { id: channel },
+      response_url: "https://hooks.slack.com/actions/T1/1/x", actions: [{ type: "button", action_id: action, value: JSON.stringify({ id: task.id, askedAt }) }],
+    }) }).toString();
+    const response = await slackPostRoute.handler(slackRequest(body, { signedWith, contentType: "application/x-www-form-urlencoded" }), routes);
+    await Promise.all(pending.splice(0));
+    return [response.status, ...answers.splice(0).map(answer => [answer.text, answer.replace_original])];
+  };
+  assert.deepEqual(await click("USENDER", { signedWith: "invalid" }), [401]);
+  assert.deepEqual(await click("USENDER", { channel: "CROOM" }), [200]);
+  const [, refused] = await click("ULISTENER") as [number, [string, boolean]];
+  assert.equal(refused[1], false);
+  assert.equal(await status(), "active", "nobody else can answer");
+  assert.deepEqual(await click("USENDER"), [200, ["“Digest” is paused.", true]]);
+  assert.equal(await status(), "paused");
+  assert.deepEqual(await click("USENDER", { action: QUIET_ACTIONS.keep }), [200, ["This is already answered.", false]]);
+  assert.equal(await status(), "paused");
 });

@@ -44,6 +44,7 @@ function item(input: Partial<ReminderItem> & { id: string }): ReminderItem {
     createdAt: "",
     contextMode: "conversation",
     aisaBudgetMicros: null,
+    weeklyFrom: null,
     simulationHistory: [],
     ...input,
   };
@@ -217,6 +218,14 @@ describe("calendar week", () => {
         [6, 540, "upcoming", null],
       ],
     );
+  });
+
+  it("shows only the runs a task that nobody reads will really make", () => {
+    const start = weekStartOf(now, SH);
+    // Asked about, and once a week from Friday 10:00 on. Thursday, Friday and the Thursday after that are left.
+    const task = item({ id: "daily", weeklyFrom: "2026-11-06T02:00:00Z", nextRunAt: "2026-11-05T01:00:00Z" });
+    assert.deepEqual(weekEntries([task], start, SH, now).map(entry => entry.day), [3, 4]);
+    assert.deepEqual(weekEntries([task], shiftWeek(start, 1, SH), SH, now).map(entry => entry.day), [4]);
   });
 
   it("collapses an interval task into one cell a day, and skips paused tasks' future", () => {

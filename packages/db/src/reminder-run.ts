@@ -465,6 +465,8 @@ export async function pollDueReminders(input: {
   dispatch?: ScheduledRunDispatch;
   /** Return false to stop the remaining work for this tick during shutdown. */
   accepting?: () => boolean;
+  /** Return true to pass over the latest due slot: it leaves no row, neither a run nor a missed one. */
+  passOver?: (reminder: typeof tables.reminder.$inferSelect, slot: Date) => Promise<boolean>;
 } = {}): Promise<{ outcomes: ReminderTickOutcome[]; missed: number }> {
   const now = input.now ?? new Date();
   const outcomes: ReminderTickOutcome[] = [];
@@ -491,6 +493,10 @@ export async function pollDueReminders(input: {
       const grace = schedule.kind === "interval"
         ? Math.min(MAX_CATCH_UP_DELAY_MS, schedule.everyMinutes * 60_000 / 2)
         : MAX_CATCH_UP_DELAY_MS;
+      if (latest && await input.passOver?.(reminder, latest)) {
+        await advanceReminderNextRunAt(reminder, now);
+        continue;
+      }
       const catchUp = latest && (reminder.capMicros !== null || now.getTime() - latest.getTime() <= grace) ? slots.pop() : undefined;
       if (slots.length > 0) {
         const created = await db

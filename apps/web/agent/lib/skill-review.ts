@@ -226,7 +226,8 @@ export async function tellSubmitter({ organizationId, id }: DecidedSkill, channe
   await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
 }
 
-async function deliverPrivately(channel: "whatsapp" | "telegram" | "imessage" | "slack" | "teams", member: DecidedSkill & { memberId: string; userId: string }, text: string) {
+/** Post Waka's own notice in a member's private chat on this channel. Throws when it did not arrive. */
+export async function deliverPrivately(channel: "whatsapp" | "telegram" | "imessage" | "slack" | "teams", member: DecidedSkill & { memberId: string; userId: string }, text: string) {
   const { memberId } = member;
   switch (channel) {
     case "slack": return postMemberDm(member, text);

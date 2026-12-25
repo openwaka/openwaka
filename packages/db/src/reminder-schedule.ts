@@ -253,6 +253,37 @@ export function slotsBetween(schedule: Schedule, timeZone: string, from: Date, t
   return out;
 }
 
+const WEEK_MS = 7 * 86_400_000;
+/** More than any clock change, which makes a week of the same local time an hour shorter or longer. */
+const CLOCK_CHANGE_MS = 2 * 3_600_000;
+
+/** A recurring task that nobody reacted to runs once a week from `from` on. `lastRunAt` is the slot of its last run that did not fail. */
+export type WeeklyPace = { from: Date; lastRunAt: Date | null };
+
+/** The first slot, from this original one on, that a task at a weekly pace runs at. The slots before it are passed over. */
+export function weeklySlot(schedule: Schedule, timeZone: string, slot: Date, { from, lastRunAt }: WeeklyPace): Date | null {
+  if (slot < from || !lastRunAt) return slot;
+  // Intervals count real time, so a clock change does not move them.
+  const due = lastRunAt.getTime() + WEEK_MS - (schedule.kind === "interval" ? 0 : CLOCK_CHANGE_MS);
+  return slot.getTime() >= due ? slot : nextSlotAfter(schedule, timeZone, new Date(due - 1));
+}
+
+/** The slots up to `to` that a task runs at, from its next run on, when it runs once a week from `from` on and no run fails. */
+export function weeklySlots(schedule: Schedule, timeZone: string, next: Date, to: Date, from: Date): Date[] {
+  const slots: Date[] = [];
+  for (let slot: Date | null = next; slot && slot <= to;) {
+    slots.push(slot);
+    const after = nextSlotAfter(schedule, timeZone, slot);
+    slot = after && weeklySlot(schedule, timeZone, after, { from, lastRunAt: slot });
+  }
+  return slots;
+}
+
+/** Whether a schedule has more than one slot a week, so that running once a week would be less. */
+export function runsMoreThanWeekly(schedule: Schedule): boolean {
+  return schedule.kind === "weekly" ? schedule.weekdays.length > 1 : schedule.kind === "interval" && schedule.everyMinutes * 60_000 * 2 <= WEEK_MS;
+}
+
 function daySlot(day: { year: number; month: number; day: number }, minuteOfDay: number, timeZone: string): Date {
   return wallToInstant({ ...day, hour: Math.floor(minuteOfDay / 60), minute: minuteOfDay % 60 }, timeZone);
 }

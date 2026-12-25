@@ -251,8 +251,9 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     t.assert.equal((await t.query('SELECT 1 FROM account WHERE "userId" = $1', [admin.userId])).length, 2);
     await profile.reload();
     await profile.getByText("Connected", { exact: true }).waitFor();
+    await t.screenshot(profile, "profile-resumed-desktop", { caption: "After signing in again the second account is connected without another click." });
     await profile.setViewportSize({ width: 390, height: 844 });
-    await t.screenshot(profile, "profile-connected-phone", { caption: "After signing in again the second account is connected without another click." });
+    await t.screenshot(profile, "profile-resumed-phone", { caption: "The same page on a phone." });
     await profile.setViewportSize({ width: 1280, height: 900 });
     await profile.context().clearCookies({ name: /session/ });
     // With no Microsoft account connected, signing in with one would open another Waka account.

@@ -359,7 +359,8 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Waka. The person ticks the box to stay signed in to this website.", fullPage: false });
     await phone.getByRole("button", { name: "Done" }).click();
     await phone.getByRole("status").filter({ hasText: "The result goes to the chat where you started the task." }).waitFor();
-    t.assert.equal(await phone.getByRole("button", { name: "Skip" }).count(), 0);
+    for (const name of ["Skip", "Done"]) t.assert.equal(await phone.getByRole("button", { name }).count(), 0, name);
+    t.assert.equal(await stay(phone).count(), 0);
     await t.screenshot(phone, "handed-back-phone", { caption: "Handed back. The page says that it can be closed and where the result goes.", fullPage: false });
     await phone.setViewportSize({ width: 1280, height: 800 });
     await t.screenshot(phone, "handed-back-desktop", { caption: "The same page at desktop width.", fullPage: false });

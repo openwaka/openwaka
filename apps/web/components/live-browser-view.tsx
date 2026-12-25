@@ -126,14 +126,12 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
     send({ type: "release", keep });
     setReason(null);
     setStay("");
-    setHandedBack(true);
     // The browser has noted what to keep before Waka goes on.
     if (keep) await back;
     const answer = await post(action).then(response => response.json() as Promise<{ waited?: boolean }>).catch(() => null);
-    if (asked && !answer?.waited) {
-      setHandedBack(false);
-      toast.error(t("browserLate"));
-    }
+    if (asked && !answer?.waited) toast.error(t("browserLate"));
+    // Only now can the page be closed: closing it earlier could lose the answer.
+    else setHandedBack(true);
   }
 
   const point = (event: { clientX: number; clientY: number }) => {
@@ -200,7 +198,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
         <div className="min-w-0 flex-1 max-sm:contents">
           <h1 className="min-w-0 truncate text-sm font-semibold max-sm:flex-1">{site || t("browserTitle")}</h1>
           <p role="status" className="text-xs text-muted-foreground max-sm:order-1 max-sm:mt-1.5 max-sm:basis-full max-sm:text-sm">
-            {handedBack ? t("browserHandedBack") : state === "connecting" ? t("browserConnecting") : mine ? reason ?? t("browserYours") : t("browserWatching")}
+            {handedBack && !mine ? t("browserHandedBack") : state === "connecting" ? t("browserConnecting") : mine ? reason ?? t("browserYours") : t("browserWatching")}
           </p>
         </div>
         {mine ? (

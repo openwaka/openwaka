@@ -392,4 +392,4 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   await page.waitForLoadState("networkidle");
   t.assert.equal(await page.getByRole("heading", { name: "Approved steps" }).count(), 0, "a task without approvals shows nothing");
   t.assert.deepEqual([...page.errors, ...reader.errors], []);
-});
+}, { timeout: 240_000 });

@@ -30,7 +30,7 @@ const visibleTask = (actor: OrgActor, reminderId: string) => db.query.reminder.f
 export async function listTaskApprovals(actor: OrgActor, reminderId: string, locale: Locale): Promise<TaskApproval[] | null> {
   if (!await visibleTask(actor, reminderId)) return null;
   const { organizationId } = actor;
-  const consents = await db.query.reminderToolConsent.findMany({ where: { organizationId, reminderId }, orderBy: { id: "asc" } });
+  const consents = await db.query.reminderToolConsent.findMany({ where: { organizationId, reminderId }, orderBy: { approvedAt: "asc", id: "asc" } });
   const [connections, people] = consents.length ? await Promise.all([
     db.query.connection.findMany({ where: { organizationId, id: { in: consents.map(consent => consent.connectionId) } }, columns: { id: true, provider: true, accountLabel: true, ownerMemberId: true } }),
     db.query.user.findMany({ where: { id: { in: consents.map(consent => consent.approvedByUserId) } }, columns: { id: true, name: true } }),

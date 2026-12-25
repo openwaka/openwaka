@@ -111,17 +111,22 @@ const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_st
 
 test("only one plain line that a member could send passes", () => {
   for (const text of ["Which of them is overdue?", "把这些整理成表格", "What's the total for Q3?", "Compare it with last year's figures", "None of these fit, show me more", "Use the file report.csv"]) {
-    assert.equal(validNextStep(`  ${text}\n`), text);
+    assert.equal(validNextStep(`  Waka, ${text}\n`), text);
   }
-  assert.equal(validNextStep("界".repeat(120)), "界".repeat(120));
-  for (const text of ["", "  ", "NONE", "none.", "a".repeat(121), "Two\nlines", "Two\r\nlines", "a\u2028b", "a\u202Eb", "a\u200Bb", '"Quoted"', "“Quoted”", "「引用」", "`code`", "'Quoted'",
-    "See https://example.com", "Open www.example.com", "Open example.com/path", "[a](b)", "/skill do it", "／skill", "!deep think", "！deep", "Compare them !deep", "[waka:click] x"]) {
+  assert.equal(validNextStep("Waka，" + "界".repeat(120)), "界".repeat(120));
+  assert.equal(validNextStep("Waka, draft a reply"), "Draft a reply");
+  // Without the name it may be a remark of the model or what Waka would say.
+  for (const text of ["", "NONE", "none.", "Shall I draft a reply?", "Waka asked a question. So the right output is NONE.", "Waka, NONE", "Waka,"]) {
     assert.equal(validNextStep(text), null, JSON.stringify(text));
+  }
+  for (const text of ["a".repeat(121), "Two\nlines", "Two\r\nlines", "a\u2028b", "a\u202Eb", "a\u200Bb", '"Quoted"', "“Quoted”", "「引用」", "`code`", "'Quoted'",
+    "See https://example.com", "Open www.example.com", "Open example.com/path", "[a](b)", "/skill do it", "／skill", "!deep think", "！deep", "Compare them !deep", "[waka:click] x"]) {
+    assert.equal(validNextStep(`Waka, ${text}`), null, JSON.stringify(text));
   }
 });
 
 test("a finished reply gets one suggestion, however often and from wherever it is asked for", async (t) => {
-  const calls = gateway(t, says("Which of them is overdue?"));
+  const calls = gateway(t, says("Waka, Which of them is overdue?"));
   const events = captureProductEvents(t);
   await settle("m0", "You have three invoices.\n\nSee https://waka.example/connect/secret-token for access.");
   const reply = await settle("m1", "Invoices A, B and C are open.");
@@ -147,7 +152,7 @@ test("a finished reply gets one suggestion, however often and from wherever it i
 });
 
 test("a page that asks before the reply is saved gets its suggestion once it is", async (t) => {
-  gateway(t, says("Which of them is overdue?"));
+  gateway(t, says("Waka, Which of them is overdue?"));
   await save(`receipt:${threadId}:m1`, "session:m1");
   await save(`active:${threadId}`, { messageId: "m1", since: Date.now(), receipts: ["session:m1"], sessionId: "session", turnId: "turn" });
   const early = suggestion("m1");
@@ -174,7 +179,7 @@ test("the model reads six short messages at most and none of the page's own", as
 });
 
 test("no session, another member or a reply that is not the last one gets nothing and costs nothing", async (t) => {
-  const calls = gateway(t, says("Anything"));
+  const calls = gateway(t, says("Waka, Anything"));
   const older = await settle("m1", "First.");
   const reply = await settle("m2", "Second.");
   signedIn = null;
@@ -190,7 +195,7 @@ test("no session, another member or a reply that is not the last one gets nothin
 });
 
 test("a running turn, a failed or stopped reply, the introduction and an open card have none", async (t) => {
-  const calls = gateway(t, says("Anything"));
+  const calls = gateway(t, says("Waka, Anything"));
   assert.equal(await suggestion(await settle("failed", "Half a repl", { outcome: "failed" })), null);
   assert.equal(await suggestion(await settle("stopped", "Half a repl", { outcome: "cancelled" })), null);
   assert.equal(await suggestion(await settle("intro", "Hi, I'm Waka.", { attributes: { webIntroduction: "true" } })), null);
@@ -211,7 +216,7 @@ test("a running turn, a failed or stopped reply, the introduction and an open ca
 });
 
 test("a team without credits and a custom model endpoint have none", async (t) => {
-  const calls = gateway(t, says("Anything"));
+  const calls = gateway(t, says("Waka, Anything"));
   const reply = await settle("m1", "Done.");
   process.env.WAKA_BILLING = "1";
   t.after(() => { delete process.env.WAKA_BILLING; delete process.env.WAKA_MODEL_BASE_URL; });
@@ -230,7 +235,7 @@ test("a team without credits and a custom model endpoint have none", async (t) =
 });
 
 test("a slow, failing or cut-off model shows nothing and is not asked again", async (t) => {
-  let answer: (signal?: AbortSignal | null) => Response | Promise<Response> = says("Anything", "length");
+  let answer: (signal?: AbortSignal | null) => Response | Promise<Response> = says("Waka, Anything", "length");
   const calls = gateway(t, signal => answer(signal));
   const events = captureProductEvents(t);
   t.mock.method(console, "warn", () => {});

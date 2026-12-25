@@ -39,7 +39,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       const said = await answer;
       if (typeof said === "number") return res.writeHead(said, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Mock model error" } }));
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        content: [{ type: "text", text: said }], finishReason: { unified: "stop" }, usage, warnings: [],
+        content: [{ type: "text", text: said === "NONE" ? said : `Waka, ${said}` }], finishReason: { unified: "stop" }, usage, warnings: [],
       }));
     }
     const said = messageText(body.prompt.findLast((message) => message.role === "user") ?? {});

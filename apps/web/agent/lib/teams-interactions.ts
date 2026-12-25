@@ -251,15 +251,12 @@ async function savedGoal(item: Ticket) {
   return { value: row?.value, goal: row && decode(row.value)?.goal };
 }
 
-/** After an answer the board can ask on in the same wait: something else, or the same again once Waka has read the answer. */
+/** The board can ask on in the same wait. Until Waka has read the answer it may be asking what was just answered, in any wording. */
 async function askOn(item: Ticket) {
   const { value, goal: before } = await savedGoal(item);
-  if (!value || !item.goal?.asked || !before?.answered) return;
-  if (before.asked === item.goal.asked) {
-    const { hasUnread } = await import("../channels/web");
-    if (before.answered === "sending" || await hasUnread(item.goal.threadId, item.owner.memberId)) return;
-  }
-  return swap(item, value);
+  if (!value || !item.goal?.asked || !before?.answered || before.answered === "sending") return;
+  const { hasUnread } = await import("../channels/web");
+  return await hasUnread(item.goal.threadId, item.owner.memberId) ? undefined : swap(item, value);
 }
 
 /**

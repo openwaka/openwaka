@@ -738,6 +738,7 @@ test("words for a question on the board become the owner's message with the ques
   assert.equal(f.inbox.length, 1);
   // The turn that read the answer asks on. The wait is still the same one.
   const { waitingSince } = (await f.board(page.id)) as { waitingSince?: string };
+  await page.reads();
   await page.update("And which year?");
   assert.equal(((await f.board(page.id)) as { waitingSince?: string }).waitingSince, waitingSince);
   assert.match(f.card().text, /And which year\?/);
@@ -874,6 +875,7 @@ test("a second click on an answered card says nothing, unless the answer came fr
   const words = f.card().press("Send answer", { answer: "North" });
   await Promise.all([f.click(words), f.click(words)]);
   assert.deepEqual([f.posted(), await said(words)], [[], []]);
+  await page.reads();
   await page.update("Which year?");
   const year = f.card().press("Send answer", { answer: "2025" });
   await page.post("2024");
@@ -889,7 +891,7 @@ test("a question that was just answered is not asked again until Waka has read t
   const card = f.card();
   // The check still runs, so it writes its board while the answer is on its way and before it joins.
   let during: number | undefined;
-  f.eve.meanwhile = async () => { during = await asks("Which store?"); };
+  f.eve.meanwhile = async () => { during = await asks("Which of the stores?"); };
   await f.click(card.press("Send answer", { answer: "What do you mean?" }));
   f.eve.meanwhile = undefined;
   assert.equal(f.inbox.length, 1);
@@ -899,6 +901,8 @@ test("a question that was just answered is not asked again until Waka has read t
   const again = f.card();
   await f.click(again.press("Send answer", { answer: "North" }));
   assert.equal(f.inbox.at(-1)!.message, "North");
+  assert.equal(await asks("Is it the north store?"), 0, "the same question in other words");
+  await page.reads();
   assert.equal(await asks("Which year?"), 1, "another question");
   f.card();
   await page.post("2025");

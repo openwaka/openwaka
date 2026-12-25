@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: 5a74768d9dd3
+source: 49030edae67e
 ---
 
 ## Überblick
@@ -28,6 +28,8 @@ Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 - Recherche in chinesischen Social-Media-Apps: ein Thema auf Xiaohongshu, bei offiziellen WeChat-Konten, auf Zhihu, Weibo und Bilibili suchen, die Kommentare unter den Top-Beiträgen lesen und die Themen, die Konten dahinter und eine Excel-Arbeitsmappe erhalten, auf Wunsch wöchentlich.
 - Nachfrage auf Reddit und X untersuchen. Zitate, Preise, Alternativen und Links als Excel-Bericht oder regelmäßige Übersicht erhalten.
 - Bewertungen und Kommentare aus Shops und sozialen Medien nach Lob und Kritik gruppieren. Excel-Bericht mit Häufigkeiten, Prioritäten und Links, auch regelmäßig.
+
+Fünf weitere Skills nutzen freigegebene Kundendaten und erstellen Entwürfe, ohne sie zu versenden oder zu veröffentlichen. Sie können Wochen- oder Monatsberichte je Kunde nach bisherigen Vorlagen erstellen, Verträge und Forderungen zum Stichtag abgleichen, Projektergebnisse aus Stunden und Kostensätzen berechnen, Verlängerungsrisiken und Kontaktsperren prüfen oder Werbeausgaben mit Einzel- und Gesamtlimits vergleichen. Nutzen Sie für vertrauliche Kosten einen privaten Chat.
 
 ## Verfügbarkeit und Voraussetzungen
 

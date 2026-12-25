@@ -90,7 +90,7 @@ export function SkillsView() {
       </header>
 
       {isAdmin ? (
-        <section aria-label={t("skillsTeachTitle")} className="grid gap-6 md:grid-cols-2">
+        <section aria-label={t("skillsTeachTitle")} className="grid gap-6 lg:grid-cols-2">
           <TeachCard title={t("skillsTeachChatBtn")} body={t("skillsTeachChatBody")} icon={<MessageSquareText aria-hidden />}
             href={"/chat?prompt=" + encodeURIComponent(t("skillsChatPrompt"))} />
           <TeachCard title={t("skillsUploadCard")} body={t("skillsTeachUploadBody")} icon={<Upload aria-hidden />}
@@ -118,7 +118,7 @@ export function SkillsView() {
       ) : null}
 
       {state.status === "loading" ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" aria-busy="true">
           {[0, 1, 2, 3].map((item) => (
             <div key={item} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5">
               <Skeleton className="h-3.5 w-40" />
@@ -160,7 +160,7 @@ export function SkillsView() {
               {t("skillsGalleryEmptyCategory")}
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {visibleCards.map((card, index) => (
                 <PlaybookCard onOpen={() => openCatalogItem("skills", index, activeCategory === "all" ? "browse" : "search", orgId)} key={`${card.source}:${card.name}`} card={card} connectedChannels={connectedChannels} />
               ))}

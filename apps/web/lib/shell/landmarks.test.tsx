@@ -4,9 +4,12 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { Shell } from "@/components/shell";
+import { SettingsNav, Shell } from "@/components/shell";
+import { SidebarProvider } from "@/components/ui/sidebar";
+import { useWorkbenchOrg, WorkbenchOrgContext } from "@/components/workbench-state";
 import { LocaleProvider } from "@/lib/i18n";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../app");
@@ -56,5 +59,37 @@ describe("app shell landmarks", () => {
     assert.equal(count(html, /data-slot="sidebar-wrapper"/g), 1);
     assert.equal(count(html, /data-sidebar="sidebar"/g), 1);
     assert.equal(count(html, /href="\/reminders"/g), 1);
+  });
+
+  it("keeps the main navigation on a settings page, with full names for screen readers", () => {
+    const html = renderToStaticMarkup(
+      <PathnameContext.Provider value="/members">
+        <LocaleProvider initialLocale="de">
+          <Shell goalsHint activityHint>
+            <p>page</p>
+          </Shell>
+        </LocaleProvider>
+      </PathnameContext.Provider>,
+    );
+    const links = [...html.matchAll(/<a\b[^>]*href="(\/[a-z]+)"[^>]*>.*?<\/a>/g)];
+    assert.deepEqual(links.slice(0, 8).map(([, href]) => href), ["/chat", "/activity", "/goals", "/pages", "/channels", "/reminders", "/connector", "/skills"]);
+    assert.match(links[5][0], /<span aria-hidden="true">Abläufe<\/span><span class="sr-only">Automatisierungen<\/span>/);
+    assert.deepEqual(links.filter(([link]) => link.includes('aria-current="page"')).map(([, href]) => href), ["/account", "/members"]);
+  });
+
+  it("locks Members in the settings list until setup's required steps are done", () => {
+    function Settings({ setupRequired }: { setupRequired: boolean }) {
+      return (
+        <WorkbenchOrgContext.Provider value={{ ...useWorkbenchOrg(), setupRequired }}>
+          <SettingsNav pathname="/team" />
+        </WorkbenchOrgContext.Provider>
+      );
+    }
+    const hrefs = (setupRequired: boolean) => {
+      const html = renderToStaticMarkup(<LocaleProvider initialLocale="en"><SidebarProvider><Settings setupRequired={setupRequired} /></SidebarProvider></LocaleProvider>);
+      return [...html.matchAll(/<a\b[^>]*href="(\/[a-z]+)"[^>]*>.*?<\/a>/g)].map(([link, href]) => link.includes('aria-label="Opens after setup"') ? `${href} locked` : href);
+    };
+    assert.deepEqual(hrefs(true), ["/team", "/setup locked", "/billing", "/account"]);
+    assert.deepEqual(hrefs(false), ["/team", "/members", "/billing", "/account"]);
   });
 });

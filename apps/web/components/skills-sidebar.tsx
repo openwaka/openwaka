@@ -23,7 +23,8 @@ import { filterSkillTree, resolveSkillFile } from "@/lib/skills-model";
 import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 
 /**
- * What the shell's sidebar shows on the Skills pages: a back row to the main navigation, a search box, the upload row (admins),
+ * What the shell shows beside the sidebar on the Skills pages, and in the drawer on a narrow screen: the title (in the drawer
+ * it is the way back to the main navigation), a search box, the upload row (admins),
  * the Skills home row and the tree of the team's skills with their files (one flat list of paths per skill).
  * Reads `?file=` from the URL, so it must sit inside a Suspense boundary.
  */
@@ -31,7 +32,7 @@ export function SkillsSidebarContent() {
   const { t } = useLocale();
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const workspace = useSkillsWorkspace();
   const { state } = useSkillsList();
   const [query, setQuery] = React.useState("");
@@ -54,14 +55,16 @@ export function SkillsSidebarContent() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 pt-3 pb-4 [&_svg]:stroke-[1.7]">
-      <button
-        type="button"
-        onClick={() => workspace.confirmLeave(workspace.showMainNav)}
-        className="flex min-h-10 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
-      >
-        <ChevronLeft className="size-[18px] shrink-0 text-foreground/80" aria-hidden />
-        {t("skillsTitle")}
-      </button>
+      {isMobile ? (
+        <button
+          type="button"
+          onClick={() => workspace.confirmLeave(workspace.showMainNav)}
+          className="flex min-h-11 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          <ChevronLeft className="size-[18px] shrink-0 text-foreground/80" aria-hidden />
+          {t("skillsTitle")}
+        </button>
+      ) : <div className="flex h-10 shrink-0 items-center px-2 text-md font-semibold text-foreground">{t("skillsTitle")}</div>}
 
       <SearchInput
         wrapperClassName="mt-2 mb-3 sm:w-full"
@@ -75,7 +78,7 @@ export function SkillsSidebarContent() {
         {workspace.isAdmin ? (
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="px-2 max-md:h-11"
+              className="gap-2 px-2 max-md:h-11"
               onClick={() => {
                 setOpenMobile(false);
                 workspace.openUpload();
@@ -88,7 +91,7 @@ export function SkillsSidebarContent() {
         ) : null}
         <SidebarMenuItem>
           <SidebarMenuButton
-            className="px-2 max-md:h-11"
+            className="gap-2 px-2 max-md:h-11"
             render={<Link href="/skills" onClick={() => setOpenMobile(false)} />}
             isActive={onHome}
             aria-current={onHome ? "page" : undefined}

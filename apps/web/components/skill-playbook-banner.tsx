@@ -61,7 +61,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
   return (
     <section aria-label={card.title} className="border-b border-border bg-sidebar/60 px-4 py-6 md:px-8">
       <div className="mx-auto flex max-w-[780px] flex-col gap-4">
-        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[1fr_320px] md:items-center">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_320px] lg:items-center">
           <div className="flex min-w-0 flex-col gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/80">
               <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${enabled ? "bg-success-dot" : "bg-subtle-foreground"}`} />

@@ -13,17 +13,17 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Use the sidebar for work and the gear beside your name for Settings.
+Use the sidebar for work and Settings at its bottom (on phones, the gear by your name).
 
 Main pages:
 
-- Chat: your private web conversation with Waka for the current team.
+- Chat: your private web conversation with Waka in this team.
 - [Activity](activity.md): your approvals, failed scheduled automations and more.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams chat.
-- [Automations](scheduled-tasks.md): your and team automations in one list, and scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
+- [Automations](scheduled-tasks.md): your and team automations in a list, and scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
 - Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
-- Docs: the online Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md) your team has published. Search, filter, open, download or share them.
-- Skills: browse and download built-in and team skills. Admins see recent skill usage.
+- Docs: the online Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md) your team has published. Search, open, download or share them.
+- Skills: browse and download built-in and team skills. Admins see recent usage.
 
 Settings pages:
 
@@ -32,7 +32,7 @@ Settings pages:
 - Billing: the team's credits and plan, if billing is on for your installation.
 - Profile: manage your name, email, language, time zone and teams, connect the Microsoft account you use in Teams (if shown), and remove [websites](use-websites.md) you stay signed in to. Leave a team, delete your account or sign out.
 
-New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
+New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs and Skills and no personal chat apps until setup. Click Set up Waka in the sidebar for progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
 In New automation, choose When something happens for a [webhook](event-triggers.md). Ask in chat to watch apps, Slack or a [page](watch-pages.md). Filter by [System routines](proactive-updates.md) for Waka’s own checks.
 
@@ -40,7 +40,7 @@ In New automation, choose When something happens for a [webhook](event-triggers.
 
 Console members can view all pages. Teams-only members can use Continue with Microsoft Teams, if shown. Slack-only members can join with Continue with Slack, an invitation or an invite link. Chat apps require setup, only catalog services need the integration catalog and Billing must be enabled.
 
-Switch or create teams (where allowed) from the top menu. The account menu below shows credits when enabled, Profile, language and Sign out.
+Switch or create teams (where allowed) from the top menu. Your picture below opens credits when enabled, Profile, language and Sign out.
 
 ## How to use it
 

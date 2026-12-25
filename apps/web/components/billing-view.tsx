@@ -121,7 +121,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
       ) : report && orgId ? (
         <>
           <div className="space-y-6">
-            <div className={stripe || (!admin && report.subscription) ? "grid gap-6 md:grid-cols-2" : "grid gap-6"}>
+            <div className={stripe || (!admin && report.subscription) ? "grid gap-6 lg:grid-cols-2" : "grid gap-6"}>
               <CreditsCard
                 format={format} report={report} stripe={stripe} admin={admin} free={free} pix={pix} orgId={orgId} capped={capped}
                 onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
@@ -156,7 +156,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
           ) : null}
         </>
       ) : error ? null : (
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
           <Skeleton className="h-64 w-full" />
           <Skeleton className="h-64 w-full" />
         </div>

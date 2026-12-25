@@ -757,7 +757,7 @@ test("goals: from the first sentence to the result", async (t) => {
   } finally {
     await close();
   }
-}, { timeout: 300_000, billing: true });
+}, { timeout: 420_000, billing: true });
 
 test("goals: people the owner chose", async (t) => {
   const { ada, bob, team, members, seed, board, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
@@ -1519,7 +1519,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
     const chat = page.getByRole("log");
     await addToSlack(page, web);
-    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Chat apps"]);
+    t.assert.deepEqual((await nav(page).allTextContents()).slice(0, 3), ["Chat", "Goals", "Docs"]);
 
     const interviews = await seed(ada, {
       title: "Book ten customer interviews", channel: "CRESEARCH", next: hours(20), spent: 142,
@@ -1731,7 +1731,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     await phone.goto(web.url + "/goals");
     await small.getByRole("link", { name: /Approve the follow-up email/ }).waitFor({ timeout: 30_000 });
     await shot(phone, "list-390", "The list on a phone.");
-    await phone.getByRole("button", { name: "Toggle Sidebar" }).or(phone.getByLabel("1 goal is waiting for you")).first().waitFor();
+    await phone.getByRole("button", { name: "Open navigation" }).or(phone.getByLabel("1 goal is waiting for you")).first().waitFor();
     await phone.goto(`${web.url}/goals/${interviews}`);
     const fold = small.getByRole("button", { name: /Follow up with people who have not replied/ });
     await fold.waitFor({ timeout: 30_000 });

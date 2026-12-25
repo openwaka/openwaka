@@ -23,6 +23,7 @@
     "evals:user-cases:live": "node scripts/run-user-case-baseline.mjs --live",
     "evals:slack:baseline": "node scripts/run-slack-baseline.mjs",
     "evals:slack:live": "node scripts/run-slack-baseline.mjs --live",
+    "evals:scorecard": "node scripts/run-eval-scorecard.mjs",
     "evals:list": "node scripts/list-evals.mjs",
     "e2e": "node scripts/e2e/run.mjs",
     "build": "node scripts/with-root-env.mjs pnpm --filter @waka/web build",

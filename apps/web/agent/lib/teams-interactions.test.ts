@@ -189,7 +189,7 @@ test("out of credits: members are told to ask an admin, and an admin's top-up bu
   assert.deepEqual([room.length, sent.map(post => post.text)], [0, [member]]);
 
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.id.memberId));
-  const button = { type: "openUrl", title: "充值", value: "https://example.test/billing" };
+  const button = { type: "openUrl", title: "充值", value: `https://example.test/billing?org=${f.id.orgId}` };
   // Everyone in the room reads the thread, so it carries no Billing link.
   ({ room, direct: sent } = await stopped());
   assert.deepEqual(room.map(post => post.text), [member]);

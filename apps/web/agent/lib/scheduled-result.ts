@@ -2,6 +2,7 @@ import { boundRow, db, goalFailures, readParts, scheduledTriggerOf, tables, type
 import { sql } from "drizzle-orm";
 import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale } from "../../lib/locale";
+import { withOrg } from "../../lib/org-link";
 import { runPath } from "../../lib/run-link";
 import { ranWeekly } from "../../lib/quiet-tasks";
 import { keepStoppedRun } from "./stopped-run";
@@ -185,8 +186,8 @@ export async function markDeliveryUnknown(id: string, channel: string, parts: Me
     .where(whereSql("message", { id, status: "unknown", error: { isNull: true } }));
 }
 
-/** `hint` says why to open it, for example that the creator can continue the run there. `stopped`: it leads to an unfinished run. */
-export type RunLink = { label: string; path: string; hint?: string; stopped?: boolean };
+/** `hint` says why to open it, for example that the creator can continue the run there. `stopped`: it leads to an unfinished run. `path` is for web chat, which already has the team open. */
+export type RunLink = { organizationId: string; label: string; path: string; hint?: string; stopped?: boolean };
 
 /** How the creator can continue the run from the message about it. `mention`: a room where only a mention surely reaches Waka. */
 type ReplyWay = "thread" | "chat" | "mention";
@@ -202,8 +203,8 @@ function resumeHint(copy: (typeof failureCopy)["en"], shared: boolean, way?: Rep
 export const undelivered = (reason: string) => /_send_failed\b/.test(reason);
 
 /** The link as the last lines of a chat message. */
-function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
-  const url = new URL(path, authBaseURL()).href;
+function linkLine({ label, path, hint, organizationId }: RunLink, markdown: boolean) {
+  const url = new URL(withOrg(path, organizationId), authBaseURL()).href;
   return "\n\n" + (hint ? hint + " " : "") + (markdown ? `[${label}](${url})` : `${label}: ${url}`);
 }
 
@@ -216,7 +217,7 @@ export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Prom
   try {
     await recordScheduledOutcome(segmentId, undefined, true);
     const run = await db.query.message.findFirst({
-      where: { id: segmentId, role: "assistant" }, columns: {},
+      where: { id: segmentId, role: "assistant" }, columns: { organizationId: true },
       with: { turn: { columns: { parts: true }, with: {
         createdBy: { columns: { locale: true } },
         occurrence: { columns: { id: true, reminderId: true, scheduledAt: true, trigger: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
@@ -225,14 +226,15 @@ export async function unfinishedRunLink(segmentId: string, way?: ReplyWay): Prom
     const outcome = run && scheduledTriggerOf(readParts(run.turn.parts))?.taskOutcome;
     const occurrence = run?.turn.occurrence;
     if (!occurrence || occurrence.reminder.capMicros != null) return null;
+    const { organizationId } = run;
     const copy = failureCopy[emailLocale(run.turn.createdBy?.locale)];
     // Somebody who runs it by hand reacted.
     const weekly = occurrence.trigger === "schedule" && await ranWeekly(occurrence.reminderId, occurrence.scheduledAt) ? copy.weekly : null;
-    if (outcome !== "partial" && outcome !== "blocked") return weekly ? { hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
+    if (outcome !== "partial" && outcome !== "blocked") return weekly ? { organizationId, hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
     const resumable = await keepStoppedRun(segmentId, null) ? resumeHint(copy, occurrence.reminder.visibility === "org", way) : null;
     // The run's page also has the button that brings the usual schedule back.
     const hint = [weekly, resumable].filter(Boolean).join(" ");
-    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), stopped: true, ...(hint && { hint }) };
+    return { organizationId, label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), stopped: true, ...(hint && { hint }) };
   } catch {
     // The result matters more than its link.
     return null;
@@ -247,7 +249,7 @@ export async function unfinishedRunLine(segmentId: string, markdown = false, way
 
 const openRun = (id: string) => db.query.message.findFirst({
   where: { id, status: "unknown" },
-  columns: { error: true },
+  columns: { error: true, organizationId: true },
   with: { turn: { columns: { parts: true }, with: {
     createdBy: { columns: { locale: true } },
     occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
@@ -298,7 +300,7 @@ export async function failScheduledRun(
   // Without credits a new message cannot run either.
   const resumable = stopped && reason !== "credits_exhausted" && reason !== "low_balance_busy";
   const link = occurrence && occurrence.reminder.capMicros == null
-    ? { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", way) }) } : null;
+    ? { organizationId: run.organizationId, label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", way) }) } : null;
   const message = format(title);
   try {
     await deliver(message + (link ? linkLine(link, false) : ""), { markdown: message + (link ? linkLine(link, true) : ""), message, link, stopped });

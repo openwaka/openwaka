@@ -112,7 +112,7 @@ export async function privateTeamsIntro(channel: TeamsChannelContext, installati
 
 export type TeamsTurnState = TeamsChannelState & {
   /** What the current turn already told the person outside its answer. One object, because a group chat reply works on a shallow copy of the state. */
-  noted?: { card?: boolean; withheld?: boolean };
+  noted?: { card?: boolean; withheld?: boolean; replied?: boolean };
   /** The message that carries the working reaction until the turn ends. */
   working?: { conversationId: string; activityId: string };
 };
@@ -215,8 +215,10 @@ export function createTeamsTypingEvents(replyContext: ReplyContext) {
       const { teams } = replyContext(ctx.channel, auth);
       // Left over from a turn that never reported its end.
       if (state.working) await clearWorking(teams, state);
-      // The turn was admitted as a direct request in a verified internal chat.
-      if (state.progressTurnId === data.turnId) await markWorking(teams, state, auth?.attributes.teamsMessageId);
+      // The turn was admitted as a direct request. An external room sees that Waka is working on it, but no typing or progress text.
+      if (state.progressTurnId === data.turnId || (auth?.authenticator === "waka-teams" && auth.attributes.teamsExternalFingerprint)) {
+        await markWorking(teams, state, auth?.attributes.teamsMessageId);
+      }
     },
     "call.requested": activity,
     "call.progress": activity,

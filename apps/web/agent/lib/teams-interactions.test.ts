@@ -6,11 +6,11 @@ import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { sessions } from "eve/server";
 import { emptySessionView, foldEvents, type InteractionRequest } from "eve/events";
-import { teamsMembership } from "./teams-member";
+import { teamsExternalFingerprint as externalFingerprint, teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
 import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
 import { budgetOffer } from "../../lib/aisa-choices";
-import { connectLinkUrl } from "../../lib/connect-link";
+import { connectLinkUrl, type ConnectLink } from "../../lib/connect-link";
 import { alwaysOffer } from "../../lib/connector-always-approve";
 import { singlePrompt } from "./connector-approval-copy";
 import { approvalCard, settledCard } from "./teams-approval-card";
@@ -57,7 +57,7 @@ async function fixture(t: TestContext) {
   const roster = [from];
   await teamsChannelHost({ orgId, connectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: tenant, aadObjectId: aad, roles: [] }]);
-  let available = true;
+  let available = true, failing = 0;
   const limits = new Map<string, () => void>();
   const channel = teamsMessaging({ credentials: {
     webhookVerifier: request => request.headers.get("x-fixture-replacement") ?? true,
@@ -86,6 +86,7 @@ async function fixture(t: TestContext) {
     paths.push(new URL(url).pathname);
     const path = new URL(url).pathname.replace(/^\/(emea|amer)/, "");
     if (path.endsWith("/members/" + teamsUserId)) return Response.json(from);
+    if (path.includes("/members/")) return new Response(null, { status: 404 });
     if (path.endsWith("/members")) return Response.json(roster);
     if (path.endsWith("/pagedmembers")) return Response.json({ members: roster });
     if (path === "/v3/conversations") return Response.json({ id: dm }, { status: available ? 200 : 403 });
@@ -93,6 +94,10 @@ async function fixture(t: TestContext) {
     const target = path.startsWith("/v3/conversations/room/") ? "room" : "private";
     if (target === "room") hints.push(JSON.parse(body));
     else posts.push({ path, body });
+    if (target === "private" && failing > 0) {
+      failing--;
+      return new Response(null, { status: 502 });
+    }
     const limit = limits.get(target);
     if (limit) {
       limits.delete(target);
@@ -119,7 +124,19 @@ async function fixture(t: TestContext) {
   }
   const card = (index = 0) => JSON.parse(posts[index]!.body).attachments[0].content;
   return { id, dm, botId, adapter, state, ctx, paths, session, from, posts, hints, open, card, settle, incoming, responses, limits, roster,
-    refuseDm() { available = false; } };
+    refuseDm() { available = false; },
+    /** Turns the room into an external one and returns what identifies the people in it. */
+    async addGuest() {
+      const guest = { ...from, id: randomUUID(), aadObjectId: randomUUID(), userRole: "guest" };
+      roster.push(guest);
+      t.mock.method(teamsMembership, "channelMembers", async () => [
+        { tenantId: tenant, aadObjectId: aad, roles: [] }, { tenantId: tenant, aadObjectId: guest.aadObjectId, roles: ["guest"] }]);
+      const fingerprint = await externalFingerprint(ctx.channel.teams, "room", tenant, botId, { id: teamsUserId, aadObjectId: aad }, connectionId, orgId, userId);
+      assert.ok(fingerprint);
+      return fingerprint;
+    },
+    /** The next two posts to the private chat fail: a card, then the note that asks for a message. */
+    failDirect() { failing = 2; } };
 }
 
 test("an existing channel session replies and opens a private approval using the new activity endpoint", async t => {
@@ -161,7 +178,7 @@ test("an existing channel session replies and opens a private approval using the
   assert.equal(f.state.serviceUrl, "https://smba.trafficmanager.net/emea/");
 });
 
-test("out of credits: members are told to ask an admin, and an admin's top-up button stays private", async t => {
+test("out of credits: members are told to ask an admin, and an admin gets the Billing link where they asked", async t => {
   const f = await fixture(t);
   process.env.WAKA_BILLING = "1";
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
@@ -189,22 +206,24 @@ test("out of credits: members are told to ask an admin, and an admin's top-up bu
   assert.deepEqual([room.length, sent.map(post => post.text)], [0, [member]]);
 
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.id.memberId));
-  const button = { type: "openUrl", title: "充值", value: `https://example.test/billing?org=${f.id.orgId}` };
-  // Everyone in the room reads the thread, so it carries no Billing link.
+  const billing = `https://example.test/billing?org=${f.id.orgId}`;
+  const button = { type: "openUrl", title: "充值", value: billing };
+  const admin = `你的团队积分已用完。请前往[账单](${billing})。`;
   ({ room, direct: sent } = await stopped());
-  assert.deepEqual(room.map(post => post.text), [member]);
-  assert.doesNotMatch(JSON.stringify(room), /billing/);
+  assert.deepEqual([room.map(post => post.text), sent.length], [[admin], 0]);
+  ({ room, direct: sent } = await stopped(direct));
+  assert.equal(room.length, 0);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].path, "/v3/conversations/direct/activities");
   assert.deepEqual(sent[0].attachments[0].content, { text: "你的团队积分已用完。", buttons: [button] });
-  ({ room, direct: sent } = await stopped(direct));
-  assert.equal(room.length, 0);
-  assert.deepEqual(sent.map(post => post.attachments[0].content.buttons), [[button]]);
 
   assert.deepEqual(await stopped({ teamsFollow: "true" }), { room: [], direct: [] });
-  f.refuseDm();
-  ({ room, direct: sent } = await stopped());
-  assert.deepEqual([room.map(post => post.text), sent.length], [[member], 0]);
+  // Outsiders read an external room. It only learns that Waka answered privately, even after its people changed.
+  ({ room, direct: sent } = await stopped({ teamsExternalFingerprint: "outside" }));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /请前往\[账单\]/);
+  assert.equal(room.length, 1);
+  assert.match(room[0]!.text, /^我私下回复你了。 \[打开私聊\]/);
 });
 
 test("Teams stops verifying a conversation when the team disables the pilot", async t => {
@@ -235,7 +254,8 @@ test("a card from a shared room leaves one note there, and a room that changed g
   assert.equal(f.hints.length, 1, "one note covers the turn");
   const { textFormat, text } = f.hints[0] as { textFormat: string; text: string };
   assert.equal(textFormat, "markdown");
-  assert.match(text, /^我把一张卡片发到了和你的私聊里，请在那里处理。 \[打开私聊\]\(https:/);
+  const card = `https://teams.microsoft.com/l/message/${encodeURIComponent(`19:${f.from.aadObjectId}_${f.botId}@unq.gbl.spaces`)}/message-1?`;
+  assert.ok(text.startsWith("有一项操作需要你批准，请在和我的私聊里处理卡片。 [打开卡片](" + card), text);
   assert.doesNotMatch(text, /报价/);
   delete f.state.noted;
   f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
@@ -248,7 +268,7 @@ test("a card from a shared room leaves one note there, and a room that changed g
   assert.equal(f.hints.length, 1);
 });
 
-test("when a room may no longer have the answer, only the person who asked is told, once and in private", async t => {
+test("when a room may no longer have the answer, the person who asked gets it in private and the room only learns that", async t => {
   const f = await fixture(t);
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
@@ -263,21 +283,95 @@ test("when a room may no longer have the answer, only the person who asked is to
   f.roster.push(guest);
   await answer();
   await answer("Second part");
-  assert.deepEqual(notes(), ["我无法确认原会话里只有你的同事，所以没有在那里回答。请在这里重新问我。"]);
+  const [first, second] = notes();
+  assert.match(first, /^我无法确认原会话里都有谁，所以在这里回答你。\n\n\[查看原会话\]\(https:\/\/teams\.microsoft\.com\/l\/message\/room\/root\?[^)]+\)\n\nSecret total: 42$/);
+  assert.equal(second, "Second part");
   assert.equal(f.posts[0]!.path, "/v3/conversations/direct/activities");
-  assert.equal(f.hints.length, 0, "the room gets nothing");
-
-  Object.assign(f.state, { noted: { card: true } });
-  await answer();
-  assert.match(notes()[1], /如果你刚批准了某项操作，它可能没有执行。$/);
+  assert.equal(f.hints.length, 1, "one line covers both parts");
+  assert.match((f.hints[0] as { text: string }).text, /^我私下回复你了。 \[打开私聊\]\(https:/);
+  assert.doesNotMatch(JSON.stringify(f.hints), /Secret|42|确认/);
 
   delete f.state.noted;
   Object.assign(f.id, { teamsFollow: "true" });
   await answer();
   delete (f.id as Record<string, unknown>).teamsFollow;
+  // The person may no longer use Waka in Teams: an access list, then no membership at all.
+  await db.insert(tables.teamsAccessEntry).values({ connectionId: f.id.teamsConnectionId, email: f.from.email, access: "block" });
+  await answer();
+  await db.delete(tables.teamsAccessEntry).where(eq(tables.teamsAccessEntry.connectionId, f.id.teamsConnectionId));
   await db.delete(tables.member).where(eq(tables.member.id, f.id.memberId));
   await answer();
-  assert.equal(f.posts.length, 2, "nobody waits after an unmentioned message, and a removed member gets nothing");
+  assert.deepEqual([f.posts.length, f.hints.length], [2, 1], "nobody waits after an unmentioned message, and someone without access gets nothing");
+});
+
+test("an external room learns once that a card or a failure went to the private chat, and nothing else", async t => {
+  const f = await fixture(t);
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = f.id.orgId;
+  Object.assign(f.id, { teamsExternalFingerprint: await f.addGuest() });
+  const request = { kind: "approval", prompt: "发送报价邮件？", options } as const;
+  await f.open("first", request);
+  await f.open("second", request);
+  assert.equal(f.posts.length, 2);
+  const text = () => f.hints.map(hint => (hint as { text: string }).text);
+  assert.equal(f.hints.length, 1);
+  assert.match(text()[0]!, /^我私下回复你了。 \[打开私聊\]\(https:\/\/teams\.microsoft\.com\/l\/chat\//);
+  assert.doesNotMatch(text()[0]!, /卡片|批准|报价/);
+
+  delete f.state.noted;
+  f.refuseDm();
+  await f.open("blocked", request);
+  assert.equal(f.hints.length, 2);
+  assert.match(text()[1]!, /^我有一条私下的回复给你。/);
+  assert.doesNotMatch(text()[1]!, /卡片|批准|报价/);
+
+  delete f.state.noted;
+  f.roster.pop();
+  await f.open("changed", request);
+  assert.equal(f.hints.length, 2, "nothing is posted once the audience is not the one that was admitted");
+});
+
+test("an internal room keeps the sign-in card for a team account when only the requester can finish it", async t => {
+  const f = await fixture(t);
+  const link = (extra: Partial<ConnectLink> = {}) => connectLinkUrl({ orgId: f.id.orgId, userId: f.id.userId, memberId: f.id.memberId,
+    callbackUrl: "https://example.test/callback", scope: "team", service: "linear", expiresAt: Date.now() + 60_000, ...extra })!;
+  const open = (id: string, url: string) => f.open(id, { kind: "sign-in", prompt: "Sign in", signIn: { url, instructions: "Open the link." } } as never);
+  const url = link();
+  await open("team", url);
+  assert.equal(f.posts.length, 0);
+  assert.equal(f.hints.length, 1, "the card itself is the answer, so no note points elsewhere");
+  const [card] = f.hints as { attachments: { content: { body: unknown; actions: unknown } }[] }[];
+  assert.deepEqual(texts(card!.attachments[0]!.content.body), ["这张卡片只供 Planner 使用。", "Open the link."]);
+  assert.deepEqual(card!.attachments[0]!.content.actions, [{ type: "Action.OpenUrl", title: "连接账号", url }]);
+  await f.settle("team");
+  assert.equal((f.hints[1] as { text: string }).text, "账号已连接", "the link leaves the room once it was used");
+  assert.ok(f.paths.at(-1)!.endsWith("/v3/conversations/room/activities/message-0"));
+
+  // These links do not always check who opens them, so the room only learns where the card is.
+  const cases: [string, string, () => Promise<unknown>][] = [
+    ["personal", link({ scope: "personal" }), async () => {}],
+    ["choose", link({ chooseScope: true }), async () => {}],
+    ["Teams only", link(), () => db.update(tables.user).set({ email: randomUUID() + "@teams.invalid" }).where(eq(tables.user.id, f.id.userId))],
+  ];
+  const { email } = f.from;
+  for (const [name, target, prepare] of cases) {
+    delete f.state.noted;
+    f.posts.length = f.hints.length = 0;
+    await prepare();
+    if (name === "Teams only") await db.insert(tables.account).values({ id: randomUUID(), userId: f.id.userId, providerId: "microsoft",
+      accountId: (f.id.teamsTenantId + ":" + f.id.teamsAadObjectId).toLowerCase() });
+    await open(name, target);
+    assert.equal(f.card().actions[0].url, target, name);
+    assert.equal(f.hints.length, 1, name);
+    assert.match((f.hints[0] as { text: string }).text, /^需要你先登录账号，请在和我的私聊里打开登录卡片。 \[打开卡片\]/, name);
+    assert.ok(!JSON.stringify(f.hints).includes("/connect/"), name);
+  }
+  await db.update(tables.user).set({ email }).where(eq(tables.user.id, f.id.userId));
+
+  // A guest who joined after the request must not see even this link.
+  f.posts.length = f.hints.length = 0;
+  f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
+  await open("guest", link());
+  assert.deepEqual([f.posts.length, f.hints.length], [1, 0]);
 });
 
 test("the note about a card and the note about a withheld answer use the person's language", async t => {
@@ -289,10 +383,10 @@ test("the note about a card and the note about a withheld answer use the person'
   const context = new ContextContainer();
   context.set(SessionKey, { sessionId: f.session.id, auth: f.session.auth });
   const expected = {
-    en: [/^I sent a card/, /^I could not confirm.*it may not have run\.$/], zh: [/^我把一张卡片/, /^我无法确认.*它可能没有执行。$/],
-    "pt-BR": [/^Enviei um cartão/, /^Não consegui confirmar.*pode não ter sido executada\.$/], de: [/^Ich habe/, /^Ich konnte nicht bestätigen.*nicht ausgeführt\.$/],
+    en: [/^I need your approval/, /^I could not confirm[\s\S]*Done$/, /^I replied to you privately/], zh: [/^有一项操作/, /^我无法确认[\s\S]*Done$/, /^我私下回复你了/],
+    "pt-BR": [/^Preciso da sua/, /^Não consegui confirmar[\s\S]*Done$/, /^Respondi a você/], de: [/^Ich brauche/, /^Ich konnte nicht bestätigen[\s\S]*Done$/, /^Ich habe Ihnen privat/],
   };
-  for (const [locale, [card, withheld]] of Object.entries(expected)) {
+  for (const [locale, [card, withheld, room]] of Object.entries(expected)) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.id.userId));
     delete f.state.noted;
     f.posts.length = f.hints.length = 0;
@@ -303,6 +397,7 @@ test("the note about a card and the note about a withheld answer use the person'
       { type: "content.completed", data: { kind: "text", phase: "reply", value: "Done" } }, { ...f.ctx.channel, view: emptySessionView() }));
     f.roster.pop();
     assert.match(JSON.parse(f.posts[1]!.body).text, withheld!, locale);
+    assert.match((f.hints[1] as { text: string }).text, room!, locale);
   }
 });
 
@@ -333,9 +428,11 @@ test("each question in a group chat gets its own notes once, although only the f
       f.roster.pop();
     });
     const notes = f.posts.slice(2).map(post => JSON.parse(post.body).text);
-    assert.equal(notes.length, 1, "one private note covers both parts: " + anchor);
-    assert.match(notes[0], /如果你刚批准了某项操作，它可能没有执行。$/);
-    assert.equal(f.hints.length, 1, "the room gets no answer");
+    assert.equal(notes.length, 2, anchor);
+    assert.match(notes[0], /First part$/);
+    assert.equal(notes[1], "Second part");
+    assert.equal(f.hints.length, 2, "the room gets one line for both parts, not the answer");
+    assert.doesNotMatch(JSON.stringify(f.hints), /First part|Second part/);
   }
 });
 
@@ -372,8 +469,40 @@ test("Teams delivers privately, binds the exact sender, message, session and bat
   assert.equal(f.responses[0]?.auth.attributes.batchSelection, "2");
   await f.settle("items");
   assert.equal(f.posts[1]?.path, "/v3/conversations/direct/activities/message-1");
+  const settled = JSON.parse(f.posts[1]!.body).attachments[0].content;
+  assert.deepEqual(settled.actions.map((action: { title: string }) => action.title), ["View conversation"]);
+  await f.incoming({ replyToId: "message-1", value });
   await f.incoming({ replyToId: "message-1", value });
   assert.equal(f.responses.length, 1);
+  assert.deepEqual(f.posts.slice(2).map(post => [post.path, JSON.parse(post.body).text]),
+    [["/v3/conversations/direct/activities", "This card was already handled or has expired. If you still need it, ask me again."]], "said once per card");
+});
+
+test("a card without a link to its conversation still arrives", async t => {
+  const f = await fixture(t);
+  Object.assign(f.id, { teamsReplyToId: "" });
+  await f.open("bare", { kind: "approval", prompt: "Send email?", options });
+  assert.deepEqual(f.card().actions.map((action: { title: string }) => action.title), ["Approve", "Deny"]);
+});
+
+test("a private message that brings back a card is also answered, unless the card belongs to that chat", async t => {
+  const f = await fixture(t);
+  f.refuseDm();
+  await f.open("room", { kind: "approval", prompt: "from the room", options });
+  assert.ok(await f.incoming({ text: "What is on my calendar?" }), "the question itself is not lost");
+  assert.match(f.posts[0]!.body, /from the room/);
+  await f.settle("room");
+
+  Object.assign(f.id, { teamsConversationId: f.dm, teamsConversationType: "personal", teamsReplyToId: "" });
+  Object.assign(f.state, { conversationId: f.dm, conversationType: "personal", replyToActivityId: null });
+  f.ctx.channel = f.adapter.createAdapterContext({ state: f.state });
+  f.failDirect();
+  await assert.rejects(f.open("own", { kind: "approval", prompt: "from this chat", options }));
+  f.posts.length = 0;
+  assert.equal(await f.incoming({ text: "What is on my calendar?" }), undefined);
+  assert.match(f.posts[0]!.body, /from this chat/);
+  assert.equal(JSON.parse(f.posts[1]!.body).text, "这条消息只用来取回卡片。请先处理卡片，然后再发一次你的请求。");
+  assert.equal(f.posts.length, 2);
 });
 
 test("a later group chat message with its own reply anchor keeps its card on record for a typed answer", async t => {
@@ -590,8 +719,8 @@ test("Teams keeps the reviewed content and names who decided", async t => {
   await f.settle("named");
   const card = JSON.parse(f.posts[1]!.body).attachments[0].content;
   assert.deepEqual(texts(card.body), ["Send an email?", "To: ana@example.test", "Approved by Planner"]);
-  assert.equal(card.actions, undefined);
+  assert.deepEqual(card.actions.map((action: { type: string; title: string }) => [action.type, action.title]), [["Action.OpenUrl", "View conversation"]]);
   await f.open("plain", request);
   await f.settle("plain");
-  assert.equal(JSON.parse(f.posts[3]!.body).text, "Approved by Planner");
+  assert.deepEqual(texts(JSON.parse(f.posts[3]!.body).attachments[0].content.body), ["Approved by Planner"]);
 });

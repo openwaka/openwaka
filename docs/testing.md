@@ -420,7 +420,7 @@ A fake model is a function from the prompt to a streamed response, so a test can
 
 ### Writing a spec
 
-A spec is `scripts/e2e/specs/<name>.spec.mjs`; the runner imports every `*.spec.mjs` and runs tests in registration order. Tests share one stack, so each creates its own data and does not depend on order.
+A spec is `scripts/e2e/specs/<name>.spec.mjs`; the runner imports every `*.spec.mjs` and runs tests in registration order. Tests share one stack, so each creates its own data and does not depend on order. The runner deletes the automations of earlier tests before each test, so a scheduler tick starts only its own.
 
 ```js
 import { test } from "../harness.mjs";

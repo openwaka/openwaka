@@ -53,7 +53,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 ## Limits and boundaries
 
 - After removal, exit or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
-- If you received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, not the email or sign-in ID, only to stop repeat claims.
+- To stop repeat starter credits, Waka keeps an irreversible marker, never the original, of each email, sign-in, Slack workspace, Teams organization or chat account that earned them, even after you remove it.
 - Public Slack channel history may appear in other internal chats or scheduled reports. Private and shared channel history stays there or in your DM. It never grants approval.
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also for help, permission or admin-contact questions.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources and read or update team memory.
@@ -64,7 +64,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Disconnecting or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.
 - Sole admins with other console members must promote another admin or delete the team first.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (even cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, retry later. Confirmed deletion cancels open checkouts and unpaid top-up invoices.
-- Waka can’t erase messages sent to Slack, WhatsApp, Telegram or iMessage, or external telemetry.
+- Waka can’t erase messages sent to chat apps, or external telemetry.
 - Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. In the [pilot](use-websites.md), website sign-ins are kept only if you choose.
 
 ## Common misconceptions

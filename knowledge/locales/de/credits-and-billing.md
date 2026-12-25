@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: f1d3cf291324
+source: 41e0302ddc80
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterha
 - Weitere 2,50 US-Dollar, sobald ein Mitglied eine Chat-App verknüpft (WhatsApp, Telegram oder iMessage).
 - Weitere 10 US-Dollar, sobald ein zweites Mitglied dem Team beitritt oder das Team einen kostenpflichtigen Tarif bucht.
 
-Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freigeschalteter Schritt bleibt erhalten, auch wenn Sie Slack oder die Chat-App später trennen oder das Mitglied das Team verlässt. Die Einrichtungsseite zeigt, was jeder Schritt freischaltet, und die Seite Abrechnung die noch offenen Schritte. Ihre Installation kann die Beträge ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
+Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freigeschalteter Schritt bleibt erhalten, auch wenn Sie Slack oder die Chat-App später trennen oder das Mitglied das Team verlässt. Jeder Slack-Workspace, jede Microsoft-Teams-Organisation und jedes Chat-Konto schaltet den jeweiligen Schritt nur einmal frei. Verbinden Sie dasselbe später mit einem anderen Team, gibt es dort kein weiteres Guthaben dafür. Die Einrichtungsseite zeigt, was jeder Schritt freischaltet, und die Seite Abrechnung die noch offenen Schritte. Ihre Installation kann die Beträge ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
 
 ## Verfügbarkeit und Voraussetzungen
 

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { createReminder, db, ensureChat, tables, webThreadId } from "@waka/db";
+import { createReminder, db, ensureChat, QUIET_TASK_PREFIX, tables, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { describeInstant } from "@waka/db/reminder-schedule";
 import { eq } from "drizzle-orm";
 import { emptySessionView } from "eve/events";
 
@@ -172,6 +173,13 @@ test("Send again reviews one saved run and its current destination without rerun
 
   const last = await scheduledToolsContext(f, "CPUBLIC");
   const ids = last.ctx.session.auth.current.attributes as Record<string, string>;
+  failure = "";
+  const delivered = await scheduledToolsContext(f, "CPUBLIC");
+  const sentSegment = String(Reflect.get(delivered.ctx.session.auth.current.attributes, "scheduledSegmentId"));
+  await send(delivered.ctx, sentSegment);
+  assert.equal(posts.pop(), "CPUBLIC");
+  const receipt = await db.query.message.findFirst({ where: { id: sentSegment }, columns: { parts: true } });
+  assert.equal(Reflect.get((receipt!.parts as object[])[0]!, "toolCallId"), "1.1", "replies and emoji name the post's timestamp");
   failure = "refusal";
   await send(last.ctx, ids.scheduledSegmentId);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, admin));
@@ -180,6 +188,33 @@ test("Send again reviews one saved run and its current destination without rerun
   failure = "";
   assert.equal((await resendResult(other, last.task.id, ids.scheduledOccurrenceId)).ok, false);
   assert.deepEqual(posts, ["CNEW", "CPUBLIC"], "only the notice was posted before the creator left");
+});
+
+test("the task list says that a task was asked about or runs weekly, and Status active brings its schedule back", async t => {
+  const { f, add, ctx } = await setup(t);
+  const DAY = 86_400_000;
+  await add("Plain", { platform: "slack" });
+  const [asked, weekly] = [await add("Asked", { platform: "slack" }), await add("Weekly", { platform: "slack" })];
+  const long = new Date(Date.now() - 60 * DAY);
+  await db.update(tables.reminder).set({ updatedAt: long }).where(eq(tables.reminder.organizationId, f.orgId));
+  for (const [task, days] of [[asked, 1], [weekly, 20]] as const) {
+    await db.insert(tables.chatStateCache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: task.id, value: new Date(Date.now() - days * DAY).toISOString() });
+  }
+  const lastRun = new Date(weekly.nextRunAt!.getTime() - 2 * DAY);
+  await db.insert(tables.reminderOccurrence).values({ reminderId: weekly.id, scheduledAt: lastRun, status: "pending" });
+  const tools = await evaluate(ctx);
+  const list = async () => Object.fromEntries((await tools.list_scheduled_tasks.execute({}, ctx)).tasks
+    .map((task: { title: string; nextRunAt: string; stillNeeded?: string }) => [task.title, task]));
+  const before = await list();
+  assert.ok(!("stillNeeded" in before.Plain));
+  assert.match(before.Asked.stillNeeded, /creator was asked .* Without an answer it runs once a week from .* Status active keeps the schedule/);
+  assert.equal(before.Asked.nextRunAt, before.Plain.nextRunAt);
+  assert.match(before.Weekly.stillNeeded, /^Runs once a week for now .* Status active brings the schedule back/);
+  assert.equal(before.Weekly.nextRunAt, describeInstant(new Date(lastRun.getTime() + 7 * DAY), "UTC"));
+  await approvalCard(tools.update_scheduled_task, { id: weekly.id, status: "active", language: "en" }, ctx).execute();
+  const after = await list();
+  assert.ok(!("stillNeeded" in after.Weekly));
+  assert.equal(after.Weekly.nextRunAt, before.Plain.nextRunAt);
 });
 
 test("a task that changed after the card does not run", async t => {

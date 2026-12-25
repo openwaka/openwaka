@@ -3,7 +3,7 @@ import { inArray, sql } from "drizzle-orm";
 // Test-only helpers. Do not export from index.ts.
 import { randomUUID } from "node:crypto";
 
-import { ensureChat, jobPrefix, webThreadId, type ChatPlatform, type ChatType } from "./chat";
+import { ensureChat, isJobId, jobPrefix, webThreadId, type ChatPlatform, type ChatType } from "./chat";
 import { db } from "./client";
 
 /** Create a real organization for the business tables that reference it. */
@@ -44,15 +44,15 @@ export async function makeTestMember(organizationId: string, userId: string): Pr
   await db.insert(tables.member).values({ id: `m-${organizationId}-${userId}`, organizationId, userId, role: "member" }).onConflictDoNothing();
 }
 
-/** Fill every place that knows a web conversation: the member's own chat, or with `jobId` the one about a job. `text` tells two apart. */
-export async function seedWebConversation(organizationId: string, memberId: string, jobId?: string, text = "hello") {
-  const threadId = webThreadId(memberId, jobId), expiresAt = new Date(Date.now() + 3_600_000), keyPrefix = "web", id = randomUUID();
+/** Fill every place that knows a web conversation: the member's own chat, or with `about` the one about that job or goal. `text` tells two apart. */
+export async function seedWebConversation(organizationId: string, memberId: string, about?: string, text = "hello") {
+  const threadId = webThreadId(memberId, about), expiresAt = new Date(Date.now() + 3_600_000), keyPrefix = "web", id = randomUUID();
   const chat = await ensureChat({ organizationId, platform: "web", channelId: threadId, threadRootId: memberId, chatType: "p2p" });
   await db.insert(tables.message).values({ id, turnId: id, organizationId, chatId: chat.id, role: "user", parts: [] });
   await db.insert(tables.chatStateCache).values([
     ...["active:" + threadId, `uploads:m1:${threadId}`, `answered:i1:${threadId}`, `sign-in-settled:m1:${threadId}`, `receipt:${threadId}:m1`]
       .map((cacheKey) => ({ keyPrefix, cacheKey, value: JSON.stringify(text) })),
-    ...(jobId ? [{ keyPrefix: jobPrefix(memberId), cacheKey: jobId, value: JSON.stringify({ title: text }) }] : []),
+    ...(isJobId(about) ? [{ keyPrefix: jobPrefix(memberId), cacheKey: about, value: JSON.stringify({ title: text }) }] : []),
   ]);
   await db.insert(tables.chatStateLists).values({ keyPrefix, listKey: "msg-history:" + threadId, value: text, expiresAt });
   await db.insert(tables.chatStateLocks).values({ keyPrefix, threadId, token: text, expiresAt });
@@ -62,12 +62,12 @@ export async function seedWebConversation(organizationId: string, memberId: stri
 }
 
 /** Where a web conversation still is, with what it says there. */
-export async function webConversation(memberId: string, jobId?: string): Promise<string[]> {
-  const threadId = webThreadId(memberId, jobId), like = `%${threadId}%`;
+export async function webConversation(memberId: string, about?: string): Promise<string[]> {
+  const threadId = webThreadId(memberId, about), like = `%${threadId}%`;
   const rows = await db.execute<{ found: string }>(sql`
     SELECT 'chat' AS found FROM chat WHERE "channelId" = ${threadId}
     UNION ALL SELECT split_part(cache_key, ':', 1) || ' ' || value FROM chat_state_cache WHERE cache_key LIKE ${like}
-    UNION ALL SELECT 'record ' || value FROM chat_state_cache WHERE key_prefix = ${jobPrefix(memberId)} AND cache_key = ${jobId ?? ""}
+    UNION ALL SELECT 'record ' || value FROM chat_state_cache WHERE key_prefix = ${jobPrefix(memberId)} AND cache_key = ${about ?? ""}
     UNION ALL SELECT 'history ' || value FROM chat_state_lists WHERE list_key LIKE ${like}
     UNION ALL SELECT 'lock ' || token FROM chat_state_locks WHERE thread_id = ${threadId}
     UNION ALL SELECT 'queue ' || value FROM chat_state_queues WHERE thread_id = ${threadId}

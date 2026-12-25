@@ -81,7 +81,7 @@ export function NativeSignInView() {
       <div className="flex flex-col gap-6">
         <AuthTitle>{t("nativeSignInTitle")}</AuthTitle>
         <p className="text-sm text-muted-foreground">{t("nativeSignInBody")}</p>
-        <div className="flex items-center gap-3 rounded-xl border p-3.5">
+        <div className="flex items-center gap-3 rounded-xl border p-3">
           <PersonAvatar id={id} label={name || visibleEmail(email)} className="size-9 text-sm" />
           <div className="min-w-0 text-sm">
             <p className="truncate font-medium">{name || visibleEmail(email)}</p>

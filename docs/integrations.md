@@ -80,6 +80,8 @@ A service can have several accounts (for example two shops). Each has an account
 
 An account is **active** when it can run actions, **reconnecting** while a sign-in is in progress (an attempt is abandoned after one hour), and **expired** when the service rejected the sign-in or the attempt did not finish. An expired account is reconnected from the console; the account name and scope are kept.
 
+In a [shared web goal](security.md#shared-web-goals) a colleague can use only team accounts. The owner's first interactive use of a personal account asks for consent and warns that everyone in the conversation can see the result. The owner's next message after a change to the group asks again. Automatic checks keep using the [accounts approved for the goal](scheduled-tasks.md#goals).
+
 ### Connecting an account
 
 The service page offers the sign-in modes the service supports:
@@ -184,6 +186,7 @@ The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[servic
 
 - With no override, [the default](../apps/web/agent/lib/connector-approval.ts) considers the actual inputs. Adding attendees or enabling notifications can turn a calendar update into a request for approval.
 - **Ask** requires an interactive approval even for a read. **Auto** permits a single action without a prompt, including in scheduled runs. The first personal action in an internal Slack thread still needs consent. **Off** blocks it everywhere. Both approval and execution check the current policy, using the canonical action ID first. Batch review remains mandatory and a disabled item blocks the whole batch.
+- A person can ask to approve one action first. The model then sets `askFirst` on `connector_execute_action`, and the card opens even if the tool would run directly. The flag is not sent to the provider and changes no setting. A card that opens only for this reason does not offer **Always approve this tool**. A scheduled run refuses the action. Custom APIs and MCP tools have no such flag.
 - Tool settings never grant access to an account, extend upstream permissions or enable an external channel. In verified internal chats a manager can approve [a single action and future uses](channels.md#chat-sdk-controls-in-the-pinned-adapters) or request a separate change. Each change card lists the account, scope and previous and requested settings. Execution checks the exact approved changes, grant, audience and current management rights again.
 
 ### How the agent uses connectors

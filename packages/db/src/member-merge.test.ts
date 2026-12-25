@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import cuid from "cuid";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { db, transaction } from "./client";
 import { copyMemberFiles, mergeMember } from "./member-merge";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryObjectStore, seedWebConversation, webConversation } from "./testing";
+import { chatParticipant, member } from "./schema";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, MemoryObjectStore, seedWebConversation, webConversation } from "./testing";
 
 after(async () => { await db.$client.end(); });
 
@@ -17,7 +18,7 @@ test("every reference to a user or membership is merged or has a reason not to b
     WHERE c.contype = 'f' AND c.confrelid IN ('"user"'::regclass, 'member'::regclass)
   `, "objects");
   // mergeMember moves these.
-  const merged = ["browser_sign_in.organizationId", "browser_sign_in.userId", "connection.connectedByUserId", "connection.ownerMemberId", "connection_member_access.grantedByUserId", "connection_member_access.memberId",
+  const merged = ["chat_participant.addedByUserId", "chat_participant.memberId", "browser_sign_in.organizationId", "browser_sign_in.userId", "connection.connectedByUserId", "connection.ownerMemberId", "connection_member_access.grantedByUserId", "connection_member_access.memberId",
     "custom_api.createdByUserId", "doc.createdByUserId", "doc_member_access.grantedByUserId", "doc_member_access.memberId", "doc_version.createdByUserId", "doc_version_source.memberId", "event_handler.createdByUserId", "event_source.createdByUserId", "event_source.ownerMemberId",
     "mcp_server.createdByUserId", "member.userId", "message.createdByUserId", "reminder.createdByUserId", "reminder_occurrence.triggeredByUserId", "skill_submission.createdByUserId"];
   // A Teams-only account that never signed in has none of these: they need a session, an admin or a linked phone.
@@ -27,20 +28,20 @@ test("every reference to a user or membership is merged or has a reason not to b
     "Move the new reference in mergeMember, or list it here as absent with the reason");
 });
 
-test("merging moves the conversations about jobs, and the target keeps its own about the same task", async () => {
+test("merging moves the conversations about jobs and goals, and the target keeps its own about the same task", async () => {
   const orgId = await makeTestOrg();
   const [from, to] = [await makeTestUser(), await makeTestUser()].map(userId => ({ userId, memberId: `m-${orgId}-${userId}` }));
-  const [moved, shared, own] = [cuid(), cuid(), cuid()];
+  const [moved, shared, own, goal] = [cuid(), cuid(), cuid(), "goal-" + cuid()];
   try {
     for (const { userId } of [from, to]) await makeTestMember(orgId, userId);
-    for (const jobId of [moved, shared]) await seedWebConversation(orgId, from.memberId, jobId, "from Teams");
-    for (const jobId of [shared, own]) await seedWebConversation(orgId, to.memberId, jobId, "from the web");
-    const [incoming, kept] = [await webConversation(from.memberId, moved), await webConversation(to.memberId, shared)];
+    for (const id of [moved, shared, goal]) await seedWebConversation(orgId, from.memberId, id, "from Teams");
+    for (const id of [shared, own]) await seedWebConversation(orgId, to.memberId, id, "from the web");
+    const [incoming, plan, kept] = [await webConversation(from.memberId, moved), await webConversation(from.memberId, goal), await webConversation(to.memberId, shared)];
     await transaction(tx => mergeMember(tx, { organizationId: orgId, from, to }));
-    assert.deepEqual(await webConversation(to.memberId, moved), incoming);
+    assert.deepEqual([await webConversation(to.memberId, moved), await webConversation(to.memberId, goal)], [incoming, plan]);
     assert.deepEqual([await webConversation(to.memberId, shared), await webConversation(to.memberId, own)], [kept, kept]);
     // The row with its charges and runs stays, as for any chat that both have.
-    assert.deepEqual([await webConversation(from.memberId, moved), await webConversation(from.memberId, shared)], [[], ["chat"]]);
+    assert.deepEqual([await webConversation(from.memberId, moved), await webConversation(from.memberId, goal), await webConversation(from.memberId, shared)], [[], [], ["chat"]]);
   } finally {
     await dropTestOrgs([orgId]);
     await dropTestUsers([from.userId, to.userId]);
@@ -65,4 +66,30 @@ test("copying personal files keeps both versions, can be repeated and leaves lat
     "new/same.txt": "same", "new/notes.txt": "new notes", "new/from-teams/notes.txt": "earlier notes",
     "new/from-teams/from-teams/notes.txt": "old notes", "old/same.txt": "written meanwhile",
   });
+});
+
+test("chat participants follow a merge once, lose access on removal and cascade with the team", async (t) => {
+  const organizationId = await makeTestOrg();
+  const users = await Promise.all([makeTestUser(), makeTestUser(), makeTestUser()]);
+  t.after(async () => { await dropTestOrgs([organizationId]); await dropTestUsers(users); });
+  const [from, to, other] = await Promise.all(users.map(async userId => {
+    await makeTestMember(organizationId, userId);
+    return { userId, memberId: `m-${organizationId}-${userId}` };
+  }));
+  const [a, b] = await Promise.all([makeTestSession({ organizationId }), makeTestSession({ organizationId })]);
+  const grant = { organizationId, addedByUserId: from.userId, memberId: from.memberId };
+  await db.insert(chatParticipant).values([
+    { ...grant, chatId: a.id }, { ...grant, chatId: b.id }, { ...grant, chatId: b.id, memberId: to.memberId },
+    { ...grant, chatId: a.id, memberId: other.memberId },
+  ]);
+  const rows = () => db.select().from(chatParticipant).where(eq(chatParticipant.organizationId, organizationId));
+  await transaction(tx => mergeMember(tx, { organizationId, from, to }));
+  assert.deepEqual((await rows()).map(r => r.memberId).sort(), [other.memberId, to.memberId, to.memberId].sort());
+  assert.ok((await rows()).every(r => r.addedByUserId === to.userId));
+  await db.delete(member).where(eq(member.id, to.memberId));
+  assert.deepEqual((await rows()).map(r => r.memberId), [other.memberId]);
+  await dropTestUsers([to.userId]);
+  assert.equal((await rows())[0].addedByUserId, null);
+  await dropTestOrgs([organizationId]);
+  assert.deepEqual(await rows(), []);
 });

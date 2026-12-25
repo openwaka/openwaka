@@ -36,7 +36,7 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
     network: {
       [`GET ${SERVER}/eve/v1/web/requests`]: { body: { items: [] } },
       [`GET ${SERVER}/eve/v1/web*`]: ({ url }: Request) => ({ body: {
-        messages: place(new URL(url).searchParams.get("job")).map(({ id, role, text, files = [] }) => ({ id, role, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })),
+        messages: place(new URL(url).searchParams.get("conversation")).map(({ id, role, text, files = [] }) => ({ id, role, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })),
         pending: [], handled,
       } }),
       [`POST ${SERVER}/eve/v1/web`]: (request: Request) => {
@@ -417,7 +417,7 @@ test("goes on with a job in a conversation of its own, which also holds what its
   let opened = false;
   const app = await openHome({
     ...server.network,
-    [`GET ${SERVER}/eve/v1/web*`]: (request: Request) => { opened ||= request.url.includes("job=stock"); return read(request); },
+    [`GET ${SERVER}/eve/v1/web*`]: (request: Request) => { opened ||= request.url.includes("conversation=stock"); return read(request); },
     [`GET ${ORG}/jobs`]: () => jobs([{ ...stock, state: opened ? "idle" : "ready" }]),
     [`GET ${ORG}/jobs/stock`]: { body: { ...stock, results: [{ id: "run", at: "2026-12-20T08:00:00Z", status: "success", text: "Nothing runs out today.", files: [] }] } satisfies JobDetail },
   });

@@ -12,7 +12,7 @@ import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { GET } from "../../app/api/orgs/[orgId]/billing/usage/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { type UsageBreakdown, readRunway, readSpendSummary, readUsageBreakdown } from "./billing-usage";
+import { type UsageBreakdown, readRunway, readUsageBreakdown, readWorkSummary } from "./billing-usage";
 
 after(() => db.$client.end());
 
@@ -237,15 +237,6 @@ test("models, active days, recent activity and working hours, without other memb
   assert.doesNotMatch(json, /SECRET/);
   for (const id of [benPrivate, benWeb, benSlack, `m-${orgId}-${ben}`]) assert.ok(!json.includes(id));
 
-  // What a credit alert tells every admin: only what was spent since credits were last added, and no personal task's title.
-  assert.equal(await readSpendSummary(orgId, now), null);
-  await db.insert(tables.creditGrant).values(["2026-06-01T00:00:00Z", "2026-07-14T12:00:00Z"].map(at => (
-    { id: randomUUID(), organizationId: orgId, source: "manual" as const, amountMicros: BigInt(1), remainingMicros: BigInt(1), createdAt: new Date(at) })));
-  const summary = await readSpendSummary(orgId, now);
-  assert.deepEqual([summary!.requests, summary!.scheduledRuns], [3, 2]);
-  assert.deepEqual(summary!.tasks.map(row => [row.title, row.totalMicros, row.count]).sort(), [[null, "100", 1], ["Weekly report", "100", 1]]);
-  assert.deepEqual(summary!.members.map(row => [row.totalMicros, row.count]), [["300", 3], ["200", 2]]);
-
   // The same admin's own usage, and the hour each run started for them.
   const own = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now, self: true });
   assert.ok(own.scope === "self" && own.whenYouWork);
@@ -294,6 +285,26 @@ test("models, active days, recent activity and working hours, without other memb
   const { recentActivity } = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
   assert.equal(recentActivity.length, 30);
   assert.deepEqual(recentActivity.map(row => row.at), recentActivity.map(row => row.at).sort().reverse());
+
+  // A credit alert tells admins what was done since credits were last added. An automation's owner did not send a request.
+  assert.equal(await readWorkSummary(orgId, now), null);
+  const added = (at: string) => db.insert(tables.creditGrant).values(
+    { id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1), remainingMicros: BigInt(1), createdAt: new Date(at) });
+  await added("2026-06-01T00:00:00Z");
+  await added("2026-07-14T12:00:00Z");
+  const cam = randomUUID();
+  t.after(() => dropTestUsers([cam]));
+  await makeTestUser(cam);
+  await makeTestMember(orgId, cam);
+  await run(await web(cam), cam, "2026-07-15T14:00:00Z", { reminderId: await task(cam, benWeb, "SECRET digest", "personal") });
+  // One published before, one since, and a site that never built.
+  const docs = await db.insert(tables.doc).values([1, 2, 3].map(() => ({ organizationId: orgId, title: "SECRET plan" }))).returning();
+  await db.insert(tables.docVersion).values([["2026-07-14T11:00:00Z", 1], ["2026-07-15T11:00:00Z", 1], ["2026-07-15T12:00:00Z", 2]].map(([at, number], i) => (
+    { docId: docs[Math.min(i, 1)].id, number: Number(number), size: 1, sha256: "", sourceSha256: "", createdAt: new Date(at) })));
+  assert.deepEqual(await readWorkSummary(orgId, now), { requests: 35, people: 2, docs: 1, automationRuns: 4 });
+  // Too little to mention.
+  await added("2026-07-15T17:55:00Z");
+  assert.equal(await readWorkSummary(orgId, now), null);
 });
 
 test("event run charges count as automation runs under their handler, with the same privacy as scheduled tasks", async t => {
@@ -380,13 +391,12 @@ test("event run charges count as automation runs under their handler, with the s
   assert.deepEqual(tasks(inRoom), [[null, "Private automations", "personal", "200", 1]]);
   assert.ok(!JSON.stringify(inRoom).includes(mail.id));
 
-  const summary = await readSpendSummary(orgId);
-  assert.deepEqual([summary!.requests, summary!.scheduledRuns], [1, 4]);
-  assert.deepEqual(summary!.tasks.map(row => [row.title, row.totalMicros, row.count]), [["New lead alert", "800", 2], [null, "200", 1], ["Win back customers", "100", 1]]);
+  for (let i = 0; i < 5; i++) await run(leads, 1);
+  assert.deepEqual(await readWorkSummary(orgId), { requests: 1, people: 1, docs: 0, automationRuns: 9 });
 
   // Deleting a handler keeps its charges in the team's total, under the chat they were recorded in.
   await db.delete(tables.eventHandler).where(eq(tables.eventHandler.id, leads.id));
   const after = await readUsageBreakdown(actor(ana, "admin"), "7d", null);
-  assert.equal(after.totals.totalMicros, "1150");
+  assert.equal(after.totals.totalMicros, "1160");
   assert.equal(after.scheduledRuns, 2);
 });

@@ -22,10 +22,12 @@ import {
   parseChatSignIn,
   parseChatPromptOptions,
   promptAnswers,
+  promptInteraction,
   resolveChatMessagePrompt,
   scheduledReply,
   splitLeadingSkillCommand,
   usageLimitText,
+  withAsides,
   withoutNarration,
   withoutPromptAnswers,
   COMMENT_HEADING,
@@ -48,6 +50,9 @@ it("retries only a conflict while the same Stop target is current", async () => 
     return new Response(null, { status: urls.length === 1 ? 409 : 202 });
   }));
   assert.deepEqual(urls, Array(2).fill("/eve/v1/web?messageId=first"));
+  const id = "goal-" + "a".repeat(32);
+  assert.ok(await stopWebSend("second", () => true, async url => { urls.push(String(url)); return new Response(null, { status: 202 }); }, id));
+  assert.equal(urls.at(-1), `/eve/v1/web?messageId=second&conversation=${id}`, "stopping in a goal stops only that goal");
   let attempts = 0;
   assert.equal(await stopWebSend("old", () => attempts === 0, async () => {
     attempts++;
@@ -770,3 +775,35 @@ it("a message settles a scheduled card without a click", () => {
   }
 });
 
+it("keeps a card open under the words of someone who cannot answer it", () => {
+  const card = { id: "card", role: "assistant", text: "Send this email?\n\n1. Approve\n2. Deny\n\n" + promptAnswers("mail", ["approve", "deny"]) };
+  const colleague = { id: "theirs", role: "user", text: "Approve", aside: true };
+  const resolve = (...messages: { id: string; role: string; text: string; aside?: boolean }[]) =>
+    resolveChatMessagePrompt({ messages, index: 0, busy: false, waiting: false, promptHistory: {} });
+  assert.deepEqual([resolve(card, colleague)?.disabled, resolve(card, colleague)?.selectedLabel], [false, null]);
+  assert.deepEqual([resolve(card, { ...colleague, aside: false })?.disabled, resolve(card, { ...colleague, aside: false })?.selectedLabel], [true, "Approve"]);
+  // The owner's own words count, whoever wrote in between.
+  assert.equal(resolve(card, colleague, { id: "mine", role: "user", text: "2" })?.selectedLabel, "Deny");
+});
+
+it("takes a colleague's words as the answer only to what a check asks", () => {
+  const colleague = { id: "theirs", role: "user", text: "Saturday", colleague: true };
+  const asked = (id: string, options: string[]) => ({
+    id, role: "assistant", colleague: false,
+    text: `Which day?\n\n${options.map((option, i) => `${i + 1}. ${option}`).join("\n")}\n\n` + promptAnswers("day", options),
+  });
+  const aside = (...messages: Parameters<typeof withAsides>[0]) => withAsides(messages).map((message) => message.aside);
+  const days = ["Friday", "Saturday"], decide = ["Approve", "Deny"];
+  assert.deepEqual(aside(asked("reply::check:1", days), colleague), [false, false]);
+  assert.deepEqual(aside(asked("reply::check:1", decide), colleague), [false, true], "an approval waits for the owner");
+  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, true], "so does what Waka asks the owner in their own turn");
+  assert.deepEqual(aside(asked("reply::check:1", days), colleague, asked("reply::check:2", decide), colleague), [false, false, false, true]);
+});
+
+it("names the request a prompt asks about, on every kind of card", () => {
+  const plain = parseChatPromptOptions("Send this email?\n\n1. Approve\n2. Deny\n\n" + promptAnswers("mail", ["approve", "deny"]));
+  assert.equal(promptInteraction(plain!), "mail");
+  // The channel writes the request of a batch card only into the card's own marker, after the session.
+  const batch = parseChatPromptOptions("<!--waka-batch:session-1.request-2-->\nSend 2 emails?\n- A\n- B\n\n1. Approve\n2. Deny");
+  assert.equal(promptInteraction(batch!), "request-2");
+});

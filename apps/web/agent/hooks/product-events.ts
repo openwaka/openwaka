@@ -13,6 +13,9 @@ import { turnTiming } from "../lib/turn-timing";
 const openedAt = new Map<string, number>();
 const enabled = () => !!analyticsConfig(process.env.POSTHOG_KEY, process.env.POSTHOG_HOST);
 
+const approvalKind = (request: { kind: string; prompt: string }, tool: string | undefined) =>
+  batchRows(request.prompt)?.rows.length ? "batch" : request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : tool === "goal" ? "goal" : "action";
+
 export default defineHook({
   events: {
     "turn.settled"({ data }, ctx) {
@@ -53,9 +56,8 @@ export default defineHook({
       openedAt.set(openedKey, ctx.now.getTime());
       const rows = batchRows(data.request.prompt)?.rows.length;
       const tool = "callId" in data.subject ? call(ctx.view, data.subject.callId)?.name : undefined;
-      const approval_kind = rows ? "batch" : data.request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : "action";
       captureProductEvent("waka_approval_requested", agentActor(caller, ctx.session.id + ":" + data.interactionId, ctx.now), {
-        ...agentDimensions(caller), approval_kind, batch_size: rows,
+        ...agentDimensions(caller), approval_kind: approvalKind(data.request, tool), batch_size: rows,
       });
     },
     async "interaction.settled"({ data }, ctx) {
@@ -82,7 +84,7 @@ export default defineHook({
       const choice = request.kind === "budget" && caller?.attributes.scheduledOccurrenceId && data.response?.text;
       const decision = choice ? scheduledDecision(choice) : data.outcome;
       captureProductEvent("waka_approval_resolved", actor, {
-        ...agentDimensions(caller), decision, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
+        ...agentDimensions(caller), approval_kind: approvalKind(request, settled?.call?.name), decision, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
         selected_count: rows && data.outcome === "declined" ? 0 : count,
         replaced: data.outcome === "withdrawn" ? data.reason === "superseded-by-message" : undefined,
       });

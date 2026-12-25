@@ -6,6 +6,7 @@
   "ScheduledTasks": {
     "firstRun": "Primeira execução {time}",
     "privateWeb": "Conversa privada com o Waka no Chat na web",
+    "mainWeb": "Conversa principal com o Waka no Chat na web",
     "privateChat": "Conversa privada com o Waka no {app}",
     "thread": "tópico original",
     "current": "neste tópico",
@@ -586,7 +587,7 @@
         },
         {
           "q": "Quais arquivos a Waka consegue processar?",
-          "a": "Envie imagens, PDFs e outros arquivos pelo navegador, Slack, Telegram ou WhatsApp. No navegador, cada mensagem aceita até 10 arquivos de até 25 MB cada. Para transcrever um áudio, envie uma mensagem de voz em um dos apps."
+          "a": "Envie imagens, PDFs e outros arquivos pelo navegador, Slack, Telegram ou WhatsApp. No navegador, cada mensagem aceita até 10 arquivos de até 100 MB cada. Para transcrever um áudio, envie uma mensagem de voz em um dos apps."
         },
         {
           "q": "A quais serviços a Waka se conecta?",

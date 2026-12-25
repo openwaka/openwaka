@@ -150,6 +150,9 @@ test("scratch paths resolve drafts and managed skills but exclude every stored s
       assert.throws(() => workspacePath(path, SCRATCH_WORKSPACE), /workspace is unavailable/);
     }
   }
+  // A goal with colleagues can use the team's files, and nobody's private ones.
+  assert.equal(workspacePath("/team/file", SCRATCH_WORKSPACE, true), "/team/file");
+  for (const path of ["/member/file", "/linked-member/file"]) assert.throws(() => workspacePath(path, SCRATCH_WORKSPACE, true), /workspace is unavailable/);
 });
 
 test("unverified Slack sessions require the original live member and successful teardown before scratch access", async t => {

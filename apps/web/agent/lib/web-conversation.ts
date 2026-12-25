@@ -1,0 +1,91 @@
+import { createHash } from "node:crypto";
+import { db, mayTakeOver, parseWebThreadId, tables, webConversationThreadId } from "@waka/db";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
+
+import type { Locale } from "../../lib/locale";
+import type { SessionIdentity } from "./identity";
+import type { MemberAuth } from "./tool-support";
+import type { WebMember } from "./web-member";
+
+const { chat, chatParticipant: grant, member, reminder, user } = tables;
+
+/** A short ID always names the speaker's own conversation. A colleague opens a goal by its full address. Null without access. */
+export async function resolveWebConversation(speaker: WebMember, id: unknown) {
+  const web = parseWebThreadId(id);
+  if (!web || web.memberId === speaker.memberId) return { threadId: webConversationThreadId(speaker.memberId, web ? web.conversation ?? web.jobId : id), room: null };
+  const room = await webGoalRoom(speaker, String(id));
+  return room && { threadId: String(id), room };
+}
+
+/**
+ * The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. It stays readable after
+ * its owner leaves the team, then also for an admin who may take it over. It is paused by then, so nobody can write.
+ */
+export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
+  const web = parseWebThreadId(threadId);
+  if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
+  const rows = await db.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
+    ownerId: member.id, memberId: grant.memberId, since: grant.createdAt, takeOver: mayTakeOver({ organizationId: speaker.orgId, userId: speaker.userId }) })
+    .from(chat).innerJoin(reminder, and(eq(reminder.chatId, chat.id), eq(reminder.organizationId, chat.organizationId), isNotNull(reminder.capMicros)))
+    .innerJoin(user, eq(user.id, reminder.createdByUserId)).leftJoin(grant, eq(grant.chatId, chat.id))
+    .leftJoin(member, and(eq(member.id, chat.threadRootId), eq(member.userId, reminder.createdByUserId), eq(member.organizationId, chat.organizationId)))
+    .where(and(eq(chat.platform, "web"), eq(chat.organizationId, speaker.orgId), eq(chat.threadRootId, web.memberId), eq(chat.channelId, threadId),
+      sql`exists (select 1 from member speaker where speaker.id = ${speaker.memberId} and speaker."organizationId" = ${speaker.orgId}
+        and speaker."userId" = ${speaker.userId})`))
+    .orderBy(grant.memberId);
+  const participant = speaker.memberId !== web.memberId;
+  if (!rows.some(row => row.takeOver || (participant ? row.memberId === speaker.memberId : row.memberId))) return null;
+  const { id, chatId, owner, ownerId } = rows[0];
+  // The scheduler pauses the goal when its next check is due. Nobody can decide anything in it before that either.
+  const status = !ownerId && rows[0].status === "active" ? "paused" : rows[0].status;
+  // The owner's consent to use a personal account covers these readers only.
+  const audience = createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
+  return { id, status, chatId, owner, participant, audience, memberIds: [ownerId, ...rows.map(row => row.memberId)].filter(memberId => memberId !== null) };
+}
+
+/** Colleagues see the conversation from its start, but not what Waka read for it. */
+export const SHARED_GOAL_RULES = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions. " +
+  "Relative paths start from /tmp/waka-scratch, whose files serve only this goal and do not last. Publish a Doc or send the file to keep it. Write to /team only when asked.";
+
+export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof webGoalRoom>>>, name: string) {
+  return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. Everyone in this goal can read the result. ` +
+    `Only the owner ${JSON.stringify(room.owner)} can approve, sign in or change the goal here. Colleagues can answer what a check asks. ` +
+    `Never ask a colleague for approval or treat their words as consent. ${SHARED_GOAL_RULES}` +
+    (room.participant ? " Ask this colleague for details in your reply, not with ask_question. If they give what the goal waits for, use goal check so it continues soon." : "");
+}
+
+export function ownerOnly(owner: string, locale: Locale) {
+  return {
+    en: `Only ${owner} can do this here. Ask ${owner} to request it in this conversation.`,
+    zh: `这里只有 ${owner} 能做这件事，请 ${owner} 在这段对话里提出来。`,
+    "pt-BR": `Só ${owner} pode fazer isso aqui. Peça a ${owner} para solicitar isso nesta conversa.`,
+    de: `Das kann hier nur ${owner} tun. Bitten Sie ${owner}, es in dieser Unterhaltung anzufragen.`,
+  }[locale];
+}
+
+/** Why a colleague's turn stopped, for someone who can still read the goal. */
+export function goalClosed(status: string, locale: Locale) {
+  if (status === "active") return null;
+  return status === "paused" ? {
+    en: "This goal is paused, so I did not work on this message.",
+    zh: "目标已暂停，所以没有处理这条消息。",
+    "pt-BR": "Esta meta está pausada, por isso não tratei esta mensagem.",
+    de: "Dieses Ziel ist pausiert, daher habe ich diese Nachricht nicht bearbeitet.",
+  }[locale] : {
+    en: "This goal has ended, so I did not work on this message.",
+    zh: "目标已结束，所以没有处理这条消息。",
+    "pt-BR": "Esta meta foi encerrada, por isso não tratei esta mensagem.",
+    de: "Dieses Ziel ist beendet, daher habe ich diese Nachricht nicht bearbeitet.",
+  }[locale];
+}
+
+/** A turn keeps the rules it started with when the people change. Only a colleague's stops, once they or the goal are out. */
+export async function webTurnAllowed(auth: MemberAuth["current"]) {
+  if (auth?.authenticator !== "waka-web") return true;
+  const { webThreadId, memberId, userId, orgId } = auth.attributes;
+  const web = parseWebThreadId(webThreadId);
+  if (!web?.conversation || typeof webThreadId !== "string" || web.memberId === memberId) return true;
+  if (typeof memberId !== "string" || typeof userId !== "string" || typeof orgId !== "string") return false;
+  const room = await webGoalRoom({ orgId, userId, memberId }, webThreadId);
+  return room?.participant === true && room.status === "active";
+}

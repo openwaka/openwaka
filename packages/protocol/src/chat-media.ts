@@ -38,7 +38,7 @@ export function chatFileLink(href: string, currentOrigin?: string): { filename: 
     return null;
   }
   const match = CHAT_FILE_PATH.exec(url.pathname);
-  if (!match || url.search || url.hash) return null;
+  if (!match || (url.search && !/^\?chat=[A-Za-z0-9_-]+$/.test(url.search)) || url.hash) return null;
   let filename: string;
   try {
     filename = decodeURIComponent(match[1]!);

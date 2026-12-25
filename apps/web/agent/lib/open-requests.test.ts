@@ -11,8 +11,8 @@ import { sessions } from "eve/server";
 import type { ActivityChannel } from "../../lib/activity";
 import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
 import privateChats from "../hooks/private-chats";
+import { goalWakeIssuerPrefix } from "./goal-auth";
 import { answerOpenRequest, openRequestsOf } from "./open-requests";
-import { goalIssuerPrefix } from "./slack-auth";
 import { telegramAuth } from "./telegram-auth";
 import { sameInteractiveRequester } from "./tool-support";
 import { approvalWaits } from "./waiting-approvals";
@@ -160,7 +160,7 @@ test("cards from shared rooms, web chat and scheduled runs are never listed", as
 test("a goal's request in a direct message is answered by the person who writes there, as Slack does", async (t) => {
   const f = await fixture(t);
   const owner = f.slack("D0123:1.2");
-  const wake = { ...owner, issuer: goalIssuerPrefix(owner.attributes) + "wake", attributes: { ...owner.attributes, threadId: "D0123:1.2",
+  const wake = { ...owner, issuer: goalWakeIssuerPrefix(owner.attributes)! + "wake", attributes: { ...owner.attributes, threadId: "D0123:1.2",
     goalId: "goal", scheduledContextMode: "conversation", scheduledSegmentId: "segment", scheduledOccurrenceId: "wake" } };
   // The goal began in this chat, and wakes in its session later.
   await f.open("earlier", { auth: owner, channel: "slack", sessionId: "dm" });

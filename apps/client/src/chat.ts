@@ -65,12 +65,12 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   async function load(watch?: string) {
     // What comes in while the person looks elsewhere stays unread.
     const unread = job && lifecycle() !== "active";
-    const query = new URLSearchParams({ ...(job && { job: job.id }), ...(unread && { unread: "1" }), ...(watch && { watch }) }).toString();
+    const query = new URLSearchParams({ ...(job && { conversation: job.id }), ...(unread && { unread: "1" }), ...(watch && { watch }) }).toString();
     const response = await api(query ? `${CHAT}?${query}` : CHAT);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const history = await response.json() as ChatHistory;
-    const next = history.messages.map(({ id, role, at, parts }) => ({
-      id, role, at, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
+    const next = history.messages.map(({ id, role, metadata, parts }) => ({
+      id, role, at: metadata?.at, text: parts.map((part) => part.type === "text" ? part.text : "").join(""),
       files: parts.flatMap((part) => part.type === "file" ? [asFile(part.url, part.filename)] : []),
     }));
     return { history, next };
@@ -214,8 +214,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     if (!id) return;
     stopFailed.set(false);
     try {
-      const ask = (path: string, init: { method: string }) => api(job ? `${path}&job=${job.id}` : path, init);
-      if (await stopWebSend(id, () => sending() === id, ask as typeof fetch)) stopped.set(true);
+      if (await stopWebSend(id, () => sending() === id, api as typeof fetch, job?.id)) stopped.set(true);
     } catch {
       if (sending() !== id) return;
       stopFailed.set(true);

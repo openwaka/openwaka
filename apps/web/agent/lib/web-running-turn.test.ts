@@ -97,7 +97,11 @@ test("history names the message Waka is working on, until its turn waits, ends o
   };
   assert.deepEqual(await stop("detail"), [202, [[sessionId, { turnId }]]], "Stop works from what history reports");
 
+  // Nothing reads the key of an offer again once it ran out, so a settled delivery clears it away.
+  const offers = [["old", -1_000], ["open", 60_000]] as const;
+  await db.insert(tables.chatStateCache).values(offers.map(([id, left]) => ({ keyPrefix: "web", cacheKey: `goal-offer:${sessionId}-${id}`, value: memberId!, expiresAt: new Date(Date.now() + left) })));
   for (const id of ["first", "detail"]) await settle(id, "awaiting-input");
+  assert.deepEqual((await db.query.chatStateCache.findMany({ where: { cacheKey: { like: `goal-offer:${sessionId}-%` } } })).map(row => row.cacheKey), [`goal-offer:${sessionId}-open`]);
   assert.equal((await read()).running, undefined, "the turn waits for the person");
   assert.deepEqual(await stop("detail"), [409, []]);
   // Eve hands a question's answer to the turn as the person's earlier message.
@@ -119,7 +123,16 @@ test("history names the message Waka is working on, until its turn waits, ends o
   await save(key, { ...mark, messageId, since });
   assert.equal((await read()).running?.messageId, "detail");
 
-  await emit("turn.settled", { turnId, outcome: "failed", error: { code: "model_failed", message: "The model failed." } }, { webMessageId: "detail" });
+  // Hold the write of the reply: a page that opens now still has to wait for it.
+  let settled!: Promise<unknown>;
+  await db.transaction(async tx => {
+    await tx.execute(sql`LOCK TABLE chat_state_lists IN SHARE ROW EXCLUSIVE MODE`);
+    settled = emit("turn.settled", { turnId, outcome: "failed", error: { code: "model_failed", message: "The model failed." } }, { webMessageId: "detail" });
+    await new Promise(resolve => setTimeout(resolve, 500));
+    const saving = await read();
+    assert.deepEqual([saving.messages.length, saving.running?.messageId], [0, "detail"], "the reply is not saved yet");
+  });
+  await settled;
   const ended = await read();
   assert.equal(ended.running, undefined, "the turn failed");
   assert.deepEqual(ended.messages.map(message => [message.role, message.id.startsWith("reply:detail:")]), [["assistant", true]], "and left its notice");

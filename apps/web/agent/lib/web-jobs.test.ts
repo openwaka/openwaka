@@ -162,12 +162,12 @@ async function talk(who: Person, id: unknown, text: string, reply: string, optio
 }
 
 async function read(who: Person, job?: string, unread = false) {
-  const response = await call(who, "GET", { ...(job !== undefined && { job }), ...(unread && { unread: "1" }) });
+  const response = await call(who, "GET", { ...(job !== undefined && { conversation: job }), ...(unread && { unread: "1" }) });
   return response.ok ? await response.json() as ChatHistory : response.status;
 }
 const texts = (history: ChatHistory | number) => typeof history === "number" ? history
   : history.messages.map(({ parts }) => parts.map((part) => part.type === "text" ? part.text : part.filename).join("\n"));
-const stop = async (who: Person, messageId: string, job?: string) => (await call(who, "DELETE", { messageId, ...(job && { job }) })).status;
+const stop = async (who: Person, messageId: string, job?: string) => (await call(who, "DELETE", { messageId, ...(job && { conversation: job }) })).status;
 const stateOf = async ({ memberId }: Person, job: string) => {
   const record = await readJob(memberId, job);
   return record && conversationState(record);
@@ -215,16 +215,21 @@ test("a message, a reading and a stop reach only the member's own conversations"
   assert.equal((await talk(ben, "chat", "Hello", "Hi.")).turn.address, webThreadId(ben.memberId));
   assert.equal((await talk(ben, undefined, "Hello again", "Hi again.")).turn.address, webThreadId(ben.memberId), "a page without an id is in the member's own chat");
 
-  const foreign = [webThreadId(ana.memberId), webThreadId(ana.memberId, hers), `${ana.memberId}:${hers}`, `${hers}:chat`, `../${hers}`, "chat:" + hers, "%" + hers.slice(1)];
-  const malformed = [hers.toUpperCase(), hers.slice(0, 19), hers.repeat(2), hers + "\n", " " + hers, "", "Chat", "chat ", null, 7, true, [hers], { id: hers }];
-  for (const id of [hers, newId(), ...foreign, ...malformed]) {
-    for (const job of isJobId(id) ? [undefined] : [undefined, { title: "Taken over" }]) {
-      const sent = await post(ben, id, "Read me her plan", { job });
-      assert.deepEqual([sent.status, sent.turn], [404, null], JSON.stringify([id, job]));
-    }
-    if (typeof id !== "string") continue;
-    assert.equal(await read(ben, id), 404, JSON.stringify(id));
-    assert.equal(await stop(ben, randomUUID(), id || " "), 404, JSON.stringify(id));
+  const refused = async (id: unknown, job?: NewJob) => {
+    const sent = await post(ben, id, "Read me her plan", { job });
+    assert.deepEqual([sent.status, sent.turn], [404, null], JSON.stringify([id, job]));
+  };
+  for (const id of [hers, newId(), webThreadId(ben.memberId, hers), webThreadId(ana.memberId), webThreadId(ana.memberId, hers)]) {
+    await refused(id);
+    assert.equal(await read(ben, id), 404, id);
+    assert.equal(await stop(ben, randomUUID(), id), 404, id);
+  }
+  for (const id of [webThreadId(ana.memberId), webThreadId(ana.memberId, hers)]) await refused(id, { title: "Taken over" });
+  // Any other ID is the main chat's, but a message that was meant for a job never ends up there.
+  for (const id of [`${ana.memberId}:${hers}`, `${hers}:chat`, `../${hers}`, "chat:" + hers, "%" + hers.slice(1), hers.toUpperCase(), hers.slice(0, 19),
+    hers.repeat(2), hers + "\n", " " + hers, "", "Chat", "chat ", null, 7, true, [hers], { id: hers }]) {
+    await refused(id, { title: "Taken over" });
+    if (typeof id === "string") assert.deepEqual(await read(ben, id), await read(ben), JSON.stringify(id));
   }
   // Starting a job with an ID that is somebody else's is a job of one's own.
   const own = await talk(ben, hers, "Ben's own", "Sure.", { job: { title: "Mine" } });
@@ -314,14 +319,14 @@ test("history has times and leaves out a quiet first message, also after a reloa
   for (let reading = 0; reading < 2; reading++) {
     const history = await read(ana, job) as ChatHistory;
     assert.deepEqual(texts(history), ["Three things matter.", "Still three.", "Which first?", "The invoice."]);
-    for (const { at = "" } of history.messages) {
-      const time = Date.parse(at);
+    for (const { metadata } of history.messages) {
+      const at = metadata?.at ?? "", time = Date.parse(at);
       assert.ok(new Date(time).toISOString() === at && Date.now() - time < 60_000, at);
     }
   }
-  // A message in the member's own chat is never hidden.
-  await talk(ana, "chat", "Hello", "Hi.", { job: { quiet: true } });
-  assert.deepEqual(texts(await read(ana)), ["Hello", "Hi."]);
+  // Nothing in the member's own chat is hidden.
+  assert.equal((await post(ana, "chat", "Hello", { job: { quiet: true } })).status, 404);
+  assert.deepEqual(texts(await read(ana)), []);
 });
 
 test("Waka introduces itself in the member's own chat only", async () => {

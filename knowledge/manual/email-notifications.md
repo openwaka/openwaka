@@ -23,7 +23,7 @@ Emails to you:
 - An invitation when an admin invites you to a team.
 - When an admin removes you from a team, when your role changes between Admin and Member, or when a team you belong to is deleted.
 - When someone accepts an invitation you sent.
-- For an automation of yours that runs on a schedule and sends to web chat: the start of each new result, and a notice with a link to the run when one fails.
+- For an automation of yours that runs on a schedule and sends to web chat: the start of each new result, a notice with a link to the run when one fails, and a question whether you still need it when nobody seems to read the results.
 - When one of your own connected accounts expires and needs to be reconnected.
 
 Emails to team admins:
@@ -49,7 +49,7 @@ Billing emails go to up to five of the team's earliest admins with a verified em
 - You cannot turn off individual emails. Sign-in codes, invitations and billing emails are needed to use Waka.
 - The automation email contains about the first 400 characters of the result, so that part is stored in your mailbox. The full result stays in web chat.
 - Emails are sent once, as things happen. If sending fails, Waka does not retry and the action itself still goes through.
-- Waka does not send marketing email, onboarding sequences or reminders about inactivity.
+- Waka does not send marketing email, onboarding sequences or reminders to come back.
 
 ## Common misconceptions
 

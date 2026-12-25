@@ -1610,7 +1610,7 @@ test("aisa_run measures the whole Google Local response and previews its local_r
     fields: ["position", "title"], samples: rows.slice(0, 3) }]);
 });
 
-test("aisa_run writes to the mounted member workspace or the team workspace for a team task", async (t) => {
+test("aisa_run writes to the mounted member workspace, or to the session for a team task", async (t) => {
   t.mock.property(process, "env", {
     ...process.env, VERCEL: "1", WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_REGION: "us-east-1",
     WAKA_AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/test", WAKA_S3_ENDPOINT: "",
@@ -1634,7 +1634,7 @@ test("aisa_run writes to the mounted member workspace or the team workspace for 
   const personal = memberAuth("waka-web", { orgId, userId, memberId });
   const team = memberAuth("waka-web", { orgId, userId: null, memberId: null }, { scheduledOccurrenceId: "occ", scheduledSegmentId: segmentId, threadId });
   const output = { ok: true, calls: [{ tool: "test", ok: true as const, costUsd: 0, data: "x".repeat(8_001) }], spentMicros: 0 };
-  for (const [current, root, memberPrefix] of [[personal, "/member", `${orgId}/member/${userId}`], [team, "/team", ""]] as const) {
+  for (const [current, root, memberPrefix] of [[personal, "/member/workspace", `${orgId}/member/${userId}`], [team, "/tmp/waka-results", ""]] as const) {
     const writes = new Map<string, string>();
     const run = t.mock.fn(async ({ env }: { env: Record<string, string> }) => {
       assert.equal(env.WAKA_MEMBER, memberPrefix);
@@ -1646,7 +1646,7 @@ test("aisa_run writes to the mounted member workspace or the team workspace for 
     const tool = aisaTools({ NODE_ENV: "test", AISA_API_KEY: "fake" }, [], { auth: { current, initiator: current } })!.aisa_run;
     const summary = record((await tool.toModelOutput!(output, ctx)).value)!;
     assert.equal(run.mock.callCount(), 1);
-    assert.ok(String(summary.path).startsWith(root + "/workspace/drafts/aisa/"));
+    assert.ok(String(summary.path).startsWith(root + "/drafts/aisa/"));
     assert.equal(writes.get(String(summary.path)), JSON.stringify(output));
   }
 });
@@ -1949,7 +1949,7 @@ test("the call that adds an account Waka can watch tells the model once that it 
 
   const read = { actionId: "gmail.search_threads" };
   const { toModelOutput } = tools.connector_execute_action;
-  const execute = async (input: { actionId: string }, ctx: ToolContext) => {
+  const execute = async (input: { actionId: string; askFirst?: boolean }, ctx: ToolContext) => {
     const result = await tools.connector_execute_action.execute(input, ctx);
     assert.ok("ok" in result);
     return result;
@@ -1966,6 +1966,9 @@ test("the call that adds an account Waka can watch tells the model once that it 
   const needsApproval = await execute({ actionId: "outlook.send_email" }, signsInNow);
   assert.equal(needsApproval.ok, false);
   assert.match(String(noteOf(needsApproval)), /emails my Outlook/, "the retry after approval has no sign-in left to report");
+  const asksFirst = await execute({ actionId: "notion.search_pages", askFirst: true },
+    { ...context(me), getToken: async () => ({ token: await account("notion") }) } as unknown as ToolContext);
+  assert.match(String(record(asksFirst)?.error), /requires approval for the newly connected account/, "a new sign-in is not the approval the person asked for");
 
   await t.test("not after a reconnect", async () => {
     const result = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, gmail));

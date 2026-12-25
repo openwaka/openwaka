@@ -110,7 +110,7 @@ export async function waitForScheduledBudget(route: Route) {
 }
 
 export async function answerScheduledBudget(id: string, choice: string, sender: {
-  channel: string; orgId: string; memberId: string; userId: string;
+  channel: string; orgId: string; memberId: string; userId: string; threadId?: string;
 }) {
   if (choice !== "continue" && choice !== "stop-here") return;
   const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: prefix, cacheKey: id } });
@@ -118,7 +118,7 @@ export async function answerScheduledBudget(id: string, choice: string, sender: 
   const route: Pending = JSON.parse(row.value);
   const { auth } = route;
   if (route.creatorId !== sender.userId || auth.authenticator !== sender.channel || auth.attributes.orgId !== sender.orgId ||
-      auth.attributes.scheduledRecipientMemberId !== sender.memberId) return;
+      auth.attributes.scheduledRecipientMemberId !== sender.memberId || (sender.threadId && auth.attributes.threadId !== sender.threadId)) return;
   const person = await creator(auth).catch(() => undefined);
   if (person && person.userId !== sender.userId) return;
   return resume(route, !person ? "unavailable" : choice === "continue" ? "continue" : "stop");
@@ -131,6 +131,22 @@ function typedChoice(text: string | null | undefined) {
   return index === undefined ? undefined : index === 0 ? "continue" : "stop-here";
 }
 
+async function openCards({ channel, orgId, userId }: { channel: string; orgId: string; userId: string }, threadId?: string) {
+  const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
+    sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
+  return rows.filter(row => {
+    const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
+    return authenticator === channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId);
+  });
+}
+
+/** Whether this person has an open card in the thread or, without one, anywhere in the app, also one of a run in its own session. */
+export async function hasOpenCard(auth: SessionAuthContext | null, threadId?: string) {
+  const { orgId, userId } = auth?.attributes ?? {};
+  return !!auth && typeof orgId === "string" && typeof userId === "string" &&
+    (await openCards({ channel: auth.authenticator, orgId, userId }, threadId)).length > 0;
+}
+
 /**
  * Eve holds every message in a session that waits for an answer, so an open card would silence the creator's chat for a day.
  * A typed label answers the card and returns its receipt. Any other message returns null and ends the wait: the run hands
@@ -141,13 +157,10 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
   const { orgId, userId, memberId } = auth?.attributes ?? {};
   if (!auth || typeof orgId !== "string" || typeof userId !== "string" || typeof memberId !== "string") return;
   try {
-    const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
-      sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
     const sender = { channel: auth.authenticator, orgId, userId, memberId };
-    const card = rows.find(row => {
-      const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
-      return authenticator === sender.channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId) &&
-        attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
+    const card = (await openCards(sender, threadId)).find(row => {
+      const { attributes } = (JSON.parse(row.value) as Pending).auth;
+      return attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
     });
     if (!card) return;
     const choice = typedChoice(text);
@@ -158,11 +171,11 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
   }
 }
 
-/** Web, WhatsApp and Telegram key private sessions by member. Only their incoming messages
- * can join a run. A message that stopped a paused run must wait for its handoff instead. A member has several
- * conversations in web chat, so `threadId` names the one the message is in. */
-export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null, threadId?: string) {
-  const answer = await messageScheduledBudget(auth, text, threadId);
+/** Web, WhatsApp and Telegram key private sessions by member, so only their own messages can join a run. The web channel
+ * overrides this in a goal with colleagues. A message that stopped a paused run must wait for its handoff instead. */
+export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null) {
+  const thread = auth?.attributes.webThreadId;
+  const answer = await messageScheduledBudget(auth, text, typeof thread === "string" ? thread : undefined);
   return { answer, turnPolicy: answer === null ? "steer" as const : { mode: "steer", principal: "retain" } as const };
 }
 

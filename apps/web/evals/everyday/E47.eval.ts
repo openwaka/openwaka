@@ -41,7 +41,7 @@ export default defineEval<typeof config>({
           record(c.output).status === "answered"), "returned user answer " + size);
       }
       const reply = (status: string, extra = {}) => workflow.execute(schema.parse({ question, options }),
-        { ask: async () => ({ status, ...extra }) });
+        { session, ask: async () => ({ status, ...extra }) });
       f.check(await reply("answered", { optionId: "Board", text: "ignored" }), "selected option takes priority", { status: "answered", answer: "Board" });
       f.check(await reply("cancelled"), "cancel interrupts", { interrupted: true });
       f.check(await reply("unavailable"), "unavailable stays unavailable", { status: "unavailable" });

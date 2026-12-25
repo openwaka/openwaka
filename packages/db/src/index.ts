@@ -94,7 +94,8 @@ export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, isJobId, isWebThreadOf, jobOfThread, jobPrefix, privateChatPrefix, webThreadId,
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, isJobId, jobOfThread, jobPrefix, parseWebThreadId, privateChatPrefix, webConversationThreadId,
+  webThreadId,
 } from "./chat";
 export type { ChatType } from "./chat";
 export { MAX_SEGMENT as MAX_FILE_SEGMENT_LENGTH } from "./fs/path";
@@ -240,12 +241,15 @@ export {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  formerTeamGoalChats,
   keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   SLACK_INVITATION_PREFIX,
   SLACK_PURGE_PREFIX,
   USAGE_ALERT_PREFIX,
+  QUIET_TASK_PREFIX,
+  DOC_OPENED_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,

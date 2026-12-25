@@ -18,7 +18,7 @@ type Copy = {
   heading: (site: string) => string;
   /** The words on the link, and what follows them. */
   open: [string, string];
-  /** The question at the end is what makes the web chat show the choices as buttons (lib/web-chat.ts). */
+  /** The question at the end is what makes the web chat show the choices as buttons (packages/protocol/src/web-chat.ts). */
   last: (minutes: number) => string;
   done: string; skip: string;
 };

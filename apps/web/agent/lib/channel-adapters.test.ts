@@ -35,6 +35,24 @@ test("Telegram delivers an Eve callback only for the message that opened the pro
   );
 });
 
+test("Telegram submits a typed approval without the message's context, which the model would read as an empty message", async () => {
+  const adapter = Reflect.get(telegram, "adapter");
+  const context = {
+    state: { wakaPendingApprovals: { card: {
+      interactionId: "card", kind: "approval", locale: "en", prompt: "Schedule it?",
+      options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }],
+    } } },
+    session: { auth: { current: null } },
+  };
+  const type = (message: string) => adapter.deliver({ message, context: ["<telegram_context>message_id: 21</telegram_context>"] }, context);
+  assert.deepEqual(await type("Approve"), { answers: [{ interactionId: "card", optionId: "approve" }] });
+  assert.deepEqual(await type("2"), { answers: [{ interactionId: "card", optionId: "deny" }] });
+  // Any other message still reaches the model with its context.
+  const other = await type("Make it 9 AM instead");
+  assert.equal(other.message, "Make it 9 AM instead");
+  assert.equal(other.context.length, 1);
+});
+
 test("Telegram updates the original batch keyboard, ignores stale callbacks and submits only its displayed selection", async () => {
   const adapter = Reflect.get(telegram, "adapter");
   type Keyboard = { inline_keyboard: { text: string; callback_data: string }[][] };

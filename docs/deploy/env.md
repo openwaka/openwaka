@@ -189,8 +189,8 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
 | `WAKA_FLAG_ACTIVITY` | Optional | Shows the [Activity page](../channels.md#activity-page) in the console menu, which is off by default. Set `1`, or a comma-separated list of team IDs. |
-| `WAKA_FLAG_RESUME_RUNS` | Optional | Lets the creator of a task [continue a stopped run](../scheduled-tasks.md#continuing-a-stopped-run) in web chat, which is off by default. Set `1`, or a comma-separated list of team IDs. |
-| `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#slack-goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
+| `WAKA_FLAG_WEB_GOALS` | Optional | Enables [web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams, for `1` or a comma-separated list of team IDs. Off by default. Existing goals keep running. |
+| `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
 
 ### Reminder cadence
 
@@ -209,7 +209,7 @@ Workspace files and skills use S3 on Vercel. The Deploy Button names the AWS con
 | `WAKA_S3_ENDPOINT` | Optional | Endpoint of an S3-compatible service for local use. Rejected on Vercel. |
 | `WAKA_S3_FORCE_PATH_STYLE` | Optional | `1` puts the bucket in the path instead of the host name (MinIO needs it). |
 | `WAKA_LOCAL_BLOB_DIR` | Local | Absolute directory used for workspace storage when no bucket is configured. `pnpm dev:all` defaults it to `.data/blobs`. |
-| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. |
+| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. Files attached in web chat have [their own limit](../channels.md#web-chat). |
 | `FILE_QUOTA_SCOPE` | Optional | Total bytes in one file scope (session, personal, or team shared). Default 5 GiB. |
 | `FILE_MAX_PATHS` | Optional | Maximum files and folders in one scope. Default 10,000. |
 | `FILE_QUOTA_ORG` | Optional | Parsed (default 10 GiB) but not enforced by any code path. Setting it has no effect. |

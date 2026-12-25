@@ -28,7 +28,7 @@ function SettledIcon({ ending }: { ending: ChatSignInEnding }) {
 }
 
 /**
- * A connect request in web chat (parseChatSignIn in lib/web-chat.ts): while open, shows the service and one button
+ * A connect request in web chat (parseChatSignIn in packages/protocol/src/web-chat.ts): while open, shows the service and one button
  * that opens its sign-in page in a new tab; once settled, replaces the button with the final connection state.
  */
 export function ChatSignInCard({

@@ -60,7 +60,7 @@ export function verificationApi(signal?: AbortSignal): SlackTransportOptions | u
 
 export type CanvasComment = { id: string; title: string };
 
-export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string; isMember?: boolean; archived?: boolean; creator?: string; isGeneral?: boolean; isGroupDm?: boolean; canvas?: CanvasComment }> {
+export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string; isMember?: boolean; isPublic?: boolean; archived?: boolean; creator?: string; isGeneral?: boolean; isGroupDm?: boolean; canvas?: CanvasComment }> {
   let reason = "invalid_response";
   try {
     const response = await callSlackApi({ botToken, api: verificationApi(signal), operation: "conversations.info", body: { channel: channelId } });
@@ -75,6 +75,8 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
         audience: canvas && audience === "private" ? await canvasAudience(botToken, canvas[1], info.context_team_id, signal) : audience,
         ...(canvas && { canvas: { id: canvas[1], title: canvas[2].slice(0, 200) } }),
         isMember: info.id === channelId && info.is_member === true && info.is_im !== true,
+        // Everyone in the workspace can open it. A channel shared with another company can be public too.
+        isPublic: info.id === channelId && info.is_channel === true && info.is_private === false,
         archived: info.is_archived === true,
         creator: typeof info.creator === "string" ? info.creator : undefined,
         isGeneral: info.is_general === true,

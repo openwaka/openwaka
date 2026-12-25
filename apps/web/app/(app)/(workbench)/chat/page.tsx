@@ -1,3 +1,4 @@
+import { isJobId } from "@waka/db";
 import { headers } from "next/headers";
 
 import { DocsPublicOriginProvider } from "@/components/ai-elements/message";
@@ -10,11 +11,11 @@ export const dynamic = "force-dynamic";
 
 /** The member's own web chat, or with `?job=` their conversation about that job. */
 export default async function ChatPage({ searchParams }: { searchParams: Promise<{ job?: string | string[] }> }) {
-  const { job } = await searchParams;
+  const { job } = await searchParams, jobId = isJobId(job) ? job : undefined;
   const orgId = await resolveActiveOrganizationId(new Request("http://localhost", { headers: await headers() }));
   return (
     <DocsPublicOriginProvider origin={docsPublicOrigin()}>
-      <ChatView chatApps={await connectedChatApps(orgId)} jobId={typeof job === "string" ? job : null} />
+      <ChatView key={jobId} chatApps={await connectedChatApps(orgId)} jobId={jobId} />
     </DocsPublicOriginProvider>
   );
 }

@@ -66,6 +66,10 @@ export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
 }
 
+export function isWebGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("web-goals", false, { team: { id: organizationId } });
+}
+
 /** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
 export function isActivityEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("activity", false, { team: { id: organizationId } });
@@ -74,11 +78,6 @@ export function isActivityEnabled(organizationId: string): Promise<boolean> {
 /** Lets members ask Waka in comments on their Google files. */
 export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("google-comments", false, { team: { id: organizationId } });
-}
-
-/** Keeps what a stopped scheduled run did, so its creator can continue it in Web chat. */
-export function isResumeRunsEnabled(organizationId: string): Promise<boolean> {
-  return evaluateBooleanFlag("resume-runs", false, { team: { id: organizationId } });
 }
 
 /** Lets members submit a skill draft to the team's admins. Drafts that already wait can still be decided while this is off. */

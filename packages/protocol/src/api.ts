@@ -20,14 +20,14 @@ export type MemberContext = {
 };
 
 /**
- * `GET /eve/v1/web`: the member's own conversation with Waka, or with `?job={jobId}` the one about a job. With
+ * `GET /eve/v1/web`: the member's own conversation with Waka, or with `?conversation={jobId}` the one about a job. With
  * `?watch={messageId}` also whether Waka still works on that message or has handled it.
  */
 export type ChatHistory = {
   messages: {
     id: string;
     role: "user" | "assistant";
-    at?: string;
+    metadata?: { at: string };
     parts: ({ type: "text"; text: string } | { type: "file"; url: string; filename: string })[];
   }[];
   /** The member's message that Waka works on now, and since when. Not while it waits for an answer. */
@@ -46,7 +46,7 @@ export type NewJob = { title?: string; service?: string; quiet?: boolean };
 export type JobList = { mine: Job[]; team: Job[] };
 /** Something Waka was given to do: a conversation of its own, a scheduled task, or both. */
 export type Job = {
-  /** Also names its conversation: `id` in `POST /eve/v1/web`, and `?job=` in that route's other methods. */
+  /** Also names its conversation: `id` in `POST /eve/v1/web`, and `?conversation=` in that route's other methods. */
   id: string;
   title: string;
   /** The service it is about, such as `gmail`. */

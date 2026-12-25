@@ -1,6 +1,5 @@
 import { db, readParts, scheduledTriggerOf } from "@waka/db";
 
-import { isResumeRunsEnabled } from "../../lib/feature-flags";
 import { saveStoppedRun } from "../../lib/stopped-runs";
 import { stepsOf } from "./run-steps";
 
@@ -23,7 +22,7 @@ export async function keepStoppedRun(segmentId: string, error: string | null): P
     const unfinished = trigger.taskOutcome === "partial" || trigger.taskOutcome === "blocked" ? trigger.taskOutcome : null;
     const reason = error ? segment.error ?? error : unfinished && trigger.approvalRefused ? "approval_required" : unfinished;
     const { organizationId: orgId, createdByUserId: userId } = occurrence.reminder;
-    if (!reason || !userId || !await isResumeRunsEnabled(orgId)) return false;
+    if (!reason || !userId) return false;
     const run = stepsOf(segmentId);
     await saveStoppedRun({ orgId, userId }, occurrence.id, {
       reason, waitingFor: run?.waitingFor, dropped: run?.dropped ?? 0,

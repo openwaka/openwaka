@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**113 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,172 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**114 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,9 +13,9 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-24 10:41 UTC · Stale after 2026-12-25 10:41 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-25 06:55 UTC · Stale after 2026-12-26 06:55 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (900) | All (1,302) |
+| Severity | Production (906) | All (1,308) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -146,6 +146,7 @@ Manifests · [Root](../package.json) · [apps/client](../apps/client/package.jso
 | [micromark-extension-gfm](https://www.npmjs.com/package/micromark-extension-gfm/v/3.0.0) | 3.0.0 | Supports GitHub-style tables and other Markdown extensions | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:micromark-extension-gfm+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=micromark-extension-gfm@3.0.0) | — |
 | [mermaid](https://www.npmjs.com/package/mermaid/v/12.3.0) | 12.3.0 | Draws diagrams in published Docs | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:mermaid+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=mermaid@12.3.0) | — |
 | [parse5](https://www.npmjs.com/package/parse5/v/8.1.1) | 8.1.1 | Parses HTML when processing Doc content | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:parse5+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=parse5@8.1.1) | — |
+| [htmlparser2](https://www.npmjs.com/package/htmlparser2/v/12.0.0) | 12.0.0 | Reads watched web pages and feeds | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:htmlparser2+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=htmlparser2@12.0.0) | — |
 | [unified](https://www.npmjs.com/package/unified/v/11.0.5) | 11.0.5 | Connects the Markdown and HTML processing steps | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:unified+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=unified@11.0.5) | — |
 | [remark-parse](https://www.npmjs.com/package/remark-parse/v/11.0.0) | 11.0.0 | Converts Markdown into a syntax tree | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:remark-parse+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=remark-parse@11.0.0) | — |
 | [remark-gfm](https://www.npmjs.com/package/remark-gfm/v/4.0.1) | 4.0.1 | Supports GitHub-style Markdown in published Docs | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:remark-gfm+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=remark-gfm@4.0.1) | — |
@@ -1112,7 +1113,11 @@ Each package and version appears once, even when different peer combinations use
 | [devlop](https://www.npmjs.com/package/devlop/v/1.1.0) | 1.1.0 | Do things in development and nothing otherwise | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:devlop+sort:updated-desc) | — |
 | [dijkstrajs](https://www.npmjs.com/package/dijkstrajs/v/1.0.3) | 1.0.3 | Finds shortest paths in graphs | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:dijkstrajs+sort:updated-desc) | — |
 | [doctrine](https://www.npmjs.com/package/doctrine/v/2.1.0) | 2.1.0 | JSDoc parser | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:doctrine+sort:updated-desc) | — |
+| [dom-serializer](https://www.npmjs.com/package/dom-serializer/v/3.2.0) | 3.2.0 | Turn a parsed document tree back into markup | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:dom-serializer+sort:updated-desc) | — |
+| [domelementtype](https://www.npmjs.com/package/domelementtype/v/3.0.0) | 3.0.0 | Node types shared by HTML and XML trees | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:domelementtype+sort:updated-desc) | — |
+| [domhandler](https://www.npmjs.com/package/domhandler/v/6.0.1) | 6.0.1 | Builds a document tree while HTML or XML is parsed | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:domhandler+sort:updated-desc) | — |
 | [dompurify](https://www.npmjs.com/package/dompurify/v/3.5.1) | 3.5.1 | Sanitizes HTML, SVG and MathML in the DOM | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:dompurify+sort:updated-desc) | — |
+| [domutils](https://www.npmjs.com/package/domutils/v/4.1.2) | 4.1.2 | Helpers for searching and changing document trees | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:domutils+sort:updated-desc) | — |
 | [dunder-proto](https://www.npmjs.com/package/dunder-proto/v/1.0.1) | 1.0.1 | Provides accessors for JavaScript object prototypes | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:dunder-proto+sort:updated-desc) | — |
 
 [Back to transitive index](#transitive-dependencies)
@@ -1131,6 +1136,7 @@ Each package and version appears once, even when different peer combinations use
 | [engine.io-client](https://www.npmjs.com/package/engine.io-client/v/6.6.9) | 6.6.9 | Connection layer under the Socket.IO client | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:engine.io-client+sort:updated-desc) | — |
 | [engine.io-parser](https://www.npmjs.com/package/engine.io-parser/v/5.2.3) | 5.2.3 | Encodes and decodes Engine.IO packets | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:engine.io-parser+sort:updated-desc) | — |
 | [enhanced-resolve](https://www.npmjs.com/package/enhanced-resolve/v/5.26.0) | 5.26.0 | Offers a async require.resolve function | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:enhanced-resolve+sort:updated-desc) | — |
+| [entities](https://www.npmjs.com/package/entities/v/8.1.0) | 8.1.0 | Encode & decode XML and HTML entities with ease & speed | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:entities+sort:updated-desc) | — |
 | [entities](https://www.npmjs.com/package/entities/v/9.0.0) | 9.0.0 | Encode & decode XML and HTML entities with ease & speed | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:entities+sort:updated-desc) | — |
 | [env-runner](https://www.npmjs.com/package/env-runner/v/0.3.11) | 0.3.11 | Generic environment runner for JavaScript runtimes | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:env-runner+sort:updated-desc) | — |
 | [es-abstract-get](https://www.npmjs.com/package/es-abstract-get/v/1.0.0) | 1.0.0 | ECMAScript Abstract Operations for "getting properties" (Get, GetV, GetMethod) | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:es-abstract-get+sort:updated-desc) | — |

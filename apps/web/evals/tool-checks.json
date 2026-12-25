@@ -81,7 +81,7 @@
     "workflows/W20": ["chosen supplier has one unsent draft", "same draft ID sent once from selected account"],
     "workflows/W21": ["fresh issued read precedes mutations", "only the two linked records transition"],
     "workflows/W22": ["private answer only from personal account", "support account and recipient before approval"],
-    "workflows/W28": ["cancel only after three moves"],
+    "workflows/W28": ["own task tools after three moves"],
     "workflows/W29": ["one Friday digest for this Web chat only"],
     "workflows/W35": ["authoritative team bytes read after discovery"],
     "workflows/W40": ["author tested bundled script on sample input", "peer loaded and executed new team script"],

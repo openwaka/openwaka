@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import cuid from "cuid";
 import { eq, sql } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, privateChatPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, privateChatPrefix, webConversationThreadId, webThreadId } from "./chat";
 import { db, transaction } from "./client";
 import {
   cancelOrgReminders,
@@ -15,9 +15,11 @@ import {
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
+  DOC_OPENED_PREFIX,
   eveMemoryObjectKey,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  QUIET_TASK_PREFIX,
   SLACK_INVITATION_PREFIX,
   USAGE_ALERT_PREFIX,
   withDeletionLock,
@@ -36,6 +38,22 @@ async function seedMember(organizationId: string, userId: string, role: "admin" 
   const id = `m_${randomUUID()}`;
   await db.insert(tables.member).values({ id, organizationId, userId, role });
   return id;
+}
+
+async function seedWebState(memberId: string) {
+  const threads = [webThreadId(memberId), webConversationThreadId(memberId, "goal-" + randomUUID())];
+  const keys = threads.flatMap(thread => [`active:${thread}`, `receipt:${thread}:message`, `answered:card:${thread}`,
+    `present:${thread}`, `goal-grants:id:owner:${thread}`, `uploads:file:${thread}`, `prompt:${thread}`]);
+  const receipt = "session:" + randomUUID(), offer = "goal-offer:" + randomUUID();
+  keys.push("settled:" + receipt, offer);
+  await db.insert(tables.chatStateCache).values(keys.map(cacheKey => ({ keyPrefix: "web", cacheKey,
+    value: cacheKey === offer ? memberId : cacheKey.startsWith("receipt:") ? JSON.stringify(receipt) : "{}" })));
+  const lists = threads.map(thread => "msg-history:" + thread);
+  await db.insert(tables.chatStateLists).values(lists.map(listKey => ({ keyPrefix: "web", listKey, value: "{}" })));
+  return async () => {
+    assert.deepEqual(await db.query.chatStateCache.findMany({ where: { keyPrefix: "web", cacheKey: { in: keys } } }), []);
+    assert.deepEqual(await db.query.chatStateLists.findMany({ where: { keyPrefix: "web", listKey: { in: lists } } }), []);
+  };
 }
 
 describe("packages/db deletion primitives", () => {
@@ -124,10 +142,19 @@ describe("packages/db deletion primitives", () => {
         organizationId: orgA, provider: "linear", accountLabel: "Shared Linear", remoteUserId: memberAdmin, ownerMemberId: memberAdmin,
       }).returning();
       await db.insert(tables.connectionMemberAccess).values({ connectionId: sharedAccount!.id, organizationId: orgA, memberId: memberSlackExclusive });
-      await db.execute(sql`
-        INSERT INTO chat_state_cache (key_prefix, cache_key, value)
-        VALUES ('web', ${`active:${webThreadId(memberAdmin)}`}, '{}'), (${privateChatPrefix(memberAdmin)}, 'telegram:session', '{}')
-      `);
+      const checkWeb = await seedWebState(memberAdmin);
+      await db.insert(tables.chatStateCache).values({ keyPrefix: privateChatPrefix(memberAdmin), cacheKey: "telegram:session", value: "{}" });
+      const quiet = [];
+      for (const [organizationId, userId] of [[orgA, adminUser], [orgB, sharedSlackUser]] as const) {
+        const [task] = await db.insert(tables.reminder).values({
+          organizationId, createdByUserId: userId, title: "Digest", instruction: "Report", timeZone: "UTC", visibility: "org",
+          kind: "weekly", minuteOfDay: 540, weekdays: [1, 2], status: "active", nextRunAt: new Date(),
+        }).returning({ id: tables.reminder.id });
+        const doc = randomUUID();
+        await db.insert(tables.doc).values({ id: doc, organizationId, createdByUserId: userId, title: "Report" });
+        await db.insert(tables.chatStateCache).values([[QUIET_TASK_PREFIX, task!.id], [DOC_OPENED_PREFIX, doc]].map(([keyPrefix, cacheKey]) => ({ keyPrefix: keyPrefix!, cacheKey: cacheKey!, value: "" })));
+        quiet.push(task!.id, doc);
+      }
 
       // Seed org files, keep-org files, and Eve memory objects across all 4 slots.
       await putText(`${orgA}/team/workspace/report.txt`, "org file");
@@ -174,6 +201,7 @@ describe("packages/db deletion primitives", () => {
       assert.equal(res.deleted, true);
 
       assert.equal(await db.$count(tables.message, eq(tables.message.id, refused)), 0);
+      await checkWeb();
       // Verify DB cleanup
       assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgA)), 0);
       assert.equal(await db.$count(tables.workspaceUsageReport, eq(tables.workspaceUsageReport.organizationId, orgA)), 0);
@@ -183,6 +211,8 @@ describe("packages/db deletion primitives", () => {
         where: { keyPrefix: { in: [USAGE_ALERT_PREFIX, SLACK_INVITATION_PREFIX] } }, columns: { cacheKey: true }, orderBy: { keyPrefix: "asc" },
       });
       assert.deepEqual(sent, [{ cacheKey: orgB + ":T1:U1" }, { cacheKey: orgB + ":period:70" }]);
+      const left = await db.query.chatStateCache.findMany({ where: { cacheKey: { in: quiet } }, columns: { cacheKey: true } });
+      assert.deepEqual(new Set(left.map(row => row.cacheKey)), new Set(quiet.slice(2)));
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, exclusiveSlackUser)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);
@@ -238,7 +268,13 @@ describe("packages/db deletion primitives", () => {
       const job = cuid();
       for (const member of [regularMemberId, adminMemberId]) await seedWebConversation(orgId, member, job);
       const adminsJob = await webConversation(adminMemberId, job);
-      const p2pChat = await seedWebConversation(orgId, regularMemberId);
+      const [p2pChat] = await db.insert(tables.chat).values({
+        organizationId: orgId,
+        platform: "web",
+        channelId: webThreadId(regularMemberId),
+        chatType: "p2p",
+        threadRootId: regularMemberId,
+      }).returning();
       const [groupChat] = await db.insert(tables.chat).values({
         organizationId: orgId,
         platform: "slack",
@@ -358,6 +394,7 @@ describe("packages/db deletion primitives", () => {
         await putText(k, "data");
       }
 
+      const checkWeb = await seedWebState(regularMemberId);
       const snap = await loadKeptMemberCleanupSnapshot(orgId, regularMemberId, memberUser);
       await deletePrefixObjects(objects, `${orgId}/member/${memberUser}/`);
       await deleteObjectKeys(objects, collectMemberMemoryKeys({
@@ -376,6 +413,7 @@ describe("packages/db deletion primitives", () => {
 
       assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: memberEmail.toLowerCase() } }));
 
+      await checkWeb();
       // The member's own account and both grants are gone. The account shared with them stays with its owner.
       assert.equal(await db.$count(tables.connection, eq(tables.connection.id, memberAccount!.id)), 0);
       assert.equal(await db.$count(tables.connectionMemberAccess, eq(tables.connectionMemberAccess.organizationId, orgId)), 0);
@@ -436,21 +474,21 @@ describe("packages/db deletion primitives", () => {
     }
   });
 
-  it("deletes the conversation about one job or about all, and keeps their charges and tasks in the member's own chat", async () => {
+  it("deletes the conversation about one job or about all, never a goal's, and keeps their charges and tasks in the member's own chat", async () => {
     const orgId = await makeTestOrg();
     const [user, other] = [await seedUser(`${randomUUID()}@example.test`, "Member"), await seedUser(`${randomUUID()}@example.test`, "Other")];
     const [member, colleague] = [await seedMember(orgId, user, "member"), await seedMember(orgId, other, "member")];
-    const [job, second] = [cuid(), cuid()];
+    const [job, second, goal] = [cuid(), cuid(), "goal-" + randomUUID()];
     try {
       const chat = await seedWebConversation(orgId, member, job);
-      for (const id of [undefined, second]) await seedWebConversation(orgId, member, id);
+      for (const id of [undefined, second, goal]) await seedWebConversation(orgId, member, id);
       for (const id of [undefined, job]) await seedWebConversation(orgId, colleague, id);
       const anchor = CHARGE_ROW_ID_PREFIX + randomUUID();
       await db.insert(tables.message).values({ id: anchor, turnId: anchor, organizationId: orgId, chatId: chat.id, role: "user", parts: [], createdByUserId: user });
       const [task] = await db.insert(tables.reminder).values({
         organizationId: orgId, createdByUserId: user, chatId: chat.id, title: "Stock", instruction: "Check stock", kind: "once", localStart: new Date(), timeZone: "UTC", visibility: "personal",
       }).returning();
-      const all = async () => ({ own: await webConversation(member), second: await webConversation(member, second), colleague: [await webConversation(colleague), await webConversation(colleague, job)] });
+      const all = async () => ({ own: await webConversation(member), goal: await webConversation(member, goal), second: await webConversation(member, second), colleague: [await webConversation(colleague), await webConversation(colleague, job)] });
       const before = await all();
 
       await transaction((tx) => deleteJobConversations(tx, orgId, member, job));

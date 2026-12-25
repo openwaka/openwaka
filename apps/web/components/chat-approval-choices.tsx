@@ -1,10 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { alwaysApproved } from "@waka/protocol/connector-always-approve";
 import { batchCopy, ROW_BREAK, type webBatchCard } from "@waka/protocol/batch-selection";
 import { APPROVAL_COPY, inferApprovalLocale } from "@waka/protocol/approval-copy";
-import type { Locale } from "@/lib/locale";
 import { Check, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -24,6 +22,8 @@ export type ChatApprovalCardProps = ChatApprovalChoicesProps & {
   details: readonly string[];
   /** Still open, with its buttons off until the current reply ends. */
   paused?: boolean;
+  /** Shows what the card asks and nothing to decide it with. */
+  readOnly?: boolean;
 };
 
 const BASE_BUTTON =
@@ -101,6 +101,7 @@ export function ChatApprovalCard({
   options,
   disabled,
   paused = false,
+  readOnly = false,
   selectedLabel = null,
   groupLabel,
   onSelect,
@@ -122,11 +123,11 @@ export function ChatApprovalCard({
     >
       <div className="px-4 py-3">
         <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
-        {!settled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{APPROVAL_COPY[approvalCardLocale(options, text)].waitingStatus}</p> : null}
+        {!settled && !scheduled && !readOnly ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{APPROVAL_COPY[approvalCardLocale(options, text)].waitingStatus}</p> : null}
       </div>
-      <div className="border-t border-border px-4 py-3.5">
+      {settled || !readOnly || details.length ? <div className="border-t border-border px-4 py-3.5">
         {details.length > 0 ? (
-          <div data-slot="chat-approval-details" className="mb-3.5 flex flex-col gap-2">
+          <div data-slot="chat-approval-details" className="mb-3.5 flex flex-col gap-2 last:mb-0">
             {details.map((line, index) => (
               <p
                 key={`${index}:${line}`}
@@ -162,7 +163,7 @@ export function ChatApprovalCard({
             ) : null}
             <span>{settledText}</span>
           </div>
-        ) : (
+        ) : readOnly ? null : (
           <ChatApprovalChoices
             options={options}
             disabled={disabled}
@@ -172,14 +173,16 @@ export function ChatApprovalCard({
             className="mt-0"
           />
         )}
-      </div>
+      </div> : null}
     </div>
   );
 }
 
-export function BatchApprovalChoices({ card, disabled, onSelect }: {
+export function BatchApprovalChoices({ card, disabled, readOnly = false, onSelect }: {
   card: NonNullable<ReturnType<typeof webBatchCard>>;
   disabled: boolean;
+  /** Shows what the card asks and nothing to decide it with. */
+  readOnly?: boolean;
   onSelect: (option: ChatPromptOption) => void;
 }) {
   const unescape = (row: string) => row.replace(/\\([\\`*_\[\]<>~|])/g, "$1");
@@ -201,8 +204,8 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
           const [head, ...message] = row.split(ROW_BREAK).map(unescape);
           return (
             <label key={i} className={cn("flex items-start gap-3 leading-6", message.length ? "py-4" : "py-2")}>
-              <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
-                onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
+              {readOnly ? null : <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
+                onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />}
               <span className="min-w-0 wrap-anywhere">
                 <span className={message.length ? "font-medium" : undefined}>{i + 1}. {head}</span>
                 {message.length ? (
@@ -215,11 +218,11 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
           );
         })}
       </div>
-      <div className="mt-3 flex gap-2">
+      {readOnly ? null : <div className="mt-3 flex gap-2">
         <button type="button" disabled={!selected.length} className={cn(BASE_BUTTON, ACTIVE_TONE.primary, "disabled:opacity-50")}
           onClick={() => submit(false)}>{copy.send} ({selected.length})</button>
         <button type="button" className={cn(BASE_BUTTON, ACTIVE_TONE.default)} onClick={() => submit(true)}>{copy.deny}</button>
-      </div>
+      </div>}
     </fieldset>
   );
 }

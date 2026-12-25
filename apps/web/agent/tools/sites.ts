@@ -37,7 +37,7 @@ const data = z.discriminatedUnion("action", [
 type Context = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 async function actorFor({ session }: Context) {
   const actor = await verifiedInteractiveChat(session, session.turn?.id, () => chatAudience(session.auth));
-  if (!actor || session.auth.current?.attributes.eventRunId || !sitesEnabled(actor.organizationId))
+  if (!actor || session.auth.current?.attributes.webAudience || session.auth.current?.attributes.eventRunId || !sitesEnabled(actor.organizationId))
     throw new SiteError("A verified interactive internal chat with Sites enabled is required.");
   return { organizationId: actor.organizationId, userId: actor.userId, teamOnly: actor.sharedRoom };
 }

@@ -1,4 +1,4 @@
-import { db, isWebThreadOf, readParts, scheduledTriggerOf } from "@waka/db";
+import { db, readParts, scheduledTriggerOf, parseWebThreadId } from "@waka/db";
 import type { Delivery } from "eve/sessions";
 
 import { authBaseURL } from "../../lib/auth/origin";
@@ -76,7 +76,7 @@ export async function verifyWebScheduledRun(identity: SessionIdentity, segmentId
   const segment = await scheduledRecipient(identity.orgId, segmentId);
   const userId = segment?.turn.createdByUserId;
   if (!userId || segment.chat.platform !== "web" || segment.chat.channelId !== threadId ||
-      !isWebThreadOf(segment.chat.threadRootId, threadId) ||
+      parseWebThreadId(threadId)?.memberId !== segment.chat.threadRootId ||
       (identity.userId !== null && identity.userId !== userId) ||
       (identity.memberId !== null && identity.memberId !== segment.chat.threadRootId)) {
     throw new Error("web_member_unavailable");

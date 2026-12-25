@@ -13,16 +13,16 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An [automation](scheduled-tasks.md) can start when something happens: an app update, a webhook, or a Slack or Teams channel message. The source tells Waka where to listen, and your instructions say what to do. Try “When a deal is won, post a summary in #sales.”
+An [automation](scheduled-tasks.md) can start when something happens: an app update, a webhook, a [page change](watch-pages.md) or a Slack or Teams channel message. The source tells Waka where to listen, and your instructions say what to do. Try “When a deal is won, post a summary in #sales.”
 
-Choose one of two types:
+Choose a type:
 
 - **Agent**: Waka reads each event and decides what to say. Use it when the answer needs judgment, such as spotting an upset customer. Each event uses credits like a normal request.
 - **Script** runs Python rules, such as flagging orders over $500. Only the text it prints is sent. Waka can write it for you. It uses no AI credits.
 
 ## Availability and prerequisites
 
-Connect your account in **Integrations**. Ask “When a customer emails my Gmail, summarize it for me.” You can also watch new spreadsheet rows or changes in GitHub. Check the account, event, filters and instructions before approving. If the event is already watched, add an automation to its source.
+Connect your account in **Integrations**. Ask “When a customer emails my Gmail, summarize it for me.” Or watch new spreadsheet rows or GitHub changes. Check the account, event, filters and instructions before approving. If the event is already watched, add an automation to its source.
 
 Gmail sends the subject and message ID without the body. Choose **Agent** to read the email through that account if permitted. A script can use only the fields the app sends.
 

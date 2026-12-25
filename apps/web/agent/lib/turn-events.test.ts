@@ -123,12 +123,15 @@ test("an approval is resolved by its decision and resumed only when the cleared 
     }))),
   }) as never;
   await productHook.events["interaction.opened"]!(opened, ctx(2));
-  assert.equal((await events.next()).event, "waka_approval_requested");
+  const requested = await events.next();
+  assert.equal(requested.event, "waka_approval_requested");
+  assert.equal(requested.properties.approval_kind, "action");
   await productHook.events["interaction.settled"]!(decision, ctx(3));
   const resolved = await events.next();
   assert.equal(resolved.event, "waka_approval_resolved");
   assert.equal(resolved.properties.decision, "accepted");
   assert.equal(resolved.properties.wait_ms, 1000);
+  assert.equal(resolved.properties.approval_kind, "action");
   await events.none();
   await productHook.events["call.started"]!(started, ctx(4));
   const resumed = await events.next();
@@ -142,8 +145,8 @@ test("an approval decided on another instance takes its wait from the persisted 
   const events = captureProductEvents(t);
   const facts = [
     { type: "turn.started", data: { turnId: "turn_1", follows: null, cause: { deliveryId: "d1" } } },
-    { type: "call.requested", data: { callId: "send_2", owner: { turnId: "turn_1" }, capability: { kind: "tool", name: "send" } } },
-    { type: "interaction.opened", data: { interactionId: "approval_2", subject: { callId: "send_2" }, request: { kind: "approval", prompt: "Send?" } } },
+    { type: "call.requested", data: { callId: "goal_2", owner: { turnId: "turn_1" }, capability: { kind: "tool", name: "goal" } } },
+    { type: "interaction.opened", data: { interactionId: "approval_2", subject: { callId: "goal_2" }, request: { kind: "approval", prompt: "Private goal?" } } },
     { type: "interaction.settled", data: { interactionId: "approval_2", outcome: "declined" } },
   ] as const;
   const view = foldEvents(emptySessionView(), facts.map((event, n) => ({
@@ -154,6 +157,8 @@ test("an approval decided on another instance takes its wait from the persisted 
   const resolved = await events.next();
   assert.equal(resolved.event, "waka_approval_resolved");
   assert.equal(resolved.properties.wait_ms, 60_000);
+  assert.equal(resolved.properties.approval_kind, "goal", "goal starts can be counted per channel");
+  assert.doesNotMatch(JSON.stringify(resolved), /Private goal/);
   await events.none();
 });
 

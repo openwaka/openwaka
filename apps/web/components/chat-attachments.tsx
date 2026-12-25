@@ -5,6 +5,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { FileUIPart, UIMessage } from "ai";
 import { FileText, Loader2, RotateCcw, X } from "lucide-react";
 import * as React from "react";
+import { cn } from "cn";
 
 import { ChatMedia } from "@/components/chat-media";
 import { chatMediaType } from "@waka/protocol/chat-media";
@@ -212,10 +213,10 @@ export function fileParts(message: UIMessage): FileUIPart[] {
 }
 
 /** Files the member sent, in their message bubble: images and videos shown, other files as download links. */
-export function UserAttachments({ files }: { files: FileUIPart[] }) {
+export function UserAttachments({ files, theirs = false }: { files: FileUIPart[]; theirs?: boolean }) {
   if (!files.length) return null;
   return (
-    <div className="flex max-w-[85%] flex-col items-end gap-1">
+    <div className={cn("flex max-w-[85%] flex-col gap-1", theirs ? "items-start" : "items-end")}>
       {files.map((file, index) => {
         const name = file.filename ?? "file";
         const media = chatMediaType(name);

@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, requireRow, tables } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, requireRow, tables, webThreadId } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -278,6 +278,12 @@ export async function turnChargeAnchor(auth: MemberAuth, sessionId: string, turn
   return { scope, anchorId, chatId };
 }
 
+/** Marks the charges of a turn that Waka chose not to answer, so credit alerts do not count it as a request it handled. */
+export async function markSilentTurn(auth: MemberAuth, sessionId: string, turnId: string) {
+  const turn = await turnChargeAnchor(auth, sessionId, turnId);
+  if (turn) await db.update(tables.message).set({ error: "no_reply" }).where(and(eq(tables.message.turnId, turn.anchorId), eq(tables.message.role, "assistant")));
+}
+
 function turnChargeKey(orgId: string, sessionId: string, turnId: string, ...parts: string[]) {
   return CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([orgId, sessionId, turnId, ...parts])).digest("hex");
 }
@@ -360,7 +366,10 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
       .then((row) => row ?? null);
     if (segment) return segment.chatId;
   } else if (scope.memberId && scope.userId && await db.query.user.findFirst({ where: { id: scope.userId }, columns: { id: true } })) {
-    const destination = reminderChatOf(auth.current);
+    // A colleague's interactive charge belongs to their own web chat, outside the goal cap.
+    const destination = auth.current?.authenticator === "waka-web" && attrs?.webAudience
+      ? { platform: "web" as const, channelId: attrs.webParticipant ? webThreadId(scope.memberId) : String(attrs.webThreadId), chatType: "p2p" as const }
+      : reminderChatOf(auth.current);
     if (destination && await threadExists(destination.channelId)) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }
   // Never skip a charge because its conversation is gone: bill the organization on an unattributed chat.

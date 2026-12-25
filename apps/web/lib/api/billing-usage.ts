@@ -1,4 +1,4 @@
-import { CHARGE_ROW_ID_PREFIX, GOOGLE_COMMENTS, UNATTRIBUTED_CHARGE_CHANNEL, db, isWebThreadOf, memberTimeZone, type Database } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, GOOGLE_COMMENTS, UNATTRIBUTED_CHARGE_CHANNEL, db, memberTimeZone, parseWebThreadId, type Database } from "@waka/db";
 import { readCreditMarkup, roundRatio } from "@waka/db/credits";
 import { sql, type SQL } from "drizzle-orm";
 
@@ -32,10 +32,8 @@ export async function readRunway(db: Database, organizationId: string, balance: 
   };
 }
 
-type SummaryRow = { title: string | null; totalMicros: string; count: number };
-
-/** What used the credits, for every admin of the team to read. A null title stands for all personal automations together. */
-export type SpendSummary = { requests: number; scheduledRuns: number; tasks: SummaryRow[]; members: SummaryRow[] };
+/** What the team got from its credits, in counts every admin may read. `people` sent the requests. */
+export type WorkSummary = { requests: number; people: number; docs: number; automationRuns: number };
 
 type Spend = { totalMicros: string; turnCount: number };
 type MemberSpend = Spend & { userId: string | null; name: string; email: string | null };
@@ -141,23 +139,24 @@ export async function readUsageBreakdown(
   }
 }
 
-const SUMMARY_ROWS = 3;
+/** Fewer requests and automation runs than this say little about what the credits bought. */
+const MIN_WORK = 10;
 
-/** What the team's credits went to since they were last added. Null when nothing was spent. */
-export async function readSpendSummary(organizationId: string, now = new Date()): Promise<SpendSummary | null> {
+/** What Waka did for the team since credits were last added. Null when it is too little to mention. */
+export async function readWorkSummary(organizationId: string, now = new Date()): Promise<WorkSummary | null> {
   const added = await db.query.creditGrant.findFirst({ where: { organizationId }, columns: { createdAt: true }, orderBy: { createdAt: "desc", id: "desc" } });
   if (!added) return null;
-  // Several admins get the same summary, so it reads like a shared room: no title of a personal automation.
   const reader = { organizationId, userId: "", role: "admin" } as OrgActor;
-  const { totals, scheduledRuns, byTask, ...usage } = await aggregateUsage(reader, "cycle", { periodStart: added.createdAt, periodEnd: null }, now, true, true);
-  if (!totals.turnCount) return null;
-  const members = usage.scope === "team" ? usage.byMember.filter(({ userId }) => userId) : [];
-  return {
-    requests: totals.turnCount - scheduledRuns, scheduledRuns,
-    tasks: byTask.slice(0, SUMMARY_ROWS).map(({ title, visibility, totalMicros, runCount }) => ({ title: visibility === "team" ? title : null, totalMicros, count: runCount })),
-    // One person's row would only repeat the total.
-    members: members.length > 1 ? members.slice(0, SUMMARY_ROWS).map(({ name, email, totalMicros, turnCount }) => ({ title: name.trim() || email || "", totalMicros, count: turnCount })) : [],
-  };
+  const [work] = await db.execute<WorkSummary>(sql`
+    WITH ${readableCharges(reader, added.createdAt, now, true, true)}
+    SELECT COUNT(DISTINCT "turnId") FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS requests,
+      COUNT(DISTINCT author) FILTER (WHERE channel NOT IN ('scheduled', 'other') AND NOT silent)::int AS people,
+      COUNT(DISTINCT "turnId") FILTER (WHERE channel = 'scheduled')::int AS "automationRuns",
+      (SELECT COUNT(*)::int FROM doc_version v JOIN doc d ON d.id = v."docId" WHERE d."organizationId" = ${organizationId}
+        AND v.number = 1 AND v."createdAt" BETWEEN ${added.createdAt.toISOString()} AND ${now.toISOString()}) AS docs
+    FROM charges
+  `, "objects");
+  return work && work.requests + work.automationRuns >= MIN_WORK ? work : null;
 }
 
 const utcDay = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -176,7 +175,7 @@ function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean,
     THEN substr(anchor.id, ${CHARGE_ROW_ID_PREFIX.length + 1}) ELSE anchor.id END`;
   return sql`charges AS (
       SELECT m."turnId", m."createdAt" AS at, m."createdAt"::date AS day, m.model, m."chatId", ${markedUpCost()} AS cost,
-        ${author} AS author,
+        ${author} AS author, m.error IS NOT DISTINCT FROM 'no_reply' AS silent,
         CASE WHEN COALESCE(r.id, h.id) IS NOT NULL THEN 'scheduled'
              WHEN c."channelId" = ${UNATTRIBUTED_CHARGE_CHANNEL} THEN 'other' ELSE c.platform END AS channel,
         COALESCE(r.visibility, h.visibility) AS visibility, COALESCE(r.id, h.id) AS activity_task,
@@ -309,7 +308,9 @@ async function readRecentActivity(actor: OrgActor, charges: SQL, sharedRoom: boo
     }
     if (channelId === UNATTRIBUTED_CHARGE_CHANNEL) return { ...spend, kind: "other", private: false, title: null, href: null };
     const hidden = chatType === "p2p" && (!mine || sharedRoom);
-    const open = !hidden && platform === "web" && member && isWebThreadOf(member.id, channelId);
+    // The main chat and a job's have an address of their own. A goal's page is found by its task.
+    const thread = platform === "web" && parseWebThreadId(channelId);
+    const open = !hidden && thread && member && thread.memberId === member.id && !thread.conversation;
     return { ...spend, kind: "chat", private: hidden, title: null, href: open ? chatPath(channelId) : null };
   });
 }

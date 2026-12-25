@@ -8,7 +8,7 @@ import { z } from "zod";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
 import { teamsFollowEnabled } from "./teams-history";
-import { currentTeamsRoster } from "./teams-member";
+import { currentTeamsRoster, teamsPersonAllowed, teamsProfileMatchesUser, teamsRoster, teamsUserColumns } from "./teams-member";
 
 // Access can change during a Connector Retry-After delay.
 export const teamsRetryCheck = new AsyncLocalStorage<() => Promise<boolean>>();
@@ -62,20 +62,25 @@ export const verificationFetch: typeof fetch = async (input, init) => {
   if (init?.method !== "GET" || typeof input !== "string" ||
       !/\/v3\/conversations\/[^/]+\/(?:members(?:\/[^/]+)?|pagedmembers)$/.test(new URL(input).pathname)) return read();
   const signal = init.signal ?? undefined;
+  let retryAfterMs: number | undefined;
   try {
     let response = await read();
     for (const fallback of [2000, 4000]) {
       if (response.status !== 429) break;
       const header = response.headers.get("retry-after")?.trim();
       const delay = !header ? fallback : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-      if (!Number.isFinite(delay) || delay > 20_000) break;
+      if (!Number.isFinite(delay)) break;
+      if (delay > 20_000) {
+        retryAfterMs = delay;
+        break;
+      }
       await response.body?.cancel();
       await sleep(Math.max(0, delay), undefined, { signal });
       signal?.throwIfAborted();
       response = await read();
     }
     // Only 403 and 404 say that the person or the bot is not in the room.
-    if (!response.ok && response.status !== 403 && response.status !== 404) teamsUnanswered();
+    if (!response.ok && response.status !== 403 && response.status !== 404) teamsUnanswered(retryAfterMs);
     return response;
   } catch (error) {
     teamsUnanswered();
@@ -116,6 +121,24 @@ export async function verifyRoom(orgId: string, userId: string, attrs: Record<st
   if (scope === "channel" && attrs.teamsFollow === "true" && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId &&
       !await teamsFollowEnabled({ orgId, connectionId: id.teamsConnectionId, room })) return;
   return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl, botId: link.botId } };
+}
+
+/** This member among the people in a room right now. It does not matter who wrote there first or whether they are still in it. */
+export async function roomPerson(orgId: string, userId: string, { teamsConnectionId, teamsTenantId, teamsConversationType, teamsConversationId }: z.infer<typeof conversation>) {
+  const settings = readTeamsSettings(), room = teamsConversationId.split(";messageid=")[0]!;
+  const link = await db.query.teamsConnection.findFirst({
+    where: { id: teamsConnectionId, organizationId: orgId, teamsTenantId }, columns: { botId: true, serviceUrl: true },
+  });
+  if (!settings || !link?.botId || !validService(link.serviceUrl) || !await teamsEnabled(orgId)) return;
+  const signal = teamsVerificationDeadline();
+  const handle = installedTeamsHandle(settings, {
+    tenantId: teamsTenantId, conversationId: room, conversationType: teamsConversationType, serviceUrl: link.serviceUrl, bot: { id: link.botId },
+  }, signal, verificationFetch);
+  const [roster, user] = await Promise.all([
+    teamsRoster(handle, room, teamsTenantId, link.botId, signal), db.query.user.findFirst({ where: { id: userId }, ...teamsUserColumns }),
+  ]);
+  const person = user && roster?.find(entry => teamsProfileMatchesUser(entry, user));
+  return person && await teamsPersonAllowed(teamsConnectionId, person) ? person : undefined;
 }
 
 const recentRooms = new Map<string, { read: ReturnType<typeof verifyRoom>; expiresAt: number }>();

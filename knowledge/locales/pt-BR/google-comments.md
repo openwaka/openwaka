@@ -2,7 +2,7 @@
 id: google-comments
 title: Peça à Waka nos comentários de arquivos do Google
 summary: Escreva @Waka em um comentário do Google Docs, Planilhas ou Apresentações e receba a resposta na mesma conversa. Como ativar, aprovações e arquivos abertos a pessoas de fora.
-source: 4fc6af00c11c
+source: 9bd9de401577
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Escreva @Waka em um comentário de um arquivo do Google Docs, Planilhas ou Apres
 
 ## Disponibilidade e pré-requisitos
 
-Você precisa da sua própria conta do Google Drive conectada em Integrações, com permissão para ler e comentar. O recurso fica desligado até você ativar. Contas da equipe e contas que um colega compartilhou com você não servem para isso. Cada pessoa ativa para si.
+Você precisa da sua própria conta do Google Drive conectada em Integrações, com permissão para ler e comentar. O recurso fica desligado até você ativar. Contas da equipe e contas que um colega compartilhou com você não servem para isso. Cada pessoa ativa para si. Se a opção não aparecer, sua instalação ainda não oferece o recurso.
 
 Para alterar um arquivo, a Waka também precisa da conta correspondente, como Google Docs ou Google Planilhas.
 

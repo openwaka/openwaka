@@ -3,6 +3,7 @@ import {
   billingEnabled,
   db as database,
   listActiveCreditGrants,
+  readAvailableCredits,
   readCreditBalance,
   readCreditPeriod,
   readStarterOffer,
@@ -43,6 +44,8 @@ const AUTO_TOP_UP_STATUSES = new Set(["active", "past_due"]);
 
 export type BillingReport = {
   balanceMicros: string;
+  /** What the team can spend now. Set only while unfinished jobs, such as a video, hold part of the balance. */
+  availableMicros?: string;
   periodMicros: string;
   breakdown: Breakdown;
   /** The earliest expiry among the free (starter and manual) credits, or null when none of them expires. */
@@ -158,11 +161,11 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     console.warn("[billing] Stripe report unavailable", organizationId, error instanceof Error ? error.name : undefined);
     return undefined;
   })) : undefined;
-  // One snapshot for the grants and the credit period, so a grant committed between two reads is not misfiled.
-  const [[active, period, offer, trial], subscription] = await Promise.all([
+  // One snapshot for the grants, the credit period and the holds, so a grant or settlement committed between two reads is not misfiled.
+  const [[active, period, offer, trial, credits], subscription] = await Promise.all([
     transaction((db) => Promise.all([
       listActiveCreditGrants(organizationId, db), readCreditPeriod(organizationId, db),
-      readStarterOffer(organizationId, undefined, db), findTeamTrial(organizationId, db),
+      readStarterOffer(organizationId, undefined, db), findTeamTrial(organizationId, db), readAvailableCredits(organizationId, db),
     ]), { isolationLevel: "repeatable read" }),
     subscriptionPromise,
   ]);
@@ -200,6 +203,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   ]);
   const report: BillingReport = {
     balanceMicros: balance.toString(),
+    ...(credits.available < credits.balance && { availableMicros: credits.available.toString() }),
     periodMicros: period.amountMicros.toString(),
     breakdown,
     freeExpiresAt: freeExpiresAt?.toISOString() ?? null,

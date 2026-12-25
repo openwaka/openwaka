@@ -164,7 +164,8 @@ async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount 
 async function teamPolicy(auth: MemberAuth, action: Record<string, unknown>, input: z.infer<typeof execution>) {
   if (action.operationType === "read") return "auto";
   const attrs = auth.current?.attributes;
-  const attended = !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId && !attrs?.eventRunId;
+  // Not needsUserApproval: a check of a goal can post a card, but nobody is there. Nor can a colleague in a shared web goal approve anything.
+  const attended = !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId && !attrs?.eventRunId && !attrs?.webParticipant;
   const mode = await readApprovalMode((await requireMember(auth)).orgId);
   return teamConnectorToolPolicy(mode, attended, action, input.actionId, input.input);
 }

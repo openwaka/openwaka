@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 00400f2a40f1
+source: fb81c3e49824
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldun
 
 Auch per Webchat, Slack, Telegram oder WhatsApp können Sie eine Verbindung anfordern. In geprüften internen Slack-Räumen verbinden Admins standardmäßig Teamkonten, falls erlaubt, andere private Konten. Persönliche Anmeldung und Verwaltung per DM, Teamkarte im Thread. Ersten persönlichen Zugriff extra bestätigen. Freigeschaltete Slack-Connect-Räume nutzen nur als **Extern** markierte Teamkonten (anfangs aus, erfordert **Teamkonten in Slack-Kanälen**). Dort keine Konten verbinden oder trennen. Andere externe, Gast- oder ungeprüfte Räume haben keinen Zugriff.
 
-Mitglieder bekommen fürs Team keinen Link und wenden sich an Admins. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es erneut, sofern Sie kein weiteres verlangen. Der private Link gilt eine Stunde und kommt in Slack-Räumen mit Prüfung per DM. Öffnen Sie ihn, prüfen Sie den vorgeschlagenen Namen und genehmigen Sie den Zugriff beim Dienst. Die Seite bietet auch aktive Konten an. In DMs wählen Admins dort, wer das Konto nutzen darf, falls nicht angegeben. Beim erneuten Verbinden entfällt diese Seite, wenn Sie als Sie selbst angemeldet sind. Abschluss und Abbruch aktualisieren die Karte. Waka setzt Ihren Auftrag sofort fort.
+Mitglieder bekommen fürs Team keinen Link und wenden sich an Admins. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es erneut, sofern Sie kein weiteres verlangen. In Slack erhalten Sie über **Verbinden** einen nur für Sie sichtbaren Link. Er funktioniert einmal, 15 Minuten lang und nur, wenn Sie im Browser mit Ihrem Waka-Konto angemeldet sind. In anderen Chats gilt der Link eine Stunde. In Slack-Räumen mit Prüfung kommt die Karte per DM. Öffnen Sie ihn, prüfen Sie den vorgeschlagenen Namen und genehmigen Sie den Zugriff beim Dienst. Die Seite bietet auch aktive Konten an. In DMs wählen Admins dort, wer das Konto nutzen darf, falls nicht angegeben. Beim erneuten Verbinden entfällt diese Seite, wenn Sie als Sie selbst angemeldet sind. Abschluss und Abbruch aktualisieren die Karte. Waka setzt Ihren Auftrag sofort fort.
 
 Zum Trennen im Chat Dienst, Kontonamen und Typ prüfen. Nur Sie bestätigen Ihren Auftrag. Sie dürfen verwaltete Konten trennen, Admins jedes Teamkonto. Das entzieht Waka beim Dienst den Zugriff. WhatsApp, Telegram, iMessage und Slack trennen Sie unter Chat-Apps.
 
@@ -43,7 +43,7 @@ In [Teams](channel-teams.md) Anmeldung und persönliche Konten nur privat. Gepr�
 ## Grenzen
 
 - Katalogdienste, die einen API-Schlüssel oder eingegebene Zugangsdaten brauchen, werden auf der Seite Integrationen verbunden. Ein Chat-Link kann sie nicht hinzufügen.
-- Erkennt Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Fordern Sie für abgelaufene oder verwendete Links einen neuen an. Automatisierungen senden keine Anmeldelinks.
+- Erkennt Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Ist ein Link abgelaufen oder verwendet, klicken Sie in Slack erneut auf **Verbinden** oder fordern Sie einen neuen an. Automatisierungen senden keine Anmeldelinks.
 - Waka nutzt nur Aktionen, die der Dienst anbietet. Ausgehende und destruktive Aktionen fragen standardmäßig nach. Prüfen Sie die [Tool-Berechtigungen pro Konto](connected-accounts.md).
 - Läuft eine Änderung in ein Zeitlimit, kann Waka nicht sagen, ob sie stattgefunden hat. Er prüft das Ergebnis, bevor er es erneut versucht.
 - Bei Katalogdiensten gehen API-Schlüssel und Zugangsdaten an den Integrationsanbieter, der die Anmeldung und die Aktionen ausführt. Waka speichert sie nicht.

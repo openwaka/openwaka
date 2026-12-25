@@ -37,36 +37,39 @@ test("send an event to a joined Slack channel and change it to the creator's pri
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
     await page.getByRole("link", { name: "Allow" }).click();
     await page.getByText("#sales", { exact: true }).first().waitFor({ timeout: 60_000 });
-    async function openHandlers(page) {
+    async function openEvents(page) {
       await page.goto(web.url + "/reminders");
       await page.getByRole("tab", { name: "Calendar" }).click();
-      await page.getByRole("combobox", { name: "Scope", exact: true }).click();
-      await page.getByRole("option", { name: "Event handlers" }).click();
+      await page.getByRole("combobox", { name: "Filter by trigger", exact: true }).click();
+      await page.getByRole("option", { name: "On an event" }).click();
       await page.getByRole("tab", { name: "List", selected: true }).waitFor();
     }
-    await openHandlers(page);
-    await page.getByRole("button", { name: "New handler" }).click();
+    await openEvents(page);
+    await page.getByRole("button", { name: "New automation" }).click();
     const form = page.getByRole("dialog");
+    await form.getByRole("tab", { name: "When something happens" }).click();
     await form.getByLabel("Title").fill("Deal won");
-    await form.locator("#event-instruction").fill("Summarize each new deal and its next steps.");
+    await form.getByLabel("What should Waka do?").fill("Summarize each new deal and its next steps.");
     await form.getByRole("combobox", { name: "Send results to" }).click();
     await page.getByRole("option", { name: "Slack channel" }).click();
     await form.getByRole("combobox", { name: "Slack channel" }).click();
     await page.getByRole("option", { name: "#sales" }).click();
     await form.getByText("Everyone in the channel can read the result.").waitFor();
     await shot(page, "desktop", "The approval warning and destination appear together before saving.");
-    await form.getByRole("button", { name: "Create handler" }).click();
-    await page.getByText("Event handler created", { exact: true }).waitFor();
+    await form.getByRole("button", { name: "Create automation" }).click();
+    await page.getByText("Created “Deal won”", { exact: true }).waitFor();
     const mobile = await t.page(owner, { viewport: { width: 390, height: 844 } });
-    await openHandlers(mobile);
-    await mobile.getByRole("button", { name: /Deal won.*#sales/ }).click();
-    await mobile.getByRole("button", { name: "Change destination" }).click();
+    await openEvents(mobile);
+    await mobile.getByRole("button", { name: "Open Deal won", exact: true }).click();
+    await mobile.getByText("Send results to · #sales", { exact: true }).waitFor();
+    await mobile.getByRole("button", { name: "More actions" }).click();
+    await mobile.getByRole("menuitem", { name: "Change destination" }).click();
     await mobile.getByRole("combobox", { name: "Send results to" }).click();
     await mobile.getByRole("option", { name: "Telegram" }).waitFor();
     await shot(mobile, "mobile-390", "Only the creator’s linked chats and eligible channels are offered.");
     await mobile.getByRole("option", { name: "Telegram" }).click();
     await mobile.getByRole("button", { name: "Save", exact: true }).click();
-    await mobile.getByRole("button", { name: /Deal won.*Telegram/ }).waitFor();
+    await mobile.getByText("Send results to · Telegram", { exact: true }).waitFor();
     await shot(mobile, "saved-390", "The list shows where the next event result will go.");
   } finally {
     await web?.stop();

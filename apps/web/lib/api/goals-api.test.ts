@@ -19,6 +19,8 @@ const credit = 2_500;
 
 /** A channel in Slack, public unless `kind` says otherwise, and who is in it. Of an `unreadable` one Slack only says that. */
 type Room = { kind?: "private" | "group" | "unreadable"; external?: boolean; members?: string[] };
+/** What Slack says about a person's account: a full member unless given here. */
+type Account = "none" | "guest";
 
 /** A team with Slack, its member Ada signed in, and a second member Bob who is an admin. */
 async function workspace(t: TestContext, { billing = true, slackFails = false } = {}) {
@@ -40,6 +42,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
   const fetch = globalThis.fetch;
   const asked: string[] = [];
   const rooms: Record<string, Room> = {};
+  const accounts: Record<string, Account> = {};
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname !== "slack.com") return fetch(input, init);
@@ -53,7 +56,9 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
     if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", ...room?.members ?? []] });
     if (operation === "users.lookupByEmail") {
       const email = body.get("email")!;
-      return Response.json({ ok: true, user: { id: "U" + email.split("-")[0].toUpperCase(), team_id: teamId, is_restricted: false, profile: { email } } });
+      const id = "U" + email.split("-")[0].toUpperCase();
+      if (accounts[id] === "none") return Response.json({ ok: false, error: "users_not_found" });
+      return Response.json({ ok: true, user: { id, team_id: teamId, is_restricted: accounts[id] === "guest", profile: { email } } });
     }
     if (url.pathname.endsWith("/chat.getPermalink")) return Response.json({ ok: true, permalink: `https://team.slack.com/archives/${channel}/p${body.get("message_ts")}` });
     throw new Error("Unexpected Slack call: " + url.pathname);
@@ -89,7 +94,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
   }
   const request = (body?: unknown) => new Request("http://localhost", body === undefined ? {} : { method: "PATCH", body: JSON.stringify(body) });
   return {
-    orgId, ada, bob, goal, spend, wait, asked, rooms,
+    orgId, ada, bob, goal, spend, wait, asked, rooms, accounts,
     as: (id: string | null) => { user = id; },
     list: async (org = orgId) => {
       const res = await list(request(), { params: Promise.resolve({ orgId: org }) });
@@ -552,6 +557,23 @@ test("a member sees the goals of a Slack channel while they can open it", async 
   w.rooms.CTEAM.members = [];
   assert.deepEqual(await titles(), ["CDEAL", "COPEN", "CPARTNER"]);
   assert.equal((await w.read(id)).status, 404);
+});
+
+test("a member without a full Slack account sees no goal of a channel, public or not", async t => {
+  const w = await workspace(t);
+  Object.assign(w.rooms, { COPEN: {}, CTEAM: { kind: "private", members: ["UBOB"] } } satisfies Record<string, Room>);
+  const { row } = await w.goal(w.ada, "Public channel", "COPEN");
+  await w.goal(w.ada, "Private channel", "CTEAM");
+  w.as(w.bob);
+  const seen = async () => [(await w.scope("channels")).body.goals.length, (await w.scope<TeamGoals>("team")).body.goals.length, (await w.read(row.id)).status];
+  for (const account of ["none", "guest"] as const) {
+    w.accounts.UBOB = account;
+    assert.deepEqual(await seen(), [0, 0, 404], account);
+  }
+  delete w.accounts.UBOB;
+  assert.deepEqual(await seen(), [2, 2, 200]);
+  const infos = w.asked.filter(call => call.startsWith("conversations.info"));
+  assert.equal(new Set(infos).size, infos.length, "what kind of channel it is, once a minute");
 });
 
 test("while Slack does not answer in time, the lists load and channel goals of others stay hidden", async t => {

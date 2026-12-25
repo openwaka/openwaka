@@ -10,7 +10,7 @@ Teams that want an AI coworker. An admin sets up the team, connects integrations
 
 ## Product Purpose
 
-OpenWaka is a team AI coworker. People ask it for work in web chat or in a chat app. It pulls data from connected tools, writes reports, runs scheduled tasks, and asks before anything hard to undo. The console is where a team sets that up and inspects the results: chat, chat-app links, scheduled tasks, integrations, published Docs, skills, members and billing.
+OpenWaka is a team AI coworker. People ask it for work in web chat or in a chat app. It pulls data from connected tools, writes reports, runs automations, and asks before anything hard to undo. The console is where a team sets that up and inspects the results: chat, chat-app links, automations, integrations, published Docs, skills, members and billing.
 
 ## Positioning
 
@@ -29,7 +29,7 @@ Main modules:
 2. **Activity** (`/activity`): what waits for the member, with a count in the menu: approval cards, goal questions and their own scheduled runs that failed, were missed or are blocked. Each item links to where it is handled; only a run can be dismissed. Shown while the `activity` flag is on.
 3. **Goals** (`/goals`, `/goals/[goalId]`): the member’s own goals, with what Waka waits for, the plan, history, result and credits. Pause, resume, stop (final) or change the credit cap. An admin switches to the team’s goals, where private ones are only counted per person. Shown when the team can start goals or the member can see one. A goal starts here, in web chat, Slack or Microsoft Teams. Slack goals are answered in their thread, all others on their page.
 4. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack and Microsoft Teams, which an admin connects here and manages on a page per app (connection, access, channels and their models). Every app has the same row, and everything beyond its status sits behind Manage. Unconfigured apps show an admin setup hint.
-5. **Scheduled tasks** (`/reminders`, `/reminders/[reminderId]`): one-off and recurring tasks, as a list or a calendar. Create, edit, pause, resume, cancel (final), run now, and see run history.
+5. **Automations** (`/reminders`, `/reminders/[reminderId]`): work Waka starts on its own, on a schedule or when something happens, in one list. Scheduled ones also have a calendar, run now and run history. Create, edit, pause, resume, cancel or delete (final).
 6. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with accounts that are private, shared with specific teammates or open to the team, plus custom REST APIs (`/connector/api/[id]`) and custom MCP servers (`/connector/mcp/[id]`).
 7. **Docs** (`/docs`): the team's published documents, with search, filters and sharing. `/docs/[docId]` is the reader, which has no sidebar.
 8. **Skills** (`/skills`, `/skills/[name]`): the team's skills. Everyone reads the files; admins upload, edit text files and download.

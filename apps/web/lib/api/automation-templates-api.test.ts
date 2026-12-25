@@ -88,7 +88,7 @@ test("concurrent installs share one team marker, preserve the date on rerun and 
   assert.equal(repeat.alreadyInstalled, true);
   assert.equal(repeat.destination, "web");
   assert.equal(repeat.slackUrl, null);
-  assert.match(repeat.setupPrompt, /Teamaufgabe/);
+  assert.match(repeat.setupPrompt, /Team-Automatisierung/);
   assert.equal(new URL(repeat.chatUrl, "http://localhost").searchParams.get("prompt"), repeat.setupPrompt);
   await events.none();
   assert.equal((await (await post(alice, team, { rerun: true })).json()).alreadyInstalled, false);

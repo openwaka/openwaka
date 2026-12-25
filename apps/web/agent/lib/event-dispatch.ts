@@ -209,7 +209,7 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
     eventRunId: id, scheduledOccurrenceId: id, scheduledSegmentId: job.segmentId, scheduledTurnId: job.turnId,
     scheduledContextMode: "task", scheduledVisibility: channel ? "org" : item.visibility, scheduledRecipientMemberId: memberId,
     scheduledChatId: chat.id, scheduledPlatform: target ? "slack" : "web", threadId: chat.threadId,
-    ...(channel ? { slackTeamId: channel.connection.slackTeamId } : dm ? { slackTeamId: dm.slackTeamId, eventHeading: dm.heading } : { webThreadId: chat.threadId, webRecipientUserId: userId }),
+    ...(channel ? { slackTeamId: channel.connection.slackTeamId } : dm ? { slackTeamId: dm.slackTeamId, eventHeading: dm.heading } : { webThreadId: chat.threadId, webRecipientUserId: userId, eventTitle: item.title }),
   });
   const options = { title: item.title, auth, turnPolicy: "queue" as const };
   if (target) {

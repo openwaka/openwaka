@@ -80,6 +80,15 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
+export function fetchEventHandlers(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers`);
+}
+
+/** Where an event automation can send its results. Slow for a team with many Slack channels. */
+export function fetchEventDestinations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+}
+
 export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
   return getJson(`/api/orgs/${orgId}/goals${scope ? "?scope=" + scope : ""}`);
 }

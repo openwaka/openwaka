@@ -71,11 +71,13 @@ async function handleTrigger(request: Request, context: Context) {
     return response(action === "delete" ? { ok: true } : { handler });
   }
   if (request.method === "GET") {
-    const [triggers, slack, chats] = await Promise.all([
-      eventTriggers(actor), db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }), eventPrivateChats(actor),
+    // Naming the channels asks Slack about each one, so the list never waits for it.
+    if (new URL(request.url).searchParams.get("view") !== "destinations") return response(await eventTriggers(actor));
+    const [slack, chats] = await Promise.all([
+      db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }), eventPrivateChats(actor),
     ]);
     const channels = slack && await eventChannels(actor).catch(() => null);
-    return response({ ...triggers, slackConnected: !!channels, channels: channels ?? [], apps: privateApps.filter(app => chats[app]) });
+    return response({ slackConnected: !!channels, channels: channels ?? [], apps: privateApps.filter(app => chats[app]) });
   }
   const parsed = webhookInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalid();

@@ -45,10 +45,12 @@ if (log && original) {
 }
 
 function fakeModelResponse({ prompt }) {
-  const userIndex = prompt.findLastIndex((message) => message.role === "user");
+  // Mid-turn harness announcements (such as the research grounding check) arrive as trailing user messages.
+  const isHarnessAnnouncement = (message) => JSON.stringify(message?.content ?? "").includes("Grounding check for this research turn");
+  const userIndex = prompt.findLastIndex((message) => message.role === "user" && !isHarnessAnnouncement(message));
   // Eve can coalesce consecutive deliveries as separate user messages in the same turn.
   let first = userIndex;
-  while (prompt[first - 1]?.role === "user") first--;
+  while (prompt[first - 1]?.role === "user" && !isHarnessAnnouncement(prompt[first - 1])) first--;
   const text = prompt.slice(first, userIndex + 1).flatMap(message => message.content)
     .filter(part => part.type === "text").map(part => part.text).join("\n");
   const calls = prompt.slice(userIndex + 1).flatMap((message) => message.content)

@@ -37,7 +37,7 @@ Your team needs access to this preview. The web needs no chat app. In Teams, sta
 - Only the creator can approve, pause, resume or stop. In a Slack channel, Waka can use permitted team accounts and personal accounts the creator approved. A Slack thread can have one unfinished goal, also if paused.
 - Approving an account does not approve sending email. Each send needs approval unless it is automatic for that account. If the creator leaves or loses channel access, Waka pauses.
 - A new goal you have not approved stays in the browser you used. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** begins a new conversation, and you can undo that right away. Web goals keep the last 500 messages while open or paused. Once they end, the history expires after 90 days without a new message.
-- Reminders and other scheduled tasks you ask for in a web goal conversation report in your main web chat. Once you add people, ask there for reminders, websites with sign-in, web browsing and new account connections.
+- Reminders and other automations you ask for in a web goal conversation report in your main web chat. Once you add people, ask there for reminders, websites with sign-in, web browsing and new account connections.
 - Automatic work counts toward one total, including tools and work billed later. A step underway can exceed the limit. Waka pauses before the next one. It also pauses, and says so once, if the team runs out of credits. After an admin adds credits, the creator resumes the goal. With billing off, no limit applies. One check often uses 300 credits or more, because Waka rereads the thread. Allow for that.
 
 ## Common misconceptions

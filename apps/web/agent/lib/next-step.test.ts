@@ -1,0 +1,261 @@
+import { db, tables, webThreadId } from "@waka/db";
+import { eq, inArray, sql } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, before, beforeEach, test, type TestContext } from "node:test";
+
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
+import { WEB_CHAT_INTRO, clickMessage } from "../../lib/web-chat";
+import { claimNextStep, offerNextStep, validNextStep } from "./next-step";
+import { loadWebChannel } from "./web-channel-fixture";
+import { memberAuth } from "./whatsapp-auth";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+const { SessionKey } = requireEve("#context/keys.js");
+const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+
+const [orgId, userId, otherUserId] = [randomUUID(), randomUUID(), randomUUID()];
+const member = { orgId, userId, memberId: randomUUID() }, other = { orgId, userId: otherUserId, memberId: randomUUID() };
+let threadId = "", signedIn: string | null = userId;
+const ENV = ["AI_GATEWAY_API_KEY", "WAKA_MODEL_BASE_URL", "WAKA_MODEL_FAST", "WAKA_BILLING", "WAKA_MODEL"] as const;
+const saved = ENV.map(name => [name, process.env[name]] as const);
+let web: Awaited<ReturnType<typeof loadWebChannel>>;
+
+before(async () => {
+  for (const name of ENV) delete process.env[name];
+  process.env.AI_GATEWAY_API_KEY = "test-key";
+  await db.insert(tables.organization).values({ id: orgId, name: "Next step", slug: orgId });
+  for (const person of [member, other]) {
+    await db.insert(tables.user).values({ id: person.userId, name: "Member", email: `${person.userId}@example.test`, emailVerified: true, timeZone: "UTC", locale: "en" });
+    await db.insert(tables.member).values({ id: person.memberId, organizationId: orgId, userId: person.userId, role: "member" });
+  }
+  setSessionResolverForTests(async () => signedIn);
+  setActiveOrgResolverForTests(async () => orgId);
+  web = await loadWebChannel();
+});
+beforeEach(async () => {
+  signedIn = userId;
+  threadId = webThreadId(member.memberId);
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND cache_key LIKE ${"%" + threadId + "%"}`);
+  await db.execute(sql`DELETE FROM chat_state_lists WHERE key_prefix = 'web' AND list_key LIKE ${"%" + threadId}`);
+});
+after(async () => {
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  setSessionResolverForTests();
+  setActiveOrgResolverForTests();
+  await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+  await db.delete(tables.user).where(inArray(tables.user.id, [userId, otherUserId]));
+  await db.$client.end();
+});
+
+const rows = () => sql`FROM chat_state_lists WHERE list_key = ${"msg-history:" + threadId}`;
+/** Save what the member wrote, in the form of the last message. */
+const write = (id: string, text: string) => db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value)
+  SELECT key_prefix, list_key, (value::jsonb || ${JSON.stringify({ id, text })}::jsonb || jsonb_build_object('author', value::jsonb -> 'author' || '{"isMe":false,"isBot":false}'))::text
+  ${rows()} ORDER BY seq DESC LIMIT 1`);
+
+/** Settle the turn of a member's message as Eve does, which saves its reply. Returns the ID of that message. */
+async function settle(messageId: string, text: string, { outcome = "completed", attributes = {} }: { outcome?: string; attributes?: Record<string, string> } = {}) {
+  const sessionId = randomUUID(), turnId = randomUUID();
+  const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, ...attributes });
+  const view = emptySessionView();
+  const fold = (type: string, data: object) => {
+    const fact = { type, data, scope: { turnId } };
+    foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+    return fact;
+  };
+  fold("turn.started", { turnId, follows: null, cause: { deliveryId: messageId } });
+  const session = { id: sessionId, sessionId, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
+  const container = new ContextContainer();
+  container.set(SessionKey, session);
+  const emit = (type: string, data: object) => contextStorage.run(container, () =>
+    Reflect.get(web, "adapter")[type](fold(type, data), { waitUntil: () => {}, state: {}, session, view }));
+  fold("content.completed", { partId: "reply", kind: "text", phase: "reply", value: text });
+  await emit("turn.settled", { turnId, outcome, reply: ["reply"], ...(outcome === "failed" && { error: { code: "model_failed", message: "The model failed." } }) });
+  // The message was there before its reply. Only the reply shows this test the stored form, so put it back behind the message.
+  const [saved] = await db.execute<{ seq: string }>(sql`SELECT seq ${rows()} ORDER BY seq DESC LIMIT 1`, "objects") as [{ seq: string }];
+  await write(messageId, `Question ${messageId}`);
+  await db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value) SELECT key_prefix, list_key, value FROM chat_state_lists WHERE seq = ${saved.seq}`);
+  await db.execute(sql`DELETE FROM chat_state_lists WHERE seq = ${saved.seq}`);
+  return messageId;
+}
+
+/** The fake AI Gateway. Every request for a suggestion is recorded. */
+function gateway(t: TestContext, answer: (signal?: AbortSignal | null) => Response | Promise<Response>) {
+  const calls: { model: string | null; body: { prompt: { role: string; content: string | { text: string }[] }[]; tools?: unknown[]; maxOutputTokens: number; providerOptions: object } }[] = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    if (!String(input).startsWith("https://ai-gateway.vercel.sh/")) return original(input, init);
+    calls.push({ model: new Headers(init?.headers).get("ai-language-model-id"), body: JSON.parse(String(init?.body)) });
+    return answer(init?.signal);
+  };
+  t.after(() => { globalThis.fetch = original; });
+  return calls;
+}
+const says = (text: string, finishReason = "stop") => () => Response.json({
+  content: [{ type: "text", text }], finishReason: { unified: finishReason }, warnings: [],
+  usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } },
+});
+const ask = async (message?: string) => {
+  const route = web.routes.find(candidate => candidate.path.endsWith("/next-step"))!;
+  return await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web/next-step" + (message ? `?${new URLSearchParams({ message })}` : ""), { method: "POST" }), {} as never) as Response;
+};
+const suggestion = async (message?: string) => (await (await ask(message)).json()).suggestion;
+const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', ${key}, ${JSON.stringify(value)})`);
+
+test("only one plain line that a member could send passes", () => {
+  for (const text of ["Which of them is overdue?", "把这些整理成表格", "What's the total for Q3?", "Compare it with last year's figures", "None of these fit, show me more", "Use the file report.csv"]) {
+    assert.equal(validNextStep(`  ${text}\n`), text);
+  }
+  assert.equal(validNextStep("界".repeat(120)), "界".repeat(120));
+  for (const text of ["", "  ", "NONE", "none.", "a".repeat(121), "Two\nlines", "Two\r\nlines", "a\u2028b", "a\u202Eb", "a\u200Bb", '"Quoted"', "“Quoted”", "「引用」", "`code`", "'Quoted'",
+    "See https://example.com", "Open www.example.com", "Open example.com/path", "[a](b)", "/skill do it", "／skill", "!deep think", "！deep", "Compare them !deep", "[waka:click] x"]) {
+    assert.equal(validNextStep(text), null, JSON.stringify(text));
+  }
+});
+
+test("a finished reply gets one suggestion, however often and from wherever it is asked for", async (t) => {
+  const calls = gateway(t, says("Which of them is overdue?"));
+  const events = captureProductEvents(t);
+  await settle("m0", "You have three invoices.\n\nSee https://waka.example/connect/secret-token for access.");
+  const reply = await settle("m1", "Invoices A, B and C are open.");
+  const answers = await Promise.all(Array.from({ length: 5 }, () => suggestion(reply)));
+  assert.deepEqual(answers.filter(Boolean), ["Which of them is overdue?"]);
+  assert.equal(calls.length, 1);
+  assert.equal(await suggestion(reply), null, "a later request is not a new generation");
+
+  const [{ model, body }] = calls as [typeof calls[number]];
+  assert.equal(model, "anthropic/claude-haiku-5.5");
+  assert.equal(body.tools, undefined);
+  assert.ok(body.maxOutputTokens <= 200);
+  assert.deepEqual(body.providerOptions, { ...body.providerOptions, gateway: { tags: ["next-step"] } });
+  const prompt = JSON.stringify(body.prompt);
+  assert.match(prompt, /Invoices A, B and C are open/);
+  assert.doesNotMatch(prompt, /secret-token/);
+
+  const event = await events.next();
+  assert.equal(event.event, "waka_next_step_generated");
+  assert.equal(ownProperties(event).outcome, "suggested");
+  assert.doesNotMatch(JSON.stringify(event), /overdue|Invoices/);
+  await events.none();
+});
+
+test("a page that asks before the reply is saved gets its suggestion once it is", async (t) => {
+  gateway(t, says("Which of them is overdue?"));
+  await save(`receipt:${threadId}:m1`, "session:m1");
+  await save(`active:${threadId}`, { messageId: "m1", since: Date.now(), receipts: ["session:m1"], sessionId: "session", turnId: "turn" });
+  const early = suggestion("m1");
+  await settle("m1", "Invoices A, B and C are open.");
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE cache_key = ${"active:" + threadId}`);
+  assert.equal(await early, "Which of them is overdue?");
+});
+
+test("the model reads six short messages at most and none of the page's own", async (t) => {
+  const calls = gateway(t, says("NONE"));
+  for (let i = 0; i < 4; i++) await settle(`m${i}`, `Reply ${i}`);
+  await write("hidden", WEB_CHAT_INTRO);
+  await write("click", clickMessage("run-1", "Approve"));
+  await write("marked", "What is <!--waka-hidden--> open?");
+  assert.equal(await suggestion(await settle("long", "START" + "x".repeat(10_000) + "END")), null);
+  const turns = JSON.parse((calls[0]!.body.prompt.find(message => message.role === "user")!.content as { text: string }[])[0]!.text) as { from: string; text: string }[];
+  assert.deepEqual(turns.slice(0, 5), [
+    { from: "member", text: "Question m3" }, { from: "waka", text: "Reply 3" }, { from: "member", text: "Approve" },
+    { from: "member", text: "What is  open?" }, { from: "member", text: "Question long" },
+  ]);
+  assert.equal(turns.length, 6);
+  assert.match(turns[5]!.text, /^START.*END$/);
+  assert.ok(turns[5]!.text.length < 1_600);
+});
+
+test("no session, another member or a reply that is not the last one gets nothing and costs nothing", async (t) => {
+  const calls = gateway(t, says("Anything"));
+  const older = await settle("m1", "First.");
+  const reply = await settle("m2", "Second.");
+  signedIn = null;
+  assert.equal((await ask(reply)).status, 401);
+  signedIn = otherUserId;
+  assert.equal(await suggestion(reply), null);
+  signedIn = userId;
+  assert.equal(await suggestion(older), null);
+  assert.equal(await suggestion(), null);
+  assert.equal(await suggestion("unknown"), null);
+  assert.equal(calls.length, 0);
+  assert.equal(await suggestion(reply), "Anything", "none of that used up the member's own");
+});
+
+test("a running turn, a failed or stopped reply, the introduction and an open card have none", async (t) => {
+  const calls = gateway(t, says("Anything"));
+  assert.equal(await suggestion(await settle("failed", "Half a repl", { outcome: "failed" })), null);
+  assert.equal(await suggestion(await settle("stopped", "Half a repl", { outcome: "cancelled" })), null);
+  assert.equal(await suggestion(await settle("intro", "Hi, I'm Waka.", { attributes: { webIntroduction: "true" } })), null);
+  const reply = await settle("m1", "Done.");
+  await save(`receipt:${threadId}:m1`, "session:m1");
+  await save(`active:${threadId}`, { messageId: "m1", since: Date.now(), receipts: ["session:m1"], sessionId: "session", turnId: "turn" });
+  assert.equal(await suggestion(reply), null, "Waka is still working");
+  assert.equal(calls.length, 0);
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE cache_key = ${"active:" + threadId}`);
+  // A card is a message of its own after the reply, and its turn has not settled.
+  const card = "reply:m1:session:question";
+  await db.execute(sql`INSERT INTO chat_state_lists (key_prefix, list_key, value) SELECT key_prefix, list_key,
+    (value::jsonb || ${JSON.stringify({ id: card })}::jsonb)::text ${rows()} ORDER BY seq DESC LIMIT 1`);
+  assert.equal(await suggestion(reply), null, "a question is open");
+  assert.equal(calls.length, 0);
+  await db.execute(sql`DELETE ${rows()} AND value LIKE ${"%" + card + "%"}`);
+  assert.equal(await suggestion(reply), "Anything", "only the running turn and the card stood in the way");
+});
+
+test("a team without credits and a custom model endpoint have none", async (t) => {
+  const calls = gateway(t, says("Anything"));
+  const reply = await settle("m1", "Done.");
+  process.env.WAKA_BILLING = "1";
+  t.after(() => { delete process.env.WAKA_BILLING; delete process.env.WAKA_MODEL_BASE_URL; });
+  assert.equal(await suggestion(reply), null);
+  delete process.env.WAKA_BILLING;
+  process.env.WAKA_MODEL_BASE_URL = "http://127.0.0.1:9/v1";
+  assert.equal(await suggestion(reply), null);
+  assert.equal(calls.length, 0);
+  delete process.env.WAKA_MODEL_BASE_URL;
+  assert.equal(await suggestion(reply), "Anything", "neither used it up");
+  process.env.WAKA_MODEL_BASE_URL = "http://127.0.0.1:9/v1";
+  const unmarked = await settle("m2", "Done again.");
+  delete process.env.WAKA_MODEL_BASE_URL;
+  assert.equal(await suggestion(unmarked), null, "nothing was offered while the endpoint was set");
+  assert.equal(calls.length, 1);
+});
+
+test("a slow, failing or cut-off model shows nothing and is not asked again", async (t) => {
+  let answer: (signal?: AbortSignal | null) => Response | Promise<Response> = says("Anything", "length");
+  const calls = gateway(t, signal => answer(signal));
+  const events = captureProductEvents(t);
+  t.mock.method(console, "warn", () => {});
+  assert.equal(await suggestion(await settle("cut", "Done.")), null);
+  assert.equal(ownProperties(await events.next()).outcome, "none");
+
+  answer = () => Response.json({ error: { message: "Mock model error" } }, { status: 503 });
+  const failed = await settle("failing", "Done.");
+  const response = await ask(failed);
+  assert.deepEqual([response.status, await response.json()], [200, { suggestion: null }]);
+  assert.equal(ownProperties(await events.next()).outcome, "failed");
+  assert.equal(await suggestion(failed), null);
+  assert.equal(calls.length, 2, "no retry");
+
+  const timeout = AbortSignal.timeout, asked: number[] = [];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => { asked.push(ms); return timeout.call(AbortSignal, ms / 100); });
+  answer = signal => new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  assert.equal(await suggestion(await settle("slow", "Done.")), null);
+  assert.ok(asked.includes(6_000));
+  assert.equal(ownProperties(await events.next()).outcome, "failed");
+});
+
+test("a newer reply takes the place of an offer nobody asked for", async () => {
+  await offerNextStep(threadId, "reply:a");
+  await offerNextStep(threadId, "reply:b");
+  assert.equal(await claimNextStep(threadId, "reply:a"), false);
+  assert.deepEqual((await Promise.all([1, 2, 3].map(() => claimNextStep(threadId, "reply:b")))).filter(Boolean), [true]);
+});

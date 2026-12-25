@@ -1,0 +1,259 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+
+import { visitorPage } from "../analytics-page.mjs";
+import { test, waitFor } from "../harness.mjs";
+
+const modelId = "anthropic/claude-sonnet-5.5";
+const INTRO = "Hi, I'm Waka.";
+const SHORT = "Which of them is overdue?";
+const LONG = "Compare the overdue invoices with last month and put the largest three at the top of the list";
+const CHINESE = "把逾期的发票按金额从大到小排好，再列出每张的负责人";
+
+const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
+const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } };
+const finish = (reason) => ({ type: "finish", finishReason: { unified: reason }, providerMetadata: { gateway: { cost: "0.000080" } }, usage });
+const messageText = ({ content }) => Array.isArray(content) ? content.filter((part) => part.type === "text").map((part) => part.text).join("\n") : String(content ?? "");
+
+test("web chat suggests one next message that Tab or a tap puts in the box", async (t) => {
+  const owner = await t.user("Next Step Owner");
+  await t.team(owner, "Next Steps");
+  /** What the fast model answers next: a text, a status code for a failure, or a promise of either. */
+  let answer = SHORT;
+  const asked = [], released = [];
+  let holdStop;
+  const gateway = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models/catalog") {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        providerAliases: {},
+      }));
+      return;
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (req.method !== "POST" || !req.url?.endsWith("/language-model")) return res.writeHead(404).end();
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    if (body.providerOptions?.gateway?.tags?.includes("next-step")) {
+      asked.push(messageText(body.prompt.at(-1)));
+      const said = await answer;
+      if (typeof said === "number") return res.writeHead(said, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Mock model error" } }));
+      return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        content: [{ type: "text", text: said }], finishReason: { unified: "stop" }, usage, warnings: [],
+      }));
+    }
+    const said = messageText(body.prompt.findLast((message) => message.role === "user") ?? {});
+    res.setHeader("content-type", "text/event-stream");
+    if (said.includes("Schedule the morning check") && !JSON.stringify(body.prompt).includes("next-step-schedule")) {
+      return res.end(sse({ type: "tool-call", toolCallId: "next-step-schedule", toolName: "schedule_task",
+        input: JSON.stringify({ title: "Morning check", instruction: "Check the invoices.", kind: "interval", everyMinutes: 60 }) }) + sse(finish("tool-calls")));
+    }
+    const words = said.includes("opened web chat with you for the first time") ? INTRO : `echo: ${said}`;
+    res.write(sse({ type: "text-start", id: "r" }) + sse({ type: "text-delta", id: "r", delta: words }));
+    if (said.includes("#e2e stop")) await new Promise((resolve) => { holdStop = resolve; });
+    res.end(sse({ type: "text-end", id: "r" }) + sse(finish("stop")));
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+
+  const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+  let web;
+  try {
+    web = await t.stack.startWeb("web-next-step", {
+      ...stackEnv, ...t.posthog.env, WAKA_E2E_NEXT_STEP: "1", WAKA_AGENT_TRACES_ENDPOINT: "",
+      WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
+      WAKA_MODEL: modelId, AI_GATEWAY_API_KEY: "test-gateway-key", AISA_API_KEY: "", RESEND_API_KEY: "", WAKA_BILLING: "1",
+    }, { cleanEnv: true });
+    const open = async (options, name = "Message Waka") => {
+      const page = await visitorPage(t, owner, options);
+      await page.goto(web.url + "/chat");
+      const input = page.getByRole("textbox", { name });
+      const suggestion = page.locator("[data-slot=next-step]");
+      const replies = page.locator(".is-assistant");
+      const post = (request) => request.method() === "POST" && new URL(request.url()).pathname === "/eve/v1/web/next-step";
+      return {
+        page, input, suggestion, replies,
+        sent: () => page.locator(".is-user").count(),
+        /** Send, and wait until the page has the answer to its question for a suggestion. */
+        send: async (text) => {
+          const answered = page.waitForResponse((response) => post(response.request()), { timeout: 60_000 });
+          answered.catch(() => {}); // A reply that never comes fails below.
+          await input.fill(text);
+          await input.press("Enter");
+          await replies.filter({ hasText: `echo: ${text}` }).first().waitFor({ timeout: 60_000 });
+          return (await answered).status();
+        },
+      };
+    };
+    const focused = (locator) => locator.evaluate((element) => element === document.activeElement);
+
+    const { page, input, suggestion, replies, sent, send } = await open();
+    await replies.filter({ hasText: INTRO }).waitFor({ timeout: 120_000 });
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    t.assert.equal(asked.length, 0, "the introduction asks nothing");
+
+    // It appears in the empty box, and Enter there still sends nothing.
+    await send("Which invoices are open?");
+    await suggestion.getByText(SHORT).first().waitFor({ timeout: 10_000 });
+    t.assert.match(asked[0], /echo: Which invoices are open\?/);
+    t.assert.equal(await input.inputValue(), "");
+    t.assert.equal(await input.getAttribute("placeholder"), "");
+    await suggestion.locator("kbd", { hasText: "Tab" }).waitFor();
+    await t.screenshot(page, "desktop", { caption: "Waka finished its reply. The empty box shows one suggested next message with a Tab hint." });
+    const before = await sent();
+    await input.press("Enter");
+    // Shift+Tab leaves the box and the suggestion alone.
+    await input.press("Shift+Tab");
+    t.assert.equal(await focused(input), false);
+    t.assert.equal(await input.inputValue(), "");
+    await suggestion.waitFor();
+    // A mouse click is for typing, as in any text field.
+    await suggestion.locator("button").click({ force: true });
+    t.assert.equal(await focused(input), true);
+    t.assert.equal(await input.inputValue(), "");
+
+    // Tab puts it in the box with the caret at the end and does not send it.
+    await input.press("Tab");
+    t.assert.equal(await input.inputValue(), SHORT);
+    await waitFor(() => input.evaluate((element, end) => element === document.activeElement && element.selectionStart === end && element.selectionEnd === end, SHORT.length), { message: "the caret at the end" });
+    t.assert.equal(await suggestion.count(), 0);
+    await t.screenshot(page, "accepted", { caption: "After Tab it is ordinary text in the box, not sent." });
+    t.assert.equal(await sent(), before);
+    t.assert.equal(asked.length, 1);
+    answer = LONG;
+    const edited = page.waitForResponse((response) => response.url().includes("/next-step"));
+    await input.pressSequentially(" Only this year.");
+    await input.press("Enter");
+    await replies.filter({ hasText: `echo: ${SHORT} Only this year.` }).waitFor({ timeout: 60_000 });
+    await edited;
+
+    // Escape drops it. Tab moves the focus again.
+    await suggestion.getByText(LONG).first().waitFor({ timeout: 10_000 });
+    await input.press("Escape");
+    t.assert.equal(await suggestion.count(), 0);
+    t.assert.equal(await input.getAttribute("placeholder"), "Message Waka");
+    t.assert.equal(await focused(input), true);
+    await input.press("Tab");
+    t.assert.equal(await focused(input), false);
+    t.assert.equal(await input.inputValue(), "");
+
+    // Typing hides it for good, and so does a file.
+    await send("Typing hides it");
+    await suggestion.waitFor();
+    await input.pressSequentially("a");
+    t.assert.equal(await suggestion.count(), 0);
+    await input.press("Backspace");
+    t.assert.equal(await input.inputValue(), "");
+    t.assert.equal(await suggestion.count(), 0);
+    await send("A file hides it");
+    await suggestion.waitFor();
+    await page.locator("form input[type=file]").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Notes") });
+    await waitFor(async () => await suggestion.count() === 0, { message: "the file to take the place of the suggestion" });
+    await page.getByRole("button", { name: /Remove.*notes\.txt|Remove/ }).first().click();
+
+    // An answer for an older reply is dropped.
+    answer = new Promise((resolve) => released.push(resolve));
+    const late = page.waitForResponse((response) => response.url().includes("/next-step"));
+    await input.fill("The answer comes late");
+    await input.press("Enter");
+    await waitFor(() => asked.at(-1)?.includes("echo: The answer comes late"), { message: "the held suggestion", timeout: 60_000 });
+    t.assert.equal(await page.getByRole("alert").filter({ hasText: /\S/ }).count(), 0);
+    await input.fill("#e2e stop");
+    await input.press("Enter");
+    await replies.filter({ hasText: "echo: #e2e stop" }).waitFor({ timeout: 60_000 });
+    released.pop()(SHORT);
+    await late;
+    const count = asked.length;
+    // A stopped reply asks for none.
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "detached" });
+    holdStop();
+    await page.waitForTimeout(3_000);
+    t.assert.equal(await suggestion.count(), 0);
+    t.assert.equal(asked.length, count);
+
+    // A failure and NONE leave the box as it is.
+    for (const nothing of [503, "NONE"]) {
+      answer = nothing;
+      t.assert.equal(await send(`Nothing to suggest ${nothing}`), 200);
+      await page.waitForTimeout(500);
+      t.assert.equal(await suggestion.count(), 0);
+      t.assert.equal(await input.getAttribute("placeholder"), "Message Waka");
+      t.assert.equal(await page.getByRole("alert").filter({ hasText: /\S/ }).count(), 0);
+    }
+    answer = SHORT;
+
+    // An approval card needs an answer first.
+    const calls = asked.length;
+    await input.fill("Schedule the morning check");
+    await input.press("Enter");
+    const card = replies.filter({ hasText: "Schedule Morning check?" });
+    await card.getByRole("button", { name: "Approve", exact: true }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    await page.waitForTimeout(3_000);
+    t.assert.equal(await suggestion.count(), 0);
+    t.assert.equal(asked.length, calls);
+    await t.screenshot(page, "approval", { caption: "With an approval card open there is no suggestion." });
+    const settled = page.waitForResponse((response) => response.url().includes("/next-step"));
+    await card.getByRole("button", { name: "Deny", exact: true }).click();
+    await settled;
+    await suggestion.waitFor({ timeout: 10_000 });
+
+    // Old history gets none on page load.
+    const total = asked.length;
+    await page.reload();
+    await replies.filter({ hasText: "echo: Nothing to suggest NONE" }).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(3_000);
+    t.assert.equal(await suggestion.count(), 0);
+    t.assert.equal(asked.length, total);
+
+    // On a phone the whole suggestion is readable, and a tap takes it. The desktop page is still open and does not get there first.
+    for (const [locale, label, text] of [["en", "Message Waka", LONG], ["zh", "给 Waka 发消息", CHINESE]]) {
+      await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, owner.userId]);
+      const phone = await open({ locale, viewport: { width: 375, height: 812 }, touch: true }, label);
+      await phone.replies.first().waitFor({ timeout: 60_000 });
+      answer = text;
+      await phone.send(`On a phone ${locale}`);
+      const button = phone.suggestion.getByRole("button");
+      await button.waitFor({ timeout: 10_000 });
+      t.assert.ok((await button.innerText()).includes(text));
+      const fits = await phone.page.evaluate(() => {
+        const ghost = document.querySelector("[data-slot=next-step]"), box = ghost.getBoundingClientRect(), form = ghost.closest("form").getBoundingClientRect();
+        const line = ghost.querySelector("button").getBoundingClientRect();
+        return line.left >= box.left && line.right <= box.right + 1 && line.bottom <= form.bottom && document.documentElement.scrollWidth <= innerWidth;
+      });
+      t.assert.ok(fits, "nothing is cut off");
+      await t.screenshot(phone.page, `phone-${locale}`, { caption: `The whole suggestion at 375 px, ${locale}.`, fullPage: false });
+      const messages = await phone.sent();
+      await button.tap();
+      await waitFor(async () => await phone.input.inputValue() === text, { message: "the tapped suggestion in the box" });
+      t.assert.equal(await phone.suggestion.count(), 0);
+      t.assert.equal(await phone.sent(), messages);
+      await phone.page.close();
+    }
+
+    const chinese = await open({ locale: "zh" }, "给 Waka 发消息");
+    await chinese.replies.first().waitFor({ timeout: 60_000 });
+    await chinese.send("哪些发票逾期了？");
+    await chinese.suggestion.waitFor({ timeout: 10_000 });
+    await t.screenshot(chinese.page, "desktop-zh", { caption: "The same on desktop in Chinese." });
+    await chinese.input.press("Tab");
+
+    // Product events name what happened and never carry the text.
+    const events = await waitFor(() => {
+      const found = t.posthog.events.filter((event) => event.event.startsWith("waka_next_step"));
+      return found.filter((event) => event.properties.action === "accepted").length >= 4 && found;
+    }, { timeout: 30_000, message: "the product events" });
+    const of = (event, name) => events.filter((item) => item.event === event).map((item) => item.properties[name]);
+    t.assert.deepEqual(of("waka_next_step", "method").filter(Boolean).sort(), ["keyboard", "keyboard", "touch", "touch"]);
+    t.assert.equal(of("waka_next_step", "action").filter((action) => action === "dismissed").length, 1);
+    t.assert.equal(of("waka_next_step", "action").filter((action) => action === "shown").length, 8);
+    t.assert.equal(of("waka_next_step_generated", "outcome").filter((outcome) => outcome === "failed").length, 1);
+    t.assert.equal(of("waka_next_step_generated", "outcome").filter((outcome) => outcome === "none").length, 1);
+    t.assert.doesNotMatch(JSON.stringify(events), /overdue|发票/);
+  } finally {
+    for (const release of released) release("NONE");
+    holdStop?.();
+    await web?.stop();
+    await new Promise((resolve) => gateway.close(resolve));
+  }
+}, { timeout: 600_000 });

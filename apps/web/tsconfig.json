@@ -112,7 +112,9 @@
     ".next-e2e-web-landing-booking/types/**/*.ts",
     ".next-e2e-web-landing-booking/dev/types/**/*.ts",
     ".next-e2e-web-batch-approval/types/**/*.ts",
-    ".next-e2e-web-batch-approval/dev/types/**/*.ts"
+    ".next-e2e-web-batch-approval/dev/types/**/*.ts",
+    ".next-e2e-web-next-step/types/**/*.ts",
+    ".next-e2e-web-next-step/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

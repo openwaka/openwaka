@@ -290,6 +290,7 @@
   "navConversations": "Unterhaltungen",
   "navChat": "Chat",
   "chatPlaceholder": "Nachricht an Waka",
+  "chatNextStep": "Vorschlag für Ihre nächste Nachricht: „{text}“. Mit Tab übernehmen, mit Escape ausblenden.",
   "chatAppsHint": "Sie können auch in {apps} mit Waka chatten.",
   "chatAppsHintDismiss": "Ausblenden",
   "chatEmptyTitle": "Wobei kann ich helfen?",

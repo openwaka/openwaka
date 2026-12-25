@@ -290,6 +290,7 @@
   "navConversations": "Conversas",
   "navChat": "Chat",
   "chatPlaceholder": "Mensagem para a Waka",
+  "chatNextStep": "Sugestão de próxima mensagem: “{text}”. Pressione Tab para usar ou Esc para dispensar.",
   "chatAppsHint": "Você também pode conversar com a Waka no {apps}.",
   "chatAppsHintDismiss": "Dispensar",
   "chatEmptyTitle": "Como posso ajudar?",

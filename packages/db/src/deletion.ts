@@ -296,6 +296,8 @@ export const QUIET_TASK_PREFIX = "openwaka:quiet-task";
 export const RUN_NOTICE_PREFIX = "openwaka:run-notice";
 /** `chat_state_cache` prefix of when a Doc was last opened, keyed by Doc ID. It never says by whom. */
 export const DOC_OPENED_PREFIX = "openwaka:doc-opened";
+/** `chat_state_cache` prefix of a member's requests to open a Doc, followed by their member ID and keyed by Doc ID. */
+export const DOC_REQUEST_PREFIX = "openwaka:doc-request:";
 export type SlackPurgeJob = {
   organizationId: string;
   slackTeamId: string;
@@ -433,6 +435,7 @@ async function deleteChatStateForMembers(
     await db.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'web' AND thread_id ~ ${exact}`);
     await db.execute(sql`DELETE FROM chat_state_queues WHERE key_prefix = 'web' AND thread_id ~ ${exact}`);
     await db.execute(sql`DELETE FROM chat_state_subscriptions WHERE key_prefix = 'web' AND thread_id ~ ${exact}`);
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DOC_REQUEST_PREFIX + memberId}`);
   }
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {

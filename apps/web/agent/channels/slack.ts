@@ -140,6 +140,7 @@ import { slackMentionLookup } from "../lib/team-directory";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
 import { SKILL_RETURN_VIEW } from "../lib/skill-review-cards";
 import { handleSkillAction, submitSkillReturn } from "../lib/skill-review-slack";
+import { DOC_ACCESS_ACTIONS, handleDocAccessAction } from "../lib/doc-access";
 import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
@@ -1783,6 +1784,10 @@ const routes = slack.routes.map((route) => {
           }
           if (action?.action_id?.startsWith("waka_skill_")) {
             args.waitUntil(handleSkillAction(payload, connection, task => args.waitUntil(task)).catch(() => console.warn("Slack skill review failed")));
+            return new Response("ok");
+          }
+          if (action?.action_id?.startsWith(DOC_ACCESS_ACTIONS)) {
+            args.waitUntil(handleDocAccessAction(payload, connection, task => args.waitUntil(task)));
             return new Response("ok");
           }
           if (action?.action_id === "scheduled_continue" || action?.action_id === "scheduled_stop-here") {

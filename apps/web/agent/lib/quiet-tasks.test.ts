@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, tables, telegramThreadId, webThreadId } from "@waka/db";
+import { createReminder, db, DOC_REQUEST_PREFIX, ensureChat, tables, telegramThreadId, webThreadId } from "@waka/db";
 import type { Schedule } from "@waka/db/reminder-schedule";
 import { asc, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -456,6 +456,17 @@ test("an opened Doc is noted at most once an hour, without the reader", async ()
   assert.equal((await read())!.updatedAt.getTime(), at.getTime() + 61 * MINUTE);
   await pruneQuietTasks(new Date(at.getTime() + 32 * DAY));
   assert.equal(await read(), undefined);
+});
+
+test("a request to open a Doc goes when it expires", async t => {
+  const keyPrefix = DOC_REQUEST_PREFIX + randomUUID();
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, keyPrefix)));
+  await db.insert(tables.chatStateCache).values([-1, 1].map(minutes => ({
+    keyPrefix, cacheKey: minutes < 0 ? "expired" : "open", value: "open", expiresAt: new Date(Date.now() + minutes * MINUTE),
+  })));
+  await pruneQuietTasks();
+  const left = await db.query.chatStateCache.findMany({ where: { keyPrefix } });
+  assert.deepEqual(left.map(({ cacheKey }) => cacheKey), ["open"]);
 });
 
 test("a question goes with its task", async t => {

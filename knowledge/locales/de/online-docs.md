@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: 7f83b695eee5
+source: 6214d044275c
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp,
 
 Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten. Über den Link eines Team-Docs öffnet sich dabei der richtige Workspace.
 
-- **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort.
+- **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort. Angemeldete Teammitglieder ohne Zugriff können auf der Seite des Docs **Zugriff anfragen** wählen. Darüber entscheidet die Person, die es erstellt hat, oder die Admins, wenn sie nicht mehr im Team ist. Nur wer Zugriff bekommt, erhält eine Nachricht.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
 - **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Bestätigen Sie das Ein- oder Ausschalten. Bereits geladene Kopien lassen sich nicht zurückrufen.
 

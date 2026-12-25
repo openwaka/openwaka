@@ -32,6 +32,9 @@ import {
   withoutPromptAnswers,
   COMMENT_HEADING,
   commentCardForPage,
+  docAccessMarker,
+  docAccessMessage,
+  isPostedCard,
   skillReviewMarker,
   workingBrowser,
 } from "@/lib/web-chat";
@@ -758,6 +761,11 @@ it("the card of a comment stays open until its own click, whatever comes after i
   const own = said("assistant", "Send it?\n\n1. Approve\n2. Deny");
   assert.equal(resolve([own, doc, said("assistant", AUTOMATION_HEADING.en("News") + "\nNothing new.")], 0, ["doc"]).disabled, false);
   assert.equal(resolve([own, said("assistant", `${skillReviewMarker("s1")}\n\nLin submitted a skill`)], 0, []).disabled, false, "nor when a skill to review arrives");
+  for (const request of [{ docId: "d1", memberId: "m-1" }, undefined]) {
+    const text = `${docAccessMarker(request)}\n\nLin wants to see “Plan”`;
+    assert.equal(resolve([own, said("assistant", text)], 0, []).disabled, false, "nor when someone asks to open a Doc or may open one now");
+    assert.deepEqual([docAccessMessage(text), isPostedCard(text), isPostedCard("Lin wants to see “Plan”")], [{ body: "Lin wants to see “Plan”", ...(request && { request }) }, true, false]);
+  }
   const answered = [own, doc, said("user", clickMessage("doc", "Approve")), said("assistant", "Renamed.")];
   assert.deepEqual([resolve(answered, 0, []).disabled, resolve(answered, 1, []).selectedLabel], [false, "Approve"], "nor does the answer to that card close it");
   assert.equal(resolve(answered.slice(0, 3), 0, [], true).paused, true);

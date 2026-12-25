@@ -735,8 +735,11 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
   }
 }
 
-/** Sends the owner's words for the question on a goal's board, as their message in its conversation. Returns why it did not. */
-export async function answerGoalQuestion(from: OutsideAnswer, { question, waitingSince, words }: { question: string; waitingSince: string; words: string }, to: RouteHandlerArgs["to"]) {
+/**
+ * Sends the owner's words for the question on a goal's board, as their message in its conversation. No `question` when the
+ * board has another one than their card showed. Returns why it was not sent.
+ */
+export async function answerGoalQuestion(from: OutsideAnswer, { question, waitingSince, words }: { question?: string; waitingSince: string; words: string }, to: RouteHandlerArgs["to"]) {
   const found = await answeredGoal(from);
   if (typeof found === "string") return found;
   const { threadId, messageId } = from, { member, goal: { board }, room } = found;
@@ -746,7 +749,7 @@ export async function answerGoalQuestion(from: OutsideAnswer, { question, waitin
     // They answer the question they name and nothing else that is open, such as a card that appeared since.
     auth: memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, continuesRun: "true", ...(room && { webAudience: room.audience }) }),
     context: [
-      `The owner sent this message from Microsoft Teams, as the answer to this question of the goal: ${JSON.stringify(question)}. The question may have changed since.`,
+      `The owner sent this message from Microsoft Teams, as the answer to ${question ? "this question of the goal" : "an earlier question of the goal, which now asks"}: ${JSON.stringify(question ?? board.waitingFor)}. It may have changed since.`,
       ...(room ? [sharedWebContext(room, member.name)] : []),
     ],
     turnPolicy: await switchesFolder(member, threadId, Boolean(room)) ? "queue" : "steer",

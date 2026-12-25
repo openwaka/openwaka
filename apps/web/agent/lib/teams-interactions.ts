@@ -82,11 +82,11 @@ const ticket = z.object({
   locale: z.enum(["en", "zh", "pt-BR", "de"]), login: z.boolean(),
   scheduledCard: z.string().optional(),
   /**
-   * The card of a goal, in its owner's private chat. The goal runs in web chat, so the owner has no Teams address. `question`
-   * is the text of a question on the goal's board. No session waits for that one, so the goal's ID and the time the wait
-   * began stand for the session and the interaction.
+   * The card of a goal, in its owner's private chat. The goal runs in web chat, so the owner has no Teams address. `asked`
+   * is the hash of a question on the goal's board. No session waits for that one, so the goal's ID and the time the wait
+   * began stand for the session and the interaction. The text stays on the board, which is deleted with the goal.
    */
-  goal: z.object({ id: z.string(), threadId: z.string(), question: z.string().optional() }).optional(),
+  goal: z.object({ id: z.string(), threadId: z.string(), asked: z.string().optional() }).optional(),
   leaseUntil: z.number().optional(), dm: z.string().optional(), cardServiceUrl: z.string().optional(), messageId: z.string().optional(),
 });
 type Ticket = z.infer<typeof ticket>;
@@ -198,6 +198,15 @@ async function sendRoomCard({ teams, thread }: TeamsChannelContext, item: Ticket
   return messageId ? { ...item, dm: teams.conversationId, messageId, cardServiceUrl: teams.serviceUrl } : null;
 }
 
+export const questionHash = (question: string) => digest(question);
+
+/** The question on the card of a goal, while its board still asks the same. */
+async function askedOnBoard({ id, asked }: NonNullable<Ticket["goal"]>) {
+  const goal = asked && await db.query.reminder.findFirst({ where: { id }, columns: { board: true } });
+  const question = goal ? goal.board?.waitingFor : undefined;
+  return question && questionHash(question) === asked ? question : undefined;
+}
+
 async function stillOpen(session: SessionReader, interactionId: string) {
   let request: InteractionRequest | undefined;
   for await (const event of session.stream({ follow: false })) {
@@ -288,7 +297,7 @@ export async function settleGoalCard(sessionId: string, interactionId: string, s
   try {
     const [row] = await db.delete(cache).where(cardRecord(digest(sessionId, interactionId))).returning({ value: cache.value });
     const item = row && decode(row.value);
-    if (item?.goal && await current(item.owner, item.botId)) await retire(undefined, item, status, { prompt: item.goal.question, ...settled });
+    if (item?.goal && await current(item.owner, item.botId)) await retire(undefined, item, status, { prompt: await askedOnBoard(item.goal), ...settled });
   } catch {
     console.warn("Could not update the card of a goal in Teams");
   }
@@ -474,18 +483,19 @@ async function answerGoal(item: Ticket & { goal: object }, data: Submission, act
   // The same delivery keeps its ID, and another click gets a new one.
   const from = { goalId: goal.id, threadId: goal.threadId, owner: { orgId, userId, memberId }, messageId: "teams-" + digest(data.wakaCard, activityId) };
   const { answerGoalQuestion, answerGoalRequest } = await import("../channels/web");
-  if (goal.question !== undefined) {
+  if (goal.asked) {
     if (!words) return;
+    const question = await askedOnBoard(goal);
     // Taken first, so of two answers one counts.
     const [taken] = await db.delete(cache).where(recordKey(item)).returning();
     if (!taken) return { goal: "ended", locale };
     const putBack = () => db.insert(cache).values(taken).onConflictDoNothing();
-    const refused = await answerGoalQuestion(from, { question: goal.question, waitingSince: interactionId, words }, to).catch(async (error: unknown) => {
+    const refused = await answerGoalQuestion(from, { question, waitingSince: interactionId, words }, to).catch(async (error: unknown) => {
       await putBack();
       throw error;
     });
     if (refused === "paused") await putBack();
-    else await retire(target, item, refused ? "expired" : "accepted", { prompt: goal.question, question: true });
+    else await retire(target, item, refused ? "expired" : "accepted", { prompt: question, question: true });
     return refused && { goal: refused, locale };
   }
   const request = await stillOpen(sessions.attach(sessionId), interactionId);

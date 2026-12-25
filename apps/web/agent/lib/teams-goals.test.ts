@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, db, parseWebThreadId, startGoal, tables, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
+import { changeGoal, db, openChannelSecret, parseWebThreadId, startGoal, tables, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { emptySessionView, foldEvents, type InteractionRequest } from "eve/events";
@@ -697,9 +697,6 @@ test("words for a question on the board become the owner's message with the ques
   const page = await f.begin("channel");
   await page.update("Which store?");
   const card = f.card();
-  // Rewording changes no answer that is on its way.
-  await page.update("Which store, north or south?");
-  assert.equal(f.state.cards.length, 0);
   f.eve.down = true;
   await f.click(card.press("Send answer", { answer: "yes" })).catch(() => undefined);
   f.eve.down = false;
@@ -708,7 +705,7 @@ test("words for a question on the board become the owner's message with the ques
   assert.equal(f.inbox.length, 1, "two answers at once");
   const sent = f.inbox[0]!;
   assert.partialDeepStrictEqual(sent, { address: page.threadId, message: "yes", answerText: "", turnPolicy: "steer" });
-  assert.match(sent.context!.join("\n"), /"Which store\?"/);
+  assert.match(sent.context!.join("\n"), /as the answer to this question of the goal: "Which store\?"/);
   assert.equal(sent.auth.attributes.webMessageId, (await page.shows()).at(-1)!.id);
   assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
   // Typed on the page, "yes" would approve a card that is open. The words of this answer never do.
@@ -726,6 +723,23 @@ test("words for a question on the board become the owner's message with the ques
   assert.match(f.card().text, /And which year\?/);
   await page.post("2025");
   assert.match(f.updated()[0]!.text, /And which year\?\nAnswer sent\.$/, "answered on the page");
+});
+
+test("the record of a card holds no text of the goal, and an answer to a question that was reworded says so", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel");
+  await page.update("Which store?");
+  const card = f.card();
+  const records = await db.query.chatStateCache.findMany({ where: { keyPrefix: { like: "openwaka:teams-card:%" } } });
+  const [record, ...others] = records.map(row => openChannelSecret(row.value)).filter(value => value.includes(page.id));
+  assert.equal(others.length, 0);
+  assert.doesNotMatch(record!, /store/i);
+  // Rewording sends no second card and changes no answer that is on its way.
+  await page.update("Which store, north or south?");
+  assert.equal(f.state.cards.length, 0);
+  await f.click(card.press("Send answer", { answer: "North" }));
+  assert.match(f.inbox[0]!.context!.join("\n"), /as the answer to an earlier question of the goal, which now asks: "Which store, north or south\?"/);
+  assert.equal(f.updated()[0]!.text, "Answer sent.");
 });
 
 test("in a shared goal the answer comes with who reads it", async t => {

@@ -8,7 +8,7 @@ import { goalCardLocale, goalUrl, type OpenRequest, type WebGoal } from "./goals
 import { goalCard } from "./teams-approval-card";
 import { installedTeamsHandle, teamsRetryCheck, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
-import { postGoalCard, privateTeamsChat } from "./teams-interactions";
+import { postGoalCard, privateTeamsChat, questionHash } from "./teams-interactions";
 import { connectorFetch } from "./teams-messaging";
 import { readTeamsDestination } from "./teams-scheduled";
 
@@ -154,7 +154,7 @@ export async function sendTeamsGoalCard(goal: WebGoal, open?: OpenRequest) {
   const locale = approval ? await interactionLocale(request, { userId }) : await goalCardLocale(userId, title);
   await postGoalCard({
     owner: { ...places.start, orgId: organizationId, userId, memberId, teamsAddress: "" },
-    botId: places.botId, sessionId, interactionId, locale, login: false, goal: { id, threadId, ...(question && { question }) },
+    botId: places.botId, sessionId, interactionId, locale, login: false, goal: { id, threadId, ...(question && { asked: questionHash(question) }) },
   }, async card => {
     const chat = await places.privateChat();
     if (!chat) return;

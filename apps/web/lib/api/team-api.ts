@@ -158,7 +158,7 @@ export async function joinWithInviteLink(token: string, userId: string): Promise
   captureConversion("waka_invite_accepted", userId, undefined, { org_id: info.organization.id, method: "link" });
   await bestEffortNotice(async () => {
     const joined = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true } }).then((row) => row ?? null);
-    if (joined) await notifyTeamAdmins(info.organization.id, (team) => ({ kind: "joined_by_link", team, member: joined.name.trim() || joined.email }));
+    if (joined) await notifyTeamAdmins(info.organization.id, (team) => ({ kind: "joined_by_link", organizationId: info.organization.id, team, member: joined.name.trim() || joined.email }));
   });
   return { ok: true, organizationId: info.organization.id, joined: true };
 }

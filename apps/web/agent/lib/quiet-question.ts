@@ -5,6 +5,7 @@ import { nextSlotAfter, weeklySlot } from "@waka/db/reminder-schedule";
 import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale, shortDay, type Locale } from "../../lib/locale";
 import { sendNotice } from "../../lib/notification-emails";
+import { withOrg } from "../../lib/org-link";
 import {
   captureQuiet, claimQuestion, closeQuestion, openQuestion, quietPace, readQuietTask, weeklyFrom, type QuietTask,
 } from "../../lib/quiet-tasks";
@@ -85,12 +86,12 @@ async function deliverQuestion({ reminder, chat, member, since }: QuietTask, now
     return;
   }
   const path = `/reminders/${reminder.id}`;
-  const message = `${text}\n\n[${link}](${new URL(path, authBaseURL()).href})`;
+  const message = `${text}\n\n[${link}](${new URL(withOrg(path, reminder.organizationId), authBaseURL()).href})`;
   if (chat.platform !== "web") return deliverPrivately(chat.platform as "teams" | "telegram" | "imessage", to, message);
   const { deliverNotice } = await import("../channels/web");
   await deliverNotice(member.memberId, `quiet-task:${reminder.id}:${now.toISOString()}`, message);
   // Web chat is only seen when opened, so the question follows its results to the creator's email.
-  await sendNotice(user, { kind: "task_unread", task: title, detail: text, path });
+  await sendNotice(user, { kind: "task_unread", organizationId: reminder.organizationId, task: title, detail: text, path });
 }
 
 type Reminder = QuietTask["reminder"];

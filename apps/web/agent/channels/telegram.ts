@@ -45,9 +45,10 @@ import {
   type TelegramProgressState,
 } from "../lib/telegram-progress";
 import { telegramIntake } from "../lib/telegram-intake";
-import { instructionsLocale, type SignInScope } from "../lib/connector-sign-in";
+import type { SignInScope } from "../lib/connector-sign-in";
+import { parseSignInTarget, resolveSignInLocale } from "../lib/slack-sign-in";
 import {
-  connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
+  connectedAccount, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
 } from "../lib/telegram-sign-in";
 import type { Locale } from "../../lib/locale";
 import { memberScope, record } from "../lib/tool-support";
@@ -57,9 +58,9 @@ import { turnFailureNotice } from "../lib/turn-failure";
 type ChannelState = TelegramChannelState & TelegramHitlState & {
   telegramProgress?: TelegramProgressState;
   callbackMessageId?: string;
-  /** Connector sign-in cards Waka posted, by eve interaction ID (see telegram-sign-in.ts). */
+  /** Sign-in cards Waka posted, by eve interaction ID (see telegram-sign-in.ts). `provider` is absent when linking a chat app. */
   connectorSignIns?: Record<string, {
-    messageId: string; provider: string; serviceName: string; scope: SignInScope; connectionId?: string; openedAt: string;
+    messageId: string; provider?: string; serviceName: string; scope: SignInScope; connectionId?: string; openedAt: string;
     locale: Locale; member: SignInMember | null;
   }>;
 };
@@ -358,7 +359,7 @@ adapter.deliver = async (payload, ctx) => {
   return originalDeliver(payload, ctx);
 };
 
-// Connector sign-ins and approvals get Waka's localized cards; every other interaction keeps eve's rendering.
+// Connector and chat app sign-ins, and approvals, get Waka's localized cards; every other interaction keeps eve's rendering.
 type InteractionEvent = {
   data: {
     interactionId: string;
@@ -441,7 +442,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
   }
 
   const signIn = request?.kind === "sign-in" ? request.signIn : undefined;
-  const target = parseConnectorSignIn(signIn?.name);
+  const target = parseSignInTarget(signIn?.name);
   if (!signIn?.url || !target || ctx.telegram.chatType !== "private" || signIn.waitsOn !== undefined ||
       (subject && "responseId" in subject)) {
     trackOpenedInteraction(
@@ -454,18 +455,20 @@ handlers["interaction.opened"] = async (event, ctx) => {
   if (ctx.state.connectorSignIns?.[interactionId]) return;
   // Kept with the card: the turn that settles it may run under another auth (the web callback resumes it).
   const member = signInMember(ctx.session?.auth?.current?.attributes);
-  const serviceName = signIn.displayName ?? target.service;
+  const connector = target.kind === "connector" ? target : undefined;
+  const scope = connector ? connector.scope : "choose";
+  const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
   // The instructions are already in the chat's language; the account setting is only a fallback.
-  const locale = instructionsLocale(signIn.instructions, serviceName, target.scope) ?? await signInLocale(member);
+  const locale = resolveSignInLocale(signIn.instructions, target, serviceName, await signInLocale(member));
   const openedAt = new Date().toISOString();
   try {
-    const { id } = await ctx.telegram.post(signInCard({ locale, scope: target.scope, service: serviceName, url: signIn.url }));
+    const { id } = await ctx.telegram.post(signInCard({ locale, scope, service: serviceName, url: signIn.url, instructions: connector ? undefined : signIn.instructions }));
     if (member) captureProductEvent("waka_connection_prompt_presented", { ...member, source: "agent", key: interactionId }, {
-      kind: "connector", provider_class: "catalog", source_surface: "telegram",
+      kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "telegram",
     });
     ctx.state.connectorSignIns = {
       ...ctx.state.connectorSignIns, [interactionId]: {
-        messageId: id, provider: target.service, serviceName, scope: target.scope, ...(target.connectionId && { connectionId: target.connectionId }),
+        messageId: id, ...(connector && { provider: connector.service }), serviceName, scope, ...(connector?.connectionId && { connectionId: connector.connectionId }),
         openedAt, locale, member,
       },
     };
@@ -505,7 +508,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
   ctx.state.connectorSignIns = Object.fromEntries(Object.entries(ctx.state.connectorSignIns ?? {}).filter(([id]) => id !== interactionId));
   const { member, locale } = card;
   const ending = signInEnding(outcome ?? "failed");
-  const account = ending === "connected" && member
+  const account = ending === "connected" && member && card.provider
     ? await connectedAccount(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
     : null;
   const ended = signInEndedCard({ locale, scope: card.scope, service: card.serviceName, ending, account });

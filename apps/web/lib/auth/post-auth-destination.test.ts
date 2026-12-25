@@ -33,6 +33,29 @@ describe("sanitizeNextPath", () => {
     assert.equal(sanitizeNextPath("/login/"), null);
     assert.equal(sanitizeNextPath("/login?next=/channels"), null);
     assert.equal(sanitizeNextPath("/login/extra"), null);
+    assert.equal(sanitizeNextPath("/x?next=https://evil.example"), null);
+    assert.equal(sanitizeNextPath("/channels%20bar"), null);
+    assert.equal(sanitizeNextPath("/channels%0Abar?prompt=ok"), null);
+    assert.equal(sanitizeNextPath("/chat%"), null);
+  });
+
+  it("keeps a prompt with encoded spaces, line breaks and percent signs", () => {
+    for (const prompt of ["Plan my week", "Line one\nLine two", "Costs are up 100% now", "整理 本周 销售", "50%25 off + tax"]) {
+      const next = `/chat?prompt=${encodeURIComponent(prompt)}`;
+      assert.equal(sanitizeNextPath(next), next, prompt);
+      const signIn = new URL(loginHref(next), "https://waka.example");
+      assert.equal(sanitizeNextPath(signIn.searchParams.get("next")), next, prompt);
+      assert.equal(resolvePostAuthDestination({ next, organizations: [{ id: "org-1" }] }).path, next, prompt);
+    }
+  });
+
+  it("still finds another site in the query next to a percent sign or a malformed escape", () => {
+    for (const site of ["https%3A%2F%2Fevil.example", "https%253A%252F%252Fevil.example", "%5C%5Cevil.example", "%255Cevil.example"]) {
+      for (const extra of ["", "&prompt=up%20100%25%20now", "%FF", "&prompt=100%"]) {
+        assert.equal(sanitizeNextPath(`/chat?next=${site}${extra}`), null, site + extra);
+      }
+    }
+    assert.equal(sanitizeNextPath("/chat#https%3A%2F%2Fevil.example"), null);
   });
 });
 

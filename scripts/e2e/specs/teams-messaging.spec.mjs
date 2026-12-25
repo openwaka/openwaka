@@ -306,7 +306,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(await send("ignored", { serviceUrl: "https://smba.trafficmanager.net/amer/" }), 401);
     t.assert.equal(await send("ignored", { conversation: { id: "other", tenantId: randomUUID(), conversationType: "personal" } }), 200);
     t.assert.equal(await send("help", { conversation: { id: "help-dm", conversationType: "personal", tenantId: tenant } }), 200);
-    await waitFor(() => posts.some(item => item.text.includes("Approval and sign-in cards")), { message: "fixed help", timeout: 30_000 });
+    await waitFor(() => posts.some(item => item.text.includes("Approval cards go to your private chat")), { message: "fixed help", timeout: 30_000 });
     t.assert.equal(prompts.length, 0);
     t.assert.equal(await send("private test", { id: "private" }), 200);
     const firstAnswer = await waitFor(() => posts.find(item => item.text?.startsWith("Private reply")), { timeout: 50_000, message: "first private answer" });
@@ -431,7 +431,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     }
 
     await send("<at>Waka</at> #e2e schedule", { id: "schedule", conversation: room, entities });
-    const card = await waitFor(() => posts.find(p => p.attachments?.[0]?.content?.actions), { message: "private approval", timeout: 40_000 });
+    // A settled card keeps a link to its conversation, so only an open one can still be approved.
+    const approval = p => p.attachments?.[0]?.content?.actions?.some(action => action.data?.choice === "approve");
+    const card = await waitFor(() => posts.find(approval), { message: "private approval", timeout: 40_000 });
     t.assert.equal(card.path, "/emea/v3/conversations/direct/activities");
     t.assert.ok(!posts.some(p => p.path.includes("/room/") && p.attachments?.length));
     const choice = card.attachments[0].content.actions.find(action => action.data?.choice === "approve");
@@ -442,7 +444,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal((await posted("Reminder saved")).path, "/emea/v3/conversations/room/activities/schedule");
     const settledCard = await waitFor(() => posts.find(p => p.path === card.path + "/" + card.id), { message: "settled approval" });
     const settledContent = settledCard.attachments[0].content;
-    t.assert.equal(settledContent.actions, undefined);
+    t.assert.deepEqual(settledContent.actions.map(action => [action.type, action.title]), [["Action.OpenUrl", "View conversation"]]);
     t.assert.ok(JSON.stringify(settledContent).includes("Stock check"), "the reviewed task stays readable");
     t.assert.equal(settledContent.body.at(-1).inlines[0].text, "Approved by Pilot admin");
     const [task] = await tasks();
@@ -460,7 +462,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
 
     // Each group message has its own reply anchor. A typed yes to the card from a later message still approves it.
     const typedGroup = { ...group, id: "typed" };
-    const typedCards = () => posts.filter(p => p.path === card.path && p.attachments?.[0]?.content?.actions && JSON.stringify(p.attachments).includes("Lock up"));
+    const typedCards = () => posts.filter(p => p.path === card.path && approval(p) && JSON.stringify(p.attachments).includes("Lock up"));
     const lockUps = () => t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Lock up"]);
     const beforeTyped = posts.length;
     t.assert.equal(await send("<at>Waka</at> room test", { id: "typed-start", conversation: typedGroup, entities }), 200);
@@ -479,7 +481,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       FROM reminder r JOIN chat c ON c.id = r."chatId" WHERE r."organizationId" = $1 AND r."capMicros" IS NOT NULL`, [team.id]);
     const beforeGoal = posts.length;
     t.assert.equal(await send("<at>Waka</at> " + goalRequest, { id: "goal", conversation: { ...room, id: "room;messageid=goal" }, entities }), 200);
-    const goalCard = await waitFor(() => posts.slice(beforeGoal).find(p => p.attachments?.[0]?.content?.actions), { message: "private card for the goal", timeout: 40_000 });
+    const goalCard = await waitFor(() => posts.slice(beforeGoal).find(approval), { message: "private card for the goal", timeout: 40_000 });
     t.assert.equal(goalCard.path, card.path);
     t.assert.ok(JSON.stringify(goalCard.attachments).includes("Everyone in the channel or group chat can read what I find."));
     t.assert.equal((await goalRows()).length, 0);
@@ -535,7 +537,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const askRename = async (name, fields) => {
       const before = posts.length;
       t.assert.equal(await send("rename our team to " + name, fields), 200);
-      const card = await waitFor(() => posts.slice(before).find(p => p.attachments?.[0]?.content?.actions), { message: "card to rename to " + name, timeout: 50_000 });
+      const card = await waitFor(() => posts.slice(before).find(approval), { message: "card to rename to " + name, timeout: 50_000 });
       t.assert.equal(card.path, directPath);
       const [heading, change] = card.attachments[0].content.body.map(block => block.inlines.map(run => run.text).join(""));
       t.assert.equal(heading, "Change settings for the whole team?");
@@ -747,8 +749,12 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(prompts.length, beforeChange + 1);
     t.assert.equal((await getFile(colleague)).status, 404, "a guest joining blocks further downloads");
     t.assert.equal(posts.filter(p => p.text?.startsWith("Private reply")).length, 1);
-    t.assert.ok(!posts.some(p => p.text === "Do not deliver"));
-    t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B"],
+    // The guest can read the room, so the answer goes to the requester alone and the room gets one neutral line.
+    const moved = await waitFor(() => posts.find(p => p.path === rootPath && p.text?.startsWith("I replied to you privately.")), { message: "note in the room" });
+    const undelivered = posts.filter(p => p.text?.includes("Do not deliver"));
+    t.assert.deepEqual(undelivered.map(p => p.path), [directPath], "the answer never reaches the room");
+    t.assert.match(undelivered[0].text, /^I could not confirm who can read the original conversation/);
+    t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B", moved.text],
       "the bystander turn posts nothing in the followed thread");
     t.assert.ok(!posts.some(p => p.path.endsWith("/activities/other-root")), "an unrelated thread stays silent");
     const externalRoom = { ...room, id: "partner-channel" };
@@ -769,6 +775,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const draftCard = preview.attachments.find(a => a.contentType === "application/vnd.microsoft.card.adaptive").content;
     t.assert.ok(JSON.stringify(draftCard.body).includes(draftAnswer), "the requester sees the draft before posting");
     t.assert.deepEqual(posts.slice(beforeDraft).filter(p => JSON.stringify(p).includes(draftAnswer)), [preview]);
+    await waitFor(() => posts.some(p => p.path === externalPath && p.text?.startsWith("I replied to you privately.")), { message: "note in the external thread" });
     t.assert.equal(prompts.length, beforeReview + 1, "only the member's mention reached the model");
     t.assert.ok(prompts[beforeReview].input.includes(reviewQuestion));
     const original = new URL(draftCard.actions.find(a => a.type === "Action.OpenUrl").url);
@@ -820,7 +827,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.ok(!prompts.some(call => call.input.includes("!stop")), "stop commands bypass the model");
     await waitFor(() => reactions.every(call => !call.startsWith("PUT ") || reactions.includes("DELETE " + call.slice(4))),
       { message: "every working reaction is removed" });
-    t.assert.ok(!reactions.some(call => call.includes("partner-channel")), "an external room gets no reaction");
+    t.assert.deepEqual(reactions.filter(call => call.includes("partner-channel")),
+      ["PUT partner-channel/activities/partner-child", "DELETE partner-channel/activities/partner-child"], "an external room only sees that Waka is working on the member's question");
     t.assert.ok(prompts.every(call => !call.fullPrompt.includes(signatureMarker)), "the signed URL stays out of model prompts");
     for (const name of ["teams-messages", "teams-messages-eve"]) {
       const log = await readFile(join(t.stack.logDir, name + ".log"), "utf8");

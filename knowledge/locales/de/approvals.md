@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen tun nur, was Sie vorab freigegeben haben.
-source: 4ccb805f0c04
+source: beee0036f0be
 ---
 
 ## Überblick
@@ -48,7 +48,7 @@ Sagen Sie „Ich möchte das erst freigeben“, zeigt Waka auch für Aktionen ve
 
 In Slack-Threads können Kollegen nicht für Sie zustimmen. Änderungen gehen in verfolgten Threads ohne @Waka. Zum Freigeben klicken oder nur @Waka erwähnen. Antworten an andere, `!stop` und `!mute` gelten nie.
 
-Im [Teams-Pilotprojekt](channel-teams.md) kommen Anmeldung und Freigaben, auch für [andere Chats](teams-other-rooms.md), per DM. Fehlende Karten dort anfordern und externe Entwürfe binnen 24 Stunden freigeben.
+Im [Teams-Pilotprojekt](channel-teams.md) kommen Freigaben, auch für [andere Chats](teams-other-rooms.md), per DM. Fehlende Karten dort anfordern und externe Entwürfe binnen 24 Stunden freigeben.
 
 ## Grenzen
 

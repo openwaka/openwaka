@@ -2,7 +2,7 @@
 id: custom-integrations
 title: APIs REST personalizadas
 summary: Conecte um serviço da equipe pelo endereço HTTPS público, informe as credenciais em particular e decida quais pedidos exigem aprovação.
-source: 60ae372ffd0b
+source: 40cb6488e80d
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 
 ## Limites
 
-Tarefas agendadas só podem usar métodos automáticos. O acesso em canais externos do Slack Connect e em [conversas externas do Teams](channel-teams.md) começa desativado. Mesmo quando um admin o libera, as gravações ainda pedem aprovação. Só funcionam endereços públicos, sem redirecionamentos.
+Automações só podem usar métodos automáticos. O acesso em canais externos do Slack Connect e em [conversas externas do Teams](channel-teams.md) começa desativado. Mesmo quando um admin o libera, as gravações ainda pedem aprovação. Só funcionam endereços públicos, sem redirecionamentos.
 
 ## Equívocos comuns
 

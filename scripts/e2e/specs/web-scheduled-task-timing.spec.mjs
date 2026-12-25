@@ -47,7 +47,7 @@ test("web: duplicating a future task preserves its instant while the browser is 
   t.assert.equal(await dialog.locator('input[type="datetime-local"]').inputValue(), at);
   await dialog.getByText(zone, { exact: false }).waitFor();
   await t.screenshot(page, "copy-time", { caption: "The copy retains the future Los Angeles time while the browser uses Shanghai time." });
-  await dialog.getByRole("button", { name: "Create task" }).click();
+  await dialog.getByRole("button", { name: "Create automation" }).click();
   await dialog.waitFor({ state: "hidden" });
   const { items } = await t.api(user, path);
   t.assert.equal(items.find((item) => item.title === "Customer follow-up (copy)")?.nextRunAt, reminder.nextRunAt);
@@ -62,7 +62,7 @@ test("web: preview follows the draft and the task zone across the spring clock c
   const page = await t.page(user, { timezoneId: "Asia/Shanghai", viewport: { width: 1360, height: 900 } });
   await page.clock.setFixedTime(new Date("2027-03-14T06:30:00Z"));
   await page.goto("/reminders");
-  await page.getByRole("button", { name: "New task", exact: true }).first().click();
+  await page.getByRole("button", { name: "New automation", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Morning report");
   await dialog.getByLabel("What should Waka do?").fill("Summarize yesterday's orders.");

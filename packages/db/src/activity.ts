@@ -28,12 +28,16 @@ async function keepOutcome(tx: Database, item: NewItem) {
 
 /**
  * Takes an approval card off the waiting ones and keeps how it ended, both or neither. A null outcome is one nobody knows:
- * the card goes without an entry, because a wrong one would be worse.
+ * the card goes without an entry, because a wrong one would be worse. The buttons of a card can stop working before its
+ * request does, so an answer given in words after that replaces "expired".
  */
 export async function settleWaitingApproval(sessionId: string, interactionId: string, outcome: ApprovalOutcome | null, at = new Date(), tx?: Database): Promise<void> {
   if (!tx) return transaction(tx => settleWaitingApproval(sessionId, interactionId, outcome, at, tx));
   const [row] = await tx.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, "openwaka:waiting-approval"),
     eq(chatStateCache.cacheKey, sessionId + "/" + interactionId))).returning({ value: chatStateCache.value });
+  if (!row && (outcome === "approved" || outcome === "denied")) {
+    await tx.update(activityItem).set({ outcome, at }).where(and(eq(activityItem.id, approvalItemId(sessionId, interactionId)), eq(activityItem.outcome, "expired")));
+  }
   if (!row || !outcome) return;
   const { orgId, userId, title, channel, room, url } = JSON.parse(row.value) as
     { orgId: string; userId: string } & Pick<NewItem, "title" | "channel" | "room" | "url">;

@@ -190,10 +190,13 @@ test("a card keeps its ID and that it was seen when it is answered", async t => 
   assert.equal(history.find(item => item.title === card.title)!.id, first!.id);
   assert.deepEqual(history.map(item => [item.title, item.outcome, item.unread]).sort(), [["Delete it?", "expired", true], ["Send this email?", "expired", false]]);
   assert.deepEqual(await w.waiting(), []);
-  // A handled card cannot be dismissed, and a second end changes nothing.
+  // A handled card cannot be dismissed. Its buttons can expire before the request, so a later answer counts, but only one.
   await w.change(first!.id, "dismiss");
-  await settleWaitingApproval(card.sessionId, card.interactionId, "approved");
+  await settleWaitingApproval(card.sessionId, card.interactionId, "withdrawn");
   assert.deepEqual((await w.history()).map(item => item.outcome), ["expired", "expired"]);
+  await settleWaitingApproval(card.sessionId, card.interactionId, "approved");
+  await settleWaitingApproval(card.sessionId, card.interactionId, "denied");
+  assert.deepEqual(names(await w.history()), [["Send this email?", "approved"], ["Delete it?", "expired"]]);
 });
 
 test("a dismissed card comes back on undo while it waits, and shows its real end once it has one", async t => {

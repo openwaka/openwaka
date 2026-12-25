@@ -280,6 +280,10 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.waitForURL((url) => url.pathname === "/setup");
     await page.goto(web.url + "/pages?q=report");
     await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.waitForURL((url) => url.pathname === "/team", { timeout: 60_000 });
+    await page.getByRole("link", { name: "Members Opens after setup" }).click();
+    await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
     await page.getByRole("link", { name: "Integrations", exact: true }).click();
     await page.waitForURL((url) => url.pathname === "/connector", { timeout: 60_000 });
     const card = page.getByRole("button", { name: /^Set up Waka/ });

@@ -196,7 +196,7 @@ function MainNav({ pathname, items }: { pathname: string; items: NavItemConfig[]
   );
 }
 
-function SettingsNav({ pathname, items }: { pathname: string; items: NavItemConfig[] }) {
+export function SettingsNav({ pathname, items = SETTINGS_NAV }: { pathname: string; items?: NavItemConfig[] }) {
   const { setOpenMobile } = useSidebar();
   const { t } = useLocale();
   return (
@@ -206,19 +206,33 @@ function SettingsNav({ pathname, items }: { pathname: string; items: NavItemConf
   );
 }
 
+/** Where a menu item leads. Until setup's required steps are done, a page they open leads to setup. */
+function useNavTarget(item: NavItemConfig) {
+  const { setupRequired } = useWorkbenchOrg();
+  const locked = setupRequired && !openDuringSetup(item.href);
+  return { locked, href: locked ? SETUP_HREF : item.href };
+}
+
+function NavLock() {
+  const { t } = useLocale();
+  return <Lock role="img" aria-label={t("navLocked")} className="ml-auto size-3.5! text-subtle-foreground" />;
+}
+
 function SettingsNavItem({ item, name, isActive, onNavigate }: { item: NavItemConfig; name: string; isActive: boolean; onNavigate(): void }) {
-  const warm = useWarmLink(item.href);
+  const { locked, href } = useNavTarget(item);
+  const warm = useWarmLink(href);
   const Icon = item.icon;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         className="gap-2 px-2 max-md:h-11"
-        render={<Link href={item.href} onClick={onNavigate} {...warm} />}
+        render={<Link href={href} onClick={onNavigate} {...warm} />}
         isActive={isActive}
         aria-current={isActive ? "page" : undefined}
       >
         <Icon />
         <span>{name}</span>
+        {locked ? <NavLock /> : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -289,10 +303,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   const { isMobile, setOpenMobile } = useSidebar();
   const { t } = useLocale();
   const { showSkillsNav } = useSkillsWorkspace();
-  const { setupRequired } = useWorkbenchOrg();
-  // Until setup's required steps are done, a page they open leads to setup.
-  const locked = setupRequired && !openDuringSetup(item.href);
-  const href = locked ? SETUP_HREF : item.href;
+  const { locked, href } = useNavTarget(item);
   const warm = useWarmLink(href);
   const Icon = item.icon;
   const name = t(item.titleKey);
@@ -331,7 +342,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
         <Icon />
         <span>{name}</span>
         {count}
-        {locked ? <Lock role="img" aria-label={t("navLocked")} className="ml-auto size-3.5! text-subtle-foreground" /> : null}
+        {locked ? <NavLock /> : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

@@ -2,7 +2,7 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 6bd9148ce19c
+source: 5528ff41d688
 ---
 
 ## O que faz
@@ -43,7 +43,7 @@ A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta
 
 Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
-Você também pode ensinar a Waka com uma gravação de tela. No chat na web, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Waka escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados e só aparece na página Habilidades depois que um admin o adiciona à equipe. Se você só disser que faz isso toda semana, ela pode oferecer uma tarefa agendada. Antes de gravar, esconda senhas e dados pessoais: a Waka vê tudo o que aparece na tela.
+Você também pode ensinar a Waka com uma gravação de tela. No chat na web, anexe um vídeo seu fazendo o trabalho e escreva “Aprenda como eu faço isto e salve como habilidade”. A Waka escreve um rascunho da habilidade para você conferir. Ele fica nos seus arquivos privados e só aparece na página Habilidades depois que um admin o adiciona à equipe. Se você só disser que faz isso toda semana, ela pode oferecer uma automação. Antes de gravar, esconda senhas e dados pessoais: a Waka vê tudo o que aparece na tela.
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
 

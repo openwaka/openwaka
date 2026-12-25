@@ -5,11 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 import { authButtonClass } from "@/components/auth-shell";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { continueAfterSignIn } from "@/lib/auth/after-sign-in";
 import { authClient } from "@/lib/auth/client";
 import { loginHref } from "@/lib/auth/post-auth-destination";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { cn } from "cn";
 
 /**
  * When an invitation is missing or a join link has expired, offer signed-in users the same next step as /login,
@@ -25,9 +26,9 @@ export function ContinueAfterSignInButton() {
   const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
   if (!session?.user) {
     return isPending ? null : (
-      <Button className={authButtonClass} render={<Link href={loginHref(pathname)} />} nativeButton={false}>
+      <Link href={loginHref(pathname)} className={cn(buttonVariants(), authButtonClass)}>
         {t("signedOutCta")}
-      </Button>
+      </Link>
     );
   }
 

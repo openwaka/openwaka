@@ -57,6 +57,41 @@ describe("Chinese headings", () => {
     }
   });
 
+  it("join a lone character only to the side it belongs to", () => {
+    // "商", "人" and "化" end the word before them. Joined to the word after instead, they left a line only the break
+    // inside the word: "供应" on one line and "商发邮件" on the next.
+    const cases: [string, string][] = [
+      ["给供应商发邮件", "供应商"],
+      ["Waka 和聊天机器人有什么不同？", "机器人"],
+      ["我需要自己搭建自动化流程吗？", "自动化"],
+      ["按次充值", "充值"],
+    ];
+    for (const [text, word] of cases) {
+      assert.ok(strings(zh).includes(text), `${text} is on the site`);
+      for (const pieces of piecesOf(text, word)) assert.equal(pieces.length, 1, `${text}: ${word} is split across ${pieces.join(" | ")}`);
+    }
+    // A one-character word that no rule lists joins neither side, so a line can still break before it and after it.
+    assert.deepEqual(keepTogether("给供应商发邮件"), ["给供应商", "发", "邮件"]);
+    assert.deepEqual(keepTogether("为新品找达人"), ["为新品", "找", "达人"]);
+    // "前" ends a word ("开会前"), but after "比" it starts the next one, so it does not join "比".
+    assert.deepEqual(piecesOf("周一开会前，先知道你的市场在聊什么", "开会前").map((pieces) => pieces.length), [1]);
+    assert.ok(!keepTogether("注册量比前一周涨了 9%").some((piece) => piece.endsWith("比前")));
+  });
+
+  it("take a listed word only where the dictionary cuts on both sides of it", () => {
+    // "点开", "用上" and "说清" are listed, but here their characters belong to "开始", "上月" and "说清楚".
+    const cases: [string, string][] = [
+      ["把周报做出来吧，10 点开始和客户开会。", "开始"],
+      ["Waka 先用上月结转的积分，再用本月套餐积分", "上月"],
+      ["噪音和缺口说清楚", "说清楚"],
+      ["别再每周一挨个点开竞品主页", "点开"],
+      ["这次 Asana 体检查到了什么", "体检"],
+    ];
+    for (const [text, word] of cases) {
+      assert.deepEqual(piecesOf(text, word).map((pieces) => pieces.length), [1], `${text}: ${word} is split across ${piecesOf(text, word).join(" | ")}`);
+    }
+  });
+
   it("start no line with a particle and leave no character alone at the end", () => {
     assert.deepEqual(keepTogether("群里刚聊到的问题").filter((piece) => piece.startsWith("的")), []);
     assert.equal(keepTogether("五个运动品牌的一周长什么样").at(-1), "长什么样");
@@ -82,10 +117,11 @@ describe("Chinese headings", () => {
   it("go through keepWords on every public page", () => {
     // A heading whose whole content is one piece of copy. A client component is left out: it would cut the words again in
     // the browser, whose dictionary can differ from the server's.
-    const heading = /<h([123])\b[^\n]*?>\s*\{([^{}\n]+)\}\s*<\/h\1>/g;
+    const heading = /<(h[123]|DocsTitle)\b[^\n]*?>\s*\{([^{}\n]+)\}\s*<\/\1>/g;
     const root = new URL("../../", import.meta.url);
-    const files = [...globSync("components/landing/*.tsx", { cwd: root }), ...globSync("app/*/*/**/page.tsx", { cwd: root }).filter((file) => file.startsWith("app/(landing)/"))].filter((file) => !file.endsWith(".test.tsx"));
-    assert.ok(files.some((file) => file.endsWith("slack/page.tsx")) && files.some((file) => file.endsWith("landing-view.tsx")), "public page sources");
+    const pages = globSync("app/*/*/**/page.tsx", { cwd: root }).filter((file) => file.startsWith("app/(landing)/") || file.startsWith("app/(product-docs)/"));
+    const files = [...globSync("components/landing/*.tsx", { cwd: root }), ...pages].filter((file) => !file.endsWith(".test.tsx"));
+    for (const name of ["landing-view.tsx", "slack/page.tsx", "docs/[topic]/page.tsx"]) assert.ok(files.some((file) => file.endsWith(name)), `public page sources include ${name}`);
     let checked = 0;
     for (const file of files) {
       const source = readFileSync(new URL(file, root), "utf8");

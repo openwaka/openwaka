@@ -423,11 +423,36 @@ test("a failed first post keeps the same review expiry and previews for an expli
   assert.equal((await f.files()).length, 1);
   assert.equal(f.all("chat.delete").length, 0);
   await assert.rejects(readDoc({ docId: draft.docId }), /not_found/);
-  assert.match(f.all("chat.postMessage").at(-1)!.text, /retry/);
+  assert.match(f.told().at(-1)!, /retry/);
   await (await f.click(post)).finished;
   assert.equal(f.writes().length, 3);
   assert.equal(await f.pending(), undefined);
   assert.deepEqual(await f.files(), []);
+});
+
+test("a thread reply that Slack refuses says why each time it is pressed and adds nothing to the DM", async t => {
+  const f = await fixture(t);
+  await f.reply("Draft");
+  const inDm = () => f.all("chat.postMessage").filter(message => message.channel !== "CROOM").length;
+  const before = inDm();
+  const press = async () => {
+    f.failNext("external");
+    await (await f.click(post)).finished;
+    return f.told().at(-1);
+  };
+  f.room.archived = true;
+  assert.equal(await press(), "Nothing was posted. <#CROOM> is archived.");
+  f.room.archived = false;
+  f.room.unavailable = "channel_not_found";
+  for (let i = 0; i < 2; i++) assert.equal(await press(), "Nothing was posted. Waka isn't in <#CROOM>. Invite @Waka there, then press the button again.");
+  f.room.unavailable = "ratelimited";
+  assert.equal(await press(), "I couldn't post the draft. You can retry from the review card.");
+  assert.equal(f.told().length, 4);
+  assert.equal(inDm(), before);
+  f.room.unavailable = false;
+  await (await f.click(post)).finished;
+  assert.equal(f.writes().at(-1)?.fields.markdown_text, "Draft");
+  assert.equal(await f.pending(), undefined);
 });
 
 test("partial delivery never replays a successful message", async t => {
@@ -948,7 +973,7 @@ test("a failed second visibility change rolls back the first Doc and keeps the s
   assert.equal((await readDoc({ userId: f.userId, docId: first.docId })).doc.visibility, "team");
   await assert.rejects(readDoc({ docId: first.docId }), /not_found/);
   assert.deepEqual((await f.pending())?.expiresAt, before?.expiresAt);
-  assert.match(f.all("chat.postMessage").at(-1)!.text, /retry/);
+  assert.match(f.told().at(-1)!, /retry/);
   assert.equal(f.all("chat.delete").length, 0);
   await db.update(tables.doc).set({ createdByUserId: f.userId }).where(eq(tables.doc.id, second.docId));
   await (await f.click(post)).finished;

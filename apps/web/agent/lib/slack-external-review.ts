@@ -794,6 +794,14 @@ async function postingBlocked(review: Review, connection: SlackWebhookConnection
   return members.has(review.slackUserId) ? null : labels.memberMissing(review.channelId);
 }
 
+/** Why Slack took no part of an approved draft. It stays, so the button works again once the cause is gone. */
+async function postingRefused({ locale, channelId }: Review, botToken: string) {
+  const labels = copy[locale];
+  const room = SLACK_CHANNEL_ID.test(channelId) ? await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS)) : undefined;
+  if (room?.archived) return labels.archived(channelId);
+  return room?.isMember === false && !room.isGroupDm ? labels.wakaMissing(channelId) : labels.retry;
+}
+
 export async function handleSlackReviewAction(id: string, action: string, requester: string, team: string, responseUrl?: string) {
   const connection = slackWebhookContext.getStore()?.connection;
   if (!connection || connection.slackTeamId !== team) return;
@@ -872,13 +880,11 @@ export async function handleSlackReviewAction(id: string, action: string, reques
         await postSlackMessage({ ...api, channel: review.dmChannelId, text: labels.stale });
         return;
       }
-      const notice = await postSlackMessage({ ...api, channel: review.dmChannelId, text: sentParts ? labels.partial : labels.retry })
-        .catch(() => undefined);
       if (!sentParts) {
-        if (notice?.id) review.messages.push(notice.id);
         await saveReview(id, review, claimed.expires);
-        return;
+        return say(await postingRefused(review, connection.botToken));
       }
+      await postSlackMessage({ ...api, channel: review.dmChannelId, text: labels.partial }).catch(() => undefined);
     }
   }
   captureProductEvent("waka_approval_resolved", reviewActor(review, id), { channel: "slack", decision: posting ? "accepted" : "declined" });

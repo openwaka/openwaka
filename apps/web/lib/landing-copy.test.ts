@@ -328,7 +328,7 @@ describe("header Product menu", () => {
 });
 
 describe("header Resources menu", () => {
-  it("lists the Docs, the three homepage sections and Support, named in each language", () => {
+  it("lists the Docs, the template library, the three homepage sections and Support, named in each language", () => {
     for (const locale of LOCALES) {
       const { resources } = navMenus(PRODUCT_COPY[locale], locale, LANDING_COPY[locale].nav);
       assert.ok(resources.label.length > 0, locale);
@@ -337,6 +337,8 @@ describe("header Resources menu", () => {
       assert.deepEqual(resources.sections.map((section) => section.anchor), ["#channels", "#integrations", "#faq"]);
       assert.deepEqual(resources.sections.map((section) => section.label), [LANDING_COPY[locale].nav.channels, LANDING_COPY[locale].nav.integrations, LANDING_COPY[locale].nav.faq]);
       assert.equal(resources.support.href, "/support");
+      assert.equal(resources.templates.href, "/templates");
+      assert.ok(resources.templates.label.length > 0, `${locale} templates`);
       for (const item of [resources.docs, ...resources.sections, resources.support]) assert.ok(item.label.length > 0 && item.blurb.length > 0, `${locale} ${item.label}`);
     }
   });

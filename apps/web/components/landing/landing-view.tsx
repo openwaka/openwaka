@@ -23,7 +23,7 @@ import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
 import { TeamExamples } from "@/components/landing/team-examples";
 import { WakaMark } from "@/components/waka-mark";
 import { Link } from "@/i18n/navigation";
-import { demoBookingUrl, OPENWAKA_REPOSITORY_URL, PRICING_PATH } from "@/lib/landing-path";
+import { demoBookingUrl, OPENWAKA_REPOSITORY_URL, PRICING_PATH, SLACK_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import "./landing-hero.css";
 
@@ -38,7 +38,7 @@ const BODY = `text-pretty text-[15px] leading-[1.75] ${MUTED}`;
 const HERO_CHANNELS = ["slack", "whatsapp", "telegram"] as const;
 
 export async function LandingView({ locale }: { locale: Locale }) {
-  const [{ landing: copy, product, pricing }, hero] = await Promise.all([getLandingMessages(), getTranslations("Landing.hero")]);
+  const [{ landing: copy, product, pricing }, hero, slack] = await Promise.all([getLandingMessages(), getTranslations("Landing.hero"), getTranslations("Slack")]);
   const bookingUrl = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_URL);
   const eastBookingUrl = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_EAST_URL);
 
@@ -205,8 +205,11 @@ export async function LandingView({ locale }: { locale: Locale }) {
                     <ChannelLogo id={id} className="size-10" />
                     <h3 className="text-[22px] font-bold">{card.name}</h3>
                     <p className={`text-pretty text-[15.5px] leading-[1.75] ${MUTED}`}>{card.body}</p>
-                    {/* Each card opens the demo above on its app's tab (home-demo.tsx reads the hash). */}
-                    <a href={`#demo-${id}`} className={`mt-auto self-start ${link}`}>{card.demo} →</a>
+                    {/* Each card opens the demo above on its app's tab (home-demo.tsx reads the hash). Slack also has an install page. */}
+                    <div className="mt-auto flex flex-wrap gap-x-5 gap-y-2">
+                      <a href={`#demo-${id}`} className={link}>{card.demo} →</a>
+                      {id === "slack" && <Link href={SLACK_PATH} className={link}>{slack("add")} →</Link>}
+                    </div>
                   </li>
                 );
               })}

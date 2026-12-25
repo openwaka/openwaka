@@ -3,7 +3,7 @@ import { Illustration } from "@/components/landing/illustration";
 import { Link } from "@/i18n/navigation";
 import { Check } from "lucide-react";
 import { ChannelLogo } from "@/components/brand-icons";
-import { CONNECTOR_CATALOG_URL, INTEGRATIONS } from "@/components/landing/channel-links";
+import { INTEGRATIONS } from "@/components/landing/channel-links";
 import { SlackSheetSample, SlackThreadStill } from "@/components/landing/demo-slack";
 import { EntryLink } from "@/components/landing/entry-link";
 import {
@@ -24,7 +24,7 @@ import type { ProductMessages, ProductSharedCopy } from "@/components/landing/pr
 import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
 import { SampleAvatar } from "@/components/landing/sample-avatar";
 import { WakaMark } from "@/components/waka-mark";
-import { PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, type SolutionPageId } from "@/lib/landing-path";
+import { CONNECTOR_CATALOG_URL, PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, type SolutionPageId } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import { SKILL_SOLUTIONS, skillSolutionOf, skillSolutionsForAudience } from "@/lib/skill-solutions";
 

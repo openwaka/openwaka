@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CONNECTOR_CATALOG_URL, INTEGRATION_ROWS } from "@/components/landing/channel-links";
+import { INTEGRATION_ROWS } from "@/components/landing/channel-links";
 import { Illustration } from "@/components/landing/illustration";
 import { TeamExamples } from "@/components/landing/team-examples";
 import { docUrl, localizedArticle } from "@/lib/product-docs";
@@ -8,6 +8,7 @@ import { LandingClosingCta, LandingPageShell } from "@/components/landing/landin
 import { getLandingMessages } from "@/components/landing/messages";
 import { LANDING_FRAME, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { publicPageMetadata } from "@/i18n/metadata";
+import { CONNECTOR_CATALOG_URL } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 
 type Props = { params: Promise<{ locale: Locale }> };

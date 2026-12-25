@@ -6,7 +6,9 @@ import { changeGoal, db, openChannelSecret, parseWebThreadId, startGoal, tables,
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { emptySessionView, foldEvents, type InteractionRequest } from "eve/events";
+import { SessionStrandedError } from "eve/channels";
 import { sessions } from "eve/server";
+import { SessionNotActiveError } from "eve/sessions";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { budgetOffer } from "../../lib/aisa-choices";
@@ -101,7 +103,7 @@ async function goalsWorkspace(t: TestContext) {
   t.after(() => { setSessionResolverForTests(); setActiveOrgResolverForTests(); });
   const web = await import("../channels/web"), adapter = Reflect.get(web.channel, "adapter");
   /** What reaches the web conversations in Eve, and the answers to requests of a fixed session. */
-  const inbox: Sent[] = [], responses: (Omit<Sent, "address"> & { sessionId: string })[] = [], eve: { down: boolean; meanwhile?: () => Promise<unknown> } = { down: false };
+  const inbox: Sent[] = [], responses: (Omit<Sent, "address"> & { sessionId: string })[] = [], eve: { down: boolean; gone?: Error; meanwhile?: () => Promise<unknown> } = { down: false };
   const live = new Map<string, object[]>();
   const accept = <T>(list: T[], input: T) => {
     if (eve.down) throw new Error("Eve did not answer");
@@ -109,7 +111,10 @@ async function goalsWorkspace(t: TestContext) {
     return { sessionId: "web-session", deliveryId: randomUUID(), async *stream() {} };
   };
   t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream() { yield* live.get(id) ?? []; } }) as never);
-  t.mock.method(sessions, "respond", async (sessionId: string, answers: never, input: never) => accept(responses, { ...input as Sent, sessionId, answers }) as never);
+  t.mock.method(sessions, "respond", async (sessionId: string, answers: never, input: never) => {
+    if (eve.gone) throw eve.gone;
+    return accept(responses, { ...input as Sent, sessionId, answers }) as never;
+  });
   const from = (address: string) => ({
     send: async (message: string, input: Sent) => accept(inbox, { ...input, address, message }),
     respond: async (answers: never, input: Sent) => accept(inbox, { ...input, address, answers }),
@@ -204,6 +209,8 @@ async function goalsWorkspace(t: TestContext) {
       await pause();
       return { sessionId, interactionId, pause,
         /** Eve did not take the last answer. */
+        /** The session ends without a word about its request, as one from before an upgrade. */
+        ends: () => { facts.push({ type: "session.ended", data: { outcome: "failed" } }); },
         refuses: () => emit("response.settled", { interactionId, outcome: "refused" }),
         /** What the web channel makes of the last answer. */
         delivers: () => adapter.deliver(responses.at(-1), { state: channelState, session }),
@@ -791,6 +798,45 @@ test("the page shows an answer once Eve has it, once, and never lacks one that E
     await f.click(data);
     assert.deepEqual([await page.said(), sent()], [[...before, shown], count + 1]);
   }
+});
+
+test("when the session that asked is gone, words start a new one and a button closes the card", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel"), stranded = new SessionStrandedError({ sessionId: "old", eveVersion: "1.0.0" } as never);
+  const ended = new SessionNotActiveError({ retryable: false });
+  for (const [error, question] of [[stranded, "Which store?"], [ended, "Which year?"]] as const) {
+    const { ends } = await page.asks({ kind: "question", prompt: question, options: [] });
+    const send = f.card().press("Send answer", { answer: "About " + question }), before = await page.said(), count = f.inbox.length;
+    if (error === ended) ends();
+    f.eve.gone = error;
+    f.eve.down = true;
+    await f.click(send).catch(() => undefined);
+    f.eve.down = false;
+    assert.deepEqual([await page.said(), f.inbox.length], [before, count]);
+    f.posted();
+    await f.click(send);
+    await f.click(send);
+    assert.deepEqual([await page.said(), f.inbox.length, f.posted()], [[...before, "About " + question], count + 1, []]);
+    const sent = f.inbox.at(-1)!;
+    assert.partialDeepStrictEqual(sent, { address: page.threadId, message: "About " + question, answerText: "" });
+    assert.ok(sent.context!.join().includes(`as the answer to this question of the goal: ${JSON.stringify(question)}`));
+    assert.equal(sent.auth.attributes.webMessageId, (await page.shows()).at(-1)!.id);
+    const updated = f.updated();
+    assert.deepEqual(updated.map(card => [card.text, card.buttons]), [[question + "\nAnswer sent.", ["View goal"]]]);
+  }
+  f.eve.gone = undefined;
+  await page.asks({ kind: "approval", prompt: "Send the email?", options });
+  const approve = f.card().press("Approve"), before = await page.said(), count = f.inbox.length;
+  f.eve.gone = stranded;
+  for (let click = 0; click < 2; click++) {
+    await f.forgetRefusals();
+    await f.click(approve);
+    assert.deepEqual(f.posted().map(post => post.text), ["This goal no longer waits for this."]);
+    const [card] = f.updated();
+    assert.deepEqual(card!.buttons, ["View goal"]);
+    assert.match(card!.text, /^Send the email\?\n/);
+  }
+  assert.deepEqual([await page.said(), f.inbox.length, f.responses], [before, count, []]);
 });
 
 test("a second click on an answered card says nothing, unless the answer came from the page", async t => {

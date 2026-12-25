@@ -210,12 +210,13 @@ async function askedOnBoard({ id, asked }: NonNullable<Ticket["goal"]>) {
   return question && questionHash(question) === asked ? question : undefined;
 }
 
-async function stillOpen(session: SessionReader, interactionId: string) {
+/** `ends`: whether the end of the session closes the request too. */
+async function stillOpen(session: SessionReader, interactionId: string, ends = true) {
   let request: InteractionRequest | undefined;
   for await (const event of session.stream({ follow: false })) {
     if (event.type === "interaction.opened" && event.data.interactionId === interactionId) request = event.data.request;
     if ((event.type === "interaction.settled" && event.data.interactionId === interactionId) ||
-        event.type === "session.ended" || event.type === "turn.settled") request = undefined;
+        (ends && event.type === "session.ended") || event.type === "turn.settled") request = undefined;
   }
   return request;
 }
@@ -527,9 +528,10 @@ async function answerGoal(item: Ticket & { goal: object }, record: string, data:
   if (goal.answered === "sending" || (goal.answered && (goal.asked || !await waitsFor(goal.threadId, interactionId)))) {
     return goal.answered === "page" ? ended : undefined;
   }
-  // Read before the answer goes out, because Waka can clear it right after.
+  // Read before the answer goes out, because Waka can clear it right after. A session that ended while its request was open
+  // still has that question, and the owner's words can start a new session.
   const question = await askedOnBoard(goal);
-  const request = goal.asked ? undefined : await stillOpen(sessions.attach(sessionId), interactionId);
+  const request = goal.asked ? undefined : await stillOpen(sessions.attach(sessionId), interactionId, false);
   if (!goal.asked && !request) return ended;
   const option = data.choice === undefined ? undefined : request?.options?.find(({ id }) => id === data.choice);
   const terms = request && option && approvedTerms(request.prompt, interactionId, data);
@@ -540,7 +542,7 @@ async function answerGoal(item: Ticket & { goal: object }, record: string, data:
   // Taken first, so of two answers one counts.
   const taken = await mark("sending", record);
   if (!taken) return (await savedGoal(item)).goal?.answered === "page" ? ended : undefined;
-  const refused = await (request ? answerGoalRequest(from, { sessionId, interactionId, locale, request, answer })
+  const refused = await (request ? answerGoalRequest(from, { sessionId, interactionId, locale, request, answer }, to)
     : answerGoalQuestion(from, { question, waitingSince: interactionId, words: words! }, to)).catch(async (error: unknown) => {
     await mark(undefined, taken);
     throw error;

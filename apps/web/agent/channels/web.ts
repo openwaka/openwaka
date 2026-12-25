@@ -550,8 +550,8 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     if (answered) await state.delete(answeredKey(thread.id, answered));
   };
   const accepted = await admit(thread, message, click, open?.check).catch(async (error: unknown) => {
-    // The session that asked is gone, such as after an upgrade. Its card stays closed and the message starts a new session.
-    if (open && (SessionStrandedError.is(error) || (error instanceof SessionNotActiveError && !error.retryable))) return admit(thread, message);
+    // Its card stays closed and the message starts a new session.
+    if (open && sessionGone(error)) return admit(thread, message);
     await release();
     throw error;
   });
@@ -562,6 +562,9 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   // thread.post would append a second copy when the stream finishes.
   await web.stream(thread.id, replyText(delivery, member, intro, run, "room" in accepted ? accepted.room : undefined));
 });
+
+/** The session that asked is gone, such as after an upgrade, so nothing can answer its request. */
+const sessionGone = (error: unknown) => SessionStrandedError.is(error) || (error instanceof SessionNotActiveError && !error.retryable);
 
 async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>, open?: GoalCheck) {
   const member = await webMemberById(message.author.userId);
@@ -723,6 +726,27 @@ function choiceLabel({ kind, prompt }: Prompt, option: { id: string; label: stri
   return offer?.label ?? (kind === "approval" ? localizeApprovalOptionLabel(option, inferApprovalLocale(prompt, fallback)) : option.label);
 }
 
+/** Sends the owner's words as their message in the goal's conversation. `about`: the question they answer. */
+async function sendWords(from: OutsideAnswer, { member, goal, room }: Exclude<Awaited<ReturnType<typeof answeredGoal>>, string>, words: string, about: string, to: RouteHandlerArgs["to"]) {
+  const { threadId, messageId } = from;
+  // They answer that question and nothing else that is open, such as a card that appeared since.
+  const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, continuesRun: "true", ...(room && { webAudience: room.audience }) });
+  const { turnPolicy } = await privateChatInput(auth, null);
+  const delivery = await sendShown(from, member, words, async () => to(channel, { threadId }).send(words, {
+    auth,
+    context: [
+      `The owner sent this message from Microsoft Teams, as the answer to ${about}. It may have changed since.`,
+      ...(room ? [sharedWebContext(room, member.name)] : []),
+    ],
+    turnPolicy: await goalTurnPolicy(member, threadId, Boolean(room), goal, turnPolicy),
+    idempotencyKey: messageId,
+  }));
+  await state.set(sentKey(member.memberId, threadId), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+  await yieldToMessage(threadId);
+}
+
+const thisQuestion = (question: string) => "this question of the goal: " + JSON.stringify(question);
+
 /**
  * Answers the open request of a goal from outside its page, with a choice or with words. `terms` are what an approval
  * carries besides the choice. Returns why it was not answered.
@@ -730,12 +754,14 @@ function choiceLabel({ kind, prompt }: Prompt, option: { id: string; label: stri
 export async function answerGoalRequest(from: OutsideAnswer, { sessionId, interactionId, locale, request, answer }: {
   sessionId: string; interactionId: string; locale: Locale; request: InteractionRequest;
   answer: { option: { id: string; label: string }; terms: Record<string, string> } | { words: string };
-}) {
+}, to: RouteHandlerArgs["to"]) {
   const found = await answeredGoal(from);
   if (typeof found === "string") return found;
   const { threadId, messageId } = from, { member, room } = found;
   // The page takes the same claim, so of two answers one counts.
   if (!await waitsFor(threadId, interactionId) || !await claimAnswer(threadId, interactionId)) return "ended";
+  const reopen = () => state.delete(answeredKey(threadId, interactionId));
+  let gone = false;
   try {
     const terms = "terms" in answer ? answer.terms : {}, batch = terms.batchInteraction && batchRows(request.prompt);
     const auth = memberAuth("waka-web", member, {
@@ -746,11 +772,21 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
     });
     const text = "words" in answer ? answer.words : clickMessage(interactionId, choiceLabel(request, answer.option, terms, locale));
     await sendShown(from, member, text, () =>
-      sessions.respond(sessionId, [{ interactionId, ...("words" in answer ? { text } : { optionId: answer.option.id }) }], { auth, idempotencyKey: messageId }));
+      sessions.respond(sessionId, [{ interactionId, ...("words" in answer ? { text } : { optionId: answer.option.id }) }], { auth, idempotencyKey: messageId })).catch(async (error: unknown) => {
+      if (!sessionGone(error)) throw error;
+      gone = true;
+      // As on the page, words start a new session and the request stays closed. A choice means nothing there.
+      if ("words" in answer) await sendWords(from, found, answer.words, thisQuestion(request.prompt), to);
+      else await reopen();
+    });
   } catch (error) {
-    await state.delete(answeredKey(threadId, interactionId));
+    await reopen();
     throw error;
   }
+  if (!gone) return;
+  // That session reports no outcome for the card.
+  await settleTeamsCard(sessionId, interactionId, "words" in answer ? "accepted" : "expired", { prompt: request.prompt, question: request.kind === "question" });
+  return "words" in answer ? undefined : "ended";
 }
 
 /**
@@ -760,22 +796,9 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
 export async function answerGoalQuestion(from: OutsideAnswer, { question, waitingSince, words }: { question?: string; waitingSince: string; words: string }, to: RouteHandlerArgs["to"]) {
   const found = await answeredGoal(from);
   if (typeof found === "string") return found;
-  const { threadId, messageId } = from, { member, goal, goal: { board }, room } = found;
+  const { board } = found.goal;
   if (!board?.waitingFor || board.waitingSince !== waitingSince) return "ended";
-  // They answer the question they name and nothing else that is open, such as a card that appeared since.
-  const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, continuesRun: "true", ...(room && { webAudience: room.audience }) });
-  const { turnPolicy } = await privateChatInput(auth, null);
-  const delivery = await sendShown(from, member, words, async () => to(channel, { threadId }).send(words, {
-    auth,
-    context: [
-      `The owner sent this message from Microsoft Teams, as the answer to ${question ? "this question of the goal" : "an earlier question of the goal, which now asks"}: ${JSON.stringify(question ?? board.waitingFor)}. It may have changed since.`,
-      ...(room ? [sharedWebContext(room, member.name)] : []),
-    ],
-    turnPolicy: await goalTurnPolicy(member, threadId, Boolean(room), goal, turnPolicy),
-    idempotencyKey: messageId,
-  }));
-  await state.set(sentKey(member.memberId, threadId), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
-  await yieldToMessage(threadId);
+  await sendWords(from, found, words, question ? thisQuestion(question) : "an earlier question of the goal, which now asks: " + JSON.stringify(board.waitingFor), to);
 }
 
 /** A file that a check sent while nobody was added is in the owner's folder. Whoever joined before the reply opens a copy. */

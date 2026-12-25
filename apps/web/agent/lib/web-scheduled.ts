@@ -1,50 +1,49 @@
-import { db, isWebThreadOf, readParts, scheduledTriggerOf } from "@waka/db";
+import { db, readParts, scheduledTriggerOf, webThreadId } from "@waka/db";
 import type { Delivery } from "eve/sessions";
 
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { emailSenderFromEnv } from "../../lib/email";
 import { renderEmailHtml } from "../../lib/email-layout";
-import { chatPath } from "../../lib/jobs";
 import { sendNotice } from "../../lib/notification-emails";
 import { isLocale, type Locale } from "../../lib/locale";
-import { SCHEDULED_HEADING } from "@waka/protocol/web-chat";
+import { AUTOMATION_HEADING } from "../../lib/web-chat";
 import { scheduledRecipient } from "./scheduled-recipient";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
 
 const COPY = {
   en: {
-    subject: (title: string) => `Your scheduled task “${title}” has a new result`,
+    subject: (title: string) => `Your automation “${title}” has a new result`,
     link: "Open Web chat",
     summary: "Summary",
-    unverified: "I couldn’t verify everything this task asked me to check.",
+    unverified: "I couldn’t verify everything this automation asked me to check.",
     title: (title: string) => [{ accent: title }, " has a new result"],
-    reason: "You received this because you created this scheduled task.",
+    reason: "You received this because you created this automation.",
   },
   zh: {
-    subject: (title: string) => `你的定时任务「${title}」有新结果`,
+    subject: (title: string) => `你的自动任务「${title}」有新结果`,
     link: "打开网页聊天",
     summary: "结果摘要",
     unverified: "这次任务有些内容我没能核实。",
     title: (title: string) => [{ accent: `「${title}」` }, "有新结果"],
-    reason: "你收到这封邮件，是因为这个定时任务是你创建的。",
+    reason: "你收到这封邮件，是因为这个自动任务是你创建的。",
   },
   "pt-BR": {
-    subject: (title: string) => `Sua tarefa agendada “${title}” tem um novo resultado`,
+    subject: (title: string) => `Sua automação “${title}” tem um novo resultado`,
     link: "Abrir chat na web",
     summary: "Resumo",
-    unverified: "Não consegui verificar tudo o que a tarefa pediu.",
+    unverified: "Não consegui verificar tudo o que a automação pediu.",
     title: (title: string) => [{ accent: title }, " tem um novo resultado"],
-    reason: "Você recebeu este e-mail porque criou esta tarefa agendada.",
+    reason: "Você recebeu este e-mail porque criou esta automação.",
   },
   de: {
-    subject: (title: string) => `Ihre geplante Aufgabe „${title}“ hat ein neues Ergebnis`,
+    subject: (title: string) => `Ihre Automatisierung „${title}“ hat ein neues Ergebnis`,
     link: "Web-Chat öffnen",
     summary: "Zusammenfassung",
-    unverified: "Ich konnte nicht alles prüfen, was diese Aufgabe verlangte.",
+    unverified: "Ich konnte nicht alles prüfen, was diese Automatisierung verlangte.",
     title: (title: string) => [{ accent: title }, " hat ein neues Ergebnis"],
-    reason: "Sie erhalten diese E-Mail, weil Sie diese geplante Aufgabe erstellt haben.",
+    reason: "Sie erhalten diese E-Mail, weil Sie diese Automatisierung erstellt haben.",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -76,7 +75,7 @@ export async function verifyWebScheduledRun(identity: SessionIdentity, segmentId
   const segment = await scheduledRecipient(identity.orgId, segmentId);
   const userId = segment?.turn.createdByUserId;
   if (!userId || segment.chat.platform !== "web" || segment.chat.channelId !== threadId ||
-      !isWebThreadOf(segment.chat.threadRootId, threadId) ||
+      threadId !== webThreadId(segment.chat.threadRootId) ||
       (identity.userId !== null && identity.userId !== userId) ||
       (identity.memberId !== null && identity.memberId !== segment.chat.threadRootId)) {
     throw new Error("web_member_unavailable");
@@ -96,7 +95,7 @@ export async function settleWebScheduledRun(
   auth: { attributes: Record<string, unknown> },
   error: string | null,
   text: string,
-  append: (message: { id: string; threadId: string; heading?: string; text: string; link?: RunLink | null }) => Promise<unknown>,
+  append: (message: { id: string; threadId: string; heading?: string; text: string; link?: RunLink | null }) => Promise<void>,
   files: readonly DeliveredFile[] = [],
 ) {
   const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
@@ -131,7 +130,7 @@ export async function settleWebScheduledRun(
       text = copy.unverified;
     }
     const run = await unfinishedRunLink(segmentId);
-    await append({ id: segmentId, threadId, heading: SCHEDULED_HEADING[locale](title), text, link: run });
+    await append({ id: segmentId, threadId, heading: AUTOMATION_HEADING[locale](title), text, link: run });
     notice = { to: user.email, subject: copy.subject(title), locale, title, run };
   } catch (error) {
     if (error instanceof Error && error.message === "web_member_unavailable") {
@@ -148,7 +147,7 @@ export async function settleWebScheduledRun(
   try {
     const send = await emailSenderFromEnv();
     if (!send) return;
-    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(notice.run?.path ?? chatPath(threadId), authBaseURL()).href };
+    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(notice.run?.path ?? "/chat", authBaseURL()).href };
     const summary = resultSummary(text);
     await send({
       to: notice.to,

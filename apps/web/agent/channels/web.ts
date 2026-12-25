@@ -692,14 +692,24 @@ async function answeredGoal({ goalId, threadId, owner }: OutsideAnswer) {
   return { member, goal, room: await webGoalRoom(member, threadId) };
 }
 
-/** Shows an answer from outside the page in the conversation. Its ID also tells the page which message the next turn works on. */
-async function appendAnswer({ threadId, messageId }: OutsideAnswer, { memberId, name }: WebMember, text: string) {
+/**
+ * Sends an answer from outside the page and shows it in the conversation. Its ID also tells the page which message the next
+ * turn works on. It is shown first, so Waka never has an answer that the page lacks, and removed when Eve did not take it.
+ */
+async function sendShown<T>({ threadId, messageId }: OutsideAnswer, { memberId, name }: WebMember, text: string, send: () => Promise<T>) {
   await bridge.bot.initialize();
   await bridge.bot.history.thread.append(threadId, new Message({
     id: messageId, threadId, text, formatted: parseMarkdown(text), raw: null,
     author: { userId: memberId, userName: name, fullName: name, isBot: false, isMe: false },
     metadata: { dateSent: new Date(), edited: false }, attachments: [],
   }));
+  try {
+    return await send();
+  } catch (error) {
+    // Chat SDK cannot remove a message.
+    await db.execute(sql`DELETE FROM chat_state_lists WHERE key_prefix = 'web' AND list_key = ${"msg-history:" + threadId} AND value::jsonb ->> 'id' = ${messageId}`);
+    throw error;
+  }
 }
 
 /** The words the page keeps for a choice. It reads from them what was chosen. */
@@ -728,15 +738,15 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
   if (!await waitsFor(threadId, interactionId) || !await claimAnswer(threadId, interactionId)) return "ended";
   try {
     const terms = "terms" in answer ? answer.terms : {}, batch = terms.batchInteraction && batchRows(request.prompt);
-    await appendAnswer(from, member, "words" in answer ? answer.words : clickMessage(interactionId, choiceLabel(request, answer.option, terms, locale)));
     const auth = memberAuth("waka-web", member, {
       webThreadId: threadId, webMessageId: messageId, ...(room && { webAudience: room.audience }), ...terms,
       ...(terms.alwaysApprove && { alwaysSession: sessionId }),
       ...(terms.budgetInteraction && { budgetSession: sessionId }),
       ...(batch && { batchSession: sessionId, batchPreviewHash: batchHash(batch) }),
     });
-    await sessions.respond(sessionId, [{ interactionId, ...("words" in answer ? { text: answer.words } : { optionId: answer.option.id }) }],
-      { auth, idempotencyKey: messageId });
+    const text = "words" in answer ? answer.words : clickMessage(interactionId, choiceLabel(request, answer.option, terms, locale));
+    await sendShown(from, member, text, () =>
+      sessions.respond(sessionId, [{ interactionId, ...("words" in answer ? { text } : { optionId: answer.option.id }) }], { auth, idempotencyKey: messageId }));
   } catch (error) {
     await state.delete(answeredKey(threadId, interactionId));
     throw error;
@@ -752,11 +762,10 @@ export async function answerGoalQuestion(from: OutsideAnswer, { question, waitin
   if (typeof found === "string") return found;
   const { threadId, messageId } = from, { member, goal, goal: { board }, room } = found;
   if (!board?.waitingFor || board.waitingSince !== waitingSince) return "ended";
-  await appendAnswer(from, member, words);
   // They answer the question they name and nothing else that is open, such as a card that appeared since.
   const auth = memberAuth("waka-web", member, { webThreadId: threadId, webMessageId: messageId, continuesRun: "true", ...(room && { webAudience: room.audience }) });
   const { turnPolicy } = await privateChatInput(auth, null);
-  const delivery = await to(channel, { threadId }).send(words, {
+  const delivery = await sendShown(from, member, words, async () => to(channel, { threadId }).send(words, {
     auth,
     context: [
       `The owner sent this message from Microsoft Teams, as the answer to ${question ? "this question of the goal" : "an earlier question of the goal, which now asks"}: ${JSON.stringify(question ?? board.waitingFor)}. It may have changed since.`,
@@ -764,7 +773,7 @@ export async function answerGoalQuestion(from: OutsideAnswer, { question, waitin
     ],
     turnPolicy: await goalTurnPolicy(member, threadId, Boolean(room), goal, turnPolicy),
     idempotencyKey: messageId,
-  });
+  }));
   await state.set(sentKey(member.memberId, threadId), `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
   await yieldToMessage(threadId);
 }

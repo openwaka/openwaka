@@ -765,6 +765,34 @@ test("in a shared goal the answer comes with who reads it", async t => {
   assert.equal(f.inbox[0]!.turnPolicy, "steer", "it waits behind a colleague's turn");
 });
 
+test("the page shows an answer once Eve has it, once, and never lacks one that Eve has", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel");
+  await page.update("Which store?");
+  const board = f.card().press("Send answer", { answer: "North" });
+  await page.asks({ kind: "question", prompt: "Which year?", options: [] });
+  const request = f.card(), query = db.$client.query;
+  for (const [data, shown] of [[board, "North"], [request.press("Send answer", { answer: "2024" }), "2024"]] as const) {
+    const before = await page.said(), sent = () => f.inbox.length + f.responses.length, count = sent();
+    f.eve.down = true;
+    await f.click(data).catch(() => undefined);
+    f.eve.down = false;
+    assert.deepEqual(await page.said(), before, "Eve did not take it");
+    let failed = 0;
+    const broken = t.mock.method(db.$client, "query", function (this: unknown, ...args: unknown[]) {
+      if (!String(args[0]).startsWith("INSERT INTO chat_state_lists")) return Reflect.apply(query, this, args);
+      failed++;
+      return Promise.reject(new Error("The history could not be saved"));
+    } as never);
+    await f.click(data).catch(() => undefined);
+    broken.mock.restore();
+    assert.equal(failed, 1);
+    assert.deepEqual([await page.said(), sent()], [before, count], "Eve gets nothing that the page cannot show");
+    await f.click(data);
+    assert.deepEqual([await page.said(), sent()], [[...before, shown], count + 1]);
+  }
+});
+
 test("a second click on an answered card says nothing, unless the answer came from the page", async t => {
   const f = await goalsWorkspace(t);
   const page = await f.begin(), said = async (data: object) => {

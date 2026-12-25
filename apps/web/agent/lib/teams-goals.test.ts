@@ -203,6 +203,8 @@ async function goalsWorkspace(t: TestContext) {
       await emit("interaction.opened", { interactionId, subject: { callId }, request });
       await pause();
       return { sessionId, interactionId, pause,
+        /** Eve did not take the last answer. */
+        refuses: () => emit("response.settled", { interactionId, outcome: "refused" }),
         /** What the web channel makes of the last answer. */
         delivers: () => adapter.deliver(responses.at(-1), { state: channelState, session }),
         /** Eve took the last answer from Teams, or the given one. */
@@ -761,6 +763,47 @@ test("in a shared goal the answer comes with who reads it", async t => {
   assert.match(f.inbox[0]!.context!.join("\n"), /Shared goal\. Speaker "Ada" is the owner/);
   assert.equal(f.inbox[0]!.auth.attributes.webAudience, "team");
   assert.equal(f.inbox[0]!.turnPolicy, "steer", "it waits behind a colleague's turn");
+});
+
+test("a second click on an answered card says nothing, unless the answer came from the page", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin(), said = async (data: object) => {
+    await f.forgetRefusals();
+    await f.click(data);
+    return f.posted().map(post => post.text);
+  };
+  const gone = ["This goal no longer waits for this."], asks = () => page.asks({ kind: "approval", prompt: "Send the email?", options });
+  // An approval: at the same time, before the check goes on, and after the card shows the outcome.
+  const first = await asks(), approve = f.card().press("Approve");
+  await Promise.all([f.click(approve), f.click(approve)]);
+  assert.deepEqual([f.posted(), await said(approve)], [[], []]);
+  await first.settle();
+  assert.match(f.updated()[0]!.text, /Approved by Ada/);
+  assert.deepEqual(await said(approve), []);
+  assert.equal(f.responses.length, 1);
+  // Eve refuses the answer later, so the card counts again.
+  const second = await asks(), deny = f.card().press("Deny");
+  await f.click(deny);
+  await second.refuses();
+  await f.click(deny);
+  assert.equal(f.responses.length, 3);
+  await second.settle("declined");
+  // The page answers.
+  const third = await asks(), late = f.card().press("Approve");
+  await page.post(clickMessage(third.interactionId, "Deny"), { answer: { interactionId: third.interactionId, optionId: "deny" } });
+  assert.deepEqual(await said(late), gone);
+  await third.settle("declined", {});
+  assert.deepEqual(await said(late), gone);
+
+  await page.update("Which store?");
+  const words = f.card().press("Send answer", { answer: "North" });
+  await Promise.all([f.click(words), f.click(words)]);
+  assert.deepEqual([f.posted(), await said(words)], [[], []]);
+  await page.update("Which year?");
+  const year = f.card().press("Send answer", { answer: "2025" });
+  await page.post("2024");
+  assert.deepEqual(await said(year), gone);
+  assert.deepEqual(f.inbox.map(sent => sent.message).filter(Boolean), ["North", "2024"]);
 });
 
 test("a question that was just answered is not asked again until Waka has read the answer", async t => {

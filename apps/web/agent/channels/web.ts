@@ -725,7 +725,7 @@ export async function answerGoalRequest(from: OutsideAnswer, { sessionId, intera
   if (typeof found === "string") return found;
   const { threadId, messageId } = from, { member, room } = found;
   // The page takes the same claim, so of two answers one counts.
-  if ((await openPrompt(threadId))?.id !== interactionId || !await claimAnswer(threadId, interactionId)) return "ended";
+  if (!await waitsFor(threadId, interactionId) || !await claimAnswer(threadId, interactionId)) return "ended";
   try {
     const terms = "terms" in answer ? answer.terms : {}, batch = terms.batchInteraction && batchRows(request.prompt);
     await appendAnswer(from, member, "words" in answer ? answer.words : clickMessage(interactionId, choiceLabel(request, answer.option, terms, locale)));
@@ -780,6 +780,12 @@ async function shareFiles(auth: NonNullable<MemberAuth["current"]>, threadId: st
 async function openPrompt(threadId: string) {
   const prompt = parseWebThreadId(threadId)?.conversation ? await state.get<GoalPrompt>(`prompt:${threadId}`) : null;
   return prompt && !await state.get(answeredKey(threadId, prompt.id)) ? prompt : null;
+}
+
+/** Whether the page of a goal still takes an answer to this request. */
+export async function waitsFor(threadId: string, interactionId: string) {
+  await state.connect();
+  return (await openPrompt(threadId))?.id === interactionId;
 }
 
 /** Eve did not take the last answer, such as an outdated choice, so the request can be answered again. */

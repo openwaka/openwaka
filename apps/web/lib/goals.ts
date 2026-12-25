@@ -12,6 +12,10 @@ export type GoalSummary = {
   owner: { name: string };
   visibility: "personal" | "org";
   waitingSince: string | null;
+  /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for members who only see the overview. */
+  waitingFor?: string | null;
+  /** The goal waits on a card, not a question. */
+  approval?: true;
   steps: { done: number; total: number };
   title: string;
   state: GoalState;
@@ -19,9 +23,6 @@ export type GoalSummary = {
   nextCheckAt: string | null;
   /** When a done or stopped goal ended. */
   endedAt: string | null;
-  direct?: boolean;
-  /** Null when Slack did not name the channel. */
-  channelName?: string | null;
 };
 
 /** What continues the goal before its next check: a reply in one email or Slack thread, a new Slack message, or another event from `name`. */
@@ -31,7 +32,6 @@ export type GoalDetail = GoalSummary & {
   /** Only the owner and participants get this and the other private details. The owner's is a short ID, a participant's the full address. */
   conversation?: string;
   doneWhen?: string;
-  waitingFor?: string | null;
   plan: { step: string; done: boolean }[];
   /** Newest first. */
   log?: { at: string; text: string }[];

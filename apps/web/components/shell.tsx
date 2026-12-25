@@ -4,8 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
+import { cn } from "cn";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
 import { useActivity } from "@/hooks/use-activity";
+import { goalsWaiting, useGoals } from "@/hooks/use-goals";
 import { activityCount } from "@/lib/activity";
 import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
@@ -209,19 +211,33 @@ function BackToSetupLink() {
   );
 }
 
-/** How many items wait on the Activity page. Hidden at zero. */
+/** How many items wait behind a menu item. Hidden at zero. */
+function NavCount({ count, label, className }: { count: number; label: string; className: string }) {
+  if (!count) return null;
+  return <span role="img" aria-label={label} className={cn("ml-auto h-5 min-w-5 rounded-full px-1.5 text-center text-xs/5 font-medium tabular-nums", className)}>{count}</span>;
+}
+
 function ActivityCount() {
   const { t } = useLocale();
-  const { data } = useActivity();
-  const count = activityCount(data);
-  if (!count) return null;
+  const count = activityCount(useActivity().data);
+  return <NavCount count={count} label={t("activityCount", { count })} className="bg-border text-sidebar-foreground" />;
+}
+
+/** How many goals wait for the member. Amber, like everything that waits on them. */
+function GoalsCount() {
+  const { t } = useLocale();
+  const count = goalsWaiting(useGoals().data);
+  return <NavCount count={count} label={t(count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting", { count })} className="bg-warning-bg text-warning" />;
+}
+
+/** The button that opens the menu on a narrow screen, with a mark while a goal waits. */
+function MenuButton({ goals }: { goals: boolean }) {
+  const { t } = useLocale();
+  const count = goalsWaiting(useGoals(goals).data);
   return (
-    <span
-      role="img"
-      aria-label={t("activityCount", { count })}
-      className="ml-auto h-5 min-w-5 rounded-full bg-border px-1.5 text-center text-xs/5 font-medium tabular-nums text-sidebar-foreground"
-    >
-      {count}
+    <span className="relative -ml-1 flex">
+      <SidebarTrigger />
+      {count ? <span role="img" aria-label={t(count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting", { count })} className="pointer-events-none absolute top-0.5 right-0.5 size-2 rounded-full bg-warning-dot ring-2 ring-background" /> : null}
     </span>
   );
 }
@@ -259,6 +275,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
         <Icon />
         <span>{t(item.titleKey)}</span>
         {item.key === "activity" && !locked ? <ActivityCount /> : null}
+        {item.key === "goals" && !locked ? <GoalsCount /> : null}
         {locked ? <Lock role="img" aria-label={t("setupLocked")} className="ml-auto size-3.5! text-subtle-foreground" /> : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -331,6 +348,7 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
   const settingsNav = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
   const { skillsNav } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
+  const goalPage = pathname === "/goals" || pathname.startsWith("/goals/");
   const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
   const mainNav = NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"));
   const setup = useSetupStatus(pathname, billing !== null);
@@ -377,16 +395,16 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
       </Sidebar>
 
       <SidebarInset className="bg-background">
-        {/* Narrow screens use a navigation button in the header to open the sidebar. */}
-        <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
-          <SidebarTrigger className="-ml-1" />
+        {/* Narrow screens use a navigation button in the header to open the sidebar. A goal's page has a header of its own. */}
+        {goalPage && pathname !== "/goals" ? null : <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background px-4 md:hidden">
+          <MenuButton goals={goals} />
           <WakaMark className="size-6" />
           <span className="text-[15px] font-semibold">{t("appName")}</span>
-        </header>
+        </header>}
 
         {/* SidebarInset already supplies the main landmark. A second main would be invalid nesting. */}
-        {skillsPage ? (
-          <div className="w-full min-w-0 flex-1 bg-card">{children}</div>
+        {skillsPage || goalPage ? (
+          <div className={skillsPage ? "w-full min-w-0 flex-1 bg-card" : "w-full min-w-0 flex-1"}>{children}</div>
         ) : (
           <div className="mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12">
             {setupRequired && pathname !== SETUP_HREF && !settings ? <BackToSetupLink /> : null}

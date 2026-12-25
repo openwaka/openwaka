@@ -6,6 +6,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
+import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "../../lib/goal-plan";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
@@ -41,27 +42,6 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("unwatch"), sourceId: text }),
   z.object({ action: z.literal("finish"), result, plan: updatedPlan.optional() }),
 ]);
-
-const copy = {
-  en: ["Start this goal?", "Done when", "Plan", "Credit cap", "I’ll act with your own accounts.", "Billing is off. No cap applies.", "Change the credit cap?"],
-  zh: ["开始这个目标？", "完成条件", "计划", "积分上限", "我会使用你自己的账号执行。", "未开启计费，不设积分上限。", "修改积分上限？"],
-  "pt-BR": ["Iniciar esta meta?", "Conclusão", "Plano", "Limite de créditos", "Vou usar suas próprias contas.", "A cobrança está desativada. Não há limite.", "Alterar o limite de créditos?"],
-  de: ["Ziel starten?", "Erreicht, wenn", "Plan", "Kreditlimit", "Ich nutze deine eigenen Konten.", "Abrechnung deaktiviert. Es gilt kein Limit.", "Kreditlimit ändern?"],
-};
-
-const reviewedAccounts = {
-  en: "Automatic checks can only use accounts approved for this goal.",
-  zh: "自动检查只能使用为这个目标批准的账号。",
-  "pt-BR": "As verificações automáticas só podem usar contas aprovadas para esta meta.",
-  de: "Automatische Prüfungen können nur die für dieses Ziel freigegebenen Konten nutzen.",
-};
-
-const shared = {
-  en: "The whole team can read the plan, progress, credits and result. Your chat stays private.",
-  zh: "全团队都能查看计划、进度、积分和结果。对话仅你可见。",
-  "pt-BR": "Toda a equipe pode ver o plano, o progresso, os créditos e o resultado. O chat continua privado.",
-  de: "Das ganze Team sieht Plan, Fortschritt, Credits und Ergebnis. Der Chat bleibt privat.",
-};
 
 const inMainChat = (actor: GoalActor) => actor.app === "web" && actor.threadId === webThreadId(actor.memberId);
 
@@ -118,15 +98,15 @@ async function review(actor: GoalActor, raw: unknown) {
   })))) throw new Error("Only the creator or a team admin can change the cap.");
   const locale = await goalCardLocale(actor.userId,
     ...(input.action === "start" ? [input.title, input.doneWhen, ...input.plan] : [existing!.title]));
-  const [start, done, steps, cap, notice, off, change] = copy[locale];
+  const [start, done, steps, cap, notice, off, change] = goalCardCopy[locale];
   const capMicros = creditsToMicros(input.capCredits, readCreditUsd());
   const grants: string[] = [];
   const lines = [input.action === "start" ? start : change, input.action === "start" ? input.title : existing!.title,
     billingEnabled() ? cap + " · " + input.capCredits : off];
   if (input.action === "start") {
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
-      ...(actor.app === "web" ? [reviewedAccounts[locale]] : [notice, ...await channelNotice(actor, locale)]));
-    if (input.visibility === "org") lines.push(shared[locale]);
+      ...(actor.app === "web" ? [goalAccountsNotice[locale]] : [notice, ...await channelNotice(actor, locale)]));
+    if (input.visibility === "org") lines.push(goalSharedNotice[locale]);
     for (const id of input.connectionIds ?? []) {
       const account = await selectedAccount(actor, id);
       grants.push(connectorFingerprint(null, account));
@@ -166,6 +146,10 @@ export const goal = defineTool({
     const actor = await goalActor(session.auth);
     if (!actor) throw new Error("A verified web chat or internal Slack thread is required.");
     return review(actor, raw);
+  }, ({ goalCap: chosen }, input) => {
+    // The web plan card lets the person change the cap. They approve the plan with the number they see.
+    if (chosen === undefined) return;
+    return billingEnabled() && (input as { action?: unknown }).action === "start" && goalCap(String(chosen)) ? String(chosen) : null;
   }),
   async execute(raw, ctx) {
     const colleague = ctx.session.parent ? null : await colleagueRoom(ctx.session.auth, raw);
@@ -210,8 +194,9 @@ export const goal = defineTool({
       const approved = await claimReview("goal-target", actor, ctx);
       const reviewed = await review(actor, input);
       if (!reviewed || !("capMicros" in reviewed) || !reviewed.capMicros) throw new Error("Request fresh approval.");
-      approved(reviewed.pin);
-      const { grants, capMicros } = reviewed;
+      const chosen = goalCap(approved(reviewed.pin, input.action === "start") ?? "");
+      const { grants } = reviewed;
+      const capMicros = chosen ? BigInt(creditsToMicros(chosen, readCreditUsd())) : reviewed.capMicros;
       if (input.action === "start") {
         const place = main ? { ...actor, threadId: webConversationThreadId(actor.memberId, "goal-" + randomUUID()) } : actor;
         const row = await startGoal(place, {

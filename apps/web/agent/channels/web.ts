@@ -33,6 +33,7 @@ import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { goalPlan } from "../../lib/goal-plan";
 import { isLocale, type Locale } from "../../lib/locale";
 import { splitScript } from "../../lib/script-approval";
 import {
@@ -42,6 +43,7 @@ import {
   browserMarker,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
+  goalPlanMarker,
   narrationEnd,
   narrationStart,
   parseClickMessage,
@@ -240,9 +242,9 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
   approvalShown(channelState, session, prompt.interactionId, locale);
-  const webGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
-  const goalId = webGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
-  if (webGoal && prompt.request.kind !== "sign-in") {
+  const inGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
+  const goalId = inGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
+  if (inGoal && prompt.request.kind !== "sign-in") {
     await state.set(`prompt:${attrs.webThreadId}`, {
       id: prompt.interactionId,
       ...(isGoalWake(session.auth.current) && { check: {
@@ -253,7 +255,8 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   }
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
-      ...(typeof goalId === "string" && { url: `/goals/${goalId}` }),
+      // One can still ask for something after the goal ended. Before it starts, its plan waits on the page of a new goal.
+      ...(inGoal && { url: `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? `new?talk=${parseWebThreadId(attrs.webThreadId)!.conversation}`}` }),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }
@@ -548,7 +551,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (web?.conversation && !room?.participant) await state.set(`present:${thread.id}`, true, 120_000);
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
-  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; run?: unknown; open?: unknown } };
+  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; goalCap?: unknown; run?: unknown; open?: unknown } };
   const meta = raw.metadata;
   const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];
   const always = alwaysId.length === 2 ? { alwaysSession: alwaysId[0]!, alwaysApprove: alwaysId[1]! } : null;
@@ -558,6 +561,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const reference = typeof meta?.batchInteraction === "string" ? meta.batchInteraction.split(".") : [];
   const batch = reference.length === 2 && typeof meta?.batchInteraction === "string" && typeof meta.batchSelection === "string" && typeof meta.batchPreview === "string"
     ? { batchSession: reference[0]!, batchInteraction: reference[1]!, batchSelection: meta.batchSelection, batchPreviewHash: createHash("sha256").update(meta.batchPreview).digest("hex") } : null;
+  const cap = click && typeof meta?.goalCap === "string" ? { goalCap: meta.goalCap } : null;
   let content: MessageContent = message.text;
   if (uploads.length) {
     const attached = await webUploadContent(message.text.trim() ? message.text : "", uploads, member, room?.chatId);
@@ -570,7 +574,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     thread,
     auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }),
       ...(room && { webAudience: room.audience }),
-      ...(room?.participant ? { webParticipant: "true", ...(open && { webAnswers: open.request.interactionId }) } : { ...batch, ...budget, ...always }) }),
+      ...(room?.participant ? { webParticipant: "true", ...(open && { webAnswers: open.request.interactionId }) } : { ...batch, ...budget, ...always, ...cap }) }),
   };
   // Only a message carries context. Eve runs one more, empty turn for the context of an answer.
   const posted = { ...options, ...(room && { context: [sharedWebContext(room, member.name)] }) };
@@ -1040,6 +1044,8 @@ function promptMarkdown(
     const optionBlock = options.length > 0 ? options.join("\n") : null;
     if (always) lines.unshift("<!--waka-always:" + interactionId + "-->");
     if (offer) lines.unshift(`<!--waka-aisa:${interactionId}-->`);
+    // The page builds the plan card from this same text, so it shows exactly what is approved.
+    if (interactionId && goalPlan(lines.join("\n"))) lines.unshift(goalPlanMarker(interactionId));
     return [script?.block, lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
   }
   const marker = isBatch ? `<!--waka-batch:${interactionId}-->\n` : "";
@@ -1135,7 +1141,7 @@ async function history(request: Request, args: RouteHandlerArgs<ChannelState>) {
 }
 
 /** Prompts whose exact text the page needs after a reload. */
-const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || isCommentCard(text);
+const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || text.startsWith("<!--waka-goal:") || isCommentCard(text);
 
 /** `message.text` is plain text; the reply's markdown is kept in its formatted AST. */
 function replyMarkdown({ text, formatted }: Message) {
@@ -1148,10 +1154,10 @@ function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: W
   return {
     id: message.id,
     role: message.author.isMe ? "assistant" as const : "user" as const,
-    // Someone else in the goal wrote it.
-    ...(viewer && !message.author.isMe && message.author.userId !== viewer && { metadata: { author: {
+    // The author is someone else in the goal.
+    metadata: { at: message.metadata.dateSent.toISOString(), ...(viewer && !message.author.isMe && message.author.userId !== viewer && { author: {
       memberId: message.author.userId, name: message.author.fullName || message.author.userName,
-    } } }),
+    } }) },
     parts: [
       ...files.map((file) => ({ type: "file" as const, url: file.url, filename: file.filename, mediaType: file.mediaType })),
       ...(text ? [{ type: "text" as const, text }] : []),
@@ -1214,19 +1220,22 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-/** Bind Stop to this member's specific send, even if another tab or a schedule now owns the turn. */
+/**
+ * Bind Stop to this member's specific send, even if another tab or a schedule now owns the turn. Without a message it drops
+ * a talk about a goal that has not started, with the card it waits on.
+ */
 async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
-  const messageId = new URL(request.url).searchParams.get("messageId");
-  if (!messageId) return new Response(null, { status: 400 });
+  const { searchParams } = new URL(request.url), messageId = searchParams.get("messageId"), conversation = searchParams.get("conversation");
+  if (!messageId && !conversation) return new Response(null, { status: 400 });
   await state.connect();
-  const place = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
+  const place = await resolveWebConversation(member, conversation);
   if (!place) return new Response(null, { status: 404 });
   const { threadId, room } = place;
   const target = await state.get<ActiveTurn>(`active:${threadId}`);
   if (room && target?.memberId !== member.memberId) return new Response(null, { status: 403 });
-  if (!target || !await worksOn(target, threadId, messageId)) {
+  if (!target || !(messageId ? await worksOn(target, threadId, messageId) : parseWebThreadId(threadId)?.conversation && !await webGoal(threadId))) {
     return new Response(null, { status: 409 });
   }
   await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });

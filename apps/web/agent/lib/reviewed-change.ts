@@ -12,16 +12,23 @@ export type Review = { actor: Requester; pin: string; prompt: string };
 
 const callKey = (session: { id: string }, callId: string) => JSON.stringify([session.id, callId]);
 
+/** What the person changed on the card while approving it, from their answer. Undefined for nothing, null for a change the card did not offer. */
+type Choice = (answer: Readonly<Record<string, unknown>>, toolInput: unknown) => string | null | undefined;
+
 /** Pins are written on request, marked by the requester's own answer and claimed once by `claimReview`. */
-export function reviewResponse(change: ReviewedChange | "connector-permissions-target"): ApprovalResponsePolicy {
+export function reviewResponse(change: ReviewedChange | "connector-permissions-target", choice?: Choice): ApprovalResponsePolicy {
   return async ctx => {
     const member = sameMemberResponder(ctx);
     if (member.status !== "allowed") return member;
     const { principalId, attributes: { orgId } } = ctx.request.principal!;
     if (typeof orgId !== "string") return { status: "rejected", reason: "A linked member is required." };
     const key = callKey(ctx.session, ctx.request.callId);
-    if (ctx.response.decision === "deny") await consumeConnectorTarget(change, orgId, principalId, key);
-    else if (!await approveConnectorTarget(change, orgId, principalId, key)) {
+    if (ctx.response.decision === "deny") {
+      await consumeConnectorTarget(change, orgId, principalId, key);
+      return member;
+    }
+    const selection = choice?.(ctx.response.principal.attributes, ctx.request.toolInput);
+    if (selection === null || !await approveConnectorTarget(change, orgId, principalId, key, selection === undefined ? undefined : { selection })) {
       return { status: "rejected", reason: "Request a fresh review." };
     }
     return member;
@@ -32,6 +39,7 @@ export function reviewResponse(change: ReviewedChange | "connector-permissions-t
 export function reviewedApproval(
   change: ReviewedChange,
   review: (input: unknown, ctx: ReviewContext, key: string) => Promise<Review | null>,
+  choice?: Choice,
 ) {
   // Eve's prompt hook is synchronous. The request hook prepares the text first.
   const prompts = new Map<string, string>();
@@ -50,7 +58,7 @@ export function reviewedApproval(
         return { type: "denied" as const, reason: (error as Error).message };
       }
     },
-    response: reviewResponse(change),
+    response: reviewResponse(change, choice),
     prompt: ({ callId }: { callId: string }) => prompts.get(callId) ?? "Review unavailable. Request a fresh review.",
   };
 }
@@ -63,9 +71,11 @@ export async function claimReviewTarget(change: ReviewedChange, { organizationId
   return approved.slice("approved:".length);
 }
 
+/** Compare the plan as it is now with the approved one. With `choice`, this returns what the person changed on the card. */
 export async function claimReview(...args: Parameters<typeof claimReviewTarget>) {
   const approved = await claimReviewTarget(...args);
-  return (pin: string) => {
+  return (pin: string, choice = false) => {
+    if (choice && approved.startsWith(pin + ":")) return approved.slice(pin.length + 1);
     if (approved !== pin) throw new Error("What was approved changed in the meantime. Nothing was changed. Request fresh approval.");
   };
 }

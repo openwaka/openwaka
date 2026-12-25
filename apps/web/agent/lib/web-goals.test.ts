@@ -5,11 +5,14 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, claimGoalGrants, db, grantManualCredits, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
+import { changeGoal, claimGoalGrants, db, grantManualCredits, parseWebThreadId, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
+import { creditsToMicros } from "../../lib/billing-model";
+import { goalPlan } from "../../lib/goal-plan";
+import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
 import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
@@ -98,7 +101,7 @@ test("grants expire after one day even when a first wake was missed", async t =>
 });
 
 test("Stop cancels only a matching receipt in the signed-in member's goal conversation", async t => {
-  const { web, threadId, conversation } = await fixture(t);
+  const { web, memberId, threadId, conversation, start } = await fixture(t);
   const receipt = "session:delivery";
   await db.insert(tables.chatStateCache).values([
     { keyPrefix: "web", cacheKey: `receipt:${threadId}:msg`, value: JSON.stringify(receipt) },
@@ -113,6 +116,18 @@ test("Stop cancels only a matching receipt in the signed-in member's goal conver
   }
   assert.equal(cancel.mock.callCount(), 1);
   assert.deepEqual(cancel.mock.calls[0].arguments, [{ turnId: "turn" }]);
+
+  // Start over drops the whole talk, also when its turn only waits with a plan card. That ends once the goal has started.
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `settled:${receipt}`, value: '"awaiting-input"' });
+  const drop = async (query: string) => (await remove(new Request("http://localhost/eve/v1/web" + query, { method: "DELETE" }), { attachSession } as never)).status;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "web", cacheKey: `active:${webThreadId(memberId)}`, value: JSON.stringify({ sessionId: "session", turnId: "main", receipts: [] }) });
+  assert.deepEqual([await drop(""), await drop("?conversation=chat"), await drop(`?messageId=msg&conversation=${conversation}`)], [400, 409, 409]);
+  assert.equal(cancel.mock.callCount(), 1);
+  assert.equal(await drop(`?conversation=${conversation}`), 202);
+  assert.deepEqual(cancel.mock.calls[1].arguments, [{ turnId: "turn" }]);
+  await start();
+  assert.equal(await drop(`?conversation=${conversation}`), 409);
+  assert.equal(cancel.mock.callCount(), 2);
 });
 
 test("a goal keeps 500 messages across idle months, then 90 days after closing, while main chat expires", async t => {
@@ -176,6 +191,47 @@ test("waiting starts once per question or approval, recent presence suppresses m
   for (const mail of emails) {
     assert.ok(mail.html.includes("/goals/" + id));
     assert.doesNotMatch(mail.text, /How many|What day|scheduled task/);
+  }
+});
+
+test("the page reads the plan card of the main chat in every language, and the goal starts apart from it with the cap the person chose", async t => {
+  const { orgId, userId, memberId } = await fixture(t);
+  Object.assign(process.env, { WAKA_FLAG_WEB_GOALS: "1", WAKA_CREDIT_USD: "0.0025" });
+  const [account] = await db.insert(tables.connection).values({
+    organizationId: orgId, provider: "gmail", accountLabel: "Orders", ownerMemberId: memberId,
+    connectedAccountId: "orders", remoteUserId: "user", providerConfigId: "pc", remoteProjectId: orgId,
+    status: "active", connectedByUserId: userId,
+  }).returning();
+  const context = (thread: string, attributes = {}) => ({ session: { id: "session", auth: { current: memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: thread, ...attributes }) } } });
+  const main = webThreadId(memberId);
+  const proposal = { title: "Orders", doneWhen: "Both counts match", plan: ["Count", "Count again"], capCredits: 300 };
+  const plan = { title: "Orders", doneWhen: proposal.doneWhen, steps: proposal.plan, cap: 300 };
+  for (const locale of LOCALES) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
+    const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
+    assert.equal(await plain.request(), "user-approval");
+    assert.deepEqual(goalPlan(plain.prompt()), { ...plan, locale, shared: false, accounts: [] });
+    await plain.answer("deny");
+    const card = approvalCard(goal, { action: "start", ...proposal, visibility: "org", connectionIds: [account!.id] }, context(main));
+    const chosen = (goalCap: string) => context(main, { goalCap }).session.auth.current;
+    for (const cap of ["0", "2.5", "-1", "many"]) {
+      assert.equal(await card.request(), "user-approval");
+      assert.equal((await card.answer("approve", chosen(cap))).status, "rejected", cap);
+      await card.answer("deny");
+    }
+    assert.equal(await card.request(), "user-approval");
+    const [shown] = await db.query.connection.findMany({ where: { id: account!.id }, columns: { accountLabel: true } });
+    assert.deepEqual(goalPlan(card.prompt()), { ...plan, locale, shared: true, accounts: [{ provider: "gmail", label: shown!.accountLabel }] });
+    assert.equal((await card.answer("approve", chosen("2500"))).status, "allowed");
+    const { path } = await card.execute();
+    const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
+    assert.equal(row?.capMicros, BigInt(creditsToMicros(2500, "0.0025")));
+    assert.match(parseWebThreadId(row!.chat!.channelId)?.conversation ?? "", /^goal-/);
+    // Only the card that starts a goal offers this.
+    const change = approvalCard(goal, { action: "cap", capCredits: 3000 }, context(row!.chat!.channelId));
+    assert.equal(await change.request(), "user-approval");
+    assert.equal(goalPlan(change.prompt()), null);
+    assert.equal((await change.answer("approve", chosen("9000"))).status, "rejected");
   }
 });
 

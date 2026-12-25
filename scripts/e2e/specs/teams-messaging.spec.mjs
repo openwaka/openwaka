@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 const model = "anthropic/claude-sonnet-5.5";
 const serviceUrl = "https://smba.trafficmanager.net/emea/";
@@ -54,6 +55,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const groupNote = "Shelf D moved to the north room.";
   const recap = "Tidy up the above";
   const recapAnswer = "Shelf D is in the north room. Should I add the date?";
+  const shelfCount = "Shelf F holds 12 boxes.";
   const lateMention = "Late mention ", lateAnswer = "Shelf E is free.";
   const typedRequest = "Remind this group to lock up", typedYes = "Sounds good to me", typedSaved = "Lock-up reminder saved";
   const goalRequest = "Keep counting until every shelf is done", goalResult = "All 37 shelves are counted.";
@@ -240,7 +242,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
       const goalLink = fullPrompt.match(/https:\/\/localhost\/goals\/[\w-]+\?org=[\w-]+/)?.[0];
-      const delta = input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = fullPrompt.includes(CONTINUES) ? shelfCount : input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         typed ? typedSaved : fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -289,7 +291,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       ...local, ...await fileCredentials("TEAMS_FILE"), ...await fileCredentials("TEAMS_GRAPH"), TEAMS_GRAPH_APP_ID: graphAppId, BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
       WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: team.id, WAKA_FLAG_WEB_GOALS: team.id,
       WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
-      WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
+      WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "", WAKA_BILLING: "1",
     }, { cleanEnv: true });
     const route = web.url + "/eve/v1/teams";
     const send = async (text, fields = {}, audience = appId) => {
@@ -576,6 +578,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.ok(prompts.at(-1).fullPrompt.includes("Only a team admin"), "the model is told why");
     t.assert.equal(await teamName(), "Lantern");
     await t.query("UPDATE organization SET name = $1 WHERE id = $2", [originalName, team.id]);
+
+    // Without credits a request in a channel waits, and after a top-up Waka goes on in the same thread.
+    await continuesAfterTopUp(t, {
+      team, origin: web.url,
+      ask: () => send("<at>Waka</at> count shelf F", { id: "credits", conversation: { ...room, id: "room;messageid=credits" }, entities }),
+      posts: () => posts.filter(p => p.path === "/emea/v3/conversations/room%3Bmessageid%3Dcredits/activities/credits" && p.text).map(p => p.text),
+      notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “count shelf F”.", answer: shelfCount,
+    });
 
     const expired = { ...document, content: { ...document.content, downloadUrl: sharepoint + expiredPath } };
     t.assert.equal(await send("", { attachments: [expired] }), 200);

@@ -898,7 +898,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         heading: "3. Connecting Telegram and WhatsApp",
         bullets: [
           "To connect Telegram, select Connect next to Telegram in Chat apps (/channels), then tap Start in Telegram within 10 minutes. Use Open chat to start a conversation. To disconnect, select Manage, then Disconnect.",
-          "To connect WhatsApp, select Connect next to WhatsApp in Chat apps (/channels) and send the one-time code to the business number. Disconnecting (Manage, then Disconnect) deletes the WhatsApp history stored by Waka. Under Meta’s rules, AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA. Scheduled results can only arrive within 24 hours of your last message.",
+          "To connect WhatsApp, select Connect next to WhatsApp in Chat apps (/channels) and send the one-time code to the business number. Disconnecting (Manage, then Disconnect) deletes the WhatsApp history stored by Waka. Under Meta’s rules, AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA. Automation results can only arrive within 24 hours of your last message.",
         ],
       },
       {
@@ -980,7 +980,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         heading: "3. Telegram 与 WhatsApp 使用帮助",
         bullets: [
           "要连接 Telegram，请在「聊天应用」里点击 Telegram 旁的「连接」，并在 10 分钟内打开 Telegram，点 Start。连接后可点击「打开聊天」开始对话。要断开，请点击「管理」，再点击「断开连接」。",
-          "要连接 WhatsApp，请在「聊天应用」里点击 WhatsApp 旁的「连接」，向企业号码发送一次性关联码。断开连接（「管理」→「断开连接」）会立即删除 Waka 保存的 WhatsApp 聊天记录。根据 Meta 的规定，AI 对话支持巴西、土耳其、欧盟及欧洲经济区的号码。定时任务结果只能在你上次发消息后的 24 小时内送达。",
+          "要连接 WhatsApp，请在「聊天应用」里点击 WhatsApp 旁的「连接」，向企业号码发送一次性关联码。断开连接（「管理」→「断开连接」）会立即删除 Waka 保存的 WhatsApp 聊天记录。根据 Meta 的规定，AI 对话支持巴西、土耳其、欧盟及欧洲经济区的号码。自动任务的结果只能在你上次发消息后的 24 小时内送达。",
         ],
       },
       {
@@ -1063,7 +1063,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         heading: "3. Ajuda para Telegram e WhatsApp",
         bullets: [
           "Para conectar o Telegram, abra Apps de mensagens, clique em Conectar ao lado de Telegram e toque em Start no Telegram em até 10 minutos. Depois, use Abrir conversa para falar com a Waka. Para desconectar, clique em Gerenciar e depois em Desconectar.",
-          "Para conectar o WhatsApp, clique em Conectar ao lado de WhatsApp em Apps de mensagens e envie o código de uso único ao número comercial. Desconectar a conta (Gerenciar, depois Desconectar) apaga o histórico do WhatsApp salvo na Waka. Pelas regras da Meta, o chat com IA aceita números do Brasil, da Turquia, da UE e do EEE. Relatórios agendados só podem chegar até 24 horas após sua última mensagem.",
+          "Para conectar o WhatsApp, clique em Conectar ao lado de WhatsApp em Apps de mensagens e envie o código de uso único ao número comercial. Desconectar a conta (Gerenciar, depois Desconectar) apaga o histórico do WhatsApp salvo na Waka. Pelas regras da Meta, o chat com IA aceita números do Brasil, da Turquia, da UE e do EEE. Os resultados das automações só podem chegar até 24 horas após sua última mensagem.",
         ],
       },
       {
@@ -1146,7 +1146,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         heading: "3. Telegram und WhatsApp verbinden",
         bullets: [
           "Um Telegram zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) neben Telegram „Verbinden“ und tippen Sie innerhalb von 10 Minuten in Telegram auf Start. Über „Chat öffnen“ starten Sie eine Unterhaltung. Zum Trennen wählen Sie „Verwalten“ und dann „Trennen“.",
-          "Um WhatsApp zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) neben WhatsApp „Verbinden“ und senden Sie den Einmalcode an die Geschäftsnummer. Beim Trennen („Verwalten“, dann „Trennen“) wird der bei Waka gespeicherte WhatsApp-Verlauf gelöscht. Nach den Regeln von Meta ist der KI-Chat für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar. Ergebnisse geplanter Aufgaben können nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht zugestellt werden.",
+          "Um WhatsApp zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) neben WhatsApp „Verbinden“ und senden Sie den Einmalcode an die Geschäftsnummer. Beim Trennen („Verwalten“, dann „Trennen“) wird der bei Waka gespeicherte WhatsApp-Verlauf gelöscht. Nach den Regeln von Meta ist der KI-Chat für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar. Ergebnisse von Automatisierungen können nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht zugestellt werden.",
         ],
       },
       {

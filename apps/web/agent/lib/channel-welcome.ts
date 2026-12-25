@@ -3,19 +3,19 @@ import { withdrawFirstQuestionOffer } from "./first-question";
 
 export type WelcomeRecipient = { userId: string; orgId: string };
 
-/** Posts the reply to a link. An offer to answer `offeredTo`'s earlier question is withdrawn when it cannot be posted. */
+/** Posts the reply to a link. An `offer` to answer the sender's earlier question is withdrawn when it cannot be posted. */
 export async function postLinkReply(
   channel: "whatsapp" | "telegram" | "imessage",
   recipient: WelcomeRecipient | undefined,
   send: () => Promise<unknown>,
-  offeredTo?: string,
+  offer?: { sender: string },
 ) {
   let outcome: "success" | "failed" = "failed";
   try {
     await send();
     outcome = "success";
   } catch (error) {
-    if (offeredTo) await withdrawFirstQuestionOffer(channel, offeredTo);
+    if (offer) await withdrawFirstQuestionOffer(channel, offer.sender);
     throw error;
   } finally {
     if (recipient) captureProductEvent("waka_channel_welcome_sent", { ...recipient, source: "agent" }, {

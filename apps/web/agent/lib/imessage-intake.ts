@@ -13,8 +13,8 @@ import type { Lock } from "chat";
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
-import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
-import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
+import { teamName } from "./chat-link-copy";
+import { keepFirstQuestion, linkedReply, withdrawFirstQuestionOffer, type FirstQuestionOffer } from "./first-question";
 
 /**
  * Short-lived values kept beside the chat state: a pending link, failed attempts, the last notice to a stranger; and
@@ -34,13 +34,14 @@ export type ImessageIntakeStore = {
  * What the iMessage channel does with an inbound message, decided before any model call:
  * - a group chat, or a sender that is not a phone number or an email, gets nothing;
  * - a short message carrying a link code gets a question naming the team, and links nothing yet;
- * - YES after that question links the sender (moving the handle away from another team when it had one) and gets the
- *   fixed welcome in the language Waka speaks with that member;
- * - a sender with no linked member gets the sign-in link once an hour (nothing when the app's public origin is unknown);
+ * - YES after that question links the sender (moving the handle away from another team when it had one) and gets an offer
+ *   to answer what they asked before, or the fixed welcome, in the language Waka speaks with that member;
+ * - a sender with no linked member gets the sign-in link once an hour (nothing when the app's public origin is unknown),
+ *   and their last question is kept for when they link;
  * - a linked member's message starts or continues an Eve turn as that member.
  */
 export type ImessageIntake =
-  | { kind: "reply"; reason: "confirm_link" | "linked" | "link_invalid" | "link_cancelled" | "link_limited" | "email_verification_required" | "not_linked"; text: string; welcome?: WelcomeRecipient }
+  | { kind: "reply"; reason: "confirm_link" | "linked" | "link_invalid" | "link_cancelled" | "link_limited" | "email_verification_required" | "not_linked"; text: string; welcome?: WelcomeRecipient; offer?: FirstQuestionOffer }
   | { kind: "turn"; member: ImessageMember; handle: string }
   | { kind: "ignore" };
 
@@ -93,13 +94,12 @@ const copy = {
 } satisfies Record<Locale, unknown>;
 
 /** A sender has no account language until linked: go by the country of the number. */
-function localeOf(handle: string): Locale {
+export function imessageSenderLocale(handle: string): Locale {
   if (handle.startsWith("+55")) return "pt-BR";
   if (handle.startsWith("+86")) return "zh";
   if (["+49", "+43", "+41"].some((country) => handle.startsWith(country))) return "de";
   return "en";
 }
-
 
 export async function imessageIntake(input: {
   /** The sender's handle as the provider reports it. */
@@ -107,6 +107,7 @@ export async function imessageIntake(input: {
   threadId: string;
   isGroup: boolean;
   text: string;
+  hasFiles: boolean;
   line: string;
   store: ImessageIntakeStore;
   env?: NodeJS.ProcessEnv;
@@ -114,7 +115,7 @@ export async function imessageIntake(input: {
   const { store, threadId, line } = input;
   const handle = input.isGroup ? null : normalizeImessageHandle(input.handle);
   if (!handle) return { kind: "ignore" };
-  const text = copy[localeOf(handle)];
+  const text = copy[imessageSenderLocale(handle)];
   const origin = webOrigin(input.env ?? process.env);
   const linkUrl = origin && new URL("/login?next=%2Fchannels%3Fconnect%3Dimessage", origin).href;
   const confirmKey = `imessage-link:${handle}`;
@@ -125,14 +126,12 @@ export async function imessageIntake(input: {
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
-      const [locale, connected] = await Promise.all([
-        memberLocale(outcome),
-        activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env: input.env }).catch(() => emptyConnectedSummary()),
-      ]);
-      return { kind: "reply", reason: "linked", welcome: { orgId: outcome.organizationId, userId: outcome.userId }, text: linkedWelcome[locale ?? localeOf(handle)](outcome.organizationName, connected) };
+      return { kind: "reply", reason: "linked", ...await linkedReply("imessage", handle, outcome, imessageSenderLocale(handle), input.env) };
     }
     if (outcome.status === "needs_confirmation") {
       await store.set(confirmKey, codeHash, CONFIRM_TTL_MS);
+      // From here a YES answers this question, not an offer that is still open.
+      await withdrawFirstQuestionOffer("imessage", handle);
       const team = teamName(outcome.toOrganizationName);
       return {
         kind: "reply",
@@ -175,8 +174,10 @@ export async function imessageIntake(input: {
 
   const member = await imessageMemberOf(handle);
   if (!member) {
+    if (!linkUrl) return { kind: "ignore" };
+    await keepFirstQuestion("imessage", handle, input.text, input.hasFiles);
     // Claimed in one step, so messages handled at the same time still get one notice an hour.
-    if (!linkUrl || !await store.setIfNotExists(`imessage-unlinked:${handle}`, true, NOTICE_INTERVAL_MS)) return { kind: "ignore" };
+    if (!await store.setIfNotExists(`imessage-unlinked:${handle}`, true, NOTICE_INTERVAL_MS)) return { kind: "ignore" };
     return { kind: "reply", reason: "not_linked", text: `${text.notLinked}\n${linkUrl}` };
   }
   // The provider opens a new chat when the line changes: a linked member who writes there is connected through it.

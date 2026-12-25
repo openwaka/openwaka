@@ -1,5 +1,5 @@
 import { createReminder, db, refusedResultOf, ensureChat, imessageMemberOf, startImessageBinding, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -24,7 +24,7 @@ const linq = createServer((request, response) => {
     if (request.method === "POST" && path.endsWith("/messages")) sent.push({ path, body: JSON.parse(raw) });
     if (path.endsWith("/read")) read.push(path.split("/").at(-2)!);
     response.setHeader("content-type", "application/json");
-    if (rejectNext) {
+    if (rejectNext && path.endsWith("/messages")) {
       rejectNext = false;
       return response.writeHead(403).end(JSON.stringify({ message: "Delivery refused" }));
     }
@@ -39,7 +39,7 @@ const orgId = randomUUID();
 const userId = randomUUID();
 const memberId = randomUUID();
 // The welcome after linking depends on the connector keys, which a local .env may set.
-const savedEnv = { ...process.env, OOMOL_PROJECT_API_KEY: "" };
+const savedEnv = { ...process.env, OOMOL_PROJECT_API_KEY: "", CHANNEL_SECRET_KEY: "imessage-channel-tests-only" };
 // tsx loads the channel as CommonJS. Chat SDK exposes only its import condition.
 const hook = registerHooks({
   resolve(specifier, context, next) {
@@ -184,6 +184,72 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.equal(turn.options.auth?.authenticator, "waka-imessage");
     assert.deepEqual(turn.options.auth?.attributes, { imessageHandle: handle, imessageThreadId: `linq:${chatId}`, orgId, userId, memberId });
     assert.equal(sent.length, 2);
+  });
+
+  it("runs a question asked before linking after one YES, and only once", async () => {
+    const [chatId, handle] = [`chat-${randomUUID()}`, newHandle()];
+    const lastText = () => sent.at(-1)!.body.message?.parts?.[0]?.value ?? "";
+    turns.length = 0;
+    await deliver(signed(received(chatId, handle, "Which orders to Lisbon are late?")));
+    await link(chatId, handle);
+    assert.equal(lastText(), 'Linked to Corner Shop. You wrote: "Which orders to Lisbon are late?". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.');
+    assert.equal(turns.length, 0);
+    const { rows: copies } = await db.execute<{ key_prefix: string }>(sql`SELECT key_prefix FROM (SELECT key_prefix, value FROM chat_state_cache UNION ALL SELECT key_prefix, value FROM chat_state_lists) saved WHERE value LIKE '%Lisbon%'`);
+    assert.deepEqual(copies, []);
+    const yes = received(chatId, handle, "Yes!");
+    await deliver(signed(yes));
+    assert.deepEqual(turns.map(({ address, message, options }) => [address, message, options.idempotencyKey, options.auth?.attributes.memberId]),
+      [[JSON.stringify([`linq:${chatId}`, memberId]), "Which orders to Lisbon are late?", yes.data.id, memberId]]);
+    // The same webhook again starts nothing, and another YES is an ordinary message.
+    await deliver(signed(yes));
+    await deliver(signed(received(chatId, handle, "YES")));
+    assert.deepEqual(turns.map(({ message }) => message).slice(1), ["YES"]);
+  });
+
+  it("starts no turn on NO, on a YES from before the offer, or when a move question is what YES would answer", async () => {
+    const [chatId, handle] = [`chat-${randomUUID()}`, newHandle()];
+    const lastText = () => sent.at(-1)!.body.message?.parts?.[0]?.value ?? "";
+    turns.length = 0;
+    await deliver(signed(received(chatId, handle, "Which orders are late?")));
+    await link(chatId, handle);
+    const early = received(chatId, handle, "yes");
+    early.data.sent_at = new Date(Date.now() - 60_000).toISOString();
+    await deliver(signed(early));
+    await deliver(signed(received(chatId, handle, "no")));
+    assert.equal(lastText(), "Okay. Send me a message whenever you need something.");
+    assert.equal(turns.length, 0);
+
+    // The move question closes the offer. Once that question lapses, a YES is an ordinary message.
+    const other = { orgId: randomUUID(), memberId: randomUUID() };
+    await db.insert(tables.organization).values({ id: other.orgId, name: "Other Shop", slug: `imsg-other-${tag}` });
+    await db.insert(tables.member).values({ id: other.memberId, organizationId: other.orgId, userId, role: "member" });
+    try {
+      const mover = { chatId: `chat-${randomUUID()}`, handle: newHandle() };
+      await deliver(signed(received(mover.chatId, mover.handle, "Which orders are late?")));
+      await link(mover.chatId, mover.handle);
+      assert.match(lastText(), /You wrote: "Which orders are late\?"/);
+      await deliver(signed(received(mover.chatId, mover.handle, (await startImessageBinding(other.memberId)).code)));
+      assert.match(lastText(), /Reply YES to move it to Other Shop/);
+      await db.execute(sql`DELETE FROM chat_state_cache WHERE cache_key LIKE ${`%imessage-link:${mover.handle}`}`);
+      await deliver(signed(received(mover.chatId, mover.handle, "yes")));
+      assert.deepEqual(turns.map(({ message }) => message), ["yes"]);
+      assert.equal((await imessageMemberOf(mover.handle))?.memberId, memberId);
+    } finally {
+      await db.delete(tables.organization).where(eq(tables.organization.id, other.orgId));
+    }
+  });
+
+  it("closes the offer when it could not be sent", async (t) => {
+    const warn = t.mock.method(console, "warn", () => undefined);
+    const [chatId, handle] = [`chat-${randomUUID()}`, newHandle()];
+    await deliver(signed(received(chatId, handle, "Which orders are late?")));
+    await deliver(signed(received(chatId, handle, (await startImessageBinding(memberId)).code)));
+    rejectNext = true;
+    await deliver(signed(received(chatId, handle, "YES")));
+    assert.ok(warn.mock.calls.some(({ arguments: [text] }) => text === "Could not send the iMessage linked reply"));
+    turns.length = 0;
+    await deliver(signed(received(chatId, handle, "YES")));
+    assert.deepEqual(turns.map(({ message }) => message), ["YES"]);
   });
 
   it("delivers both messages when two arrive at the same time", async () => {

@@ -109,7 +109,7 @@ export async function keepFirstQuestion(channel: ChatApp, sender: string, text: 
   }
 }
 
-export type FirstQuestionOffer = { id: string; text: string; yes: string; no: string; hint: string };
+export type FirstQuestionOffer = { id: string; sender: string; text: string; yes: string; no: string; hint: string };
 
 /**
  * The question to ask a sender who just linked. An earlier offer stops working. "lost" when their last message was not
@@ -128,7 +128,7 @@ export async function offerFirstQuestion(
     const id = randomBytes(8).toString("hex");
     const value = JSON.stringify({ sealed, offer: { id, memberId, at: new Date().toISOString() } } satisfies State);
     const offered = await db.update(cache).set({ value }).where(unchanged(row)).returning({ key: cache.cacheKey });
-    return offered.length ? { id, text, yes, no, hint } : null;
+    return offered.length ? { id, sender, text, yes, no, hint } : null;
   } catch {
     console.warn("Could not offer a question asked before linking");
     return null;
@@ -201,6 +201,16 @@ export async function takeFirstQuestion(
   } catch {
     console.warn("Could not read a question asked before linking");
     return gone;
+  }
+}
+
+/** Starts the turn for a taken question. It is no longer saved, so a sender whose turn cannot start is asked to send it again. */
+export async function runFirstQuestion<T>({ failed }: { failed: string }, start: () => Promise<T>, post: (text: string) => Promise<unknown>): Promise<T> {
+  try {
+    return await start();
+  } catch (error) {
+    await post(failed).catch(() => console.warn("Could not say that a saved question did not start"));
+    throw error;
   }
 }
 

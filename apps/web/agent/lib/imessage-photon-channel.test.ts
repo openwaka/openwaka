@@ -102,7 +102,7 @@ const orgId = randomUUID();
 const userId = randomUUID();
 const memberId = randomUUID();
 // The welcome after linking depends on the connector keys, which a local .env may set.
-const savedEnv = { ...process.env, OOMOL_PROJECT_API_KEY: "" };
+const savedEnv = { ...process.env, OOMOL_PROJECT_API_KEY: "", CHANNEL_SECRET_KEY: "photon-channel-tests-only" };
 const apiUrl = () => `http://127.0.0.1:${(photon.address() as AddressInfo).port}`;
 
 function photonEnv(over: Record<string, string> = {}) {
@@ -289,6 +289,22 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     const keys = calls.filter((call) => call.method === "POST").map((call) => call.idempotencyKey);
     assert.ok(keys.every(Boolean));
     assert.equal(new Set(keys).size, keys.length);
+  });
+
+  it("offers a question asked before linking, and one YES runs it without a stored copy", async () => {
+    photonEnv();
+    const handle = newHandle();
+    const start = { requests: requests.length, turns: turns.length };
+    await deliver(signed(received(handle, "Which orders to Lisbon are late?")));
+    await link(handle);
+    assert.equal(textsSince(start.requests).at(-1)?.text,
+      'Linked to Corner Shop. You wrote: "Which orders to Lisbon are late?". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.');
+    assert.equal(turns.length, start.turns);
+    const { rows: copies } = await db.execute<{ key_prefix: string }>(sql`SELECT key_prefix FROM (SELECT key_prefix, value FROM chat_state_cache UNION ALL SELECT key_prefix, value FROM chat_state_lists) saved WHERE value LIKE '%Lisbon%'`);
+    assert.deepEqual(copies, []);
+    await deliver(signed(received(handle, "YES")));
+    await deliver(signed(received(handle, "YES")));
+    assert.deepEqual(turns.slice(start.turns).map(({ message }) => message), ["Which orders to Lisbon are late?", "YES"]);
   });
 
   it("never lets a group message, or one over SMS, RCS or WhatsApp, from a linked member's number act as the member", async (t) => {

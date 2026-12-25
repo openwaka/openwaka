@@ -8,7 +8,9 @@ import { requireMember } from "./tool-support";
 import { imessageAuth } from "./imessage-auth";
 import { IMESSAGE_LINK_ATTEMPTS, imessageIntake, type ImessageIntakeStore } from "./imessage-intake";
 import { linkedWelcome } from "./chat-link-copy";
+import { takeFirstQuestion } from "./first-question";
 
+process.env.CHANNEL_SECRET_KEY = "imessage-intake-tests-only";
 const tag = randomUUID().slice(0, 8);
 const ENV: NodeJS.ProcessEnv = { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" };
 const LINE = "+14155550100";
@@ -41,8 +43,8 @@ function memoryStore(): ImessageIntakeStore & { values: Map<string, unknown> } {
 }
 
 function chat(handle: string, store = memoryStore(), threadId = `linq:${randomUUID()}`) {
-  const say = (text: string, over: { isGroup?: boolean; threadId?: string; env?: NodeJS.ProcessEnv } = {}) =>
-    imessageIntake({ handle, threadId, isGroup: false, text, line: LINE, store, env: ENV, ...over });
+  const say = (text: string, over: { isGroup?: boolean; hasFiles?: boolean; threadId?: string; env?: NodeJS.ProcessEnv } = {}) =>
+    imessageIntake({ handle, threadId, isGroup: false, hasFiles: false, text, line: LINE, store, env: ENV, ...over });
   return { say, store, threadId };
 }
 
@@ -133,6 +135,40 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", first.userId]);
     assert.deepEqual(ownProperties(connected), { source: "agent", product: "waka", org_id: first.orgId, channel: "imessage" });
     await events.none();
+  });
+
+  it("offers a stranger's last question after they link, also one that got no reply", async () => {
+    const handle = phone();
+    const sender = chat(handle);
+    assert.equal((await sender.say("What sold best last week?")).kind, "reply");
+    // The sign-in link comes once an hour. This one is kept in silence.
+    assert.deepEqual(await sender.say("And which orders are late?"), { kind: "ignore" });
+    await sender.say((await startImessageBinding(first.memberId)).code);
+    const linked = await sender.say("yes");
+    assert.ok(linked.kind === "reply" && linked.offer);
+    assert.deepEqual([linked.reason, linked.welcome, linked.text], ["linked", { orgId: first.orgId, userId: first.userId },
+      'Linked to First Shop. You wrote: "And which orders are late?". Shall I go on with it now?\nReply YES to do it now, or NO to skip it.']);
+
+    // A move question closes the offer, so a YES answers the move and never the question. The new team asks again.
+    await sender.say((await startImessageBinding(second.memberId)).code);
+    const who = (team: typeof first) => ({ member: async () => ({ memberId: team.memberId, userId: team.userId, organizationId: team.orgId }), locale: "en" as const });
+    assert.equal(await takeFirstQuestion("imessage", handle, who(first), { text: "yes", hasFiles: false }), null);
+    const moved = await sender.say("yes");
+    assert.ok(moved.kind === "reply" && moved.offer);
+    assert.match(moved.text, /^Linked to Second Shop\. You wrote: "And which orders are late\?"/);
+    const taken = await takeFirstQuestion("imessage", handle, who(second), { text: "yes", hasFiles: false });
+    assert.ok(taken && taken !== "early" && "run" in taken);
+    assert.equal(taken.run, "And which orders are late?");
+  });
+
+  it("says after linking that a file or a long message was not kept", async () => {
+    const sender = chat(phone());
+    await sender.say("What sold best last week?");
+    await sender.say("Read this", { hasFiles: true });
+    await sender.say((await startImessageBinding(first.memberId)).code);
+    const linked = await sender.say("yes");
+    assert.equal(linked.kind === "reply" && linked.text, linkedWelcome.en("First Shop") +
+      "\nI couldn't keep your last message because it had a file or was too long. Please send it again.");
   });
 
   it("asks German, Austrian and Swiss numbers in German, and takes JA, J or NEIN as the answer", async () => {

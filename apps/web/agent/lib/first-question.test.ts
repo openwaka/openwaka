@@ -34,12 +34,12 @@ async function person(t: TestContext) {
 }
 
 test("a linked sender sees their last question whole and a yes runs exactly that text once", async (t) => {
-  const { ask, offer, press, type } = await person(t);
+  const { sender, ask, offer, press, type } = await person(t);
   await ask("What sold best last week?");
   await ask("  Compare *our* prices\nwith Café Lua  ");
   const made = await offer();
   assert.deepEqual(made, {
-    id: made.id, yes: "Do it now", no: "Not now", hint: "Reply YES to do it now, or NO to skip it.",
+    id: made.id, sender, yes: "Do it now", no: "Not now", hint: "Reply YES to do it now, or NO to skip it.",
     text: "Linked to Bakery. You wrote: \"Compare *our* prices\nwith Café Lua\". Shall I go on with it now?",
   });
   assert.match(made.id, /^[0-9a-f]{16}$/);

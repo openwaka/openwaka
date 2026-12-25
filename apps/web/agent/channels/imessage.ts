@@ -15,7 +15,8 @@ import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from 
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
-import { imessageIntake } from "../lib/imessage-intake";
+import { runFirstQuestion, takeFirstQuestion } from "../lib/first-question";
+import { imessageIntake, imessageSenderLocale } from "../lib/imessage-intake";
 import { imessageProvider } from "../lib/imessage-provider";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -140,25 +141,35 @@ async function createBridge(settings: ImessageSettings) {
     // Before intake, so an empty message does not use up a stranger's sign-in link.
     if (!message.text.trim() && message.attachments.length === 0) return;
     const isGroup = !provider.isDirect(thread, message);
-    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, line: settings.line, store: state });
+    const hasFiles = message.attachments.length > 0;
+    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, hasFiles, line: settings.line, store: state });
     // Also when nothing is said, so the sender can see that the message arrived.
     if (!isGroup) await connection.markRead(thread.id, message.id).catch(() => undefined);
     if (intake.kind === "ignore") return;
     if (intake.kind === "reply") {
       // Logged, not thrown: on its shared lines Photon refuses to message a number the admin has not added, which an
       // unlinked sender may be.
-      await postLinkReply("imessage", intake.welcome, () => thread.post(intake.text)).catch(() => console.warn(`Could not send the iMessage ${intake.reason} reply`));
+      await postLinkReply("imessage", intake.welcome, () => thread.post(intake.text), intake.offer).catch(() => console.warn(`Could not send the iMessage ${intake.reason} reply`));
       return;
     }
-    const attributes = await typedApprovalAttributes(state, {
-      threadId: thread.id, memberId: intake.member.memberId, text: message.text, hasAttachments: message.attachments.length > 0,
+    const { member, handle: sender } = intake;
+    const saved = await takeFirstQuestion("imessage", sender, { member: async () => member, locale: imessageSenderLocale(sender) },
+      { text: message.text, hasFiles, sentAt: message.metadata.dateSent.getTime() });
+    if (saved === "early") return;
+    if (saved && "reply" in saved) {
+      await thread.post(saved.reply);
+      return;
+    }
+    const attributes = saved ? {} : await typedApprovalAttributes(state, {
+      threadId: thread.id, memberId: member.memberId, text: message.text, hasAttachments: hasFiles,
     });
     await thread.startTyping().catch(() => undefined);
-    await bridge.send(await applySkillCommand(messageContentOf(message), intake.member.organizationId, "imessage"), {
+    const send = async () => bridge.send(await applySkillCommand(saved ? saved.run : messageContentOf(message), member.organizationId, "imessage"), {
       thread,
       idempotencyKey: message.id,
-      auth: imessageAuth(intake.member, { handle: intake.handle, threadId: thread.id }, attributes),
+      auth: imessageAuth(member, { handle: sender, threadId: thread.id }, attributes),
     });
+    await (saved ? runFirstQuestion(saved, send, (text) => thread.post(text)) : send());
   }
 
   // Chat SDK calls onDirectMessage handlers only for threads the adapter reports as one-to-one, and nothing else is

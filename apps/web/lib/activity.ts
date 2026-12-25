@@ -28,7 +28,7 @@ export type ActivityItem = {
   direct: boolean;
   /** What the goal asked. */
   question: string | null;
-  /** `sentTo` is the name of the channel the result went to, without "#". Null with `direct` means a private chat. */
+  /** `sentTo` is the channel the result went to, as its app writes it: "#sales" in Slack, "Sales" in Teams. Null with `direct` means a private chat. */
   run: { status: RunStatus; taskOutcome: ScheduledTaskOutcome | null; reason: string | null; sentTo: string | null } | null;
   /** Null while it waits. */
   outcome: ActivityOutcome | null;

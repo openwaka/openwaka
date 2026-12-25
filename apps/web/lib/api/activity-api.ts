@@ -125,7 +125,7 @@ async function handledSources(actor: OrgActor, problems: Promise<RunProblem[]>):
   return [...rows.flatMap(({ kind, channel }) => kind === "question" ? "goal" as const : channel ?? []), ...runs.length ? ["task" as const] : []];
 }
 
-/** The names of the rooms these runs posted in, by the ID of their chat. */
+/** The rooms these runs posted in as their apps write them, by the ID of their chat. */
 async function roomNames(organizationId: string, chats: { id: string; platform: string; channelId: string; chatType: string }[]) {
   const rooms = chats.filter((chat) => chat.chatType === "group");
   const teams = rooms.filter((chat) => chat.platform === "teams");
@@ -138,7 +138,7 @@ async function roomNames(organizationId: string, chats: { id: string; platform: 
     teams.length ? teamsChannelRooms(organizationId, AbortSignal.timeout(SLACK_VERIFICATION_MS)).catch(() => []) : [],
   ]);
   return new Map([
-    ...slack.map(({ id, channel }) => [id, channels!.get(channel) ?? null] as const),
+    ...slack.map(({ id, channel }) => { const name = channels!.get(channel); return [id, name ? "#" + name : null] as const; }),
     ...teams.map((chat) => [chat.id, teamsRooms.find(({ id }) => id === readTeamsDestination(chat.channelId)?.room)?.name ?? null] as const),
   ]);
 }

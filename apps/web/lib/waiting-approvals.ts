@@ -1,7 +1,5 @@
-import { db, tables } from "@waka/db";
+import { db, settleWaitingApproval, tables, type ApprovalOutcome } from "@waka/db";
 import { and, eq, lte, sql } from "drizzle-orm";
-
-import { settleWaitingApproval, type ApprovalOutcome } from "@waka/db";
 
 import type { ActivityChannel } from "./activity";
 

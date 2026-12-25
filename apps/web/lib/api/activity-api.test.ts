@@ -296,7 +296,7 @@ test("a result names the channel it went to and never what it said", async t => 
   }
   const items = await w.history();
   assert.deepEqual(items.map(({ title, direct, run, unread }) => [title, run!.status, run!.sentTo, direct, unread]),
-    [["Room", "delivered", "reports", false, true], ["Unknown room", "delivered", null, false, true], ["Private", "delivered", null, true, true]]);
+    [["Room", "delivered", "#reports", false, true], ["Unknown room", "delivered", null, false, true], ["Private", "delivered", null, true, true]]);
   assert.doesNotMatch(JSON.stringify(items), /Revenue/);
 });
 

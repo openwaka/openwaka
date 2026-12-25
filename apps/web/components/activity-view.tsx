@@ -83,7 +83,7 @@ const titleOf = (item: ActivityItem) => leadsWithQuestion(item) ? item.question!
 function handledDetail(item: ActivityItem, t: Translate) {
   if (item.kind === "question") return leadsWithQuestion(item) ? item.title : item.question && t("activityAsked", { question: item.question });
   if (item.kind === "approval") return item.outcome === "expired" ? t("activityNobodyAnswered") : placeOf(item, t);
-  return runProblem(item.run, t)?.text ?? (item.run?.sentTo ? t("activitySentTo", { place: `#${item.run.sentTo}` }) : item.direct ? t("activitySentDirect") : null);
+  return runProblem(item.run, t)?.text ?? (item.run?.sentTo ? t("activitySentTo", { place: item.run.sentTo }) : item.direct ? t("activitySentDirect") : null);
 }
 
 /** "Today", "Yesterday" or the date with its weekday. */

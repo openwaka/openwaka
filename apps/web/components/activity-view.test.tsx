@@ -85,7 +85,7 @@ test("each row says what is asked and how it ended", () => {
   const task = { kind: "run", source: "task", href: "/reminders/1", url: null, room: null, at: "2026-12-24T09:00:00.000Z" } as const;
   const done = render({ handled: [
     item("Goal", { ...goal, outcome: "answered" }),
-    item("Prices", { ...task, outcome: "done", unread: true, run: run({ sentTo: "market" }) }),
+    item("Prices", { ...task, outcome: "done", unread: true, run: run({ sentTo: "#market" }) }),
     item("Private", { ...task, outcome: "done", direct: true, run: run() }),
     item("Broken", { ...task, outcome: "done", run: run({ status: "failed", taskOutcome: null }) }),
     item("Expired", { outcome: "expired" }), item("Teams post", { source: "teams", room: "Marketing", outcome: "withdrawn" }),

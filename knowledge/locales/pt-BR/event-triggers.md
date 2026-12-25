@@ -2,12 +2,12 @@
 id: event-triggers
 title: Automações que respondem a apps, webhooks, Slack e Teams
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie cada automação.
-source: 5f252ad13b74
+source: 1cd84313a1b1
 ---
 
 ## O que faz
 
-Uma [automação](scheduled-tasks.md) pode começar quando algo acontece: uma atualização de app, um webhook ou uma mensagem em um canal do Slack ou do Teams. A origem indica onde acompanhar os eventos, e suas instruções definem o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
+Uma [automação](scheduled-tasks.md) pode começar quando algo acontece: uma atualização de app, um webhook, uma [página que mudou](watch-pages.md) ou uma mensagem em um canal do Slack ou do Teams. A origem indica onde acompanhar os eventos, e suas instruções definem o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
 
 Escolha um de dois tipos:
 

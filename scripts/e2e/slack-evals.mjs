@@ -141,6 +141,8 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       WAKA_FLAG_SLACK_EXTERNAL_UX: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1", WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL_BASE_URL: "", WAKA_MODEL_API_KEY: "", WAKA_MODEL_CONTEXT_TOKENS: process.env.WAKA_MODEL_CONTEXT_TOKENS || "200000",
       WAKA_MODEL: live && process.env.WAKA_MODEL || "anthropic/claude-sonnet-5.5",
+      // The fake catalog lists only WAKA_MODEL, and Eve fails a turn on a model without a known window.
+      WAKA_MODEL_FAST_CONTEXT_TOKENS: "200000", WAKA_MODEL_DEEP_CONTEXT_TOKENS: "200000",
       WAKA_E2E_GATEWAY_ORIGIN: live ? "" : origin, AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : randomUUID(),
       AISA_API_KEY: "", FLAGS: "", RESEND_API_KEY: "", DUB_API_KEY: "", STRIPE_SECRET_KEY: "", OTEL_EXPORTER_OTLP_ENDPOINT: "",
       WAKA_DEV_HEADER_AUTH: "0", BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: randomUUID(),
@@ -168,7 +170,7 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
         const prompt = JSON.stringify(data.prompt);
         const matches = [...cases.values()].filter(item => item.ownsPrompt(prompt));
         if (matches.length === 1) {
-          return matches[0].model(data, request.signal, live ? () => nativeFetch(request) : undefined);
+          return matches[0].model({ ...data, modelId: request.headers.get("ai-language-model-id") }, request.signal, live ? () => nativeFetch(request) : undefined);
         }
         if (!live || prompt.includes("<slack_message>") || (process.env.WAKA_CORE_EVALS === "1" && cases.size)) {
           errors.push("Uncorrelated model request");

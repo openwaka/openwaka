@@ -8,6 +8,7 @@ import teams from "../channels/teams";
 import telegram from "../channels/telegram";
 import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
+import { checkPages } from "../lib/page-check";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
 import { expireScheduledBudgets } from "../lib/scheduled-budget";
@@ -30,6 +31,7 @@ export default defineSchedule({
         await dispatchDueReminders(reminderSender(to));
       } finally {
         // These call Slack and storage. They run last so a long cleanup cannot delay a due task.
+        await checkPages(to).catch(() => console.warn("Page check unavailable"));
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));
         await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));

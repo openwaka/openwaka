@@ -142,6 +142,11 @@ test("memberAuth stamps a per-occurrence issuer on scheduled runs and identifies
   assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /original Web chat conversation/);
   assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /Never assume the person saw them/);
   assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "org", contextMode: "task" }), /original Web chat conversation/);
+  // The run's own update and cancel tools need the id. A team task's run has neither.
+  for (const contextMode of ["conversation", "task"] as const) {
+    assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode }), /This task's id is rem-1\./);
+  }
+  assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "org", contextMode: "task" }), /rem-1/);
   // Two instructions about language contradicted each other, and results changed language from run to run. languageInstruction decides alone.
   for (const goal of [undefined, { board: { plan: [], waitingFor: null } } as never]) {
     assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation", goal }), /language/i);

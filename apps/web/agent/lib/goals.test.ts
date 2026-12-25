@@ -184,9 +184,12 @@ test("one approved DM goal continues its session without a reply and reschedules
   const { ctx, actor, goal, row, read, tick } = await fixture(t);
   assert.match(await approvalCard(goal, proposal, ctx).denial(), /current goal/);
   assert.equal(await db.query.reminder.findFirst({ where: { id: row.id, ...visibleReminderWhere(actor) } }), undefined);
+  await db.update(tables.reminder).set({ instruction: "!deep " + row.instruction }).where(eq(tables.reminder.id, row.id));
   for (let i = 1; i <= 5; i++) {
     const [job] = await tick((await read()).nextRunAt!);
     assert.ok(job);
+    // Only a scheduled task picks its model level in the instruction.
+    assert.equal("scheduledModelCommand" in job.auth.attributes, false);
     assert.equal((await read()).status, "active");
     const conn = { id: "installed", allowTeamAccountsInChannels: true };
     assert.equal(scheduledSessionAddress("slack", actor.threadId, job.auth, conn), slackSessionAddress(actor.threadId, conn, ctx.session.auth.current.attributes));

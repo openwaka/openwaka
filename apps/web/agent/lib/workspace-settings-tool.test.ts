@@ -11,6 +11,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
+import { setApprovalMode } from "../../lib/api/team-settings";
 import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
@@ -167,6 +168,36 @@ test("an admin turns on cover and a routine only by approving the exact change",
 
   assert.notEqual(await card(start, ctx).request(), "user-approval", "already on");
   assert.notEqual(await card({ ...start, enabled: false }, peerCtx).request(), "user-approval", "members cannot change it");
+});
+
+test("an admin changes the approval mode in chat after a card, and members only read it", async t => {
+  const { ctx, peerCtx, f, tool, card, setRole } = await setup(t);
+  const events = captureProductEvents(t);
+  const mode = async (context: unknown = ctx) => (await tool.execute({ action: "get_settings" }, context)).approvalMode;
+  const change = (approvalMode: string, context: unknown = ctx) => card({ action: "update_org", approvalMode, language: "en" }, context);
+  assert.equal(await mode(peerCtx), "standard");
+  assert.match(await change("manual", peerCtx).denial(), /Only a team admin/);
+  await assert.rejects(change("manual", peerCtx).unapproved);
+  assert.match(await change("standard").denial(), /differs from the current one/);
+
+  const manual = change("manual");
+  await assert.rejects(manual.unapproved, /requires approval/);
+  assert.match(await manual.approve(), /^Change settings for the whole team\?\nApproval mode · Standard → Manual\nWaka asks before every change.*\nTools set to Auto, Ask or Off individually stay as they are\.$/);
+  assert.equal(await mode(), "standard");
+  assert.equal((await manual.execute()).approvalMode, "manual");
+  assert.equal(await mode(peerCtx), "manual");
+  const { source, mode: sent } = ownProperties(await events.next());
+  assert.deepEqual([source, sent], ["agent", "manual"]);
+
+  const stale = change("autonomous");
+  await stale.approve();
+  await setApprovalMode({ organizationId: f.orgId, userId: f.userId, role: "admin" }, "strict");
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
+  const demoted = change("autonomous");
+  await demoted.approve();
+  await setRole("member");
+  await assert.rejects(async () => demoted.execute(), /Only a team admin/);
+  assert.equal(await mode(), "strict");
 });
 
 test("a stored model that was retired counts as its successor", async t => {

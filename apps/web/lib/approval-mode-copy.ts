@@ -1,0 +1,46 @@
+import type { ApprovalMode } from "./approval-mode";
+import type { Locale } from "./locale";
+
+/** Shared by the team settings page and the approval card for changing the mode in chat. */
+export const APPROVAL_MODE_COPY: Record<Locale, { label: string; kept: string; modes: Record<ApprovalMode, { name: string; note: string }> }> = {
+  en: {
+    label: "Approval mode",
+    kept: "Tools set to Auto, Ask or Off individually stay as they are.",
+    modes: {
+      standard: { name: "Standard", note: "Waka asks before it sends, shares or deletes. Other changes run directly." },
+      autonomous: { name: "Autonomous", note: "Ordinary messages and invitations to a few people are sent without asking. Waka still asks before it deletes, publishes, shares, sends in bulk, or handles payments and invoices." },
+      strict: { name: "Strict", note: "Waka asks before every change in a connected account, except saving a message draft. Automations cannot make changes that are not set to Auto." },
+      manual: { name: "Manual", note: "Waka asks before every change in a connected account, drafts included, and cards no longer offer to always approve. Automations cannot make changes that are not set to Auto." },
+    },
+  },
+  zh: {
+    label: "审批模式",
+    kept: "单独设为自动、询问或关闭的工具保持不变。",
+    modes: {
+      standard: { name: "标准", note: "发送、共享或删除前，Waka 会先询问。其他更改直接执行。" },
+      autonomous: { name: "自主", note: "发给少数人的普通消息和邀请会直接发出，不再询问。删除、发布、共享、群发以及处理付款和发票前，Waka 仍会询问。" },
+      strict: { name: "严格", note: "在已连接账号中做任何更改前，Waka 都会询问，保存消息草稿除外。自动任务无法执行未设为自动的更改。" },
+      manual: { name: "手动", note: "在已连接账号中做任何更改前，Waka 都会询问，包括保存草稿，审批卡片也不再提供“始终允许”。自动任务无法执行未设为自动的更改。" },
+    },
+  },
+  "pt-BR": {
+    label: "Modo de aprovação",
+    kept: "As ferramentas definidas individualmente como Auto, Perguntar ou Desativar não mudam.",
+    modes: {
+      standard: { name: "Padrão", note: "A Waka pergunta antes de enviar, compartilhar ou excluir. As outras alterações são feitas diretamente." },
+      autonomous: { name: "Autônomo", note: "Mensagens comuns e convites para poucas pessoas são enviados sem perguntar. A Waka ainda pergunta antes de excluir, publicar, compartilhar, enviar em massa ou lidar com pagamentos e faturas." },
+      strict: { name: "Rigoroso", note: "A Waka pergunta antes de cada alteração em uma conta conectada, exceto ao salvar um rascunho de mensagem. As automações não podem fazer alterações que não estejam em Auto." },
+      manual: { name: "Manual", note: "A Waka pergunta antes de cada alteração em uma conta conectada, incluindo rascunhos, e os cartões não oferecem mais aprovar sempre. As automações não podem fazer alterações que não estejam em Auto." },
+    },
+  },
+  de: {
+    label: "Freigabemodus",
+    kept: "Einzeln auf Auto, Fragen oder Aus gesetzte Tools bleiben unverändert.",
+    modes: {
+      standard: { name: "Standard", note: "Waka fragt, bevor es etwas sendet, teilt oder löscht. Andere Änderungen laufen direkt." },
+      autonomous: { name: "Autonom", note: "Gewöhnliche Nachrichten und Einladungen an wenige Personen werden ohne Nachfrage gesendet. Waka fragt weiterhin vor dem Löschen, Veröffentlichen, Teilen und Massenversand sowie bei Zahlungen und Rechnungen." },
+      strict: { name: "Streng", note: "Waka fragt vor jeder Änderung in einem verbundenen Konto, außer beim Speichern eines Nachrichtenentwurfs. Automatisierungen können keine Änderungen vornehmen, die nicht auf Auto stehen." },
+      manual: { name: "Manuell", note: "Waka fragt vor jeder Änderung in einem verbundenen Konto, auch bei Entwürfen, und Karten bieten keine dauerhafte Freigabe mehr an. Automatisierungen können keine Änderungen vornehmen, die nicht auf Auto stehen." },
+    },
+  },
+};

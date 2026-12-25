@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: 36cecd348b54
+source: 43f2c876917a
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Se uma execução parar ou deixar algo por fazer, a mensagem traz o link dessa execução. Ela também avisa quando falta uma aprovação.
 - Em Execuções, cada execução tem um único status. Se aparecer “Parcialmente concluída” ou “Tarefa bloqueada”, veja na mensagem o que a Waka não conseguiu verificar.
 - Exportar CSV inclui as últimas 50 execuções e também a selecionada, se for mais antiga. No chat web, o histórico mostra os nomes dos arquivos entregues, inclusive PDFs exportados. No Slack e em chats privados de outros apps, mostra apenas o status e o motivo, sem mensagens nem nomes de arquivos.
-- Editar outro campo preserva o orçamento exato. Use até seis casas decimais em USD. A cópia de uma tarefa única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
+- A cópia de uma tarefa única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
 
 ## Limites
 

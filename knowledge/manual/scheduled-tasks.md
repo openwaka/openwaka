@@ -44,7 +44,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - For Telegram, relink in Chat apps or ask an admin to set up the bot.
 - Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
-- Budgets keep up to six USD decimals across edits. A copied future one-off keeps its instant. Check the zone around clock changes.
+- A copied future one-off keeps its instant. Check the zone around clock changes.
 
 ## Limits and boundaries
 

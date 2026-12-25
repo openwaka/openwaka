@@ -331,7 +331,8 @@ adapter.deliver = async (payload, ctx) => {
   if (!payload.answers?.length && payload.message !== undefined) {
     const typed = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message));
     if (typed.kind === "answer") {
-      return { answers: [typed.answer], context: payload.context };
+      // Eve adds the chat and message IDs of every typed message as context. Without the text, the model would read that as an empty message.
+      return { answers: [typed.answer] };
     }
     if (typed.kind === "ambiguous") {
       await ctx.telegram?.post(typed.hint).catch(() => console.error("Telegram multi-approval hint delivery failed"));

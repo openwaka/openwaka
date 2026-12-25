@@ -607,7 +607,7 @@ test("sends a new member's first report to their own Slack chat, and the next on
   expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
 
   // The people of that Slack come next.
-  await app.waitFor("role:button[Turn off]", { state: "gone" });
+  await app.waitFor("role:button[Save, 08:30]", { state: "gone" });
   await app.press("role:button[Continue]");
   await app.waitFor("text:This is just the start");
   await app.press("role:button[Skip, invite later]");

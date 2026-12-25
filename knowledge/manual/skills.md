@@ -49,16 +49,19 @@ Just ask for the work; Waka picks the matching skill. To ask for a specific skil
 
 Teams can add their own team skills, shared with every member. An admin can ask Waka in chat to create, change, remove or install one ("turn what we just did into a team skill"), or import a ZIP, folder or public GitHub repository on the Skills page.
 
+You can also teach Waka with a screen recording. In web chat, a Slack DM or a channel thread that mentions Waka, attach a video of you doing the work and write “Learn how I do this and save it as a skill.” Waka writes a draft of the skill for you to check. It stays in your private files. Ask Waka to [submit it](skill-submissions.md) for the whole team. If you only say that you do it every week, Waka may offer an automation instead. Hide passwords and private data before you record: Waka sees everything on the screen.
+
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
 
 “Turn off our weekly-brief team skill.” An admin can approve this in chat. If a built-in skill has the same name, specify which one.
 
 ## Limits and boundaries
 
-- Members who are not admins cannot change team skills. Waka can save a member's draft in their private files so an admin can publish it later.
+- Members who are not admins cannot change team skills. They can [submit one](skill-submissions.md) for an admin to publish.
 - An imported skill joins the team at once, with no review. Admins should check its files before importing.
 - Imports are limited to one skill per upload, a 4 MB ZIP, 100 files, 1 MB per file and 5 MB per skill.
 - Changes apply from Waka's next reply.
+- A screen recording can be up to 100 MB. Waka may miss what you say, so write important spoken details in your message.
 
 ## Common misconceptions
 

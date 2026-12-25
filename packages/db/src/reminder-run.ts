@@ -4,8 +4,8 @@ import * as tables from "./schema";
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
-import { pauseGoal } from "./goals";
-import { ensureChat, webThreadId } from "./chat";
+import { ensureGoalCheck, pauseGoal } from "./goals";
+import { ensureChat, parseWebThreadId } from "./chat";
 
 import { errorReason } from "./failure-reason";
 import { boundRow, readParts, type MessagePart, type RunAudience } from "./message-parts";
@@ -125,7 +125,7 @@ export async function resolveScheduledTarget(
         columns: { id: true, userId: true },
       })
       .then((row) => row ?? null);
-    if (!member || chat.channelId !== webThreadId(member.id)) return { ok: false, reason: "web_member_unavailable" };
+    if (!member || parseWebThreadId(chat.channelId)?.memberId !== member.id) return { ok: false, reason: "web_member_unavailable" };
     return { ok: true, target: {
       platform: "web", organizationId: reminder.organizationId, chatRowId: chat.id,
       threadId: chat.channelId, memberId: member.id, userId: member.userId,
@@ -241,9 +241,10 @@ async function prepareReminderOccurrence(input: {
 
   const resolved = await resolveScheduledTarget(reminder);
   if (reminder.capMicros !== null && (!resolved.ok || !resolved.target.memberId)) {
-    await pauseGoal(reminder.organizationId, reminder.id);
+    const paused = await pauseGoal(reminder.organizationId, reminder.id);
     await skipPendingOccurrence(occurrence.id);
-    return { outcome: "skipped", reason: "slack_member_unavailable" };
+    return { outcome: "skipped", reason: !paused ? null : !resolved.ok && resolved.reason === "web_member_unavailable"
+      ? "web_member_unavailable" : "slack_member_unavailable" };
   }
   if (!resolved.ok || !input.dispatch) {
     const reason = !resolved.ok ? resolved.reason : "scheduled_runner_unavailable";
@@ -465,6 +466,8 @@ export async function pollDueReminders(input: {
   dispatch?: ScheduledRunDispatch;
   /** Return false to stop the remaining work for this tick during shutdown. */
   accepting?: () => boolean;
+  /** Return true to pass over the latest due slot: it leaves no row, neither a run nor a missed one. */
+  passOver?: (reminder: typeof tables.reminder.$inferSelect, slot: Date) => Promise<boolean>;
 } = {}): Promise<{ outcomes: ReminderTickOutcome[]; missed: number }> {
   const now = input.now ?? new Date();
   const outcomes: ReminderTickOutcome[] = [];
@@ -491,6 +494,10 @@ export async function pollDueReminders(input: {
       const grace = schedule.kind === "interval"
         ? Math.min(MAX_CATCH_UP_DELAY_MS, schedule.everyMinutes * 60_000 / 2)
         : MAX_CATCH_UP_DELAY_MS;
+      if (latest && await input.passOver?.(reminder, latest)) {
+        await advanceReminderNextRunAt(reminder, now);
+        continue;
+      }
       const catchUp = latest && (reminder.capMicros !== null || now.getTime() - latest.getTime() <= grace) ? slots.pop() : undefined;
       if (slots.length > 0) {
         const created = await db
@@ -535,6 +542,7 @@ export async function pollDueReminders(input: {
     orderBy: { scheduledAt: "asc", id: "asc" },
     limit: EXECUTION_BUDGET,
     columns: { id: true, reminderId: true },
+    with: { reminder: { columns: { organizationId: true } } },
   });
 
   for (const target of pending) {
@@ -547,6 +555,8 @@ export async function pollDueReminders(input: {
       // Stop leaving the occurrence pending at the limit so it cannot retry every tick indefinitely.
       const givenUp = await noteOccurrenceStartFailed(target.id, reason).catch(() => false);
       outcomes.push({ reminderId: target.reminderId, occurrenceId: target.id, outcome: givenUp ? "failed" : null, reason });
+      // A goal has only this one check. Ordinary tasks are left alone.
+      if (givenUp) await ensureGoalCheck(target.reminder.organizationId, target.reminderId);
     }
   }
   return { outcomes, missed };

@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 28c9ea0c49fb
+source: 6b9c367d6a51
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Privados até para admins:
 Compartilhados na equipe:
 
 - Webhooks, automações da equipe, arquivos, habilidades, contas conectadas, de anúncios e de redes sociais, memória, [instruções e kit de marca](personalization-and-brand-kit.md) da equipe. Use um chat privado para preferências individuais.
-- Docs ficam visíveis para a equipe por padrão. Só o autor, admins e colegas escolhidos leem Docs restritos. Links públicos, inclusive após aprovação no Slack, permitem a leitura por qualquer pessoa.
+- Docs ficam visíveis para a equipe por padrão. A Waka registra por 30 dias quando um Doc foi aberto pela última vez, nunca por quem. Só o autor, admins e colegas escolhidos leem Docs restritos. Links públicos, inclusive após aprovação no Slack, permitem a leitura por qualquer pessoa.
 - [Sites](sites.md) mostram campos aprovados de uma conta. Em [sites com login](sites-with-sign-in.md), colegas com acesso veem todos os dados e clientes só os seus.
 - Membros mostra nomes, e-mails, funções, datas de entrada e vínculos de WhatsApp, Telegram e iMessage sem números ou nomes de usuário.
 - O [diretório](team-members-and-roles.md) mostra nomes, e-mails e IDs do Slack em chats internos verificados e automações, até de membros plenos fora da Waka. No Teams, só nomes e e-mails disponíveis das pessoas de canais e grupos internos de que você e a Waka participam.
@@ -52,11 +52,11 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.
 - Assinatura Stripe pendente ou ativa (mesmo cancelada para fim do período) ou fatura Pix de upgrade em aberto impede excluir a equipe, inclusive ao excluir conta individual. Cancele em Cobrança. Se Stripe indisponível, tente depois. Confirmar encerra pagamentos em andamento e anula faturas de recarga abertas antes de rever assinaturas.
 - A Waka não apaga mensagens já enviadas a Slack, WhatsApp, Telegram ou iMessage nem telemetria externa.
-- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API. No [piloto](use-websites.md), os logins em sites só são guardados se você escolher.
+- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API. Os [logins em sites](use-websites.md) só são guardados se você escolher.
 
 ## Equívocos comuns
 
 - "Admins veem tudo." Não. Só gerenciam configurações e recursos compartilhados da equipe.
-- "A equipe vê meu chat na web." Não. Só vê o que você salva no espaço ou na memória da equipe ou em um Doc compartilhado.
+- "A equipe vê meu chat na web." Não. Chats diretos são privados.
 - "Ao sair, apago meus arquivos da equipe." Não. Arquivos compartilhados e Docs ficam na equipe.
-- "Os dados passam de uma equipe para outra." Não. Mesmo se você participar de várias, cada uma tem seus arquivos, memória, habilidades, conexões e conversas.
+- "Os dados passam de uma equipe para outra." Não. As equipes ficam separadas.

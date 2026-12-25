@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 28c9ea0c49fb
+source: 6b9c367d6a51
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Privat, auch gegenüber Admins:
 Im Team sichtbar:
 
 - Team-Webhooks, Team-Automatisierungen, Dateien, Skills, verbundene Konten, Werbe- und Social-Media-Konten, Gedächtnis, [Anweisungen und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in den Privatchat.
-- Docs sind standardmäßig teamintern. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
+- Docs sind standardmäßig teamintern. Waka merkt sich 30 Tage lang, wann ein Doc zuletzt geöffnet wurde, aber nie, von wem. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
 - [Websites](sites.md) zeigen freigegebene Felder eines Kontos. Auf [Websites mit Anmeldung](sites-with-sign-in.md) sehen Teammitglieder mit Zugriff alle Daten, Kunden nur ihre eigenen.
 - Mitglieder zeigt Namen, E-Mails, Rollen, Beitritt und Verknüpfungsstatus für WhatsApp, Telegram und iMessage ohne Nummern oder Nutzernamen.
 - Das [Verzeichnis](team-members-and-roles.md) zeigt in geprüften internen Chats und Automatisierungen Namen, E-Mails und Slack-IDs auch von Vollmitgliedern außerhalb Wakas. In Teams nur Namen und verfügbare E-Mails aus internen Kanälen und Gruppenchats, in denen Sie und Waka Mitglied sind.
@@ -51,11 +51,11 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Letzte Admins mit weiteren Konsolenmitgliedern müssen vor Kontolöschung jemanden befördern oder das Team löschen.
 - Teamlöschung, auch per Einzelkontolöschung, blockiert bei offenen oder aktiven Stripe-Abos (auch zum Laufzeitende gekündigt) oder unbezahlten Pix-Upgrades. Zuerst unter Abrechnung kündigen. Bei Stripe-Ausfall später versuchen. Bestätigung beendet offene Bezahlvorgänge und storniert unbezahlte Aufladungen vor erneuter Aboprüfung.
 - Bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und externe Telemetrie kann Waka nicht löschen.
-- Passwörter nur über Integrationen oder private Links eingeben. [API](custom-integrations.md)-Zugangsdaten bleiben verschlüsselt außerhalb des Gedächtnisses und werden mit der API gelöscht. Im [Pilotversuch](use-websites.md) bleiben Website-Anmeldungen nur erhalten, wenn Sie das wählen.
+- Passwörter nur über Integrationen oder private Links eingeben. [API](custom-integrations.md)-Zugangsdaten bleiben verschlüsselt außerhalb des Gedächtnisses und werden mit der API gelöscht. [Website-Anmeldungen](use-websites.md) bleiben nur erhalten, wenn Sie das wählen.
 
 ## Häufige Irrtümer
 
 - „Admins sehen alles.“ Nein. Sie verwalten Teameinstellungen und gemeinsame Ressourcen.
-- „Das Team sieht meinen Web-Chat.“ Nein. Es sieht nur Inhalte im Teambereich, im Team-Gedächtnis oder in geteilten Docs.
+- „Das Team sieht meinen Web-Chat.“ Nein. Direktchats sind privat.
 - „Beim Austritt verschwinden meine Teamdateien.“ Nein. Geteilte Dateien und Docs bleiben beim Team.
-- „Teams teilen Daten.“ Nein. Dateien, Gedächtnis, Skills, Verbindungen und Chats bleiben je Team getrennt.
+- „Teams teilen Daten.“ Nein. Teams bleiben getrennt.

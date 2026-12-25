@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: 08680168794b
+source: 7f83b695eee5
 ---
 
 ## Überblick
@@ -42,7 +42,7 @@ Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** e
 
 ## Grenzen
 
-- Suchen, lesen, bearbeiten und exportieren Sie eingeschränkte Docs im Direktchat. Gemeinsame Chats und Team-Automatisierungen haben keinen Zugriff darauf.
+- Suchen, lesen, bearbeiten und exportieren Sie eingeschränkte Docs im Direktchat. In gemeinsamen Chats und Team-Automatisierungen kann Waka sie weder suchen noch lesen oder exportieren.
 - Interaktives HTML darf bis zu 2 MB groß sein. Es läuft in einem isolierten Rahmen mit eingebetteten Stilen, Skripten und Daten. Externe Ressourcen und Formularversand sind gesperrt. Die Daten bleiben wie veröffentlicht, bis eine Automatisierung oder neue Version sie ändert. Das PDF zeigt die Startansicht. Öffnen Sie heruntergeladenes HTML nur aus vertrauenswürdigen Quellen.
 
 - Automatisierungen können Docs weder umbenennen, wiederherstellen, teilen noch löschen. In Slack geht das nur per verifizierter Direktnachricht oder in internen Kanälen ohne private Prüfung. Slack Connect ist ausgeschlossen.

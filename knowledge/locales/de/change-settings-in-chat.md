@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: 9721b85e2526
+source: c3a071cfdda9
 ---
 
 ## Überblick
@@ -12,8 +12,8 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 | Wer | Worum Sie bitten können |
 | --- | --- |
 | Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
-| Alle, für das Team | Teameinstellungen, integrierte Skills, eigene APIs und MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten |
-| Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills oder die [Abwesenheitsvertretung](proactive-updates.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen |
+| Alle, für das Team | Teameinstellungen, integrierte Skills, eigene APIs und MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten. [Einen Skill einreichen](skill-submissions.md) |
+| Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills, die [Abwesenheitsvertretung](proactive-updates.md) oder die [Nutzung von Websites](use-websites.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen |
 | Admins, für Personen | Mitglieder einladen. Offene Einladungen auflisten, erneut senden oder zurückziehen. Den Einladungslink ausschalten |
 | Admins, für Tools | Eine [eigene API](custom-integrations.md) oder einen [MCP-Server](custom-mcp-servers.md) umbenennen, ein- oder ausschalten. Einen MCP-Server testen. Eine API, einen MCP-Server oder ein [Teamkonto](connected-accounts.md) für externe Kanäle freigeben oder sperren |
 | Admins, für Chat-Apps | In [Slack](channel-slack.md) Modelle, Antworten ohne @Erwähnung, Teamkonten und, falls verfügbar, externen Zugriff und Versand prüfen oder ändern. Kanalmodelle und Zugriff für Microsoft Teams wählen |

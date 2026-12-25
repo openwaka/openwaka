@@ -18,6 +18,8 @@ import {
   scheduleToInput,
   tables,
   transaction,
+  parseWebThreadId,
+  webThreadId,
   whereSql,
   type Database,
 } from "@waka/db";
@@ -27,7 +29,7 @@ import {
   assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isPrivateChatTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
-import { nextSlotAfter, type Schedule } from "@waka/db/reminder-schedule";
+import { nextSlotAfter, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { defineState } from "eve/context";
 import { calls } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet } from "eve/tools";
@@ -35,10 +37,11 @@ import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
+import { quietPaces } from "../../lib/quiet-tasks";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
-import { reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
+import { reminderCopy, reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { reminderRoom } from "../lib/reminder-room";
 import { isDeliveryChannel } from "../../lib/channels-data";
 import { LOCALES, type Locale } from "../../lib/locale";
@@ -420,6 +423,8 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
   const attrs = auth.current?.attributes;
   const destination = reminderChatOf(auth.current);
   if (!scope || !destination || attrs?.scheduledOccurrenceId) throw new Error("A linked member's chat is required to manage reminders.");
+  // A goal conversation is read on its goal's page only and ends with the goal. Other tasks report in the main chat.
+  if (destination.platform === "web" && scope.memberId) destination.channelId = webThreadId(scope.memberId);
   if (post) {
     if (destination.platform !== "slack" && destination.platform !== "teams") throw new Error("A Slack or Teams session is required.");
     destination.channelId = post.channelId;
@@ -506,15 +511,24 @@ function taskDestination(task: Task, locale: Locale, room?: ReminderRoom, creato
   return reminderDestination(channel, locale, room, creator);
 }
 
-function view(task: Task, destination = taskDestination(task, "en")) {
+/** Tells the model about a task nobody reacted to, and how to answer for the creator. */
+export function stillNeeded(nextRunAt: Date, { from }: WeeklyPace, timeZone: string) {
+  return nextRunAt >= from
+    ? "Runs once a week for now instead of on its schedule: nobody reacted to its results, and the creator did not answer whether it is still needed. Status active brings the schedule back."
+    : `Nobody reacted to its results, so the creator was asked whether it is still needed. Without an answer it runs once a week from ${describeInstant(from, timeZone)}. Status active keeps the schedule.`;
+}
+
+function view(task: Task, destination = taskDestination(task, "en"), pace?: WeeklyPace) {
   const schedule = scheduleFromColumns(task);
+  const nextRunAt = pace && schedule && task.nextRunAt ? weeklySlot(schedule, task.timeZone, task.nextRunAt, pace) : task.nextRunAt;
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,
     visibility: task.visibility, contextMode: effectiveContextMode(task), timeZone: task.timeZone, creator: task.createdBy?.name ?? null,
     aisaBudgetUsd: task.aisaBudgetMicros === null ? null : task.aisaBudgetMicros / 1_000_000,
     schedule: schedule ? scheduleToInput(schedule) : null,
-    nextRunAt: task.nextRunAt ? describeInstant(task.nextRunAt, task.timeZone) : null,
+    nextRunAt: nextRunAt ? describeInstant(nextRunAt, task.timeZone) : null,
     destination,
+    ...(pace && nextRunAt && { stillNeeded: stillNeeded(nextRunAt, pace, task.timeZone) }),
   };
 }
 
@@ -606,7 +620,8 @@ export function listScheduledTasksTool(offerTeam: boolean) {
         })) };
       }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
-      const tasks = rows.map(row => view(row)), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
+      const paces = await quietPaces(rows);
+      const tasks = rows.map(row => view(row, undefined, paces.get(row.id))), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
       return {
@@ -656,6 +671,9 @@ export const FOLLOW_UP_LIMIT_MESSAGE = "Not saved: the limit of 5 active once ta
 
 const updateDescription = (posts?: Posts) => `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. ${posts === "slack" ? "To move a Slack team task to a new top-level channel post, set slackChannel with approval. Never move to a DM or another platform." : posts === "teams" ? "To move a Teams team task to a new post in a channel or group chat, set teamsRoom with approval. Never move to a private chat or another platform." : "It cannot change the delivery channel."} contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to ${formatAisaUsd(aisaTurnLimitMicros())}/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat, Slack or Teams tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only.`;
 const updateScheduledSentence = `In a scheduled run of a personal once task without an explicit positive AIsa budget, it can only move that task to a later time, up to ${MAX_SELF_RESCHEDULES} times within 7 days after the task was created, without asking.`;
+export const updateScheduledTaskTool = (minInterval = MIN_INTERVAL_MINUTES, posts?: Posts) => ({
+  description: `${updateDescription(posts)} ${updateScheduledSentence}`, inputSchema: updateTaskSchema(minInterval, posts),
+});
 const cancelDescription = "Permanently cancel a task by an id from list_scheduled_tasks after the user's approval. Use update_scheduled_task to pause it temporarily.";
 const cancelScheduledSentence = "In a scheduled run of a personal task, it can cancel only that task, without asking.";
 
@@ -683,7 +701,8 @@ function activeOnceTasks(executor: Database, organizationId: string, userId: str
 
 /**
  * The task a scheduled run may manage: the run's own personal task created by the run's member. Team tasks, memory
- * tasks and runs of another member's task get no task tools.
+ * tasks and runs of another member's task get no task tools. A task cancelled during the run keeps its tools listed, so
+ * the prompt cache survives, and they refuse to run.
  */
 async function scheduledRunTask(auth: MemberAuth) {
   const scope = memberScope(auth);
@@ -699,7 +718,7 @@ async function scheduledRunTask(auth: MemberAuth) {
   }).then((row) => row ?? null);
   const task = occurrence?.reminder;
   if (!task || task.organizationId !== scope.orgId || task.createdByUserId !== scope.userId || task.visibility !== "personal" ||
-      task.executionMode !== "turn" || task.status === "cancelled") return null;
+      task.executionMode !== "turn") return null;
   return { task, actor: { organizationId: scope.orgId, userId: scope.userId } };
 }
 
@@ -714,7 +733,10 @@ function hasExplicitPositiveBudget(row: { aisaBudgetMicros: number | null }): bo
   return row.aisaBudgetMicros !== null && row.aisaBudgetMicros > 0;
 }
 
-/** update and cancel for the current task of a scheduled run, without approval. A run cannot create tasks. */
+/**
+ * update and cancel for the current task of a scheduled run, without approval. A run cannot create tasks. Every run gets
+ * the same two texts: anything about its own task here would keep runs from sharing the cached prompt.
+ */
 export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToolSet | null> {
   const current = await scheduledRunTask(ctx.session.auth);
   if (!current) return null;
@@ -724,11 +746,12 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
     await requireMember(auth);
     if (id !== task.id) throw new Error(notThisTask);
     const now = await scheduledRunTask(auth);
-    if (!now || now.task.id !== task.id) throw new Error("This task can no longer be changed from this run.");
+    if (!now || now.task.id !== task.id || now.task.status === "cancelled") throw new Error("This task can no longer be changed from this run.");
     return now;
   }
-  const cancel = defineTool({
-      description: `${cancelDescription} ${cancelScheduledSentence} This task's id is ${task.id}.`,
+  return {
+    cancel_scheduled_task: defineTool({
+      description: `${cancelDescription} ${cancelScheduledSentence}`,
       inputSchema: taskId,
       async execute(input, ctx) {
         const { id } = parseToolInput(taskId, input);
@@ -736,14 +759,9 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
         if (!await cancelTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, row.id, row.visibility)) throw new Error("This task can no longer be changed from this run.");
         return { ok: true, title: row.title };
       },
-  });
-  if (task.kind !== "once" || hasExplicitPositiveBudget(task) || await executedOccurrences(db, task.id) > MAX_SELF_RESCHEDULES) {
-    return { cancel_scheduled_task: cancel };
-  }
-  return {
-    cancel_scheduled_task: cancel,
+    }),
     update_scheduled_task: defineTool({
-      description: `${updateDescription()} ${updateScheduledSentence} This task's id is ${task.id}; send only its id and a once schedule.`,
+      description: `${updateDescription()} ${updateScheduledSentence} In a scheduled run send only its id and a once schedule.`,
       inputSchema: reschedule,
       async execute(input, ctx) {
         const { id, schedule } = parseToolInput(reschedule, input);
@@ -760,12 +778,12 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
           if (hasExplicitPositiveBudget(existing)) {
             throw new Error("A scheduled run cannot reschedule a task with an explicit AIsa data budget.");
           }
+          const at = onceInstant(existing);
+          if (existing.kind !== "once" || !at) throw new Error("A scheduled run can only move a one-off task.");
           if (await executedOccurrences(tx, existing.id) > MAX_SELF_RESCHEDULES) {
             throw new Error(`A follow-up can reschedule itself at most ${MAX_SELF_RESCHEDULES} times.`);
           }
           const limit = existing.createdAt.getTime() + FOLLOW_UP_WINDOW_MS;
-          const at = onceInstant(existing);
-          if (existing.kind !== "once" || !at) throw new Error("A scheduled run can only move a one-off task.");
           if (parsed.nextRunAt.getTime() <= at.getTime()) throw new Error("The new time must be later than the task's current time.");
           if (parsed.nextRunAt.getTime() > limit) {
             throw new Error(`A follow-up can move to at most 7 days after it was created (${describeInstant(new Date(limit), existing.timeZone)}).`);
@@ -801,9 +819,10 @@ export async function reminderTools(ctx: DynamicContext) {
     : `at least ${minInterval}`;
   const slack = destination.platform === "slack";
   const teams = destination.platform === "teams";
+  const goalChat = !!parseWebThreadId(attrs?.webThreadId)?.conversation;
   const posts: Posts = slack ? "slack" : teams ? "teams" : undefined;
   const newTask = newTaskSchema(minInterval, posts);
-  const updateTask = updateTaskSchema(minInterval, posts);
+  const { description: updateText, inputSchema: updateTask } = updateScheduledTaskTool(minInterval, posts);
   const cancelTargets = new Map<string, { title: string; nextRun: string | null }>();
   const updateTargets = new Map<string, {
     title: string;
@@ -820,7 +839,7 @@ export async function reminderTools(ctx: DynamicContext) {
   }>();
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues ${goalChat ? "that main chat's" : "this chat's"} context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
@@ -861,7 +880,7 @@ export async function reminderTools(ctx: DynamicContext) {
           return [
             scheduleQuestion[promptLocale](task.title),
             timingLine,
-            destinationPrefix[promptLocale] + (target ? postLabel(target, promptLocale) : reminderDestination(destination.platform, promptLocale, currentRoom)),
+            destinationPrefix[promptLocale] + (target ? postLabel(target, promptLocale) : goalChat ? reminderCopy[promptLocale].mainWeb : reminderDestination(destination.platform, promptLocale, currentRoom)),
             task.instruction,
             ...(task.aisaBudgetMicros !== null && turnQuote ? [quotePromptLine[promptLocale](turnQuote)] : []),
             ...(task.aisaBudgetMicros !== null ? [budgetPromptLine[promptLocale](task.aisaBudgetMicros)] : []),
@@ -914,12 +933,12 @@ export async function reminderTools(ctx: DynamicContext) {
         const saved = await lookup(actor, created.id);
         const note = ctx.approval && (input.kind !== "interval" || input.at)
           ? movedNote(task.schedule, timeZone, reviewedAt, created.nextRunAt) : undefined;
-        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : taskDestination(saved, "en", currentRoom)), ...(note && { note }) };
+        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : goalChat ? reminderCopy.en.mainWeb : taskDestination(saved, "en", currentRoom)), ...(note && { note }) };
       },
     }),
     list_scheduled_tasks: listScheduledTasksTool(Boolean(canRunNow) && !ctx.session.parent),
     update_scheduled_task: defineTool({
-      description: `${updateDescription(posts)} ${updateScheduledSentence}`,
+      description: updateText,
       inputSchema: updateTask,
       approval: {
         async request({ callId, toolInput, session }) {

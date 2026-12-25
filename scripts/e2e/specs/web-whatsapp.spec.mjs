@@ -223,11 +223,11 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.ok(prompts.every((prompt) => prompt.includes("Run the mock scheduled task.")));
     t.assert.ok(modelRequests.every((request) => request.tools.every((tool) => !tool.name.startsWith("aisa_"))));
     t.assert.equal(delayedReplyAttempts, 2);
-    // The refused write left "Stock reminder" unfinished, so its message links to the run.
+    // The refused write left "Stock reminder" unfinished, so its message asks for a reply and links to the run.
     const texts = outbound.filter((input) => input.type === "text")
-      .map((input) => [input.to, input.text.body.replace(/\n\nVer esta execução: http\S+\/reminders\/\S+$/, " + run link")]);
+      .map((input) => [input.to, input.text.body.replace(/\n\nResponda aqui para continuá-la\. Ver esta execução: http\S+\/reminders\/\S+$/, " + continue hint")]);
     t.assert.deepEqual(texts.sort(), [
-      [sender, "Delayed rejection"], [sender, "Immediate rejection"], [sender, "Stock reminder + run link"],
+      [sender, "Delayed rejection"], [sender, "Immediate rejection"], [sender, "Stock reminder + continue hint"],
     ]);
     t.assert.deepEqual(outbound.filter((input) => input.type === "template").map(({ to, template }) => ({ to, template })), [
       "Immediate rejection", "Delayed rejection",

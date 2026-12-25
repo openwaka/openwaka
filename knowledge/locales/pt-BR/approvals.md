@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: 29c3e66dbcba
+source: fe996ef38a98
 ---
 
 ## O que faz
@@ -15,7 +15,7 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
 - Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
-- No piloto, um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
+- Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Agendar automações, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 automações únicas ativas.
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar uma automação em definitivo, executar agora ou enviar novamente um resultado salvo.
@@ -33,7 +33,7 @@ Só quem criou a automação pode escolher **Continuar** por mais um período co
 
 ## Disponibilidade e pré-requisitos
 
-Só quem pediu decide. Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
+Só quem pediu decide. Qualquer admin pode decidir sobre uma [habilidade enviada](skill-submissions.md). Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
 
 - Na web, os botões sob a resposta travam após a escolha ou nova mensagem e voltam ao reconectar se pendentes. Cartões de [comentários do Google](google-comments.md) continuam abertos e só aceitam clique.
 - O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista.
@@ -43,6 +43,8 @@ Só quem pediu decide. Use o botão ou digite o texto exato ou o número da opç
 ## Como usar
 
 No chat original, “Pode enviar” pode aprovar a ação uma vez. “Sim, mas às 15h” gera novo cartão. Perguntas, hesitação, recusa ou mudança de assunto não aprovam. Use o cartão para ações no navegador, mais tempo, aprovação automática e novos orçamentos.
+
+Diga “quero aprovar antes” para receber um cartão em uma ação de app conectado que rodaria direto.
 
 No Slack, colegas não aprovam por você. Em threads acompanhadas, peça ajustes sem @Waka. Para aprovar, clique ou mencione só @Waka. Respostas sem menção, mensagens a colegas, `!stop` e `!mute` não aprovam.
 

@@ -2,6 +2,7 @@ import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
 import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
+import { goalPlan, type GoalPlan } from "./goal-plan";
 import type { Locale } from "./locale";
 
 /**
@@ -78,6 +79,10 @@ export function browserMarker(sessionId: string) {
   return `\n\n<!--waka-browser:${encodeURIComponent(sessionId)}-->`;
 }
 
+/** Opens the card that starts a goal. The page reads the plan from the card's own lines (goalPlan). */
+export const goalPlanMarker = (card: string) => `<!--waka-goal:${card}-->`;
+const GOAL_PLAN = /<!--waka-goal:[\w-]+\.([\w-]+)--> *\n/;
+
 /** Opens the message that holds a skill waiting for this admin. The page shows the live draft in its place. */
 export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
 export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
@@ -95,8 +100,8 @@ export function canRestoreDraft(text: string, attachments: number, skipped: numb
 }
 
 /** A 409 can precede delivery consumption. Never retry an uncertain transport outcome. */
-export async function stopWebSend(messageId: string, isCurrent: () => boolean, send = fetch) {
-  const url = `/eve/v1/web?messageId=${encodeURIComponent(messageId)}`;
+export async function stopWebSend(messageId: string, isCurrent: () => boolean, send = fetch, conversation?: string) {
+  const url = `/eve/v1/web?${new URLSearchParams({ messageId, ...(conversation && { conversation }) })}`;
   for (const delay of [0, 150, 300, 500, 750, 1000]) {
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
     if (!isCurrent()) return false;
@@ -221,6 +226,8 @@ export type ChatPromptOption = {
   always?: { alwaysApprove: string };
   budget?: { budgetInteraction: string; budgetMicros: string };
   batch?: { interactionId: string; selection: string; preview: string };
+  /** The credit cap on a goal's plan card when the person changed it. */
+  goalCap?: string;
   /** Visual emphasis for known confirmation pairs or recommended choices. */
   tone: ChatPromptOptionTone;
 };
@@ -234,6 +241,8 @@ export type ChatPromptParts = {
   options: ChatPromptOption[];
   /** The option a message already chose on a scheduled card. */
   settledLabel?: string;
+  /** What the card starts, when it starts a goal. */
+  goal?: GoalPlan;
   /** Set on the card of a request in a file comment. Only a click answers it. */
   comment?: "waiting" | "closed";
 };
@@ -368,12 +377,15 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;
+  const goalMarker = GOAL_PLAN.exec(body);
+  const plan = goalMarker && goalMarker[1] === interactionId && isConfirmationPair(labels) && goalPlan(body.slice(goalMarker.index + goalMarker[0].length));
   if (budget || always || comment || interactionId?.startsWith("run-") || isConfirmationPair(labels)) {
     return {
       kind: "approval",
       ...(settledLabel && { settledLabel }),
       ...(comment && { comment }),
-      body: budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
+      ...(plan && { goal: plan }),
+      body: goalMarker ? body.replace(goalMarker[0], "") : budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
       options: items.map((item, i) => ({
         index: item.index,
         label: item.label,
@@ -440,7 +452,33 @@ export type ResolvedMessagePrompt = {
   selectedLabel: string | null;
   /** Still open, but the page cannot send an answer until the current reply ends. */
   paused?: boolean;
+  /** Shows what it asks and nothing to decide it with. */
+  readOnly?: boolean;
+  /** The name of whoever decides it, if not the reader. */
+  owner?: string;
 };
+
+/** The request that words written under a prompt answer, as the server names it. A batch card carries it only in its own marker. */
+export function promptInteraction({ body, options }: ChatPromptParts) {
+  const batch = webBatchCard(body)?.id;
+  return options[0]?.answer?.interactionId ?? batch?.slice(batch.indexOf(".") + 1);
+}
+
+/** Anyone in a goal's conversation may answer what one of its checks asks. Approvals, and what Waka asks its owner in their own turn, are the owner's. */
+export const asksEveryone = ({ id, text }: { id: string; text: string }) =>
+  id.startsWith(webReplyPrefix("")) && parseChatPromptOptions(text)?.kind === "choice";
+
+/** `aside`: written by a colleague who cannot answer what is open, so it leaves that as it is. */
+type PromptMessage = { role: string; text: string; aside?: boolean };
+
+/** Finds what colleagues wrote under something that is not theirs to answer. */
+export function withAsides<T extends { id: string; text: string; colleague: boolean }>(messages: readonly T[]): (T & { aside: boolean })[] {
+  let before: T | undefined;
+  return messages.map((message) => {
+    if (!message.colleague) before = message;
+    return { ...message, aside: message.colleague && !(before && asksEveryone(before)) };
+  });
+}
 
 /** A result or card that Waka posts in the chat without being asked there. */
 const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skillReviewId(text) !== undefined;
@@ -449,13 +487,13 @@ const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skill
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own
  * does not move the conversation on, nor does a click on a scheduled run's or a comment's card with the reply to it.
  */
-export function conversationEnd(messages: readonly { role: string; text: string }[]) {
+export function conversationEnd(messages: readonly PromptMessage[]) {
   const answersOwnCard = (at: number) => {
     const click = messages[at]?.role === "user" ? parseClickMessage(messages[at].text) : null;
     return click !== null && (click.interactionId.startsWith("run-") || messages.some(({ role, text }) => role === "assistant" &&
       /<!--waka-comment-(?:card|waiting):/.test(text) && encodeURIComponent(readPromptAnswers(text)[0] ?? "") === click.interactionId));
   };
-  return messages.findLastIndex((message, at) => !(message.role === "assistant"
+  return messages.findLastIndex((message, at) => !message.aside && !(message.role === "assistant"
     ? arrivesOnItsOwn(message.text) || answersOwnCard(at - 1) : answersOwnCard(at)));
 }
 
@@ -465,11 +503,11 @@ export function conversationEnd(messages: readonly { role: string; text: string 
  * comment's card wait for their own answer, so they stay open under later messages.
  * Binary approval cards remain rendered in their settled state even after history refresh or page reload
  * (inferring the outcome from the following user reply) so they never collapse back into a raw numbered list;
- * a choice someone clicked keeps its buttons too. Typed choices and batch approvals keep session-only locking while
- * older loaded history stays markdown.
+ * a choice someone clicked keeps its buttons too. Typed choices keep session-only locking while older loaded history
+ * stays markdown.
  */
 export function resolveChatMessagePrompt(input: {
-  messages: readonly { id: string; role: string; text: string }[];
+  messages: readonly (PromptMessage & { id: string })[];
   index: number;
   busy: boolean;
   waiting: boolean;
@@ -484,7 +522,7 @@ export function resolveChatMessagePrompt(input: {
 
   const record = promptHistory[message.id];
   const later = messages.slice(index + 1);
-  const card = prompt.options[0]?.answer?.interactionId;
+  const card = promptInteraction(prompt);
   // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
     .findLast((click) => click?.interactionId === encodeURIComponent(card));
@@ -495,10 +533,10 @@ export function resolveChatMessagePrompt(input: {
   if (!isAwaiting && !record && !paused && !prompt.comment) {
     // Keep settled approval cards and clicked choices rendered after history refresh / reload, but never flash a
     // settled card on the last message while it is still streaming or waiting.
-    if (!later.length || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
+    if (!later.length || (prompt.kind !== "approval" && !clicked)) return null;
   }
 
-  const next = later.find((candidate) => candidate.role === "user" || !arrivesOnItsOwn(candidate.text));
+  const next = later.find((candidate) => !candidate.aside && (candidate.role === "user" || !arrivesOnItsOwn(candidate.text)));
   const inferredSelected = isOpen || record?.selectedLabel ? null
     : prompt.settledLabel ? prompt.settledLabel
     : clicked ? clicked.label

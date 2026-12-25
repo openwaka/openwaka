@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
-source: 29c3e66dbcba
+source: fe996ef38a98
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
 - Änderungen an Tool-Rechten im Chat, Kontonamen, Zugriff und [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams sowie dem Trennen von Konten.
 - [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
-- Im Pilotprojekt Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
+- Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
 - Neuen Automatisierungen außer persönlichen einmaligen für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven.
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
 - Endgültigem Abbruch oder Sofortstart einer Automatisierung und erneutem Senden eines gespeicherten Ergebnisses.
@@ -33,7 +33,7 @@ Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nur wer anfragt, entscheidet. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben.
+Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) entscheidet jeder Admin. Klicken oder genaue Beschriftung bzw. Nummer der passenden Karte eingeben.
 
 - Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
 - WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
@@ -43,6 +43,8 @@ Nur wer anfragt, entscheidet. Klicken oder genaue Beschriftung bzw. Nummer der p
 ## Verwendung
 
 Für eine Aktion im selben Chat kann „Ja, so abschicken“ einmal gelten. „Ja, aber um 15 Uhr“ führt zu einer neuen Karte. Fragen, Zögern, Ablehnung und Themenwechsel geben nichts frei. Für Browserschritte, mehr Zeit, Auto und neue Budgets die Karte nutzen.
+
+Sagen Sie „Ich möchte das erst freigeben“, zeigt Waka auch für Aktionen verbundener Apps eine Karte, die sonst direkt laufen.
 
 In Slack-Threads können Kollegen nicht für Sie zustimmen. Änderungen gehen in verfolgten Threads ohne @Waka. Zum Freigeben klicken oder nur @Waka erwähnen. Antworten an andere, `!stop` und `!mute` gelten nie.
 

@@ -1,16 +1,22 @@
+import { randomUUID } from "node:crypto";
 import {
-  billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, readCreditUsd, startGoal, type GoalActor,
+  billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, readCreditUsd, scheduleGoalCheck, startGoal, visibleGoals, webConversationThreadId, webThreadId, type GoalActor,
 } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
+import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { creditsToMicros } from "../../lib/billing-model";
-import { isSlackGoalsEnabled } from "../../lib/feature-flags";
+import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags";
+import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "../../lib/goal-plan";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
-import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, postGoalReply } from "../lib/goals";
+import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
-import { parseToolInput } from "../lib/tool-support";
+import { sessionIdentity } from "../lib/identity";
+import { parseToolInput, type MemberAuth } from "../lib/tool-support";
+import { webGoalRoom } from "../lib/web-conversation";
 
 const text = z.string().trim().min(1);
 const capCredits = z.number().int().positive().describe("Total for all checks. One check often costs 300 credits or more, because it rereads this conversation. Suggest enough for the checks you plan, and say so when the person’s number covers only a few.");
@@ -23,10 +29,11 @@ const note = text.max(500);
 const progress = note.describe("Where the goal stands, in one or two plain sentences for the person, such as 7 of 10 interviews booked. This conversation already keeps your notes and sources.");
 const waitingFor = note.describe("Only what the person must decide or do before you can continue. Leave it out while you wait for a reply from someone else, a date or your next check.");
 const result = text.max(3000).describe("The complete answer the person asked for, or a link to it. This is the message they get, so do not just say it is done.");
+const visibility = z.enum(["personal", "org"]).optional().describe("Web and Teams starts only. Default personal. Use org only if asked to let the whole team read the goal: its conversation, files and result.");
 const actionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("read") }),
+  z.object({ action: z.literal("read"), service: text.optional() }),
   z.object({ action: z.enum(["pause", "resume", "stop"]) }),
-  z.object({ action: z.literal("start"), title, doneWhen, plan: startPlan, capCredits,
+  z.object({ action: z.literal("start"), title, doneWhen, plan: startPlan, capCredits, visibility,
     connectionIds: z.array(text).optional() }),
   z.object({ action: z.literal("cap"), capCredits }),
   z.object({ action: z.literal("check"), at: z.iso.datetime({ offset: true }) }),
@@ -38,12 +45,22 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("finish"), result, plan: updatedPlan.optional() }),
 ]);
 
-const copy = {
-  en: ["Start this goal?", "Done when", "Plan", "Credit cap", "I’ll act with your own accounts.", "Billing is off. No cap applies.", "Change the credit cap?"],
-  zh: ["开始这个目标？", "完成条件", "计划", "积分上限", "我会使用你自己的账号执行。", "未开启计费，不设积分上限。", "修改积分上限？"],
-  "pt-BR": ["Iniciar esta meta?", "Conclusão", "Plano", "Limite de créditos", "Vou usar suas próprias contas.", "A cobrança está desativada. Não há limite.", "Alterar o limite de créditos?"],
-  de: ["Ziel starten?", "Erreicht, wenn", "Plan", "Kreditlimit", "Ich nutze deine eigenen Konten.", "Abrechnung deaktiviert. Es gilt kein Limit.", "Kreditlimit ändern?"],
-};
+/** Also a Teams chat, which starts and reads web goals and leaves the rest to their pages. */
+const inMainChat = (actor: GoalActor) => actor.app === "web" && actor.threadId === webThreadId(actor.memberId);
+const goalPath = (actor: GoalActor, id: string) => actor.postTo ? goalUrl(actor.organizationId, id) : `/goals/${id}`;
+
+async function unfinished(actor: GoalActor) {
+  const room = goalRoom(actor.postTo);
+  return (await listOwnGoals(actor)).filter(row => ["active", "paused"].includes(row.status) && (!room || goalRoom(row.board?.postTo) === room))
+    .map(({ id, title, status, board }) => ({ title, status, path: goalPath(actor, id),
+      ...(actor.postTo && { progress: board?.progress, waitingFor: board?.approval ?? board?.waitingFor }) }));
+}
+
+async function availableAccounts(actor: GoalActor, service: string) {
+  const accounts = await listConnectionAccounts(actor.organizationId, service, actor.userId);
+  return accounts.filter(a => a.status === "active" && (a.scope === "team" ? !actor.personalAccountsOnly : a.isOwner))
+    .map(a => ({ connectionId: a.id, scope: a.scope, ...(a.scope === "team" || (actor.app === "web" ? !goalRoom(actor.postTo) : actor.threadId.startsWith("D")) ? { label: a.label } : {}) }));
+}
 
 const addAccount = {
   en: "Allow this account for this goal only?",
@@ -62,15 +79,26 @@ async function selectedAccount(actor: GoalActor, id: string) {
 
 async function review(actor: GoalActor, raw: unknown) {
   const input = parseToolInput(actionSchema, raw);
+  if (inMainChat(actor) && input.action !== "start") return null;
+  if (input.action === "start") {
+    if (actor.app === "web" && !await isWebGoalsEnabled(actor.organizationId)) throw new Error("New web goals are disabled.");
+    // Only the goal page can answer, pause or stop a goal.
+    if (actor.postTo && !teamsSignInSettings() && isTeamsPlaceholderEmail((await db.query.user.findFirst({
+      where: { id: actor.userId }, columns: { email: true },
+    }))?.email)) throw new Error("This person has no web login and could not open the goal page to answer or stop a goal. Offer a scheduled task instead.");
+    if (actor.app === "slack" && input.visibility) throw new Error("Slack goals use the visibility of their thread.");
+  }
   if (input.action === "watch") return (await planWatch(actor, input)).review;
   if (input.action !== "start" && input.action !== "cap" && input.action !== "authorize") return null;
-  const existing = (await listGoals(actor)).find(row => ["active", "paused"].includes(row.status));
+  const rows = await listGoals(actor);
+  if (input.action === "start" && actor.app === "web" && rows.length) throw new Error("Start a new conversation for another goal.");
+  const existing = rows.find(row => ["active", "paused"].includes(row.status));
   if (input.action === "authorize") {
     if (!existing || existing.status !== "active" || existing.createdByUserId !== actor.userId) throw new Error("Only the creator can add an account.");
     const account = await selectedAccount(actor, input.connectionId);
     const grant = connectorFingerprint(null, account);
     const locale = await goalCardLocale(actor.userId, existing.title);
-    const prompt = [addAccount[locale], ...channelNotice(actor, locale), existing.title, account.provider + " · " + account.label].join("\n");
+    const prompt = [addAccount[locale], ...await channelNotice(actor, locale, existing.board?.postTo), existing.title, account.provider + " · " + account.label].join("\n");
     return { actor, prompt, grant, pin: JSON.stringify([actor, existing.id, grant, prompt]) };
   }
   if (actor.wakeId) throw new Error("Only a person can authorize a goal or cap.");
@@ -80,13 +108,15 @@ async function review(actor: GoalActor, raw: unknown) {
   })))) throw new Error("Only the creator or a team admin can change the cap.");
   const locale = await goalCardLocale(actor.userId,
     ...(input.action === "start" ? [input.title, input.doneWhen, ...input.plan] : [existing!.title]));
-  const [start, done, steps, cap, notice, off, change] = copy[locale];
+  const [start, done, steps, cap, notice, off, change] = goalCardCopy[locale];
   const capMicros = creditsToMicros(input.capCredits, readCreditUsd());
   const grants: string[] = [];
   const lines = [input.action === "start" ? start : change, input.action === "start" ? input.title : existing!.title,
     billingEnabled() ? cap + " · " + input.capCredits : off];
   if (input.action === "start") {
-    lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`), notice, ...channelNotice(actor, locale));
+    lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
+      actor.app === "web" ? goalAccountsNotice[locale] : notice, ...await channelNotice(actor, locale));
+    if (input.visibility === "org") lines.push(goalSharedNotice[locale]);
     for (const id of input.connectionIds ?? []) {
       const account = await selectedAccount(actor, id);
       grants.push(connectorFingerprint(null, account));
@@ -99,27 +129,55 @@ async function review(actor: GoalActor, raw: unknown) {
     pin: JSON.stringify([actor, existing?.id, input, capMicros, grants, prompt]) };
 }
 
+/** A colleague's turn reads the goal and brings its next check forward. Null for every other speaker. */
+async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
+  if (!current?.attributes.webParticipant) return null;
+  const input = parseToolInput(actionSchema, raw), { orgId, userId, memberId } = sessionIdentity({ current });
+  if (input.action !== "read" && input.action !== "check") throw new Error("Only the goal's owner can do this. A colleague can use read, and check to bring the next check forward.");
+  const room = await webGoalRoom({ orgId, userId, memberId }, String(current.attributes.webThreadId));
+  if (!room?.participant || !userId || !memberId) throw new Error("This person is no longer in the goal.");
+  return { input, id: room.id, actor: { organizationId: orgId, userId, memberId } };
+}
+
 // Providers expect a top-level object. Validate each action's required fields
 // with the same discriminated schema at approval and execution.
 export const goal = defineTool({
-  description: "Manage this Slack thread’s long-running goal. Read before starting. Agree on what done means, a plan, accounts and total credits. Use accounts to select connectionIds for start. Request authorize for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. After each step update progress and choose a next check. Ask before the first outbound email or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish with the complete result. People also pause, resume, stop and change the cap on the Goals page, which this conversation does not show. Trust the status returned here over earlier messages, and never pause or resume to undo a change you did not make.",
+  description: "Manage a long-running goal in this conversation. Main web chat and Microsoft Teams allow only read and start. Read lists unfinished goals there, and people do the rest on the goal page at its path. After starting there, reply in one line with a Markdown link to the returned path. Read before starting. Settle what done means, a plan, accounts and total credits. Start shows them on a card for approval, so call it instead of writing the plan in chat. To select connectionIds for start, use read with service there and accounts elsewhere. Request authorize for a new account. Watch matching events by sourceId, connectionId + triggerId, slackChannel or webhook name. A new watch replaces the filter on that source. After each step update progress and choose a next check. Ask before the first outbound email or a major plan change. Report only results, problems or decisions. Slow down after unanswered updates. Finish with the complete result. People also pause, resume, stop and change the cap on the Goals page, which this conversation does not show. Trust the status returned here over earlier messages, and never pause or resume to undo a change you did not make.",
   inputSchema: z.object({
     ...watchInput.partial().shape,
     action: z.enum(["read", "start", "accounts", "authorize", "watch", "unwatch", "check", "update", "finish", "pause", "resume", "stop", "cap"]),
-    title: title.optional(), doneWhen: doneWhen.optional(), capCredits: capCredits.optional(),
+    visibility, title: title.optional(), doneWhen: doneWhen.optional(), capCredits: capCredits.optional(),
     plan: z.union([startPlan, updatedPlan]).optional().describe("Start with step names. For update and finish, send every step with its done flag. When finishing, drop steps that were not needed."),
     connectionIds: z.array(text).optional(), service: text.optional(), at: z.iso.datetime({ offset: true }).optional(),
     progress: progress.optional(), waitingFor: waitingFor.optional(), result: result.optional(),
   }),
   approval: reviewedApproval("goal-target", async (raw, { session }) => {
+    if (await colleagueRoom(session.auth, raw)) return null;
     const actor = await goalActor(session.auth);
-    if (!actor) throw new Error("A verified internal Slack thread is required.");
+    if (!actor) throw new Error("A verified web chat, Teams chat or internal Slack thread is required.");
     return review(actor, raw);
+  }, ({ goalCap: chosen }, input) => {
+    // The web plan card lets the person change the cap. They approve the plan with the number they see.
+    if (chosen === undefined) return;
+    return billingEnabled() && (input as { action?: unknown }).action === "start" && goalCap(String(chosen)) ? String(chosen) : null;
   }),
   async execute(raw, ctx) {
+    const colleague = ctx.session.parent ? null : await colleagueRoom(ctx.session.auth, raw);
+    if (colleague) {
+      const { input, id, actor } = colleague;
+      if (input.action === "check") await scheduleGoalCheck(actor.organizationId, id, new Date(input.at));
+      const [goal] = await visibleGoals(actor, id);
+      return goalView(goal.row);
+    }
     const actor = await goalActor(ctx.session.auth);
-    if (!actor || ctx.session.parent) throw new Error("A verified internal Slack thread is required.");
+    if (!actor || ctx.session.parent) throw new Error("A verified web chat, Teams chat or internal Slack thread is required.");
     const input = parseToolInput(actionSchema, raw);
+    const main = inMainChat(actor);
+    if (main && input.action !== "start") {
+      const goals = await unfinished(actor);
+      if (input.action === "read") return { goals, ...(input.service && { accounts: await availableAccounts(actor, input.service) }) };
+      return { error: "Open the goal page to do this.", goals };
+    }
     const rows = await listGoals(actor);
     const current = rows.find(row => ["active", "paused"].includes(row.status));
     if (input.action === "read") {
@@ -132,11 +190,7 @@ export const goal = defineTool({
       if (plan.review) (await claimReview("goal-target", actor, ctx))(plan.review.pin);
       return plan.save();
     }
-    if (input.action === "accounts") {
-      const accounts = await listConnectionAccounts(actor.organizationId, input.service, actor.userId);
-      return accounts.filter(a => a.status === "active" && (a.scope === "team" ? !actor.personalAccountsOnly : a.isOwner))
-        .map(a => ({ connectionId: a.id, scope: a.scope, ...(a.scope === "team" || actor.threadId.startsWith("D") ? { label: a.label } : {}) }));
-    }
+    if (input.action === "accounts") return availableAccounts(actor, input.service);
     if (input.action === "authorize") {
       const approved = await claimReview("goal-target", actor, ctx);
       const reviewed = await review(actor, input);
@@ -150,12 +204,16 @@ export const goal = defineTool({
       const approved = await claimReview("goal-target", actor, ctx);
       const reviewed = await review(actor, input);
       if (!reviewed || !("capMicros" in reviewed) || !reviewed.capMicros) throw new Error("Request fresh approval.");
-      approved(reviewed.pin);
-      const { grants, capMicros } = reviewed;
+      const chosen = goalCap(approved(reviewed.pin, input.action === "start") ?? "");
+      const { grants } = reviewed;
+      const capMicros = chosen ? BigInt(creditsToMicros(chosen, readCreditUsd())) : reviewed.capMicros;
       if (input.action === "start") {
-        const row = await startGoal(actor, {
-          title: input.title, instruction: input.doneWhen, plan: input.plan, capMicros,
+        const place = main ? { ...actor, threadId: webConversationThreadId(actor.memberId, "goal-" + randomUUID()) } : actor;
+        const row = await startGoal(place, {
+          title: input.title, instruction: input.doneWhen, plan: input.plan, capMicros, visibility: input.visibility,
+          transferGrants: main ? grants : undefined,
         });
+        if (main) return { ...await goalView(row), path: goalPath(actor, row.id) };
         if (grants.length) goalAccounts.update(() => ({ id: row.id, grants }));
         return goalView(row);
       }
@@ -165,13 +223,30 @@ export const goal = defineTool({
     if (input.action === "unwatch") return stopWatch(actor, current.id, input.sourceId);
     const changed = await changeGoal(actor, current.id,
       input.action === "check" ? { action: "check", at: new Date(input.at) } : input);
-    if (input.action === "finish" && actor.wakeId) await postGoalReply(actor, input.result);
+    if (input.action === "finish" && actor.wakeId) {
+      // An ID of its own: the check's reply, with its files, can still follow under the check's ID.
+      await postGoalReply(actor, input.result, `${ctx.session.auth.current?.attributes.scheduledSegmentId}:result`);
+    }
+    // A check ends as soon as its goal pauses, before it could reply.
+    if (input.action === "pause" && actor.wakeId) await postGoalPaused(current.id, "asked");
+    if (actor.app === "web") {
+      if (changed.startedWaiting) await notifyWebGoal(current.id, "waiting");
+      if (input.action === "finish") await notifyWebGoal(current.id, "finished");
+    }
     return goalView(changed);
   },
 });
 
 export default defineDynamic(async ctx => {
-  if (ctx.session.parent || ctx.session.auth.current?.authenticator !== "waka-slack") return null;
+  if (ctx.session.parent) return null;
+  if (ctx.session.auth.current?.authenticator === "waka-web") {
+    // Keep the same tool definition for both speakers. Its execution checks who asks.
+    if (ctx.session.auth.current.attributes.webAudience) return { goal };
+    const actor = await goalActor(ctx.session.auth);
+    return actor && (actor.wakeId || await isWebGoalsEnabled(actor.organizationId) ||
+      (!inMainChat(actor) && (await listGoals(actor)).some(row => ["active", "paused"].includes(row.status)))) ? { goal } : null;
+  }
   const actor = await goalActor(ctx.session.auth, await turnChatAudience(ctx));
-  return actor && (actor.wakeId || await isSlackGoalsEnabled(actor.organizationId)) ? { goal } : null;
+  if (!actor) return null;
+  return actor.wakeId || await (actor.app === "web" ? isWebGoalsEnabled : isSlackGoalsEnabled)(actor.organizationId) ? { goal } : null;
 });

@@ -44,6 +44,7 @@ function item(input: Partial<ReminderItem> & { id: string }): ReminderItem {
     createdAt: "",
     contextMode: "conversation",
     aisaBudgetMicros: null,
+    weeklyFrom: null,
     simulationHistory: [],
     ...input,
   };
@@ -60,7 +61,7 @@ function event(input: Partial<Omit<EventItem, "source">> & { id: string; source?
     visibility: "org", status: "active", createdAt: "", lastRunAt: null, lastRun: null, lastError: null, canManage: true,
     ...input,
     source: {
-      id: "source", name: "Store", kind: "webhook", appTriggerId: null, connectionId: null, missingSubscription: false,
+      id: "source", name: "Store", kind: "webhook", appTriggerId: null, appTriggerConfig: null, lastCheckAt: null, connectionId: null, missingSubscription: false,
       lastEventAt: null, lastError: null, slackChannelId: null, canManage: true, ...input.source,
     },
   };
@@ -121,6 +122,15 @@ describe("one list of schedules and events", () => {
     assert.deepEqual(state({ connectionId: "c", lastError: "Access has changed." }), { problem: "eventAppAccess" });
     assert.deepEqual(state({ connectionId: "c", lastError: "Could not pause." }), { problem: "eventAppPauseFailed" });
     assert.deepEqual(state({ kind: "webhook", lastError: "Ignored" }), {});
+  });
+
+  it("says why a watched page could not be read, never that an account is missing", () => {
+    const state = (lastError: string | null) => sourceState(event({ id: "a", source: {
+      kind: "app", appTriggerId: "web.page_changed", appTriggerConfig: { url: "https://example.test/pricing", everyMinutes: 60 }, lastError } }).source);
+    assert.deepEqual(state(null), {});
+    assert.deepEqual(state("Sign-in required or access blocked (HTTP 403)."), { problem: "eventPageLogin" });
+    assert.deepEqual(state("The page timed out."), { problem: "eventPageTimeout" });
+    assert.deepEqual(state("Page not found (HTTP 404)."), { problem: "eventReadFailed" });
   });
 });
 
@@ -217,6 +227,14 @@ describe("calendar week", () => {
         [6, 540, "upcoming", null],
       ],
     );
+  });
+
+  it("shows only the runs a task that nobody reads will really make", () => {
+    const start = weekStartOf(now, SH);
+    // Asked about, and once a week from Friday 10:00 on. Thursday, Friday and the Thursday after that are left.
+    const task = item({ id: "daily", weeklyFrom: "2026-11-06T02:00:00Z", nextRunAt: "2026-11-05T01:00:00Z" });
+    assert.deepEqual(weekEntries([task], start, SH, now).map(entry => entry.day), [3, 4]);
+    assert.deepEqual(weekEntries([task], shiftWeek(start, 1, SH), SH, now).map(entry => entry.day), [4]);
   });
 
   it("collapses an interval task into one cell a day, and skips paused tasks' future", () => {

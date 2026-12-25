@@ -6,6 +6,7 @@
   "ScheduledTasks": {
     "firstRun": "首次运行 {time}",
     "privateWeb": "Waka 网页私聊",
+    "mainWeb": "Waka 网页主聊天",
     "privateChat": "与 Waka 的 {app} 私聊",
     "thread": "原消息串",
     "current": "本消息串",
@@ -761,7 +762,7 @@
         },
         {
           "q": "Waka 能处理哪些文件？",
-          "a": "在 WhatsApp、Telegram 或 Slack 里，可以把图片、PDF 和其他文件发给 Waka。网页聊天每条消息最多可附 10 个文件，每个不超过 25 MB。需要转写语音时，请在聊天应用里直接发语音消息。"
+          "a": "在 WhatsApp、Telegram 或 Slack 里，可以把图片、PDF 和其他文件发给 Waka。网页聊天每条消息最多可附 10 个文件，每个不超过 100 MB。需要转写语音时，请在聊天应用里直接发语音消息。"
         },
         {
           "q": "Waka 能连哪些服务？",

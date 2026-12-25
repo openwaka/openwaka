@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 86727bb7d34d
+source: 1f3883793093
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Jedes verbundene Konto gehört zu Ihrem Team. Nutzen können es:
 
 - **Nur ich** (privat). Jedes Mitglied kann eines hinzufügen. Niemand sonst kann es sehen, auch Admins nicht.
 - **Ausgewählte Personen** (geteilt). Der Inhaber wählt bis zu 50 Personen. Andere, auch Admins, sehen das Konto nicht. Ein Entzug gilt sofort.
-- **Ganzes Team** (Teamkonto). Alle Mitglieder und Team-Automatisierungen können es nutzen. Admins können eines hinzufügen, und jedes Mitglied kann sein eigenes Konto in eines umwandeln.
+- **Ganzes Team** (Teamkonto). Alle Mitglieder und Team-Automatisierungen können es nutzen. Jedes Mitglied kann eines hinzufügen oder sein eigenes Konto in eines umwandeln.
 
 Inhaber verwalten Zugriff, Namen, Anmeldung und Tool-Rechte privater und geteilter Konten. Teamkonten verwalten Admins und bis zur erneuten Verbindung durch einen Admin auch die Person, die sie hinzugefügt hat. Tool-Rechte bleiben bei Zugriffsänderungen erhalten.
 
@@ -45,7 +45,7 @@ Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben od
 - In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Das gilt auch für Automatisierungen dort. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
-- **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung. **Auto** erlaubt Einzelaktionen, auch geplante. Mehrfachversand und erster persönlicher Zugriff im Slack-Thread brauchen Freigabe.
+- **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung. **Auto** erlaubt Einzelaktionen, auch geplante. Mehrfachversand, erster persönlicher Zugriff im Slack-Thread und Aktionen, die Sie [erst freigeben](approvals.md) möchten, brauchen Freigabe.
 - Bitten Sie Waka im internen Chat (Teams nur privat), Erstattungen im Teamshop zu sperren. Nur Kontoverwalter können Änderungen bestätigen.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.
 

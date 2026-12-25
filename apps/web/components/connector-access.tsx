@@ -117,8 +117,13 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
   );
 }
 
-export function TeammatePicker({ organizationId, saved, selected, disabled, onChange, docCreatorId }: {
+export function TeammatePicker({ organizationId, saved, selected, disabled, onChange, docCreatorId, max = MAX_TEAMMATES, hint = "connectorAccessShareHint", autoFocus }: {
   docCreatorId?: string | null;
+  max?: number;
+  /** What the picked teammates can do, under the list. */
+  hint?: TranslationKey;
+  /** In a dialog of its own the search is where one begins, once the list is there. */
+  autoFocus?: boolean;
   organizationId: string | null;
   saved: string[];
   selected: string[];
@@ -158,16 +163,16 @@ export function TeammatePicker({ organizationId, saved, selected, disabled, onCh
   return (
     <div className="w-full space-y-3">
       <div className="flex items-center gap-3">
-        <Input type="search" className="min-w-0 flex-1" placeholder={t("connectorShareSearch")} aria-label={t("connectorShareSearch")}
+        <Input type="search" autoFocus={autoFocus} className="min-w-0 flex-1" placeholder={t("connectorShareSearch")} aria-label={t("connectorShareSearch")}
           value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-        {!forDoc && <span role="status" className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("connectorShareSelected", { count: selected.length, max: MAX_TEAMMATES })}</span>}
+        {!forDoc && <span role="status" className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("connectorShareSelected", { count: selected.length, max })}</span>}
       </div>
       <ul aria-label={t("connectorAccessTeammates")} className={`divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card ${forDoc ? "max-h-[172px]" : "max-h-[286px]"}`}>
         {people.length === 0 ? <li className="p-6 text-center text-sm text-muted-foreground">{t("connectorShareEmpty")}</li> : null}
         {people.map(({ id, userId, user }) => {
           const checked = selected.includes(id);
-          const rowDisabled = disabled || (!forDoc && !checked && selected.length >= MAX_TEAMMATES);
+          const rowDisabled = disabled || (!forDoc && !checked && selected.length >= max);
           const name = teammateName(user), email = visibleEmail(user.email);
           return (
             <li key={id}>
@@ -201,7 +206,7 @@ export function TeammatePicker({ organizationId, saved, selected, disabled, onCh
           );
         })}
       </ul>
-      {!forDoc && <p className="text-[13px] text-muted-foreground">{t("connectorAccessShareHint")}</p>}
+      {!forDoc && <p className="text-[13px] text-muted-foreground">{t(hint)}</p>}
     </div>
   );
 }

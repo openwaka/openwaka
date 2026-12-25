@@ -14,7 +14,7 @@ export type ActivityApproval = {
   room: string | null;
 };
 
-export type ActivityGoal = { id: string; title: string; question: string; direct: boolean; room: string | null };
+export type ActivityGoal = { app?: "web"; id: string; title: string; question: string; direct: boolean; room: string | null };
 
 /** The latest run of the member's own task, when it needs a look. `id` is the run. */
 export type ActivityRun = {

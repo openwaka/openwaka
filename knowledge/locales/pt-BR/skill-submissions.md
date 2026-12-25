@@ -2,7 +2,7 @@
 id: skill-submissions
 title: Enviar uma habilidade para toda a equipe
 summary: Quem não é admin pode transformar seu trabalho em habilidade e enviá-la. Qualquer admin pode publicar ou devolver com um motivo. O que os admins veem e como você recebe o resultado.
-source: ccf8b96ee155
+source: 0a6df7a0ee4c
 ---
 
 ## O que faz
@@ -11,13 +11,13 @@ Só admins podem adicionar [habilidades da equipe](skills.md). Se você não é 
 
 ## Disponibilidade e pré-requisitos
 
-Qualquer membro pode enviar uma habilidade em um chat com a Waka que só a equipe consegue ler. Admins não precisam enviar. A Waka adiciona a habilidade para eles depois que concordam.
+Qualquer membro pode enviar uma habilidade em um chat com a Waka que só a equipe consegue ler. Admins não precisam enviar. A Waka adiciona a habilidade para eles depois que concordam. Se a Waka disser para você procurar um admin em vez de enviar, sua instalação ainda não oferece o recurso.
 
 Os admins decidem no cartão que a Waka envia, em um chat direto com a Waka ou na página Habilidades, em **Aguardando publicação**.
 
 ## Como usar
 
-1. Peça à Waka, por exemplo: “Transforme este relatório de reembolsos em uma habilidade e envie para a equipe.”
+1. Peça à Waka, por exemplo: “Transforme este relatório de reembolsos em uma habilidade e envie para a equipe.” Ou diga como todos devem fazer a partir de agora, por exemplo: “Deixe sempre os impostos fora do relatório de vendas. Salve isso para a equipe.” Se a equipe já tem uma habilidade para esse trabalho, a Waka envia uma nova versão dela.
 2. Confira o cartão: o nome, a finalidade, os arquivos, os admins que vão receber e os e-mails ou telefones que a Waka encontrou no texto. Depois, aprove. Nada é enviado antes disso.
 3. Cada admin recebe um cartão no chat na web e também no Slack ou no Teams, onde a Waka conseguir falar com ele. Quem a Waka não consegue contatar por lá recebe um e-mail.
 4. Um admin lê a habilidade exatamente como a Waka vai lê-la, incluindo as configurações no início do arquivo, e escolhe **Publicar** ou **Devolver**. Para devolver, é preciso dar um motivo. Se a equipe já tem uma habilidade com esse nome, o admin vê o que mudaria e pode substituí-la.

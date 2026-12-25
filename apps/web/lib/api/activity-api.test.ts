@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, sealChannelSecret, setGoalApproval, startGoal, tables, type GoalActor, type ScheduledTaskOutcome } from "@waka/db";
+import { db, sealChannelSecret, setGoalApproval, startGoal, tables, webConversationThreadId, type GoalActor, type ScheduledTaskOutcome } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
@@ -117,6 +117,21 @@ test("dismissing hides one run until it is undone, and a later failure shows aga
   assert.equal(await w.dismiss({ runId: run, dismissed: true }), 404, "not even an admin");
 });
 
+test("a web goal question is private to the owner and leaves Activity on answer", async t => {
+  const w = await workspace(t);
+  const memberId = `m-${w.orgId}-${w.ada}`;
+  const actor: GoalActor = { app: "web", organizationId: w.orgId, userId: w.ada, memberId,
+    threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count", plan: ["Count"], visibility: "org", capMicros: BigInt(1000) });
+  await setGoalApproval(actor, "How many?", "question");
+  assert.deepEqual((await w.read()).body.goals, [{ app: "web", id: row.id, title: row.title, question: "How many?", direct: true, room: null }]);
+  w.as(w.bob);
+  assert.deepEqual((await w.read()).body.goals, []);
+  w.as(w.ada);
+  await setGoalApproval(actor, null, "question");
+  assert.deepEqual((await w.read()).body.goals, []);
+});
+
 test("a goal's question is listed until the goal waits on a card, which the approvals list", async t => {
   const w = await workspace(t);
   const slackTeamId = "T" + randomUUID().replaceAll("-", "").toUpperCase();
@@ -124,7 +139,7 @@ test("a goal's question is listed until the goal waits on a card, which the appr
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
     new URL(input instanceof Request ? input.url : input).hostname === "slack.com" ? Response.json({ ok: true, channel: { id: "CBUY", name: "buying" } }) : fetch(input, init));
-  const actor: GoalActor = { organizationId: w.orgId, userId: w.ada, memberId: `m-${w.orgId}-${w.ada}`, teamId: slackTeamId, threadId: "CBUY:100.1" };
+  const actor: GoalActor = { app: "slack", organizationId: w.orgId, userId: w.ada, memberId: `m-${w.orgId}-${w.ada}`, teamId: slackTeamId, threadId: "CBUY:100.1" };
   const goal = await startGoal(actor, { title: "Buy laptops", instruction: "Ten laptops", capMicros: BigInt(1_000_000), plan: ["Compare"] });
   assert.deepEqual((await w.read()).body.goals, []);
   await db.update(tables.reminder).set({ board: { ...goal.board!, waitingFor: "Is the budget 20,000 or 30,000?" } }).where(eq(tables.reminder.id, goal.id));

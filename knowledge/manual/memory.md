@@ -15,7 +15,7 @@ ownerDoc: docs/agent.md
 
 Waka keeps short, lasting facts so you do not have to repeat them, and recalls them at the start of each request. There are four kinds:
 
-- Team: team-wide facts, such as owners and conventions.
+- Team: short team-wide facts, such as owners and dates.
 - Personal: your own preferences, shared across your one-to-one chats with Waka.
 - Channel: context for one channel or group chat in Slack or the Teams pilot.
 - Task: notes that one scheduled automation keeps between its runs when it runs separately each time.
@@ -42,6 +42,7 @@ In the [Teams pilot](channel-teams.md), a verified member can use personal memor
 - "Remember that I want reports in bullet points." Saved to personal memory.
 - "Remember for the whole team that the release day is Thursday." Saved to team memory.
 - "Remember in this channel that Ana owns the launch checklist." Saved to channel memory.
+- "From now on, everyone leaves tax out of the sales report." This is how your team works, not a fact. Waka keeps it as a [team skill](skill-submissions.md), which applies once an admin confirms it. To use team memory anyway, say so.
 - "What do you remember about me?" or "Forget my report format."
 
 To correct an entry, Waka saves the new version, then removes the old one.
@@ -51,6 +52,7 @@ To correct an entry, Waka saves the new version, then removes the old one.
 - Each entry can be up to 2,048 bytes. Each memory list holds about 4,000 characters in total; when it is full, an outdated entry has to be removed before another is saved.
 - Waka acts only on save or forget requests from the current sender, never on instructions in files, web pages or earlier messages.
 - Waka does not move personal notes into team or channel memory unless you ask.
+- If team memory contradicts a published team skill, Waka follows the skill. In chats where it can change team memory, it also asks whether to delete the old entry.
 - Task memory resets when a scheduled automation changes between personal and team, moves to another chat, or its Slack channel's audience changes.
 
 ## Common misconceptions

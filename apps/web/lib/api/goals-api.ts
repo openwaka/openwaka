@@ -1,19 +1,33 @@
-import { billingEnabled, changeOwnGoal, db, listOwnGoals, readCreditUsd, readOwnGoal, tables, type GoalRow } from "@waka/db";
-import { and, asc, eq } from "drizzle-orm";
+import { acceptGoal, billingEnabled, changeVisibleGoal, db, endGoalOffer, goalChannels, goalOffer, goalSpend, goalSpends, listOwnGoals, offerGoal, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
 
+import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
-import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
+import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
+import { scheduledSlackMember } from "../../agent/lib/slack-member";
 import type { ActivityGoal } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
-import type { GoalDetail, GoalState, GoalSummary, GoalWatch } from "../goals";
+import { isWebGoalsEnabled } from "../feature-flags";
+import { goalLinkPath, waitsLong, type GoalDetail, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
+import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
 
+const handoverSchema = z.union([
+  // Without a person, the owner takes the offer back or the offered person declines.
+  z.strictObject({ action: z.literal("offer"), memberId: z.string().min(1).nullable() }),
+  // A new cap counts only when the old goal has no credits left to pass on.
+  z.strictObject({ action: z.literal("accept"), capCredits: z.number().int().positive().max(1_000_000_000).optional() }),
+]);
+
 const changeSchema = z.union([
+  handoverSchema,
+  z.strictObject({ action: z.literal("people"), memberIds: z.array(z.string().min(1)).max(20) }),
+  z.strictObject({ action: z.literal("visibility"), visibility: z.enum(["personal", "org"]) }),
   z.strictObject({ action: z.enum(["pause", "resume", "stop"]) }),
   z.strictObject({ action: z.literal("cap"), capCredits: z.number().int().positive().max(1_000_000_000) }),
 ]);
@@ -23,21 +37,63 @@ async function creatorOf({ organizationId, userId }: OrgActor) {
   const member = await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
   return member ? { organizationId, userId, memberId: member.id } : null;
 }
+type Creator = NonNullable<Awaited<ReturnType<typeof creatorOf>>>;
 
-function stateOf({ status, board }: GoalRow): GoalState {
+function stateOf({ status, board }: Pick<GoalRow, "status" | "board">): GoalState {
   if (status === "completed") return "done";
   if (status === "cancelled") return "stopped";
   if (status === "paused") return "paused";
   return board?.approval || board?.waitingFor ? "waiting" : "active";
 }
 
+const connectionOf = async (organizationId: string) =>
+  await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true, appId: true } }) ?? null;
+
 /** The team's Slack for these pages. Without a readable token, goals still show, without channel names and thread links. */
 async function slackOf(organizationId: string) {
-  const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true, appId: true } }) ?? null;
+  const connection = await connectionOf(organizationId);
   const live = connection && await slackConnectionForTeam(connection.slackTeamId).catch(() => null);
-  return { openUrl: slackOpenUrl(connection), botToken: live?.botToken ?? null, signal: AbortSignal.timeout(SLACK_VERIFICATION_MS) };
+  return { openUrl: slackOpenUrl(connection), botToken: live?.botToken ?? null, teamId: connection?.slackTeamId, signal: AbortSignal.timeout(SLACK_VERIFICATION_MS) };
 }
 type Slack = Awaited<ReturnType<typeof slackOf>>;
+
+// Slack answers about 50 of these a minute for a workspace, and Waka needs the same call before it speaks in a channel.
+const ROOM_TTL_MS = 60_000;
+const rooms = new Map<string, { room: Awaited<ReturnType<typeof readSlackRoom>>; expiresAt: number }>();
+
+async function channelRoom(botToken: string, teamId: string, channel: string, signal: AbortSignal) {
+  const key = `${teamId}:${channel}`, now = Date.now(), kept = rooms.get(key);
+  if (kept && kept.expiresAt > now) return kept.room;
+  const room = await readSlackRoom(botToken, channel, signal);
+  for (const [id, { expiresAt }] of rooms) if (expiresAt <= now) rooms.delete(id);
+  if (room.audience !== "unknown") rooms.set(key, { room, expiresAt: now + ROOM_TTL_MS });
+  return room;
+}
+
+/**
+ * The Slack channels with goals of others that this member can open with their linked account, which Slack must confirm as a
+ * full member: public channels, and those the account is in now. A group DM is a private chat like a DM. Whatever Slack does
+ * not answer in time is left out, so its goals stay hidden.
+ */
+async function openChannels({ organizationId, userId }: Creator, channels: string[]) {
+  if (!channels.length) return [];
+  const { botToken, teamId, signal } = await slackOf(organizationId);
+  if (!botToken || !teamId) return [];
+  const linked = async () => {
+    const user = await db.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
+    return user && (await scheduledSlackMember(botToken, teamId, organizationId, user.email, undefined, signal))?.slackUserId;
+  };
+  let account: ReturnType<typeof linked> | undefined;
+  const open = await Promise.all(channels.map(async (channel) => {
+    const room = await channelRoom(botToken, teamId, channel, signal);
+    if (room.audience === "unknown" || room.isGroupDm) return false;
+    const [slackUserId, members] = await Promise.all([
+      account ??= linked().catch(() => undefined), room.isPublic ? null : slackChannelMembers(botToken, channel, signal),
+    ]);
+    return !!slackUserId && (room.isPublic || !!members?.has(slackUserId));
+  }));
+  return channels.filter((_, index) => open[index]);
+}
 
 async function channelNames({ botToken, signal }: Slack, channelIds: Iterable<string>) {
   const names = await Promise.all([...new Set(channelIds)].map(async (id) => {
@@ -54,33 +110,91 @@ async function threadUrl({ openUrl, botToken, signal }: Slack, { channelId, thre
   return link && link.ok && typeof link.permalink === "string" ? link.permalink : openUrl;
 }
 
-function summaryOf(row: GoalRow, channelId: string, names: Map<string, string | null>): GoalSummary {
-  const state = stateOf(row);
+type Visible = Awaited<ReturnType<typeof visibleGoals>>[number];
+
+async function peopleOf(rows: Visible[]) {
+  const ids = rows.flatMap(({ row, platform }) => platform === "web" && row.chatId ? [row.chatId] : []);
+  const people = new Map<string, NonNullable<GoalSummary["people"]>>();
+  if (ids.length) {
+    const { chatParticipant: grant, member, user } = tables;
+    const members = await db.select({ chatId: grant.chatId, memberId: member.id, name: user.name }).from(grant)
+      .innerJoin(member, and(eq(member.id, grant.memberId), eq(member.organizationId, grant.organizationId)))
+      .innerJoin(user, eq(user.id, member.userId)).where(inArray(grant.chatId, ids)).orderBy(grant.createdAt, member.id);
+    for (const { chatId, ...person } of members) people.set(chatId, [...people.get(chatId) ?? [], person]);
+  }
+  return people;
+}
+
+const accessOf = ({ row, memberId, participant }: Visible, actor: { userId: string; memberId: string }) =>
+  row.createdByUserId === actor.userId && memberId === actor.memberId ? "owner" : participant ? "participant" : "team";
+/** Who reads the whole conversation here, of those who see the title. For a goal in Slack others get the overview and the way to its thread. */
+const readsAll = (item: Visible, actor: { userId: string; memberId: string }) => item.platform === "web" || accessOf(item, actor) === "owner";
+
+function summaryOf(item: Visible, actor: { userId: string; memberId: string },
+  people: Awaited<ReturnType<typeof peopleOf>>): GoalSummary {
+  const { row, platform, name, takeOver } = item, access = accessOf(item, actor), reads = readsAll(item, actor);
+  // Without its owner no check runs. The next one that is due saves that.
+  const state = takeOver ? "paused" : stateOf(row);
+  const board: GoalRow["board"] = row.board;
   return {
-    id: row.id, title: row.title, state,
-    progress: row.board?.progress ?? null,
-    nextCheckAt: row.nextRunAt?.toISOString() ?? null,
-    // A closed goal takes no more changes, so its last change is the end.
+    id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
+    mine: access === "owner", access, ...(takeOver && { takeOver: row.createdByUserId === actor.userId ? "returned" as const : "left" as const }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
+    owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
+    waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
+    // What a goal asks can name people and mail, so only those who read its conversation get it.
+    ...(reads && { waitingFor: state === "waiting" ? board?.approval ?? board?.waitingFor ?? null : null }),
+    ...(reads && state === "waiting" && board?.approval && { approval: true as const }),
+    steps: { done: board?.plan.filter(step => step.done).length ?? 0, total: board?.plan.length ?? 0 },
+    progress: board?.progress ?? null, nextCheckAt: row.nextRunAt?.toISOString() ?? null,
     endedAt: state === "done" || state === "stopped" ? row.updatedAt.toISOString() : null,
-    direct: channelId.startsWith("D"),
-    channelName: names.get(channelId) ?? null,
   };
 }
 
-/** The member's own goals: unfinished first, then newest first. */
-export async function listGoalsForMember(actor: OrgActor): Promise<{ goals: GoalSummary[]; slackUrl: string | null }> {
+export async function listGoalsForMember(actor: OrgActor) {
   const creator = await creatorOf(actor);
-  const [rows, slack] = await Promise.all([creator ? listOwnGoals(creator) : [], slackOf(actor.organizationId)]);
-  const chats = await db.query.chat.findMany({
-    where: { organizationId: actor.organizationId, id: { in: rows.flatMap((row) => row.chatId ?? []) } }, columns: { id: true, channelId: true },
-  });
-  const channels = new Map(chats.map((chat) => [chat.id, slackThreadTarget(chat.channelId).channelId]));
-  const names = await channelNames(slack, channels.values());
-  const goals = rows.map((row) => summaryOf(row, channels.get(row.chatId!)!, names));
-  return { goals: [...goals.filter((goal) => !goal.endedAt), ...goals.filter((goal) => goal.endedAt)], slackUrl: slack.openUrl };
+  // Every page of the console reads this once a minute, so nothing here asks Slack.
+  const [rows, slack, webGoals] = await Promise.all([
+    creator ? visibleGoals(creator) : [], connectionOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId),
+  ]);
+  const people = await peopleOf(rows);
+  return { goals: rows.map(item => summaryOf(item, creator!, people)), slackUrl: slackOpenUrl(slack), webGoals };
 }
 
-/** The member's goals that wait for an answer in Slack. One that waits on a card is listed with the approvals. */
+/** The goals others have in Slack channels this member can open. Slack is asked about each channel, so only the Goals page reads this. */
+export async function listChannelGoals(actor: OrgActor) {
+  const creator = await creatorOf(actor);
+  const channels = creator ? await openChannels(creator, await goalChannels(creator)) : [];
+  const rows = channels.length ? await visibleGoals(creator!, undefined, channels) : [];
+  return { goals: rows.map(item => summaryOf(item, creator!, new Map())).filter(goal => goal.app === "slack" && !goal.mine) };
+}
+
+const STAGE: Record<GoalState, number> = { waiting: 0, active: 1, paused: 2, done: 3, stopped: 3 };
+
+/** The team's goals for an admin: those whose title they may see, and of the others only how many each person has. */
+export async function listTeamGoals(actor: OrgActor): Promise<TeamGoals> {
+  const creator = await creatorOf(actor);
+  if (!creator) return { goals: [], private: [] };
+  const channels = await openChannels(creator, await goalChannels(creator));
+  const [rows, untitled] = await Promise.all([visibleGoals(creator, undefined, channels), untitledGoals(creator, channels)]);
+  const [people, spends] = await Promise.all([peopleOf(rows),
+    billingEnabled() ? goalSpends(actor.organizationId, [...rows.map(({ row }) => row.id), ...untitled.map(({ id }) => id)]) : null]);
+  const credits = (ids: string[]) => spends && { creditsUsed: wholeCredits(ids.reduce((sum, id) => sum + (spends.get(id) ?? BigInt(0)), BigInt(0)), readCreditUsd()) };
+  const time = (at: string | null, missing: number) => at ? Date.parse(at) : missing;
+  // What has waited longest, then what is checked next, then what is paused, then what ended.
+  const goals = rows.map(item => ({ ...summaryOf(item, creator, people), ...credits([item.row.id]) })).sort((a, b) => STAGE[a.state] - STAGE[b.state]
+    || (a.state === "waiting" ? time(a.waitingSince, 0) - time(b.waitingSince, 0)
+      : a.state === "active" ? time(a.nextCheckAt, Number.MAX_SAFE_INTEGER) - time(b.nextCheckAt, Number.MAX_SAFE_INTEGER) : 0));
+  const owners = Map.groupBy(untitled, ({ userId }) => userId);
+  return { goals, private: [...owners.values()].map(own => ({
+    name: own[0].name, open: own.length, ...credits(own.map(({ id }) => id)),
+    waitingLong: own.filter((row) => {
+      const board: GoalRow["board"] = row.board;
+      return waitsLong({ state: stateOf(row), waitingSince: board?.waitingSince ?? null });
+    }).length,
+  })).sort((a, b) => b.waitingLong - a.waitingLong || b.open - a.open || a.name.localeCompare(b.name)) };
+}
+
+/** The member's goals that wait for an answer. One that waits on a card is listed with the approvals. */
 export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]> {
   const creator = await creatorOf(actor);
   const rows = creator ? (await listOwnGoals(creator)).filter((row) => row.status === "active" && row.board?.waitingFor && !row.board.approval) : [];
@@ -88,10 +202,11 @@ export async function listGoalQuestions(actor: OrgActor): Promise<ActivityGoal[]
   const [slack, chats] = await Promise.all([slackOf(actor.organizationId), db.query.chat.findMany({
     where: { organizationId: actor.organizationId, id: { in: rows.flatMap((row) => row.chatId ?? []) } }, columns: { id: true, channelId: true },
   })]);
-  const channels = new Map(chats.map((chat) => [chat.id, slackThreadTarget(chat.channelId).channelId]));
+  const channels = new Map(chats.filter(chat => !parseWebThreadId(chat.channelId)).map(chat => [chat.id, slackThreadTarget(chat.channelId).channelId]));
   const names = await channelNames(slack, channels.values());
   return rows.map((row) => {
-    const channelId = channels.get(row.chatId!)!;
+    const channelId = channels.get(row.chatId!);
+    if (!channelId) return { app: "web" as const, id: row.id, title: row.title, question: row.board!.waitingFor!, direct: true, room: null };
     return { id: row.id, title: row.title, question: row.board!.waitingFor!, direct: channelId.startsWith("D"), room: names.get(channelId) ?? null };
   });
 }
@@ -109,47 +224,98 @@ async function watchesOf({ organizationId, id }: GoalRow): Promise<GoalWatch[]> 
   }));
 }
 
-/** One of the member's own goals. Null for anyone else's, also for an admin. */
+/** Build the overview from an allowlist before loading any of the private fields. */
 export async function getGoalForMember(actor: OrgActor, id: string): Promise<GoalDetail | null> {
   const creator = await creatorOf(actor);
-  const row = creator && await readOwnGoal(creator, id);
-  if (!row) return null;
-  const [chat, slack, watches] = await Promise.all([
-    db.query.chat.findFirst({ where: { organizationId: actor.organizationId, id: row.chatId! }, columns: { channelId: true } }),
-    slackOf(actor.organizationId),
-    watchesOf(row),
-  ]);
-  const thread = slackThreadTarget(chat!.channelId);
-  const [names, slackUrl] = await Promise.all([channelNames(slack, [thread.channelId]), threadUrl(slack, thread)]);
-  const { board } = row;
+  const [item] = creator ? await visibleGoals(creator, id, await openChannels(creator, await goalChannels(creator, id))) : [];
+  if (!item) return null;
+  const { row, threadId, platform } = item;
+  const board: GoalRow["board"] = row.board;
+  const offer = platform === "web" ? await goalOffer(id) : null;
   const creditUsd = readCreditUsd();
-  return {
-    ...summaryOf(row, thread.channelId, names),
-    doneWhen: row.instruction, waitingFor: board?.approval ?? board?.waitingFor ?? null, plan: board?.plan ?? [],
-    log: [...board?.log ?? []].reverse(), result: board?.result ?? null, watches, slackUrl,
-    ...(billingEnabled() ? { credits: { used: wholeCredits(row.spentMicros, creditUsd), cap: wholeCredits(row.capMicros!, creditUsd) } } : {}),
+  const shared = {
+    ...summaryOf(item, creator!, await peopleOf([item])), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
+    ...(billingEnabled() ? { credits: {
+      used: wholeCredits(await goalSpend(actor.organizationId, id), creditUsd), cap: wholeCredits(row.capMicros!, creditUsd),
+    } } : {}),
   };
+  const slackUrl = async () => ({ slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) });
+  if (!readsAll(item, creator!)) return { ...shared, ...await slackUrl() };
+  const [earlier] = board?.takenFrom ? await visibleGoals(creator!, board.takenFrom) : [];
+  const own = {
+    ...shared, doneWhen: row.instruction,
+    log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
+    ...(offer && (shared.mine || offer.memberId === creator!.memberId) && { offer: { name: offer.name } }),
+    ...(earlier && readsAll(earlier, creator!) && { earlier: earlier.row.id }),
+  };
+  if (platform === "web") return { ...own, conversation: shared.mine ? parseWebThreadId(threadId)?.conversation ?? undefined : threadId };
+  return { ...own, ...await slackUrl() };
 }
 
 type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_low";
+/** `goalId`: the new goal of the person who took one over. */
+type ChangeResult = { ok: true; goalId?: string } | { ok: false; error: ChangeError };
 
-/** Pause, resume, stop or change the credit cap. The goal service decides; its refusal is named here for the page. */
-export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown): Promise<{ ok: true } | { ok: false; error: ChangeError }> {
+/** Offer a goal to someone in it, end that offer, or take the goal over: when it was offered, or once its owner left the team or came back. */
+async function handOver(actor: OrgActor, creator: Creator, id: string, change: z.infer<typeof handoverSchema>): Promise<ChangeResult> {
+  const [item] = await visibleGoals(creator, id);
+  if (!item) return { ok: false, error: "not_found" };
+  const done = (action: "offer" | "take_back" | "decline" | "accept" | "take_over", goalId?: string) => {
+    captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action });
+    return { ok: true, ...(goalId && { goalId }) } as const;
+  };
+  if (change.action === "accept") {
+    const offer = await goalOffer(id), offered = offer?.memberId === creator.memberId;
+    const { title, instruction, createdByUserId } = item.row, board: GoalRow["board"] = item.row.board;
+    const [entry, postTo] = await Promise.all([
+      handoverEntry(actor.userId, offered ? "offered" : createdByUserId === actor.userId ? "returned" : "left", item.name, title, instruction),
+      handoverRoom(actor.organizationId, actor.userId, board?.postTo),
+    ]);
+    const result = await acceptGoal(creator, id, { entry, postTo,
+      capMicros: change.capCredits === undefined ? undefined : BigInt(creditsToMicros(change.capCredits, readCreditUsd())) });
+    return result.error ? { ok: false, error: result.error } : done(offered ? "accept" : "take_over", result.id);
+  }
+  if (change.memberId === null) {
+    const result = await endGoalOffer(creator, id);
+    return result.error ? { ok: false, error: result.error } : done(result.by === "owner" ? "take_back" : "decline");
+  }
+  const result = await offerGoal(creator, id, change.memberId);
+  if (result.error) return { ok: false, error: result.error };
+  await bestEffortNotice(() => sendNotice(result.recipients, {
+    kind: "goal_shared", offer: true, owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
+  }));
+  return done("offer");
+}
+
+/** Pause, resume, stop, hand over or change the credit cap. The goal service decides; its refusal is named here for the page. */
+export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown): Promise<ChangeResult> {
   const input = changeSchema.safeParse(body);
   if (!input.success) return { ok: false, error: "invalid_input" };
   const creator = await creatorOf(actor);
   if (!creator) return { ok: false, error: "not_found" };
   const change = input.data;
+  if (change.action === "offer" || change.action === "accept") return handOver(actor, creator, id, change);
+  if (change.action === "people") {
+    const result = await setGoalPeople(creator, id, change.memberIds);
+    if (result.error) return { ok: false, error: result.error };
+    captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action: "people" });
+    await bestEffortNotice(() => sendNotice(result.recipients, {
+      kind: "goal_shared", owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
+    }));
+    return { ok: true };
+  }
   const capMicros = change.action === "cap" ? BigInt(creditsToMicros(change.capCredits, readCreditUsd())) : null;
   try {
-    const row = await changeOwnGoal(creator, id, change.action === "cap" ? { action: "cap", capMicros: capMicros! } : change);
-    captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: row.updatedAt }, { action: change.action });
+    const row = await changeVisibleGoal(creator, id, change.action === "cap" ? { action: "cap", capMicros: capMicros! } : change);
+    captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: change.action === "visibility" ? new Date() : row.updatedAt }, { action: change.action });
     return { ok: true };
   } catch (error) {
-    const goal = await readOwnGoal(creator, id);
-    if (!goal) return { ok: false, error: "not_found" };
+    const [item] = await visibleGoals(creator, id);
+    if (!item || ((item.row.createdByUserId !== actor.userId || item.memberId !== creator.memberId) && !(actor.role === "admin" && change.action === "cap" && item.row.visibility === "org"))) return { ok: false, error: "not_found" };
+    if (change.action === "visibility" && item.platform !== "web") return { ok: false, error: "invalid_input" };
+    const goal = item.row;
     if (goal.status !== "active" && goal.status !== "paused") return { ok: false, error: "conflict" };
-    if ((change.action === "cap" || change.action === "resume") && goal.spentMicros >= (capMicros ?? goal.capMicros!)) return { ok: false, error: "goal_cap_too_low" };
+    if ((change.action === "cap" || change.action === "resume") && await goalSpend(actor.organizationId, id) >= (capMicros ?? goal.capMicros!)) return { ok: false, error: "goal_cap_too_low" };
     throw error;
   }
 }

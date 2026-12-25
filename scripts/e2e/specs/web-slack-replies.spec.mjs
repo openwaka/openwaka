@@ -1,5 +1,7 @@
+import { createHmac, randomUUID } from "node:crypto";
+
 import { startFakeSlack } from "../fake-slack.mjs";
-import { test } from "../harness.mjs";
+import { test, waitFor } from "../harness.mjs";
 
 test("One switch turns on Slack replies without an @mention in all internal channels, and a channel can differ", async t => {
   const admin = await t.user("Alex");
@@ -164,3 +166,144 @@ test("One switch turns on Slack replies without an @mention in all internal chan
     await fake.close();
   }
 }, { timeout: 240_000 });
+
+const modelId = "anthropic/claude-sonnet-5.5";
+const INSTRUCTION = "Compare the stock file with this week's orders.";
+const RESULT = "I checked the orders, but the stock file is missing.";
+const CONTINUED = "Thanks, I'm picking up where the run stopped.";
+const BACKGROUND = "a run of their own scheduled task stopped part-way";
+
+test("The creator of a task continues a stopped run by replying under its message in a Slack channel", async t => {
+  const ada = await t.user("Ada");
+  const team = await t.team(ada, "Paper Kite");
+  const bob = await t.member(ada, team, "Bob", "admin");
+  const [teamId, appId, botToken, channel] = ["TRESUME", "ARESUME", "xoxb-resume", "CSTOCK"];
+  const people = { UADA: { real_name: "Ada", email: ada.email }, UBOB: { real_name: "Bob", email: bob.email } };
+  const clockStart = Math.floor(Date.now() / 1_000) - 60;
+  let tick = 0;
+  // Slack orders messages by timestamp, so replies and Waka's posts share one clock.
+  const clock = () => `${clockStart}.${String(++tick).padStart(6, "0")}`;
+  const posts = [], prompts = [], unexpected = [];
+  const sse = parts => parts.map(part => `data: ${JSON.stringify(part)}\n\n`).join("");
+  const finish = unified => ({ type: "finish", finishReason: { unified }, usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } });
+  const say = text => sse([{ type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta: text }, { type: "text-end", id: "reply" }, finish("stop")]);
+  const call = (toolCallId, toolName, input) => sse([{ type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) }, finish("tool-calls")]);
+
+  const fake = await startFakeSlack({ teamId, appId, botToken, workspaceName: "Paper Kite", handleRequest: async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString();
+    const json = value => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(value));
+    if (req.url === "/v1/models/catalog") return json({
+      models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }], providerAliases: {},
+    });
+    if (req.url?.endsWith("/language-model")) {
+      const { prompt } = JSON.parse(body);
+      const users = prompt.filter(message => message.role === "user").map(message => message.content.map(part => part.text ?? "").join("\n"));
+      const answered = prompt.some(message => message.role === "tool" && message.content.some(part => part.toolCallId === "gap"));
+      res.setHeader("content-type", "text/event-stream");
+      if (users.some(text => text.includes("[Scheduled task"))) {
+        return void res.end(answered ? say(RESULT) : call("gap", "report_problem", { problem: "source_unavailable", outcome: "partial", what: "The stock file is missing" }));
+      }
+      prompts.push(users);
+      // Only Ada's request is for Waka.
+      return void res.end((users.at(-1) ?? "").includes("carry on with the task") ? say(CONTINUED) : call("quiet-" + prompts.length, "no_reply", {}));
+    }
+    const operation = new URL(req.url, "http://localhost").pathname.slice("/api/".length);
+    const fields = req.headers["content-type"]?.includes("application/json") ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
+    const profile = id => ({ id, team_id: teamId, is_restricted: false, is_bot: id === "UBOT", profile: people[id] ?? {} });
+    const room = { id: channel, name: "stock", is_channel: true, is_member: true, is_private: false, is_shared: false, is_archived: false };
+    switch (operation) {
+      case "conversations.list": return json({ ok: true, channels: [room] });
+      case "conversations.info": return json({ ok: true, channel: room });
+      case "conversations.members": return json({ ok: true, members: ["UBOT", ...Object.keys(people)] });
+      case "users.list": return json({ ok: true, members: ["UBOT", ...Object.keys(people)].map(profile) });
+      case "users.info": return json({ ok: true, user: profile(fields.user) });
+      case "users.lookupByEmail": {
+        const id = Object.keys(people).find(key => people[key].email === fields.email);
+        return json(id ? { ok: true, user: profile(id) } : { ok: false, error: "users_not_found" });
+      }
+      case "conversations.history": return json({ ok: true, messages: [], has_more: false });
+      case "conversations.replies": return json({ ok: true, has_more: false, messages: posts.filter(post => (post.thread_ts ?? post.ts) === fields.ts)
+        .map(post => ({ type: "message", user: "UBOT", bot_id: "B1", ts: post.ts, thread_ts: fields.ts, text: post.text ?? post.markdown_text })) });
+      case "chat.getPermalink": return json({ ok: true, permalink: `https://slack.example.test/archives/${fields.channel}/p${fields.message_ts?.replace(".", "")}` });
+      case "chat.postMessage": {
+        const post = { ...fields, ts: clock() };
+        posts.push(post);
+        return json({ ok: true, ts: post.ts, channel: fields.channel, message: { ...fields, ts: post.ts } });
+      }
+      case "assistant.threads.setStatus": case "agents.sessions.setStatus": case "agents.sessions.rename":
+      case "reactions.add": case "reactions.remove": return json({ ok: true });
+      default:
+        unexpected.push(operation);
+        return json({ ok: false, error: "unknown_method" });
+    }
+  } });
+  const origin = fake.env.WAKA_E2E_SLACK_ORIGIN;
+  let eve, web;
+  try {
+    const env = {
+      ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: modelId,
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", WHATSAPP_ACCESS_TOKEN: "",
+    };
+    // Reuse the other Slack tests' process names, so no new Next.js type paths are generated.
+    eve = await t.stack.startEve("slack", env);
+    web = await t.stack.startWeb("slack-configured", { ...env, EVE_BASE_URL: eve.url });
+    const page = await t.page(ada);
+    await page.goto(web.url + "/channels", { timeout: 180_000 });
+    await page.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
+    await page.getByRole("link", { name: "Allow", exact: true }).click();
+    await page.waitForURL(/channels\?slack=connected|\/channels$/, { timeout: 60_000 });
+
+    const [chat, task] = [randomUUID(), randomUUID()];
+    const [{ id: member }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, ada.userId]);
+    await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType", "threadRootId") VALUES ($1, $2, 'slack', $3, 'group', $4)`,
+      [chat, team.id, channel, member]);
+    await t.query(`INSERT INTO reminder (id, "organizationId", "createdByUserId", title, instruction, kind, "localStart", "timeZone", visibility, "contextMode", status, "nextRunAt", "chatId", "updatedAt")
+      VALUES ($1, $2, $3, 'Stock check', $4, 'once', date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '1 minute', 'UTC', 'org', 'task', 'active',
+        date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '1 minute', $5, now())`, [task, team.id, ada.userId, INSTRUCTION, chat]);
+    t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+
+    // The result starts its own thread in the channel and says who can continue, and how.
+    const text = post => post.text ?? post.markdown_text ?? "";
+    const notice = await waitFor(() => posts.find(post => JSON.stringify(post).includes(RESULT)), { timeout: 120_000, message: "the unfinished result" });
+    t.assert.equal(notice.channel, channel);
+    t.assert.match(JSON.stringify(notice), /The person who created the automation can continue it by replying in this thread\./);
+    t.assert.ok(JSON.stringify(notice).includes(`/reminders/${task}?tab=runs`));
+    await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'")).length, { message: "the notice's thread to be saved" });
+
+    const reply = async (user, words) => {
+      const before = prompts.length;
+      const body = JSON.stringify({
+        type: "event_callback", team_id: teamId, event_id: randomUUID(), api_app_id: appId, authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }],
+        event: { type: "message", channel, channel_type: "channel", user, text: words, ts: clock(), thread_ts: notice.ts },
+      });
+      const timestamp = String(Math.floor(Date.now() / 1_000));
+      const response = await fetch(web.url + "/eve/v1/slack", { method: "POST", body, headers: {
+        "content-type": "application/json", "x-slack-request-timestamp": timestamp,
+        "x-slack-signature": "v0=" + createHmac("sha256", fake.env.SLACK_SIGNING_SECRET).update(`v0:${timestamp}:${body}`).digest("hex"),
+      } });
+      t.assert.equal(response.status, 200);
+      return waitFor(() => prompts.slice(before).find(users => users.at(-1)?.includes(words)), { timeout: 120_000, message: "the model to read: " + words });
+    };
+    // Bob is an admin. His reply is an ordinary one and Waka reads nothing about the run.
+    t.assert.ok(!(await reply("UBOB", "Can we continue this?")).join("\n").includes(BACKGROUND));
+    // Ada writes to Bob. Waka may stay quiet.
+    const aside = (await reply("UADA", "Bob, do you have that file?")).join("\n");
+    t.assert.ok(aside.includes(BACKGROUND));
+    t.assert.ok(aside.includes('Task: "Stock check"'));
+    t.assert.ok(!aside.includes(INSTRUCTION), "people in the channel cannot read the instruction");
+    // Then she asks for it, without a mention. The run is attached once.
+    const asked = (await reply("UADA", "Waka, carry on with the task please")).join("\n");
+    t.assert.equal(asked.split(BACKGROUND).length, 2);
+    const answer = await waitFor(() => posts.find(post => text(post).includes(CONTINUED)), { timeout: 60_000, message: "the continued run" });
+    t.assert.equal(answer.thread_ts, notice.ts);
+    t.assert.equal(posts.filter(post => post.channel === channel).length, 2, "nothing else was posted");
+    t.assert.deepEqual(unexpected, []);
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web?.stop();
+    await eve?.stop();
+    await fake.close();
+  }
+}, { timeout: 900_000 });

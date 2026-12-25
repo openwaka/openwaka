@@ -24,7 +24,7 @@ Private, even from admins:
 Shared with your team:
 
 - Webhooks, team automations, files, skills, ad, social and other accounts, memory, instructions, brand kit.
-- Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
+- Docs default to team access. Waka notes when one was last opened, never by whom, for 30 days. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and automations, including Slack members outside Waka. Teams shows only names and emails of people in rooms you share.
@@ -65,11 +65,11 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Sole admins with other console members must promote another admin or delete the team first.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (even cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, retry later. Confirmed deletion cancels open checkouts and unpaid top-up invoices.
 - Waka can’t erase messages sent to chat apps, or external telemetry.
-- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. In the [pilot](use-websites.md), website sign-ins are kept only if you choose.
+- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. [Website sign-ins](use-websites.md) are kept only if you choose.
 
 ## Common misconceptions
 
 - "An admin can see everything." No. Only team settings and shared resources.
-- "My web chat is visible to my team." No. Chats are private. Team files, memory and Docs are shared.
+- "My web chat is visible to my team." No. Direct chats are private.
 - "Leaving a team deletes what I put in the team files." No. They stay.
-- "Data from one team can show up in another." No. Files, memory, chats and connections stay apart.
+- "Data from one team can show up in another." No. Teams stay apart.

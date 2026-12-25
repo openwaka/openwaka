@@ -25,6 +25,7 @@ function sampleReminder(overrides: Partial<ReminderItem> = {}): ReminderItem {
     status: "active",
     nextRunAt: "2026-12-11T01:00:00.000Z",
     createdAt: "2026-12-10T01:00:00.000Z",
+    weeklyFrom: null,
     simulationHistory: [],
     ...overrides,
   };

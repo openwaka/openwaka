@@ -3,7 +3,7 @@ export const BUILTIN_SKILLS = [
   {
     name: "skill-creator",
     description:
-      "Add, change, remove, install or export the team's skills. Use when the user asks to turn a workflow into a skill (\"turn this into a skill\"), to install a skill from a ZIP they sent or a GitHub link (\"install this skill\"), to change, remove or send a skill, or asks how skills work.",
+      "Add, change, remove, install or export the team's skills. Use when the user asks to turn a workflow into a skill (\"turn this into a skill\"), to install a skill from a ZIP they sent or a GitHub link (\"install this skill\"), to change, remove or send a skill, to keep a way of working for the whole team (\"we all do it this way from now on\"), or asks how skills work.",
   },
   {
     name: "aisa",

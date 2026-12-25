@@ -5,6 +5,7 @@ const skillCreator = defineSkill({
   description: BUILTIN_SKILLS[0].description,
   content: [
     "Change team skills only when the user asks. The shared source for a team skill is /team/skills/<name>/SKILL.md and its supporting files. The directory Eve gives you when loading a skill is a session copy for running the skill.",
+    "Keep how the team does a kind of work in the skill for that work, and nowhere in memory. Show an admin the content and write it after a yes. For anyone else, submit a draft and say that it does not apply until an admin publishes it. If an `organization` memory entry says otherwise, point it out and ask whether to delete it.",
     "Only admins can create, change or remove team skills. If a write under /team/skills is refused and the refusal says how to submit a draft, do that. Otherwise tell the user to ask an admin, or offer to save the draft under /member/workspace/drafts/<name>/.",
     "Leave out customer names, email addresses, phone numbers and other personal data that only come from the example you worked on, and write a role or a placeholder instead. Keep the addresses and numbers the user wants the skill to use.",
     "Use 1–64 lowercase letters, digits and single hyphens for the folder name. Start SKILL.md with YAML frontmatter containing the same name and a description of what the skill does and when to use it.",

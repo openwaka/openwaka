@@ -7,12 +7,16 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { storeTelegramConnectCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
 import type { TelegramMessage } from "eve/channels/telegram";
 
+import { LOCALES } from "../../lib/locale";
+import { activeConnectedSummary } from "./connected-summary";
 import { telegramAuth } from "./telegram-auth";
 import { fileSender } from "../tools/send_file";
 import { telegramIntake } from "./telegram-intake";
 import { linkedWelcome } from "./chat-link-copy";
 
 const sendFile = fileSender();
+// The welcome after linking depends on the connector keys, which a local .env may set.
+process.env.OOMOL_PROJECT_API_KEY = "";
 
 const message: TelegramMessage = {
   chat: { type: "private", id: "998877001" },
@@ -149,6 +153,22 @@ test("the welcome after linking speaks the language Waka uses with the member", 
   // A team reply language wins over the account language, as in conversations.
   await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, id));
   assert.deepEqual(await send("/start"), { reply: "你的 Waka 账号已关联，现在可以在这里对话了。" });
+});
+
+test("the welcome after linking offers a sign-in link only where Waka can send one", async () => {
+  const keys = { OOMOL_PERSONAL_API_KEY: "test-key", OOMOL_PROJECT_API_KEY: "test-key", OOMOL_PROJECT_ID: "project" };
+  const lines = {
+    en: ["say “connect Gmail”", "Connect your team's tools in Waka"], zh: ["直接说「连接 Gmail」", "在 Waka 里连上团队的工具后"],
+    "pt-BR": ["diga “conectar Gmail”", "Conecte as ferramentas da equipe na Waka"], de: ["schreiben Sie „Gmail verbinden“", "Verbinden Sie in Waka die Tools Ihres Teams"],
+  };
+  for (const [missing, offered] of [[undefined, true], ["OOMOL_PERSONAL_API_KEY", false], ["OOMOL_PROJECT_API_KEY", false], ["OOMOL_PROJECT_ID", false]] as const) {
+    const env = { NODE_ENV: "test", ...keys, ...(missing && { [missing]: "" }) } as NodeJS.ProcessEnv;
+    const connected = await activeConnectedSummary({ orgId: randomUUID(), userId: randomUUID(), env });
+    for (const locale of LOCALES) {
+      const text = linkedWelcome[locale]("Acme", connected);
+      assert.deepEqual(lines[locale].map(line => text.includes(line)), [offered, !offered], `${locale} without ${missing}`);
+    }
+  }
 });
 
 test("the Telegram welcome after linking lists active connected tools and MCP servers", async (t) => {

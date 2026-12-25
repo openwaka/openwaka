@@ -784,7 +784,8 @@ async function postingBlocked(review: Review, connection: SlackWebhookConnection
   const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
   const room = await readSlackRoom(connection.botToken, review.channelId, signal);
   if (paused && room.audience === "external") return labels.paused(await slackPausedNotice(review.orgId, review.locale, review.userId));
-  if (room.isMember === undefined || (paused && room.audience === "unknown")) return labels.unverified;
+  if (room.isMember === undefined) return labels.unverified;
+  if (paused && room.audience === "unknown") return room.isMember ? labels.unverified : labels.wakaMissing(review.channelId);
   if (!separatePost) return null;
   if (room.archived) return labels.archived(review.channelId);
   if (!room.isMember || room.isGroupDm) return labels.wakaMissing(review.channelId);

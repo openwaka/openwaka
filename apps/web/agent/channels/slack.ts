@@ -492,7 +492,8 @@ async function pointToDirectCard(
   const { channelId, threadTs, installationTeamId, triggeringUserId, triggeringMessageTs, wakaExternal } = ctx.channel.state as ReviewState;
   const attrs = ctx.session.auth.current?.attributes;
   const requester = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : triggeringUserId;
-  if (!wakaExternal || !channelId || !requester || attrs?.scheduledOccurrenceId) return;
+  // A card asked for in a DM is already where the person looks.
+  if (!wakaExternal || !channelId || channelId.startsWith("D") || !requester || attrs?.scheduledOccurrenceId) return;
   const [{ url }, botToken] = await Promise.all([
     slackCardPlace(installationTeamId, channelId, card), resolveSlackBotToken({ teamId: installationTeamId ?? undefined }).catch(() => null),
   ]);
@@ -1536,25 +1537,25 @@ installApprovalSteering(slackAdapter);
 
 const CONTROL_NOTICE: Record<Locale, { idle: string; chat: string; unfollowed: string; channel(command: string): string }> = {
   en: {
-    idle: "I'm not working on a reply right now.",
+    idle: "There's no reply I can stop right now. Scheduled tasks and goals keep running. You can pause them in Waka, under Automations and Goals.",
     chat: "`!mute` works in channel threads. To stop a reply here, send `!stop`.",
     unfollowed: "I'm not following this thread. I only answer here when someone mentions me.",
     channel: command => `Send \`${command}\` as a reply in the thread it's for.`,
   },
   zh: {
-    idle: "现在没有正在进行的回复。",
+    idle: "现在没有我能停下的回复。定时任务和目标不受影响，可以在 Waka 的「自动任务」和「目标」页面暂停。",
     chat: "`!mute` 只在频道的话题里有用。想停止这里的回复，请发 `!stop`。",
     unfollowed: "我没有在跟进这个话题，只有被 @ 时才会回复。",
     channel: command => `请在对应的话题里发 \`${command}\`。`,
   },
   "pt-BR": {
-    idle: "Não há nenhuma resposta em andamento agora.",
+    idle: "Não há nenhuma resposta que eu possa interromper agora. Tarefas agendadas e metas continuam. Para pausar, abra Automações ou Metas na Waka.",
     chat: "`!mute` funciona nas conversas dos canais. Para interromper uma resposta aqui, envie `!stop`.",
     unfollowed: "Não estou acompanhando esta conversa. Só respondo aqui quando alguém me menciona.",
     channel: command => `Envie \`${command}\` como resposta na conversa a que se refere.`,
   },
   de: {
-    idle: "Gerade läuft keine Antwort.",
+    idle: "Gerade gibt es keine Antwort, die ich stoppen kann. Geplante Aufgaben und Ziele laufen weiter. Pausieren können Sie sie in Waka unter „Automatisierungen“ und „Ziele“.",
     chat: "`!mute` funktioniert in Kanal-Threads. Um eine Antwort hier abzubrechen, senden Sie `!stop`.",
     unfollowed: "Ich verfolge diesen Thread nicht. Ich antworte hier nur, wenn mich jemand erwähnt.",
     channel: command => `Senden Sie \`${command}\` als Antwort in dem Thread, um den es geht.`,

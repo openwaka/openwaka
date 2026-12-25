@@ -49,6 +49,8 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
   const allowed = new Set(["CPRIVATE", "CSHARED", "CGUEST"]);
   const calls: { op: string; fields: Record<string, string> }[] = [];
   const told: string[] = [];
+  /** Channels about which Slack answers with this error. */
+  const unreadable: Record<string, string> = {};
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const op = String(input).split("/").at(-1)!;
@@ -63,6 +65,7 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     if (op === "conversations.list") return fields.cursor
       ? ok({ channels: Object.entries(names).map(([id, name]) => ({ id, name, is_member: id !== "CLEFT" })) })
       : ok({ channels: [], response_metadata: { next_cursor: "next" } });
+    if (op === "conversations.info" && unreadable[id]) return Response.json({ ok: false, error: unreadable[id] });
     if (op === "conversations.info" && !id.startsWith("D")) return ok({ channel: {
       id, name: names[id], is_channel: true, is_member: !!names[id] && id !== "CLEFT", is_archived: id === "COLD",
       is_shared: id === "CSHARED", is_private: ["CPRIVATE", "GHIDDEN", "CERROR"].includes(id), is_mpim: id === "GDM",
@@ -108,7 +111,7 @@ async function setup(t: TestContext, source = "CROOM", external = false) {
     const { value } = JSON.parse(card.blocks).at(-1).elements[0];
     await slackWebhookContext.run({ connection }, () => handleSlackReviewAction(value, post, "USENDER", team, "https://hooks.slack.com/actions/T1/1/pressed"));
   };
-  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve, told, proposal };
+  return { ...workspace, connection, ctx, send, tools, all, allowed, policy, approve, told, proposal, unreadable };
 }
 
 test("a new channel post renders Slack tables and becomes a followed root", async t => {
@@ -347,6 +350,25 @@ test("the card in the thread links the target thread, names who can stop the que
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   await long.request();
   assert.match(long.prompt(), /To post there without asking, tell Waka or change it in Chat apps → Slack\./);
+});
+
+test("a draft for a private channel that Waka was removed from says to invite it back", async t => {
+  const f = await setup(t);
+  assert.equal((await f.send("CGUEST")).status, "pending_review");
+  const sent = f.all().length;
+  f.unreadable.CGUEST = "channel_not_found";
+  await f.approve();
+  assert.deepEqual(f.told.splice(0), ["Nothing was posted. Waka isn't in <#CGUEST>. Invite @Waka there, then press the button again."]);
+  assert.equal((await f.send("CGUEST")).error, "not_in_channel");
+  for (const error of ["ratelimited", "internal_error", "missing_scope"]) {
+    f.unreadable.CGUEST = error;
+    await f.approve();
+    assert.deepEqual(f.told.splice(0), ["Nothing was posted. Slack didn't confirm who can see this channel. Wait a minute, then press the button again."], error);
+  }
+  assert.equal(f.all().length, sent);
+  delete f.unreadable.CGUEST;
+  await f.approve();
+  assert.equal(f.all().length, sent + 1);
 });
 
 test("a post that needs no review or is refused shows no card", async t => {

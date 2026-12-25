@@ -1835,11 +1835,12 @@ test("signed Slack mute stays quiet across late posts and keeps context until a 
   await deliver("<@UBOT> !stop", mentionedEvent, 1);
   await deliver("<@UBOT> !stop", { ...mentionedEvent, user: "UEXT" });
   await deliver("<@UBOT> !stop", { ...mentionedEvent, edited: {} });
+  const idle = "There's no reply I can stop right now. Scheduled tasks and goals keep running. You can pause them in Waka, under Automations and Goals.";
   assert.deepEqual(notices, [
     ["chat.postEphemeral", "CUNRELATED", root, "I'm not following this thread. I only answer here when someone mentions me."],
-    ["chat.postEphemeral", "CUNRELATED", root, "I'm not working on a reply right now."],
-    ["chat.postEphemeral", channel, root, "I'm not working on a reply right now."],
-    ["chat.postMessage", "DSELF", root, "I'm not working on a reply right now."],
+    ["chat.postEphemeral", "CUNRELATED", root, idle],
+    ["chat.postEphemeral", channel, root, idle],
+    ["chat.postMessage", "DSELF", root, idle],
     ["chat.postEphemeral", channel, undefined, "Send `!mute` as a reply in the thread it's for."],
   ]);
   await deliver("Private discussion", { channel: "CUNRELATED" });
@@ -2140,7 +2141,8 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
   assert.equal(posts.length, 4);
   assert.equal(posts.at(-1)?.channel, dm.channel);
   await sendStop(dm);
-  assert.deepEqual([posts.length, posts.at(-1)?.text], [5, "I'm not working on a reply right now."], "an idle command gets an answer");
+  assert.equal(posts.length, 5);
+  assert.match(posts.at(-1)!.text!, /^There's no reply I can stop right now\. Scheduled tasks and goals keep running\./, "an idle command gets an answer");
   assert.equal(await currentSlackReply(connection.id, token), null);
   await sendStop({ channel: "DSTOP", thread_ts: "1700.1", user: "USTOPMEMBER" });
   await sendStop(textStop);

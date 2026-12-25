@@ -612,6 +612,19 @@ test("a question that went to the DM from an external thread is pointed to there
   f.privateOnly();
 });
 
+test("a card in a DM whose readers Slack cannot confirm is not followed by a message about the DM", async t => {
+  const f = await fixture(t, "en", false, "DROOM", true);
+  const posted: string[] = [];
+  t.mock.method(f.ctx.slack, "request", async (op: string) => {
+    if (op === "chat.postMessage") posted.push(op);
+    return op === "conversations.open" ? { ok: true, channel: { id: "DROOM" } } : op === "chat.getPermalink" ? { ok: true, permalink } : { ok: true, channel: "DROOM", ts: "2.0" };
+  });
+  await f.emit("interaction.opened", approval);
+  assert.ok(posted.length, "the card is sent");
+  assert.deepEqual(f.notices, []);
+  assert.deepEqual(f.writes(), []);
+});
+
 test("a scheduled run never opens a continuation in a shared Slack channel", async t => {
   const f = await fixture(t, "en", false, "CROOM", false, true);
   Object.assign(f.tool.session.auth.current.attributes, { scheduledOccurrenceId: "occurrence" });
@@ -1097,6 +1110,9 @@ test("Slack Connect previews allow only the internal requester, and a workspace 
   f.room.unavailable = true;
   await (await f.click(post)).finished;
   assert.match(f.told().at(-1)!, /^Nothing was posted\. Slack didn't confirm who can see this channel\./);
+  f.room.unavailable = "channel_not_found";
+  await (await f.click(post)).finished;
+  assert.match(f.told().at(-1)!, /^Nothing was posted\. Waka isn't in <#CROOM>\./);
   await (await f.click(reject)).finished;
   assert.equal(await f.pending(), undefined);
 });

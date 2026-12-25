@@ -12,7 +12,7 @@ import { goalAccountsNotice, goalCap, goalCardCopy, goalSharedNotice } from "../
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
-import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
+import { askInTeams, channelNotice, goalAccounts, goalActor, goalCardLocale, goalRoom, goalUrl, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { sessionIdentity } from "../lib/identity";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
@@ -93,10 +93,10 @@ async function review(actor: GoalActor, raw: unknown) {
   if (inMainChat(actor) && input.action !== "start") return null;
   if (input.action === "start") {
     if (actor.app === "web" && !await isWebGoalsEnabled(actor.organizationId)) throw new Error("New web goals are disabled.");
-    // Only the goal page can answer, pause or stop a goal.
+    // Only the goal page can pause, resume or stop a goal.
     if (actor.postTo && !teamsSignInSettings() && isTeamsPlaceholderEmail((await db.query.user.findFirst({
       where: { id: actor.userId }, columns: { email: true },
-    }))?.email)) throw new Error("This person has no web login and could not open the goal page to answer or stop a goal. Offer a scheduled task instead.");
+    }))?.email)) throw new Error("This person has no web login and could not open the goal page to pause, resume or stop a goal. Offer a scheduled task instead.");
     if (actor.app === "slack" && input.visibility) throw new Error("Slack goals use the visibility of their thread.");
   }
   if (input.action === "watch") return (await planWatch(actor, input)).review;
@@ -243,6 +243,7 @@ export const goal = defineTool({
     if (input.action === "pause" && actor.wakeId) await postGoalPaused(current.id, "asked");
     if (actor.app === "web") {
       if (changed.startedWaiting) await notifyWebGoal(current.id, "waiting");
+      if (input.action === "update" && changed.board?.waitingFor) await askInTeams(current.id);
       if (input.action === "finish") await notifyWebGoal(current.id, "finished");
     }
     return goalView(changed);

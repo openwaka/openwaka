@@ -2,9 +2,10 @@ import type { TeamsOutboundActivity } from "eve/channels/teams";
 
 import { offeredBudget } from "../../lib/aisa-choices";
 import { localizeApprovalOptionLabel } from "../../lib/approval-copy";
-import { batchCopy, batchRows } from "../../lib/batch-selection";
+import { batchCopy, batchRows, ROW_BREAK } from "../../lib/batch-selection";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import type { Locale } from "../../lib/locale";
+import { splitScript } from "../../lib/script-approval";
 import { browserLink } from "./browser-link";
 import { recipientLabels } from "./connector-approval-copy";
 
@@ -18,6 +19,30 @@ const toggles = {
   en: ["Show full text", "Show less"], zh: ["展开全文", "收起"],
   "pt-BR": ["Mostrar texto completo", "Mostrar menos"], de: ["Ganzen Text anzeigen", "Weniger anzeigen"],
 } satisfies Record<Locale, [string, string]>;
+
+/** What a card of a goal says besides the request itself. */
+export const goalCopy = {
+  en: {
+    approval: (goal: string) => `The goal ${goal} needs your approval.`, answer: (goal: string) => `The goal ${goal} needs your answer.`,
+    view: "View goal", hint: "Type your answer", send: "Send answer", sent: "Answer sent.",
+    paused: "This goal is paused. Resume it on its page first.", ended: "This goal no longer waits for this.",
+  },
+  zh: {
+    approval: (goal: string) => `目标 ${goal} 需要你批准。`, answer: (goal: string) => `目标 ${goal} 需要你回答。`,
+    view: "查看目标", hint: "输入你的回答", send: "发送回答", sent: "回答已发送。",
+    paused: "目标已暂停。请先在目标页面恢复。", ended: "这个目标已不再等待这项处理。",
+  },
+  "pt-BR": {
+    approval: (goal: string) => `A meta ${goal} precisa da sua aprovação.`, answer: (goal: string) => `A meta ${goal} precisa da sua resposta.`,
+    view: "Ver meta", hint: "Digite sua resposta", send: "Enviar resposta", sent: "Resposta enviada.",
+    paused: "Esta meta está pausada. Retome-a primeiro na página dela.", ended: "Esta meta não espera mais por isto.",
+  },
+  de: {
+    approval: (goal: string) => `Das Ziel ${goal} braucht deine Freigabe.`, answer: (goal: string) => `Das Ziel ${goal} braucht deine Antwort.`,
+    view: "Ziel ansehen", hint: "Antwort eingeben", send: "Antwort senden", sent: "Antwort gesendet.",
+    paused: "Dieses Ziel ist pausiert. Setze es zuerst auf seiner Seite fort.", ended: "Dieses Ziel wartet nicht mehr darauf.",
+  },
+} satisfies Record<Locale, unknown>;
 
 /** Teams rewrites a run that is only an ISO time and drops its offset, so such a value spans two runs. */
 function pieces(text: string) {
@@ -105,19 +130,26 @@ function details(prompt: string, locale: Locale): Element[] {
   ];
 }
 
-/** The reviewed content and its choices. `data` identifies the card in every submission. */
-export function approvalCard(
-  request: { prompt: string; options?: readonly { id: string; label: string }[] },
-  data: Record<string, string>, locale: Locale,
-) {
+const unescaped = (text: string) => text.replace(/\\([\\`*_[\]<>~|])/g, "$1");
+
+/** A prompt as people read it. One written for web chat escapes Markdown, except in a script, which is code. */
+function shown(prompt: string, web: boolean) {
+  const script = web && splitScript(prompt);
+  return script ? unescaped(script.text) + "\n" + script.block : web ? unescaped(prompt) : prompt;
+}
+
+type Options = readonly { id: string; label: string }[];
+
+/** The reviewed content and its choices. `data` identifies the card in every submission. `web`: the prompt was written for web chat. */
+export function approvalCard(request: { prompt: string; options?: Options }, data: Record<string, string>, locale: Locale, web = false) {
   const batch = batchRows(request.prompt);
   const budget = offeredBudget(request.prompt);
   const always = offeredAlwaysApprove(request.prompt);
   const page = browserLink(request.prompt);
-  const prompt = page ? request.prompt.replace(page.markdown, page.label) : request.prompt;
+  const prompt = shown(page ? request.prompt.replace(page.markdown, page.label) : request.prompt, web);
   const copy = batch && batchCopy(batch.heading, locale);
-  const choices = batch?.rows.map((title, i) => ({ title, value: String(i + 1) }));
-  const body: Element[] = batch && choices ? [runs({ text: batch.heading, weight: "Bolder", size: "Medium" }), {
+  const choices = batch?.rows.map((row, i) => ({ title: web ? row.split(ROW_BREAK).map(unescaped).join("\n") : row, value: String(i + 1) }));
+  const body: Element[] = batch && choices ? [runs({ text: shown(batch.heading, web), weight: "Bolder", size: "Medium" }), {
     type: "Input.ChoiceSet", id: "selection", isMultiSelect: true, style: "expanded", wrap: true,
     choices, value: choices.map(choice => choice.value).join(","),
   }] : details(prompt, locale);
@@ -134,8 +166,35 @@ export function approvalCard(
   return actions.length ? { body, actions } : undefined;
 }
 
+/** A question: its options, and a field for the person's own words. */
+function questionCard({ prompt, options = [] }: { prompt: string; options?: Options }, data: Record<string, string>, locale: Locale) {
+  const { hint, send } = goalCopy[locale];
+  const page = browserLink(prompt);
+  return {
+    body: [...details(page ? prompt.replace(page.markdown, page.label) : prompt, locale),
+      { type: "Input.Text", id: "answer", isMultiline: true, isRequired: true, placeholder: hint, errorMessage: hint }],
+    actions: [
+      ...linkAction(page ? { title: page.label, url: page.url } : undefined),
+      // An option needs no words, so Teams must not ask for them.
+      ...options.map(({ id, label }) => ({ type: "Action.Submit", title: label, associatedInputs: "none", data: { ...data, choice: id } })),
+      { type: "Action.Submit", title: send, data },
+    ],
+  };
+}
+
+/** What a goal waits for, in its owner's private chat. An approval comes from the goal's web conversation. */
+export function goalCard(goal: { title: string; url: string }, request: { kind?: string; prompt: string; options?: Options }, data: Record<string, string>, locale: Locale) {
+  const approval = request.kind === "approval";
+  const card = approval ? approvalCard(request, data, locale, true) : questionCard(request, data, locale);
+  const [before = "", after = ""] = goalCopy[locale][approval ? "approval" : "answer"]("\n").split("\n");
+  return card && adaptiveCard({
+    body: [runs({ text: before }, { text: goal.title, weight: "Bolder" }, { text: after }), ...card.body],
+    actions: [...card.actions, ...linkAction({ title: goalCopy[locale].view, url: goal.url })],
+  });
+}
+
 /** Keep what was reviewed readable after the decision. A batch omits its rows because some may be unselected. */
-export function settledCard(prompt: string, outcome: string, locale: Locale) {
+export function settledCard(prompt: string, outcome: string, locale: Locale, web = false) {
   const batch = batchRows(prompt);
   const lines = prompt.split("\n");
   const page = browserLink(prompt);
@@ -143,7 +202,7 @@ export function settledCard(prompt: string, outcome: string, locale: Locale) {
   const reviewed = page ? prompt.slice(0, prompt.indexOf(page.markdown)).trim()
     : offeredAlwaysApprove(prompt) ? lines.slice(0, -1).join("\n") : prompt;
   return { body: [
-    ...(batch ? [runs({ text: batch.heading, weight: "Bolder", size: "Medium" })] : details(reviewed, locale)),
+    ...(batch ? [runs({ text: shown(batch.heading, web), weight: "Bolder", size: "Medium" })] : details(shown(reviewed, web), locale)),
     { ...runs({ text: outcome, weight: "Bolder" }), separator: true },
   ] };
 }

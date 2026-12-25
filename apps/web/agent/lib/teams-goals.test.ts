@@ -1,21 +1,30 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { changeGoal, db, parseWebThreadId, startGoal, tables, webConversationThreadId, webThreadId, type GoalActor } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq, sql } from "drizzle-orm";
-import { emptySessionView, foldEvents } from "eve/events";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { emptySessionView, foldEvents, type InteractionRequest } from "eve/events";
+import { sessions } from "eve/server";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { budgetOffer } from "../../lib/aisa-choices";
 import { changeGoalForMember, listGoalsForMember, getGoalForMember } from "../../lib/api/goals-api";
+import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
+import { alwaysOffer } from "../../lib/connector-always-approve";
 import { goalAccountsNotice, goalCardCopy } from "../../lib/goal-plan";
 import { LOCALES } from "../../lib/locale";
+import { clickMessage } from "../../lib/web-chat";
+import goalsHook from "../hooks/goals";
 import dynamicGoal, { goal } from "../tools/goal";
 import { approvalCard } from "./approval-fixture";
+import { MESSAGE_FIRST } from "./goal-auth";
 import { goalView, notifyWebGoal, pauseGoalWithNotice, postGoalPaused, trackGoalApproval } from "./goals";
+import { dispatchDueReminders } from "./scheduled-run";
 import { microsoftAccountId, teamsMembership } from "./teams-member";
-import { scopes, teamsWorkspace } from "./teams-room-fixture";
+import { teamsMessaging } from "./teams-messaging";
+import { scopes, serviceUrl, teamsWorkspace } from "./teams-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 // Chat SDK exports only its import condition, even when tsx loads the channel as CommonJS.
@@ -31,6 +40,10 @@ const hook = registerHooks({
 const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+const { SessionKey } = requireEve("#context/keys.js");
+const eveView = requireEve("#protocol/session-projection/fold.js");
+const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
+const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
 after(async () => { hook.deregister(); await db.$client.end(); });
 
 type Scope = (typeof scopes)[number];
@@ -43,9 +56,24 @@ const places: Record<Scope, string> = {
   channel: "/emea/v3/conversations/channel;messageid=root/activities/root",
 };
 
+type Run = { text: string };
+type Card = { body: { inlines?: Run[]; id?: string; choices?: { title: string }[] }[]; actions: { type: string; title: string; url?: string; data?: Record<string, string>; associatedInputs?: string }[] };
+/** A card as people read it, and what one of its buttons sends. */
+function read(content: unknown) {
+  const { body, actions } = content as Card;
+  return {
+    text: body.flatMap(item => item.inlines ? [item.inlines.map(run => run.text).join("")] : item.choices?.map(choice => choice.title) ?? []).join("\n"),
+    buttons: actions.map(action => action.title), actions,
+    press: (title: string, inputs = {}): Record<string, string> => ({ ...actions.find(action => action.title === title)!.data, ...inputs }),
+  };
+}
+type Sent = { address: string; message?: string; answers?: { interactionId: string; optionId?: string; text?: string }[]; context?: string[]; answerText?: string; turnPolicy?: unknown; idempotencyKey?: string; auth: { attributes: Record<string, string> } };
+const options = [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }];
+
 async function goalsWorkspace(t: TestContext) {
   const f = await teamsWorkspace(t);
   const { orgId, userId, memberId } = f;
+  await db.update(tables.user).set({ name: "Ada" }).where(eq(tables.user.id, userId));
   Object.assign(process.env, { WAKA_FLAG_WEB_GOALS: orgId, WAKA_FLAG_SLACK_GOALS: "off", WAKA_BILLING: "1", WAKA_CREDIT_USD: "0.0025",
     TEAMS_SIGN_IN: "", BETTER_AUTH_SECRET: "local-test-secret-at-least-32-chars", RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test" });
   const emails: string[] = [];
@@ -62,10 +90,44 @@ async function goalsWorkspace(t: TestContext) {
     return { prompt, started: await card.execute() as { id: string; path: string } };
   }
   const call = (ctx: ToolContext, input: Record<string, unknown>) => approvalCard(goal, input, ctx).unapproved();
-  const read = async (ctx: ToolContext, input = {}) => await call(ctx, { action: "read", ...input }) as
+  const readGoals = async (ctx: ToolContext, input = {}) => await call(ctx, { action: "read", ...input }) as
     { goals: { title: string; path: string; status: string; progress?: string; waitingFor?: string }[]; accounts?: { label?: string }[] };
   const stored = async (id: string) => (await db.query.reminder.findFirst({ where: { id }, with: { chat: true } }))!;
   const postTo = async (id: string) => ((await stored(id)).board as { postTo?: string }).postTo;
+  setSessionResolverForTests(async () => userId);
+  setActiveOrgResolverForTests(async () => orgId);
+  t.after(() => { setSessionResolverForTests(); setActiveOrgResolverForTests(); });
+  const web = await import("../channels/web"), adapter = Reflect.get(web.channel, "adapter");
+  /** What reaches the web conversations in Eve, and the answers to requests of a fixed session. */
+  const inbox: Sent[] = [], responses: (Omit<Sent, "address"> & { sessionId: string })[] = [], eve = { down: false };
+  const live = new Map<string, object[]>();
+  const accept = <T>(list: T[], input: T) => {
+    if (eve.down) throw new Error("Eve did not answer");
+    list.push(input);
+    return { sessionId: "web-session", deliveryId: randomUUID(), async *stream() {} };
+  };
+  t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream() { yield* live.get(id) ?? []; } }) as never);
+  t.mock.method(sessions, "respond", async (sessionId: string, answers: never, input: never) => accept(responses, { ...input as Sent, sessionId, answers }) as never);
+  const from = (address: string) => ({
+    send: async (message: string, input: Sent) => accept(inbox, { ...input, address, message }),
+    respond: async (answers: never, input: Sent) => accept(inbox, { ...input, address, answers }),
+  });
+  // Eve's own path from one channel to another, up to the inbox of the session.
+  const to = createCrossChannelToFn({ async dispatchContinuation({ continuationToken, command }: { continuationToken: string; command: Sent & { payload: Pick<Sent, "message" | "context"> & { __eveInputText?: string } } }) {
+    const { payload: { message, context, __eveInputText: answerText }, auth, turnPolicy, idempotencyKey } = command;
+    return { status: "accepted", ...accept(inbox, { address: continuationToken.replace(/^web:/, ""), message, context, answerText, auth, turnPolicy, idempotencyKey }) };
+  } }, [{ ...web.channel, name: "web", definition: web.channel }]);
+  const bot = teamsMessaging({ credentials: { webhookVerifier: () => true, tokenProvider: () => "fixture" } }).routes[0]!;
+  /** Someone uses a card in the owner's private Teams chat. */
+  async function click(data: object, { id = randomUUID() as string, sender = f.sender as object } = {}) {
+    const work: Promise<unknown>[] = [];
+    await (bot.handler as (...args: unknown[]) => Promise<Response>)(new Request("https://example.test/eve/v1/teams", { method: "POST", body: JSON.stringify({
+      id, channelId: "msteams", type: "message", text: "", value: data, replyToId: "card", serviceUrl, from: sender, recipient: { id: "bot" },
+      conversation: { id: "personal", conversationType: "personal", tenantId: f.tenant }, channelData: { tenant: { id: f.tenant } },
+    }) }), { from, to, resolveSession: async () => undefined, waitUntil: (task: Promise<unknown>) => work.push(task) });
+    await Promise.all(work);
+  }
+  const route = (method: string) => web.channel.routes.find(item => item.method === method)!.handler as (request: Request, args: object) => Promise<Response>;
   /** A turn in the goal's own web conversation, where its checks and its owner's answers run. */
   async function onPage(id: string) {
     const ctx = f.makeContext("CPUBLIC"), threadId = (await stored(id)).chat!.channelId;
@@ -84,13 +146,84 @@ async function goalsWorkspace(t: TestContext) {
         ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true },
       })) as never), "card");
     };
-    return { ctx: ctx as unknown as ToolContext, actor, threadId, update, finish, look, waits };
+    /** The page is open while it posts or shows the conversation. Afterwards the owner is gone again. */
+    const leave = () => db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "web"), like(tables.chatStateCache.cacheKey, `present:${threadId}`)));
+    const conversation = parseWebThreadId(threadId)!.conversation;
+    async function post(text: string, metadata = {}) {
+      const response = await route("POST")(new Request("http://localhost/eve/v1/web", { method: "POST",
+        body: JSON.stringify({ id: conversation, messages: [{ role: "user", id: randomUUID(), metadata, parts: [{ type: "text", text }] }] }) }), { from, waitUntil() {} });
+      await response.text();
+      await leave();
+      return response.status;
+    }
+    /** What the page shows, without who wrote it. */
+    async function shows() {
+      const { messages } = await (await route("GET")(new Request("http://localhost/eve/v1/web?conversation=" + conversation), {})).json();
+      await leave();
+      return (messages as { id: string; role: string; parts: { text: string }[] }[]).map(({ id: messageId, role, parts }) => ({ id: messageId, role, text: parts[0]!.text }));
+    }
+    const said = async () => (await shows()).filter(message => message.role === "user").map(message => message.text);
+    let wake: object | undefined;
+    /** A check asks for this and waits, as Eve reports it to the goal and to the web channel. */
+    async function asks(request: Pick<InteractionRequest, "kind" | "prompt" | "options">) {
+      if (!wake) await dispatchDueReminders(async job => { wake = job.auth; }, (await stored(id)).nextRunAt!, { reminderIds: [id] });
+      const sessionId = randomUUID(), interactionId = randomUUID(), turnId = randomUUID(), callId = randomUUID();
+      const view = eveView.emptySessionView(), channelState = { ...adapter.state }, facts: object[] = [];
+      const session = { id: sessionId, sessionId, auth: { current: wake as Sent["auth"] }, turn: { id: turnId } };
+      const context = new ContextContainer();
+      context.set(SessionKey, session);
+      live.set(sessionId, facts);
+      const fold = (type: string, data: object) => {
+        const fact = { type, scope: { turnId }, data };
+        eveView.foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+        facts.push(fact);
+        return fact;
+      };
+      const emit = async (type: string, data: object) => {
+        const fact = fold(type, data);
+        await Reflect.get(goalsHook.events, type)?.(fact, { session, view: snapshotOf(view) });
+        await contextStorage.run(context, () => adapter[type](fact, { view, state: channelState, session, channel: { state: channelState }, waitUntil() {} }));
+      };
+      fold("turn.started", { turnId, cause: { deliveryId: turnId } });
+      fold("call.requested", { callId, owner: { runId: "model" }, capability: { kind: "tool", name: "connector_execute_action" } });
+      const pause = () => emit("turn.paused", { turnId, awaiting: [{ interactionId }] });
+      await emit("interaction.opened", { interactionId, subject: { callId }, request });
+      await pause();
+      return { sessionId, interactionId, pause,
+        /** What the web channel makes of the last answer. */
+        delivers: () => adapter.deliver(responses.at(-1), { state: channelState, session }),
+        /** Eve took the last answer from Teams, or the given one. */
+        async settle(outcome = "accepted", response: object | undefined = responses.at(-1)?.answers?.[0]) {
+          session.auth.current = responses.at(-1)?.auth ?? session.auth.current;
+          await emit("interaction.settled", { interactionId, outcome, response });
+        } };
+    }
+    return { id, ctx: ctx as unknown as ToolContext, actor, threadId, update, finish, look, waits, post, said, shows, asks };
   }
+  const board = async (id: string) => (await stored(id)).board;
+  /** The only new card in the owner's private chat. */
+  function card() {
+    const [sent, ...others] = f.state.cards.splice(0);
+    assert.deepEqual([decodeURIComponent(sent!.path), others.length], [places.personal, 0]);
+    return read(sent!.content);
+  }
+  const posted = () => f.state.posts.splice(0);
+  /** Waka answers clicks that did nothing once in a while. */
+  async function forgetRefusals() {
+    posted();
+    await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-refusal"), inArray(tables.chatStateCache.cacheKey,
+      ["paused", "ended"].map(reason => createHash("sha256").update(JSON.stringify([f.tenant, "personal", reason, "card"])).digest("hex")))));
+  }
+  const updated = () => f.state.updates.splice(0).map(({ path, content }) => {
+    assert.equal(path, places.personal + "/card");
+    return read(content);
+  });
   t.after(async () => {
     await db.execute(sql`DELETE FROM chat_state_lists WHERE key_prefix='web' AND position(${memberId} in list_key)>0`);
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix='web' AND position(${memberId} in cache_key)>0`);
   });
-  return { ...f, emails, offered, start, call, read, stored, postTo, onPage };
+  const begin = async (scope: Scope = "personal", input = {}) => onPage((await start(f.context(scope), input)).started.id);
+  return { ...f, emails, offered, start, call, readGoals, stored, postTo, onPage, begin, board, click, card, posted, forgetRefusals, updated, inbox, responses, eve, web };
 }
 
 async function mailbox({ orgId, userId, memberId }: { orgId: string; userId: string; memberId: string }, ownerMemberId: string | null = memberId) {
@@ -178,13 +311,13 @@ test("a room reads only the person's goals that report there, and leaves every d
     { title: "Web goal", instruction: "Count", plan: ["Count"], capMicros: BigInt(1000) });
   await (await f.onPage(channel.started.id)).update("Which store?");
 
-  const inRoom = await f.read(f.context("channel"), { service: "gmail" });
+  const inRoom = await f.readGoals(f.context("channel"), { service: "gmail" });
   assert.deepEqual(inRoom.goals, [{ title: "Channel goal", status: "active", path: channel.started.path, progress: "Counting", waitingFor: "Which store?" }]);
   assert.deepEqual(inRoom.accounts!.map(account => account.label).sort(), ["Team mailbox", undefined], "no personal label, as in a Slack channel");
-  assert.deepEqual((await f.read(f.context("channel", { teamsConversationId: "channel;messageid=other", teamsReplyToId: "other" }))).goals.map(item => item.title),
+  assert.deepEqual((await f.readGoals(f.context("channel", { teamsConversationId: "channel;messageid=other", teamsReplyToId: "other" }))).goals.map(item => item.title),
     ["Channel goal"], "every thread of a channel has the same readers");
-  assert.deepEqual((await f.read(f.context("groupChat"))).goals.map(item => item.title), ["Group goal"]);
-  const alone = await f.read(f.context("personal"), { service: "gmail" });
+  assert.deepEqual((await f.readGoals(f.context("groupChat"))).goals.map(item => item.title), ["Group goal"]);
+  const alone = await f.readGoals(f.context("personal"), { service: "gmail" });
   assert.deepEqual(alone.goals.map(item => item.title).sort(), ["Channel goal", "Group goal", "Private goal", "Web goal"]);
   assert.deepEqual(alone.accounts!.map(account => account.label).sort(), ["Private mailbox", "Team mailbox"]);
   assert.doesNotMatch(JSON.stringify([inRoom, alone]), /postTo|teamsUserId/);
@@ -201,14 +334,22 @@ for (const scope of scopes) test("a goal from a Teams " + scope + " chat asks it
   const f = await goalsWorkspace(t);
   const { started: { id } } = await f.start(f.context(scope));
   const page = await f.onPage(id);
-  const said = () => f.state.posts.splice(0);
+  const said = f.posted;
+  // The room learns whom the goal waits for, and never what it asks.
+  const line = scope === "personal" ? [] : [{ path: places[scope], text: "The goal **Orders** is waiting for Ada." }];
 
   await page.update("Which store?");
+  const asked = f.card();
+  assert.equal(asked.text, "The goal Orders needs your answer.\nWhich store?");
+  assert.deepEqual(asked.actions.map(action => [action.title, action.url]), [["Send answer", undefined], ["View goal", link(f, id)]]);
   await page.update("Which store, north or south?");
-  assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** needs your answer on its page.\n\nWhich store?\n\n[Open goal](${link(f, id)})` }]);
+  assert.deepEqual(said(), line);
   await page.update();
-  await page.waits("Send the email to Anna?\nSubject: Orders");
-  assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** needs your approval on its page.\n\nSend the email to Anna?\n\n[Open goal](${link(f, id)})` }]);
+  await page.asks({ kind: "approval", prompt: "Send the email to Anna?\nSubject: Orders", options });
+  const approval = f.card();
+  assert.equal(approval.text, "The goal Orders needs your approval.\nSend the email to Anna?\nSubject: Orders");
+  assert.deepEqual(approval.buttons, ["Approve", "Deny", "View goal"]);
+  assert.deepEqual(said(), line);
   await db.update(tables.reminder).set({ capMicros: BigInt(1000) }).where(eq(tables.reminder.id, id));
   for (const [reason, words] of [["cap", "reached its credit cap and is paused. You can raise the cap on its page."],
     ["credits", "is paused because your team is out of credits. After an admin adds credits, resume it on its page."]] as const) {
@@ -225,7 +366,7 @@ for (const scope of scopes) test("a goal from a Teams " + scope + " chat asks it
   await page.update();
   await page.update("What day?");
   await postGoalPaused(id, "asked");
-  assert.deepEqual(said(), [], "the owner just looked at the page");
+  assert.deepEqual([said(), f.state.cards], [[], []], "the owner just looked at the page");
   process.env.WAKA_FLAG_WEB_GOALS = "off";
   await page.finish("**Total: 12**\n\n- North: 5\n- South: 7");
   assert.deepEqual(said(), [{ path: places[scope], text: `The goal **Orders** is done.\n\n**Total: 12**\n\n- North: 5\n- South: 7\n\n[Open goal](${link(f, id)})` }]);
@@ -376,20 +517,295 @@ test("a goal started on the web or in Slack sends nothing to Teams", async t => 
 test("cards and messages follow the language of the goal", async t => {
   const f = await goalsWorkspace(t);
   const words = {
-    en: ["Count the orders in the north store", "Everyone in the channel or group chat", "needs your answer", "is done", "Open goal"],
-    zh: ["统计北区门店的订单", "群聊或频道内所有人", "需要你在目标页面回答", "已完成", "查看目标"],
-    "pt-BR": ["Contar os pedidos da loja norte e não esquecer as devoluções", "Todos no canal ou no chat em grupo", "precisa da sua resposta", "foi concluída", "Ver meta"],
-    de: ["Bestellungen der Filiale zählen und die Liste aktualisieren", "Alle im Kanal oder Gruppenchat", "braucht deine Antwort", "ist erreicht", "Ziel öffnen"],
+    en: ["Count the orders in the north store", "Everyone in the channel or group chat", "needs your answer", "is waiting for Ada", "is done", "Open goal", "View goal"],
+    zh: ["统计北区门店的订单", "群聊或频道内所有人", "需要你回答", "正在等待 Ada", "已完成", "查看目标", "查看目标"],
+    "pt-BR": ["Contar os pedidos da loja norte e não esquecer as devoluções", "Todos no canal ou no chat em grupo", "precisa da sua resposta", "está aguardando Ada", "foi concluída", "Ver meta", "Ver meta"],
+    de: ["Bestellungen der Filiale zählen und die Liste aktualisieren", "Alle im Kanal oder Gruppenchat", "braucht deine Antwort", "wartet auf Ada", "ist erreicht", "Ziel öffnen", "Ziel ansehen"],
   };
   for (const locale of LOCALES) {
-    const [title, notice, answer, done, open] = words[locale];
+    const [title, notice, answer, waits, done, open, view] = words[locale];
     const { prompt, started } = await f.start(f.context("groupChat"), { title, doneWhen: title, plan: [title] });
     assert.ok(prompt.startsWith(goalCardCopy[locale][0]) && prompt.includes(notice), locale);
     const page = await f.onPage(started.id);
     await page.update("?");
+    const { text, buttons } = f.card();
+    assert.ok(text.includes(`${title} ${answer}`) && buttons.includes(view), text);
     await page.finish("12");
-    const [asked, ended] = f.state.posts.splice(0);
-    assert.ok(asked.text.includes(`**${title}** ${answer}`) && asked.text.includes(`[${open}](`), asked.text);
+    const [asked, ended] = f.posted();
+    assert.ok(asked.text.includes(`**${title}** ${waits}`), asked.text);
     assert.ok(ended.text.includes(`**${title}** ${done}`) && ended.text.includes(`[${open}](`), ended.text);
+  }
+});
+
+const batch = "Send 2 emails?\n- To Anna\\_1<br>Hello\n- To Ben";
+test("approve, deny, a batch, a budget and always approve reach the check that asked, as the page would send them", async t => {
+  const f = await goalsWorkspace(t);
+  process.env.WAKA_FLAG_ALWAYS_APPROVE = f.orgId;
+  const page = await f.begin("channel");
+  const cases = [
+    { prompt: "Send the email?", press: "Approve", shows: "Approve", terms: {} },
+    { prompt: "Send the email?", press: "Deny", shows: "Deny", terms: {} },
+    { prompt: batch, press: "Send selected", inputs: { selection: "2" }, shows: "Send items 2", terms: { batchSelection: "2" } },
+    { prompt: batch, press: "Deny all", inputs: { selection: "1,2" }, shows: "Deny all", terms: {} },
+    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000), press: /Approve .*3/, shows: /Approve .*3/, terms: { budgetMicros: "3000000" } },
+    { prompt: "Send the email?\n" + alwaysOffer.en, press: /[Aa]lways/, shows: /[Aa]lways/, terms: {} },
+  ];
+  for (const { prompt, press, inputs, shows, terms } of cases) {
+    const { sessionId, interactionId, delivers, settle } = await page.asks({ kind: "approval", prompt, options });
+    const card = f.card(), title = card.buttons.find(button => typeof press === "string" ? button === press : press.test(button))!;
+    assert.ok(title, card.buttons.join());
+    await f.click(card.press(title, inputs));
+    const answer = f.responses.at(-1)!, optionId = /^Deny/.test(title) ? "deny" : "approve";
+    assert.equal(answer.sessionId, sessionId);
+    assert.deepEqual(answer.answers, [{ interactionId, optionId }]);
+    assert.partialDeepStrictEqual(answer.auth, { authenticator: "waka-web", principalId: f.userId, attributes: { memberId: f.memberId, webThreadId: page.threadId, ...terms } });
+    // The page finds the running turn by the ID of this message, and reads from its words what was chosen.
+    const last = (await page.shows()).at(-1)!;
+    assert.deepEqual([last.id, last.role], [answer.auth.attributes.webMessageId, "user"]);
+    const label = last.text.slice(clickMessage(interactionId, "").length);
+    assert.ok(last.text.startsWith(clickMessage(interactionId, "")) && (typeof shows === "string" ? label === shows : shows.test(label)), last.text);
+    // The web channel accepts the terms only for this very card.
+    assert.deepEqual((await delivers()).answers, [{ interactionId, optionId }], title);
+    await settle(optionId === "deny" ? "declined" : "accepted");
+    const [outcome] = f.updated();
+    assert.deepEqual(outcome!.buttons, ["View goal"]);
+    assert.match(outcome!.text, optionId === "deny" ? /Cancelled by Ada/ : /[Aa]pprove/);
+  }
+  assert.equal(f.responses.length, cases.length);
+  assert.deepEqual(f.inbox, []);
+});
+
+test("a card shows text without the backslashes that the page needs, and reads its terms from the original", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin();
+  await page.asks({ kind: "approval", prompt: "Send the email?\nSubject: Q4 \\*draft\\* \\[v2\\]\nPath: C:\\\\orders\\_new", options });
+  assert.equal(f.card().text, "The goal Orders needs your approval.\nSend the email?\nSubject: Q4 *draft* [v2]\nPath: C:\\orders_new");
+  await page.asks({ kind: "approval", prompt: batch, options });
+  const card = f.card();
+  assert.match(card.text, /To Anna_1\nHello\nTo Ben/);
+  await f.click(card.press("Send selected", { selection: "1,2" }));
+  assert.equal(f.responses[0]!.auth.attributes.batchSelection, "1,2");
+  // A question is plain text on the page too.
+  await page.asks({ kind: "question", prompt: "Is the path C:\\_new?", options: [] });
+  assert.match(f.card().text, /C:\\_new\?/);
+});
+
+test("a click with terms the card did not offer, from someone else or after Eve failed changes nothing", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("groupChat");
+  await page.asks({ kind: "approval", prompt: batch, options });
+  const rows = f.card();
+  for (const inputs of [{ selection: "" }, { selection: "3" }, { selection: "1", budget: "1" }, { selection: "1", always: "true" }, { selection: "1", choice: "other" }]) {
+    await f.click(rows.press("Send selected", inputs));
+  }
+  // Words answer a question only. An approval always takes a button.
+  await f.click({ wakaCard: rows.press("Deny all").wakaCard, answer: "yes" });
+  await f.click(rows.press("Deny all"), { sender: f.peer });
+  f.state.mode = "denied";
+  await f.click(rows.press("Deny all"));
+  f.state.mode = "ok";
+  f.eve.down = true;
+  await f.click(rows.press("Deny all")).catch(() => undefined);
+  f.eve.down = false;
+  assert.deepEqual([f.responses, await page.said()], [[], []], "the page hides a click that did not count");
+  await f.click(rows.press("Deny all"));
+  assert.equal(f.responses.length, 1, "the card can be used again");
+});
+
+test("an answer on the page and one in Teams at the same time count once, and both places show it", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel");
+  for (let round = 0; round < 3; round++) {
+    const { interactionId, settle } = await page.asks({ kind: "approval", prompt: "Send the email?", options });
+    const card = f.card(), before = f.responses.length + f.inbox.length;
+    const [status] = await Promise.all([
+      page.post(clickMessage(interactionId, "Deny"), { answer: { interactionId, optionId: "deny" } }), f.click(card.press("Approve")),
+    ]);
+    assert.equal(f.responses.length + f.inbox.length, before + 1);
+    const won = (await page.said()).filter(text => text.startsWith(clickMessage(interactionId, "")));
+    assert.ok(won.includes(clickMessage(interactionId, status === 200 ? "Deny" : "Approve")), won.join());
+    await settle(status === 200 ? "declined" : "accepted", { interactionId });
+    assert.match(f.updated()[0]!.text, status === 200 ? /Cancelled by Ada/ : /Approved by Ada/);
+  }
+  // Between the answer on the page and the update of the card.
+  const { interactionId } = await page.asks({ kind: "approval", prompt: "Send the email?", options });
+  const card = f.card(), answered = f.responses.length;
+  await page.post(clickMessage(interactionId, "Deny"), { answer: { interactionId, optionId: "deny" } });
+  await f.forgetRefusals();
+  await f.click(card.press("Approve"));
+  assert.deepEqual([f.posted().map(post => post.text), f.responses.length], [["This goal no longer waits for this."], answered]);
+});
+
+test("a question takes one of its options or the person's own words, once", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel");
+  const stores = [{ id: "North", label: "North" }, { id: "South", label: "South" }];
+  const first = await page.asks({ kind: "question", prompt: "Which store?", options: stores });
+  const choices = f.card();
+  assert.deepEqual(choices.buttons, ["North", "South", "Send answer", "View goal"]);
+  assert.deepEqual(choices.actions.map(action => action.associatedInputs), ["none", "none", undefined, undefined], "an option needs no words");
+  await f.click(choices.press("South", { answer: "" }));
+  assert.deepEqual(f.responses.at(-1)!.answers, [{ interactionId: first.interactionId, optionId: "South" }]);
+  assert.deepEqual(await page.said(), [clickMessage(first.interactionId, "South")]);
+  await first.settle();
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+
+  const second = await page.asks({ kind: "question", prompt: "How many orders?", options: [] });
+  const open = f.card();
+  await f.click(open.press("Send answer", { answer: "   " }));
+  assert.equal(f.responses.length, 1, "an empty answer");
+  await f.click(open.press("Send answer", { answer: " 12, without returns " }), { id: "same" });
+  await f.click(open.press("Send answer", { answer: " 12, without returns " }), { id: "same" });
+  assert.deepEqual(f.responses.slice(1).map(response => response.answers), [[{ interactionId: second.interactionId, text: "12, without returns" }]]);
+  assert.equal((await page.said()).at(-1), "12, without returns");
+  await second.settle();
+  assert.match(f.updated()[0]!.text, /Answer sent\.$/);
+});
+
+test("words for a question on the board become the owner's message with the question they answer", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel");
+  await page.update("Which store?");
+  const card = f.card();
+  // Rewording changes no answer that is on its way.
+  await page.update("Which store, north or south?");
+  assert.equal(f.state.cards.length, 0);
+  f.eve.down = true;
+  await f.click(card.press("Send answer", { answer: "yes" })).catch(() => undefined);
+  f.eve.down = false;
+  assert.equal(f.inbox.length, 0);
+  await Promise.all([f.click(card.press("Send answer", { answer: "yes" })), f.click(card.press("Send answer", { answer: "yes" }))]);
+  assert.equal(f.inbox.length, 1, "two answers at once");
+  const sent = f.inbox[0]!;
+  assert.partialDeepStrictEqual(sent, { address: page.threadId, message: "yes", answerText: "", turnPolicy: "steer" });
+  assert.match(sent.context!.join("\n"), /"Which store\?"/);
+  assert.equal(sent.auth.attributes.webMessageId, (await page.shows()).at(-1)!.id);
+  assert.match(f.updated()[0]!.text, /Which store\?\nAnswer sent\.$/);
+  // Typed on the page, "yes" would approve a card that is open. The words of this answer never do.
+  const { deliver } = Reflect.get(f.web.channel, "adapter"), pending = { interactionId: "other", locale: "en", prompt: "Send it?", options };
+  const state = { wakaPendingApprovals: { other: pending }, wakaPromptOrder: ["other"] };
+  assert.equal((await deliver(sent, { state, session: { id: "web-session" } }))?.answers, undefined);
+
+  f.posted();
+  await f.click(card.press("Send answer", { answer: "Again" }));
+  assert.equal(f.inbox.length, 1);
+  // The turn that read the answer asks on. The wait is still the same one.
+  const { waitingSince } = (await f.board(page.id)) as { waitingSince?: string };
+  await page.update("And which year?");
+  assert.equal(((await f.board(page.id)) as { waitingSince?: string }).waitingSince, waitingSince);
+  assert.match(f.card().text, /And which year\?/);
+  await page.post("2025");
+  assert.match(f.updated()[0]!.text, /And which year\?\nAnswer sent\.$/, "answered on the page");
+});
+
+test("in a shared goal the answer comes with who reads it", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel", { visibility: "org" });
+  await page.update("Which store?");
+  await f.click(f.card().press("Send answer", { answer: "North" }));
+  assert.match(f.inbox[0]!.context!.join("\n"), /Shared goal\. Speaker "Ada" is the owner/);
+  assert.equal(f.inbox[0]!.auth.attributes.webAudience, "team");
+});
+
+test("a card waits while its goal is paused, and takes no answer once the goal ended, moved on or changed hands", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel"), other = await f.begin("channel");
+  await page.asks({ kind: "approval", prompt: "Send the email?", options });
+  const approval = f.card();
+  await other.update("Which store?");
+  const question = f.card();
+  const refused = async (words: string, ...clicks: object[]) => {
+    for (const data of clicks) {
+      await f.forgetRefusals();
+      await f.click(data);
+      assert.deepEqual(f.posted().map(post => post.text), [words]);
+    }
+    assert.deepEqual([f.responses, f.inbox], [[], []]);
+  };
+  const answers = [approval.press("Approve"), question.press("Send answer", { answer: "North" })] as const;
+  for (const { actor, id } of [page, other]) await changeGoal(actor, id, { action: "pause" });
+  await refused("This goal is paused. Resume it on its page first.", ...answers);
+  for (const { actor, id } of [page, other]) await changeGoal(actor, id, { action: "resume" });
+  // The question is gone, for example because Waka found the answer itself.
+  await other.update();
+  await refused("This goal no longer waits for this.", answers[1]);
+  await other.update("Which year?");
+  const year = f.card();
+  for (const { actor, id } of [page, other]) await changeGoal(actor, id, { action: "stop" });
+  await refused("This goal no longer waits for this.", answers[0], year.press("Send answer", { answer: "2025" }));
+});
+
+test("after a handover the old owner's card does nothing", async t => {
+  const f = await goalsWorkspace(t);
+  const colleague = await makeTestUser(), memberId = `m-${f.orgId}-${colleague}`;
+  t.after(() => dropTestUsers([colleague]));
+  await makeTestMember(f.orgId, colleague);
+  const page = await f.begin("channel");
+  await page.update("Which store?");
+  const card = f.card(), owner = { organizationId: f.orgId, userId: f.userId, role: "member" } as Parameters<typeof changeGoalForMember>[0];
+  for (const change of [{ action: "people", memberIds: [memberId] }, { action: "offer", memberId }]) assert.ok((await changeGoalForMember(owner, page.id, change)).ok);
+  assert.ok((await changeGoalForMember({ ...owner, userId: colleague }, page.id, { action: "accept" })).ok);
+  f.posted();
+  await f.click(card.press("Send answer", { answer: "North" }));
+  assert.deepEqual([f.posted().map(post => post.text), f.inbox], [["This goal no longer waits for this."], []]);
+});
+
+test("a request that a new message withdrew says so on its card", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin();
+  const { interactionId, settle } = await page.asks({ kind: "approval", prompt: "Send the email?", options });
+  f.card();
+  await settle("declined", { interactionId, optionId: "deny", text: MESSAGE_FIRST });
+  const [card] = f.updated();
+  assert.match(card!.text, /No longer needed$/);
+  assert.doesNotMatch(card!.text, /Cancelled/);
+});
+
+test("the room gets one line for each wait, only while it is internal, and the card arrives anyway", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin("channel");
+  const { pause } = await page.asks({ kind: "approval", prompt: "Send the secret report?", options });
+  f.card();
+  await pause();
+  assert.equal(f.state.cards.length, 0, "Eve reports a pause twice");
+  const lines = f.posted();
+  assert.deepEqual(lines, [{ path: places.channel, text: "The goal **Orders** is waiting for Ada." }]);
+  const cached = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:teams-history:" + f.orgId, value: "1" } });
+  assert.equal(cached.length, 0, "a message in the room does not answer it");
+  const other = await f.begin("channel");
+  f.state.mode = "guest";
+  await other.update("Which store?");
+  assert.equal(f.card().text, "The goal Orders needs your answer.\nWhich store?");
+  assert.deepEqual(f.posted(), [], "a guest joined");
+});
+
+test("a card that Teams refuses becomes a text with the link and no way to approve, once", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin();
+  f.state.noCards = true;
+  const { pause } = await page.asks({ kind: "approval", prompt: "Send the email to Anna?\nSubject: Orders", options });
+  await pause();
+  assert.deepEqual(f.posted(), [{ path: places.personal, text: `The goal **Orders** needs your approval on its page.\n\nSend the email to Anna?\n\n[Open goal](${link(f, page.id)})` }]);
+  await page.finish();
+  assert.equal(f.state.cards.length, 0);
+});
+
+test("a personal account's email is masked on a card that others in the room can read", async t => {
+  const f = await goalsWorkspace(t);
+  const labelled = async (label: string, owner: string | null) => {
+    const id = await mailbox(f, owner);
+    await db.update(tables.connection).set({ accountLabel: label }).where(eq(tables.connection.id, id));
+    return id;
+  };
+  const connectionIds = [await labelled("ada.home@example.com", f.memberId), await labelled("Private mailbox", f.memberId), await labelled("team@example.com", null)];
+  const accounts = (prompt: string) => prompt.split("\n").filter(line => line.startsWith("gmail · "));
+  const full = ["gmail · ada.home@example.com", "gmail · Private mailbox", "gmail · team@example.com"];
+  const masked = ["gmail · a***@example.com", ...full.slice(1)];
+  for (const scope of scopes) {
+    const { prompt, started } = await f.start(f.context(scope), { connectionIds });
+    assert.deepEqual(accounts(prompt), scope === "personal" ? full : masked, scope);
+    // Only the owner reads the goal's page and their private Teams chat.
+    const authorize = approvalCard(goal, { action: "authorize", connectionId: connectionIds[0] }, (await f.onPage(started.id)).ctx);
+    await contextStorage.run(new ContextContainer(), async () => assert.deepEqual(accounts(await authorize.approve()), full.slice(0, 1)));
   }
 });

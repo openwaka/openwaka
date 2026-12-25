@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An automation is work Waka starts on its own, on a schedule or when something happens. This article covers schedules. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
+An automation is work Waka starts on its own, on a schedule or when something happens. [Event ones](event-triggers.md) work differently. Results go to the original chat by default.
 
 Schedule once, daily, weekly, monthly (short months use the last day) or every N minutes. Times use your account zone at creation, then the team zone or UTC.
 
@@ -32,18 +32,19 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 ## How to use it
 
 - In Slack, try “Post our weekly report in #sales every Monday at 9.”
+- Ask Waka for a sample in the app where it runs. Use a direct chat for privacy.
 - Check the next run, time zone and destination on the card when you create, resume, move or reschedule. The form shows them before you save or copy. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.” Shared rooms hide scheduled instructions.
 - Change, pause or resume one in chat. Approve a Slack move to keep it and its history. Its memory starts fresh. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel permanently after approval, or pause to skip runs.
-- With [email](email-notifications.md) set up, results and failures in web chat are emailed.
+- With [email](email-notifications.md) set up, web chat results and failures are emailed.
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active ones you manage can run.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
 - If Waka could not deliver a result, fix the destination, then choose Send again on the run or ask in chat and confirm. This sends only the saved result to its current chat, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
 - For Telegram, relink in Chat apps or ask an admin to set up the bot.
 - Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
-- Budgets keep up to six USD decimals across edits. A copied future one-off keeps its instant. Check the zone around clock changes.
+- A copied future one-off keeps its instant. Check the zone around clock changes.
 
 ## Limits and boundaries
 

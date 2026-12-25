@@ -245,6 +245,7 @@ export {
   USAGE_ALERT_PREFIX,
   QUIET_TASK_PREFIX,
   DOC_OPENED_PREFIX,
+  DOC_REQUEST_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { withOrg } from "./org-link";
+import { listOfPage, withOrg } from "./org-link";
 import { runPath } from "./run-link";
 
 test("adds the team to a path, next to its query and before its anchor", () => {
@@ -10,4 +10,12 @@ test("adds the team to a path, next to its query and before its anchor", () => {
   assert.equal(withOrg("/billing#billing-credits", "org-1"), "/billing?org=org-1#billing-credits");
   assert.equal(withOrg(runPath("task", "run"), "org-1"), "/reminders/task?tab=runs&run=run&org=org-1");
   assert.equal(withOrg("/goals/g1?org=org-1", "org-1"), "/goals/g1?org=org-1");
+});
+
+test("a page about one thing has a list to open in another team", () => {
+  assert.deepEqual(["/reminders/task-1", "/goals/goal-1", "/skills/weekly", "/connector/github/account-1", "/connector/mcp/server-1", "/connector/api/api-1"].map(listOfPage),
+    ["/reminders", "/goals", "/skills", "/connector/github", "/connector", "/connector"]);
+  for (const page of ["/chat", "/reminders", "/goals", "/goals/new", "/skills", "/connector", "/connector/github", "/channels/slack", "/billing"]) {
+    assert.equal(listOfPage(page), null, page);
+  }
 });

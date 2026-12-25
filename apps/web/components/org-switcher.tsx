@@ -4,6 +4,7 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -15,6 +16,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { authClient } from "@/lib/auth/client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { listOfPage } from "@/lib/org-link";
 
 function roleKey(role: string): TranslationKey {
   if (role === "admin") return "orgsRoleAdmin";
@@ -27,6 +29,8 @@ function roleKey(role: string): TranslationKey {
  */
 export function OrgSwitcher() {
   const { t } = useLocale();
+  const router = useRouter();
+  const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const workbench = useWorkbenchOrg();
   const [open, setOpen] = useState(false);
@@ -54,6 +58,8 @@ export function OrgSwitcher() {
     setOpen(false);
     trackProductEvent("waka_team_switched", { org_id: organizationId, entry_point: "switcher", team_count: workbench.organizations.length });
     closeMobile();
+    const list = listOfPage(pathname);
+    if (list) router.replace(list);
     workbench.refresh();
     const picked = workbench.organizations.find((org) => org.id === organizationId);
     if (picked) toast.success(t("orgSwitched", { name: picked.name }));

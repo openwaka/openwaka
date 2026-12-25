@@ -7,3 +7,11 @@ export function withOrg(path: string, organizationId: string): string {
   url.searchParams.set("org", organizationId);
   return url.pathname + url.search + url.hash;
 }
+
+/** The list a page about one thing belongs to, or null. Another team does not have that thing, so switching teams opens its list. */
+export function listOfPage(pathname: string): string | null {
+  const [, section, first, second] = pathname.split("/");
+  if (section === "connector" && second) return first === "mcp" || first === "api" ? "/connector" : `/connector/${first}`;
+  if (section === "goals" && first === "new") return null;
+  return first && ["reminders", "skills", "goals"].includes(section!) ? `/${section}` : null;
+}

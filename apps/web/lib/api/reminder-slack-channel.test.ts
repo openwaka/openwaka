@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 
 import { dispatchDueReminders } from "../../agent/lib/scheduled-run";
-import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
+import { captureSlackDms, slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import type { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { PATCH } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
 import { POST } from "../../app/api/orgs/[orgId]/reminders/route";
@@ -60,7 +60,8 @@ async function patch(w: Workspace, reminderId: string, value: object, userId: st
 
 const saved = (id: string) => db.query.reminder.findFirst({ where: { id }, with: { chat: true } }).then(requireRow);
 
-test("a task for a channel is a team task that posts to the channel itself", async t => {
+/** Runs a task when it is due, and has Waka reply "Sales are up." in that run. */
+async function run(t: TestContext, reminderId: string) {
   // tsx loads the Web channel as CommonJS. Chat SDK exposes only its import condition.
   const hook = registerHooks({
     resolve(specifier, context, next) {
@@ -73,33 +74,22 @@ test("a task for a channel is a team task that posts to the channel itself", asy
     },
   });
   t.after(() => hook.deregister());
-  const w = await setup(t);
-  // The channel is public, so the member does not have to be in it.
-  assert.ok(!w.room.members.includes("USENDER"));
-  const { status, reminder } = await create(w, { channelId: "CPUBLIC" });
-  assert.equal(status, 201);
-  assert.deepEqual([reminder.channel, reminder.chatType, reminder.visibility, reminder.contextMode, reminder.mine], ["slack", "group", "org", "task", true]);
-  const row = await saved(reminder.id);
-  assert.deepEqual([row.chat?.platform, row.chat?.channelId, row.chat?.threadRootId], ["slack", "CPUBLIC", w.memberId]);
-
   const { reminderSender } = await import("../../agent/schedules/reminders");
   const slack = (await import("../../agent/channels/slack")).default;
   const sent: { channel: unknown; target: unknown; auth: ReturnType<typeof memberAuth> }[] = [];
   const to = (channel: unknown, target: unknown) => ({ send: async (_: string, { auth }: { auth: ReturnType<typeof memberAuth> }) => { sent.push({ channel, target, auth }); } });
-  await dispatchDueReminders(reminderSender(to as never), row.nextRunAt!, { reminderIds: [reminder.id] });
+  await dispatchDueReminders(reminderSender(to as never), (await saved(reminderId)).nextRunAt!, { reminderIds: [reminderId] });
   assert.equal(sent.length, 1);
   const [{ channel, target, auth }] = sent;
   assert.equal(channel, slack);
-  assert.deepEqual(target, { channelId: "CPUBLIC" });
   const attributes = auth.attributes as Record<string, string>;
-  assert.deepEqual([attributes.scheduledVisibility, attributes.scheduledContextMode, attributes.userId], ["org", "task", undefined]);
 
   const turn = { id: attributes.scheduledTurnId };
   const session = { id: randomUUID(), auth: { current: auth, initiator: auth }, turn };
   const container = new ContextContainer();
   container.set(SessionKey, session);
   const posts: unknown[] = [];
-  const place = { channelId: "CPUBLIC", threadTs: "1.1", teamId: attributes.slackTeamId };
+  const place = { ...target as { channelId: string }, threadTs: "1.1", teamId: attributes.slackTeamId };
   const context = {
     session, slack: place, state: { ...place, installationTeamId: attributes.slackTeamId, postedInThread: true }, view: emptySessionView(),
     thread: { post: async (text: unknown) => { posts.push(text); return { id: "posted" }; } },
@@ -109,6 +99,75 @@ test("a task for a channel is a team task that posts to the channel itself", asy
   }, context));
   assert.deepEqual(posts, ["Sales are up."]);
   assert.equal((await db.query.message.findFirst({ where: { id: attributes.scheduledSegmentId } }))?.status, "done");
+  return { target, attributes };
+}
+
+test("a task for a channel is a team task that posts to the channel itself", async t => {
+  const w = await setup(t);
+  // The channel is public, so the member does not have to be in it.
+  assert.ok(!w.room.members.includes("USENDER"));
+  const { status, reminder } = await create(w, { channelId: "CPUBLIC" });
+  assert.equal(status, 201);
+  assert.deepEqual([reminder.channel, reminder.chatType, reminder.visibility, reminder.contextMode, reminder.mine], ["slack", "group", "org", "task", true]);
+  const row = await saved(reminder.id);
+  assert.deepEqual([row.chat?.platform, row.chat?.channelId, row.chat?.threadRootId], ["slack", "CPUBLIC", w.memberId]);
+
+  const { target, attributes } = await run(t, reminder.id);
+  assert.deepEqual(target, { channelId: "CPUBLIC" });
+  assert.deepEqual([attributes.scheduledVisibility, attributes.scheduledContextMode, attributes.userId], ["org", "task", undefined]);
+});
+
+test("without a channel the task is personal and writes to the member's own DM, beginning with the report they have seen", async t => {
+  const w = await setup(t);
+  const slack = captureSlackDms(t);
+  const report = "**Yesterday you sold $9,480**\n12% more than last Wednesday";
+  const { status, reminder, firstResultSent } = await create(w, { firstResult: report });
+  assert.deepEqual([status, firstResultSent], [201, true]);
+  assert.deepEqual([reminder.channel, reminder.chatType, reminder.visibility, reminder.contextMode, reminder.mine], ["slack", "p2p", "personal", "task", true]);
+  assert.deepEqual(slack, [["open", "USENDER"], ["post", "DCREATOR", report]]);
+  const row = await saved(reminder.id);
+  assert.deepEqual([row.chat?.platform, row.chat?.channelId, row.chat?.threadRootId], ["slack", "DCREATOR", w.memberId]);
+
+  // Not in a thread of the first message: every run is a new one in the DM.
+  const { target, attributes } = await run(t, reminder.id);
+  assert.deepEqual(target, { channelId: "DCREATOR" });
+  assert.deepEqual([attributes.scheduledVisibility, attributes.scheduledContextMode, attributes.userId], ["personal", "task", w.userId]);
+
+  slack.length = 0;
+  assert.equal("firstResultSent" in await create(w, {}), false);
+  assert.deepEqual(slack, [["open", "USENDER"]]);
+});
+
+test("a task for the DM is saved only when Waka can write there, and stays when the first report did not arrive", async t => {
+  const w = await setup(t);
+  const { answers } = w;
+  const count = () => db.$count(tables.reminder, eq(tables.reminder.organizationId, w.orgId));
+  answers["conversations.open"] = () => ({ ok: true, channel: { id: "DCREATOR" } });
+  const refusals: [string, object, (() => void)?][] = [
+    ["visibility_invalid", { visibility: "org" }],
+    ["context_mode_invalid", { contextMode: "conversation" }],
+    ["target_invalid", { chatId: "another" }],
+    ["first_result_invalid", { firstResult: " " }],
+    ["first_result_invalid", { firstResult: "x".repeat(4001) }],
+    ["first_result_invalid", { firstResult: "Sales", channelId: "CPUBLIC" }],
+    ["first_result_invalid", { firstResult: "Sales", platform: "web" }],
+    // An installation from before Waka asked for `im:write`, and a member who never wrote to it.
+    ["slack_missing_scope", {}, () => { answers["conversations.open"] = () => ({ ok: false, error: "missing_scope" }); }],
+    ["slack_unavailable", {}, () => { answers["conversations.open"] = () => ({ ok: false, error: "ratelimited" }); }],
+    ["slack_member_unavailable", {}, () => { answers["users.lookupByEmail"] = () => ({ ok: false, error: "users_not_found" }); }],
+  ];
+  for (const [error, value, arrange] of refusals) {
+    arrange?.();
+    assert.deepEqual(await create(w, value), { status: 400, error }, error + " " + JSON.stringify(value).slice(0, 80));
+  }
+  assert.equal(await count(), 0);
+
+  delete answers["users.lookupByEmail"];
+  answers["conversations.open"] = () => ({ ok: true, channel: { id: "DCREATOR" } });
+  answers["chat.postMessage"] = () => ({ ok: false, error: "messages_tab_disabled" });
+  const { status, firstResultSent, reminder } = await create(w, { firstResult: "Sales" });
+  assert.deepEqual([status, firstResultSent, reminder.status], [201, false, "active"]);
+  assert.equal(await count(), 1);
 });
 
 test("a refused channel has its own code and saves nothing", async t => {
@@ -117,7 +176,7 @@ test("a refused channel has its own code and saves nothing", async t => {
   const initial = { ...room, members: [...room.members] };
   const limited = () => ({ ok: false, error: "ratelimited" });
   const refusals: [string, object, (() => void)?][] = [
-    ["target_invalid", {}],
+    ["target_invalid", { channelId: null }],
     ["target_invalid", { channelId: "DUSENDER" }],
     ["target_invalid", { channelId: "#partners" }],
     ["target_invalid", { channelId: "CPUBLIC", chatId: "another" }],
@@ -201,7 +260,7 @@ test("only its creator can move a task to a channel, which makes it a team task"
   assert.deepEqual(await patch(w, team.id, channel, outsider, otherOrg), { status: 404, error: "not_found" });
   for (const [value, error] of [
     [{ visibility: "personal" }, "visibility_invalid"], [{ contextMode: "conversation" }, "context_mode_invalid"], [{ chatId: chat.id }, "target_invalid"],
-    [{ channelId: "CPRIVATE" }, "slack_channel_not_found"], [{ channelId: "COTHERTEAM" }, "slack_channel_not_found"], [{ channelId: undefined }, "target_invalid"],
+    [{ channelId: "CPRIVATE" }, "slack_channel_not_found"], [{ channelId: "COTHERTEAM" }, "slack_channel_not_found"], [{ channelId: null }, "target_invalid"],
   ] as const) assert.deepEqual(await patch(w, personal.id, { ...channel, title: "Moved", ...value }), { status: 400, error });
   for (const task of [personal, team]) {
     const { chatId, title, visibility } = await saved(task.id);
@@ -216,6 +275,25 @@ test("only its creator can move a task to a channel, which makes it a team task"
   w.room.members.push("USENDER");
   assert.equal((await patch(w, personal.id, { ...channel, channelId: "CPRIVATE" })).status, 200);
   assert.equal((await saved(personal.id)).chat?.channelId, "CPRIVATE");
-  // A personal task cannot post to a channel, so it does not turn into one there.
+  // A personal task cannot post to a channel, so it does not turn into one there. Nor does what a channel reads move to a DM.
   assert.deepEqual(await patch(w, personal.id, { visibility: "personal", instruction: "Report sales." }), { status: 400, error: "visibility_invalid" });
+  assert.deepEqual(await patch(w, personal.id, { platform: "slack", instruction: "Report sales." }), { status: 400, error: "visibility_invalid" });
+});
+
+test("a member moves a task from Web chat to their own DM, and nobody else can", async t => {
+  const w = await setup(t);
+  captureSlackDms(t);
+  const admin = await makeTestUser();
+  t.after(() => dropTestUsers([admin]));
+  await makeTestMember(w.orgId, admin);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, admin));
+  const { reminder: { id } } = await create(w, { platform: "web" });
+  assert.equal((await saved(id)).contextMode, "conversation");
+  const dm = { platform: "slack" };
+  assert.deepEqual(await patch(w, id, dm, admin), { status: 404, error: "not_found" });
+  assert.deepEqual(await patch(w, id, { ...dm, visibility: "org" }), { status: 400, error: "visibility_invalid" });
+  assert.deepEqual(await patch(w, id, { ...dm, contextMode: "conversation" }), { status: 400, error: "context_mode_invalid" });
+  const { status, reminder } = await patch(w, id, dm);
+  assert.deepEqual([status, reminder.channel, reminder.visibility, reminder.contextMode], [200, "slack", "personal", "task"]);
+  assert.deepEqual((await run(t, id)).target, { channelId: "DCREATOR" });
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { slackTaskChannel } from "@/lib/api/reminder-slack-channel";
+import type { slackTaskChat } from "@/lib/api/reminder-slack-channel";
 import { errorCopyKey } from "@/lib/error-copy";
 import { DICTIONARY, type TranslationKey } from "@/lib/i18n";
 
@@ -23,9 +23,9 @@ describe("errorCopyKey", () => {
     assert.equal(errorCopyKey("forbidden_role"), "errorForbidden");
   });
 
-  it("explains every refusal of a Slack channel or an invitation", () => {
+  it("explains every refusal of a Slack destination or an invitation", () => {
     // The type makes a new refusal in the API an error here until it has its copy.
-    const expected: Record<Extract<Awaited<ReturnType<typeof slackTaskChannel>>, { ok: false }>["error"] | "invalid_people", TranslationKey> = {
+    const expected: Record<Extract<Awaited<ReturnType<typeof slackTaskChat>>, { ok: false }>["error"] | "invalid_people", TranslationKey> = {
       target_invalid: "errorInvalidInput",
       slack_channel_not_found: "errorSlackChannelNotFound",
       slack_channel_not_joined: "errorSlackChannelNotJoined",

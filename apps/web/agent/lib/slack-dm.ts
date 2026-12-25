@@ -156,6 +156,26 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
 type EventRecipient = { organizationId: string; memberId: string; userId: string; title: string };
 
 /**
+ * The member's own DM with Waka. Null when Waka may not open one (without `im:write`) and none is known yet. The first
+ * post to their user ID then opens it.
+ */
+export async function ownSlackDm(
+  { botToken, slackUserId, organizationId, memberId }: { botToken: string; slackUserId: string; organizationId: string; memberId: string }, signal: AbortSignal,
+) {
+  const opened = await requestSlack({ botToken, signal }, "conversations.open", { users: slackUserId });
+  const openedId = (opened.channel as { id?: unknown } | undefined)?.id;
+  if (opened.ok && typeof openedId === "string" && /^D[A-Z0-9]+$/.test(openedId)) return openedId;
+  if (opened.error !== "missing_scope") throw new Error("slack_dm_unavailable");
+  const chat = await db.query.chat.findFirst({
+    where: { organizationId, platform: "slack", chatType: "p2p", threadRootId: memberId, channelId: { like: "D%" } },
+    columns: { channelId: true }, orderBy: { createdAt: "desc" },
+  });
+  const known = chat?.channelId.split(":")[0];
+  const room = known && await readSlackRoom(botToken, known, signal);
+  return room && room.audience === "direct" && room.peer === slackUserId ? known : null;
+}
+
+/**
  * Find an event handler's creator in the team's Slack again for every run: the installation, their membership and their
  * verified email. Guests, bots and deleted accounts never match. `channelId` is null when no DM is known yet.
  */
@@ -171,19 +191,10 @@ async function eventRecipient({ organizationId, memberId, userId, title }: Event
   if (person?.id !== memberId) throw new Error("slack_member_unavailable");
   const { slackUserId } = person;
   const name = title.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
-  const recipient = { botToken, slackTeamId, slackUserId, heading: "**" + AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](name) + "**" };
-  const opened = await requestSlack({ botToken, signal }, "conversations.open", { users: slackUserId });
-  const openedId = (opened.channel as { id?: unknown } | undefined)?.id;
-  if (opened.ok && typeof openedId === "string" && /^D[A-Z0-9]+$/.test(openedId)) return { ...recipient, channelId: openedId };
-  if (opened.error !== "missing_scope") throw new Error("slack_dm_unavailable");
-  // Without im:write, use a DM this member already has with Waka. Otherwise the first post to their user ID opens it.
-  const chat = await db.query.chat.findFirst({
-    where: { organizationId, platform: "slack", chatType: "p2p", threadRootId: memberId, channelId: { like: "D%" } },
-    columns: { channelId: true }, orderBy: { createdAt: "desc" },
-  });
-  const known = chat?.channelId.split(":")[0];
-  const room = known && await readSlackRoom(botToken, known, signal);
-  return { ...recipient, channelId: room && room.audience === "direct" && room.peer === slackUserId ? known : null };
+  return {
+    botToken, slackTeamId, slackUserId, heading: "**" + AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](name) + "**",
+    channelId: await ownSlackDm({ botToken, slackUserId, organizationId, memberId }, signal),
+  };
 }
 
 /** Send a script handler's output to its creator's own Slack DM. */

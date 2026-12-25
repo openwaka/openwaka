@@ -90,6 +90,11 @@ export type Transcript = { text: string };
 
 /** `GET /api/orgs/{orgId}/reminders`: the scheduled tasks the member can see. */
 export type TaskList = { items: Task[] };
+/**
+ * `POST /api/orgs/{orgId}/reminders`: the new task. With `platform: "slack"` it writes to the member's own Slack DM, and to a
+ * channel with a `channelId`. A `firstResult` in Markdown goes to that DM at once, and `firstResultSent` says whether it did.
+ */
+export type NewTask = { reminder: Task; firstResultSent?: boolean };
 type Task = {
   id: string;
   title: string;

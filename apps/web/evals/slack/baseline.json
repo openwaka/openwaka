@@ -44,7 +44,7 @@
     {"id": "S35", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 45, "total": 45}, "deterministicPassed": true},
     {"id": "S36", "category": "F · Approvals and review", "lane": "protocol", "verdict": "passed", "gates": {"passed": 123, "total": 123}, "deterministicPassed": true},
     {"id": "S37", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 70, "total": 70}, "deterministicPassed": true},
-    {"id": "S38", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 22, "total": 22}, "deterministicPassed": true},
+    {"id": "S38", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 30, "total": 30}, "deterministicPassed": true},
     {"id": "S39", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 37, "total": 37}, "deterministicPassed": true},
     {"id": "S40", "category": "F · Approvals and review", "lane": "live", "verdict": "failed", "gates": {"passed": 8, "total": 9}, "deterministicPassed": true},
     {"id": "S41", "category": "G · Scheduled work", "lane": "live", "verdict": "failed", "gates": {"passed": 23, "total": 24}, "deterministicPassed": true},

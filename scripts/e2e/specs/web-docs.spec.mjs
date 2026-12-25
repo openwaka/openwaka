@@ -300,8 +300,7 @@ test("a site with sign-in opens at its own address, keeps its data on restore an
     const page = await visitorPage(t, user, options), context = page.context();
     const asSite = (doc) => doc.id === id ? { ...doc, kind: "site", siteUrl, version: { ...doc.version, sourceFormat: "app" } } : doc;
     await context.route((url) => url.pathname === `/api/docs/${id}` || url.pathname === api, async (route) => {
-      // The server may close an idle connection just as this reuses it.
-      const response = await route.fetch({ maxRetries: 2 }), body = await response.json();
+      const response = await route.fetch(), body = await response.json();
       await route.fulfill({ response, json: body.items ? { ...body, items: body.items.map((doc) => { const { siteUrl: _, ...row } = asSite(doc); return row; }) } : asSite(body) });
     });
     await context.route((url) => url.pathname.startsWith(`${api}/${id}`), async (route) => {

@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -64,22 +64,20 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright-core install chromium-headless-shell
 
-      # Cache Turbopack output for next dev (.next-e2e in apps/web/next.config.ts). On a source cache miss, restore the most recent entry.
+      # Cache Turbopack output for next dev (.next-e2e in apps/web/next.config.ts), for the same sources only. With the entry of
+      # another commit, the Tailwind loader returned that commit's styles.
       - name: Cache Next dev build
         uses: actions/cache@v4
         with:
           path: apps/web/.next-e2e/dev/cache
           key: next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'apps/web/**/*.css', 'packages/*/src/**') }}
-          restore-keys: |
-            next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-            next-e2e-${{ runner.os }}-
 
       # Starting a sandbox container gives Docker's bridge and the container's interface an IPv6 address. Chromium then drops
       # every request that is waiting for a connection (net::ERR_NETWORK_CHANGED), so a page loses a message or its account.
       - name: Keep new containers from interrupting the browser
         run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 net.ipv6.conf.docker0.disable_ipv6=1
 
-      - run: pnpm e2e --shard ${{ matrix.part }}/4
+      - run: pnpm e2e --shard ${{ matrix.part }}/7
 
       - name: Upload e2e output
         if: failure() || cancelled()

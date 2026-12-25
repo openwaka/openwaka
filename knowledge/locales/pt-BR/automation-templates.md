@@ -1,8 +1,8 @@
 ---
 id: automation-templates
 title: Modelos de automação
-summary: Escolha uma rotina pronta, conecte ou pule as ferramentas sugeridas e termine de configurar uma tarefa pessoal ou da equipe no chat.
-source: 1ff408e8aa4f
+summary: Escolha uma rotina pronta, conecte ou pule as ferramentas sugeridas e termine de configurar uma automação pessoal ou da equipe no chat.
+source: 94e75c57fda8
 ---
 
 ## O que faz
@@ -15,16 +15,16 @@ Qualquer pessoa pode explorar a galeria. Depois de entrar, qualquer membro pode 
 
 ## Como usar
 
-1. Em Tarefas agendadas, escolha Nova tarefa e abra Modelos. Outra opção é escolher Ver modelos, abrir um modelo e selecionar Instalar. Se precisar entrar, você voltará ao modelo.
+1. Em Automações, escolha Nova automação e abra Modelos. Outra opção é escolher Ver modelos, abrir um modelo e selecionar Instalar. Se precisar entrar, você voltará ao modelo.
 2. Busque uma rotina ou ferramenta e filtre por categoria. Confira o público, o horário sugerido e as ações previstas.
-3. Conecte cada ferramenta sugerida em outra aba e volte para verificar a conexão. Você pode escolher Pular esta ferramenta. Peça a um administrador para conectar uma conta da equipe.
-4. Escolha Configurar tarefa e Continuar no chat web. Revise e envie o rascunho. Se aparecer Abrir no Slack, você também pode copiar o texto e enviá-lo em uma mensagem direta ao Waka no Slack.
-5. Informe as fontes, o horário e o destino dos resultados. Confira o fuso horário, quem pode ver a tarefa e as instruções antes de aprovar. Gerencie a tarefa salva em [Tarefas agendadas](scheduled-tasks.md).
+3. Conecte cada ferramenta sugerida em outra aba e volte para verificar a conexão. Você pode escolher Pular esta ferramenta.
+4. Escolha Configurar automação e Continuar no chat web. Revise e envie o rascunho. Se aparecer Abrir no Slack, você também pode copiar o texto e enviá-lo em uma mensagem direta ao Waka no Slack.
+5. Informe as fontes, o horário e o destino dos resultados. Confira o fuso horário, quem pode ver a automação e as instruções antes de aprovar. Gerencie a automação salva em [Automações](scheduled-tasks.md).
 
 ## Limites
 
-Pular uma ferramenta não dá acesso a ela. Indique outra fonte disponível. Tarefas da equipe usam apenas recursos compartilhados. Para receber resultados em um canal do Slack, configure a tarefa no Slack. No chat web, os resultados vão para a sua conversa privada.
+Pular uma ferramenta não dá acesso a ela. Indique outra fonte disponível. Automações da equipe usam apenas recursos compartilhados. Para receber resultados em um canal do Slack, configure a automação no Slack. No chat web, os resultados vão para a sua conversa privada.
 
 ## Equívocos comuns
 
-Instalado indica que alguém iniciou a configuração. A tarefa só roda após a aprovação. Refazer configuração inicia outra conversa sobre a rotina e mantém as tarefas existentes. Confira se já existe uma igual antes de aprovar outra.
+Instalado indica que alguém iniciou a configuração. A automação só roda após a aprovação. Refazer configuração inicia outra conversa sobre a rotina e mantém as automações existentes. Confira se já existe uma igual antes de aprovar outra.

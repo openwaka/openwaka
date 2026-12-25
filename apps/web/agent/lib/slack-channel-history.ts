@@ -12,7 +12,7 @@ import { parseSlackMessageRef, resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
 import { logSlackHistoryRead } from "./slack-timing";
 import { claimSlackHistoryRead, compactSlackMessage, type CachedSlackMessage } from "./slack-thread-cache";
-import { requestSlack } from "./slack-webhook";
+import { isSlackFileUrl, requestSlack } from "./slack-webhook";
 import { isExternalSlackSender, memberScope, record, requireMember, type MemberAuth } from "./tool-support";
 import { chatFileSize, SLACK_FILE_LIMIT } from "./whatsapp-files";
 
@@ -419,12 +419,6 @@ function sharedInChannel(file: Record<string, unknown>, channelId: string) {
     (Array.isArray(file.groups) && file.groups.includes(channelId)) ||
     (channelId.startsWith("D") && Array.isArray(file.ims) && file.ims.includes(channelId)) ||
     sharesHasChannel(shares?.public, channelId) || sharesHasChannel(shares?.private, channelId);
-}
-
-function isSlackFileUrl(url: URL) {
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
-  return url.hostname === "files.slack.com" ||
-    ((url.hostname === "enterprise.slack.com" || url.hostname.endsWith(".enterprise.slack.com")) && url.pathname.startsWith("/files/"));
 }
 
 const FILE_PERMISSION = "Slack file access is unavailable. Check the app's files:read permission.";

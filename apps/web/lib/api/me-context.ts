@@ -1,12 +1,14 @@
-import { db } from "@waka/db";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { db, tables } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
-import { isActivityEnabled, isSlackGoalsEnabled } from "../feature-flags";
+import { isActivityEnabled, isSlackGoalsEnabled, isWebGoalsEnabled } from "../feature-flags";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
 
 type MembershipRow = {
+  id: string;
   organizationId: string;
   role: string;
   organization: { id: string; name: string; logo: string | null; timeZone: string | null };
@@ -35,25 +37,29 @@ export async function resolveMeContext(
       canCreateTeam: await canCreateTeam(userId),
       ...(chosen && await setupRequired({ organizationId: chosen.organizationId, userId, role: chosen.role }) ? { setupRequired: true } : {}),
       // Tabs opened before this field reject a response that has it, so only pages that ask get it.
-      ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen.organizationId, userId) ? { goals: true } : {}),
+      ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen, userId) ? { goals: true } : {}),
       ...(chosen && new URL(request.url).searchParams.has("activity") && await isActivityEnabled(chosen.organizationId) ? { activity: true } : {}),
     }),
   };
 }
 
-async function hasGoals(organizationId: string, userId: string): Promise<boolean> {
-  const [slack, goal] = await Promise.all([
-    db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
-    db.query.reminder.findFirst({ where: { organizationId, createdByUserId: userId, capMicros: { isNotNull: true } }, columns: { id: true } }),
+async function hasGoals({ organizationId, id }: MembershipRow, userId: string): Promise<boolean> {
+  const { chatParticipant, reminder } = tables;
+  const [slack, web, goal, joined] = await Promise.all([
+    isSlackGoalsEnabled(organizationId), isWebGoalsEnabled(organizationId),
+    db.query.reminder.findFirst({ where: { organizationId, capMicros: { isNotNull: true },
+      OR: [{ createdByUserId: userId, chat: { threadRootId: id } }, { visibility: "org", chat: { platform: "web" } }] }, columns: { id: true } }),
+    db.select({ id: reminder.id }).from(chatParticipant).innerJoin(reminder, eq(reminder.chatId, chatParticipant.chatId))
+      .where(and(eq(chatParticipant.organizationId, organizationId), eq(chatParticipant.memberId, id), isNotNull(reminder.capMicros))).limit(1),
   ]);
-  return Boolean(goal || (slack && await isSlackGoalsEnabled(organizationId)));
+  return Boolean(goal || slack || web || joined.length);
 }
 
 function listMemberships(userId: string): Promise<MembershipRow[]> {
   return db.query.member.findMany({
     where: { userId },
     orderBy: { createdAt: "asc", organizationId: "asc" },
-    columns: { organizationId: true, role: true },
+    columns: { id: true, organizationId: true, role: true },
     with: { organization: { columns: { id: true, name: true, logo: true, timeZone: true } } },
   });
 }

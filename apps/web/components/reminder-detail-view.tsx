@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Ban, Check, ChevronRight, Clock, Copy, Download, Loader, Minus, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
 import { cn } from "cn";
@@ -34,6 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { errorCopyKey } from "@/lib/error-copy";
+import { shortDay } from "@/lib/locale";
 import { formatDuration, isChannelProblem, failingRun, runHistoryCsv } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
 import { runPath } from "@/lib/run-link";
@@ -50,7 +52,7 @@ type Tab = "instructions" | "runs";
 
 
 export function ReminderDetailView({ reminderId }: { reminderId: string }) {
-  const { state, organizationId, dataSource } = useDemo();
+  const { state, organizationId, dataSource, reloadWorkbench } = useDemo();
   const router = useRouter();
   const { locale, t, formatAt, targetLabel } = useReminderCopy();
   const userTimeZone = useMemberTimeZone();
@@ -155,7 +157,24 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const isCompleted = item.status === "completed";
   const privateChat = isPrivateChat(item);
   const ready = channelReady(item);
+  const canPause = (isActive && item.visibility === "org") || (manage && !isCancelled && !isCompleted);
+  const unreadBy = item.weeklyFrom;
+  const runsWeekly = !!unreadBy && !!item.nextRunAt && item.nextRunAt >= unreadBy;
   const canRun = manage && isActive && ready && !privateChat && actions.submittingRunId !== item.id;
+
+  const resend = async (run: SimulationRecord) => {
+    if (!organizationId || !run.canResend) return;
+    trackProductEvent("waka_scheduled_resend_clicked", { org_id: organizationId, channel: item.channel });
+    try {
+      const response = await fetch(`/api/orgs/${organizationId}/reminders/${reminderId}/runs/${run.id}/resend`, { method: "POST" });
+      if (!response.ok || (await response.json()).status === "failed") toast.error(t("remindersResendFailed"));
+    } catch {
+      toast.error(t("remindersResultUnknown"));
+    } finally {
+      await load();
+      reloadWorkbench();
+    }
+  };
 
   const handleRun = () => {
     void actions.run(item).then((result) => {
@@ -253,7 +272,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
               <Copy />
               {t("remindersActionDuplicate")}
             </DropdownMenuItem>
-            {(isActive && item.visibility === "org") || (manage && !isCancelled && !isCompleted) ? (
+            {canPause ? (
               <DropdownMenuItem onClick={() => void actions.toggle(item)}>
                 {isActive ? <Pause /> : <RotateCcw />}
                 {isActive ? t("remindersActionPause") : t("remindersActionResume")}
@@ -282,6 +301,18 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
               {t("remindersActionResume")}
             </Button>
           ) : null}
+        </div>
+      ) : null}
+      {unreadBy ? (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-border bg-muted px-4 py-3">
+          <Clock className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.7} aria-hidden />
+          <p className="min-w-0 flex-1 basis-60 text-[13px] text-foreground">
+            {runsWeekly ? t("remindersWeeklyBanner") : t("remindersUnreadBanner", { date: shortDay(new Date(unreadBy), item.timeZone, locale) })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {manage ? <Button size="sm" onClick={() => void actions.keep(item)}>{t(runsWeekly ? "remindersActionUsual" : "remindersActionKeep")}</Button> : null}
+            {canPause && !runsWeekly ? <Button size="sm" variant="outline" onClick={() => void actions.toggle(item)}>{t("remindersActionPause")}</Button> : null}
+          </div>
         </div>
       ) : null}
       {privateChat ? <p className="text-xs text-muted-foreground">{t(privateChatNoteKey(item))}</p> : null}
@@ -318,9 +349,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
           ) : null}
           {item.simulationHistory.length > 0 ? (
             <ul className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card dark:divide-border">
-              {selected && <RunRow organizationId={organizationId} key={selected.id} selected run={selected} timeZone={item.timeZone} formatAt={formatAt} />}
+              {selected && <RunRow resend={resend} organizationId={organizationId} key={selected.id} selected run={selected} timeZone={item.timeZone} formatAt={formatAt} />}
               {item.simulationHistory.filter((run) => run !== selected).map((run) => (
-                <RunRow organizationId={organizationId} key={run.id} run={run} timeZone={item.timeZone} formatAt={formatAt} />
+                <RunRow resend={resend} organizationId={organizationId} key={run.id} run={run} timeZone={item.timeZone} formatAt={formatAt} />
               ))}
             </ul>
           ) : (
@@ -400,8 +431,9 @@ function trackResultOpened(organizationId: string | null, run: SimulationRecord,
 }
 
 /** One run shows its number, time, trigger, duration, status, and any sent content and files. Show the reason for a failed delivery and a reconnect action for channel issues. */
-export function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: { organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
+export function RunRow({ organizationId, run, timeZone, formatAt, resend, selected = false }: { resend?: (run: SimulationRecord) => Promise<void>; organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
   const { locale, t, runReason } = useReminderCopy();
+  const [sending, setSending] = React.useState(false);
   const shown = runReason(run);
   const tone = runPresentation(run);
   const bad = runNotSent(run.status);
@@ -442,6 +474,15 @@ export function RunRow({ organizationId, run, timeZone, formatAt, selected = fal
           <Link href="/chat" onClick={() => trackResultOpened(organizationId, run, "web_chat")} className="mt-1.5 mr-3 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
             {t("remindersOpenWebChat")}
           </Link>
+        ) : null}
+        {run.status === "failed" && run.canResend && resend ? (
+          <Button variant="outline" size="sm" className="mt-2 mr-2" disabled={sending} onClick={async () => {
+            setSending(true);
+            try { await resend(run); } finally { setSending(false); }
+          }}>
+            {sending && <Loader className="size-3 motion-safe:animate-spin" />}
+            {t("remindersResend")}
+          </Button>
         ) : null}
         {run.continuable ? (
           <Button variant="outline" size="sm" className="mt-2 mr-2" nativeButton={false} render={<Link href={`/chat?run=${encodeURIComponent(run.id)}`} />}>

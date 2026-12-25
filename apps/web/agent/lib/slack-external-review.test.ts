@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { createReminder, db, ensureChat, LocalDirBlobStore, readDoc, tables } from "@waka/db";
+import { createReminder, db, ensureChat, LocalDirBlobStore, readDoc, recordRunAudience, refusedResultOf, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq, type SQL } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -18,6 +18,7 @@ import {
   clearOrgSlackReviews, expireAllSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
   SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID as postAuto, SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
 } from "./slack-external-review";
+import { resendResult } from "./resend-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
@@ -648,9 +649,9 @@ test("a partial external approval delivery rolls back the permalink using Slack'
   f.privateOnly();
 });
 
-// A personal link would connect whoever opens it, and a room with outsiders never sees any card.
+// The link would connect whoever opens it, so a room's card never holds it, and a room with outsiders never sees any card.
 for (const [external, scope] of [[true, "team"], [false, "personal"], [false, "choose"], [false, "team"]] as const) {
-  const inThread = !external && scope === "team";
+  const inThread = !external;
   test(`${external ? "an external" : "an internal"} channel's ${scope} sign-in opens and settles in ${inThread ? "the thread" : "a DM"}`, async t => {
     const f = await fixture(t, "en", external);
     const signIn = { name: `connector:github:${scope}:new:0123456789abcdef`, displayName: "GitHub", url: "https://example.test/connect" };
@@ -659,8 +660,11 @@ for (const [external, scope] of [[true, "team"], [false, "personal"], [false, "c
     assert.deepEqual(f.notices, []);
     const messages = f.all("chat.postMessage");
     assert.deepEqual(messages.map(message => [message.channel, message.thread_ts]), [inThread ? ["CROOM", "123.456"] : ["USENDER", undefined]]);
-    const waits = /Waiting for <@USENDER> to connect\. The link works only for them\./;
-    if (inThread) assert.match(JSON.stringify(messages[0]), waits);
+    const waits = /Waiting for <@USENDER> to connect\. The button works only for them\./;
+    if (inThread) {
+      assert.match(JSON.stringify(messages[0]), waits);
+      assert.doesNotMatch(JSON.stringify(messages[0]), /example\.test/);
+    }
     else {
       assert.doesNotMatch(JSON.stringify(messages[0]), waits);
       f.privateOnly();
@@ -1062,7 +1066,7 @@ test("an admin can post a Slack Connect draft and switch the channel to direct p
   await f.reply("Draft");
   f.privateOnly();
   assert.deepEqual(f.buttons().map(b => b.action_id), [post, postAuto, reject]);
-  assert.match(f.buttons()[1].confirm!.text.text, /in #partners without asking you first\. Email, scheduled tasks and paid lookups still need approval/);
+  assert.match(f.buttons()[1].confirm!.text.text, /in #partners without asking you first\. Email, automations and paid lookups still need approval/);
   await (await f.click(postAuto, { user: "UPARTNER" })).finished;
   assert.deepEqual(f.writes(), []);
   await (await f.click(postAuto)).finished;
@@ -1239,8 +1243,26 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
       mode === "revoked" ? "slack_task_audience_unavailable" : null);
     assert.equal(segment?.status, mode === "auto" ? "done" : "failed");
     assert.equal(f.buttons().length, 0);
+    const saved = mode === "paused" || mode === "revoked";
+    assert.equal(refusedResultOf(segment?.parts), saved ? "Team digest" : undefined);
     if (mode === "auto") assert.equal(f.posts.length + f.writes().length, 1);
     else f.privateOnly();
+    if (!saved) return;
+    const { scheduledOccurrenceId: runId } = auth.attributes as Record<string, string>;
+    // Task memory records this when the turn starts.
+    await recordRunAudience(segment!.turnId!, organizationId, { visibility: "org", platform: "slack", audience: "external", chatId: chat.id });
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+    const resend = () => resendResult({ organizationId, userId: f.userId, role: "admin" }, reminder.id, runId!);
+    assert.deepEqual(await resend(), { ok: false, error: "channel_not_connected" });
+    f.privateOnly();
+    const kept = await db.query.message.findFirst({ where: { id: segment!.id } });
+    assert.deepEqual([kept?.error, kept?.finishedAt], [segment?.error, segment?.finishedAt], "the reason and the length of the run stay");
+    await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.id, connection.id));
+    await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: true }).where(eq(tables.slackChannelPolicy.id, policy.id));
+    assert.deepEqual(await resend(), { ok: true, status: "delivered" });
+    assert.deepEqual((await db.query.message.findFirst({ where: { id: segment!.id } }))?.finishedAt, segment?.finishedAt);
+    assert.equal((await resend()).ok, false);
+    assert.equal(f.posts.length + f.writes().length, 1);
   });
 }
 

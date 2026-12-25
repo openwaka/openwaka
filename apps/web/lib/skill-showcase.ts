@@ -1,6 +1,6 @@
 import type { Locale } from "@/lib/locale";
 import type { PlaybookCategory } from "@/lib/skill-categories";
-import { SKILL_SOLUTION_SLUGS, skillSolutionLocalePath, skillSolutionOf } from "@/lib/skill-solutions";
+import { COMPILED_SOLUTION_SLUGS, compiledSolutionOf, isSkillSolutionPage, skillSolutionLocalePath } from "@/lib/skill-solutions";
 
 /** A Waka playbook's category, or `team` for a skill the team wrote (team skills are not in the gallery). */
 type SkillCategory = PlaybookCategory | "team";
@@ -50,7 +50,7 @@ export type SkillShowcaseCard = {
   prompts: readonly string[];
   filesCount: number;
   cover?: SkillShowcaseCover;
-  /** Localized public `/solutions/<skill>` article URL when the skill has a compiled `solution.md`. */
+  /** Localized public `/solutions/<skill>` article URL when the skill has a published article (lib/skill-solutions.ts). */
   solutionHref?: string;
 };
 
@@ -136,7 +136,7 @@ export function skillChannelHref(channel: ConnectedSkillChannel, name: string, p
 }
 
 function managedShowcaseOf(name: string): (ShowcaseTemplate & { hasSolutionArticle: boolean }) | undefined {
-  const solution = skillSolutionOf(name);
+  const solution = compiledSolutionOf(name);
   if (solution) {
     const coverSrc = solution.locales.en.cover?.src;
     return {
@@ -181,7 +181,7 @@ function managedShowcaseOf(name: string): (ShowcaseTemplate & { hasSolutionArtic
         "pt-BR": solution.locales["pt-BR"].prompts,
         de: solution.locales.de.prompts,
       },
-      hasSolutionArticle: true,
+      hasSolutionArticle: isSkillSolutionPage(name),
     };
   }
   if (Object.hasOwn(MANAGED_SHOWCASE_FALLBACK, name)) {
@@ -263,4 +263,4 @@ export function featuredChatStarters(
     .slice(0, limit);
 }
 
-export const CURATED_MANAGED_SKILL_NAMES = [...new Set([...Object.keys(MANAGED_SHOWCASE_FALLBACK), ...SKILL_SOLUTION_SLUGS])];
+export const CURATED_MANAGED_SKILL_NAMES = [...new Set([...Object.keys(MANAGED_SHOWCASE_FALLBACK), ...COMPILED_SOLUTION_SLUGS])];

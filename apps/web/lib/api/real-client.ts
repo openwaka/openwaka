@@ -80,8 +80,17 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
-export function fetchOrgGoals(orgId: string) {
-  return getJson(`/api/orgs/${orgId}/goals`);
+export function fetchEventHandlers(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers`);
+}
+
+/** Where an event automation can send its results. Slow for a team with many Slack channels. */
+export function fetchEventDestinations(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/event-triggers?view=destinations`);
+}
+
+export function fetchOrgGoals(orgId: string, scope?: "channels" | "team") {
+  return getJson(`/api/orgs/${orgId}/goals${scope ? "?scope=" + scope : ""}`);
 }
 
 export function fetchOrgGoal(orgId: string, goalId: string) {
@@ -97,8 +106,16 @@ export function dismissActivityRun(orgId: string, runId: string, dismissed: bool
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { runId, dismissed });
 }
 
-/** Pause, resume, stop or change the credit cap. */
-export function changeOrgGoal(orgId: string, goalId: string, change: { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number }) {
+export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
+  /** Everyone who may open the conversation, besides the owner. */
+  | { action: "people"; memberIds: string[] }
+  /** Offer the goal to one of them. Null ends the offer. */
+  | { action: "offer"; memberId: string | null }
+  /** The offered person takes over, with a new cap if no credits are left. */
+  | { action: "accept"; capCredits?: number };
+
+/** Pause, resume, stop, change the credit cap, decide who sees the goal or hand it over. */
+export function changeOrgGoal(orgId: string, goalId: string, change: OrgGoalChange) {
   return sendJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`, "PATCH", change);
 }
 

@@ -1,7 +1,7 @@
 ---
 id: web-chat
 title: Web chat
-summary: Chat with Waka on the Chat page: one private conversation per team, streamed replies, clickable approvals, private downloads, and in-chat WhatsApp/Telegram/Slack connect cards.
+summary: Chat with Waka on the Chat page: a private main chat per team, streamed replies, clickable approvals, private downloads, and in-chat WhatsApp/Telegram/Slack connect cards.
 category: chat-apps
 visibility: public
 status: shipped
@@ -13,12 +13,12 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-The Chat page of the Waka web console is a private one-to-one conversation between you and your team's Waka. It uses the same skills, files and connections as WhatsApp, Telegram, iMessage and Slack. Replies stream in as Waka writes them, and results of scheduled tasks you created here appear in the same conversation.
+The Chat page of the Waka web console is a private one-to-one conversation between you and your team's Waka. It uses the same skills, files and connections as WhatsApp, Telegram, iMessage and Slack. Replies stream in as Waka writes them, and results of automations you created here appear in the same conversation.
 
 ## Availability and prerequisites
 
 - Web chat needs no setup. It works as soon as you sign in, unless your installation has a new team's admin [finish two setup steps](getting-started.md) first, and the Chat page is where the console opens after sign-in.
-- You get one conversation per team. Switching team in the console opens that team's conversation.
+- Each team has its own main chat. Switching teams opens that team’s chat. It shows the latest 100 messages and expires after seven days without a message.
 
 ## How to use it
 
@@ -27,7 +27,7 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 - Open Chat and type your request. In a new, empty conversation, Waka starts with a short self-introduction in your language: a few things it can do with the skills and connections your team actually has, and which chat apps are available. That first reply counts as a normal request.
 - Until you send your first message, a few ready-to-run playbook cards sit above the message box. Click one to put its request in the box, edit it if you like, and send. Browse all skills opens the Skills page.
 - Type / at the start of the message box to pick a skill by name; the skill name is highlighted in your message. On the Skills page, Try in chat opens Chat with that skill's sample request filled in for you to send.
-- Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply in your own words to a single action (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
+- Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply in your own words to a single action (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Cards for [Google comments](google-comments.md) stay open and need a click. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
 - When several emails wait for one approval, each keeps its paragraphs under its recipient and subject. Untick any you do not want to send.
 - To send Waka images or files, click the paperclip button, drag them onto the message box, or paste a screenshot. Each file uploads right away; send once they are ready, with or without text. Your images and videos show in your message, and other files appear as links only you can open.
 - While Waka works, use **Steer** to add details now or **Queue** to send after the reply. Your browser remembers the mode. Press Command+Shift+Enter or Ctrl+Shift+Enter to switch for one message.
@@ -43,7 +43,7 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 
 ## Limits and boundaries
 
-- A message can carry up to 10 files of at most 25 MB each. You can attach voice recordings, but Waka does not transcribe them in web chat. To have a voice note transcribed, send it on WhatsApp, the only chat app where Waka transcribes them.
+- A message can carry up to 10 files of at most 100 MB each. You can attach voice recordings, but Waka does not transcribe them in web chat. To have a voice note transcribed, send it on WhatsApp, the only chat app where Waka transcribes them.
 - If an upload fails, retry it or remove the file before sending. Remove oversized files. If you select more than 10 files, check which files were skipped before continuing. Waka may shorten long names to fit storage limits. Retry uses the same upload. Removing an unfinished file releases its temporary space. If a saved copy changed, rename the original before attaching it again.
 - If a send fails while you are writing another message, the earlier text and files stay together above the box. Send or clear the new draft, then choose Restore draft. Leaving the chat clears unsent drafts.
 - Files Waka sends are limited to 25 MB each.
@@ -53,4 +53,4 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 ## Common misconceptions
 
 - "My web chat and WhatsApp share one history." No. Each app keeps its own conversation; files and memory carry across.
-- "Two browser tabs give me two conversations." Both tabs share one conversation. You can add details while Waka works. They can change the reply in progress.
+- "Two browser tabs give me two conversations." Both show your team’s main chat.

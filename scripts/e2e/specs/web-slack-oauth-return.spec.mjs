@@ -45,6 +45,8 @@ test("Slack consent distinguishes Back, cancellation, Web chat and a successful 
     await received("waka_slack_notice_interacted", "dismiss");
     await page.goto(web.url + "/channels?slack=invalid_state");
     await page.waitForURL(web.url + "/channels");
+    // Analytics starts after a session check. Retry leaves the page, so a click before that is lost: wait for the third notice.
+    await t.waitFor(() => events("waka_slack_notice_interacted", "shown").length === 3, { message: "third notice shown", timeout: 20_000 });
     await link("Retry").click();
     await link("Allow").click();
     await received("waka_slack_notice_interacted", "retry");

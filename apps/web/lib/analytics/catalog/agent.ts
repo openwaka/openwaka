@@ -1,5 +1,6 @@
 const channel = ["web", "slack", "whatsapp", "telegram", "imessage", "teams"] as const;
 const dimensions = { channel, chat_type: ["p2p", "group"], trigger: ["message", "scheduled", "introduction"] } as const;
+const approval_kind = ["budget", "batch", "goal", "action", "external_post"] as const;
 const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;
 
 export const events = {
@@ -19,13 +20,14 @@ export const events = {
   waka_follow_up_received: { ...dimensions, kind: ["question_answer", "reaction", "edited_mention"] },
   waka_conversation_reset: dimensions,
   waka_reply_stream_recovered: { recovery_method: ["history", "return"], delay_ms: "duration" },
-  waka_approval_requested: { ...dimensions, approval_kind: ["budget", "batch", "action", "external_post"], batch_size: "count" },
-  waka_approval_resolved: { ...dimensions, wait_ms: "duration", selected_count: "count", replaced: "boolean", decision: ["accepted", "declined", "invalid", "failed", "withdrawn", "interrupted", "abandoned", "expired"] },
+  waka_approval_requested: { ...dimensions, approval_kind, batch_size: "count" },
+  waka_approval_resolved: { ...dimensions, approval_kind, wait_ms: "duration", selected_count: "count", replaced: "boolean", decision: ["accepted", "declined", "invalid", "failed", "withdrawn", "interrupted", "abandoned", "expired"] },
   waka_approval_presented: { channel, delivery_evidence: ["provider_accepted", "viewport"] },
   waka_approval_action_failed: { ...dimensions, reason: ["wrong_requester", "stale_card", "invalid_selection"] },
   waka_approval_policy_changed: { ...dimensions, scope: ["conversation", "team", "personal"], mode: ["budget", "auto", "ask", "off", "reset", "mixed"], entry_point: ["tools", "chat", "approval"] },
   waka_paid_call_quoted: { cost_band: cost, ceiling_known: "boolean", requires_approval: "boolean", blocked: "boolean", budget_mode: ["scheduled", "conversation", "default"] },
   waka_paid_call_finished: { cost_band: cost, charge_known: "boolean", approved: "boolean", outcome: ["completed", "partial", "failed", "unknown"] },
+  waka_cloud_browser_toggled: { enabled: "boolean" },
   waka_browser_run_finished: { ...dimensions, outcome: ["completed", "failed", "cancelled"], step_count: "count", approved_count: "count", duration_ms: "duration" },
   waka_browser_live_opened: { waiting: "boolean" },
   waka_browser_handover_finished: { ...dimensions, outcome: ["done", "skipped", "expired", "interrupted"], wait_ms: "duration" },

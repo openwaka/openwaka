@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getMessages } from "next-intl/server";
 import { ArrowRight, ArrowUpRight, MessagesSquare, ShieldCheck } from "lucide-react";
+import { keepWords } from "@/components/landing/keep-words";
 import { LANDING_FRAME, LandingPageShell } from "@/components/landing/landing-primitives";
 import { MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
@@ -57,13 +58,13 @@ export default async function TeamsPage({ params }: Props) {
         </figure>
       </section>
       <section aria-labelledby="teams-setup" className={`${LANDING_FRAME} border-t border-[var(--rule)] py-10 sm:py-16`}>
-        <h2 id="teams-setup">{copy.how}</h2>
+        <h2 id="teams-setup">{keepWords(copy.how)}</h2>
         <ol className="mt-8 grid gap-7 md:grid-cols-3 md:gap-[5%]">
           {copy.steps.map(({ title, body }, index) => (
             <li key={title} className="flex items-baseline gap-3">
               <span aria-hidden className="min-w-[1em] text-[32px] leading-none text-[var(--blue)] [font-family:var(--display)]">0{index + 1}</span>
               <div>
-                <h3 className="text-xl font-semibold">{title}</h3>
+                <h3 className="text-xl font-semibold">{keepWords(title)}</h3>
                 <p className={`mt-2 leading-[1.65] text-pretty ${MUTED}`}>{body}</p>
               </div>
             </li>
@@ -72,7 +73,7 @@ export default async function TeamsPage({ params }: Props) {
         <aside aria-labelledby="teams-permissions" className="paper-tint mt-10 flex items-start gap-3 rounded-xl p-5 sm:p-6">
           <ShieldCheck aria-hidden size={22} className="mt-1 shrink-0 text-[var(--blue)]" />
           <div className="max-w-[86ch]">
-            <h3 id="teams-permissions" className="text-lg font-semibold">{copy.permissions.title}</h3>
+            <h3 id="teams-permissions" className="text-lg font-semibold">{keepWords(copy.permissions.title)}</h3>
             <p className={`mt-2 leading-[1.65] ${MUTED}`}>{copy.permissions.body}</p>
           </div>
         </aside>

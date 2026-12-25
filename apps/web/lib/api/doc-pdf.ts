@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { mcpFetch } from "@waka/connector-client/mcp";
 import { DOC_DATA_CSP, DOC_DATA_HEAD, readDocPdf, type DocSourceFormat } from "@waka/db";
-import { chromium, type Browser, type Route } from "playwright-core";
+import type { Browser, Route } from "playwright-core";
 
 import { authBaseURL } from "../auth/origin";
 import { docLiveData } from "./doc-data";
@@ -99,6 +99,8 @@ async function launchBrowser() {
       .filter((key) => process.env[key] !== undefined)
       .map((key) => [key, process.env[key]!]),
   );
+  // Channel code loads this file in functions that ship without Playwright's own files. Only an export needs them.
+  const { chromium } = await import("playwright-core");
   return chromium.launch({ executablePath, args, env, headless: true, timeout: 30_000 });
 }
 

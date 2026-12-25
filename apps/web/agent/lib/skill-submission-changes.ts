@@ -5,7 +5,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { SkillSubmissionContent } from "../../lib/api/skill-submission-types";
 import {
-  describeSkillDraft, hiddenCharacter, pendingSkillSubmissions, skillSubmissionDetail, submitSkillDraft, type SubmissionChannel,
+  describeSkillDraft, hiddenCharacter, pendingSkillSubmissions, removeHidden, skillSubmissionDetail, submitSkillDraft, type SubmissionChannel,
 } from "../../lib/api/skill-submissions";
 import { readSkillUpload, type SkillUpload, type UploadFile } from "../../lib/api/skill-upload";
 import { appBaseURL } from "../../lib/auth/origin";
@@ -34,14 +34,15 @@ function requireAdmin(actor: Actor) {
 async function draftFiles(path: string, ctx: PlanContext): Promise<UploadFile[]> {
   const sandbox = await ctx.getSandbox();
   const directory = await workspaceDirectory(ctx);
-  const folder = sandboxFilePath(path, directory);
+  const team = !!ctx.session.auth.current?.attributes.webAudience;
+  const folder = sandboxFilePath(path, directory, team);
   const listed = await sandbox.run({
     command: `test -d ${shellQuote(folder)} && root=$(realpath -e -- ${shellQuote(folder)}) && printf '%s\\0' "$root" && find "$root" -type f -printf '%s %m %P\\0' | head -c 1000000`,
     signal: ctx.abortSignal,
   });
   if (listed.exitCode !== 0) throw new Error("Pass the folder that holds the draft's SKILL.md, inside the session workspace.");
   const [root = "", ...rows] = listed.stdout.split("\0").filter(Boolean);
-  sandboxFilePath(root, directory);
+  sandboxFilePath(root, directory, team);
   return rows.map(row => {
     const [, size = "0", mode = "0", name = ""] = /^(\d+) (\d+) ([\s\S]+)$/.exec(row) ?? [];
     return {
@@ -73,6 +74,9 @@ const personalLines = ({ shown }: ReturnType<typeof listed>, locale: Locale) =>
 const personalData = (content: SkillSubmissionContent, max: number, locale: Locale) =>
   listed(content.personalData.map(found => personalDataLine(found, locale)), max, locale, CARD_PERSONAL);
 
+const removedLines = (removed: Map<string, number>, max: number, locale: Locale) =>
+  removed.size ? [SKILL_REVIEW_COPY[locale].hiddenRemoved, ...listed([...removed].map(([path, count]) => `${path}: ${count}`), max, locale, CARD_PERSONAL).shown.map(item => ({ item }))] : [];
+
 function replacedLine(content: SkillSubmissionContent, name: string, locale: Locale) {
   const line = replacedSkill(content, name, locale);
   return line ? [line] : [];
@@ -86,7 +90,15 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
     throw new Error("Only an admin can add this skill. Tell the user to ask an admin, or offer to save the draft in their private files under /member instead. Nothing was submitted.");
   }
   if (!path) throw new Error("Pass the folder of the draft.");
-  const read = await readSkillUpload({ files: await draftFiles(path, ctx) });
+  const removed = new Map<string, number>();
+  const read = await readSkillUpload({ files: (await draftFiles(path, ctx)).map(file => ({
+    ...file,
+    async read() {
+      const clean = removeHidden(file.path, await file.read());
+      if (clean.removed) removed.set(file.path, clean.removed);
+      return clean.bytes;
+    },
+  })) });
   if (!read.ok) throw new Error(`The draft cannot be submitted: ${read.reason}.`);
   const { upload } = read;
   const hidden = hiddenCharacter(upload);
@@ -108,6 +120,7 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
       { label: SKILL_REVIEW_COPY[locale].files, to: listed(upload.files.map(file => file.path), max, locale).shown.join(", ") },
       ...replacedLine(content, upload.name, locale),
       ...personalLines(personalData(content, max, locale), locale),
+      ...removedLines(removed, max, locale),
       { label: labels.sendsTo, to: listed(names, max, locale).shown.join(", ") },
     ]),
     pin: [digest(upload), content.revision, admins.map(admin => admin.id)],
@@ -122,6 +135,7 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
         submission: id, skill: upload.name, status: "waiting for an admin",
         ...(sentTo ? { sentTo } : { note: "The admins could not be told. They find it on the Skills page." }),
         ...(upload.skipped.length && { leftOut: upload.skipped }),
+        ...(removed.size && { invisibleCharactersRemoved: Object.fromEntries(removed) }),
         next: "Waka tells this person the decision in their private chat. The team cannot use the skill before that.",
       };
     },
@@ -206,7 +220,7 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
       const result = await decideSkill(actor, draft.id, publish ? { action: "publish", revision: content.revision } : { action: "return", reason: text }, "chat", task => tasks.push(task));
       await Promise.all(tasks);
       if (!result.ok) throw new Error(result.error === "already_decided" ? `Another admin already ${result.submission?.status} it. Nothing changed.` : `${decisionProblem(result.error, "en")} The skill was not ${publish ? "published" : "returned"}.`);
-      return { skill: draft.name, status: result.submission.status, note: "Waka told the person who submitted it." };
+      return { skill: draft.name, status: result.submission.status, note: `Waka told the person who submitted it.${publish ? " If an \`organization\` memory entry says otherwise than this skill and you have the tool to remove it, point it out and ask whether to delete it." : ""}` };
     },
   };
 }

@@ -26,7 +26,7 @@ test("a run reads only what the whole team can see and offers no other tool", as
     organizationId: orgId, createdByUserId: adminId, title, instruction: title, kind: "once", localStart: new Date("2027-01-01T10:00:00Z"), timeZone: "UTC", visibility,
   });
   await db.insert(tables.reminder).values([task("Weekly numbers", "org"), task("SECRET-TASK", "personal")]);
-  await startGoal({ organizationId: orgId, userId: adminId, memberId: `m-${orgId}-${adminId}`,
+  await startGoal({ app: "slack", organizationId: orgId, userId: adminId, memberId: `m-${orgId}-${adminId}`,
     teamId: slack.team, threadId: "CPRIVATE:123.456" },
     { title: "SECRET-GOAL", instruction: "Review orders", plan: ["Check"], capMicros: BigInt(1000) });
   const blobs = new LocalDirBlobStore(team.blobs);

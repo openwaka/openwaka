@@ -1,136 +1,270 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Check, ChevronRight, Copy, ExternalLink, Plus } from "lucide-react";
 import { cn } from "cn";
 
-import { PageHeader, PageLoadError } from "@/components/page-header";
-import { MetaDot, useReminderCopy } from "@/components/reminder-parts";
-import { Badge } from "@/components/ui/badge";
+import { Clauses, GOAL_NOW, GoalTrack, goalEnded, useGoalWhen, useNow } from "@/components/goal-parts";
+import { NewGoalView } from "@/components/goal-view";
+import { PageLoadError } from "@/components/page-header";
+import { useCredits } from "@/components/starter-reward";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
-import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { GoalListSkeleton } from "@/components/workbench-loading";
+import { useChannelGoals, useGoals, useTeamGoals } from "@/hooks/use-goals";
+import { useTabParam } from "@/hooks/use-tab-param";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { isOrgAdminRole } from "@/lib/api/org-role";
 import { errorCopyKey } from "@/lib/error-copy";
-import type { GoalState, GoalSummary } from "@/lib/goals";
-import type { TranslationKey } from "@/lib/i18n";
-import { loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
+import { headline, plain, waited } from "@/lib/goal-days";
+import { waitsLong, type GoalSummary, type PrivateGoals, type TeamGoal } from "@/lib/goals";
+import { useLocale } from "@/lib/i18n";
+import { loadErrorText } from "@/lib/org-data";
 import { useCopy } from "@/lib/use-copy";
 
-const STATE: Record<GoalState, { key: TranslationKey; variant: "info" | "warning" | "secondary" | "success" }> = {
-  active: { key: "goalsActive", variant: "info" },
-  waiting: { key: "goalsWaiting", variant: "warning" },
-  paused: { key: "goalsPaused", variant: "secondary" },
-  done: { key: "goalsDone", variant: "success" },
-  stopped: { key: "goalsStopped", variant: "secondary" },
-};
-
-export function GoalBadge({ state }: { state: GoalState }) {
-  const { t } = useReminderCopy();
-  return <Badge variant={STATE[state].variant}>{t(STATE[state].key)}</Badge>;
-}
-
-export function SlackLink({ href, label, variant }: { href: string; label: TranslationKey; variant?: "outline" }) {
-  const { t } = useReminderCopy();
+/** The member's goals. An admin switches between theirs and the team's. */
+export function GoalListView() {
+  const { t } = useLocale();
+  const pathname = usePathname();
+  const { role } = useWorkbenchOrg();
+  const [requested, changeTab] = useTabParam("mine");
+  const admin = isOrgAdminRole(role), listed = pathname === "/goals";
+  const team = admin && listed && requested === "team";
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant }), "self-start sm:self-auto")}>
-      <ExternalLink aria-hidden strokeWidth={1.7} />
-      {t(label)}
-    </a>
+    // The new goal's page is as tall as the screen, less the 60px that the switch takes.
+    <div className={cn(admin && listed && "[--above:60px]")}>
+      {admin && listed ? (
+        // The page below starts with empty space, which would lie over the switch.
+        <div className="@container/pane relative z-1">
+          <div className="mx-auto w-full max-w-[960px] px-8 pt-12 @min-[640px]/pane:-mb-6 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+            <Tabs value={team ? "team" : "mine"} onValueChange={changeTab}>
+              <TabsList aria-label={t("navGoals")}>
+                <TabsTrigger value="mine">{t("goalsMine")}</TabsTrigger>
+                <TabsTrigger value="team">{t("goalsTeam")}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        </div>
+      ) : null}
+      {team ? <TeamGoalList /> : <OwnGoalList listed={listed} admin={admin} />}
+    </div>
   );
 }
 
-/** When Waka checks next or when the goal ended, and where it reports. */
-export function GoalMeta({ goal, next = true }: { goal: GoalSummary; next?: boolean }) {
-  const { t, formatAt } = useReminderCopy();
-  const timeZone = useMemberTimeZone();
-  const time = goal.endedAt
-    ? t(goal.state === "done" ? "goalsDoneOn" : "goalsStoppedOn", { time: formatAt(goal.endedAt, timeZone) })
-    : next && goal.nextCheckAt ? t("goalsNextCheck", { time: formatAt(goal.nextCheckAt, timeZone) }) : null;
+/** First what waits for the member, then the rest, then what teammates share with them or show the team. */
+function OwnGoalList({ listed, admin }: { listed: boolean; admin: boolean }) {
+  const { data, error, reload } = useGoals();
+  // An admin finds the goals of others under Team.
+  const channels = useChannelGoals(listed && !admin);
+  const goals = admin ? data?.goals.filter((goal) => goal.access !== "team") : data?.goals.concat(channels.data?.goals ?? []);
+  const page = data && goals && (admin || goals.length || channels.data || channels.error) ? { ...data, goals } : undefined;
+  // The first goal begins right on the empty list. Its talk then has an address of its own.
+  const begins = listed && !!page?.webGoals && !page.goals.length;
+  // A teammate can share a goal while this person writes theirs. What they wrote stays until they leave the page.
+  const [writing, setWriting] = React.useState(begins);
+  if (begins ? !writing : writing && !listed) setWriting(begins);
+  if (!listed || begins || writing) return <NewGoalView inline />;
+  if (page) return <GoalPageBody>{page.goals.length ? <Goals {...page} /> : <SlackOnly slackUrl={page.slackUrl} />}</GoalPageBody>;
+  return error ? <GoalsFailed error={error} reload={reload} /> : <GoalListSkeleton />;
+}
+
+function GoalsFailed({ error, reload }: { error: Error; reload: () => Promise<unknown> }) {
+  const { t } = useLocale();
+  return <GoalPageBody><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalPageBody>;
+}
+
+function GoalPageBody({ children }: { children: React.ReactNode }) {
+  return <div className="@container/pane"><div className="mx-auto w-full max-w-[960px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">{children}</div></div>;
+}
+
+const TITLE = "min-w-0 flex-1 text-2.5xl leading-9 font-semibold tracking-[-0.01em] text-balance";
+
+/** What the team works on, in the order the server gives. Of a private goal an admin gets only its place in a number. */
+function TeamGoalList() {
+  const { t } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  const { data, error, reload } = useTeamGoals();
+  const long = (data?.goals.filter((goal) => waitsLong(goal)).length ?? 0) + (data?.private.reduce((sum, person) => sum + person.waitingLong, 0) ?? 0);
+  const loaded = data !== undefined;
+  const visit = React.useEffectEvent(() => trackProductEvent("waka_team_goals_opened", {
+    org_id: orgId, goal_count: data!.goals.length, private_count: data!.private.reduce((sum, person) => sum + person.open, 0), waiting_count: long,
+  }));
+  React.useEffect(() => { if (loaded) visit(); }, [loaded]);
+  if (!data) return error ? <GoalsFailed error={error} reload={reload} /> : <GoalListSkeleton />;
+  const open = data.goals.filter((goal) => !goalEnded(goal));
+  const count = long || open.length + data.private.reduce((sum, person) => sum + person.open, 0);
+  return (
+    <GoalPageBody>
+      <h1 className={TITLE}>{count ? t(long ? count === 1 ? "goalsHeadLongOne" : "goalsHeadLong" : count === 1 ? "goalsHeadOpenOne" : "goalsHeadOpen", { count }) : t("goalsHeadNone")}</h1>
+      <div className="mt-8 space-y-10 @max-[640px]/pane:space-y-8">
+        <GoalGroup goals={open} team />
+        {data.private.length ? <Panel title={t("goalsPrivate")}>{data.private.map((person, index) => <PrivateRow key={index} person={person} />)}</Panel> : null}
+        <GoalGroup title={t("goalsEnded")} goals={data.goals.filter(goalEnded)} team />
+      </div>
+    </GoalPageBody>
+  );
+}
+
+function Goals({ goals, slackUrl, webGoals }: { goals: GoalSummary[]; slackUrl: string | null; webGoals: boolean }) {
+  const { t } = useLocale();
+  // Someone who left the team and came back finds their goals here again, to go on with them.
+  const mine = goals.filter((goal) => goal.mine || goal.takeOver === "returned");
+  const waiting = mine.filter((goal) => goal.state === "waiting").sort((a, b) => (a.waitingSince ?? "").localeCompare(b.waitingSince ?? ""));
+  const active = mine.filter((goal) => goal.state === "active");
+  const open = [...active, ...mine.filter((goal) => goal.state === "paused")];
+  const running = goals.filter((goal) => !goalEnded(goal));
+  const shared = running.filter((goal) => goal.access === "participant");
+  const team = running.filter((goal) => goal.access === "team" && goal.takeOver !== "returned");
+  const ended = goals.filter(goalEnded).sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
+  // A shared goal that waits for its owner is still in progress for everyone else.
+  const count = waiting.length || active.length + shared.filter((goal) => goal.state !== "paused").length;
+  const title = !count ? t("goalsHeadNone")
+    : t(waiting.length ? count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting" : count === 1 ? "goalsHeadActiveOne" : "goalsHeadActive", { count });
   return (
     <>
-      {time ? <><span className="tabular-nums">{time}</span> <MetaDot /> </> : null}
-      {goal.direct ? t("goalsDirect") : goal.channelName ? `#${goal.channelName}` : "Slack"}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <h1 className={TITLE}>{title}</h1>
+        <div className="flex gap-2">
+          {slackUrl && mine.some((goal) => goal.app === "slack") ? <SlackButton href={slackUrl} /> : null}
+          {webGoals ? <Link href="/goals/new" className={buttonVariants()}><Plus aria-hidden strokeWidth={1.7} />{t("goalsNew")}</Link> : null}
+        </div>
+      </div>
+      {waiting.length ? <ul className="mt-5 divide-y divide-border border-y border-border @max-[640px]/pane:mt-3">{waiting.map((goal) => <WaitingRow key={goal.id} goal={goal} />)}</ul> : null}
+      <div className={cn("space-y-10 @max-[640px]/pane:space-y-8", waiting.length ? "mt-10 @max-[640px]/pane:mt-8" : "mt-8")}>
+        {/* Without anything from teammates one panel holds it all. */}
+        <GoalGroup goals={shared.length || team.length ? open : [...open, ...ended]} />
+        <GoalGroup title={t("goalsShared")} goals={shared} />
+        <GoalGroup title={t("goalsTeam")} goals={team} />
+        {shared.length || team.length ? <GoalGroup title={t("goalsEnded")} goals={ended} /> : null}
+      </div>
     </>
   );
 }
 
-function GoalRow({ goal }: { goal: GoalSummary }) {
+/** A goal that waits for the member leads with its question. */
+function WaitingRow({ goal }: { goal: GoalSummary }) {
+  const { t, locale } = useLocale();
+  const now = useNow();
   const href = `/goals/${goal.id}`;
   const warm = useWarmLink(href);
+  const lead = goal.waitingFor ? headline(goal.waitingFor, locale) : goal.title;
   return (
     <li>
       <Link
         href={href}
-        className="flex min-h-[72px] flex-col justify-center gap-1 px-4 py-3 transition-colors hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
         {...warm}
+        className="group/row grid min-h-[86px] grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-6 gap-y-1 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        <span className="flex items-start justify-between gap-4">
-          <span className="min-w-0 text-sm font-medium break-words text-foreground">{goal.title}</span>
-          <GoalBadge state={goal.state} />
+        <strong className="line-clamp-3 text-lg leading-[26px] font-semibold text-balance break-words transition-colors duration-150 group-hover/row:text-primary group-active/row:text-primary-hover"><Clauses text={lead} /></strong>
+        <span className="col-start-1 text-2sm break-words text-muted-foreground">
+          {goal.waitingSince ? t("goalsWaited", { title: goal.title, time: waited(goal.waitingSince, now, locale) }) : goal.title}
         </span>
-        <span className="flex min-w-0 flex-col gap-0.5 text-2sm text-muted-foreground sm:flex-row sm:gap-1">
-          {goal.progress ? (
-            <>
-              <span className="min-w-0 truncate">{goal.progress}</span>
-              <span className="hidden sm:inline"><MetaDot /></span>
-            </>
-          ) : null}
-          <span className="truncate sm:max-w-3/5 sm:shrink-0"><GoalMeta goal={goal} /></span>
+        <span className="col-start-2 row-span-2 row-start-1 flex items-center gap-1 text-sm font-medium text-primary">
+          <span className="@max-[640px]/pane:sr-only">{t(goal.approval ? "goalsActReview" : "goalsActAnswer")}</span>
+          <ChevronRight aria-hidden className="-mr-1 size-4" strokeWidth={1.7} />
         </span>
       </Link>
     </li>
   );
 }
 
-function GoalsEmpty() {
-  const { t } = useReminderCopy();
+function GoalGroup({ title, goals, team }: { title?: string; goals: TeamGoal[]; team?: boolean }) {
+  return goals.length ? <Panel title={title}>{goals.map((goal) => <GoalRow key={goal.id} goal={goal} team={team} />)}</Panel> : null;
+}
+
+function Panel({ title, children }: { title?: string; children: React.ReactNode }) {
+  const id = React.useId();
+  return (
+    <section aria-labelledby={title ? id : undefined}>
+      {title ? <h2 id={id} className="mb-3 text-sm font-medium text-muted-foreground">{title}</h2> : null}
+      <ul className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card dark:divide-border">
+        {children}
+      </ul>
+    </section>
+  );
+}
+
+const ROW = "grid items-center gap-x-6 px-5 py-3 text-sm @min-[640px]/pane:min-h-[71px] @max-[640px]/pane:gap-x-4 @max-[640px]/pane:px-4 @max-[640px]/pane:py-4";
+/** What has waited longer than a day stands out from the grey around it. */
+const LONG = "font-medium text-foreground";
+
+/** `team`: every row names its owner, how long it has waited and what it used. */
+function GoalRow({ goal, team = false }: { goal: TeamGoal; team?: boolean }) {
+  const when = useGoalWhen();
+  const href = `/goals/${goal.id}`;
+  const warm = useWarmLink(href);
+  const ended = goalEnded(goal);
+  const about = [(team || (!goal.mine && goal.takeOver !== "returned")) && goal.owner.name, plain(goal.progress ?? "")].filter(Boolean).join(" · ");
+  return (
+    <li className={GOAL_NOW[goal.state]}>
+      <Link
+        href={href}
+        {...warm}
+        className={cn(ROW, "grid-cols-[minmax(0,1fr)_160px_176px] transition-colors duration-150 hover:bg-row-hover active:bg-accent focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @max-[640px]/pane:grid-cols-[minmax(0,1fr)_auto] @max-[640px]/pane:gap-y-2")}
+      >
+        <span className="min-w-0 @max-[640px]/pane:col-span-2">
+          <strong className={cn("block font-medium break-words", ended && "text-muted-foreground")}>{goal.title}</strong>
+          {about ? <span className="mt-0.5 line-clamp-2 text-2sm break-words text-muted-foreground">{about}</span> : null}
+        </span>
+        <GoalTrack done={Array.from({ length: goal.steps.total }, (_, index) => index < goal.steps.done)} />
+        <span className="text-right text-2sm text-muted-foreground tabular-nums">
+          <span className={cn(team && waitsLong(goal) && LONG)}>{when(goal, team)}</span>
+          <Used credits={goal.creditsUsed} />
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function Used({ credits }: { credits?: number }) {
+  const { t } = useLocale();
+  const format = useCredits();
+  return credits === undefined ? null : <span className="block">{format(credits)} {t("goalsCreditsUnit")}</span>;
+}
+
+/** One person's private goals. There is nothing to open. */
+function PrivateRow({ person }: { person: PrivateGoals }) {
+  const { t } = useLocale();
+  return (
+    <li className={cn(ROW, "grid-cols-[minmax(0,1fr)_auto]")}>
+      <span className="min-w-0">
+        <strong className="block font-medium break-words">{person.name}</strong>
+        <span className="mt-0.5 block text-2sm text-muted-foreground tabular-nums">
+          {t("goalsOpen", { count: person.open })}
+          {person.waitingLong ? <> · <span className={LONG}>{t("goalsLong", { count: person.waitingLong })}</span></> : null}
+        </span>
+      </span>
+      <span className="text-right text-2sm text-muted-foreground tabular-nums"><Used credits={person.creditsUsed} /></span>
+    </li>
+  );
+}
+
+function SlackButton({ href }: { href: string }) {
+  const { t } = useLocale();
+  return <a href={href} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline" })}><ExternalLink aria-hidden strokeWidth={1.7} />{t("goalsOpenSlack")}</a>;
+}
+
+/** Without goals in web chat the first one starts in Slack. */
+function SlackOnly({ slackUrl }: { slackUrl: string | null }) {
+  const { t } = useLocale();
   const { copied, copy } = useCopy();
   return (
-    <div className="flex flex-col items-center gap-5 rounded-xl border border-border bg-card px-4 py-12 text-center">
-      <p className="max-w-md text-sm text-foreground">{t("goalsEmpty")}</p>
-      <div className="flex w-full max-w-lg items-center gap-3 rounded-lg border border-border bg-muted py-2 pr-2 pl-4 text-left">
-        <p className="min-w-0 flex-1 text-sm break-words text-foreground">{t("goalsExample")}</p>
-        <Button variant="outline" size="sm" onClick={() => void copy(t("goalsExample"), "example")}>
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <h1 className={TITLE}>{t("navGoals")}</h1>
+        {slackUrl ? <SlackButton href={slackUrl} /> : null}
+      </div>
+      <p className="mt-2 max-w-[560px] text-md leading-[26px] text-muted-foreground">{t("goalsEmpty")}</p>
+      <div className="mt-6 flex items-center gap-3 border-y border-border py-3">
+        <p className="min-w-0 flex-1 text-sm break-words">{t("goalsExample")}</p>
+        <Button variant="ghost" size="sm" onClick={() => void copy(t("goalsExample"), "example")}>
           {copied ? <Check /> : <Copy />}
           <span aria-live="polite">{t(copied ? "chatCopied" : "chatCopyReply")}</span>
         </Button>
       </div>
-    </div>
-  );
-}
-
-/** The member's own Slack goals. They start, and are answered, in Slack. */
-export function GoalListView() {
-  const { t } = useReminderCopy();
-  const { orgId } = useWorkbenchOrg();
-  // Coming back from Slack shows what changed there.
-  const { data, error, reload } = useOrgResource(orgId ? orgResources.goals(orgId) : null, { revalidateOnFocus: true });
-  const page = data as { goals: GoalSummary[]; slackUrl: string | null } | undefined;
-  return (
-    <div className="min-w-0 space-y-8" aria-busy={!page && !error}>
-      <PageHeader
-        title={t("navGoals")}
-        actions={page ? page.slackUrl ? (
-          <SlackLink href={page.slackUrl} label="goalsOpenSlack" variant="outline" />
-        ) : null : error ? null : <Skeleton className="h-9 w-32" />}
-      />
-      {page ? page.goals.length ? (
-        <ul className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card dark:divide-border">
-          {page.goals.map((goal) => <GoalRow key={goal.id} goal={goal} />)}
-        </ul>
-      ) : <GoalsEmpty /> : error ? (
-        <PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} />
-      ) : (
-        <div className="divide-y divide-divider-subtle rounded-xl border border-border bg-card dark:divide-border">
-          {[0, 1, 2].map((row) => (
-            <div key={row} className="flex h-[72px] flex-col justify-center gap-2 px-4">
-              <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-3 w-2/3" />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    </>
   );
 }

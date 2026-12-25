@@ -23,9 +23,8 @@ export type ConnectRequest = {
   token: string;
   kind: "connector" | "channel";
   scope: "personal" | "team";
-  /** The person picks here who the new account is for; `pickedScope` is selected first. */
+  /** The person picks here who the new account is for; `scope` is selected first. */
   chooseScope?: boolean;
-  pickedScope?: "personal" | "team";
   memberName: string;
   orgName: string;
   serviceName: string;
@@ -213,7 +212,7 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
     service,
     taken: request.takenNames,
   });
-  const scope = request.pickedScope ?? request.scope;
+  const scope = request.scope;
   const given = request.givenName && !request.takenNames.includes(request.givenName) ? request.givenName : null;
   // A name the person has not touched follows the choice.
   const pick = (next: "personal" | "team") => {

@@ -3,9 +3,9 @@ import { readdirSync } from "node:fs";
 import { test } from "node:test";
 import { groups, lanes, scenarios, schemaVersion } from "./baseline.json";
 
-test("the everyday manifest and discovered files each cover E01 through E52 exactly once", async () => {
+test("the everyday manifest and discovered files each cover E01 through E55 exactly once", async () => {
   assert.equal(schemaVersion, 1);
-  const ids = Array.from({ length: 52 }, (_, i) => "E" + String(i + 1).padStart(2, "0"));
+  const ids = Array.from({ length: 55 }, (_, i) => "E" + String(i + 1).padStart(2, "0"));
   const files = readdirSync(new URL(".", import.meta.url)).filter(file => file.endsWith(".eval.ts"));
   assert.deepEqual(files.sort(), ids.map(id => id + ".eval.ts"));
   assert.deepEqual(scenarios.map(s => s.id), ids);
@@ -42,6 +42,6 @@ test("category boundaries, lane totals and group floors match every recorded cas
     assert.deepEqual(totals(scenarios.filter(s => s.mode === mode)), limits, mode);
   }
   assert.equal(groups.core.total + groups.credit.total, lanes.protocol.total);
-  assert.deepEqual(lanes.protocol, { total: 28, deterministic: 920, semantic: 0 });
+  assert.deepEqual(lanes.protocol, { total: 31, deterministic: 1162, semantic: 0 });
   assert.deepEqual(groups.live, lanes.live);
 });

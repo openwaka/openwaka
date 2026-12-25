@@ -148,6 +148,7 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
     usable: [],
     takenNames: [],
     adminApproval: null,
+    chatOnly: isTeamPlaceholderEmail(member.user.email),
   };
 }
 
@@ -164,11 +165,14 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
     // The team's accounts are listed only to the person the link is for, not to whoever it was forwarded to.
     : await chatConnectSummary(link, Boolean(link.chooseScope) && sessionUserId === link.userId);
   if (!summary) return { ok: false };
-  // Team accounts need the person who asked signed in to the web app: an admin, or the member who connected this account.
+  // Any member can add a team account, and whoever connected it can reconnect it. Other team reconnects need an admin.
+  // For both the person who asked must be signed in to the web app, unless they are a member without a web login: that
+  // link goes only to them, and they could as well connect a personal account and share it with the team.
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
-  const adminRequired = link.scope === "team" && !reconnectsOwn && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
+  const addsToTeam = link.kind !== "channel" && link.scope === "team" && !link.connectionId;
+  const adminRequired = link.scope === "team" && !reconnectsOwn && !addsToTeam && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
   // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
-  const signInRequired = (reconnectsOwn || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
+  const signInRequired = (((reconnectsOwn || addsToTeam) && !summary.chatOnly) || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
   const signedInAsOther = signInRequired && Boolean(sessionUserId);
   return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther };
 }
@@ -222,9 +226,11 @@ export async function startChatConnect(request: Request): Promise<Response> {
   const read = await readChatConnect(token, sessionUserId, scope === "team" || scope === "personal" ? scope : undefined);
   if (!read.ok) return redirect(donePath("expired"));
   // Picked the team in a browser that is not signed in, such as a chat app's own: sign in, then back to the same choice.
-  if (read.adminRequired && read.link.chooseScope && !sessionUserId) {
+  // One signed in to another account goes back to the page, which says whose link it is.
+  if (read.signInRequired && read.link.chooseScope) {
     const chosen = new URLSearchParams({ scope: "team", ...(typeof label === "string" && label ? { name: label } : {}) });
-    return redirect(`/login?next=${encodeURIComponent(`/connect/${token}?${chosen}`)}`);
+    const page = `/connect/${token}?${chosen}`;
+    return redirect(read.signedInAsOther ? page : `/login?next=${encodeURIComponent(page)}`);
   }
   return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined);
 }

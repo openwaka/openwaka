@@ -43,7 +43,7 @@ export function markedUpMicros(cost: number, markup = readCreditMarkup()): bigin
 /** `remainingMicros` is the whole balance. At 70% and 90%, `baselineMicros` is what it was after credits were last added. */
 export type CreditUsageAlert = { remainingMicros: string } & (
   | { level: 100 }
-  | { level: 70 | 90; usedMicros: string; baselineMicros: string }
+  | { level: 70 | 90; baselineMicros: string }
 );
 
 /**

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { cn } from "cn";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/i18n";
@@ -16,7 +17,7 @@ export function WorkbenchLoading() {
   return (
     <div role="status" aria-busy="true" aria-live="polite">
       <span className="sr-only">{t("liveDataLoading")}</span>
-      {pathname === "/chat" ? <ChatSkeleton /> : pathname.startsWith("/channels") ? <ChatAppsSkeleton /> : <ListPageSkeleton />}
+      {pathname === "/chat" ? <ChatSkeleton /> : pathname === "/goals" ? <GoalListSkeleton /> : pathname.startsWith("/goals/") ? <GoalPaneSkeleton draft={pathname === "/goals/new"} /> : pathname.startsWith("/channels") ? <ChatAppsSkeleton /> : <ListPageSkeleton />}
     </div>
   );
 }
@@ -34,6 +35,57 @@ export function ChatSkeleton() {
         </div>
       </div>
       <div className="h-[54px] rounded-2xl border border-border bg-card" />
+    </div>
+  );
+}
+
+/** The goals: a headline and the rows under it, as wide as the page itself. */
+export function GoalListSkeleton() {
+  return (
+    <div aria-hidden className="@container/pane">
+      <div className="mx-auto w-full max-w-[960px] px-8 py-12 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+        <div className="flex h-9 items-center"><Skeleton className="h-[26px] w-52 max-w-full" /></div>
+        <div className="mt-8 divide-y divide-divider-subtle rounded-xl border border-border bg-card dark:divide-border">
+          {["w-44", "w-32", "w-52", "w-40"].map((width) => (
+            <div key={width} className="flex h-[70px] flex-col justify-center gap-2 px-5 @max-[640px]/pane:px-4">
+              <Skeleton className={cn("h-3.5", width)} />
+              <Skeleton className="h-3 w-2/5" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One goal: its header, the conversation and the plan beside it. A new goal has only the question. */
+export function GoalPaneSkeleton({ draft = false, inline = false }: { draft?: boolean; inline?: boolean }) {
+  return (
+    <div aria-hidden className="@container/pane">
+      {inline ? null : <div className="mx-auto flex h-16 w-full max-w-[1104px] items-center px-8 @max-[900px]/pane:h-14 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4"><Skeleton className="h-4 w-56 max-w-full" /></div>}
+      {draft ? (
+        <div className="mx-auto w-full max-w-[752px] px-8 pt-20 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6">
+          <div className="flex h-9 items-center"><Skeleton className="h-[26px] w-52 max-w-full" /></div>
+          <div className="mt-5 h-[160px] rounded-2xl border border-border bg-card" />
+        </div>
+      ) : (
+        <div className="mx-auto grid w-full max-w-[1104px] grid-cols-[minmax(0,688px)_280px] justify-between gap-12 px-8 @max-[900px]/pane:grid-cols-1 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4">
+          <div className="flex gap-3.5 pt-4 md:px-2">
+            <Skeleton className="size-7 shrink-0 rounded-full" />
+            <div className="flex-1 space-y-2.5 pt-1.5">
+              {["w-3/5", "w-4/5", "w-2/5"].map((width) => <Skeleton key={width} className={cn("h-3.5", width)} />)}
+            </div>
+          </div>
+          <div className="space-y-5 px-1 pt-6 @max-[900px]/pane:hidden">
+            {["w-32", "w-44", "w-40", "w-28"].map((width) => (
+              <div key={width} className="grid grid-cols-[12px_minmax(0,1fr)] items-center gap-x-4">
+                <Skeleton className="mx-auto size-2 rounded-full" />
+                <Skeleton className={cn("h-3.5", width)} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

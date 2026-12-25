@@ -14,7 +14,7 @@ export const WORKSPACE_APPROVAL_COPY = {
 export const SETTINGS_APPROVAL_HEADINGS = {
   en: {
     share: "Share this account with teammates?", leave: "Remove this shared account from your list?",
-    renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?",
+    renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this automation now?", resendTask: "Send this saved result again?",
     skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?", website: "Do this on a website?",
     liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?", shareDoc: "Change who can open this Doc?",
@@ -27,7 +27,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
-    renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？",
+    renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个自动任务？", resendTask: "重新发送这次运行已保存的结果？",
     skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？", website: "在网站上执行这一步？",
     liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？", shareDoc: "更改谁能打开这份文档？",
@@ -40,7 +40,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
-    renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?",
+    renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta automação agora?", resendTask: "Enviar este resultado salvo novamente?",
     skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?", website: "Fazer isto em um site?",
     liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?", shareDoc: "Alterar quem pode abrir este documento?",
@@ -53,7 +53,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
-    renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?",
+    renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese Automatisierung jetzt ausführen?", resendTask: "Dieses gespeicherte Ergebnis erneut senden?",
     skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?", website: "Diesen Schritt auf einer Website ausführen?",
     liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?", shareDoc: "Ändern, wer dieses Dokument öffnen kann?",
@@ -224,7 +224,7 @@ export function approvalWaitingStatus(locale: Locale, requester?: string): strin
   }[locale];
 }
 
-const DE_PATTERN = /\b(?:trennen|planen|ausführen|abbrechen|genehmigen|freigeben|ablehnen|persönlich|Konto|Aufgabe|fortfahren|stoppen|löschen|aktualisieren|endgültig)\b/iu;
+const DE_PATTERN = /\b(?:trennen|planen|ausführen|abbrechen|genehmigen|freigeben|ablehnen|persönlich|Konto|Aufgabe|Automatisierung|fortfahren|stoppen|löschen|aktualisieren|endgültig)\b/iu;
 const CJK_PATTERN = /[\u3400-\u9fff]/;
 const PT_BR_PATTERN = /[ãõç]|(?:\b(?:desconectar|agendar|executar|cancelar|aprovar|recusar|equipe|pessoal|conta|tarefa|orçamento|continuar|parar)\b)/iu;
 
@@ -233,10 +233,10 @@ export function numberedApprovalText(prompt: string, labels: readonly string[], 
 }
 
 export const EVENT_APPROVAL_COPY = {
-  en: { create: "Create an event handler?", delete: "Delete this handler and its history?", update: "Change this event handler?", live: "Run this handler with real actions?", script: "Script · runs for every event without AI" },
-  zh: { create: "创建事件处理器？", delete: "删除该处理器和运行记录？", update: "修改事件处理器？", live: "实际执行此处理器的操作？", script: "脚本 · 每个事件都会运行，不使用 AI" },
-  "pt-BR": { create: "Criar uma resposta a eventos?", delete: "Excluir esta resposta e o histórico?", update: "Alterar esta resposta a eventos?", live: "Executar ações reais?", script: "Script · executado a cada evento, sem IA" },
-  de: { create: "Ereignisaktion erstellen?", delete: "Aktion und Verlauf löschen?", update: "Ereignisaktion ändern?", live: "Diese Aktion wirklich ausführen?", script: "Skript · läuft bei jedem Ereignis ohne KI" },
+  en: { create: "Create this automation?", delete: "Delete this automation and its history?", update: "Change this automation?", live: "Run this automation with real actions?", script: "Script · runs for every event without AI" },
+  zh: { create: "创建这个自动任务？", delete: "删除这个自动任务和运行记录？", update: "修改这个自动任务？", live: "实际执行这个自动任务的操作？", script: "脚本 · 每个事件都会运行，不使用 AI" },
+  "pt-BR": { create: "Criar esta automação?", delete: "Excluir esta automação e o histórico?", update: "Alterar esta automação?", live: "Executar ações reais?", script: "Script · executado a cada evento, sem IA" },
+  de: { create: "Diese Automatisierung erstellen?", delete: "Diese Automatisierung und ihren Verlauf löschen?", update: "Diese Automatisierung ändern?", live: "Diese Automatisierung mit echten Aktionen ausführen?", script: "Skript · läuft bei jedem Ereignis ohne KI" },
 } satisfies Record<Locale, Record<string, string>>;
 
 export const SITE_APPROVAL_COPY = {

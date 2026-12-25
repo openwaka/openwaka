@@ -3,7 +3,7 @@ category: leads
 setup: aisa
 featured: true
 order: 3
-audiences: [small-business, agencies]
+audiences: [tech, agencies]
 ---
 
 ## en

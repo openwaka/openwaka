@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 9331a5917fb6
+source: 3b8681f107bb
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Toda conta conectada pertence à sua equipe. Ela pode ser usada por:
 
 - **Somente eu** (privada). Qualquer membro pode adicionar uma. Ninguém mais consegue vê-la, nem os admins.
 - **Pessoas específicas** (compartilhada). O titular escolhe até 50 pessoas. Os demais, até admins, não a veem. A remoção do acesso é imediata.
-- **Toda a equipe** (da equipe). Todos os membros e as tarefas agendadas da equipe podem usá-la. Admins podem adicionar uma, e qualquer membro pode transformar a própria conta em conta da equipe.
+- **Toda a equipe** (da equipe). Todos os membros e as automações da equipe podem usá-la. Qualquer membro pode adicionar uma ou transformar a própria conta em conta da equipe.
 
 O titular gerencia uma conta privada ou compartilhada: acesso, nome, login e permissões das ferramentas. Os admins gerenciam as contas da equipe. Quem adicionou uma também a gerencia, até que um admin a reconecte. Mudar quem pode usar a conta mantém as permissões das ferramentas.
 
@@ -36,16 +36,16 @@ Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no cha
 
 A Waka pode pedir dados ausentes, como o ID do projeto. Sem permissão, escolha uma conta autorizada ou peça a quem a gerencia para reconectar em Integrações. Com app de login próprio, um admin deve antes habilitar a permissão nas configurações do serviço.
 
-Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a equipe ou tornar pessoal uma conta de equipe que você gerencia. Administradores podem liberar o uso externo no chat. Confira quem pode usar seu login.
+Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a equipe ou tornar pessoal uma conta de equipe que você gerencia. Administradores podem liberar o uso externo no chat. Confira antes quem terá acesso. Essas pessoas veem o que você vê, por exemplo no [SharePoint](sharepoint.md).
 
 ## Limites
 
 - Em cada conversa do Slack, confirme o primeiro uso de cada conta pessoal, até para ler. Todos no canal veem o resultado. Nomes só aparecem para escolher entre contas. O cartão identifica quem compartilhou a conta. Depois valem as regras da ferramenta.
-- Tarefas pessoais verificam o acesso às suas contas e às compartilhadas com você a cada execução. Tarefas da equipe não as usam.
-- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. As tarefas agendadas nesses locais também podem usá-las. Conversas externas usam só contas com o selo **External**, se um admin permitir.
+- Automações pessoais verificam o acesso às suas contas e às compartilhadas com você a cada execução. Automações da equipe não as usam. Dessas contas, as iniciadas por um evento que publicam em um canal leem só a de origem.
+- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. As automações nesses locais também podem usá-las. Conversas externas usam só contas com o selo **External**, se um admin permitir.
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.
-- **Desativar** bloqueia. **Perguntar** sempre exige aprovação. **Auto** permite ações individuais até em tarefas agendadas. Lotes e primeiro uso pessoal na conversa do Slack exigem aprovação.
+- **Desativar** bloqueia. **Perguntar** sempre exige aprovação. **Auto** permite ações individuais até em automações. Lotes, primeiro uso pessoal na conversa do Slack e ações que você quer [aprovar antes](approvals.md) exigem aprovação.
 - Em chat interno verificado (privado no Teams), peça “Desative reembolsos na loja da equipe”. Só quem gerencia a conta pode aprovar mudanças.
 - Remover um membro da equipe remove as contas privadas e compartilhadas dele e o acesso dele às contas de outras pessoas. Excluir a equipe remove todas as contas dela.
 

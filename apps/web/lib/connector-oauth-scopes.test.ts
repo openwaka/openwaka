@@ -43,6 +43,19 @@ describe("OAuth permission selection", () => {
     assert.equal(validOAuthScopeSelection(declared, ["read:user"]), true);
   });
 
+  it("offers the ordinary scopes, selected, when a provider declares only extras", () => {
+    const ordinary = ["User.Read", "offline_access", "Files.ReadWrite", "Sites.Read.All", "Sites.ReadWrite.All"];
+    const sharepoint = readOAuthScopeOptions({ oauthScopes: ordinary, authorizationOptions: [
+      { id: "Files.Read", label: "Read files", risk: "standard", required: false, defaultSelected: false },
+      { id: "Sites.Manage.All", label: "Create lists", risk: "sensitive", required: false, defaultSelected: false },
+    ] });
+    assert.deepEqual(sharepoint.map((option) => option.id), [...ordinary, "Files.Read", "Sites.Manage.All"]);
+    assert.deepEqual(initialOAuthScopes(sharepoint), ordinary);
+    assert.equal(validOAuthScopeSelection(sharepoint, toggleOAuthScope(sharepoint, ordinary, "Sites.Manage.All", true)), true);
+    assert.equal(validOAuthScopeSelection(sharepoint, ["User.Read", "offline_access", "Files.Read", "Sites.Read.All"]), true, "an app without write access");
+    assert.equal(validOAuthScopeSelection(sharepoint, [...ordinary, "Sites.FullControl.All"]), false);
+  });
+
   it("does not synthesize selectable options for undeclared dependencies", () => {
     const incomplete = readOAuthScopeOptions({ authorizationOptions: [{ id: "workflow", requires: ["repo"] }] });
     assert.deepEqual(incomplete.map((option) => option.id), ["workflow"]);

@@ -106,5 +106,5 @@ To upgrade, update the checkout and run `docker compose up -d --build`. Migratio
 - **Password sign-in only.** Email sign-in codes are checked by Vercel BotID, which answers 500 outside Vercel, and setting `RESEND_API_KEY` replaces password sign-in with them. The entrypoint refuses to start `web` with that variable set, so the stack sends no email. Invitations are shared as links.
 - **One rate-limit bucket for all clients.** Better Auth limits password sign-in and sign-up to 10 requests a minute each. Outside Vercel no trusted header carries the client address, so all clients share those budgets.
 - **No Docs PDF export.** The image has no Chrome or Chromium ([doc-pdf.ts](../apps/web/lib/api/doc-pdf.ts)).
-- **Scheduled tasks run only while the stack is up.** The agent process checks for due tasks every minute.
+- **Scheduled automations run only while the stack is up.** The agent process checks for due ones every minute.
 - **No published image.** Compose builds the image from the checkout.

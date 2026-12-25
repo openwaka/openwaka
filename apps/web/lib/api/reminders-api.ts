@@ -1,6 +1,7 @@
 import {
   POST_MESSAGE_TOOL,
   SEND_FILE_TOOL,
+  canResendTo,
   createReminder,
   db,
   effectiveContextMode,
@@ -12,9 +13,11 @@ import {
   parseScheduleInput,
   readImessageSettings,
   readParts,
+  refusedResultOf,
   replyTextOf,
   requireRow,
   runOf,
+  scheduledTriggerOf,
   scheduleFromColumns,
   scheduleToInput,
   summarizeTurn,
@@ -27,12 +30,12 @@ import {
   webThreadId,
 } from "@waka/db";
 import { runNotSent } from "@waka/db/turn-outcome";
-import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
+import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
-import { isResumeRunsEnabled } from "../feature-flags";
+import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { continuableRuns } from "../stopped-runs";
@@ -129,6 +132,7 @@ export type ReminderRunView = {
   files: string[];
   /** Present for the task's creator while the run stopped part-way and can be continued in Web chat. */
   continuable?: true;
+  canResend?: boolean;
 };
 
 type TurnRow = { role: string; status: string | null; error: string | null; parts: MessagePart[] };
@@ -209,7 +213,7 @@ export async function loadReminderRuns(
       where: { id: { in: picked.map((row) => row.id) } },
       with: {
         triggeredBy: { columns: { id: true, image: true, name: true } },
-        reminder: { columns: { executionMode: true } },
+        reminder: { columns: { executionMode: true, visibility: true } },
       },
     })
     : [];
@@ -234,17 +238,21 @@ export async function loadReminderRuns(
       with: { chat: { columns: { platform: true } } },
     })
     : [];
+  const refused = new Set<string>();
   const byTurn = new Map<
     string,
     { platform: string; rows: TurnRow[]; times: Array<{ role: string; createdAt: Date; finishedAt: Date | null }> }
   >();
   for (const row of turnRows) {
+    if (row.role === "assistant" && row.status === "failed" && refusedResultOf(row.parts)) refused.add(row.turnId);
     const entry = byTurn.get(row.turnId) ?? {
       platform: row.chat.platform,
       rows: [],
       times: [],
     };
-    entry.rows.push({ role: row.role, status: row.status, error: row.error, parts: readParts(row.parts) });
+    // A worker can stop after claiming a resend but before recording a receipt.
+    const error = row.status === "unknown" && refusedResultOf(row.parts) ? row.chat.platform + "_delivery_unknown" : row.error;
+    entry.rows.push({ role: row.role, status: row.status, error, parts: readParts(row.parts) });
     entry.times.push({ role: row.role, createdAt: row.createdAt, finishedAt: row.finishedAt });
     byTurn.set(row.turnId, entry);
   }
@@ -267,6 +275,8 @@ export async function loadReminderRuns(
     const view: ReminderRunView = {
       id: occurrence.id,
       number: numberOf.get(occurrence.id) ?? 0,
+      ...(status === "failed" && turn && refused.has(occurrence.messageId!) &&
+        canResendTo(occurrence.reminder.visibility, turn.rows[0]!.parts) && { canResend: true }),
       trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
       triggeredBy: personView(occurrence.triggeredBy),
       durationMs,
@@ -306,8 +316,9 @@ type ReminderRecord = typeof tables.reminder.$inferSelect & {
 };
 
 /** API representation of a task. The schedule matches the write format so the form can send it back directly. */
-function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length) {
+function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length, pace?: WeeklyPace) {
   const schedule = scheduleFromColumns(row);
+  const nextRunAt = pace && schedule && row.nextRunAt ? weeklySlot(schedule, row.timeZone, row.nextRunAt, pace) : row.nextRunAt;
   return {
     id: row.id,
     title: row.title,
@@ -330,10 +341,12 @@ function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunV
     mine: isOwnedBy(actor, row.createdByUserId),
     /** The creator and admins manage visible tasks. Members can also pause an active team task. */
     canManage: canManageReminder(actor, row),
-    nextRunAt: row.nextRunAt ? row.nextRunAt.toISOString() : null,
+    nextRunAt: nextRunAt ? nextRunAt.toISOString() : null,
+    /** From when the task runs once a week. Set while Waka's question whether it is still needed is open. */
+    weeklyFrom: pace?.from.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     runCount,
-    runs,
+    runs: runs.map(run => run.canResend && (!canManageReminder(actor, row) || row.status === "cancelled") ? { ...run, canResend: false } : run),
   };
 }
 
@@ -353,8 +366,8 @@ export async function listRemindersForOrg(actor: OrgActor) {
   ]);
   const hasMore = finished.length > REMINDER_LIST_FINISHED;
   const rows = [...open, ...finished.slice(0, REMINDER_LIST_FINISHED)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const { runs, totals } = await loadReminderRuns(rows);
-  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0));
+  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns(rows), quietPaces(open)]);
+  const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0, paces.get(row.id)));
   const targets: Array<{ platform: "web" | "whatsapp" | ChatAppTarget }> = [{ platform: "web" }];
   const [whatsappError, chatApps] = await Promise.all([
     reminderChannelError({ organizationId: actor.organizationId, creatorUserId: actor.userId, chatId: null }),
@@ -409,10 +422,14 @@ const DISMISSED_RUN = "openwaka:activity-dismissed";
 
 /** One run of the member's own task. Null for anyone else's, also for an admin. */
 export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">, runId: string) {
-  return await db.query.reminderOccurrence.findFirst({
+  const run = await db.query.reminderOccurrence.findFirst({
     where: { id: runId, reminder: { organizationId: actor.organizationId, createdByUserId: actor.userId } },
-    columns: { id: true }, with: { reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
-  }) ?? null;
+    columns: { id: true }, with: { message: { columns: { parts: true } }, reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
+  });
+  if (!run) return null;
+  // As the task was called then. Its new title may be private.
+  const title = (run.message && scheduledTriggerOf(readParts(run.message.parts))?.title) ?? run.reminder.title;
+  return { ...run, title };
 }
 
 /** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */
@@ -438,11 +455,11 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
+  const [{ runs, totals }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId), quietPaces([row])]);
   const list = runs.get(row.id) ?? [];
-  const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
+  const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
-  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
+  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0, paces.get(row.id));
 }
 
 /** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */

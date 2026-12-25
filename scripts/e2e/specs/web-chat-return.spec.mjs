@@ -210,6 +210,7 @@ test("web chat still says Waka is working after a reload, on another device and 
       await page.waitForResponse((response) => response.request().method() === "GET" && response.url().includes("watch="), { timeout: 10_000 });
       await page.waitForTimeout(6_000);
       t.assert.equal(await dots.count(), 3, "still one indicator after another read");
+      t.assert.equal(await reply(START.trim()).count(), how === "error" ? 1 : 2, "the first words stay after another read");
       t.assert.equal(await page.getByRole("alert").filter({ hasText: "wasn't sent" }).count(), 0);
       if (how === "error") await t.screenshot(page, "stream-cut", { caption: "The connection dropped after the first words. They stay, and the page says Waka is still working." });
       gateway.release(said);
@@ -255,6 +256,31 @@ test("web chat still says Waka is working after a reload, on another device and 
     await atBottom(page);
     await t.screenshot(page, "return-failed", { caption: "Coming back to a failed turn: its notice, and nothing that says Waka is working." });
 
+    // A long draft takes room from the conversation. The end of the conversation stays in sight, and so does the next reply.
+    const lines = "First line\nSecond line\nThird line\nFourth line\nFifth line\nSixth line";
+    await input.fill(lines);
+    await page.waitForTimeout(500);
+    await atBottom(page);
+    await t.screenshot(page, "long-draft", { caption: "A long draft in the composer: the end of the conversation is still above it." });
+    await send(lines);
+    await reply("echo: First line").waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Send", exact: true }).waitFor();
+    await atBottom(page);
+    // Someone who reads further up is not moved.
+    const top = () => page.evaluate(() => {
+      let box = document.querySelector(".is-assistant").parentElement;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+      return box.scrollTop;
+    });
+    await page.locator(".is-assistant").last().hover();
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(500);
+    const reading = await top();
+    await input.fill(lines);
+    await page.waitForTimeout(500);
+    t.assert.equal(await top(), reading);
+    await input.fill("");
+
     // A run that died records no ending, so its mark is still there. After the longest wait the page no longer believes it.
     const dead = "Prepare the last report #hold";
     await send(dead);
@@ -282,3 +308,23 @@ test("web chat still says Waka is working after a reload, on another device and 
     await web?.stop();
   }
 }, { timeout: 420_000 });
+
+test("web chat keeps waiting for a message that is still queued, even when a card of its turn is in the history", async (t) => {
+  const owner = await t.user("Queued Owner");
+  await t.team(owner, "Queued Team");
+  const page = await t.page(owner);
+  const message = (id, role, text) => ({ id, role, parts: [{ type: "text", text }] });
+  const asked = message("queued", "user", "Send the report");
+  let history = { messages: [asked], running: { messageId: "queued", elapsedMs: 1_000 } };
+  await page.route(/\/eve\/v1\/web(\?|$)/, (route) => route.request().method() === "GET" ? route.fulfill({ json: history }) : route.abort());
+  await page.goto(t.stack.webUrl + "/chat");
+  const working = page.getByText("Still working…");
+  await working.waitFor({ timeout: 60_000 });
+  const card = message("reply:queued:card", "assistant", "The draft is approved.");
+  history = { messages: [asked, card], pending: ["queued"], handled: [] };
+  await page.getByText("The draft is approved.").waitFor({ timeout: 15_000 });
+  await page.waitForTimeout(500);
+  t.assert.equal(await working.count(), 1, "the message is still queued");
+  history = { messages: [asked, card], pending: [], handled: ["queued"] };
+  await working.waitFor({ state: "hidden", timeout: 15_000 });
+});

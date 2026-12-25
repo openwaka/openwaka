@@ -1,8 +1,8 @@
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { db, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
+import { db, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -16,6 +16,7 @@ import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, resolveSlackBotToken } from "../../lib/slack-connection";
 import slack from "../channels/slack";
 import { turnModel, type TurnModel } from "./model-selection";
+import { QUIET_ACTIONS } from "./quiet-question";
 import { slackModelFooter } from "./slack-follow";
 import {
   announceSlackStop,
@@ -31,7 +32,8 @@ import {
   type SlackAgentSessionState,
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
-import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress } from "./slack-auth";
+import { goalWakeIssuerPrefix } from "./goal-auth";
+import { checkSlackScheduledMember, slackSessionAddress } from "./slack-auth";
 import { readCurrentSlackChannelHistory } from "./slack-channel-history";
 import { createSlackMemberResolver, createSlackSenderResolver, placeholderEmail } from "./slack-member";
 import {
@@ -50,10 +52,11 @@ import {
 } from "./slack-follow";
 import { DICTIONARY } from "../../lib/i18n";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
-import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
+import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, muteSlackThread, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { sessions } from "eve/server";
 import { turnMark } from "./turn-limits";
 import { closeScheduledBudget } from "./scheduled-budget";
+import { recordScheduledOutcome } from "./scheduled-result";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
@@ -1663,7 +1666,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
   }
   assert.equal((await deliver("And last week")).length, 1);
   const creator = sends[0].auth;
-  const goal = await startGoal({ organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
+  const goal = await startGoal({ app: "slack", organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
     teamId, threadId: channel + ":" + root }, { title: "Weekly report", instruction: "Prepare a draft",
     plan: ["Read"], capMicros: BigInt(100) });
   const [question] = await deliver("How far along are we?", true, colleague);
@@ -2132,7 +2135,7 @@ test("a signed creator click reaches a goal in the original DM thread after a co
   const f = await slackWorkspace(t);
   const { session, channel: { metadata: { teamId, threadTs, channelId } } } = f.makeContext("DCREATOR");
   const owner = session.auth.current;
-  const wake = { ...owner, issuer: goalIssuerPrefix(owner.attributes) + "wake" };
+  const wake = { ...owner, issuer: goalWakeIssuerPrefix(owner.attributes) + "wake" };
   const pending: Promise<unknown>[] = [];
   const received: unknown[] = [];
   const routes = {
@@ -3089,4 +3092,222 @@ test("a signed Slack DM continuation uses the original scheduled identity and a 
   assert.deepEqual(respond.mock.calls[1].arguments[1], [{ interactionId, optionId: "approve", text: "unavailable" }]);
   await contextStorage.run(context, () => adapter["interaction.settled"]({ data: { interactionId, response: { text: "continue" } } }, channel));
   assert.equal(slackHandle.request.mock.callCount(), 1);
+});
+
+test("the buttons under a question about an unread automation answer once, for its creator, in their DM", async t => {
+  const workspace = await slackWorkspace(t);
+  const { ctx, task } = await scheduledToolsContext(workspace, "CROOM");
+  const askedAt = new Date().toISOString();
+  await db.insert(tables.chatStateCache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: task.id, value: askedAt });
+  await db.update(tables.reminder).set({ status: "active", nextRunAt: new Date(Date.now() + 3_600_000) }).where(eq(tables.reminder.id, task.id));
+  const status = async () => (await db.query.reminder.findFirst({ where: { id: task.id } }))?.status;
+  const answers: { text: string; replace_original: boolean }[] = [];
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).startsWith("https://hooks.slack.com/")) return fetch(input, init);
+    answers.push(JSON.parse(String(init?.body)));
+    return new Response("ok");
+  });
+  const pending: Promise<unknown>[] = [];
+  const routes = { waitUntil: (result: Promise<unknown>) => pending.push(result) } as unknown as RouteHandlerArgs<SlackChannelState>;
+  const click = async (user: string, { signedWith = secret, channel = "DCREATOR", action = QUIET_ACTIONS.pause }: { signedWith?: string; channel?: string; action?: string } = {}) => {
+    const body = new URLSearchParams({ payload: JSON.stringify({
+      type: "block_actions", api_app_id: "AAPP", team: { id: ctx.channel.metadata.teamId }, user: { id: user }, channel: { id: channel },
+      response_url: "https://hooks.slack.com/actions/T1/1/x", actions: [{ type: "button", action_id: action, value: JSON.stringify({ id: task.id, askedAt }) }],
+    }) }).toString();
+    const response = await slackPostRoute.handler(slackRequest(body, { signedWith, contentType: "application/x-www-form-urlencoded" }), routes);
+    await Promise.all(pending.splice(0));
+    return [response.status, ...answers.splice(0).map(answer => [answer.text, answer.replace_original])];
+  };
+  assert.deepEqual(await click("USENDER", { signedWith: "invalid" }), [401]);
+  assert.deepEqual(await click("USENDER", { channel: "CROOM" }), [200]);
+  const [, refused] = await click("ULISTENER") as [number, [string, boolean]];
+  assert.equal(refused[1], false);
+  assert.equal(await status(), "active", "nobody else can answer");
+  assert.deepEqual(await click("USENDER"), [200, ["“Digest” is paused.", true]]);
+  assert.equal(await status(), "paused");
+  assert.deepEqual(await click("USENDER", { action: QUIET_ACTIONS.keep }), [200, ["This is already answered.", false]]);
+  assert.equal(await status(), "paused");
+});
+
+test("the creator's reply under a stopped run's Slack notice brings its steps, and anyone else's stays as it is today", async t => {
+  const bobId = randomUUID();
+  const workspace = await slackWorkspace(t, { UBOB: bobId + "@example.test" });
+  const { orgId, room, makeContext } = workspace;
+  await db.insert(tables.user).values({ id: bobId, name: "Bob", email: bobId + "@example.test", emailVerified: true });
+  await db.insert(tables.member).values({ id: `m-${orgId}-${bobId}`, organizationId: orgId, userId: bobId, role: "admin" });
+  t.after(() => dropTestUsers([bobId]));
+  const { teamId } = makeContext("CPUBLIC").channel.metadata;
+  const connection = await db.query.slackConnection.findFirst({ where: { slackTeamId: teamId } }).then(requireRow);
+  const directory = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    /conversations\.replies|setStatus/.test(String(input instanceof Request ? input.url : input)) ? Response.json({ ok: true, messages: [] }) : directory(input, init));
+  const adapter = Reflect.get(slack, "adapter");
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const posts: unknown[] = [];
+  const play = async (type: string, data: object, session: { id: string; auth: object; turn: { id: string } }, channelId: string, threadTs: string, model?: "completed" | "interrupted") => {
+    const view = emptySessionView();
+    if (model) foldLine(view, { facts: [
+      { type: "turn.started", data: { turnId: session.turn.id, follows: null, cause: { deliveryId: "d" } } },
+      { type: "model.requested", data: { runId: "r", owner: { turnId: session.turn.id } } },
+      { type: "call.requested", data: { callId: "c", owner: { turnId: session.turn.id }, capability: { kind: "tool", name: "send_email" }, input: {} } },
+      { type: "model.settled", data: { runId: "r", outcome: model } },
+    ] }, view.position, { retention: "operational" });
+    const context = new ContextContainer();
+    context.set(SessionKey, session);
+    const handle = { channelId, threadTs, teamId, request: async () => ({ ok: true }) };
+    await contextStorage.run(context, () => adapter[type]({ type, data, scope: { turnId: session.turn.id } },
+      { state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, postedInThread: true }, session, view,
+        thread: { post: async (body: unknown) => { posts.push(body); return { id: "1" }; }, startTyping: async () => {} }, slack: handle }));
+  };
+  const fail = (session: Parameters<typeof play>[2], channelId: string, threadTs: string, model?: "completed" | "interrupted") =>
+    play("turn.settled", { turnId: session.turn.id, outcome: "failed", error: { code: "server_error" } }, session, channelId, threadTs, model);
+  let stoppedRunId = "";
+  /** A real due run that fails in the thread and posts its notice there. */
+  const stop = async (channelId: string, threadTs: string, visibility: "org" | "personal") => {
+    const { ctx } = await scheduledToolsContext(workspace, channelId + ":" + threadTs, visibility);
+    const start = posts.length;
+    await fail(ctx.session, channelId, threadTs);
+    stoppedRunId = String(Reflect.get(ctx.session.auth.current.attributes, "scheduledOccurrenceId"));
+    assert.equal(posts.length, start + 1);
+    await recordWakaSlackPost(connection.id, channelId, threadTs);
+    return JSON.stringify(posts.at(-1));
+  };
+  type Options = { auth: NonNullable<MemberAuth["current"]>; context?: string[]; turnPolicy?: { principal?: string } };
+  const sends: { message: unknown; options: Options }[] = [];
+  let sendFails = false;
+  const events: object[] = [];
+  const pending: Promise<unknown>[] = [];
+  const routes = {
+    resolveSession: async () => ({ async *stream() { yield* events; } }),
+    from: () => ({ respond: never, cancel: never, send: async (message: unknown, options: Options) => {
+      sends.push({ message, options });
+      if (sendFails) throw new Error("Eve is down");
+      return {};
+    } }),
+    waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+  } as unknown as RouteHandlerArgs<SlackChannelState>;
+  let seq = 0;
+  const reply = async (channel: string, thread: string | undefined, user: string, text: string, extra: object = {}) => {
+    const start = sends.length;
+    const body = JSON.stringify({ type: "event_callback", api_app_id: "AAPP", team_id: teamId, event_id: randomUUID(),
+      authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }],
+      event: { type: "message", channel, channel_type: channel.startsWith("D") ? "im" : "channel", user, text, ts: slackTs(Date.now(), ++seq), ...(thread && { thread_ts: thread }), ...extra } });
+    assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret }), routes)).status, 200);
+    await Promise.all(pending.splice(0));
+    const sent = sends.slice(start);
+    assert.equal(sent.length, 1, text);
+    return sent[0]!;
+  };
+  const resumed = ({ options }: { options: Options }) => options.context?.find(text => text.includes("their own scheduled task stopped part-way"));
+
+  const root = slackTs(Date.now() - 5_000);
+  assert.match(await stop("CPUBLIC", root, "org"), /The person who created the automation can continue it by replying in this thread\./);
+  // Bob is an admin, and mentions Waka or not. Nothing about the run reaches his turn.
+  for (const extra of [{}, { type: "app_mention" }]) {
+    const sent = await reply("CPUBLIC", root, "UBOB", (Object.keys(extra).length ? "<@UBOT> " : "") + "continue", extra);
+    assert.equal(sent.options.context, undefined);
+    assert.equal(sent.options.auth.attributes.continuedRun, undefined);
+  }
+  // While a request is open in the thread, a reply may belong to that.
+  events.push({ type: "delivery.admitted", data: { deliveryId: "d", principal: { id: workspace.userId, type: sends[0]!.options.auth.principalType, issuer: `slack:${connection.id}:${workspace.memberId}:USENDER` } } },
+    { type: "turn.started", data: { turnId: "t", cause: { deliveryId: "d" } } }, { type: "interaction.opened", scope: { turnId: "t" }, data: { interactionId: "i" } });
+  assert.equal(resumed(await reply("CPUBLIC", root, "USENDER", "Make it shorter with bullet points")), undefined);
+  events.length = 0;
+  // Only a file, without a mention.
+  const file = await reply("CPUBLIC", root, "USENDER", "", { subtype: "file_share", files: [] });
+  assert.match(resumed(file)!, /Task: "Digest"/);
+  assert.doesNotMatch(resumed(file)!, /Update the sales report/);
+  assert.equal(file.options.auth.attributes.slackFollow, "true", "no_reply stays possible");
+  assert.match(JSON.stringify(file.message), /Call `no_reply`/);
+  // The run continues under its creator's account, so the reply does not join a turn that a colleague started.
+  assert.equal(file.options.turnPolicy, undefined);
+  const next = await reply("CPUBLIC", root, "USENDER", "and add last week");
+  assert.equal(resumed(next), undefined);
+  assert.equal(next.options.turnPolicy?.principal, "retain");
+
+  // A failed turn is reported to the person who followed the notice, and stays silent for any other unmentioned reply.
+  room.members = ["UBOT", "USENDER"];
+  const turn = (attributes: object) => {
+    const current = { ...file.options.auth, attributes };
+    return { id: randomUUID(), auth: { current, initiator: current }, turn: { id: randomUUID() } };
+  };
+  const before = posts.length;
+  await fail(turn({ ...file.options.auth.attributes, continuedRun: undefined }), "CPUBLIC", root);
+  assert.equal(posts.length, before);
+  await fail(turn(file.options.auth.attributes), "CPUBLIC", root, "completed");
+  assert.equal(posts.length, before + 1);
+  assert.equal(resumed(await reply("CPUBLIC", root, "USENDER", "continue")), undefined, "the conversation has the steps");
+  // Without credits the turn ends before the model reads them, so the next reply brings them again.
+  await fail(turn(file.options.auth.attributes), "CPUBLIC", root);
+  const retried = resumed(await reply("CPUBLIC", root, "USENDER", "continue"))!;
+  assert.match(retried, /Task: "Digest"/);
+  assert.doesNotMatch(retried, /already continued/);
+  // A tool may have run before the first model call was cut off. The next reply is warned.
+  await fail(turn(file.options.auth.attributes), "CPUBLIC", root, "interrupted");
+  assert.match(resumed(await reply("CPUBLIC", root, "USENDER", "continue"))!, /already continued this run at 20/);
+
+  // A direct chat shows the whole run. A message outside the thread is not a reply to the notice.
+  const dmRoot = slackTs(Date.now() - 4_000);
+  assert.match(await stop("DCREATOR", dmRoot, "personal"), /Reply in this thread to continue it\./);
+  assert.equal(resumed(await reply("DCREATOR", undefined, "USENDER", "continue")), undefined);
+  assert.match(resumed(await reply("DCREATOR", dmRoot, "USENDER", "continue"))!, /Task instruction: "Update the sales report"/);
+
+  // A time-limit card of another run in the thread comes first, although that run has its own session.
+  const cardRoot = slackTs(Date.now() - 3_800, 11);
+  await stop("DCREATOR", cardRoot, "personal");
+  const card = { keyPrefix: "scheduled-budget", cacheKey: randomUUID() };
+  await db.insert(tables.chatStateCache).values({ ...card, expiresAt: new Date(Date.now() + 60_000), value: JSON.stringify({ sessionId: "other", interactionId: "i",
+    creatorId: workspace.userId, auth: { authenticator: "waka-slack", attributes: { orgId, threadId: "DCREATOR:" + cardRoot, scheduledContextMode: "task" } } }) });
+  assert.equal(resumed(await reply("DCREATOR", cardRoot, "USENDER", "continue")), undefined);
+  await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, card.keyPrefix), eq(tables.chatStateCache.cacheKey, card.cacheKey)));
+  // Eve may have taken a message whose send failed, so it does not go out again as an ordinary one.
+  sendFails = true;
+  assert.ok(resumed(await reply("DCREATOR", cardRoot, "USENDER", "continue")));
+  sendFails = false;
+  assert.ok(resumed(await reply("DCREATOR", cardRoot, "USENDER", "continue")));
+
+  // In a muted thread only a mention gets an answer, so the notice names the run page.
+  const mutedRoot = slackTs(Date.now() - 3_700, 12);
+  await recordWakaSlackPost(connection.id, "CPUBLIC", mutedRoot);
+  assert.ok(await muteSlackThread(connection.id, "CPUBLIC", mutedRoot, slackTs(Date.now())));
+  assert.match(await stop("CPUBLIC", mutedRoot, "org"), /can continue it from the run page/);
+
+  // A result that Waka itself reported as unfinished says the same, and its thread continues the run.
+  const partialRoot = slackTs(Date.now() - 3_500);
+  const { ctx } = await scheduledToolsContext(workspace, "CPUBLIC:" + partialRoot);
+  await recordScheduledOutcome(String(Reflect.get(ctx.session.auth.current.attributes, "scheduledSegmentId")), "partial");
+  await play("content.completed", { partId: "p", kind: "text", phase: "reply", value: "The stock file is missing." }, ctx.session, "CPUBLIC", partialRoot);
+  await recordWakaSlackPost(connection.id, "CPUBLIC", partialRoot);
+  assert.match(JSON.stringify(posts.at(-1)), /The stock file is missing\..*can continue it by replying in this thread\./);
+  assert.match(resumed(await reply("CPUBLIC", partialRoot, "USENDER", "Here is the link"))!, /Why it stopped: partial/);
+
+  // A later run of the same task that finished in the thread settles the notice; another task's result does not.
+  const laterRoot = slackTs(Date.now() - 3_200);
+  const deliver = async (sameTask: boolean, unread = false) => {
+    const stopped = stoppedRunId;
+    const { ctx: later, task } = await scheduledToolsContext(workspace, "CPUBLIC:" + laterRoot);
+    if (unread) await db.insert(tables.chatStateCache).values({ keyPrefix: QUIET_TASK_PREFIX, cacheKey: task.id, value: new Date(Date.now() - 8 * 86_400_000).toISOString() });
+    const attributes = later.session.auth.current.attributes;
+    if (sameTask) {
+      const { reminderId } = await db.query.reminderOccurrence.findFirst({ where: { id: String(Reflect.get(attributes, "scheduledOccurrenceId")) } }).then(requireRow);
+      await db.update(tables.reminderOccurrence).set({ reminderId, scheduledAt: new Date(Date.now() - 86_400_000) }).where(eq(tables.reminderOccurrence.id, stopped));
+    }
+    await recordScheduledOutcome(String(Reflect.get(attributes, "scheduledSegmentId")));
+    await play("content.completed", { partId: "p", kind: "text", phase: "reply", value: "All done." }, later.session, "CPUBLIC", laterRoot);
+    assert.match(JSON.stringify(posts.at(-1)), /All done\./);
+  };
+  await stop("CPUBLIC", laterRoot, "org");
+  await deliver(true);
+  assert.equal(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue")), undefined, "the task finished since");
+  await stop("CPUBLIC", laterRoot, "org");
+  await deliver(false);
+  assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "another task finished");
+  await stop("CPUBLIC", laterRoot, "org");
+  await deliver(false, true);
+  assert.match(JSON.stringify(posts.at(-1)), /this now runs once a week/);
+  assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "the line about the weekly pace is no notice of a stopped run");
 });

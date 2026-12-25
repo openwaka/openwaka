@@ -147,6 +147,9 @@ async function startGateway(answer) {
 
 const setBalance = (t, team, micros) => t.query(`UPDATE credit_grant SET "remainingMicros" = CASE WHEN source = 'starter' THEN $2::bigint ELSE 0 END WHERE "organizationId" = $1`, [team.id, micros]);
 
+/** The team's own switch. The first test uses it on the page. */
+const switchOn = (t, team) => t.query('UPDATE organization SET "cloudBrowserEnabled" = true WHERE id = $1', [team.id]);
+
 /** Every model call, of either agent, is one charge to the team, in the chat's own thread. The last one can come after the reply. */
 async function assertCharged(t, team, count, chats = 1) {
   const read = () => t.query(`SELECT "chatId" FROM message WHERE "organizationId" = $1 AND role = 'assistant' AND "costMicrosUsd" > 0`, [team.id]);
@@ -155,9 +158,10 @@ async function assertCharged(t, team, count, chats = 1) {
   t.assert.deepEqual([rows.length, new Set(rows.map(row => row.chatId)).size], [count, chats]);
 }
 
-test("web chat: only the listed team has the browser, a change waits for approval, and limits and Stop reach the browser agent", async t => {
+test("web chat: only the listed team has the browser once an admin turns it on, a change waits for approval, and limits and Stop reach the browser agent", async t => {
   const admin = await t.user("Taylor Bell"), other = await t.user("Robin Hale");
   const team = await t.team(admin, "Store operations"), otherTeam = await t.team(other, "Another team");
+  await switchOn(t, otherTeam);
   const fake = fakeModel(), gateway = await startGateway(fake.answer), posthog = await startFakePosthog();
   let web;
   try {
@@ -172,7 +176,18 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.ok(!fake.requests.some(request => request.names.includes("use_browser")), "a team outside the flag has no browser tool");
     fake.requests.length = 0;
 
+    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, canManage: true }, "and no switch");
     const page = await t.page(admin);
+    await page.goto(web.url + "/members");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    const websites = page.getByRole("switch", { name: "Use websites in a cloud browser" });
+    await websites.waitFor({ timeout: 60_000 });
+    t.assert.equal(await websites.getAttribute("aria-checked"), "false", "off by default");
+    await t.screenshot(page, "switch-off", { caption: "Using websites is off until an admin of the team turns it on." });
+    await websites.click();
+    await page.locator('[role="switch"][aria-checked="true"]').waitFor();
+    await t.screenshot(page, "switch-on", { caption: "An admin turned it on for the team." });
+
     await page.goto(web.url + "/chat");
     await page.getByText("Ready to help.").waitFor({ timeout: 60_000 });
     const say = async text => {
@@ -285,6 +300,7 @@ test("web chat: only the listed team has the browser, a change waits for approva
 test("web chat: the person signs in on the browser's page and stays signed in until they remove it, or skips it, or does not come", async t => {
   const person = await t.user("Morgan Reed");
   const team = await t.team(person, "Corner office");
+  await switchOn(t, team);
   const admin = await t.member(person, team, "Second admin", { role: "admin" });
   const fake = fakeModel(), gateway = await startGateway(fake.answer), posthog = await startFakePosthog();
   let web;
@@ -332,11 +348,11 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await phone.keyboard.type("hunter3");
     await phone.keyboard.press("Backspace");
     await phone.keyboard.type("2");
-    // The website's own question is not in the picture, so the phone's browser asks it.
-    const question = phone.waitForEvent("dialog");
+    // The website's own question is not in the picture, so the phone's browser asks it. While it is open the page does
+    // nothing else and the key press may never end, so the question is answered as soon as it appears.
+    const question = phone.waitForEvent("dialog").then(async dialog => { await dialog.accept(); return dialog.message(); });
     await phone.keyboard.press("Enter");
-    t.assert.equal((await question).message(), "The website says:\n\nSign in on this device?");
-    await (await question).accept();
+    t.assert.equal(await question, "The website says:\n\nSign in on this device?");
     await phone.waitForTimeout(400);
     await stay(phone).tap();
     t.assert.equal(await stay(phone).isChecked(), true);
@@ -426,6 +442,7 @@ test("web chat: the person signs in on the browser's page and stays signed in un
 test("scheduled run: the browser reads, and a change is refused without a card", async t => {
   const owner = await t.user("Morgan Reed");
   const team = await t.team(owner, "Night watch");
+  await switchOn(t, team);
   const fake = fakeModel(), gateway = await startGateway(fake.answer);
   let web;
   try {
@@ -437,11 +454,11 @@ test("scheduled run: the browser reads, and a change is refused without a card",
     await page.getByText("Ready to help.").waitFor({ timeout: 90_000 });
     const tasks = `/api/orgs/${team.id}/reminders`;
     await page.goto(web.url + "/reminders");
-    await page.getByRole("button", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Shop check");
     await dialog.getByLabel("What should Waka do?").fill("#e2e schedule");
-    await dialog.getByRole("button", { name: "Create task" }).click();
+    await dialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Shop check", exact: true }).waitFor({ timeout: 30_000 });
     const task = (await t.api(owner, tasks)).items.find(item => item.title === "Shop check");
     await t.query(`UPDATE reminder SET kind = 'interval', "everyMinutes" = 60, weekdays = '{}', "minuteOfDay" = NULL, "dayOfMonth" = NULL,
@@ -468,6 +485,7 @@ test("scheduled run: the browser reads, and a change is refused without a card",
 test("scheduled run: stopped at its limit, the browser agent reports what it has, and the main agent delivers it", async t => {
   const owner = await t.user("Morgan Limit");
   const team = await t.team(owner, "Night limit");
+  await switchOn(t, team);
   const fake = fakeModel(), gateway = await startGateway(fake.answer);
   let web;
   try {
@@ -513,6 +531,7 @@ function findButton(value, option) {
 test("Slack channel: only the requester can approve a website step or answer for the browser's page", async t => {
   const admin = await t.user("Slack browser");
   const team = await t.team(admin, "Slack browser");
+  await switchOn(t, team);
   const second = await t.member(admin, team, "Second person");
   const people = { UFIRST1: admin.email, USECOND: second.email };
   const workspace = "TBROWSER", appId = "ABROWSER", channel = "CBROWSER";
@@ -614,6 +633,7 @@ test("Slack channel: only the requester can approve a website step or answer for
 test("Telegram and WhatsApp: a button on a card in Chinese answers the browser agent's step", async t => {
   const person = await t.user("Phone browser");
   const team = await t.team(person, "Phone browser");
+  await switchOn(t, team);
   const [member] = await t.query('SELECT id FROM member WHERE "organizationId" = $1', [team.id]);
   const fake = fakeModel(), token = "123456:telegram-browser", botCalls = [];
   const whatsapp = { PHONE_NUMBER_ID: "777412", DISPLAY_NUMBER: "15550001111", APP_SECRET: "browser-app-secret", ACCESS_TOKEN: "browser-access-token" };

@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   cachedSlackConnectionForToken, removeRevokedSlackConnection, slackConnectionForTeam, slackTokenRevoked,
 } from "../../lib/slack-connection";
-import { acceptedSlackReplyPart, fetchFinalReply } from "./final-reply";
+import { fetchFinalReply, recordSlackReplyPart } from "./final-reply";
 import { logSlackHistoryRead, type SlackHistorySource } from "./slack-timing";
 import {
   hydrateSlackThreadCache, readSlackThreadCache, recordSlackOutboundMessage, recordWakaSlackPost, sliceCachedThreadReplies,
@@ -184,8 +184,34 @@ async function recordDeliveredPost(connectionId: string, operation: string, fiel
 
 type HistoryRead = { fresh?: boolean; source: SlackHistorySource; orgId?: string; limited?: boolean };
 
+/** Whether Slack itself serves this file link, so the workspace's bearer token may be sent to it. */
+export function isSlackFileUrl(url: URL) {
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+  return url.hostname === "files.slack.com" ||
+    ((url.hostname === "enterprise.slack.com" || url.hostname.endsWith(".enterprise.slack.com")) && url.pathname.startsWith("/files/"));
+}
+
+/** Slack attachments may be 100 MB, which takes more than Eve's 30 seconds on a slow connection. */
+const SLACK_FILE_TIMEOUT_MS = 120_000;
+
+/**
+ * The download of a file attached to a message. Eve passes only its own 30-second limit, replaced here, and refuses
+ * every `text/html` answer as Slack's sign-in page. Slack sends an app without file access to that page on another
+ * address, so HTML from the file's own address is the file. It is handed on as plain text.
+ */
+async function fetchSlackFile(url: URL, init?: RequestInit) {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SLACK_FILE_TIMEOUT_MS) });
+  if (!response.ok || !response.headers.get("content-type")?.trim().toLowerCase().startsWith("text/html") ||
+      (response.redirected && !isSlackFileUrl(new URL(response.url)))) return response;
+  const headers = new Headers(response.headers);
+  headers.set("content-type", "text/plain");
+  return new Response(response.body, { status: response.status, headers });
+}
+
 export async function fetchSlack(input: Parameters<typeof fetch>[0], init?: RequestInit, onCachedThread?: () => void) {
-  const operation = new URL(input instanceof Request ? input.url : input).pathname;
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (isSlackFileUrl(url)) return fetchSlackFile(url, init);
+  const operation = url.pathname;
   const kind = operation === "/api/conversations.history" ? "channel" : operation === "/api/conversations.replies" ? "thread" : null;
   const read: HistoryRead = { source: "slack", fresh: !!onCachedThread };
   if (!kind) return fetchSlackApi(input, init, read);
@@ -297,13 +323,12 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
   }
 
   const response = await fetchFinalReply(input, init);
-  if (!connection) return response;
-
   const result = response.headers.get("content-type")?.includes("application/json")
     ? await response.clone().json().catch(() => null) as Record<string, unknown> | null
     : null;
 
-  if (result?.ok === true) acceptedSlackReplyPart(operation);
+  if (response.ok) recordSlackReplyPart(operation, result);
+  if (!connection) return response;
   if (result?.ok === false && slackTokenRevoked(result.error)) {
     await removeRevokedSlackConnection(connection);
     return response;

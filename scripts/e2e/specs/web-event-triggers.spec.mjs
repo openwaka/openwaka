@@ -11,13 +11,22 @@ async function shot(t, page, name, caption, directory = "/tmp/openwaka-event-tri
   await copyFile(file, directory + "/" + name + ".png");
 }
 
-async function openHandlers(page, chinese = false, title = /Flag delayed orders/) {
+async function openEvents(page, chinese = false, title = "Flag delayed orders") {
   await page.goto("/reminders");
+  // Events have no planned times, so choosing them leaves the calendar.
   if (!chinese) await page.getByRole("tab", { name: "Calendar" }).click();
-  await page.getByRole("combobox", { name: chinese ? "范围" : "Scope", exact: true }).click();
-  await page.getByRole("option", { name: chinese ? "事件处理器" : "Event handlers" }).click();
+  await page.getByRole("combobox", { name: chinese ? "按触发方式筛选" : "Filter by trigger", exact: true }).click();
+  await page.getByRole("option", { name: chinese ? "有事件时" : "On an event" }).click();
   await page.getByRole("tab", { name: chinese ? "列表" : "List", selected: true }).waitFor();
-  if (title) await page.getByRole("button", { name: title }).click();
+  if (title) await page.getByRole("button", { name: chinese ? `打开「${title}」` : `Open ${title}`, exact: true }).click();
+}
+
+const eventRow = (page, title) => page.getByRole("listitem").filter({ has: page.getByRole("button", { name: `Open ${title}`, exact: true }) });
+
+/** Choose an action in the row's menu. */
+async function act(page, title, action) {
+  await eventRow(page, title).getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
 /** Run a second web server that counts model calls, so a check can post webhooks to it. */
@@ -51,7 +60,7 @@ function settledRun(t, handlerId, count = 1) {
   }, { message: "event run settlement", timeout: 60_000 });
 }
 
-test("event handlers in list view, member controls and one-time setup", async t => {
+test("event automations in the list, member controls and one-time setup", async t => {
   const owner = await t.user("Robin");
   const team = await t.team(owner, "Sales");
   const path = "/api/orgs/" + team.id + "/event-triggers";
@@ -62,23 +71,23 @@ test("event handlers in list view, member controls and one-time setup", async t 
   const other = await add("Prepare a packing summary", "shared_token");
   await t.query('UPDATE event_handler SET "lastError" = $1, "lastRunAt" = now() WHERE id = $2', ["The order service was unavailable.", first.handlerId]);
   const page = await t.page(owner);
-  await openHandlers(page);
-  await page.getByText("Handler error", { exact: true }).waitFor();
-  await page.getByText("On event", { exact: true }).first().waitFor();
-  await shot(t, page, "01-handlers", "The list shows the source, status, instructions and last error.");
+  await openEvents(page);
+  await page.getByText("The order service was unavailable.").waitFor();
+  await page.getByText("When a webhook arrives", { exact: true }).first().waitFor();
+  await shot(t, page, "01-handlers", "An event automation shows what starts it, its instruction and its last error.");
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", owner.userId]);
   const mobile = await t.page(owner, { locale: "zh", viewport: { width: 375, height: 812 } });
-  await openHandlers(mobile, true);
-  await mobile.getByText("处理器错误", { exact: true }).waitFor();
+  await openEvents(mobile, true);
+  await mobile.getByText("上次运行失败", { exact: true }).first().waitFor();
   t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await shot(t, mobile, "02-mobile-zh", "The same controls fit a 375 px screen in Chinese.");
 
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["en", owner.userId]);
   for (const action of ["Pause", "Resume"]) {
-    await page.getByRole("button", { name: action, exact: true }).click();
-    await page.getByText("Event handler " + action.toLowerCase() + "d", { exact: true }).waitFor();
+    await act(page, "Flag delayed orders", action);
+    await page.getByText(action + "d “Flag delayed orders”", { exact: true }).waitFor();
   }
-  await page.getByRole("button", { name: "New setup link" }).click();
+  await act(page, "Flag delayed orders", "New setup link");
   const link = await page.getByRole("link", { name: "Open setup link" }).getAttribute("href");
   const setup = await t.page(owner);
   await setup.goto(new URL(first.setupUrl).pathname);
@@ -111,15 +120,15 @@ test("event handlers in list view, member controls and one-time setup", async t 
     const run = await settledRun(t, other.handlerId);
     t.assert.equal(run.status, "completed");
     t.assert.ok(run.turnMessageId);
-    // The script handler test relies on this counter seeing agent handlers.
+    // The script test relies on this counter seeing agent runs.
     t.assert.ok(await modelCalls() > before);
   });
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await act(page, "Flag delayed orders", "Delete");
   const dialog = page.getByRole("alertdialog");
   await dialog.waitFor();
-  await shot(t, page, "05-delete", "Deleting one handler keeps the event source.");
+  await shot(t, page, "05-delete", "Deleting one automation keeps the event source.");
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByText("Event handler deleted", { exact: true }).waitFor();
+  await page.getByText("Deleted “Flag delayed orders”", { exact: true }).waitFor();
   const remaining = await t.api(owner, path);
   t.assert.equal(remaining.items.length, 1);
   t.assert.equal(remaining.sources.length, 2);
@@ -135,19 +144,22 @@ test("a Teams channel listener shows its channel to its creator only", async t =
   await t.query(`INSERT INTO event_handler (id, "organizationId", "sourceId", title, instruction, visibility, "createdByUserId")
     VALUES ($1, $2, $1, 'Report outages', 'Tell me what broke and who reported it.', 'personal', $3)`, [id, team.id, owner.userId]);
   const page = await t.page(owner, { viewport: { width: 375, height: 812 } });
-  await openHandlers(page, false, /Report outages/);
-  await page.getByText("Teams Support › Service status and incidents", { exact: true }).waitFor();
+  await openEvents(page, false, "Report outages");
+  await page.getByText("When Teams Support › Service status and incidents gets a message", { exact: true }).waitFor();
   t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  t.assert.equal(await page.getByRole("button", { name: "New setup link" }).count(), 0);
+  await eventRow(page, "Report outages").getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Change destination" }).waitFor();
+  t.assert.equal(await page.getByRole("menuitem", { name: "New setup link" }).count(), 0);
+  await page.keyboard.press("Escape");
   await shot(t, page, "06-teams-listener", "A Teams listener shows its team and channel on a phone.");
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await page.getByText("Event handler paused", { exact: true }).waitFor();
+  await act(page, "Report outages", "Pause");
+  await page.getByText("Paused “Report outages”", { exact: true }).waitFor();
   const other = await t.member(owner, team, "Kim");
   await t.query('UPDATE member SET role = $1 WHERE "userId" = $2', ["admin", other.userId]);
   t.assert.deepEqual((await t.api(other, "/api/orgs/" + team.id + "/event-triggers")).items, []);
 }, { timeout: 180_000 });
 
-test("a script handler created in the console runs in a sandbox without a model", async t => {
+test("a script automation created in the console runs in a sandbox without a model", async t => {
   const capture = (page, name, caption) => shot(t, page, name, caption, "/tmp/openwaka-event-script-screenshots");
   const script = `import json, sys
 
@@ -162,30 +174,31 @@ if event["total"] >= 100:
   } });
 
   const page = await t.page(owner);
-  await openHandlers(page, false, null);
-  await page.getByRole("button", { name: "New handler" }).click();
+  await openEvents(page, false, null);
+  await page.getByRole("button", { name: "New automation" }).click();
   const form = page.getByRole("dialog");
+  await form.getByRole("tab", { name: "When something happens" }).click();
   await form.getByLabel("Title").fill("Large order alert");
   await form.getByLabel("What should Waka do?").fill("Tell me about orders of $100 or more.");
   t.assert.equal(await form.getByLabel("Python script").count(), 0);
   await form.getByRole("tab", { name: "Script" }).click();
-  const save = form.getByRole("button", { name: "Create handler" });
-  t.assert.ok(await save.isDisabled());
+  const save = form.getByRole("button", { name: "Create automation" });
+  await save.click();
+  await form.getByText("Enter a script").waitFor();
   t.assert.match(await form.getByLabel("Python script").getAttribute("placeholder"), /sys\.stdin[\s\S]*print\(/);
   await capture(page, "01-create-empty-script", "Choosing Script adds a Python field with a short example.");
   await form.getByLabel("Python script").fill(script);
   await capture(page, "02-create-script", "The script keeps its indentation in a monospace field.");
   await save.click();
-  await page.getByText("Event handler created", { exact: true }).waitFor();
+  await page.getByText("Created “Large order alert”", { exact: true }).waitFor();
   await form.waitFor({ state: "hidden" });
   const link = await page.getByRole("link", { name: "Open setup link" }).getAttribute("href");
   const code = page.getByLabel("Python script");
   t.assert.equal(await code.innerText(), script);
   t.assert.equal(await code.evaluate(element => element.tagName), "PRE");
-  const row = title => page.getByRole("button", { name: title });
-  await row(/Large order alert.*Script/).waitFor();
-  await row(/Flag delayed orders.*Agent/).waitFor();
-  await capture(page, "03-script-handler", "The new handler opens with its read-only script and setup link.");
+  await page.getByText("Handled by · Script", { exact: true }).waitFor();
+  await eventRow(page, "Flag delayed orders").waitFor();
+  await capture(page, "03-script-handler", "The new automation opens with its read-only script and setup link.");
 
   const { items } = await t.api(owner, path);
   const { id } = items.find(item => item.handlerType === "script");
@@ -199,32 +212,32 @@ if event["total"] >= 100:
     const run = await settledRun(t, id);
     t.assert.equal(run.status, "completed", run.errorMessage);
     t.assert.equal(run.turnMessageId, null);
-    await openHandlers(page, false, /Large order alert/);
+    await openEvents(page, false, "Large order alert");
     await page.getByText(/Completed$/).waitFor();
     await page.getByText("**Large order** A-1042").waitFor();
     await capture(page, "04-last-run", "The creator sees the last result beside the script.");
 
     const chat = await t.page(owner);
     await chat.goto("/chat");
-    await chat.getByText("Event handler “Large order alert”").waitFor();
+    await chat.getByText("Automation “Large order alert”").waitFor();
     await chat.locator('[data-streamdown="strong"]', { hasText: "Large order" }).waitFor();
     await capture(chat, "05-web-chat", "The printed text arrives in the creator's web chat under the handler's name.");
 
     t.assert.equal((await send({ id: "A-1043", total: 20 })).status, 202);
     t.assert.equal((await settledRun(t, id, 2)).status, "skipped");
-    await openHandlers(page, false, /Large order alert/);
+    await openEvents(page, false, "Large order alert");
     await page.getByText(/Nothing to send$/).waitFor();
 
     t.assert.equal((await send({ id: "A-1044" })).status, 202);
     const failed = await settledRun(t, id, 3);
     t.assert.equal(failed.status, "failed");
     t.assert.match(failed.errorMessage, /KeyError: 'total'$/);
-    await openHandlers(page, false, /Large order alert/);
+    await openEvents(page, false, "Large order alert");
     await page.getByText(/KeyError: 'total'/).waitFor();
     await capture(page, "06-error", "A failed script shows the end of its Python error.");
     await chat.reload();
-    await chat.getByText("Event handler “Large order alert”").waitFor();
-    t.assert.equal(await chat.getByText("Event handler “Large order alert”").count(), 1);
+    await chat.getByText("Automation “Large order alert”").waitFor();
+    t.assert.equal(await chat.getByText("Automation “Large order alert”").count(), 1);
     // Opening an empty web chat asks the model for a greeting. These events left a message in it first.
     t.assert.equal(await modelCalls(), before);
   });
@@ -232,14 +245,15 @@ if event["total"] >= 100:
 
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", owner.userId]);
   const mobile = await t.page(owner, { locale: "zh", viewport: { width: 375, height: 812 } });
-  await openHandlers(mobile, true, /Large order alert.*脚本/);
+  await openEvents(mobile, true, "Large order alert");
   const fits = () => mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   await mobile.getByLabel("Python 脚本").waitFor();
   t.assert.ok(await fits());
   await capture(mobile, "07-mobile-zh", "The script scrolls inside its own box on a 375 px screen in Chinese.");
-  await mobile.getByRole("button", { name: "新建处理器" }).click();
+  await mobile.getByRole("button", { name: "新建任务" }).click();
   const mobileForm = mobile.getByRole("dialog");
   await mobileForm.getByLabel("标题").fill("大额订单提醒");
+  await mobileForm.getByRole("tab", { name: "有事件时" }).click();
   await mobileForm.getByRole("tab", { name: "脚本" }).click();
   await mobileForm.getByLabel("脚本的作用").fill("订单金额达到 100 元时提醒我");
   await mobileForm.getByLabel("Python 脚本").fill(script);
@@ -249,15 +263,15 @@ if event["total"] >= 100:
 
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["en", owner.userId]);
   for (const action of ["Pause", "Resume"]) {
-    await page.getByRole("button", { name: action, exact: true }).click();
-    await page.getByText("Event handler " + action.toLowerCase() + "d", { exact: true }).waitFor();
-    if (action === "Pause") await capture(page, "09-paused", "A paused script handler keeps its script and history.");
+    await act(page, "Large order alert", action);
+    await page.getByText(action + "d “Large order alert”", { exact: true }).waitFor();
+    if (action === "Pause") await capture(page, "09-paused", "A paused script automation keeps its script and history.");
     // The notice covers the next button, and it stays while the pointer is over it.
     await page.mouse.move(0, 0);
   }
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await act(page, "Large order alert", "Delete");
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByText("Event handler deleted", { exact: true }).waitFor();
+  await page.getByText("Deleted “Large order alert”", { exact: true }).waitFor();
   t.assert.deepEqual((await t.api(owner, path)).items.map(item => item.handlerType), ["agent"]);
 }, { timeout: 240_000 });
 
@@ -267,11 +281,15 @@ test("Slack DM delivery and a script preview before saving", async t => {
   const team = await t.team(owner, "Sales");
   const path = "/api/orgs/" + team.id + "/event-triggers";
   const page = await t.page(owner);
-  await openHandlers(page, false, null);
+  await openEvents(page, false, null);
   const form = page.getByRole("dialog");
-  const newHandler = () => page.getByRole("button", { name: "New handler" }).click();
+  const newEvent = async () => {
+    await page.getByRole("button", { name: "New automation" }).click();
+    await form.getByRole("tab", { name: "When something happens" }).click();
+  };
   const delivery = form.getByRole("combobox", { name: "Send results to" });
-  await newHandler();
+  await newEvent();
+  await form.getByRole("link", { name: "Connect Slack first" }).waitFor();
   await delivery.click();
   t.assert.equal(await page.getByRole("option", { name: "Slack DM" }).count(), 0);
   await page.keyboard.press("Escape");
@@ -280,20 +298,19 @@ test("Slack DM delivery and a script preview before saving", async t => {
 
   await t.query(`INSERT INTO slack_connection (id, "organizationId", "slackTeamId", "slackTeamName", "appId", "botUserId", "botTokenSealed", "updatedAt")
     VALUES ($1, $2, $3, 'Sales', 'AAPP', 'UBOT', 'sealed', now())`, [randomUUID(), team.id, "T" + randomUUID()]);
-  // Opening the dialog while the list is loading must preserve the draft when Slack becomes available.
-  const list = Promise.withResolvers();
-  await page.route("**" + path, async route => {
-    await list.promise;
-    if (route.request().method() !== "GET") return route.continue();
+  // Destinations load after the form opens. The draft must survive Slack becoming available.
+  const loaded = Promise.withResolvers();
+  await page.route("**" + path + "?view=destinations", async route => {
+    await loaded.promise;
     const response = await route.fetch();
     // This preview test has a placeholder token. The channel spec exercises real identity checks against fake Slack.
     await route.fulfill({ response, json: { ...await response.json(), slackConnected: true } });
   });
-  await openHandlers(page, false, null);
-  await newHandler();
+  await openEvents(page, false, null);
+  await newEvent();
   await form.getByLabel("Title").fill("Large order alert");
-  list.resolve();
-  await form.getByRole("link", { name: "Connect Slack first" }).waitFor({ state: "detached" });
+  t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).count(), 0, "unknown until the destinations arrive");
+  loaded.resolve();
   t.assert.equal(await form.getByLabel("Title").inputValue(), "Large order alert");
   await form.getByRole("tab", { name: "Script" }).click();
   await form.getByLabel("What does the script do?").fill("Tell me about orders of $100 or more.");
@@ -327,10 +344,9 @@ test("Slack DM delivery and a script preview before saving", async t => {
   await delivery.click();
   await page.getByRole("option", { name: "Slack DM" }).click();
   await capture(page, "05-slack-delivery", "Results can go to the creator's own Slack DM.");
-  await form.getByRole("button", { name: "Create handler" }).click();
-  await page.getByText("Event handler created", { exact: true }).waitFor();
-  const row = title => page.getByRole("button", { name: title });
-  await row(/Large order alert.*Webhook.*Script.*Slack DM/).waitFor();
+  await form.getByRole("button", { name: "Create automation" }).click();
+  await page.getByText("Created “Large order alert”", { exact: true }).waitFor();
+  await eventRow(page, "Large order alert").getByText("Slack DM", { exact: true }).waitFor();
   t.assert.equal((await t.api(owner, path)).items[0].deliveryChannel, "slack_dm");
 }, { timeout: 180_000 });
 
@@ -385,11 +401,10 @@ test("app trigger approved in chat receives a signed event and shows its source 
   });
   for (const mobile of [false, true]) {
     const page = await t.page(owner, mobile ? { viewport: { width: 375, height: 812 } } : {});
-    await openHandlers(page, false, /Support requests/);
-    await page.getByText("Linear · Customer care", { exact: true }).waitFor();
-    const received = page.getByText(/Last event · \d/);
-    await received.waitFor();
-    t.assert.ok(await received.evaluate(el => el.getBoundingClientRect().top - el.parentElement.previousElementSibling.getBoundingClientRect().bottom >= 10));
+    await openEvents(page, false, "Support requests");
+    await page.getByText("When something new happens in Linear", { exact: true }).waitFor();
+    await page.getByText("Event source · Linear · Customer care", { exact: true }).waitFor();
+    await page.getByText(/Last event · \d/).waitFor();
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await shot(t, page, mobile ? "app-mobile" : "app-desktop", "App account and last event on " + (mobile ? "a 375 px screen." : "desktop."));
   }
@@ -398,14 +413,48 @@ test("app trigger approved in chat receives a signed event and shows its source 
   t.assert.equal(await connect({ connectionId }), connectionId);
   t.assert.equal(t.connector.subscriptions.size, 0);
   const page = await t.page(owner);
-  await openHandlers(page, false, /Support requests.*Paused/);
+  await openEvents(page, false, "Support requests");
+  await eventRow(page, "Support requests").getByText("Paused", { exact: true }).waitFor();
   await page.getByText(/The account was reconnected/).waitFor();
   await shot(t, page, "app-reconnected", "After signing in again, check the account before resuming.");
-  await page.getByRole("button", { name: "Resume", exact: true }).click();
-  await page.getByRole("button", { name: /Support requests.*Active/ }).waitFor();
+  await act(page, "Support requests", "Resume");
+  await page.getByText("Resumed “Support requests”", { exact: true }).waitFor();
   await page.getByText(/The account was reconnected/).waitFor({ state: "hidden" });
   const [replacement] = t.connector.subscriptions.values();
   t.assert.notEqual(replacement.connectedAccountId, original.connectedAccountId);
   t.assert.equal(replacement.triggerId, original.triggerId);
   t.assert.deepEqual(replacement.config, original.config);
 }, { timeout: 240_000 });
+
+test("a page watch shows its site, interval, last check and read error", async t => {
+  const owner = await t.user("Reese");
+  const team = await t.team(owner, "Sales");
+  const source = randomUUID(), handler = randomUUID();
+  const url = "https://example.test/pricing";
+  await t.query(`INSERT INTO event_source(id,"organizationId","createdByUserId",name,kind,"appTriggerId","appTriggerConfig","lastError","updatedAt")
+    VALUES ($1,$2,$3,'Standard plans','app','web.page_changed',$4,'Page not found (HTTP 404).',now())`,
+    [source, team.id, owner.userId, JSON.stringify({ url, everyMinutes: 1440 })]);
+  await t.query(`INSERT INTO event_handler(id,"organizationId","sourceId","createdByUserId",title,instruction,"updatedAt")
+    VALUES ($1,$2,$3,$4,'Pricing alerts','Tell me when a price changes.',now())`, [handler, team.id, source, owner.userId]);
+  await t.query(`INSERT INTO chat_state_cache(key_prefix,cache_key,value) VALUES ('web.page_changed',$1,'{}')`, [source]);
+  const listing = await t.api(owner, "/api/orgs/" + team.id + "/event-triggers");
+  t.assert.equal(listing.items[0].source.missingSubscription, false);
+  const page = await t.page(owner);
+  page.setDefaultTimeout(60_000);
+  await openEvents(page, false, "Pricing alerts");
+  const row = eventRow(page, "Pricing alerts");
+  await row.getByText("When example.test changes, checked every 1 day", { exact: true }).waitFor();
+  await row.getByText(/^Last check: .*\d/).filter({ visible: true }).waitFor();
+  await row.getByText("Source error", { exact: true }).waitFor();
+  await row.getByText("Could not read this page. (HTTP 404)", { exact: true }).waitFor();
+  t.assert.equal(await row.getByRole("link", { name: url }).getAttribute("href"), url);
+  await shot(t, page, "page-watch", "A page watch shows the site, how often it is checked, the last check and why the page could not be read.");
+  await act(page, "Pricing alerts", "Pause");
+  await page.getByText("Paused “Pricing alerts”", { exact: true }).waitFor();
+  await act(page, "Pricing alerts", "Delete");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByText("Deleted “Pricing alerts”", { exact: true }).waitFor();
+  await row.waitFor({ state: "detached" });
+  t.assert.equal((await t.query("SELECT 1 FROM chat_state_cache WHERE cache_key=$1", [source])).length, 0);
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 180_000 });

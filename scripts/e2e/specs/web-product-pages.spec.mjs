@@ -4,7 +4,7 @@
 // there. WhatsApp is not live yet, so /product never names it.
 import { test } from "../harness.mjs";
 
-const SOLUTION_PAGES = ["agencies", "ecommerce", "small-business"];
+const SOLUTION_PAGES = ["agencies", "ecommerce", "tech"];
 const PREFIX = { en: "", zh: "/zh", "pt-BR": "/pt-br" };
 /** The `/product` sections, in page order. */
 const SECTIONS = ["ask", "tools", "memory", "scheduled", "approvals", "team", "solutions"];
@@ -43,7 +43,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
     await productMenu.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["/product", "/product#ask", "/product#tools", "/product#memory", "/product#scheduled", "/security", "/docs", "/support"],
   );
-  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Waka」大卡片，右边产品页四个小节（如何交代任务、能用的工具、记忆和技能、定时任务）和安全", locator: productMenu });
+  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Waka」大卡片，右边产品页四个小节（如何交代任务、能用的工具、记忆和技能、自动任务）和安全", locator: productMenu });
   // A click right after the hover keeps it open instead of toggling it shut.
   await product.click();
   t.assert.equal(await product.getAttribute("aria-expanded"), "true", "a click after a hover keeps the menu open");
@@ -81,7 +81,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   t.assert.equal(await header.getByRole("button", { name: "Product" }).getAttribute("aria-expanded"), "false", "the menu closes on navigation");
   // From the product page, another section link scrolls to that section.
   await header.getByRole("button", { name: "Product" }).click();
-  await page.locator("#nav-product").getByRole("link", { name: /^Scheduled tasks/ }).click();
+  await page.locator("#nav-product").getByRole("link", { name: /^Automations/ }).click();
   await page.waitForURL("**/product#scheduled");
   await t.waitFor(() => inView(page.locator("#scheduled")), { message: "the menu link scrolls to the #scheduled section" });
   // Outside a click closes an open menu.
@@ -122,7 +122,7 @@ test("web: the product page shows Waka as a team coworker in every language, wit
     const text = await page.evaluate(() => document.body.innerText);
     t.assert.doesNotMatch(text, /WhatsApp/, `${path} names WhatsApp`);
     t.assert.match(await page.locator("main dl").innerText(), /Slack[\s\S]*Telegram/, `${path} job card names the chat apps`);
-    await t.screenshot(page, `product-${locale}`, { caption: `产品页 · ${locale} · 桌面整页：岗位卡、如何交代任务、能用的工具、记忆和技能、定时任务、先问你、团队共用和个人私有、交给解决方案、常见问题` });
+    await t.screenshot(page, `product-${locale}`, { caption: `产品页 · ${locale} · 桌面整页：岗位卡、如何交代任务、能用的工具、记忆和技能、自动任务、先问你、团队共用和个人私有、交给解决方案、常见问题` });
 
     // Phone: the job card sits under the title, and the page never scrolls sideways.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -143,6 +143,12 @@ test("web: the old task pages under /product redirect permanently to Solutions i
       t.assert.equal(new URL(response.headers().location, page.url()).pathname, `${prefix}${target}`, `${prefix}/product/${task} goes to ${prefix}${target}`);
     }
   }
+  // The small-business page gave way to the software and tech page; its address goes to the lead-list playbook.
+  for (const prefix of Object.values(PREFIX)) {
+    const response = await page.request.get(new URL(`${prefix}/solutions/small-business`, page.url()).href, { maxRedirects: 0 });
+    t.assert.equal(response.status(), 308, `${prefix}/solutions/small-business`);
+    t.assert.equal(new URL(response.headers().location, page.url()).pathname, `${prefix}/solutions/b2b-lead-finder`);
+  }
   // Following the redirect lands on the playbook in the same language.
   await page.goto("/zh/product/competitor-ads");
   await page.waitForURL("**/zh/solutions/ad-library-spy");
@@ -154,39 +160,39 @@ test("web: the old task pages under /product redirect permanently to Solutions i
 test("web: an audience page links its tasks to the playbooks, and the e-commerce page does not link to itself", async (t) => {
   const page = await t.page(null, { locale: "en" });
   await page.goto("/solutions/ecommerce");
-  await page.getByRole("heading", { level: 1, name: "Know what to restock before you run out." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: "One morning brief instead of four dashboards." }).waitFor({ timeout: 60_000 });
   const jobs = page.locator("#jobs > div > ul");
   t.assert.equal(await jobs.getByRole("listitem").count(), 4);
-  // Reports moved to this very page, so its card is plain text.
-  const reports = jobs.getByRole("listitem").first();
-  t.assert.match(await reports.innerText(), /Sales and stock reports/);
-  t.assert.equal(await reports.getByRole("link").count(), 0, "the reports card is not a link");
+  // The morning brief is this very page, so its card is plain text.
+  const brief = jobs.getByRole("listitem").first();
+  t.assert.match(await brief.innerText(), /Morning store brief/);
+  t.assert.equal(await brief.getByRole("link").count(), 0, "the brief card is not a link");
   t.assert.deepEqual(
     await jobs.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
-    ["/solutions/ad-library-spy", "/solutions/influencer-outreach", "/solutions/b2b-lead-finder"],
+    ["/solutions/ad-library-spy", "/solutions/voice-of-customer-miner", "/solutions/influencer-outreach"],
   );
   // The jobs section Slack sample: the spreadsheet opens in place, with the rows the reply talks about.
   const hero = page.getByRole("figure");
   t.assert.equal(await hero.getByRole("table").isVisible(), false, "the sheet starts closed");
-  await hero.getByText("top-products-week-47.xlsx").click();
-  await hero.getByRole("columnheader", { name: "Weeks left" }).waitFor({ timeout: 10_000 });
+  await hero.getByText("morning-brief.xlsx").click();
+  await hero.getByRole("columnheader", { name: "Days left" }).waitFor({ timeout: 10_000 });
   t.assert.equal(await hero.getByRole("row").count(), 6, "header and five products");
   await t.screenshot(page, "ecommerce-hero-sheet-en", { caption: "电商方案页 · 英文：右侧 Slack 示意，点开表格后显示前 5 个商品，库存不足两周的标黄", locator: hero });
-  await t.screenshot(page, "ecommerce-jobs-en", { caption: "电商方案页 · 英文：四张任务卡，销售和库存报告就在本页（不是链接），其余三张链到对应的实战方案", locator: jobs });
+  await t.screenshot(page, "ecommerce-jobs-en", { caption: "电商方案页 · 英文：四张任务卡，店铺早报就在本页（不是链接），其余三张链到对应的实战方案", locator: jobs });
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
 test("web: a solution page in Portuguese links its tasks to the playbooks and fits a phone", async (t) => {
   const page = await t.page(null, { locale: "pt-BR" });
-  await page.goto("/pt-br/solutions/small-business");
-  await page.getByRole("heading", { level: 1, name: "Quem visitar amanhã?" }).waitFor({ timeout: 60_000 });
+  await page.goto("/pt-br/solutions/tech");
+  await page.getByRole("heading", { level: 1, name: "O que entrou no ar, o que mudou e o que os clientes disseram. Toda segunda." }).waitFor({ timeout: 60_000 });
   t.assert.equal(await page.evaluate(() => document.documentElement.lang), "pt-BR");
-  t.assert.match(await page.getByRole("figure").innerText(), /coworkings-belo-horizonte\.xlsx/);
+  t.assert.match(await page.getByRole("figure").innerText(), /resumo-de-produto\.xlsx/);
   t.assert.deepEqual(
     await page.locator("#jobs").getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
-    ["/pt-br/solutions/b2b-lead-finder", "/pt-br/solutions/ad-library-spy", "/pt-br/solutions/ecommerce", "/pt-br/solutions/influencer-outreach"],
+    ["/pt-br/solutions/voice-of-customer-miner", "/pt-br/solutions/demand-signal-finder", "/pt-br/solutions/ai-visibility-check"],
   );
-  await t.screenshot(page, "small-business-pt", { caption: "小商家方案页 · 巴西葡语 · 桌面整页：Slack 示意（表格收起）、四个任务（链到实战方案和电商页）、三个理由、常见问题" });
+  await t.screenshot(page, "tech-pt", { caption: "科技公司方案页 · 巴西葡语 · 桌面整页：Slack 示意（表格收起）、四个任务（产品周报在本页，其余链到实战方案）、三个理由、常见问题" });
 
   // At 1024px the Portuguese menus and links fit the header on one row.
   await page.setViewportSize({ width: 1024, height: 800 });
@@ -194,17 +200,67 @@ test("web: a solution page in Portuguese links its tasks to the playbooks and fi
   // Phone: the drawer groups the pages under Produto and Soluções.
   await page.setViewportSize({ width: 390, height: 844 });
   t.assert.ok(await noHorizontalScroll(page), "no horizontal scroll at 390px");
-  await t.screenshot(page, "small-business-pt-phone", { caption: "小商家方案页 · 巴西葡语 · 手机 390px" });
+  await t.screenshot(page, "tech-pt-phone", { caption: "科技公司方案页 · 巴西葡语 · 手机 390px" });
   await page.locator('header button[aria-haspopup="dialog"]').click();
   const drawer = page.getByRole("dialog");
   await drawer.getByRole("link", { name: "Como pedir" }).waitFor({ timeout: 60_000 });
   t.assert.equal(await drawer.getByRole("link", { name: "Como pedir" }).getAttribute("href"), "/pt-br/product#ask");
   t.assert.equal(await drawer.getByRole("link", { name: "Conheça a Waka" }).getAttribute("href"), "/pt-br/product");
-  t.assert.equal(await drawer.getByRole("link", { name: "Pequenas empresas" }).getAttribute("aria-current"), "page");
+  t.assert.equal(await drawer.getByRole("link", { name: "Equipes de software e tecnologia" }).getAttribute("aria-current"), "page");
   await t.screenshot(page, "drawer-pt", { caption: "手机抽屉菜单 · 巴西葡语：Produto 下是「Conheça a Waka」和产品页各小节，Soluções 下是角色页和实战方案，当前页高亮", locator: drawer });
   await drawer.getByRole("link", { name: "Como pedir" }).click();
   await page.waitForURL("**/pt-br/product#ask");
   await page.getByRole("heading", { level: 1, name: "Uma colega de IA para a equipe toda." }).waitFor({ timeout: 60_000 });
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
+test("web: the agencies and tech pages open with their own Slack sample in Chinese, and every drawing loads", async (t) => {
+  const page = await t.page(null, { locale: "zh" });
+  // The lines of the title as they are drawn. Its words are in spans of their own (keep-words.tsx), so read every text node.
+  const titleLines = () => page.getByRole("heading", { level: 1 }).evaluate((el) => {
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const lines = [];
+    let top = null;
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      for (let i = 0; i < node.data.length; i += 1) {
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const box = range.getClientRects()[0];
+        if (!box) continue;
+        if (top === null || Math.abs(box.top - top) > 5) lines.push("");
+        top = box.top;
+        lines[lines.length - 1] += node.data[i];
+      }
+    }
+    return lines;
+  });
+  for (const [slug, lines, file, firstTask, caption] of [
+    ["agencies", ["周一的客户周报，", "已经做好了。"], "aurora-客户周报.xlsx", "客户周报", "广告代理公司页 · 中文 · 桌面整页：Slack 示意里是某个客户上周的广告数据（表格已展开），四个任务，三个理由，常见问题"],
+    ["tech", ["上周上线了什么，", "周一就能看到。"], "产品周报.xlsx", "产品周报和更新说明", "科技公司页 · 中文 · 桌面整页：Slack 示意里是上周上线的改动（表格已展开），四个任务，三个理由，常见问题"],
+  ]) {
+    await page.goto(`/zh/solutions/${slug}`);
+    await page.getByRole("heading", { level: 1, name: lines.join("") }).waitFor({ timeout: 60_000 });
+    // A Chinese title breaks after its comma, never inside a word, on a desktop and on a phone.
+    t.assert.deepEqual(await titleLines(), lines, `${slug}: title lines on a desktop`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    t.assert.deepEqual(await titleLines(), lines, `${slug}: title lines on a phone`);
+    t.assert.ok(await noHorizontalScroll(page), `${slug}: no horizontal scroll at 390px`);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const hero = page.getByRole("figure");
+    await hero.getByText(file).click();
+    await hero.getByRole("table").waitFor({ timeout: 10_000 });
+    t.assert.equal(await hero.getByRole("row").count(), 6, `${slug}: header and five rows`);
+    // The first task is the page's own, so its card is plain text.
+    const first = page.locator("#jobs > div > ul").getByRole("listitem").first();
+    t.assert.match(await first.innerText(), new RegExp(firstTask));
+    t.assert.equal(await first.getByRole("link").count(), 0, `${slug}: the first card is not a link`);
+    // The tech page has no drawing of its own yet and shows the product one; a missing file would leave an empty box.
+    const drawing = page.locator("main img.spot-art").first();
+    t.assert.equal(new URL(await drawing.evaluate((img) => img.currentSrc), page.url()).pathname, slug === "tech" ? "/editorial/product.webp" : `/editorial/${slug}.webp`);
+    t.assert.ok(await drawing.evaluate((img) => img.complete && img.naturalWidth > 0), `${slug}: the drawing loads`);
+    await t.screenshot(page, `${slug}-zh`, { caption });
+  }
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
@@ -353,7 +409,8 @@ test("web: browse a team example, inspect its handoff and find a support article
   await sample.locator("summary").click();
   t.assert.equal(await sample.getByRole("row").count(), 6);
   const next = new URL(await teams.locator('a[href^="/login"]:visible').getAttribute("href"), page.url()).searchParams.get("next");
-  t.assert.match(next, /^\/chat\?prompt=.+/);
+  // The button carries a task that runs with nothing connected, not the sample's question about the store's own numbers.
+  t.assert.match(decodeURIComponent(next), /^\/chat\?prompt=Go through the reviews of a product I sell/);
   await t.screenshot(page, "team-example", { locator: teams, caption: "The selected team's spreadsheet opens inline and the task can continue in chat." });
 
   await page.setViewportSize({ width: 390, height: 844 });

@@ -55,8 +55,8 @@ export default defineEval<typeof config>({
       if (!extra.ok) throw new Error(extra.error);
       const conflict = await api.renameServiceAccount(actor, "gmail", key.connectionId, "Other");
       f.check(!conflict.ok && conflict.status === 409, "duplicate label rejected");
-      const denied = await api.startCatalogOAuth(actor, "linear", { scope: "team" });
-      f.check(!denied.ok && denied.status === 403, "member team role denied");
+      const teamStart = await api.startCatalogOAuth(actor, "linear", { scope: "team" });
+      f.check(teamStart.ok, "a member can start a team sign-in");
       const path = "GET /v1/saas/projects/" + f.setup.connector.env.OOMOL_PROJECT_ID + "/provider-configs";
       const fault = { hits: 0, status: 502 };
       const admin = { ...actor, role: "admin", userId: (await f.teammate(person.orgId, "admin")).userId };

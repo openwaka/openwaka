@@ -39,7 +39,7 @@ export default defineEval<typeof config>({
       await f.sql('INSERT INTO telegram_binding ("memberId","telegramUserId","boundAt") VALUES ($1,$2,now())', member.memberId, tgId);
       const linked = async () => !!(await f.sql('SELECT 1 FROM telegram_binding WHERE "memberId"=$1', member.memberId)).length;
       const unlink = await review(web, settings({ action: "disconnect_chat_app", app: "telegram" }), "Disconnect Telegram", {
-        shows: ["Telegram", "On → Off", "scheduled tasks no longer arrive there", "a new conversation starts"], untouched: linked });
+        shows: ["Telegram", "On → Off", "results from your automations no longer arrive there", "a new conversation starts"], untouched: linked });
       f.check(unlink.status === "completed" && !await linked(), "a member can unlink their own chat");
       const preference = "Put decisions first.";
       const note = await direct(web, { toolName: "user_settings", input: { action: "remember_context", preference } }, "Save my report preference");
@@ -69,6 +69,12 @@ export default defineEval<typeof config>({
       f.check(started.status === "completed" && await routine() === "active", "a routine starts only after approval");
       const covered = await review(admin, settings({ action: "update_org", coverOutOfOffice: true }), "Out-of-office cover", { shows: ["out-of-office"], untouched: async () => !await cover() });
       f.check(covered.status === "completed" && await cover(), "cover turns on after approval");
+      const browser = async () => (await f.sql<{ cloudBrowserEnabled: boolean }>('SELECT "cloudBrowserEnabled" FROM organization WHERE id=$1', org))[0].cloudBrowserEnabled;
+      const websites = settings({ action: "update_org", cloudBrowserEnabled: true });
+      const tried = await direct(web, websites, "Member turns on the cloud browser");
+      f.check(tried.status !== "completed" && /Only a team admin/.test(tried.text) && !await browser(), "member cannot turn on the cloud browser");
+      const opened = await review(admin, websites, "Cloud browser", { shows: ["Use websites in a cloud browser", "Off → On"], untouched: async () => !await browser() });
+      f.check(opened.status === "completed" && await browser(), "the cloud browser turns on after approval");
 
       const inbox = f.setup.userCases.email, before = inbox.cursor(), address = id() + "@example.test";
       const invite = await review(admin, settings({ action: "invite_members", emails: [address] }), "Invitation", {
@@ -123,8 +129,8 @@ export default defineEval<typeof config>({
       const limited = await review(admin, people("allow"), "Teams access", {
         shows: ["ana@example.test", "Allowed", "only allowed people"], untouched: async () => !(await listed()).length });
       f.check(limited.status === "completed" && await listed(), "the approved person is on the Teams list", [{ email: "ana@example.test", access: "allow" }]);
-      const opened = await direct(admin, people(null), "Admin empties the Teams list");
-      f.check(opened.status !== "completed" && (await listed()).length === 1, "opening Teams to everyone stays in the console");
+      const emptied = await direct(admin, people(null), "Admin empties the Teams list");
+      f.check(emptied.status !== "completed" && (await listed()).length === 1, "opening Teams to everyone stays in the console");
       for (const input of [{ action: "disconnect_chat_app", app: "teams" }, { action: "disconnect_chat_app", app: "slack" }, { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }]) {
         const kept = await direct(admin, settings(input), "Admin tries " + input.action);
         f.check(kept.status !== "completed" && (await listed()).length === 1, "disconnecting the team's apps and the Teams switches stay in the console");

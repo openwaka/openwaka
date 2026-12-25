@@ -28,6 +28,39 @@ for (const [field, input] of Object.entries({
   });
 }
 
+test("Feishu and Lark document tokens are IDs on the card, and credentials are still refused", () => {
+  const card = (actionId: string, input: Record<string, unknown>) => singlePrompt({ actionId, input, account: "Ops" }, "waka-web");
+  for (const [actionId, input, shown] of [
+    ["feishu.batch_delete_base_records", { appToken: "bascn1", tableId: "tbl1", recordIds: ["rec1"] }, "app token: bascn1"],
+    ["lark.batch_update_sheet", { spreadsheetToken: "shtcn1", requests: [{ range: "A1:B2" }] }, "spreadsheet token: shtcn1"],
+    ["feishu_app_bot.delete_drive_file", { token: "boxcn1", type: "file" }, "token: boxcn1"],
+    ["feishu.update_base_record", { appToken: "bascn1", fields: { Files: [{ file_token: "boxcn2" }] } }, "boxcn2"],
+  ] as const) assert.match(card(actionId, input), new RegExp(shown));
+  const items = ["rec1", "rec2"].map(recordId => ({ actionId: "feishu.delete_base_record", input: { appToken: "bascn1", recordId } }));
+  assert.match(batchPrompt({ service: "feishu", account: "Ops", scope: "team", items }, "waka-web"), /app token: bascn1[\s\S]*rec1[\s\S]*rec2/);
+
+  for (const [actionId, input] of [
+    ["feishu.batch_delete_base_records", { appToken: "bascn1", userAccessToken: "u-1" }],
+    ["feishu.batch_delete_base_records", { appToken: "bascn1", refresh_token: "ur-1" }],
+    ["lark.update_base_record", { appToken: "bascn1", fields: { Token: "private" } }],
+    ["lark.update_base_record", { appToken: "bascn1", fields: { "API token": "private" } }],
+    ["feishu.update_base_record", { appToken: "bascn1", fields: { "App Token": "private" } }],
+    ["feishu.update_base_record", { appToken: "bascn1", fields: { "Client token": "private" } }],
+    ["feishu.batch_create_base_records", { appToken: "bascn1", records: [{ fields: { "Base Token": "private" } }] }],
+    ["feishu.batch_update_base_records", { appToken: "bascn1", records: { rec1: { "App Token": "private" } } }],
+    ["feishu.create_meeting", { password: "123456" }],
+    ["pushover.send_message", { appToken: "private", message: "Hi" }],
+  ] as const) assert.throws(() => card(actionId, input), /credentials/);
+});
+
+test("a SharePoint sharing link says that it shares access, and names the link type and who can use it", () => {
+  const input = { driveId: "drive-1", itemId: "item-1", type: "edit", scope: "anonymous" };
+  const card = singlePrompt({ actionId: "sharepoint.create_sharing_link", input, account: "Work" }, "waka-web",
+    { actionId: "sharepoint.create_sharing_link", service: "sharepoint", name: "create_sharing_link", operationType: "write" });
+  assert.match(card, /^Share access using the Work account\?/);
+  assert.match(card, /type: edit[\s\S]*scope: anonymous/);
+});
+
 test("sending an existing draft has the same explicit policy and wording in both verb orders", () => {
   const write = { operationType: "write" };
   for (const [language, label] of [["en", "Send this draft"], ["zh", "发送这份草稿"], ["pt-BR", "Enviar este rascunho"], ["de", "Diesen Entwurf"]] as const) {

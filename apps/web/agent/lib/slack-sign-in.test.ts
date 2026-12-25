@@ -25,6 +25,7 @@ import {
   readSlackSignInSettled,
   resolveSignInLocale,
   slackSignInEndedCard,
+  slackSignInModal,
   slackSignInOpenCard,
   storeSlackSignInResponseUrl,
   storeSlackSignInSettled,
@@ -159,6 +160,22 @@ describe("Slack sign-in cards and response_url settlement", () => {
     assert.match(String((cancelled.blocks[0] as { text?: { text?: string } }).text?.text ?? ""), /PostHog connection cancelled/);
   });
 
+  it("keeps the link and a personal account's name out of a shared room", () => {
+    const link = { service: "Gmail", scope: "choose" as const, instructions: "Open the link.", url: "https://waka.test/connect/abc" };
+    for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+      const room = slackSignInOpenCard({ ...link, locale, interactionId: "int-3", requester: "U123" });
+      assert.doesNotMatch(JSON.stringify(room), /https?:|Open the link/);
+      assert.match(JSON.stringify(room.blocks), /<@U123>/);
+      const modal = JSON.stringify(slackSignInModal({ ...link, locale, slackUserId: "U123", expiresAt: 0 }));
+      assert.match(modal, /https:\/\/waka\.test\/connect\/abc/);
+      // Slack refuses an empty button value.
+      assert.doesNotMatch(modal, /"value":""/);
+      const ended = { locale, scope: "choose" as const, service: "Gmail", ending: "connected" as const, shared: true };
+      assert.doesNotMatch(JSON.stringify(slackSignInEndedCard({ ...ended, account: { label: "me@example.com", scope: "personal" } })), /me@example/);
+      assert.match(JSON.stringify(slackSignInEndedCard({ ...ended, account: { label: "Shared inbox", scope: "team" } })), /Shared inbox/);
+    }
+  });
+
   it("validates Slack response_url origins and persists/replaces ephemeral cards atomically", async () => {
     assert.equal(isTrustedSlackResponseUrl("https://hooks.slack.com/actions/T1/B1/xyz", { NODE_ENV: "production" }), true);
     assert.equal(isTrustedSlackResponseUrl("http://hooks.slack.com/actions/T1/B1/xyz", { NODE_ENV: "production" }), false);
@@ -263,7 +280,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     assert.equal(scheduled, null);
   });
 
-  it("lets a team admin who gave no scope pick it on the page, and keeps explicit scope, reconnect, and non-admin personal connects", async () => {
+  it("lets a person who gave no scope pick it on the page, and keeps explicit scope and reconnects", async () => {
     const tools = connectorTools(testEnv);
     assert.ok(tools);
 
@@ -293,10 +310,6 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     assert.match(tokenCalls[0] ?? "", /^connector:posthog:choose:new:/);
     assert.equal((await linkOf(providers[0]))?.chooseScope, true);
 
-    await assert.rejects(async () => tools.connector_connect.execute!(
-      { service: "posthog", scope: "team" }, makeCtx(memberUserId, regularMemberId)), /team admin/i);
-    assert.equal(tokenCalls.length, 1);
-
     // 2. Admin with explicit team scope -> proceeds directly to sign-in with team scope.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", scope: "team", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
@@ -311,12 +324,15 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     );
     assert.match(tokenCalls[2] ?? "", /^connector:posthog:personal:new:/);
 
-    // 4. Regular member without scope -> defaults directly to personal sign-in with no choice of scope.
+    // 4. A regular member has the same choice, and can ask for a team account.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", language: "en" }, makeCtx(memberUserId, regularMemberId)); },
       /STOP_BEFORE_OAUTH/,
     );
-    assert.match(tokenCalls[3] ?? "", /^connector:posthog:personal:new:/);
+    assert.match(tokenCalls[3] ?? "", /^connector:posthog:choose:new:/);
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", scope: "team" }, makeCtx(memberUserId, regularMemberId)), /STOP_BEFORE_OAUTH/);
+    assert.match(tokenCalls.pop() ?? "", /^connector:posthog:team:new:/);
 
     // 5. Admin reconnecting an existing named account -> reuses existing scope.
     const existingId = randomUUID();
@@ -475,6 +491,11 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     const connected = await tools.connector_connect.execute!({ service: "linear" }, shared);
     assert.deepEqual(connected, { ok: true, status: "already_connected", service: "linear",
       accounts: [{ name: "Team Shared Linear", scope: "team", status: "active" }] });
+    // The same call, resumed after someone picked the team on the page: only the key without a scope holds that sign-in.
+    const picked = await tools.connector_connect.execute!({ service: "linear" }, { ...makeSlackCtx("C123:1700.1"),
+      getToken: async (_: unknown, options: { authKey: string }) => ({ token: options.authKey.startsWith("connector:linear:choose:new:") ? teamId : null }),
+    } as unknown as ToolContext);
+    assert.deepEqual(picked, { ok: true, status: "connected", service: "linear", account: "Team Shared Linear", scope: "team" });
 
     // Shared Slack channel: team connect still reports team account name.
     const sharedTeam = await tools.connector_connect.execute!(
@@ -510,10 +531,10 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     const mia = memberAuth("waka-slack", { orgId, userId: memberUserId, memberId: regularMemberId }, attrs("C123:1700.1", "UOTHER"));
     const session = { id: shared.session.id, auth: { current: tom, initiator: tom } };
     const ctx = { ...shared, session } as ToolContext;
-    for (const [speaker, expected] of [[tom, "team"], [mia, "personal"]] as const) {
+    for (const speaker of [tom, mia]) {
       session.auth.current = speaker;
       const signIn = { ...ctx, async getToken(_provider: unknown, options: { authKey: string }) {
-        assert.ok(options.authKey.startsWith("connector:stripe:" + expected + ":new:"));
+        assert.ok(options.authKey.startsWith("connector:stripe:choose:new:"));
         throw new Error("STOP_BEFORE_OAUTH");
       } } as ToolContext;
       await assert.rejects(async () => tools.connector_connect.execute!({ service: "stripe" }, signIn), /STOP_BEFORE_OAUTH/);

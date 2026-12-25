@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X, type LucideIcon } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -17,6 +17,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
+import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
@@ -49,6 +50,7 @@ import {
   WEB_CHAT_INTRO,
   answeredElsewhere,
   answersPrompt,
+  asksEveryone,
   canRestoreDraft,
   clickMessage,
   stopWebSend,
@@ -59,9 +61,11 @@ import {
   scheduledReply,
   splitLeadingSkillCommand,
   webReplyPrefix,
+  withAsides,
   withoutNarration,
   conversationEnd,
   loadContinuedRun,
+  promptInteraction,
   skillReviewId,
   withoutPromptAnswers,
   workingBrowser,
@@ -75,12 +79,73 @@ const CHAT_API = "/eve/v1/web";
 /** How often an open, visible chat page rereads the history for scheduled results that arrived in the background. */
 const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
+/** How many times, a second apart, the page rereads a history that lacks the reply it just streamed. */
+const REPLY_SAVE_READS = 5;
 
 /** `started`: Waka is known to have begun on it, in this page's own stream or as history reports, so it was never unsent. */
 type InterruptedSend = {
   steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean; started?: "here" | "elsewhere";
 };
-type ChatHistory = { messages: UIMessage[]; running?: { messageId: string; elapsedMs: number }; pending?: string[]; handled?: string[] };
+type ChatHistory = {
+  messages: UIMessage[]; running?: { messageId: string; elapsedMs: number }; pending?: string[]; handled?: string[];
+  /** The goal this conversation started, on a page about a goal. */
+  goalId?: string;
+};
+
+/** What a page of its own gives the chat, such as a goal's. Without one it is the member's main chat. */
+export type ChatPlace = {
+  /** The conversation's address, as the goal gives it to this member. */
+  conversation: string;
+  loading: React.ReactNode;
+  failed: (retry: () => void) => React.ReactNode;
+  onHistory?: (history: { goalId?: string }) => void;
+  onSend?: (kind: "message" | "answer") => void;
+  /** The server refused a click or a message, or no longer has this conversation for the member. Reads again what the page shows about it. */
+  onRefused: (click?: boolean) => Promise<unknown>;
+  /** An approval is open, so a message asks for a change to it. */
+  placeholder: (approval: boolean) => string;
+  /** Someone else approves here. This member can write and answer what is asked of everyone. */
+  guest?: boolean;
+  /** Someone else than the one who approves wrote this. */
+  colleague: (message: UIMessage) => boolean;
+  /** Why nothing can be sent now, in place of the message box. */
+  closed?: string | null;
+  /** Lays the conversation out. Defined outside any component, so its state lives as long as the conversation. */
+  Layout: React.ComponentType<ChatParts>;
+};
+
+/** The conversation's state and controls, for a place to lay out. */
+export type ChatParts = {
+  messages: UIMessage[];
+  /** What each message asks, at the same index. */
+  prompts: (ResolvedMessagePrompt | null)[];
+  /** A colleague wrote this message under something that is not theirs to answer. */
+  aside: (index: number) => boolean;
+  /** Waka works on something and has shown nothing yet. */
+  waiting: boolean;
+  /** Waka went on without a stream to this page. */
+  pending: boolean;
+  /** The reply that is being written. */
+  writing?: string;
+  /** The last message was not sent. */
+  failed: boolean;
+  /** The cloud browser Waka works in right now. */
+  browser?: string;
+  drop: Pick<React.ComponentProps<"div">, "onDragEnter" | "onDragOver" | "onDragLeave" | "onDrop">;
+  dropping: React.ReactNode;
+  composer: React.ReactNode;
+  /** The files of the message that is being written, and whether one of them holds it back. */
+  attached: React.ReactNode;
+  blocked: boolean;
+  draft: string;
+  setDraft: (text: string) => void;
+  send: () => void;
+  choose: (messageId: string, option: ChatPromptOption) => void;
+  /** Marks where a reply or a card stands, so its first view is counted. */
+  track: (messageId: string) => (node: HTMLDivElement | null) => void;
+  /** What a person wrote, with its files. */
+  bubble: (message: UIMessage) => React.ReactNode;
+};
 
 /** The message Waka is working on without a stream to this page: after a reload, in another tab or on another device. */
 function runningSend({ messages, running }: ChatHistory): InterruptedSend[] {
@@ -98,44 +163,68 @@ function useSkillCommands(orgId: string | null) {
   return { names, usage: data?.usage === true, reload };
 }
 
+/** The server takes no message here now, or none from this member anymore. */
+const refusal = (error: unknown) => APICallError.isInstance(error) && (error.statusCode === 409 || error.statusCode === 404);
+
+/** The history of a conversation. The main chat has no name: the server knows it from the member and team. */
+export function historyUrl(conversation: string | undefined, watch: string[] = []) {
+  const query = new URLSearchParams(conversation ? { conversation } : {});
+  for (const id of watch) query.append("watch", id);
+  return query.size ? `${CHAT_API}?${query}` : CHAT_API;
+}
+
 /** Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team. */
-export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
+export function ChatView({ chatApps, place }: { chatApps: ChatAppId[]; place?: ChatPlace }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [attempt, setAttempt] = React.useState(0);
   const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[] } | "error" | null>(null);
   // Load the commands together with the history, so commands in past messages are highlighted as they appear.
   useSkillCommands(orgId);
+  const conversation = place?.conversation;
+  const read = React.useEffectEvent((body: ChatHistory) => place?.onHistory?.(body));
+  const gone = React.useEffectEvent(() => place?.onRefused());
 
   React.useEffect(() => {
     if (!orgId) return;
     let live = true;
-    fetch(CHAT_API, { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((body: ChatHistory) => live && setHistory({ orgId, messages: body.messages, running: runningSend(body) }))
+    fetch(historyUrl(conversation), { cache: "no-store" })
+      .then(async (response) => {
+        if (response.ok) return response.json();
+        if (response.status === 404) await gone();
+        throw new Error(String(response.status));
+      })
+      .then((body: ChatHistory) => {
+        if (!live) return;
+        read(body);
+        setHistory({ orgId, messages: body.messages, running: runningSend(body) });
+      })
       .catch(() => live && setHistory("error"));
     return () => {
       live = false;
     };
-  }, [orgId, attempt]);
+  }, [orgId, conversation, attempt]);
 
   if (history === "error") {
-    return <PageLoadError message={t("chatLoadError")} onRetry={() => { setHistory(null); setAttempt((n) => n + 1); }} />;
+    const retry = () => { setHistory(null); setAttempt((n) => n + 1); };
+    return place ? place.failed(retry) : <PageLoadError message={t("chatLoadError")} onRetry={retry} />;
   }
-  if (!orgId || history?.orgId !== orgId) return <ChatSkeleton />;
+  if (!orgId || history?.orgId !== orgId) return place ? place.loading : <ChatSkeleton />;
   // A team switch starts the other team's conversation.
-  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} />;
+  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} place={place} />;
 }
 
-function ChatConversation({ initialMessages, initialRunning, chatApps }: {
-  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[];
+function ChatConversation({ initialMessages, initialRunning, chatApps, place }: {
+  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; place?: ChatPlace;
 }) {
+  const thread = place?.conversation ?? "chat";
+  const main = !place;
   const { t, locale } = useLocale();
   const [draft, setDraft] = React.useState(() =>
-    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
+    typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
   );
   const [runId, setRunId] = React.useState(() =>
-    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("run") : null,
+    typeof window !== "undefined" && !place ? new URLSearchParams(window.location.search).get("run") : null,
   );
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
@@ -156,6 +245,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
   const [rejected, setRejected] = React.useState<UIMessage[]>([]);
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
+  /** The message whose whole reply was just streamed. The server saves that reply a moment later. */
+  const replied = React.useRef<string | null>(null);
+  const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
   const seenApproval = React.useRef(new Set<string>());
@@ -163,23 +255,31 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
   const [stopFailed, setStopFailed] = React.useState(false);
   const { messages, setMessages, sendMessage, status, stop, error } = useChat({
     api: CHAT_API,
-    threadId: "chat",
+    threadId: thread,
     messages: initialMessages,
     onError: error => {
       timedOut.current = error.name === "TimeoutError" || (APICallError.isInstance(error) && error.statusCode === 504);
+      refused.current = refusal(error);
     },
     onFinish: ({ messages: sent, isAbort, isDisconnect, isError }) => {
       submittingOptionRef.current = false;
       const timeout = timedOut.current;
       timedOut.current = false;
+      const refusedNow = refused.current;
+      refused.current = false;
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
       if (isAbort || isError || isDisconnect) setPaused(true);
       if (isAbort || !user) return;
-      const priorId = sent[index - 1]?.id;
+      // A colleague can have written between the card and the click on it.
+      const priorId = sent.slice(0, index).findLast(message => message.role === "assistant")?.id;
       const last = sent.at(-1);
       if (last?.role === "assistant" && textOf(last)) {
         setRequest(current => current?.id === user.id ? { ...current, reply: last.id } : current);
+      }
+      if (place && refusedNow) {
+        refuse(user, priorId, last?.role === "assistant" ? last.id : undefined);
+        return;
       }
       if (isError && !isDisconnect && !timeout) {
         if (last?.role === "assistant" && textOf(last)) setSendFailed(true);
@@ -189,6 +289,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
       if (last?.role === "assistant" && textOf(last)) {
         // A stream that was cut leaves its text open, even when the connection closed without an error.
         const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        if (!cut && !isError && !isDisconnect) replied.current = user.id;
         if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
         else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
         return;
@@ -198,18 +299,34 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     },
   });
 
+  function takeBack(user: UIMessage, priorId?: string, emptyReplyId?: string) {
+    if (priorId) {
+      setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
+    }
+    setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
+  }
+
+  /** The place takes no click or message now. It goes back once the page knows why, so a card does not open again in between. */
+  function refuse(user: UIMessage, priorId?: string, emptyReplyId?: string) {
+    void place!.onRefused(isAnswer(user)).finally(() => {
+      takeBack(user, priorId, emptyReplyId);
+      if (!isAnswer(user)) keepUnsent(user);
+    });
+  }
+
+  function keepUnsent(user: UIMessage) {
+    setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
+  }
+
   function rejectSend(user: UIMessage, priorId?: string, emptyReplyId?: string) {
     setPaused(true);
     if (user.parts.some(isIntro)) return;
     trackProductEvent("waka_message_send_failed", { org_id: orgId, channel: "web", reason: "admission_unconfirmed" });
     setSendFailed(true);
-    if (priorId) {
-      setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
-    }
-    setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
+    takeBack(user, priorId, emptyReplyId);
     if (isAnswer(user)) return;
     if (canRestore.current) restoreDraft(user);
-    else setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
+    else keepUnsent(user);
   }
 
   function restoreDraft(user: UIMessage) {
@@ -293,10 +410,13 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(messages, streaming, interrupted, elsewhere, (history) => {
+  useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, replied, () => void place?.onRefused(), (history) => {
+    if (history) place?.onHistory?.(history);
     if (history && !streaming) {
-      const known = new Map(messages.map(message => [message.id, textOf(message)]));
+      const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
+      // What was just sent has no time yet, and the history knows it. A reply that was cut off is not in there and stays.
+      else if (messages.some(message => !timeOf(message) && timeOf(read.get(message.id)))) setMessages(messages.map(message => read.get(message.id) ?? message));
     }
     const next: InterruptedSend[] = [];
     for (const send of interrupted.length || !history ? interrupted : runningSend(history)) {
@@ -308,7 +428,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
       const id = send.user.id;
       const active = history?.running?.messageId === id;
       // A card the turn showed before it went on is not its reply.
-      const recovered = !active && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      const recovered = !active && !history?.pending?.includes(id) && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
@@ -343,14 +463,15 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
       !(message.role === "user" && message.parts.some(isIntro))),
     [messages, steers, interrupted],
   );
+  const colleague = place?.colleague;
   const visibleItems = React.useMemo(
-    () => visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message) })),
-    [visible],
+    () => withAsides(visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message), colleague: !!colleague?.(message) }))),
+    [visible, colleague],
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
   // A skill that waits for this admin needs the room.
-  const starters = hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
+  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -364,6 +485,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
 
   // Clean `?prompt=` and `?run=` from the URL and focus the composer after arriving from /skills or a stopped run.
   React.useEffect(() => {
+    if (!main) return;
     const url = new URL(window.location.href);
     reportReturnSurface(url.pathname + url.search, orgId);
     if (!url.searchParams.has("prompt") && !url.searchParams.has("run")) return;
@@ -371,11 +493,11 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     url.searchParams.delete("run");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     input.current?.focus();
-  }, [orgId]);
+  }, [orgId, main]);
 
   // A conversation with nothing but skills waiting for this admin asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = initialMessages.every((message) => skillReviewId(textOf(message)));
+  const empty = main && initialMessages.every((message) => skillReviewId(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(
@@ -405,12 +527,12 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     });
   }, [orgId, request, replyId, streaming]);
 
-  const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled
+  const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled && (!place?.guest || asksEveryone(visibleItems[lastIndex]!))
     ? visibleItems[lastIndex]!.id
     : null;
-  const approvalId = visibleItems[resolvedPrompts.findLastIndex(item => item && !item.disabled && item.prompt.kind === "approval")]?.id ?? null;
+  const approvalId = place?.guest ? null : visibleItems[resolvedPrompts.findLastIndex(item => item && !item.disabled && item.prompt.kind === "approval")]?.id ?? null;
   React.useEffect(() => {
-    const card = approvalElement.current?.querySelector("[data-slot=chat-approval-card], [data-slot=chat-batch-approval], [role=group]");
+    const card = approvalElement.current?.querySelector("[data-slot=chat-approval-card], [data-slot=chat-batch-approval], [data-slot=goal-plan-card], [role=group]");
     if (!card || !approvalId || seenApproval.current.has(approvalId)) return;
     return whenVisible(card, () => {
       seenApproval.current.add(approvalId);
@@ -438,7 +560,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     setSteers(current => [...current, user]);
     try {
       const stream = await new DefaultChatTransport({ api: CHAT_API }).sendMessages({
-        trigger: "submit-message", chatId: "chat", messageId: undefined, messages: [user], abortSignal: controller.signal,
+        trigger: "submit-message", chatId: thread, messageId: undefined, messages: [user], abortSignal: controller.signal,
       });
       const reader = stream.getReader();
       while (true) {
@@ -451,7 +573,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
       }
     } catch (error) {
       if (APICallError.isInstance(error) && error.statusCode !== 504) {
-        rejectSend(user);
+        if (place && refusal(error)) refuse(user);
+        else rejectSend(user);
         return;
       }
       // A disconnect can follow admission. Reconcile the exact receipt without replaying.
@@ -469,6 +592,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     setStopFailed(false);
     if (streaming || steers.length) void steer(user);
     else {
+      // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
       setRequest({ id: user.id, started: performance.now() });
       void sendMessage(user);
     }
@@ -493,6 +617,11 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     if ((!text && !files.length) || stopping || attachments.blocked || (running && activePromptId)) return;
     const options = activePromptId && !files.length ? resolvedPrompts[lastIndex]?.prompt.options : undefined;
     const choice = (options?.[1]?.budget || options?.[1]?.always) && options.find(option => text === String(option.index) || text === option.label);
+    // A typed "Approve" starts a goal like the button on its card, with the cap that stands there.
+    if (activePromptId && !files.length && resolvedPrompts[lastIndex]!.prompt.goal && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options.slice(0, 1))) {
+      setDraft("");
+      return document.querySelector<HTMLElement>("[data-slot=goal-plan-card][data-open] [role=group] button")?.click();
+    }
     if (activePromptId) {
       setPromptHistory((prev) =>
         activePromptId in prev ? prev : { ...prev, [activePromptId]: { selectedLabel: choice?.label ?? null } },
@@ -503,6 +632,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     // A message that picks an option answers the prompt, so the run stays for the next one.
     const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
     if (run) setRunId(null);
+    place?.onSend?.("message");
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
     const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }) };
     const queueThis = alternate ? mode === "steer" : mode === "queue";
@@ -513,7 +643,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
       return;
     }
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
-    submit({ ...queuedUser(item), ...(choice && { metadata: choice.budget ?? choice.always }) });
+    // Words can only answer the request this page shows, so the server has to know which one that is.
+    const open = place && activePromptId ? promptInteraction(resolvedPrompts[lastIndex]!.prompt) : undefined;
+    submit({ ...queuedUser(item), ...((choice || open) && { metadata: { ...(choice?.budget ?? choice?.always), ...(open && { open }) } }) });
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -526,16 +658,19 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     const metadata = {
       ...(option.batch
         ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
-        : option.budget ?? option.always),
+        : option.goalCap ? { goalCap: option.goalCap } : option.budget ?? option.always),
       ...(answer && { answer }),
     };
     const id = generateId();
+    place?.onSend?.("answer");
     setRequest({ id, started: performance.now() });
     void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: answer ? clickMessage(answer.interactionId, option.label) : option.label }], metadata })).finally(() => {
       submittingOptionRef.current = false;
     });
-  }, [busy, sendMessage, setRequest, setStopFailed]);
+  }, [busy, sendMessage, setRequest, setStopFailed, place]);
 
+  // A guest can stop only the turn that took in their own message, and until it says something that may be another one.
+  const stoppable = busy || pending ? !place?.guest || !!(pending ? pending.started : last?.role === "assistant" && rawText(last)) : false;
   const stopTarget = pending?.user.id ?? (streaming ? messages.findLast(message => message.role === "user")?.id : steers[0]?.id);
   const currentTarget = React.useRef(stopTarget);
   React.useLayoutEffect(() => {
@@ -550,141 +685,91 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     setStopping(true);
     setStopFailed(false);
     try {
-      if (!await stopWebSend(messageId, () => currentTarget.current === messageId)) return;
+      if (!await stopWebSend(messageId, () => currentTarget.current === messageId, fetch, place?.conversation)) return;
       if (!pending) await stop();
       for (const controller of steerControllers.current) controller.abort();
       setInterrupted(current => current.filter(send => send.user.id !== messageId));
-    } catch {
-      setStopFailed(true);
+    } catch (error) {
+      if (place && error instanceof Error && error.message === "404") void place.onRefused();
+      else setStopFailed(true);
     } finally {
       setStopping(false);
     }
   }
 
-  return (
-    <div className="relative mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]"
-      onDragEnter={event => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        dragDepth.current++;
-        setDragging(true);
-      }}
-      onDragOver={event => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
-      }}
-      onDragLeave={() => {
-        dragDepth.current = Math.max(0, dragDepth.current - 1);
-        if (!dragDepth.current) setDragging(false);
-      }}
-      onDrop={event => {
-        dragDepth.current = 0;
-        setDragging(false);
-        if (!event.dataTransfer.files.length) return;
-        event.preventDefault();
-        attachments.add(event.dataTransfer.files, "drop");
-        input.current?.focus();
-      }}
-    >
-      {dragging && <div role="status" className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-primary/60 bg-background/90 font-medium backdrop-blur-sm">
-        <Paperclip aria-hidden className="size-7 text-primary" />{t("chatDropFiles")}
-      </div>}
-      <h1 className="sr-only">{t("navChat")}</h1>
-      {visible.length === 0 && !waiting ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
-          <span aria-hidden><WakaMark className="size-11" /></span>
-          <p className="text-lg font-medium text-foreground">{t("chatEmptyTitle")}</p>
-          {sendFailed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
-        </div>
-      ) : (
-        <Conversation className="min-h-0 flex-1">
-          <ConversationContent className="gap-7 px-0 pt-4 pb-10 md:px-2">
-            {visible.map((message, index) =>
-              message.role === "assistant" ? (
-                <div key={message.id} className="is-assistant flex gap-3.5" ref={node => {
-                  if (message.id === replyId) replyElement.current = node;
-                  if (message.id === approvalId) approvalElement.current = node;
-                }}>
-                  <AssistantAvatar />
-                  <AssistantText
-                    messageId={message.id}
-                    orgId={orgId}
-                    text={textOf(message)}
-                    isAnimating={streaming && message.id === last?.id}
-                    resolvedPrompt={resolvedPrompts[index] ?? null}
-                    optionsGroupLabel={t("chatResponseOptions")}
-                    onSelectOption={(option) => selectPromptOption(message.id, option)}
-                  />
-                </div>
-              ) : isAnswer(message) ? (
-                // The card shows what was clicked. A prompt that is no longer a card gets a line under it.
-                resolvedPrompts.some(item => item?.selectedLabel && item.prompt.options[0]?.answer &&
-                  encodeURIComponent(item.prompt.options[0].answer.interactionId) === parseClickMessage(textOf(message))!.interactionId) ? null : (
-                  <p key={message.id} className="-mt-4 flex items-center gap-1.5 pl-[42px] text-sm text-muted-foreground">
-                    <Check aria-hidden className="size-3.5 shrink-0" />{parseClickMessage(textOf(message))!.label}
-                  </p>
-                )
-              ) : (
-                <div key={message.id} className="is-user flex flex-col items-end gap-1.5">
-                  <UserAttachments files={fileParts(message)} />
-                  {textOf(message) ? (
-                    <p className="max-w-[85%] rounded-2xl rounded-br-xs bg-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-foreground">
-                      <UserMessageText text={textOf(message)} knownSkills={knownSkills} models={commands} />
-                    </p>
-                  ) : null}
-                </div>
-              ),
-            )}
-            {waiting ? (
-              <div role="status" className="flex items-center gap-3.5">
-                <AssistantAvatar />
-                <span aria-hidden className="flex h-7 items-center gap-1">
-                  {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
-                </span>
-                <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
-              </div>
-            ) : null}
-            {browser ? (
-              <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
-                {t("browserWatch")}
-              </a>
-            ) : null}
-            {sendFailed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
-          </ConversationContent>
-          {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
-          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-background to-transparent" />
-          <ConversationScrollButton aria-label={t("chatScrollToBottom")} className="bottom-3 size-8 border-border bg-card text-foreground shadow-overlay hover:bg-muted" variant="outline" />
-        </Conversation>
-      )}
-      {!hasUserTurn && !busy && !draft.trim() && starters.length > 0 ? (
-        <section aria-label={t("chatStartersTitle")} className="mb-3 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
-            <span className="font-medium">{t("chatStartersTitle")}</span>
-            <Link href="/skills" className="inline-flex items-center gap-0.5 font-medium text-foreground/80 hover:text-primary">
-              {t("chatStartersBrowseAll")}
-              <ArrowUpRight className="size-3" aria-hidden />
-            </Link>
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {starters.map((card, index) => (
-              <ChatStarterButton card={card} slot={index + 1} orgId={orgId} impressionKey={`${setKey}:${index}`} seen={seenStarters}
-                key={`${card.source}:${card.name}`}
-                onSelect={() => {
-                  trackProductEvent("waka_skill_selected", { origin: "starter", source_kind: card.source, org_id: orgId });
-                  setDraft(skillCommandText(card.name, card.prompts[0]));
-                  input.current?.focus();
-                }}
-              />
-            ))}
-          </div>
-        </section>
+  const drop = {
+    onDragEnter: (event: React.DragEvent) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      dragDepth.current++;
+      setDragging(true);
+    },
+    onDragOver: (event: React.DragEvent) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    },
+    onDragLeave: () => {
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (!dragDepth.current) setDragging(false);
+    },
+    onDrop: (event: React.DragEvent) => {
+      dragDepth.current = 0;
+      setDragging(false);
+      if (!event.dataTransfer.files.length) return;
+      event.preventDefault();
+      attachments.add(event.dataTransfer.files, "drop");
+      input.current?.focus();
+    },
+  };
+  const dropping = dragging && (
+    <div role="status" className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-primary/60 bg-background/90 font-medium backdrop-blur-sm">
+      <Paperclip aria-hidden className="size-7 text-primary" />{t("chatDropFiles")}
+    </div>
+  );
+  const track = (messageId: string) => (node: HTMLDivElement | null) => {
+    if (messageId === replyId) replyElement.current = node;
+    if (messageId === approvalId) approvalElement.current = node;
+  };
+  const bubble = (message: UIMessage) => (
+    <>
+      <UserAttachments files={fileParts(message)} theirs={!!authorOf(message)} />
+      {textOf(message) ? (
+        <p className={cn("max-w-[85%] rounded-2xl bg-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-foreground", authorOf(message) ? "rounded-bl-xs" : "rounded-br-xs")}>
+          <UserMessageText text={textOf(message)} knownSkills={knownSkills} models={commands} />
+        </p>
       ) : null}
+    </>
+  );
+  const closed = place?.closed;
+  const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
+  const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
+  const attached = (
+    <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
+      onInline={(id, paste) => {
+        attachments.remove(id);
+        const result = restorePaste(draft, paste, input.current?.selectionStart ?? draft.length);
+        setDraft(result.value);
+        input.current?.focus();
+        requestAnimationFrame(() => input.current?.setSelectionRange(result.caret, result.caret));
+        trackProductEvent("waka_composer_action", { org_id: orgId, action: "keep_inline" });
+      }}
+      onRemove={attachments.remove} onRetry={attachments.retry} />
+  );
+  const composer = closed ? (
+    <>
+      {/* Words that were not sent stay readable. An unfinished draft is back in the box once it opens again. */}
+      <RejectedDrafts drafts={draft.trim() ? [...rejected, { id: "draft", role: "user", parts: [{ type: "text", text: draft }] }] : rejected}
+        discard={id => id === "draft" ? setDraft("") : discard(id)} />
+      <p className="border-t border-border pt-4 text-sm text-muted-foreground">{closed}</p>
+    </>
+  ) : (
+    <>
       {stopFailed && (busy || pending) ? <p role="alert" className="mb-2 text-sm text-destructive">{t("chatStopError")}</p> : null}
       <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
         restore={user => { restoreDraft(user); input.current?.focus(); }}
-        discard={id => setRejected(current => current.filter(item => item.id !== id))} />
-      <ChatAppsHint chatApps={chatApps} />
+        discard={discard} />
+      {main ? <ChatAppsHint chatApps={chatApps} /> : null}
       <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
         onAction={(action, item) => {
           setQueue(current => current.filter(entry => entry.id !== item.id));
@@ -706,16 +791,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
         }}
       >
         {runId ? <ContinuedRun key={runId} orgId={orgId} runId={runId} onRemove={() => { setRunId(null); input.current?.focus(); }} /> : null}
-        <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
-          onInline={(id, paste) => {
-            attachments.remove(id);
-            const result = restorePaste(draft, paste, input.current?.selectionStart ?? draft.length);
-            setDraft(result.value);
-            input.current?.focus();
-            requestAnimationFrame(() => input.current?.setSelectionRange(result.caret, result.caret));
-            trackProductEvent("waka_composer_action", { org_id: orgId, action: "keep_inline" });
-          }}
-          onRemove={attachments.remove} onRetry={attachments.retry} />
+        {attached}
         {matches.length > 0 && (
           <ul id="skill-suggestions" role="listbox" aria-label={t(prefix ? "modelCommands" : "navSkills")}
             className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-48 overflow-y-auto rounded-lg border bg-popover p-1 shadow-overlay">
@@ -840,8 +916,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
                 event.preventDefault();
                 send(alternate);
               }}
-              placeholder={t("chatPlaceholder")}
-              aria-label={t("chatPlaceholder")}
+              placeholder={placeholder}
+              aria-label={placeholder}
               className={cn(
                 "field-sizing-content relative z-10 block max-h-52 min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
                 COMPOSER_FIELD_CLASSES,
@@ -849,7 +925,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
               )}
             />
           </div>
-          {(busy || pending) && (
+          {stoppable && (
             <button
               type="button"
               onClick={() => void stopTurn()}
@@ -872,6 +948,150 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
           )}
         </div>
       </form>
+    </>
+  );
+
+  const parts = {
+    messages: visible, prompts: resolvedPrompts, waiting, pending: !!pending, failed: sendFailed, browser,
+    writing: streaming && last?.role === "assistant" ? last.id : undefined, track, choose: selectPromptOption, bubble,
+  };
+  if (place) {
+    return (
+      <place.Layout {...parts} aside={(index) => visibleItems[index]!.aside} drop={closed ? {} : drop} dropping={dropping}
+        composer={composer} attached={attached} blocked={attachments.blocked} draft={draft} setDraft={setDraft} send={send} />
+    );
+  }
+
+  return (
+    <div className="relative mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]"
+      {...drop}
+    >
+      {dropping}
+      <h1 className="sr-only">{t("navChat")}</h1>
+      {visible.length === 0 && !waiting ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
+          <span aria-hidden><WakaMark className="size-11" /></span>
+          <p className="text-lg font-medium text-foreground">{t("chatEmptyTitle")}</p>
+          {sendFailed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
+        </div>
+      ) : (
+        <ChatMessages {...parts} surface="chat" />
+      )}
+      {!hasUserTurn && !busy && !draft.trim() && starters.length > 0 ? (
+        <section aria-label={t("chatStartersTitle")} className="mb-3 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+            <span className="font-medium">{t("chatStartersTitle")}</span>
+            <Link href="/skills" className="inline-flex items-center gap-0.5 font-medium text-foreground/80 hover:text-primary">
+              {t("chatStartersBrowseAll")}
+              <ArrowUpRight className="size-3" aria-hidden />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {starters.map((card, index) => (
+              <ChatStarterButton card={card} slot={index + 1} orgId={orgId} impressionKey={`${setKey}:${index}`} seen={seenStarters}
+                key={`${card.source}:${card.name}`}
+                onSelect={() => {
+                  trackProductEvent("waka_skill_selected", { origin: "starter", source_kind: card.source, org_id: orgId });
+                  setDraft(skillCommandText(card.name, card.prompts[0]));
+                  input.current?.focus();
+                }}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {composer}
+    </div>
+  );
+}
+
+/**
+ * The conversation itself, drawn the same wherever one stands: Waka's words and cards, what people wrote and clicked, and what
+ * Waka does right now.
+ */
+export function ChatMessages({ surface, label, messages, prompts, waiting, pending, writing, failed, browser, track, choose, bubble, before, onScroll, children }:
+  Partial<ChatParts> & Pick<ChatParts, "messages" | "prompts"> & {
+    surface: "chat" | "goal";
+    /** Names a conversation that takes the focus once what had it is gone. */
+    label?: string;
+    /** What stands above the message at this index. One index further, what follows the last. */
+    before?: (index: number) => React.ReactNode;
+    onScroll?: React.UIEventHandler<HTMLElement>;
+    /** What stands below everything else, in line with Waka's words. */
+    children?: React.ReactNode;
+  }) {
+  const { t } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  return (
+    <Conversation className="min-h-0 flex-1 outline-hidden" aria-label={label} tabIndex={label ? -1 : undefined} onScrollCapture={onScroll}>
+      <ConversationContent className="gap-7 px-0 pt-4 pb-10 md:px-2">
+        {messages.map((message, index) => {
+          const above = before?.(index);
+          const prompt = prompts[index] ?? null;
+          const author = authorOf(message);
+          const click = message.role === "user" ? parseClickMessage(textOf(message)) : null;
+          // The card shows what was clicked. A prompt that is no longer a card gets a line under it, as does what someone else chose.
+          const card = click && prompts.find(item => item?.selectedLabel && encodeURIComponent(promptInteraction(item.prompt) ?? "") === click.interactionId);
+          return (
+            <React.Fragment key={message.id}>
+              {above}
+              {message.role === "assistant" ? (
+                <div className="is-assistant flex gap-3.5" ref={track?.(message.id)}>
+                  <AssistantAvatar />
+                  <AssistantText
+                    messageId={message.id}
+                    orgId={orgId}
+                    text={textOf(message)}
+                    isAnimating={message.id === writing}
+                    resolvedPrompt={prompt}
+                    optionsGroupLabel={t("chatResponseOptions")}
+                    onSelectOption={(option) => choose?.(message.id, option)}
+                    surface={surface}
+                  />
+                </div>
+              ) : click ? card && !(author && card.prompt.kind === "choice") ? null : (
+                <ChatLine>{author ? `${author.name}: ` : null}{click.label}</ChatLine>
+              ) : (
+                <div className={cn("is-user flex flex-col gap-1.5", author ? "items-start" : "items-end")}>
+                  {author ? (
+                    <p className={cn("max-w-[85%] text-[13px] break-words text-muted-foreground", !above && authorOf(messages[index - 1])?.memberId === author.memberId && "sr-only")}>{author.name}</p>
+                  ) : null}
+                  {bubble?.(message)}
+                </div>
+              )}
+            </React.Fragment>
+          );
+        })}
+        {before?.(messages.length)}
+        {waiting ? (
+          <div role="status" className="flex items-center gap-3.5">
+            <AssistantAvatar />
+            <span aria-hidden className="flex h-7 items-center gap-1">
+              {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
+            </span>
+            <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
+          </div>
+        ) : null}
+        {browser ? (
+          <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            {t("browserWatch")}
+          </a>
+        ) : null}
+        {failed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
+        {children ? <div data-chat-end tabIndex={-1} className="flex flex-col gap-5 pl-[42px] text-[15px] leading-6 break-words outline-hidden">{children}</div> : null}
+      </ConversationContent>
+      {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-background to-transparent" />
+      <ConversationScrollButton aria-label={t("chatScrollToBottom")} className="bottom-3 size-8 border-border bg-card text-foreground shadow-overlay hover:bg-muted" variant="outline" />
+    </Conversation>
+  );
+}
+
+/** Something that happened, as a quiet line under Waka's words: an option someone clicked, or what a goal wrote down. */
+export function ChatLine({ icon: Icon = Check, className, children }: { icon?: LucideIcon; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={cn("-mt-4 flex gap-1.5 pl-[42px] text-sm text-muted-foreground", className)}>
+      <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0" />{children}
     </div>
   );
 }
@@ -913,10 +1133,10 @@ function ContinuedRun({ orgId, runId, onRemove }: { orgId: string | null; runId:
   );
 }
 
-function RejectedDrafts({ drafts, canRestore, restore, discard }: {
+function RejectedDrafts({ drafts, canRestore = false, restore, discard }: {
   drafts: UIMessage[];
-  canRestore: boolean;
-  restore: (user: UIMessage) => void;
+  canRestore?: boolean;
+  restore?: (user: UIMessage) => void;
   discard: (id: string) => void;
 }) {
   const { t } = useLocale();
@@ -928,8 +1148,8 @@ function RejectedDrafts({ drafts, canRestore, restore, discard }: {
           <p className="whitespace-pre-wrap break-words">{textOf(user)}</p>
           <p className="break-all text-muted-foreground">{fileParts(user).map(file => file.filename).join(" · ")}</p>
           <div className="mt-2 flex gap-4">
-            <button type="button" disabled={!canRestore} className="font-medium disabled:opacity-50"
-              onClick={() => restore(user)}>{t("chatRestoreDraft")}</button>
+            {restore ? <button type="button" disabled={!canRestore} className="font-medium disabled:opacity-50"
+              onClick={() => restore(user)}>{t("chatRestoreDraft")}</button> : null}
             <button type="button" className="text-muted-foreground"
               onClick={() => discard(user.id)}>{t("chatDiscardDraft")}</button>
           </div>
@@ -971,7 +1191,9 @@ function AssistantText({
   resolvedPrompt,
   optionsGroupLabel,
   onSelectOption,
+  surface,
 }: {
+  surface: "chat" | "goal";
   messageId: string;
   orgId?: string | null;
   text: string;
@@ -1005,8 +1227,11 @@ function AssistantText({
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
-      {batch && resolvedPrompt ? (
-        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} onSelect={onSelectOption} />
+      {resolvedPrompt?.prompt.goal ? (
+        <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
+      ) : batch && resolvedPrompt ? (
+        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} paused={resolvedPrompt.paused}
+          readOnly={resolvedPrompt.readOnly} selectedLabel={resolvedPrompt.selectedLabel} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
           heading={approvalCard.heading}
@@ -1014,6 +1239,7 @@ function AssistantText({
           options={resolvedPrompt.prompt.options}
           disabled={resolvedPrompt.disabled}
           paused={resolvedPrompt.paused}
+          readOnly={resolvedPrompt.readOnly}
           selectedLabel={resolvedPrompt.selectedLabel}
           groupLabel={optionsGroupLabel}
           onSelect={onSelectOption}
@@ -1037,34 +1263,39 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
-  onRead: (history: ChatHistory | null) => void) {
+function useHistoryRefresh(conversation: string | undefined, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
+  replied: React.RefObject<string | null>, onGone: () => void, onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
   React.useEffect(() => { latest.current = messages; }, [messages]);
   const apply = React.useEffectEvent(onRead);
+  const gone = React.useEffectEvent(onGone);
 
   React.useEffect(() => {
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
-    const query = new URLSearchParams();
-    for (const { user } of interrupted) query.append("watch", user.id);
-    const url = query.size ? `${CHAT_API}?${query}` : CHAT_API;
+    let retry: number | undefined, rereads = REPLY_SAVE_READS;
     async function refresh() {
       if (reading || document.visibilityState !== "visible") return;
       reading = true;
       const shown = latest.current;
+      const saving = replied.current;
+      const url = historyUrl(conversation, [...interrupted.map(({ user }) => user.id), ...(saving ? [saving] : [])]);
       let history: ChatHistory | null = null;
       try {
         const response = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (response.ok) history = await response.json() as ChatHistory;
+        else if (response.status === 404) gone();
       } catch {
         // Confirmed deliveries keep polling through a temporary loss of connectivity.
       } finally {
         reading = false;
       }
-      if (!controller.signal.aborted && latest.current === shown) apply(history);
+      if (controller.signal.aborted) return;
+      // Read before the reply on this page was saved: it would take that reply away.
+      if (saving && history?.pending?.includes(saving) && rereads-- > 0) retry = window.setTimeout(() => void refresh(), 1_000);
+      else if (latest.current === shown) apply(history);
     }
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     if (interrupted.length || deferred.current) void refresh();
@@ -1080,12 +1311,13 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       controller.abort();
+      window.clearTimeout(retry);
       window.clearTimeout(slowDown);
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [streaming, interrupted, elsewhere]);
+  }, [conversation, streaming, interrupted, elsewhere, replied]);
 }
 
 function AssistantAvatar() {
@@ -1205,6 +1437,13 @@ function rawText(message: UIMessage) {
   return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
-function textOf(message: UIMessage) {
+/** Who wrote a message, if it was someone else than the member who reads it. */
+export function authorOf(message?: UIMessage) {
+  return (message?.metadata as { author?: { memberId: string; name: string } } | undefined)?.author;
+}
+
+const timeOf = (message?: UIMessage) => (message?.metadata as { at?: string } | undefined)?.at;
+
+export function textOf(message: UIMessage) {
   return message.role === "assistant" ? withoutNarration(rawText(message)) : rawText(message);
 }

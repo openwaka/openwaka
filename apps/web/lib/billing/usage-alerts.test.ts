@@ -104,21 +104,17 @@ test("emails verified admins once at 70% and once at 90% of the balance after th
   const at70 = await spend(10);
   assert.deepEqual(at70.map(({ to }) => to[0]!.split("-").slice(0, -5).join("-")).sort(), ["de-admin-true", "en-admin-true", "pt-BR-admin-true", "zh-admin-true"]);
   for (const { subject, text, html } of at70) {
-    assert.match(subject, /70/);
-    assert.match(text, /700/); // Used.
-    assert.match(text, /300/); // Left.
-    assert.match(text, /http:\/\/localhost:3000\/billing$/);
-    assert.match(text, /handled 2 requests|处理了 2 次请求|atendi 2 solicitações|2 Anfragen bearbeitet/);
+    assert.match(subject, /30/); // Percent left.
+    assert.match(text, /300/); // Credits left.
+    assert.match(text, /http:\/\/localhost:3000\/billing\n\n.*\btest\b/); // Someone can be an admin of several teams.
+    assert.doesNotMatch(text, /handled|处理了|atendi|bearbeitet/); // Two requests are too few to mention.
     assert.doesNotMatch(subject + text + html.replace(/<style[\s\S]*?<\/style>/g, ""), CURRENCY);
   }
-  const date = (value: Date) => value.toLocaleDateString("en", { dateStyle: "long", timeZone: "UTC" });
-  const { text } = inEnglish(at70);
-  assert.match(text, /has used 700 of the 1,000 credits it had after the last top-up\./);
   // 700 credits in the last 7 days: the remaining 300 last 3 more days.
-  assert.ok(text.includes(`runs out around ${date(new Date(Date.now() + 3 * DAY_MS))}`), text);
+  assert.match(inEnglish(at70).text, /^300 credits left, enough for about 3 more days at the last 7 days’ pace\. At zero credits, I’ll pause replies/);
 
   assert.deepEqual(await spend(50), []);
-  assert.match(inEnglish(await spend(150)).subject, /90% used/);
+  assert.match(inEnglish(await spend(150)).subject, /10% left/);
   assert.deepEqual(await spend(20), []);
 });
 
@@ -129,13 +125,13 @@ test("every kind of added credits counts and starts both levels over from the ne
     pack: () => grantStripeCredits(orgId, "in_" + randomUUID(), BigInt(1_000 * CREDIT), { source: "top_up" }),
     renewal: () => period(new Date(Date.now() - 60_000), 1_000),
   };
-  assert.match(inEnglish(await spend(950)).subject, /90% used/);
+  assert.match(inEnglish(await spend(950)).subject, /5% left/); // The share that is left, not the level.
   for (const [kind, add] of Object.entries(added)) {
     await add();
     // 50 credits were left, so the team now has 1,050 in all.
     assert.deepEqual(await spend(734), [], kind);
-    assert.match(inEnglish(await spend(1)).text, /has used 735 of the 1,050 credits/, kind);
-    assert.match(inEnglish(await spend(210)).subject, /90% used/, kind);
+    assert.match(inEnglish(await spend(1)).text, /^315 credits left/, kind);
+    assert.match(inEnglish(await spend(210)).subject, /10% left/, kind);
     assert.deepEqual(await spend(55), [], kind);
   }
   await grantManualCredits(orgId, BigInt(950 * CREDIT));
@@ -149,7 +145,9 @@ test("credits taken back are not spending", async t => {
   await revokePlatformCredits(id);
   assert.deepEqual(await spend(1), []);
   // 990 plan credits were left: the manual grant paid for neither charge.
-  assert.match(inEnglish(await spend(700)).text, /has used 701 of the 990 credits/);
+  const { subject, text } = inEnglish(await spend(700));
+  assert.match(subject, /29% left/);
+  assert.match(text, /^289 credits left/);
 });
 
 test("credits that expire bring the alert forward", async t => {
@@ -157,7 +155,7 @@ test("credits that expire bring the alert forward", async t => {
   await grantManualCredits(orgId, BigInt(100 * CREDIT));
   assert.deepEqual(await spend(1), []);
   await db.update(tables.creditGrant).set({ expiresAt: new Date(0) }).where(and(eq(tables.creditGrant.organizationId, orgId), eq(tables.creditGrant.source, "subscription")));
-  assert.match(inEnglish(await spend(1)).subject, /90% used/);
+  assert.match(inEnglish(await spend(1)).subject, /9% left/);
   assert.deepEqual(await spend(1), []);
 });
 
@@ -165,7 +163,7 @@ test("a team that was already low before this rule only hears about the next lev
   const { spend, orgId } = await planTeam(t);
   await db.update(tables.creditGrant).set({ remainingMicros: BigInt(250 * CREDIT) }).where(eq(tables.creditGrant.organizationId, orgId));
   assert.deepEqual(await spend(10), []);
-  assert.match(inEnglish(await spend(140)).text, /has used 900 of the 1,000 credits/);
+  assert.match(inEnglish(await spend(140)).subject, /10% left/);
 });
 
 test("concurrent charges take turns, and one that passes both levels sends only the higher one", async t => {
@@ -180,7 +178,7 @@ test("automatic top-up silences 70% and 90%", async t => {
   await autoTopUp(true);
   assert.deepEqual(await spend(700), []);
   await autoTopUp(false);
-  assert.match(inEnglish(await spend(200)).subject, /90% used/);
+  assert.match(inEnglish(await spend(200)).subject, /10% left/);
 });
 
 test("the temporary grace of an unpaid renewal does not alert, and paying it does not hide a level", async t => {
@@ -190,38 +188,43 @@ test("the temporary grace of an unpaid renewal does not alert, and paying it doe
   await grace(true);
   assert.deepEqual(await spend(700), []);
   await grace(false);
-  assert.match(inEnglish(await spend(10)).subject, /70% used/);
+  assert.match(inEnglish(await spend(10)).subject, /28% left/);
 });
 
-test("empty teams without automatic payments get reassurance", t => {
+test("a usage alert opens with what Waka did, then what is left and for how long", t => {
   t.mock.property(process, "env", { ...process.env, WAKA_CREDIT_USD: "0.0025" });
-  const details = { automatic: false, baselineMicros: "250000", usedMicros: "250000", remainingMicros: "0" };
-  assert.match(creditDm("Team", "en", { ...details, level: 100 }, []).text, /unless you choose/);
-});
-
-test("a usage alert says what used the credits, with task titles that cannot mention anyone", t => {
-  t.mock.property(process, "env", { ...process.env, WAKA_CREDIT_USD: "0.0025" });
-  const row = (title: string | null, credits: number, count: number) => ({ title, totalMicros: String(credits * CREDIT), count });
-  const spend = { requests: 1214, scheduledRuns: 1, tasks: [row("Daily\n<!channel> report", 9_840, 3), row(null, 40, 1)], members: [row("Ana", 21_300, 96), row("Ben", 1_000, 1)] };
-  const details = { automatic: false, baselineMicros: "250000", usedMicros: "250000", remainingMicros: "10000", spend };
-  const lines = (locale: "en" | "zh" | "pt-BR" | "de", level: 70 | 100) => {
-    const { text, blocks } = creditDm("Team", locale, { ...details, level }, []);
-    assert.doesNotMatch(text + JSON.stringify(blocks.filter(block => block.type !== "rich_text")), /channel|Ana/);
-    const strings = (value: unknown): string[] => Array.isArray(value) ? value.flatMap(strings)
-      : value && typeof value === "object" ? "text" in value && typeof value.text === "string" ? [value.text.trim()] : Object.values(value).flatMap(strings) : [];
-    return strings(blocks.find(block => block.type === "rich_text"));
-  };
-  assert.deepEqual(lines("en", 70), [
-    "Since credits were last added, I handled 1,214 requests and ran 1 scheduled task.",
-    "Scheduled tasks that used the most", "Daily <!channel> report: 9,840 credits (3 times)", "Personal scheduled tasks: 40 credits (1 time)",
-    "Members who used the most", "Ana: 21,300 credits (96 times)", "Ben: 1,000 credits (1 time)", "Ask me what could cost less.",
+  const work = { requests: 1214, people: 11, docs: 7, automationRuns: 1 };
+  const alert = (locale: "en" | "zh" | "pt-BR" | "de", hours: number | null, done: typeof work | null = work) => creditDm(locale, {
+    level: 70, remainingMicros: String(25_436 * CREDIT), baselineMicros: String(84_873 * CREDIT), work: done,
+    runOutAt: hours === null ? null : new Date(Date.now() + hours * 3_600_000).toISOString(),
+  }).text.split("\n");
+  assert.deepEqual(alert("en", 8), [
+    "Waka credits: 30% left",
+    "Since credits were last added, I’ve handled 1,214 requests for 11 people, written 7 docs, and run 1 automation.",
+    "25,436 credits left, enough for about 8 more hours at the last 7 days’ pace. At zero credits, I’ll pause replies and scheduled automations for the whole team.",
   ]);
-  assert.deepEqual(lines("zh", 100), [
-    "上次补充积分后，我处理了 1,214 次请求，跑了 1 次定时任务。",
-    "最费积分的定时任务", "Daily <!channel> report：9,840 积分（3 次）", "个人定时任务：40 积分（1 次）",
-    "用得最多的成员", "Ana：21,300 积分（96 次）", "Ben：1,000 积分（1 次）",
+  assert.deepEqual(alert("zh", 8), [
+    "Waka 积分还剩 30%",
+    "上次补充积分后，我为 11 位同事处理了 1,214 次请求，写了 7 份文档，跑了 1 次自动任务。",
+    "还剩 25,436 积分，按最近 7 天的用量大约还能用 8 小时。积分用完后，我会暂停回复，全队按时间运行的自动任务也会暂停。",
   ]);
-  for (const locale of ["pt-BR", "de"] as const) assert.match(lines(locale, 70).join("\n"), /1\.214[\s\S]*9\.840[\s\S]*21\.300/);
+  assert.deepEqual(alert("pt-BR", 1), [
+    "Créditos Waka: restam 30%",
+    "Desde a última adição de créditos, atendi 1.214 solicitações de 11 pessoas, escrevi 7 documentos e executei 1 automação.",
+    "Restam 25.436 créditos, suficientes para cerca de mais 1 hora no ritmo dos últimos 7 dias. Quando os créditos acabarem, vou pausar as respostas e as automações por horário de toda a equipe.",
+  ]);
+  assert.deepEqual(alert("de", 50), [
+    "Waka-Guthaben: noch 30\u00a0%",
+    "Seit dem letzten Aufladen habe ich 1.214 Anfragen von 11 Personen bearbeitet, 7 Dokumente geschrieben und 1 Automatisierung ausgeführt.",
+    "Noch 25.436 Credits verfügbar. Beim Verbrauch der letzten 7 Tage reicht das noch für etwa 2 Tage. Bei null Credits pausiere ich Antworten und geplante Automatisierungen für das ganze Team.",
+  ]);
+  // Nothing done is left out, one person is not counted, and a team without a pace gets no estimate.
+  assert.equal(alert("en", 8, { requests: 12, people: 1, docs: 0, automationRuns: 0 })[1], "Since credits were last added, I’ve handled 12 requests.");
+  assert.match(alert("en", 24)[2]!, /about 1 more day at/);
+  assert.match(alert("en", 0.2)[2]!, /about 1 more hour at/);
+  assert.match(alert("en", null, null)[1]!, /^25,436 credits left\. At zero/);
+  // Auto top-up can stop at its limit when nothing is left.
+  assert.match(creditDm("en", { limitLevel: 100, remainingMicros: "0", runOutAt: new Date().toISOString() }).text, /\nI’ve paused replies and scheduled automations for the whole team until you add credits\.$/);
 });
 
 type Post = {
@@ -281,13 +284,13 @@ async function slackTeam(t: TestContext) {
 
 test("five alert moments send localized link buttons only to verified admins and skip the chat line after full delivery", async t => {
   const { orgId, team, spend, users, autoTopUp, outcome, events, held } = await slackTeam(t);
-  await startGoal({ organizationId: orgId, userId: users[0]!, memberId: "m-" + users[0], teamId: team, threadId: "CPRIVATE:123.456" },
+  await startGoal({ app: "slack", organizationId: orgId, userId: users[0]!, memberId: "m-" + users[0], teamId: team, threadId: "CPRIVATE:123.456" },
     { title: "Private goal", instruction: "Review orders", plan: ["Check"], capMicros: BigInt(1000) });
   const labels = [
-    ["Add credits", "Auto top-up settings", "Raise the limit", "scheduled tasks", "unless you choose"],
-    ["充值", "自动充值设置", "调高上限", "定时任务", "只有你选择"],
-    ["Adicionar créditos", "Recarga automática", "Aumentar o limite", "tarefas agendadas", "Só haverá"],
-    ["Guthaben aufladen", "Automatisches Aufladen", "Limit erhöhen", "geplante Aufgaben", "Kosten entstehen"],
+    ["Add credits", "Auto top-up settings", "Raise the limit", "automations"],
+    ["充值", "自动充值设置", "调高上限", "自动任务"],
+    ["Adicionar créditos", "Recarga automática", "Aumentar o limite", "automações"],
+    ["Guthaben aufladen", "Automatisches Aufladen", "Limit erhöhen", "Automatisierungen"],
   ] as const;
   const usage = ["See usage", "查看用量", "Ver uso", "Verbrauch ansehen"];
   for (const [n, title] of ["Paused", "Private report", "First team task", "My task", "Third", "Later"].entries()) {
@@ -310,7 +313,7 @@ test("five alert moments send localized link buttons only to verified admins and
     const posts = await outcome(budget ? "budget" : moment === "empty" ? "empty" : "usage", "all");
     assert.deepEqual(posts.map(post => post.channel).sort(), ["U0", "U1", "U2", "U3"]);
     for (const { channel, text, blocks } of posts) {
-      const [add, auto, raise, pause, noCharge] = labels[Number(channel.slice(1))]!;
+      const [add, auto, raise, pause] = labels[Number(channel.slice(1))]!;
       const buttons = blocks.at(-1)!.elements!;
       assert.deepEqual(buttons.map(b => [b.text.text, b.style, b.url]), [
         [add, "primary", "http://localhost:3000/billing#billing-credits"],
@@ -318,23 +321,37 @@ test("five alert moments send localized link buttons only to verified admins and
         [budget ? raise : auto, undefined, "http://localhost:3000/billing#billing-auto"],
       ]);
       assert.ok(text.includes(pause), text);
-      assert.equal(text.includes(noCharge), moment === 70 || moment === 90);
-      if (moment !== 100 && moment !== "empty") assert.ok(blocks[0]!.text!.text.includes(String(moment)));
+      if (moment !== 100 && moment !== "empty") assert.ok(blocks[0]!.text!.text.includes(String(budget ? moment : 100 - moment)));
       assert.doesNotMatch(text, CURRENCY);
-      assert.match(text, moment === 70 ? /700/ : moment === "empty" ? /1[.,]000/ : /900/);
+      if (moment !== "empty") assert.match(text, moment === 70 ? /300/ : /100/);
       const body = blocks.map(b => b.text?.text).join("\n");
-      assert.doesNotMatch(body, /Private report|Private goal|Never display|Paused/);
-      if (moment === 90) {
-        assert.match(body, channel === "U0" ? /First team task\n• My task\n• Third/ : /First team task\n• Third\n• Later/);
-        assert.equal(body.includes("My task"), channel === "U0");
-        assert.equal((body.match(/• /g) ?? []).length, 3);
-        assert.doesNotMatch(text, /My task/);
-      } else assert.doesNotMatch(body, /First team task/);
+      assert.doesNotMatch(body, /Private report|Private goal|Never display|task/);
     }
-    if (moment === 70) assert.match(posts.find(p => p.channel === "U0")!.text, /runs out around/);
+    if (moment === 70) assert.match(posts.find(p => p.channel === "U0")!.text, /about 3 more days/);
     assert.equal(await held(), null);
   }
   await events.none();
+});
+
+test("the sent email and DM open with the work, also when nothing is left", async t => {
+  const { spend, outcome } = await slackTeam(t);
+  for (let i = 0; i < 9; i++) assert.deepEqual(await spend(1), []);
+  const opening = (requests: number) => ({
+    "en-": `Since credits were last added, I’ve handled ${requests} requests.`, "zh-": `上次补充积分后，我处理了 ${requests} 次请求。`,
+    "pt-BR-": `Desde a última adição de créditos, atendi ${requests} solicitações.`, "de-": `Seit dem letzten Aufladen habe ich ${requests} Anfragen bearbeitet.`,
+  });
+  for (const [requests, credits, kind, then] of [
+    [10, 691, "usage", /^300 credits left/], [11, 300, "empty", /^I’ve paused replies and scheduled automations/],
+  ] as const) {
+    const emails = await spend(credits);
+    for (const [locale, line] of Object.entries(opening(requests))) {
+      const { text, html } = emails.find(({ to }) => to[0]!.startsWith(locale))!;
+      assert.ok(text.startsWith(line + "\n\n") && html.includes(line), text);
+    }
+    const lines = (await outcome(kind, "all")).find(post => post.channel === "U0")!.text.split("\n");
+    assert.equal(lines[1], opening(requests)["en-"]);
+    assert.match(lines[2]!, then);
+  }
 });
 
 test("Slack checks the same five admins even without email, rejecting guests, removed, deactivated and demoted accounts", async t => {

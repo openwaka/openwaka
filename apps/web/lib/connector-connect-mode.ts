@@ -88,10 +88,13 @@ export function readClientConfigFields(config: ServiceDetail["oauthClientConfig"
   return parseClientConfigFields(config) ?? [];
 }
 
-/** Hosted clients can use platform defaults for optional fields. */
+/**
+ * Whether people can sign in through the client OOMOL hosts. Its default fills optional fields. A service that also accepts
+ * a team's own client (user_optional) still uses the hosted one by default.
+ */
 export function oauthClientReady(oauth: ServiceDetail["oauthClientConfig"] | null | undefined): boolean {
   if (!oauth?.configured) return false;
-  if (oauth.clientConfigPolicy !== "default_only") return false;
+  if (oauth.clientConfigPolicy !== "default_only" && oauth.nextConnectSource !== "default") return false;
   return parseClientConfigFields(oauth)?.every((field) => !field.required) ?? false;
 }
 

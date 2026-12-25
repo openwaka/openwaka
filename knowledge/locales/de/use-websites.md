@@ -1,13 +1,13 @@
 ---
 id: use-websites
 title: Waka eine Website bedienen lassen
-summary: In einem Pilotversuch öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Wenn nötig, melden Sie sich dort selbst an. Bevor Waka etwas absendet oder ändert, fragt es Sie.
-source: dba33be1e183
+summary: Sobald ein Team-Admin es einschaltet, öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Sie melden sich dort selbst an, und Waka fragt, bevor es etwas absendet oder ändert.
+source: 488730aa5278
 ---
 
 ## Überblick
 
-Manche Dienste haben keine Integration mit Waka. In diesem Pilotversuch kann Waka deren Website für Sie bedienen, und zwar in einem Browser in der Cloud, nicht auf Ihrem Computer. Waka öffnet Seiten, sucht, folgt Links, wählt aus Listen aus und füllt Formulare aus. Danach berichtet es, was es gefunden hat.
+Manche Dienste haben keine Integration mit Waka. Waka kann deren Website für Sie bedienen, und zwar in einem Browser in der Cloud, nicht auf Ihrem Computer. Waka öffnet Seiten, sucht, folgt Links, wählt aus Listen aus und füllt Formulare aus. Danach berichtet es, was es gefunden hat.
 
 Wenn Sie sich auf der Website anmelden müssen, schickt Waka Ihnen einen Link zu seinem Browser. Sie melden sich dort selbst an, und Waka setzt die Aufgabe fort.
 
@@ -15,7 +15,9 @@ Bevor Waka ein Formular absendet, etwas bestellt oder bucht oder sonst etwas auf
 
 ## Verfügbarkeit und Voraussetzungen
 
-Der Pilotversuch ist standardmäßig ausgeschaltet. Wer Ihre Installation betreibt, schaltet ihn für ausgewählte Teams ein. Wenn Waka sagt, dass es eine Website so nicht bedienen kann, nimmt Ihr Team nicht teil.
+Die Nutzung von Websites ist standardmäßig ausgeschaltet. Ein Team-Admin schaltet sie für das ganze Team ein: unter **Einstellungen → Mitglieder** den Tab **Einstellungen** öffnen und **Websites in einem Cloud-Browser nutzen** einschalten. Admins können Waka auch [im Chat](change-settings-in-chat.md) darum bitten. Andere Mitglieder sehen, ob sie eingeschaltet ist. Fehlt der Schalter, bietet Ihre Installation die Funktion Ihrem Team nicht an.
+
+Das verbraucht mehr Credits als eine Integration, weil eine Website mehr Schritte braucht. Gesonderte Kosten entstehen nicht.
 
 Die Funktion steht in Einzelchats und in Slack- oder Teams-Räumen zur Verfügung, die nur Ihr Team lesen kann. In Räumen mit Gästen oder Personen aus anderen Unternehmen ist sie nicht verfügbar.
 
@@ -38,7 +40,7 @@ Wenn eine Website ein Passwort, einen Code oder einen Nachweis verlangt, dass Si
 2. Melden Sie sich auf der dort gezeigten Website an und wählen Sie **Fertig**. Wenn Sie das nicht möchten, wählen Sie **Überspringen**. Sie können auch im Chat antworten. Waka wartet 14 Minuten. Nicht abgeschickter Text in Formularfeldern wird entfernt. Text, den Sie in einem Editor stehen lassen, etwa ein E-Mail-Entwurf, bleibt erhalten, und Waka kann ihn lesen.
 3. Vor dem ersten Schritt auf jeder Website, auf der Sie sich angemeldet haben, bittet Waka um Ihre Freigabe und sagt, was es dort vorhat. Danach fragt es nur noch, bevor es etwas absendet oder ändert.
 
-Wenn Sie für spätere Aufgaben angemeldet bleiben möchten, setzen Sie auf dieser Seite das Häkchen **Bei … angemeldet bleiben** mit dem Namen der Website und wählen Sie dann **Fertig**. Es erscheint nur, wenn Sie die Aufgabe in Ihrem Einzelchat mit Waka gestellt haben. Waka nutzt diese Anmeldung dann nur in Ihren privaten Chats und in geplanten Aufgaben, die Sie erstellt haben und die nur Ihnen berichten. Im Chat fragt jede neue Aufgabe weiterhin vor dem ersten Schritt auf der Website. Zum Zurücknehmen sagen Sie es Waka dort, oder öffnen Sie **Profil**, suchen die Website unter **Angemeldete Websites** und wählen **Entfernen**.
+Wenn Sie für spätere Aufgaben angemeldet bleiben möchten, setzen Sie auf dieser Seite das Häkchen **Bei … angemeldet bleiben** mit dem Namen der Website und wählen Sie dann **Fertig**. Es erscheint nur, wenn Sie die Aufgabe in Ihrem Einzelchat mit Waka gestellt haben. Waka nutzt diese Anmeldung dann nur in Ihren privaten Chats und in Automatisierungen nach Zeitplan, die Sie erstellt haben und die nur Ihnen berichten. Im Chat fragt jede neue Aufgabe weiterhin vor dem ersten Schritt auf der Website. Zum Zurücknehmen sagen Sie es Waka dort, oder öffnen Sie **Profil**, suchen die Website unter **Angemeldete Websites** und wählen **Entfernen**.
 
 Im Web-Chat können Sie mit **Browser ansehen** zusehen, wie Waka arbeitet. Der Link erscheint unter der Nachricht, während Waka eine Website benutzt. Auf dieser Seite können Sie auch mit **Übernehmen** die Website selbst bedienen. Waka wartet, bis Sie **Fertig** wählen.
 
@@ -51,10 +53,10 @@ Im Web-Chat können Sie mit **Browser ansehen** zusehen, wie Waka arbeitet. Der 
 - Nach der Anmeldung kann Waka nur die Websites öffnen, die Sie in seinem Browser benutzt haben. Für eine andere bittet es Sie, sie zu öffnen.
 - Passkeys und Sicherheitsschlüssel funktionieren in Wakas Browser nicht. Verwenden Sie stattdessen ein Passwort oder einen Code.
 - Manche Installationen können Wakas Browser nicht anzeigen. Waka sagt Ihnen dann, dass die Website eine Anmeldung braucht, und hört auf.
-- Geplante Aufgaben können Websites lesen. Auf einer Website, auf der Sie angemeldet bleiben, kann Ihre eigene Aufgabe Seiten öffnen und Links folgen. Geplante Aufgaben können sich nicht anmelden und nichts absenden oder ändern, weil niemand anwesend ist.
+- Automatisierungen können Websites lesen. Auf einer Website, auf der Sie angemeldet bleiben, kann Ihre eigene Automatisierung nach Zeitplan Seiten öffnen und Links folgen. Automatisierungen können sich nicht anmelden und nichts absenden oder ändern, weil niemand anwesend ist.
 - Waka lädt keine Dateien von einer Website herunter und keine Dateien dorthin hoch.
 - Manche Websites sperren automatisierte Browser.
-- Eine Website zu bedienen braucht mehr Schritte als eine Integration und verbraucht daher mehr Credits.
+- Wenn ein Admin die Funktion ausschaltet, benutzt Waka keine Websites mehr, auch nicht in einer laufenden Aufgabe. Websites, auf denen Sie angemeldet bleiben, werden behalten, aber nicht verwendet. Sie können sie weiterhin ansehen und entfernen. Nach 30 Tagen ohne Nutzung werden sie gelöscht.
 
 ## Häufige Irrtümer
 

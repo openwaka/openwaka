@@ -109,7 +109,7 @@ WhatsApp is enabled only when all five Cloud API variables are set. See [Connect
 | `WHATSAPP_ACCESS_TOKEN` | Optional | Meta access token with `whatsapp_business_messaging` permission. |
 | `WHATSAPP_APP_SECRET` | Optional | App secret from Meta's **App settings → Basic**; verifies webhook signatures. |
 | `WHATSAPP_VERIFY_TOKEN` | Optional | Verification token you choose for the webhook. |
-| `WHATSAPP_SCHEDULED_TEMPLATE` | Optional | Name of an approved Meta utility template for scheduled results outside the 24-hour window. See [template setup](self-host-on-vercel.md#scheduled-task-notices). |
+| `WHATSAPP_SCHEDULED_TEMPLATE` | Optional | Name of an approved Meta utility template for scheduled results outside the 24-hour window. See [template setup](self-host-on-vercel.md#automation-notices). |
 | `WHATSAPP_AI_REGION_RESTRICTION` | Optional | Anything other than `false` (case-insensitive) restricts AI replies to senders from the countries listed in Meta's WhatsApp AI provider terms. `false` removes the restriction. |
 | `WHATSAPP_AI_EXEMPT_ORGS` | Optional | Comma-separated organization IDs whose linked WhatsApp members can use AI chat in any region. IDs must match exactly after trimming. Empty entries are ignored. |
 
@@ -146,7 +146,7 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Comma-separated list of team IDs that may let Waka [use websites](../agent.md#cloud-browser). The build installs the browser in its sandbox template only when this is set, so redeploy after setting it. A `cloud-browser` flag in `FLAGS` has no effect without it. With it set, a failed browser install fails the build. |
+| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Offers [using websites](../agent.md#cloud-browser) to teams: `1` for every team, or a comma-separated list of team IDs. It stays off for each team until one of its admins [switches it on](../auth-and-teams.md#members-page). Remove a team, or set `0`, to take it away whatever the team chose. The build installs the browser in its sandbox template only when this is set, so redeploy after setting it. A `cloud-browser` flag in `FLAGS` has no effect without it. With it set, a failed browser install fails the build. |
 
 ### Microsoft Teams
 
@@ -189,8 +189,8 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
 | `WAKA_FLAG_ACTIVITY` | Optional | Shows the [Activity page](../channels.md#activity-page) in the console menu, which is off by default. Set `1`, or a comma-separated list of team IDs. |
-| `WAKA_FLAG_RESUME_RUNS` | Optional | Lets the creator of a task [continue a stopped run](../scheduled-tasks.md#continuing-a-stopped-run) in web chat, which is off by default. Set `1`, or a comma-separated list of team IDs. |
-| `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#slack-goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
+| `WAKA_FLAG_WEB_GOALS` | Optional | Enables [web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams, for `1` or a comma-separated list of team IDs. Off by default. Existing goals keep running. |
+| `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
 
 ### Reminder cadence
 
@@ -209,7 +209,7 @@ Workspace files and skills use S3 on Vercel. The Deploy Button names the AWS con
 | `WAKA_S3_ENDPOINT` | Optional | Endpoint of an S3-compatible service for local use. Rejected on Vercel. |
 | `WAKA_S3_FORCE_PATH_STYLE` | Optional | `1` puts the bucket in the path instead of the host name (MinIO needs it). |
 | `WAKA_LOCAL_BLOB_DIR` | Local | Absolute directory used for workspace storage when no bucket is configured. `pnpm dev:all` defaults it to `.data/blobs`. |
-| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. |
+| `FILE_MAX_BYTES` | Optional | Largest single file, in bytes. Default 20 MiB. Files attached in web chat have [their own limit](../channels.md#web-chat). |
 | `FILE_QUOTA_SCOPE` | Optional | Total bytes in one file scope (session, personal, or team shared). Default 5 GiB. |
 | `FILE_MAX_PATHS` | Optional | Maximum files and folders in one scope. Default 10,000. |
 | `FILE_QUOTA_ORG` | Optional | Parsed (default 10 GiB) but not enforced by any code path. Setting it has no effect. |
@@ -226,7 +226,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `WAKA_FLAG_GOOGLE_COMMENTS` | Optional | Turns on [requests in Google comments](../google-comments.md), which are off by default. Set `1`, or a comma-separated list of team IDs. |
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
-| `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |
+| `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment), and [SharePoint](../integrations.md#sharepoint) for its Microsoft Entra application. |
 | `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools, [AIsa Ads](../integrations.md#aisa-ads) and [AIsa Social](../integrations.md#aisa-social), which let teams manage their ad accounts and post to their social media accounts from chat. |
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
 | `AISA_API_URL` | Optional | AIsa Ads and AIsa Social API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads and AIsa Social off. |
@@ -238,7 +238,7 @@ See [Integrations](../integrations.md) for how connectors, custom MCP servers, A
 
 Configure the connector keys above. In the same OOMOL project, create an active [project webhook](https://oomol.com/docs/saas-webhooks/) for all connected accounts. Select `trigger.message` and all three auth types (`oauth2`, `api_key`, `custom_credential`). Use `https://<your-public-host>/eve/v1/app-events` without redirects. Copy the one-time signing secret into `OOMOL_WEBHOOK_SECRET` for Eve and redeploy. Keep development and production projects separate. Accounts routed to a dedicated webhook need the same settings there.
 
-Ask Waka in chat to watch a connected account. Create a new item after the initial read and check **Deliveries** and [Event handlers](../scheduled-tasks.md#event-handlers). OOMOL charges for delivered events. Its Console sample checks signing but sends a connection event, which Waka ignores.
+Ask Waka in chat to watch a connected account. Create a new item after the initial read and check **Deliveries** and [Automations](../scheduled-tasks.md#event-handlers). OOMOL charges for delivered events. Its Console sample checks signing but sends a connection event, which Waka ignores.
 
 ## Billing
 
@@ -256,7 +256,7 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 | `WAKA_STARTER_SLACK_USD` | Optional | Shared starter credit unlocked once when the team connects Slack or Microsoft Teams. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CHAT_APP_USD` | Optional | Starter credit unlocked when a member links WhatsApp, Telegram or iMessage. Default `2.5`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when a second member joins or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
-| `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for `starter_credit_claim` identity digests. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
+| `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for the `starter_credit_claim` digests of identities, workspaces and chat accounts. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
 | `WAKA_STARTER_CLAIM_PREVIOUS_SECRET` | Optional | Comma-separated previous HMAC secrets checked on lookup during `WAKA_STARTER_CLAIM_SECRET` key rotation. |
 | `WAKA_SALES_URL` | Optional | Contact link shown on the billing page. |
 

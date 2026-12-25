@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { after, test, type TestContext } from "node:test";
+import { after, test } from "node:test";
 import { createReminder, db, ensureChat, LocalDirBlobStore, publishDoc, readDoc, sandboxSpaceMounts, tables, updateDoc } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
@@ -33,11 +33,10 @@ import { chatAudience, principalCacheKey, requireTeamAudience, turnChatAudience 
 import { browserMember } from "./cloud-browser";
 import { memoryGrant } from "./memory-scope";
 import { runtimeCapabilities } from "./runtime-capabilities";
-import { slackWorkspace } from "./slack-room-fixture";
 import { approvalCard as teamsCard } from "./teams-approval-card";
-import { teamsChannelHost } from "./teams-history";
 import { installedTeamsHandle } from "./teams-directory";
-import { teamsExternalFingerprint, teamsMembership } from "./teams-member";
+import { teamsExternalFingerprint } from "./teams-member";
+import { scopes, serviceUrl, teamsWorkspace } from "./teams-room-fixture";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { LOCALES } from "../../lib/locale";
 import { readTeamsSettings } from "../../lib/teams-config";
@@ -48,68 +47,7 @@ import { searchWorkspaceFiles } from "./workspace-search";
 const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
 after(() => db.$client.end());
 
-type Scope = "personal" | "groupChat" | "channel";
-const scopes = ["personal", "groupChat", "channel"] as const;
-const serviceUrl = "https://smba.trafficmanager.net/emea/";
 const unknown = { audience: "unknown", teamAllowed: false };
-
-async function teamsWorkspace(t: TestContext) {
-  const f = await slackWorkspace(t);
-  const { orgId, userId } = f;
-  const tenant = randomUUID(), installation = randomUUID();
-  const email = userId + "@example.test";
-  const sender = { id: "sender", tenantId: tenant, aadObjectId: randomUUID(), userRole: "user", email, userPrincipalName: email };
-  const peer = { id: "peer", tenantId: tenant, aadObjectId: randomUUID(), userRole: "user", name: "Alex" };
-  Object.assign(process.env, { WAKA_FLAG_TEAMS_CHANNEL: orgId, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
-    BETTER_AUTH_URL: "https://example.test", OOMOL_PERSONAL_API_KEY: "fixture" });
-  await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenant, botId: "bot", serviceUrl });
-  await teamsChannelHost({ orgId, connectionId: installation, room: "channel" }, { channelData: { team: { aadGroupId: randomUUID() } } });
-  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId)));
-  const state = { mode: "ok" as "ok" | "guest" | "denied" | "hang", lookups: 0, replies: [] as string[], cards: [] as { path: string; contentType: string; name?: string }[] };
-  t.mock.method(teamsMembership, "channelMembers", async () => [sender, peer].map(person => ({
-    tenantId: tenant, aadObjectId: person.aadObjectId, roles: person === peer && state.mode === "guest" ? ["guest"] : [],
-  })));
-  const fetch = globalThis.fetch;
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
-    if (url.hostname !== "smba.trafficmanager.net") return fetch(input, init);
-    if (url.pathname.includes("/activities")) {
-      const activity = JSON.parse(String(init?.body));
-      if (activity.text && !activity.attachments?.length) {
-        state.replies.push(activity.text);
-        return Response.json({ id: "receipt" });
-      }
-      const [attachment] = activity.attachments;
-      state.cards.push({ path: url.pathname, contentType: attachment.contentType, name: attachment.name });
-      return Response.json({ id: "card" });
-    }
-    if (state.mode === "hang") return new Promise<Response>((_, reject) =>
-      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true }));
-    if (state.mode === "denied") return new Response(null, { status: 403 });
-    if (url.pathname.endsWith("/members/sender")) {
-      state.lookups++;
-      return Response.json(sender);
-    }
-    const members = [sender, state.mode === "guest" ? { ...peer, userRole: "guest" } : peer];
-    if (url.pathname.endsWith("/pagedmembers")) return Response.json({ members });
-    if (url.pathname.endsWith("/members")) return Response.json(members);
-    throw new Error("Unexpected Teams request: " + url.pathname);
-  });
-  const attrs = (scope: Scope) => ({ teamsConnectionId: installation, teamsTenantId: tenant, teamsUserId: sender.id,
-    teamsAadObjectId: sender.aadObjectId, teamsConversationType: scope, teamsServiceUrl: serviceUrl,
-    teamsConversationId: scope === "channel" ? "channel;messageid=root" : scope, teamsReplyToId: scope === "personal" ? "" : "root" });
-  function context(scope: Scope, extra: Record<string, unknown> = {}) {
-    const ctx = f.makeContext("CPUBLIC");
-    const current = memberAuth("waka-teams", f, { ...attrs(scope), ...extra } as Record<string, string>);
-    ctx.session.auth = { current, initiator: current };
-    return ctx as typeof ctx & DynamicContext & ToolContext;
-  }
-  const teamsOnly = () => db.update(tables.user).set({ emailVerified: false,
-    email: createHash("sha256").update(JSON.stringify([tenant, sender.aadObjectId])).digest("hex") + "@teams.invalid" })
-    .where(eq(tables.user.id, userId));
-  return { ...f, state, context, teamsOnly };
-}
 
 /** Everything the turn assembles from the audience, by capability. */
 async function assemble(ctx: DynamicContext) {
@@ -516,7 +454,7 @@ test("Teams rooms allow Slack settings but keep invitation lists and private tas
 
 test("members and Teams-only members keep their own limits when they use settings in Teams", async t => {
   const f = await teamsWorkspace(t);
-  const card = async (scope: Scope) => {
+  const card = async (scope: (typeof scopes)[number]) => {
     const ctx = f.context(scope), { workspace_settings } = await dynamicEvaluate(workspaceSettings)(ctx);
     assert.equal((await workspace_settings.execute({ action: "get_settings" }, ctx)).isAdmin, false);
     return approvalCard(workspace_settings, { action: "update_org", name: "Taken over" }, ctx).denial();

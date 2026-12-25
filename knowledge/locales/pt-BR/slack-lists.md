@@ -2,7 +2,7 @@
 id: slack-lists
 title: Acompanhe tarefas em uma lista do Slack
 summary: Crie uma lista do Slack com responsáveis e prazos, adicione pedidos, marque tarefas concluídas e veja o que está em atraso. Saiba quem pode ver e editar a lista.
-source: 68f2b4e5035f
+source: 2e74028ee8ed
 ---
 
 ## O que faz
@@ -22,7 +22,7 @@ Peça em uma conversa interna do [Slack](channel-slack.md) só com membros pleno
 ## Limites
 
 - Você e a Waka precisam de acesso. Em canais e DMs de grupo, a lista também deve estar visível ali. A Waka só edita se você puder editar e não houver compartilhamentos externos ou sem verificação.
-- As listas ficam indisponíveis no Slack Connect, em conversas com convidados e em tarefas agendadas.
+- As listas ficam indisponíveis no Slack Connect, em conversas com convidados e em automações.
 - A Waka adiciona até 50 linhas por vez. Pode preencher texto, números, datas, caixas de seleção, opções, membros plenos do workspace e links. Outras colunas são só para leitura. Valores longos podem ser abreviados.
 
 ## Equívocos comuns

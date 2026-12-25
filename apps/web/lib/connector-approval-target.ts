@@ -43,6 +43,14 @@ function targetKey(orgId: string, userId: string, callId: string): string {
   return createHash("sha256").update(JSON.stringify([orgId, userId, callId])).digest("hex");
 }
 
+/** Eve may repeat a request on approval. Reuse the page the requester actually saw. */
+export async function pinnedAppTrigger(orgId: string, userId: string, callId: string) {
+  const row = await db.query.chatStateCache.findFirst({
+    where: { keyPrefix: "app-trigger-target", cacheKey: targetKey(orgId, userId, callId) }, columns: { value: true },
+  });
+  return row?.value.replace(/^approved:/, "");
+}
+
 /** Pin the exact target of a connector approval (write-once per callId). */
 export async function rememberConnectorTarget(prefix: ConnectorPin, orgId: string, userId: string, callId: string, target: string): Promise<void> {
   // Pins live as long as their native interactions. The call-settled hook clears withdrawals.

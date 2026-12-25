@@ -253,6 +253,11 @@ export function LiveWorkbenchProvider({
     });
   };
 
+  const keepReminder = (id: string) => sync(async () => {
+    const res = await updateOrgReminder(orgId!, id, { status: "active" });
+    if (res.status !== 200) throw new Error(errorCode(res.body, res.status));
+  });
+
   const cancelReminder = (id: string): Promise<ActionResult> => {
     setState((prev) => ({
       ...prev,
@@ -314,6 +319,7 @@ export function LiveWorkbenchProvider({
         addReminder,
         updateReminder,
         toggleReminderStatus,
+        keepReminder,
         cancelReminder,
         runReminderNow,
         updateWebBot: () => {},

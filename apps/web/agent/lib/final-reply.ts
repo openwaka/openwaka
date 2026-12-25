@@ -15,8 +15,15 @@ const notices = {
 
 type Channel = "whatsapp" | "telegram" | "slack" | "imessage";
 type Failure = number | "network";
-type Retry = "transient" | "rate-limit";
-type Delivery = { retry: Retry; channel: Channel; retries: number; sentParts: number; failure?: Failure; authorize?: () => Promise<void> };
+type Retry = "transient" | "rate-limit" | "scheduled";
+
+/** Only an explicit rejection of the first post makes the whole result safe to send again. */
+export class RefusedDelivery extends Error {}
+type Delivery = {
+  retry: Retry; channel: Channel; retries: number; sentParts: number; failure?: Failure; authorize?: () => Promise<void>;
+  /** Slack's timestamp of the first message, which replies and emoji name. */
+  slackTs?: string;
+};
 type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
@@ -46,6 +53,12 @@ export async function deliverFinalReply<T>(channel: Channel, send: () => Promise
     });
     console.warn("Final reply delivery failed", { channel, failure: delivery.failure ?? "send_error" });
     logEvent("channel.send_failed", { platform: channel, reason: String(delivery.failure ?? "send_error") }, "ERROR");
+    if (retry === "scheduled") {
+      if (delivery.sentParts) throw new Error("Partial delivery", { cause: error });
+      if (typeof delivery.failure === "number" && delivery.failure >= 400 && delivery.failure < 500) {
+        throw new RefusedDelivery("Message refused", { cause: error });
+      }
+    }
     if (!notice) throw error;
     if (!transient(delivery.failure)) return;
 
@@ -58,11 +71,19 @@ export async function deliverFinalReply<T>(channel: Channel, send: () => Promise
   }
 }
 
-/** Slack returns HTTP 200 for API errors. Count only an accepted final message or shared snippet. */
-export function acceptedSlackReplyPart(operation: string) {
+/** Slack uses HTTP 200 for API refusals. Only a published post or shared snippet counts as a receipt. */
+export function recordSlackReplyPart(operation: string, result: Record<string, unknown> | null) {
   const delivery = activeReply.getStore();
-  if (delivery?.channel === "slack" && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
+  if (delivery?.channel !== "slack") return;
+  // Slack documents that part of the request may have succeeded before these two errors.
+  const refused = result?.ok === false && result.error !== "internal_error" && result.error !== "fatal_error";
+  if (refused && delivery.retry === "scheduled") delivery.failure = 400;
+  if (result?.ok === true && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
+  if (result?.ok === true && operation === "chat.postMessage" && typeof result.ts === "string") delivery.slackTs ??= result.ts;
 }
+
+/** Inside `send`: the timestamp of the first Slack message it posted. */
+export const sentSlackTs = () => activeReply.getStore()?.slackTs;
 
 /** SDKs can split long replies. Retry only the provider request that failed. */
 export const fetchFinalReply: typeof fetch = async (input, init) => {
@@ -82,8 +103,8 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
     }
   };
   let result = await attempt();
-  // An event may already have reached the chat when the response is lost. Only a 429 is a clear rejection.
-  if (delivery.retry === "rate-limit" ? delivery.failure === 429 : transient(delivery.failure)) {
+  // An event or scheduled result may already have reached the chat when the response is lost. Only a 429 is a clear rejection.
+  if (delivery.retry === "transient" ? transient(delivery.failure) : delivery.failure === 429) {
     await setTimeout(await retryDelay(result.response, delivery.channel));
     delivery.retries++;
     result = await attempt();

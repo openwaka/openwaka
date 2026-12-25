@@ -15,13 +15,13 @@ ownerDoc: docs/integrations.md
 
 Every connected account belongs to your team. It can be used by:
 
-- **Only me** (private). Any member can add one. Nobody else can see it, admins included.
-- **Specific teammates** (shared). Up to 50 people chosen by the owner have access. Other members, including admins, cannot see it. Removing access takes effect immediately.
-- **Whole team** (team). Every member and scheduled team tasks can use it. Admins can add one, and any member can turn their own account into one.
+- **Only me** (private). Any member can add one. Nobody else sees it, admins included.
+- **Specific teammates** (shared). Up to 50 people chosen by the owner have access. Other members, including admins, cannot see it. Removing access works immediately.
+- **Whole team** (team). Every member and team automations can use it. Any member can add one, or turn their own account into one.
 
 The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
 
-A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters, unique for that service in the team. Waka uses the name to pick the right one.
+A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters, unique for that service in the team. Waka uses it to pick the right one.
 
 ## Availability and prerequisites
 
@@ -34,7 +34,7 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 - Name the account when it matters: "post this on the EU shop account".
 - To change who can use your account, open it and choose an option under **Access**. For **Specific teammates**, search by name or email, select people and save, or ask Waka in a direct chat to add them. For **Whole team**, confirm with **Share with whole team**. You and team admins can change it.
 - An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in a direct chat, ends your access.
-- If more than one account matches and the choice matters, Waka asks which one to use.
+- If several accounts match and the choice matters, Waka asks which to use.
 - Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. With **Team accounts in Slack channels** off, only your unshared private accounts work. Enabled [Slack Connect](channel-slack.md) rooms require that setting and **External** team accounts. Unverified rooms have no access.
 - In Integrations, rename, reconnect or disconnect an account. In chat you can confirm up to 20 renames per service or one disconnection. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
 
@@ -42,16 +42,16 @@ Check the service name in Integrations. Reconnect accounts you manage there or i
 
 Waka may request missing details, such as a project ID. If a permission is missing, choose an authorized account or ask its manager to reconnect it in Integrations. For a custom sign-in app, an admin must enable the permission in the service settings first.
 
-In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. Check who can act with your sign-in before approving.
+In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who would get access. They can see what you can, for example in [SharePoint](sharepoint.md).
 
 ## Limits and boundaries
 
 - In an internal Slack thread, approve the first use of each personal account, even a read. Everyone there can see results. Waka hides the account name unless you need to choose among several. A shared account’s card names its owner. Later actions follow your settings.
-- Personal scheduled tasks recheck access to your accounts and those shared with you. Team tasks cannot use them.
-- In [Teams](channel-teams.md), internal rooms and their scheduled tasks can use team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it.
-- Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
-- Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
-- **Off** blocks a tool. **Ask** always asks. **Auto** allows single actions, including scheduled ones. Batches and first personal use in a Slack thread still ask.
+- Personal automations recheck access to private and shared accounts. Team ones use neither. Event ones posting to a channel only read the event's account.
+- In [Teams](channel-teams.md), internal rooms and their automations can use team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it.
+- If no account of the kind you asked for is available, Waka asks before using a different one.
+- Open **Integrations**, choose an account and open **Tools**. Search, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
+- **Off** blocks a tool. **Ask** always asks. **Auto** allows single actions, including scheduled ones. Batches, first personal use in a Slack thread and [approve-first](approvals.md) actions still ask.
 - In a verified internal chat (private in Teams), ask “Turn off refunds on our team shop account.” Only account managers can approve changes.
 - Removing a member removes their private and shared accounts, and their access to other people's. Deleting the team removes all of its accounts.
 

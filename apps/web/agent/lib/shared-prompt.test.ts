@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeGoal, db, startGoal, tables } from "@waka/db";
-import { dropTestUsers, makeTestMember } from "@waka/db/testing";
+import { changeGoal, db, setGoalPeople, startGoal, tables, webConversationThreadId } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
+import { emptySessionView, foldEvents } from "eve/events";
 import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -13,23 +14,23 @@ import { savePersonalContext } from "../../lib/api/personal-context";
 import proactive from "../instructions/proactive";
 import noReply from "../tools/no_reply";
 import { placeholderEmail } from "./slack-member";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { rememberProactivePost } from "./slack-proactive-cache";
 import { slackWorkspace } from "./slack-room-fixture";
+import { webGoalRoom } from "./web-conversation";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
-const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
-const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
 process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
 
-type Definition = { description?: string; inputSchema?: z.ZodType; content?: string; role?: string };
+type Definition = { description?: string; inputSchema?: object; content?: string; role?: string };
 
 /** Everything the provider reads ahead of the conversation, so everything that has to stay the same to keep its cache. */
-function promptPrefix(ctx: object): Promise<Record<string, unknown>> {
-  return contextStorage.run(new ContextContainer(), () => readPrefix({ ...ctx, view: snapshotOf(emptySessionView()) }));
+function promptPrefix(ctx: object, view = emptySessionView()): Promise<Record<string, unknown>> {
+  return contextStorage.run(new ContextContainer(), () => readPrefix({ ...ctx, view }));
 }
 
 async function readPrefix(ctx: object) {
@@ -43,8 +44,11 @@ async function readPrefix(ctx: object) {
         if (value.role !== "user") prefix[file] = value.content;
         continue;
       }
-      for (const [name, item] of Object.entries(value as Record<string, Definition>)) {
-        prefix[`${file}:${name}`] = [item.description, item.content, item.inputSchema && z.toJSONSchema(item.inputSchema, { unrepresentable: "any", io: "input" })];
+      // A file offers one definition under its own name, or several.
+      const offered = typeof value.description === "string" ? { [file.slice(0, -3)]: value } : value;
+      for (const [name, item] of Object.entries(offered as Record<string, Definition>)) {
+        const schema = item.inputSchema;
+        prefix[`${file}:${name}`] = [item.description, item.content, schema && "_zod" in schema ? z.toJSONSchema(schema as z.ZodType, { unrepresentable: "any", io: "input" }) : schema];
       }
     }
   }
@@ -70,6 +74,7 @@ async function workspace(t: TestContext, profiles?: Record<string, string>) {
     WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team",
     WAKA_FLAG_CLOUD_BROWSER: f.orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
   });
+  await db.update(tables.organization).set({ cloudBrowserEnabled: true }).where(eq(tables.organization.id, f.orgId));
   return f;
 }
 
@@ -117,7 +122,7 @@ test("a conversation keeps the same system prompt and tools with or without a me
   const first = f.makeContext("CROOM");
   const before = await promptPrefix(first);
   const { current } = first.session.auth;
-  const actor = { organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
+  const actor = { app: "slack" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
     teamId: first.channel.metadata.teamId, threadId: "CROOM:123.456" };
   assert.ok(before["goal.ts:goal"]);
   const row = await startGoal(actor, { title: "Orders", instruction: "Check confirmations", plan: ["Check"], capMicros: BigInt(1000) });
@@ -142,4 +147,49 @@ test("a conversation keeps the same system prompt and tools with or without a me
   await rememberProactivePost(connection!.id, "DDM", "1.1", { kind: "heartbeat", text: "Two deals went quiet." });
   assert.match(JSON.stringify(await dynamicEvaluate(proactive)(dm)), /Two deals went quiet/);
   assert.deepEqual(await promptPrefix(dm), chat);
+});
+
+test("private web goal prompt returns unchanged, shared speakers have the same tools and no private delivery shortcuts", async t => {
+  const f = await workspace(t);
+  const userId = await makeTestUser();
+  await makeTestMember(f.orgId, userId);
+  t.after(() => dropTestUsers([userId]));
+  const memberId = `m-${f.orgId}-${userId}`;
+  const threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const actor = { app: "web" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  const first = f.makeContext("CROOM");
+  const initiator = memberAuth("waka-web", f, { webThreadId: threadId });
+  async function prefix(identity: typeof f | { orgId: string; userId: string; memberId: string }) {
+    const room = await webGoalRoom(identity, threadId);
+    const current = memberAuth("waka-web", identity, { webThreadId: threadId,
+      ...(room && { webAudience: room.audience, webGoalOwner: room.owner }), ...(room?.participant && { webParticipant: "true" }) });
+    return promptPrefix({ ...first, session: { ...first.session, auth: { current, initiator } }, channel: { metadata: { threadId } } });
+  }
+  const original = await prefix(f);
+  await setGoalPeople(actor, row.id, [memberId]);
+  const owner = await prefix(f);
+  const colleague = await prefix({ orgId: f.orgId, userId, memberId });
+  assert.deepEqual(Object.keys(colleague), Object.keys(owner));
+  assert.deepEqual(colleague, owner);
+  assert.ok(owner["goal.ts:goal"] && owner["docs.ts:read_doc"] && owner["docs.ts:publish_doc"]);
+  assert.deepEqual(Object.keys(owner).filter(key => /:delete_doc|:manage_doc|:publish_site|:use_browser|:schedule_task|:list_scheduled_tasks|:create_event_trigger|:list_app_triggers|:connector_manage_account/.test(key)), []);
+  await setGoalPeople(actor, row.id, []);
+  assert.deepEqual(await prefix(f), original);
+});
+
+test("a scheduled run keeps the same system prompt and tools after it reports a problem and cancels its task", async t => {
+  const f = await workspace(t);
+  const { ctx, task } = await scheduledToolsContext(f, "web", "personal");
+  const turn = { id: "turn" }, run = { ...ctx, turn };
+  const before = await promptPrefix(run);
+  for (const name of ["no_reply.ts:no_reply", "report_problem.ts:report_problem", "reminders.ts:cancel_scheduled_task"]) assert.ok(before[name], name);
+  const at = new Date().toISOString();
+  const reported = foldEvents(emptySessionView(), ([
+    { type: "call.requested", data: { callId: "1", capability: { kind: "tool", name: "report_problem" }, owner: { turnId: turn.id }, input: { outcome: "partial" } } },
+    { type: "call.settled", data: { callId: "1", outcome: "completed" } },
+  ] as const).map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at, endOfLine: true } })));
+  assert.deepEqual(await promptPrefix(run, reported), before);
+  await db.update(tables.reminder).set({ status: "cancelled", nextRunAt: null }).where(eq(tables.reminder.id, task.id));
+  assert.deepEqual(await promptPrefix(run, reported), before);
 });

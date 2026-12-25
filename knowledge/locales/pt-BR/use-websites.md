@@ -1,13 +1,13 @@
 ---
 id: use-websites
 title: Deixe a Waka usar um site
-summary: Em um piloto, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Quando o site exige, você mesmo entra na sua conta, e a Waka pergunta antes de enviar ou alterar qualquer coisa.
-source: dba33be1e183
+summary: Quando um admin da equipe ativa o recurso, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Você mesmo faz o login, e ela pergunta antes de enviar ou alterar algo.
+source: 488730aa5278
 ---
 
 ## O que faz
 
-Alguns serviços não têm integração com a Waka. Neste piloto, a Waka pode usar o site deles por você em um navegador que roda na nuvem, não no seu computador. Ela abre páginas, pesquisa, segue links, escolhe itens em listas e preenche formulários, e depois conta o que encontrou.
+Alguns serviços não têm integração com a Waka. A Waka pode usar o site deles por você em um navegador que roda na nuvem, não no seu computador. Ela abre páginas, pesquisa, segue links, escolhe itens em listas e preenche formulários, e depois conta o que encontrou.
 
 Se o site exigir que você entre na sua conta, a Waka envia um link para o navegador dela. Você faz o login ali, e a Waka continua a tarefa.
 
@@ -15,7 +15,9 @@ Antes de enviar um formulário, fazer um pedido ou uma reserva, ou alterar qualq
 
 ## Disponibilidade e pré-requisitos
 
-O piloto vem desativado. Quem administra a sua instalação o ativa para as equipes escolhidas. Se a Waka disser que não pode usar um site dessa forma, sua equipe não está no piloto.
+O uso de sites vem desativado. Um administrador da equipe o ativa para todos: em **Configurações → Membros**, abra a aba **Configurações** e ative **Usar sites em um navegador na nuvem**. Administradores também podem pedir à Waka [no chat](change-settings-in-chat.md). Os outros membros veem se está ativado. Se a opção não aparecer, sua instalação não oferece o recurso à sua equipe.
+
+Isso consome mais créditos do que uma integração, porque um site exige mais passos. Não há cobrança separada.
 
 Funciona em conversas individuais e em salas do Slack ou do Teams que só a sua equipe pode ler. Não está disponível em salas com convidados ou pessoas de outras empresas.
 
@@ -38,7 +40,7 @@ Quando o site pede uma senha, um código ou uma prova de que você é humano:
 2. Entre na sua conta no site que aparece ali e escolha **Concluído**. Se não quiser, escolha **Pular**. Você também pode responder no chat. A Waka espera 14 minutos. O texto não enviado em campos de formulário é removido. O texto que você deixa em um editor, como um rascunho de e-mail, permanece, e a Waka pode lê-lo.
 3. A Waka pede sua aprovação antes do primeiro passo em cada site em que você entrou e diz o que pretende fazer ali. Depois disso, só pergunta antes de enviar ou alterar algo.
 
-Para continuar conectado nas próximas tarefas, marque **Continuar conectado a**, com o nome do site, antes de escolher **Concluído** nessa página. A opção só aparece quando você fez o pedido na sua conversa individual com a Waka. Depois disso, a Waka usa esse login somente nas suas conversas privadas e nas tarefas agendadas que você criou e que enviam o resultado só para você. No chat, cada nova tarefa ainda pergunta antes do primeiro passo no site. Para desfazer, peça à Waka nessa conversa ou abra **Perfil**, encontre o site em **Sites conectados** e escolha **Remover**.
+Para continuar conectado nas próximas tarefas, marque **Continuar conectado a**, com o nome do site, antes de escolher **Concluído** nessa página. A opção só aparece quando você fez o pedido na sua conversa individual com a Waka. Depois disso, a Waka usa esse login somente nas suas conversas privadas e nas automações por horário que você criou e que enviam o resultado só para você. No chat, cada nova tarefa ainda pergunta antes do primeiro passo no site. Para desfazer, peça à Waka nessa conversa ou abra **Perfil**, encontre o site em **Sites conectados** e escolha **Remover**.
 
 No chat na web, escolha **Ver o navegador** para acompanhar a Waka. O link aparece abaixo da mensagem enquanto ela usa um site. Nessa página você também pode escolher **Assumir o controle** para usar o site. A Waka espera até você escolher **Concluído**.
 
@@ -51,10 +53,10 @@ No chat na web, escolha **Ver o navegador** para acompanhar a Waka. O link apare
 - Depois do login, a Waka só consegue abrir os sites que você usou no navegador dela. Se precisar de outro, ela pede que você o abra.
 - Chaves de acesso (passkeys) e chaves de segurança não funcionam no navegador da Waka. Use uma senha ou um código.
 - Algumas instalações não conseguem mostrar o navegador da Waka. Nesse caso, a Waka avisa que o site exige login e para.
-- Tarefas agendadas podem ler sites. Em um site em que você continua conectado, a sua própria tarefa pode abrir páginas e seguir links. Tarefas agendadas não podem fazer login, enviar nem alterar nada, porque não há ninguém presente.
+- Automações podem ler sites. Em um site em que você continua conectado, a sua própria automação por horário pode abrir páginas e seguir links. Automações não podem fazer login, enviar nem alterar nada, porque não há ninguém presente.
 - A Waka não baixa arquivos de um site nem envia arquivos para ele.
 - Alguns sites bloqueiam navegadores automatizados.
-- Usar um site exige mais passos do que uma integração, por isso consome mais créditos.
+- Quando um administrador desativa o recurso, a Waka para de usar sites, inclusive em uma tarefa em andamento. Os sites em que você continua conectado são mantidos, mas não usados. Você ainda pode vê-los e removê-los, e eles são apagados depois de 30 dias sem uso.
 
 ## Equívocos comuns
 

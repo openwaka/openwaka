@@ -9,7 +9,8 @@ const LOCALES = ["en", "zh", "pt-BR", "de"];
 // Same list as PLAYBOOK_CATEGORIES in lib/skill-categories.ts (lib/skill-solutions.test.ts checks they match).
 export const CATEGORIES = ["leads", "seo", "ads-social", "commerce"];
 const SETUPS = ["aisa", "ready"];
-const AUDIENCES = ["agencies", "ecommerce", "small-business"];
+// Same list as SOLUTION_PAGES in lib/landing-path.ts (lib/skill-solutions.test.ts checks they match).
+export const AUDIENCES = ["agencies", "ecommerce", "tech"];
 const RESERVED_SOLUTION_SLUGS = new Set(AUDIENCES);
 const FRONTMATTER_FIELDS = ["category", "setup", "featured", "order", "audiences"];
 const REQUIRED_LOCALE_FIELDS = ["title", "tagline", "blurb", "deliverable"];

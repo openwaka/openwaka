@@ -1,34 +1,64 @@
 /** Set in the browser while its last page load showed Goals in the menu. Names no person or team. */
 export const GOALS_NAV_COOKIE = "waka_goals";
 
+/** The page of a goal for a link outside the console. It names the team, because the reader may have another one open. */
+export const goalLinkPath = (organizationId: string, id: string) => `/goals/${id}?org=${organizationId}`;
+
 export type GoalState = "active" | "waiting" | "paused" | "done" | "stopped";
 
 export type GoalSummary = {
   id: string;
+  app: "web" | "slack";
+  mine: boolean;
+  access: "owner" | "participant" | "team";
+  /** The owner left the team, so this admin may take the goal over. */
+  takeOver?: "left" | "returned";
+  people?: { memberId: string; name: string }[];
+  owner: { name: string };
+  visibility: "personal" | "org";
+  waitingSince: string | null;
+  /** What the goal waits for: a question, or the first line of a card that asks for approval. Left out for whoever sees only the overview of a goal in Slack. */
+  waitingFor?: string | null;
+  /** The goal waits on a card, not a question. */
+  approval?: true;
+  steps: { done: number; total: number };
   title: string;
   state: GoalState;
   progress: string | null;
   nextCheckAt: string | null;
   /** When a done or stopped goal ended. */
   endedAt: string | null;
-  direct: boolean;
-  /** Null when Slack did not name the channel. */
-  channelName: string | null;
 };
+
+/** Credits are left out while billing is off. */
+export type TeamGoal = GoalSummary & { creditsUsed?: number };
+/** One person's unfinished goals whose titles the admin may not see. They are only counted. */
+export type PrivateGoals = { name: string; open: number; waitingLong: number; creditsUsed?: number };
+export type TeamGoals = { goals: TeamGoal[]; private: PrivateGoals[] };
+
+const DAY = 24 * 60 * 60_000;
+/** Whether it has waited for more than a day. */
+export const waitsLong = ({ state, waitingSince }: Pick<GoalSummary, "state" | "waitingSince">, now = Date.now()) =>
+  state === "waiting" && !!waitingSince && now - Date.parse(waitingSince) > DAY;
 
 /** What continues the goal before its next check: a reply in one email or Slack thread, a new Slack message, or another event from `name`. */
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
-  doneWhen: string;
-  waitingFor: string | null;
+  /** For a web goal. The owner's is a short ID, everyone else's the full address. */
+  conversation?: string;
+  doneWhen?: string;
   plan: { step: string; done: boolean }[];
   /** Newest first. */
-  log: { at: string; text: string }[];
+  log?: { at: string; text: string }[];
   result: string | null;
-  watches: GoalWatch[];
-  /** The goal's thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
-  slackUrl: string | null;
+  watches?: GoalWatch[];
+  /** The goal this one was taken over from. Only for someone who can open that conversation now. */
+  earlier?: string;
+  /** Who the owner offered the goal to. Only those two get it. */
+  offer?: { name: string };
+  /** For a goal in Slack: its thread, or Waka in Slack when the thread's link is unavailable. Null without Slack. */
+  slackUrl?: string | null;
   /** Whole credits. Left out while billing is off: no cap applies then. */
   credits?: { used: number; cap: number };
 };

@@ -31,10 +31,10 @@ const labels = {
 function scheduledCard(locale: Locale, title: string, { steps, progress }: Progress) {
   const [yes, no] = labels[locale];
   const [fallback, question] = ({
-    en: [`Steps completed: ${steps}. The final result is still pending.`, "This task reached the time limit for one run. Continue? If you stop here or don't answer within 24 hours, I'll send what's done."],
+    en: [`Steps completed: ${steps}. The final result is still pending.`, "This automation reached the time limit for one run. Continue? If you stop here or don't answer within 24 hours, I'll send what's done."],
     zh: [`已完成 ${steps} 步，最终结果还没整理完。`, "这个任务到了单次运行的时间上限，要继续吗？选「到此为止」或 24 小时内没回复，我就先交付已完成的部分。"],
-    "pt-BR": [`Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "Esta tarefa chegou ao limite de tempo de uma execução. Continuar? Se você parar aqui ou não responder em 24 horas, enviarei o que já está pronto."],
-    de: [`Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Diese Aufgabe hat das Zeitlimit für einen Durchlauf erreicht. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
+    "pt-BR": [`Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "Esta automação chegou ao limite de tempo de uma execução. Continuar? Se você parar aqui ou não responder em 24 horas, enviarei o que já está pronto."],
+    de: [`Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Diese Automatisierung hat das Zeitlimit für einen Durchlauf erreicht. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
   } as const)[locale];
   const plain = (value: string) => value.replace(/\s+/g, " ").replaceAll("<!--", "< !--").trim();
   return {
@@ -110,7 +110,7 @@ export async function waitForScheduledBudget(route: Route) {
 }
 
 export async function answerScheduledBudget(id: string, choice: string, sender: {
-  channel: string; orgId: string; memberId: string; userId: string;
+  channel: string; orgId: string; memberId: string; userId: string; threadId?: string;
 }) {
   if (choice !== "continue" && choice !== "stop-here") return;
   const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: prefix, cacheKey: id } });
@@ -118,7 +118,7 @@ export async function answerScheduledBudget(id: string, choice: string, sender: 
   const route: Pending = JSON.parse(row.value);
   const { auth } = route;
   if (route.creatorId !== sender.userId || auth.authenticator !== sender.channel || auth.attributes.orgId !== sender.orgId ||
-      auth.attributes.scheduledRecipientMemberId !== sender.memberId) return;
+      auth.attributes.scheduledRecipientMemberId !== sender.memberId || (sender.threadId && auth.attributes.threadId !== sender.threadId)) return;
   const person = await creator(auth).catch(() => undefined);
   if (person && person.userId !== sender.userId) return;
   return resume(route, !person ? "unavailable" : choice === "continue" ? "continue" : "stop");
@@ -131,6 +131,22 @@ function typedChoice(text: string | null | undefined) {
   return index === undefined ? undefined : index === 0 ? "continue" : "stop-here";
 }
 
+async function openCards({ channel, orgId, userId }: { channel: string; orgId: string; userId: string }, threadId?: string) {
+  const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
+    sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
+  return rows.filter(row => {
+    const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
+    return authenticator === channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId);
+  });
+}
+
+/** Whether this person has an open card in the thread or, without one, anywhere in the app, also one of a run in its own session. */
+export async function hasOpenCard(auth: SessionAuthContext | null, threadId?: string) {
+  const { orgId, userId } = auth?.attributes ?? {};
+  return !!auth && typeof orgId === "string" && typeof userId === "string" &&
+    (await openCards({ channel: auth.authenticator, orgId, userId }, threadId)).length > 0;
+}
+
 /**
  * Eve holds every message in a session that waits for an answer, so an open card would silence the creator's chat for a day.
  * A typed label answers the card and returns its receipt. Any other message returns null and ends the wait: the run hands
@@ -141,13 +157,10 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
   const { orgId, userId, memberId } = auth?.attributes ?? {};
   if (!auth || typeof orgId !== "string" || typeof userId !== "string" || typeof memberId !== "string") return;
   try {
-    const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
-      sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
     const sender = { channel: auth.authenticator, orgId, userId, memberId };
-    const card = rows.find(row => {
-      const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
-      return authenticator === sender.channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId) &&
-        attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
+    const card = (await openCards(sender, threadId)).find(row => {
+      const { attributes } = (JSON.parse(row.value) as Pending).auth;
+      return attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
     });
     if (!card) return;
     const choice = typedChoice(text);
@@ -158,10 +171,11 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
   }
 }
 
-/** Web, WhatsApp and Telegram key private sessions by member. Only their incoming messages
- * can join a run. A message that stopped a paused run must wait for its handoff instead. */
+/** Web, WhatsApp and Telegram key private sessions by member, so only their own messages can join a run. The web channel
+ * overrides this in a goal with colleagues. A message that stopped a paused run must wait for its handoff instead. */
 export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null) {
-  const answer = await messageScheduledBudget(auth, text);
+  const thread = auth?.attributes.webThreadId;
+  const answer = await messageScheduledBudget(auth, text, typeof thread === "string" ? thread : undefined);
   return { answer, turnPolicy: answer === null ? "steer" as const : { mode: "steer", principal: "retain" } as const };
 }
 

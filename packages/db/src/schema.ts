@@ -47,6 +47,25 @@ export const chat = pgTable("chat", {
   uniqueIndex("chat_organizationId_platform_channelId_threadRootId_key").on(table.organizationId, table.platform, table.channelId, table.threadRootId),
 ]);
 
+// A conversation can admit specific members independently of team-wide summary visibility.
+// The chat key fixes the tenant for member lookups. Writers check membership in that team
+// because Better Auth has no unique (id, organizationId) pair on member.
+export const chatParticipant = pgTable("chat_participant", {
+  chatId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  addedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.chatId, table.memberId] }),
+  foreignKey({
+    columns: [table.chatId, table.organizationId],
+    foreignColumns: [chat.id, chat.organizationId],
+    name: "chat_participant_chat_fkey",
+  }).onDelete("cascade"),
+  index("chat_participant_organizationId_memberId_idx").on(table.organizationId, table.memberId),
+]);
+
 export const chatStateCache = pgTable("chat_state_cache", {
   keyPrefix: text("key_prefix").notNull(),
   cacheKey: text("cache_key").notNull(),
@@ -459,6 +478,9 @@ export const organization = pgTable("organization", {
   timeZone: text(),
   // Lets Waka answer factual Slack questions aimed at an out-of-office teammate. Admins turn it on.
   coverOutOfOffice: boolean().default(false).notNull(),
+  // Lets Waka use websites in the cloud browser. Admins turn it on, and it has an effect only where the operator's
+  // WAKA_FLAG_CLOUD_BROWSER offers the browser to the team.
+  cloudBrowserEnabled: boolean().default(false).notNull(),
   // Latest message a person sent, on any channel. The two system routines share it, so it lives here instead of on
   // each of their rows. message.createdAt cannot replace it: Slack messages Waka only hears are never stored.
   lastHumanActivityAt: timestamp({ precision: 3 }),
@@ -716,7 +738,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
 ]);
 
 // Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
-// one-time starter credit grant across user and organization deletion, without storing plaintext identifiers.
+// one-time starter credit grant, and of the workspaces and chat accounts that unlocked a stage of it, across user and
+// organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {
   identityHash: text("identity_hash").primaryKey(),
 });

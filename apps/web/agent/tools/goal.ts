@@ -77,6 +77,17 @@ async function selectedAccount(actor: GoalActor, id: string) {
   return account;
 }
 
+/** Whether people besides the owner can read an approval card of this goal: in a Slack channel, a Teams group chat or channel, or a shared goal. */
+async function cardIsShared(actor: GoalActor) {
+  if (actor.app === "slack") return !actor.threadId.startsWith("D");
+  return Boolean(goalRoom(actor.postTo) ?? await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId));
+}
+
+/** An account as a card names it. An email in the name of a personal account keeps only its first letter and domain where others can read it. */
+function accountLine({ provider, scope, label }: { provider: string; scope: string; label: string }, shared: boolean) {
+  return provider + " · " + (shared && scope === "personal" ? label.replace(/([^\s@()<>"',;:])[^\s@()<>"',;:]*@(?=[^\s@]+\.[^\s@])/gu, "$1***@") : label);
+}
+
 async function review(actor: GoalActor, raw: unknown) {
   const input = parseToolInput(actionSchema, raw);
   if (inMainChat(actor) && input.action !== "start") return null;
@@ -98,7 +109,7 @@ async function review(actor: GoalActor, raw: unknown) {
     const account = await selectedAccount(actor, input.connectionId);
     const grant = connectorFingerprint(null, account);
     const locale = await goalCardLocale(actor.userId, existing.title);
-    const prompt = [addAccount[locale], ...await channelNotice(actor, locale, existing.board?.postTo), existing.title, account.provider + " · " + account.label].join("\n");
+    const prompt = [addAccount[locale], ...await channelNotice(actor, locale, existing.board?.postTo), existing.title, accountLine(account, await cardIsShared(actor))].join("\n");
     return { actor, prompt, grant, pin: JSON.stringify([actor, existing.id, grant, prompt]) };
   }
   if (actor.wakeId) throw new Error("Only a person can authorize a goal or cap.");
@@ -117,10 +128,11 @@ async function review(actor: GoalActor, raw: unknown) {
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
       actor.app === "web" ? goalAccountsNotice[locale] : notice, ...await channelNotice(actor, locale));
     if (input.visibility === "org") lines.push(goalSharedNotice[locale]);
+    const shared = input.visibility === "org" || await cardIsShared(actor);
     for (const id of input.connectionIds ?? []) {
       const account = await selectedAccount(actor, id);
       grants.push(connectorFingerprint(null, account));
-      lines.push(account.provider + " · " + account.label);
+      lines.push(accountLine(account, shared));
     }
   }
   const prompt = lines.join("\n");

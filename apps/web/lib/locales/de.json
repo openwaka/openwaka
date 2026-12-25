@@ -1525,6 +1525,8 @@
   "skillsUseInWhatsapp": "In WhatsApp nutzen",
   "skillsUseInTelegram": "In Telegram nutzen",
   "skillsUseInSlack": "In Slack nutzen",
+  "skillsSlackPaste": "Fügen Sie den Text in Ihre Direktnachricht mit Waka ein und senden Sie ihn.",
+  "skillsCopyOpenSlack": "Kopieren und Slack öffnen",
   "skillsOpenTeamVersion": "Team-Version öffnen",
   "skillsLearnMore": "Mehr erfahren",
   "skillsDetailsFiles": "Details & Dateien",

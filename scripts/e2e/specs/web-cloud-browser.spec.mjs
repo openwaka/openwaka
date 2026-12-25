@@ -317,6 +317,12 @@ test("web chat: the person signs in on the browser's page and stays signed in un
       await input.press("Enter");
     };
 
+    // The first visit compiles the browser's page, which can take most of the 30 seconds that Waka waits for the person here.
+    const warmUp = await t.page(person);
+    await warmUp.goto(`${web.url}/browser/${crypto.randomUUID()}`);
+    await warmUp.getByText("This browser is closed").waitFor({ timeout: 90_000 });
+    await warmUp.close();
+
     await say("#e2e signin");
     await page.getByText(REASON).waitFor({ timeout: 40_000 });
     const address = await page.getByRole("link", { name: "Open the browser" }).last().getAttribute("href");

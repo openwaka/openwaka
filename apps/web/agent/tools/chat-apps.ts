@@ -6,9 +6,11 @@ import { readOwnImessageBinding } from "../../lib/api/imessage-binding";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { canLinkChat, isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { slackLoginEnabled } from "../../lib/auth/slack";
 import { slackConfigured } from "../../lib/chat-apps";
 import { type ChatAppChannel } from "../../lib/connect-link";
-import { withOrg } from "../../lib/org-link";
+import { consoleUrl } from "../../lib/org-link";
+import { slackOpenUrl } from "../../lib/slack-connection";
 import { telegramBotToken, telegramBotUsername } from "../../lib/telegram-bot";
 import { chatAppAuthKey, chatAppDisplayName, chatAppSignIn, finishedChatAppSignIn } from "../lib/chat-app-sign-in";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
@@ -22,13 +24,20 @@ const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
 // One-to-one chats only, checked below: the Telegram link does not ask who opens it.
 const CHAT_APP_CONNECT_AUTHENTICATORS = new Set(["waka-web", "waka-slack", "waka-telegram", "waka-whatsapp"]);
 
-function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null): string | null {
-  if (!connection) return null;
-  const app = connection.appId.trim();
-  const team = connection.slackTeamId.trim();
-  if (!app || !team) return null;
-  return `https://slack.com/app_redirect?${new URLSearchParams({ app, team })}`;
+/** The dialog that links the app. A person who is not signed in passes through sign-in first and then lands on it. */
+const linkUrl = (app: string, orgId: string, env: NodeJS.ProcessEnv) => consoleUrl(`/channels?connect=${app}`, orgId, env);
+
+/** Somebody Waka knows only from Slack has no web sign-in yet, which the link in WhatsApp or Telegram needs. */
+function webAccountRequired<Channel extends "whatsapp" | "telegram">(channel: Channel, orgId: string, env: NodeJS.ProcessEnv) {
+  const name = chatAppDisplayName(channel);
+  return {
+    ok: false as const, status: "requires_web_account" as const, channel, openUrl: linkUrl(channel, orgId, env),
+    message: `Give the requester this link. They sign in to Waka on the web ${slackLoginEnabled(env) ? "with Slack" : "with the email address of their Slack profile"}, then link ${name} in the window that opens. It can take more than one step, so do not promise a single click.`,
+  };
 }
+
+const verifyEmail = (name: string) =>
+  `The requester must verify their Waka email before linking ${name}. They sign in with an email code if available, or ask the operator to enable email codes.`;
 
 export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = process.env) {
   const channelSchema = canConnectSlack
@@ -64,12 +73,11 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
     if (!member) throw new Error("A current workspace member is required.");
 
     if (channel === "imessage") {
-      const origin = appBaseURL(env);
-      if (!imessage || !origin) return { ok: false, status: "not_configured", channel };
-      if (!canLinkChat(member.user)) return { ok: false, status: "email_verification_required", channel };
+      if (!imessage || !appBaseURL(env)) return { ok: false, status: "not_configured", channel };
+      if (!canLinkChat(member.user)) return { ok: false, status: "email_verification_required", channel, message: verifyEmail("iMessage") };
       const binding = await readOwnImessageBinding({ organizationId: orgId, userId }, imessage);
       if (binding?.linked) return { ok: true, status: "already_connected", channel, openUrl: binding.openUrl };
-      return { ok: true, status: "link_required", channel, openUrl: new URL(withOrg("/channels?connect=imessage", orgId), origin).href,
+      return { ok: true, status: "link_required", channel, openUrl: linkUrl("imessage", orgId, env),
         note: "Give this private link to the requester. They send the code in Messages and confirm there." };
     }
     const locale = chatLocale ?? await memberLocale(userId);
@@ -81,19 +89,14 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
         return { ok: false as const, status: "not_configured" as const, channel: "whatsapp" as const };
       }
       if (isTeamPlaceholderEmail(member.user.email)) {
-        return {
-          ok: false as const,
-          status: "requires_web_account" as const,
-          channel: "whatsapp" as const,
-          message: "Ask the user to sign in to the Waka web console with the verified email matching their chat profile and join this team before linking WhatsApp.",
-        };
+        return webAccountRequired("whatsapp", orgId, env);
       }
       if (!canLinkChat(member.user)) {
         return {
           ok: false as const,
           status: "email_verification_required" as const,
           channel: "whatsapp" as const,
-          message: "Ask the user to verify their Waka email before linking WhatsApp.",
+          message: verifyEmail("WhatsApp"),
         };
       }
       const openUrlFor = (aiChatAvailable: boolean | null) => (aiChatAvailable !== false ? `https://wa.me/${displayNumber}` : null);
@@ -128,12 +131,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
         return { ok: false as const, status: "not_configured" as const, channel: "telegram" as const };
       }
       if (isTeamPlaceholderEmail(member.user.email)) {
-        return {
-          ok: false as const,
-          status: "requires_web_account" as const,
-          channel: "telegram" as const,
-          message: "Ask the user to sign in to the Waka web console with the verified email matching their chat profile and join this team before linking Telegram.",
-        };
+        return webAccountRequired("telegram", orgId, env);
       }
       const openUrl = async () => {
         const username = await telegramBotUsername().catch(() => null);
@@ -153,7 +151,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
           ok: false as const,
           status: "email_verification_required" as const,
           channel: "telegram" as const,
-          message: "Verify your Waka email before linking Telegram. Sign in with an email code if available, or ask the operator to enable email codes.",
+          message: verifyEmail("Telegram"),
         };
       }
       const target = { orgId, userId, memberId, channel: "telegram" as const, locale, callId: ctx.callId };

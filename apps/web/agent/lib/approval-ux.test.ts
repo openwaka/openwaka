@@ -608,15 +608,38 @@ describe("approval-ux channel card rendering", () => {
     const parts = { controls: { text: "Approve", blocks: [
       { type: "container", child_blocks: [{ type: "rich_text" }, { type: "actions", elements: [] }] },
     ] } };
-    for (const status of ["open", "settled"]) {
+    for (const [status, name] of [["open", "send_slack_dm"], ["settled", "send_slack_dm"], ["open", "post_to_slack_channel"], ["settled", "post_to_slack_channel"]]) {
       const { controls } = localizeSlackApprovalCard({ interaction: {
-        status, call: { name: "send_slack_dm" }, request: { kind: "approval", prompt },
+        status, call: { name }, request: { kind: "approval", prompt },
       } }, parts);
       const blocks = JSON.stringify(controls.blocks);
       assert.match(blocks, /"type":"mrkdwn"/);
       assert.ok(blocks.includes("Recipient: Alice (@alex)") && blocks.includes("_From Kim via Waka_"));
       assert.ok(blocks.includes("*Weekly sales*") && blocks.includes("• <https://example.test/sales|Report>"));
       assert.doesNotMatch(blocks, /\*\*|<!here>|<@U123456789>|<@alex>/);
+    }
+  });
+
+  it("names a private channel on the card for a post, before and after the answer", () => {
+    for (const [title, line] of [
+      ["Review this request", "Post this in <#C0123456789>?"], ["请核对这项操作", "把这条消息发到 <#C0123456789> 吗？"],
+      ["Confira esta solicitação", "Publicar esta mensagem em <#C0123456789>?"], ["Anfrage prüfen", "Diesen Beitrag in <#C0123456789> veröffentlichen?"],
+    ]) {
+      const prompt = `${line}\nAsk an admin (<@U123456789>, <#C9876543210>).\n\n**Digest** <!here>`;
+      const parts = { controls: { text: prompt, blocks: [
+        { type: "container", title: { type: "plain_text", text: prompt }, child_blocks: [{ type: "rich_text" }, { type: "actions", elements: [] }] },
+      ] } };
+      const card = (status: string) => localizeSlackApprovalCard({ interaction: {
+        status, call: { name: "post_to_slack_channel" }, request: { kind: "approval", prompt },
+      } }, parts, inferApprovalLocale(prompt)).controls.blocks;
+      const [open] = card("open") as { title: { text: string }; child_blocks: { text: { type: string; text: string } }[] }[];
+      const [settled] = card("settled") as { text: { type: string; text: string } }[];
+      assert.equal(open!.title.text, title);
+      for (const { type, text } of [open!.child_blocks[0]!.text, settled!.text]) {
+        assert.equal(type, "mrkdwn");
+        assert.equal(text.split("\n")[0], line);
+        assert.ok(text.includes("(&lt;@U123456789&gt;, &lt;#C9876543210&gt;)") && !text.includes("<!here>"), text);
+      }
     }
   });
 

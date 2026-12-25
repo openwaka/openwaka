@@ -64,13 +64,13 @@ const facts = (item: Pending, locale: Locale) => ({
   files: item.content.files.filter(file => file.path !== "SKILL.md"),
 });
 
-const plain = (text: string, max = 3_000) => ({ type: "plain_text", text: cut(text, max - 1).text, emoji: false });
-const section = (text: string): Block => ({ type: "section", text: plain(text) });
+export const plain = (text: string, max = 3_000) => ({ type: "plain_text", text: cut(text, max - 1).text, emoji: false });
+export const section = (text: string): Block => ({ type: "section", text: plain(text) });
 const verbatim = (text: string): Block[] => (text.match(/[\s\S]{1,2900}/gu) ?? []).map(part => ({
   type: "rich_text", elements: [{ type: "rich_text_preformatted", elements: [{ type: "text", text: part }] }],
 }));
 
-const slackMessage = (text: string, blocks: Block[]) => ({ text, mrkdwn: false, unfurl_links: false, unfurl_media: false, blocks });
+export const slackMessage = (text: string, blocks: Block[]) => ({ text, mrkdwn: false, unfurl_links: false, unfurl_media: false, blocks });
 
 export function slackSkillCard(item: Pending, organizationId: string, locale: Locale, notice?: string) {
   const { copy, replaced, personal, files } = facts(item, locale);
@@ -152,10 +152,10 @@ export function slackFileView(item: Pending, organizationId: string, path: strin
 
 type Style = { weight?: "Bolder"; size?: "Medium"; fontType?: "Monospace" };
 // TextRun is literal. A TextBlock would render links and formatting from the draft.
-const run = (text: string, style: Style = {}): Block => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text: text || "\u00a0", ...style }] });
+export const run = (text: string, style: Style = {}): Block => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text: text || "\u00a0", ...style }] });
 const fact = (label: string, text: string): Block => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text: label + ": ", weight: "Bolder" }, { type: "TextRun", text }] });
 
-const teamsMessage = (body: Block[], actions: Block[] = []) => ({
+export const teamsMessage = (body: Block[], actions: Block[] = []) => ({
   type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: { type: "AdaptiveCard", version: "1.5", body, actions } }],
 });
 

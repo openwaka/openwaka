@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Automatisierungen nach Zeitplan und Nachfassen
 summary: Automatisierungen startet Waka von selbst. Erinnerungen oder regelmäßige Berichte planen, das Ziel der Ergebnisse wählen und Automatisierungen pausieren, fortsetzen oder abbrechen.
-source: e550db971e5c
+source: e908897c3f3d
 ---
 
 ## Überblick
@@ -34,7 +34,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - E-Mail: Wenn E-Mail auf der Installation eingerichtet ist, schickt Ihnen eine Automatisierung, die in den Web-Chat liefert, zusätzlich den Anfang jedes neuen Ergebnisses und einen Hinweis, wenn ein Lauf fehlschlägt. Siehe [E-Mails von Waka](email-notifications.md).
 - Reagiert eine Woche lang niemand auf eine wiederkehrende Automatisierung, fragt Waka die Person, die sie erstellt hat, eventuell privat, ob sie bleiben soll. Ohne Antwort innerhalb von 7 Tagen läuft sie einmal pro Woche, und jedes Ergebnis weist darauf hin. Eine Antwort, ein Emoji in Slack, das Öffnen eines verlinkten Docs, „Jetzt ausführen“, eine Änderung oder „Beibehalten“ stellt den Zeitplan wieder her. Waka pausiert sie nie von selbst. WhatsApp sowie Gruppen und Kanäle in Teams sind ausgenommen.
 - Klicken Sie auf „Jetzt ausführen“ oder bitten Sie im Chat darum und bestätigen Sie. Wenn Sie das innerhalb einer Minute wiederholen, zeigt Waka möglicherweise denselben Lauf und sein Ergebnis. Warten Sie eine Minute, bevor Sie es erneut versuchen. Der Tab „Läufe“ aktualisiert einen ausgewählten laufenden Vorgang bis zu zwei Minuten lang. Die Automatisierung muss noch aktiv sein und Sie müssen sie weiterhin verwalten dürfen.
-- Falls Waka ein Ergebnis nicht zustellen konnte, beheben Sie das Problem und wählen Sie im Lauf „Erneut senden“. Sie können auch im Chat darum bitten und bestätigen. Nur das gespeicherte Ergebnis geht an das aktuelle Ziel der Automatisierung. Die Automatisierung läuft nicht erneut und es fallen keine weiteren Credits an. Bei unklarer Zustellung prüfen Sie den Chat. Waka sendet dann nicht erneut.
+- Falls Waka ein Ergebnis nicht zustellen konnte (in Slack [nennt eine DM den Grund](slack-notices.md)), beheben Sie das Problem und wählen Sie im Lauf „Erneut senden“. Sie können auch im Chat darum bitten und bestätigen. Nur das gespeicherte Ergebnis geht an das aktuelle Ziel der Automatisierung. Die Automatisierung läuft nicht erneut und es fallen keine weiteren Credits an. Bei unklarer Zustellung prüfen Sie den Chat. Waka sendet dann nicht erneut.
 - Am Limit (meist 25 Minuten) kann nur die Person, die die Automatisierung erstellt hat, [den Lauf fortsetzen](approvals.md). Der Verlauf zeigt die Wartezeit an. Der nächste Lauf startet planmäßig.
 - Schlägt die Zustellung in Telegram fehl, öffnen Sie im Verlauf die Chat-Apps. Verknüpfen Sie Ihr Konto bei Bedarf erneut. Fehlt der Bot, bitten Sie einen Admin um die Einrichtung.
 - Stoppt ein Lauf oder bleibt etwas unerledigt, enthält die Nachricht einen Link zu diesem Lauf. Fehlt eine Freigabe, steht das ebenfalls dort.

@@ -17,6 +17,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
+import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
@@ -64,6 +65,8 @@ import {
   withAsides,
   withoutNarration,
   conversationEnd,
+  docAccessMessage,
+  isPostedCard,
   loadContinuedRun,
   promptInteraction,
   skillReviewId,
@@ -470,8 +473,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
-  // A skill that waits for this admin needs the room.
-  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
+  // A skill or a request that waits for this person needs the room.
+  const starters = place || hasUserTurn || !skillsData || visibleItems.some((item) => isPostedCard(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -495,9 +498,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     input.current?.focus();
   }, [orgId, main]);
 
-  // A conversation with nothing but skills waiting for this admin asks Waka to introduce itself; the server answers this at most once per conversation.
+  // A conversation with nothing but cards that Waka posted by itself asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = main && initialMessages.every((message) => skillReviewId(textOf(message)));
+  const empty = main && initialMessages.every((message) => isPostedCard(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(
@@ -1203,12 +1206,14 @@ function AssistantText({
   onSelectOption: (option: ChatPromptOption) => void;
 }) {
   const submission = skillReviewId(text);
+  const access = docAccessMessage(text);
+  const card = submission || access?.request;
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
   const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
     // The rest of the message is the link that stands in for the card in places without it.
-    : submission ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
-    : withoutPromptAnswers(text);
+    : card ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
+    : withoutPromptAnswers(access?.body ?? text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -1226,6 +1231,7 @@ function AssistantText({
         <MessageResponse animated caret="block" isAnimating={isAnimating}>{prose}</MessageResponse>
       ) : null}
       {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
+      {access?.request ? <DocAccessCard request={access.request} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {resolvedPrompt?.prompt.goal ? (
         <GoalPlanCard surface={surface} plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
@@ -1254,7 +1260,7 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
-      {prose && !isAnimating && !signIn && !resolvedPrompt && !submission ? <ChatCopyReply text={prose} /> : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt && !card ? <ChatCopyReply text={prose} /> : null}
     </div>
   );
 }

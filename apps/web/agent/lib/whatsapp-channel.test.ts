@@ -1,5 +1,5 @@
-import { db, deleteOrganizationDatabaseRecords, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
-import { eq, inArray } from "drizzle-orm";
+import { db, deleteOrganizationDatabaseRecords, refusedResultOf, requireRow, scheduledTriggerParts, startWhatsappBinding, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -23,8 +23,12 @@ const appSecret = "test-app-secret";
 const organizationId = randomUUID();
 const userIds: string[] = [];
 // What the channel posts to the Graph API stand-in, and the messages it hands to Eve.
-const posted: { to?: string; type?: string; text?: { body: string } }[] = [];
-const turns: { address: string; key?: string; turnPolicy?: unknown }[] = [];
+const posted: {
+  to?: string; type?: string; text?: { body: string };
+  interactive?: { body: { text: string }; action: { buttons: { reply: { id: string; title: string } }[] } };
+}[] = [];
+const turns: { address: string; message: unknown; key?: string; turnPolicy?: unknown }[] = [];
+let failTurn = false;
 let rejectNext = 0, rejectCode = 100;
 const graph = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
@@ -61,6 +65,9 @@ before(async () => {
     WHATSAPP_VERIFY_TOKEN: "test-verify-token",
     WHATSAPP_SCHEDULED_TEMPLATE: "scheduled_task_ready",
     WHATSAPP_AI_REGION_RESTRICTION: "false",
+    BETTER_AUTH_URL: "https://waka.example",
+    CHANNEL_SECRET_KEY: "whatsapp-channel-tests-only",
+    OOMOL_PROJECT_API_KEY: "",
     WHATSAPP_API_URL: `http://127.0.0.1:${(graph.address() as AddressInfo).port}`,
   });
   await db.insert(tables.organization).values({ id: organizationId, name: "Shop", slug: organizationId });
@@ -137,8 +144,9 @@ async function deliver(request: Request, expectedStatus = 200) {
   const work: Promise<unknown>[] = [];
   const response = await route.handler(request, {
     from: (address: string) => ({
-      send: async (_message: unknown, options: { idempotencyKey?: string; turnPolicy?: unknown }) => {
-        turns.push({ address, key: options.idempotencyKey, turnPolicy: options.turnPolicy });
+      send: async (message: unknown, options: { idempotencyKey?: string; turnPolicy?: unknown }) => {
+        if (failTurn) throw new Error("Eve is unavailable");
+        turns.push({ address, message, key: options.idempotencyKey, turnPolicy: options.turnPolicy });
       },
     }),
     waitUntil: (task: Promise<unknown>) => {
@@ -310,6 +318,108 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
   assert.equal(turns.at(-1)?.turnPolicy, "steer");
 });
 
+/** Someone who writes `question` before linking, then `more`, then links with a code. `offer` is the last message Waka sent them. */
+async function askThenLink(question: string, ...more: string[]) {
+  const waUserId = `3519${randomInt(10_000_000, 100_000_000)}`;
+  const userId = randomUUID(), memberId = randomUUID();
+  userIds.push(userId);
+  await db.insert(tables.user).values({ id: userId, name: "Ana", email: `${userId}@example.test`, emailVerified: true });
+  await db.insert(tables.member).values({ id: memberId, organizationId, userId, role: "member" });
+  const member = { userId, memberId, waUserId, threadId: whatsappThreadId(phoneNumberId, waUserId) };
+  for (const said of [question, ...more]) await deliver(webhook(inbound(member, text(said))));
+  assert.match(posted.at(-1)!.text!.body, /link your WhatsApp/);
+  await deliver(webhook(inbound(member, text((await startWhatsappBinding(memberId)).code))));
+  assert.deepEqual(turnsOf(member), []);
+  const lastText = () => posted.findLast((body) => body.to === waUserId && body.type === "text")!.text!.body;
+  const press = (index: number, buttons = offer?.action.buttons) => {
+    const message = { ...inbound(member, text("")), type: "interactive", interactive: { type: "button_reply", button_reply: buttons![index]!.reply } };
+    return deliver(signedWebhook({ contacts: [{ wa_id: waUserId, profile: { name: "Ana" } }], messages: [message] }));
+  };
+  const offer = posted.at(-1)!.interactive;
+  return { member, offer, press, lastText, texts: () => turns.filter((turn) => turn.address === JSON.stringify([member.threadId, memberId])).map((turn) => turn.message) };
+}
+
+const used = "That question was already answered or is no longer saved. If you still need it, please send it again.";
+
+test("a question asked before linking runs once when its button is pressed", async () => {
+  const { member, offer, press, lastText, texts } = await askThenLink("Which orders to Lisbon are late?");
+  assert.equal(offer?.body.text, 'Linked to Shop. You wrote: "Which orders to Lisbon are late?". Shall I go on with it now?');
+  assert.deepEqual(offer.action.buttons.map(({ reply }) => reply.title), ["Do it now", "Not now"]);
+  // No readable copy anywhere, and no copy at all of what someone wrote before linking.
+  const { rows: copies } = await db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache WHERE value LIKE '%Lisbon%'
+    UNION ALL SELECT value FROM chat_state_lists WHERE list_key LIKE ${"%" + member.waUserId + "%"}`);
+  assert.deepEqual(copies, []);
+  await deliver(webhook(inbound(member, text(""))));
+  await press(0);
+  assert.deepEqual(texts(), ["Which orders to Lisbon are late?"]);
+  assert.match(turnsOf(member)[0]!, /^first-question:[0-9a-f]{16}$/);
+  await press(0);
+  assert.equal(lastText(), used);
+  await press(1);
+  assert.equal(texts().length, 1);
+});
+
+test("a typed yes runs the question, and Not now or another message drops it", async () => {
+  const typed = await askThenLink("Which orders are late?", "Confirmar", "cancelar", "ok");
+  await deliver(webhook(inbound(typed.member, text("Yes, please"))));
+  assert.deepEqual(typed.texts(), ["Which orders are late?"]);
+  await typed.press(0);
+  assert.deepEqual([typed.lastText(), typed.texts().length], [used, 1]);
+
+  const declined = await askThenLink("Which orders are late?");
+  await declined.press(1);
+  assert.equal(declined.lastText(), "Okay. Send me a message whenever you need something.");
+  await declined.press(0);
+  assert.deepEqual([declined.lastText(), declined.texts()], [used, []]);
+
+  const moved = await askThenLink("Which orders are late?");
+  await deliver(webhook(inbound(moved.member, text("What can you do?"))));
+  await moved.press(0);
+  assert.deepEqual([moved.lastText(), moved.texts()], [used, ["What can you do?"]]);
+});
+
+test("a button works only for the sender it was sent to, and only while they are linked", async () => {
+  const { member, offer, press, texts } = await askThenLink("Which orders are late?");
+  const other = await askThenLink("Something else");
+  await other.press(0, offer!.action.buttons);
+  assert.deepEqual([other.lastText(), other.texts(), texts()], [used, [], []]);
+  await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, member.memberId));
+  const start = posted.length;
+  await press(0);
+  assert.deepEqual([texts(), posted.slice(start).filter((body) => body.to === member.waUserId)], [[], []]);
+});
+
+test("someone whose question cannot start is asked to send it again, once", async () => {
+  const { press, lastText, texts } = await askThenLink("Which orders are late?");
+  failTurn = true;
+  const start = posted.length;
+  await press(0).catch(() => undefined).finally(() => { failTurn = false; });
+  assert.equal(lastText(), used);
+  assert.equal(posted.slice(start).filter((body) => body.type === "text").length, 1);
+  await press(0);
+  assert.deepEqual(texts(), []);
+});
+
+test("an offer WhatsApp refuses is closed, and one too long for a card asks for a typed answer", async () => {
+  const refused = await askThenLink("Which orders are late?");
+  await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, refused.member.memberId));
+  await deliver(webhook(inbound(refused.member, text("Which orders are late?"))));
+  const { code } = await startWhatsappBinding(refused.member.memberId);
+  rejectNext = 400;
+  await deliver(webhook(inbound(refused.member, text(code)))).catch(() => undefined);
+  await deliver(webhook(inbound(refused.member, text("yes"))));
+  assert.deepEqual(refused.texts(), ["yes"]);
+
+  await db.update(tables.organization).set({ name: "Shop " + "x".repeat(600) }).where(eq(tables.organization.id, organizationId));
+  try {
+    const long = await askThenLink("Late? ".repeat(80));
+    assert.equal(long.offer, undefined);
+    assert.match(long.lastText(), /Late\?". Shall I go on with it now\?\nReply YES to do it now, or NO to skip it\.$/);
+  } finally {
+    await db.update(tables.organization).set({ name: "Shop" }).where(eq(tables.organization.id, organizationId));
+  }
+});
+
 test("a WhatsApp refusal saves just the result, a server error never offers it", async () => {
   const { deliverScheduledWhatsapp } = await import("../channels/whatsapp");
   const { resendResult } = await import("./resend-result");
@@ -426,7 +536,11 @@ test("the reminder sweep removes expired fallback payloads even when no status a
   const cacheKey = "br-fallback:expired";
   await active.state.set(cacheKey, { text: "expired" }, -1_000);
   await active.state.set("br-fallback:live", { text: "live" }, 60_000);
+  // A message copy from a version that still kept them.
+  const listKey = "msg-history:" + randomUUID();
+  await db.insert(tables.chatStateLists).values({ keyPrefix, listKey, value: "{}", expiresAt: new Date(0) });
   await expireWhatsappScheduledResults();
+  assert.equal(await db.query.chatStateLists.findFirst({ where: { listKey } }), undefined);
   assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }), undefined);
   assert.deepEqual(await active.state.get("br-fallback:live"), { text: "live" });
 });

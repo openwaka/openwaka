@@ -3,7 +3,7 @@ import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWhatsAppAdapter } from "@chat-adapter/whatsapp";
-import { db, readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappSettings } from "@waka/db";
+import { db, readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappMember, type WhatsappSettings } from "@waka/db";
 import { Actions, Button, Card, CardText, NotImplementedError, ThreadImpl, type FileUpload, type Message, type PostableMarkdown, type Thread } from "chat";
 import { GET, POST, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
@@ -15,6 +15,7 @@ import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-c
 import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
+import { keepFirstQuestion, runFirstQuestion, takeFirstQuestion, type FirstQuestionOffer } from "../lib/first-question";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
 import { answerScheduledBudget, privateChatInput } from "../lib/scheduled-budget";
@@ -27,7 +28,7 @@ import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-app
 import { resolveWhatsappInputAuth, verifyInteractiveWhatsapp, whatsappAuth, WhatsappLinkChanged } from "../lib/whatsapp-auth";
 import { createBrazilFallback } from "../lib/whatsapp-brazil-fallback";
 import { wrapWhatsappFetch } from "../lib/whatsapp-delivery-diagnostics";
-import { whatsappIntake } from "../lib/whatsapp-intake";
+import { isWhatsappMoveReply, whatsappIntake, whatsappSenderLocale } from "../lib/whatsapp-intake";
 import { whatsappAst } from "../lib/whatsapp-links";
 
 function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
@@ -42,6 +43,16 @@ function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
   return { post, authorize, userId: auth?.attributes.userId };
 }
 
+const FIRST_QUESTION = { yes: "first-question:yes", no: "first-question:no" };
+
+/** WhatsApp cuts a message with buttons at 1,024 characters. The question must show whole, so a longer one takes a typed answer. */
+function offerMessage({ id, text, yes, no, hint }: FirstQuestionOffer) {
+  const fallbackText = `${text}\n${hint}`;
+  if (text.length > 1_024) return fallbackText;
+  const buttons = [Button({ id: FIRST_QUESTION.yes, label: yes, value: id }), Button({ id: FIRST_QUESTION.no, label: no, value: id })];
+  return { card: Card({ children: [CardText(text), Actions(buttons)] }), fallbackText };
+}
+
 function createBridge(settings: WhatsappSettings) {
   const state = createPostgresState({
     client: db.$client,
@@ -50,6 +61,9 @@ function createBridge(settings: WhatsappSettings) {
   });
   const brazil = createBrazilFallback(state, settings);
   const whatsapp = createWhatsAppAdapter({ ...settings, fetch: wrapWhatsappFetch(fetchFinalReply, brazil) });
+  // The adapter asks Chat SDK to copy every message to the database, also those of people who are not linked. Nothing
+  // reads the copy: Eve keeps the conversation.
+  Object.assign(whatsapp, { persistThreadHistory: false });
   const postMessage = whatsapp.postMessage.bind(whatsapp);
   whatsapp.postMessage = (threadId, message) => {
     if (typeof message !== "object" || !("markdown" in message)) return postMessage(threadId, message);
@@ -134,38 +148,63 @@ function createBridge(settings: WhatsappSettings) {
     },
   });
 
+  async function send(thread: Thread, member: WhatsappMember, waUserId: string, content: Parameters<typeof applySkillCommand>[0],
+    idempotencyKey: string, attributes: Record<string, string> = {}) {
+    await bridge.send(await applySkillCommand(content, member.organizationId, "whatsapp"), {
+      thread,
+      idempotencyKey,
+      auth: whatsappAuth({ ...member, orgId: member.organizationId }, { waUserId, threadId: thread.id, ...attributes }),
+    });
+  }
+
+  /** True when a linked sender's message or button press was about the question they asked before linking. */
+  async function answersFirstQuestion(thread: Thread, member: WhatsappMember, waUserId: string, answer: Parameters<typeof takeFirstQuestion>[3], key: string) {
+    const saved = await takeFirstQuestion("whatsapp", waUserId, { member: async () => member, locale: whatsappSenderLocale(waUserId) }, answer);
+    if (!saved) return false;
+    if (saved === "early") return true;
+    if ("reply" in saved) await thread.post(saved.reply);
+    else await runFirstQuestion(saved, () => send(thread, member, waUserId, saved.run, key), (text) => thread.post(text));
+    return true;
+  }
+
   async function handle(thread: Thread, message: Message) {
+    const waUserId = message.author.userId;
+    const hasFiles = message.attachments.length > 0;
     const intake = await whatsappIntake({
-      waUserId: message.author.userId,
+      waUserId,
       text: message.text,
       displayNumber: settings.displayNumber,
     });
     const member = intake.kind === "turn" ? intake.member
       : intake.kind === "reply" && (intake.reason === "linked" || intake.reason === "link_invalid")
-        ? await whatsappLinkedMemberOf(message.author.userId) : null;
-    if (member && whatsappSenderAiChatAvailable(message.author.userId, { organizationId: member.organizationId })) {
-      await deliverPendingScheduledResults(member, message.author.userId, thread.id,
+        ? await whatsappLinkedMemberOf(waUserId) : null;
+    if (member && whatsappSenderAiChatAvailable(waUserId, { organizationId: member.organizationId })) {
+      await deliverPendingScheduledResults(member, waUserId, thread.id,
         (text) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), undefined, undefined, "scheduled"), state);
     }
-    if ((!message.text.trim() && message.attachments.length === 0) || intake.kind === "ignore") return;
+    if ((!message.text.trim() && !hasFiles) || intake.kind === "ignore") return;
     if (intake.kind === "reply") {
-      await postLinkReply("whatsapp", intake.welcome, () => thread.post(intake.text));
+      const { offer } = intake;
+      if (intake.reason === "not_linked" && !isWhatsappMoveReply(message.text)) await keepFirstQuestion("whatsapp", waUserId, message.text, hasFiles);
+      await postLinkReply("whatsapp", intake.welcome, () => thread.post(offer ? offerMessage(offer) : intake.text), offer);
       return;
     }
     const { member: linkedMember } = intake;
+    const answer = { text: message.text, hasFiles, sentAt: message.metadata.dateSent.getTime() };
+    if (await answersFirstQuestion(thread, linkedMember, waUserId, answer, message.id)) return;
     const attributes = await typedApprovalAttributes(state, {
-      threadId: thread.id, memberId: linkedMember.memberId, text: message.text, hasAttachments: message.attachments.length > 0,
+      threadId: thread.id, memberId: linkedMember.memberId, text: message.text, hasAttachments: hasFiles,
     });
-    await bridge.send(await applySkillCommand(messageContentOf(message), linkedMember.organizationId, "whatsapp"), {
-      thread,
-      idempotencyKey: message.id,
-      auth: whatsappAuth({ ...linkedMember, orgId: linkedMember.organizationId }, {
-        waUserId: message.author.userId,
-        threadId: thread.id,
-        ...attributes,
-      }),
-    });
+    await send(thread, linkedMember, waUserId, messageContentOf(message), message.id, attributes);
   }
+
+  bridge.bot.onAction(Object.values(FIRST_QUESTION), async (event) => {
+    const { orgId, userId, memberId } = (await resolveWhatsappInputAuth(event))?.attributes ?? {};
+    const thread = event.thread as Thread | null;
+    if (!thread || !event.value || !orgId || !userId || !memberId) return;
+    await answersFirstQuestion(thread, { organizationId: orgId, userId, memberId }, event.user.userId,
+      { offerId: event.value, yes: event.actionId === FIRST_QUESTION.yes }, "first-question:" + event.value);
+  });
 
   bridge.bot.onNewMention(async (thread, message) => {
     await thread.subscribe();

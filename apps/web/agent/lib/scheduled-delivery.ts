@@ -345,6 +345,8 @@ export async function expireWhatsappScheduledResults(now = new Date()) {
   // StateAdapter expires keys on read. A missing status webhook would otherwise leave its payload on disk.
   await db.execute(sql`DELETE FROM chat_state_cache
     WHERE key_prefix LIKE 'whatsapp:%' AND cache_key LIKE 'br-%' AND expires_at <= now()`);
+  // Message copies from before the channel stopped keeping them. Only a new copy would have removed the expired ones.
+  await db.execute(sql`DELETE FROM chat_state_lists WHERE key_prefix LIKE 'whatsapp:%' AND expires_at <= now()`);
   await clearPendingResults({ createdAt: { lt: resultCutoff(now) } }, "expired");
 }
 

@@ -8,13 +8,15 @@ import { ArrowRight, Check, CircleAlert, Clock, Link2, Link2Off, LoaderCircle, S
 import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { AuthShell, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
-import { ServiceIcon } from "@/components/connector-shared";
+import { CredentialInputs, ServiceIcon, type CredentialForm } from "@/components/connector-shared";
 import { WakaMark } from "@/components/waka-mark";
 import { cn } from "cn";
 import { toast } from "sonner";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { sendJson } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { loginHref } from "@/lib/auth/post-auth-destination";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -37,6 +39,8 @@ export type ConnectRequest = {
   serviceName: string;
   iconUrl: string | null;
   account: string | null;
+  /** The account still works but was not given a permission Waka needs. */
+  missingAccess?: boolean;
   usable: { id: string; label: string; scope: "personal" | "team" }[];
   takenNames: string[];
   /** The name the person typed before they had to sign in. */
@@ -44,6 +48,10 @@ export type ConnectRequest = {
   /** A name the person just chose that another account already has. */
   takenName?: string | null;
   mode: ChatConnectMode;
+  /** The values to enter here, for a service that has no sign-in page of its own. */
+  credentials?: (CredentialForm & { methods: ("api_key" | "custom")[] }) | null;
+  /** Adding a team account takes a Waka sign-in this browser does not have. */
+  teamNeedsSignIn?: boolean;
   adminApproval?: AdminApproval | null;
   adminRequired: boolean;
   /** Only the person the link is for can use it, and they are no admin, so signing in does not help. */
@@ -208,11 +216,15 @@ function UseExisting({ request, start }: { request: ConnectRequest; start: Start
   );
 }
 
-/** Everything a new account needs before its sign-in, prefilled: its name and, when the chat left it open, who can use it. */
-function NameAccount({ request, start }: { request: ConnectRequest; start: Start }) {
+/** What a new account needs before it is connected, prefilled: its name and, when the chat left it open, who can use it. */
+function AccountFields({ request, refused, onScope }: {
+  request: ConnectRequest;
+  /** The name that another account already has. */
+  refused: string | null;
+  onScope?: (scope: "personal" | "team") => void;
+}) {
   const { t } = useLocale();
   const service = request.serviceName;
-  const refused = request.takenName ?? null;
   const [taken, setTaken] = useState(refused !== null);
   const name = useRef<HTMLInputElement>(null);
   const suggest = (scope: "personal" | "team") => suggestAccountName({
@@ -227,6 +239,7 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
   const pick = (next: "personal" | "team") => {
     const field = name.current;
     if (field && [suggest("personal"), suggest("team")].includes(field.value)) field.value = suggest(next);
+    onScope?.(next);
   };
   // A choice made before the page's script ran.
   useEffect(() => {
@@ -236,8 +249,7 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <form method="post" action="/api/connect/start" onSubmit={start.submitting("sign-in")} className="space-y-6">
-      <input type="hidden" name="token" value={request.token} />
+    <>
       <div className="space-y-2">
         <label htmlFor="connect-account-name" className="block text-[14px] font-medium">{t("connectorDialogAccountName")}</label>
         <Input
@@ -251,11 +263,11 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
           defaultValue={refused ?? given ?? suggest(scope)}
           onChange={() => setTaken(false)}
           aria-invalid={taken}
-          aria-describedby={taken ? "connect-account-name-error" : "connect-account-name-hint"}
+          aria-describedby={taken ? "connect-account-name-error" : request.credentials ? undefined : "connect-account-name-hint"}
         />
         {taken ? (
           <p id="connect-account-name-error" role="alert" className="text-[13px] text-destructive">{t("connectorErrorLabelTaken", { name: refused ?? "" })}</p>
-        ) : (
+        ) : request.credentials ? null : (
           <p id="connect-account-name-hint" className="text-[13px] leading-relaxed text-muted-foreground">{t("connectAccountHint", { service })}</p>
         )}
       </div>
@@ -273,7 +285,87 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
         </fieldset>
       ) : null}
       {request.inRoom ? <p className="text-[13px] leading-relaxed text-muted-foreground">{t("connectRoomResults")}</p> : null}
-      <SignInButton service={service} starting={start.starting} />
+    </>
+  );
+}
+
+function NameAccount({ request, start }: { request: ConnectRequest; start: Start }) {
+  return (
+    <form method="post" action="/api/connect/start" onSubmit={start.submitting("sign-in")} className="space-y-6">
+      <input type="hidden" name="token" value={request.token} />
+      <AccountFields request={request} refused={request.takenName ?? null} />
+      <SignInButton service={request.serviceName} starting={start.starting} />
+    </form>
+  );
+}
+
+/** For a service without a sign-in page: the key or other values are entered here and go to the server only. */
+function EnterCredentials({ request, form }: { request: ConnectRequest; form: NonNullable<ConnectRequest["credentials"]> }) {
+  const { t } = useLocale();
+  const service = request.serviceName;
+  const [method, setMethod] = useState(form.methods[0]!);
+  const [apiKey, setApiKey] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [team, setTeam] = useState(request.scope === "team");
+  const [name, setName] = useState({ refused: null as string | null, tries: 0 });
+  const [error, setError] = useState<TranslationKey | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Nothing is saved before React takes over, so the button waits for it.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { const frame = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(frame); }, []);
+  // Asked for before the values, which a trip to the login page would lose.
+  const signIn = team && Boolean(request.teamNeedsSignIn);
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const chosen = new FormData(event.currentTarget);
+    const label = chosen.get("label");
+    if (signIn) {
+      const back = new URLSearchParams({ scope: "team", ...(typeof label === "string" ? { name: label } : {}) });
+      window.location.assign(loginHref(`/connect/${request.token}?${back}`));
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const { body } = await sendJson("/api/connect/credentials", "POST", {
+      token: request.token,
+      ...(request.account ? {} : { label, scope: team ? "team" : "personal" }),
+      method,
+      ...(method === "api_key" ? { apiKey: apiKey.trim(), extra: values } : { values }),
+    });
+    if (typeof body.location === "string") {
+      window.location.assign(body.location);
+      return;
+    }
+    setSaving(false);
+    if (body.error === "label_taken" && typeof label === "string") setName(({ tries }) => ({ refused: label, tries: tries + 1 }));
+    else setError(errorCopyKey(body.error));
+  }
+  return (
+    <form method="post" onSubmit={(event) => void submit(event)} className="space-y-6">
+      {request.account ? null : (
+        <AccountFields key={name.tries} request={{ ...request, scope: team ? "team" : "personal" }} refused={name.refused} onScope={(scope) => setTeam(scope === "team")} />
+      )}
+      {signIn ? <Notice>{t("connectSignInRequired", { service })}</Notice> : (
+        <>
+          {form.methods.length > 1 ? (
+            <Tabs value={method} onValueChange={(value) => { setMethod(form.methods.find((item) => item === value) ?? method); setValues({}); }}>
+              <TabsList aria-label={t("connectorDialogMethod")}>
+                {form.methods.map((item) => (
+                  <TabsTrigger key={item} value={item}>{t(item === "api_key" ? "connectorModeApiKey" : "connectorModeCustom")}</TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          ) : null}
+          <CredentialInputs form={form} method={method} apiKey={apiKey} onApiKey={setApiKey} values={values}
+            onValue={(key, value) => setValues((current) => ({ ...current, [key]: value }))} />
+        </>
+      )}
+      {error ? <p role="alert" className="text-[13px] text-destructive">{t(error)}</p> : null}
+      <Button type="submit" disabled={!ready || saving} aria-busy={saving} className={cn(authButtonClass, "h-12")}>
+        {signIn ? t("connectSignInToContinue") : t("connectorDialogConnect", { name: service })}
+        {saving ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+      </Button>
     </form>
   );
 }
@@ -312,7 +404,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
     return <ConnectResult tone="muted" icon={<Link2Off className="size-5" />} title={t("connectDoneExpiredTitle")} body={t("connectExpired")} />;
   }
   const service = request.serviceName;
-  const naming = request.kind === "connector" && request.mode === "oauth" && !request.account;
+  const naming = request.kind === "connector" && (request.mode === "oauth" || request.mode === "credentials") && !request.account;
   const title = request.account
     ? t("connectReconnectTitle", { service })
     : naming && request.usable.length
@@ -321,7 +413,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
         ? t("connectTeamTitle", { service })
         : t("connectPersonalTitle", { service });
   const scope = request.account
-    ? t("connectScopeReconnect", { label: request.account })
+    ? t(request.missingAccess ? "connectScopeMissingAccess" : "connectScopeReconnect", { label: request.account })
     : request.scope === "team"
       ? t("connectScopeTeam", { org: request.orgName })
       : t("connectScopePersonal", { name: request.memberName });
@@ -363,9 +455,9 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
                 {t("connectSignInToContinue")}
               </Link>
             </>
-          ) : naming ? (
+          ) : naming || request.credentials ? (
             <>
-              <NameAccount request={request} start={start} />
+              {request.credentials ? <EnterCredentials request={request} form={request.credentials} /> : <NameAccount request={request} start={start} />}
               {request.usable.length ? <div className="border-t border-border pt-6"><UseExisting request={request} start={start} /></div> : null}
             </>
           ) : (
@@ -379,7 +471,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
                     <SignInButton service={service} starting={start.starting} />
                   </form>
                 ) : (
-                  <Notice>{t(request.mode === "web_only" ? "connectUnavailable" : "connectUnsupported")}</Notice>
+                  <Notice>{t(request.mode === "setup_required" ? "connectUnavailable" : "connectUnsupported", { service })}</Notice>
                 )}
               </div>
             </>

@@ -31,7 +31,7 @@ import { appBaseURL } from "../../lib/auth/origin";
 import { chatPath, consoleUrl } from "../../lib/org-link";
 import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, rememberConnectorTarget, signedInFromRoom } from "../../lib/connector-approval-target";
-import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
+import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt } from "../lib/connector-approval-copy";
 import { connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
@@ -41,6 +41,7 @@ import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { formatProviderName } from "../lib/connected-summary";
+import { adminNames, namesOf } from "../lib/runtime-capabilities";
 import { goalAccounts } from "../lib/goals";
 import { isGoalWake } from "../lib/goal-auth";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
@@ -104,6 +105,7 @@ const connectInput = z.object({
   scope: scopeInput.optional(),
   account: z.string().trim().min(1).max(100).optional(),
   another: z.boolean().optional(),
+  missingPermission: z.boolean().optional(),
   language,
 }).strict();
 const disconnectInput = z.object({
@@ -285,6 +287,9 @@ function rememberConsent(consent?: RoomConsent) {
 
 class TerminalAccountError extends Error {}
 
+/** In an external channel nobody on the team is named. */
+const EXTERNAL_RECONNECT = "Ask a team admin or the member who connected it to reconnect it on the Integrations page.";
+
 function connectorFailure(error: unknown): never {
   const detail = error instanceof OomolConnectorError ? ` (${publicErrorCode(error.errorCode)}, HTTP ${error.status})` : "";
   throw new Error(`Connector call failed${detail}. ${CALL_FAILED}`);
@@ -459,7 +464,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 
   async function inspectConnectable(orgId: string, id: string, signal: AbortSignal): Promise<{
     displayName: string;
-    mode: "oauth" | "web_only" | "unsupported";
+    mode: ChatConnectMode;
   }> {
     let detail;
     try {
@@ -486,57 +491,105 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     return { displayName, mode: resolveChatConnectMode(detail, hasOAuthApp) };
   }
 
-  /**
-   * Show the requester a private sign-in link and wait for it. Returns the connected row's ID once /connect/callback
-   * resumes the turn; eve fails the call instead for scheduled turns and for a sign-in that is cancelled or declined.
-   */
-  /** Why this chat cannot show a sign-in link, or null when it can. */
-  function chatConnectBlocked(ctx: ToolContext): string | null {
-    const current = ctx.session.auth.current;
-    // Nobody is there to open a link in a scheduled run.
+  /** The service's page on Integrations. It asks for a web login, so unlike a sign-in link it can be shown to a room and never expires. */
+  function servicePage(id: string, auth: MemberAuth) {
+    const path = chatPath(`/connector/${encodeURIComponent(id)}`, memberScope(auth)?.orgId ?? "", auth.current?.authenticator);
+    const base = appBaseURL(env);
+    return base ? new URL(path, base).href : path;
+  }
+
+  /** Why this chat cannot show a sign-in link for a service, and what helps instead. Null when it can. */
+  function chatConnectBlocked(ctx: ToolContext, id: string, expired = false): string | null {
+    const { auth } = ctx.session;
+    const current = auth.current;
+    const name = formatProviderName(id);
+    const page = servicePage(id, auth);
+    // Nobody is there to open a sign-in link in a scheduled run.
     if (current?.attributes.scheduledOccurrenceId) {
-      return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
+      return (expired ? `The ${name} account's sign-in has expired, and nobody can sign in again during a scheduled run.`
+        : `No account is available for this scheduled task: ${name} is not connected, and nobody can sign in during a scheduled run.`) +
+        ` In the result, say so, give this link to ${expired ? "reconnect" : "connect"} it: ${page} and say that afterwards the person can ask you to run the task again.`;
     }
-    if (current?.attributes.webAudience) return "Connect accounts privately on the Integrations page.";
+    if (current?.attributes.webAudience) {
+      return `Accounts are not connected in this shared chat. Tell the person to ${expired ? "reconnect" : "connect"} ${name} at ${page} and then ask again here.`;
+    }
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
-      return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
+      return `Connecting an account is not available in this chat. Tell the person to ${expired ? "reconnect" : "connect"} ${name} at ${page}.`;
     }
     return null;
   }
 
+  /** Whom this person can ask about a team account they do not manage: whoever connected it, or the admins once that person left. */
+  async function reconnectElsewhere(auth: MemberAuth, account: ConnectionAccount) {
+    const { orgId } = await requireMember(auth);
+    const connector = account.connectedByUserId ? await db.query.member.findFirst({
+      where: { organizationId: orgId, userId: account.connectedByUserId }, columns: {}, with: { user: { columns: { name: true } } },
+    }) : undefined;
+    const who = (connector && namesOf([connector.user])) || await adminNames(orgId) || "a team admin";
+    return `${teamManagersOnly(account, "reconnect")} Tell the person to ask ${who} to reconnect it at ${servicePage(account.provider, auth)} and then try again.`;
+  }
+
+  /** What to do about an account whose sign-in stopped working in the middle of a call. */
+  async function expiredAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
+    const { auth } = ctx.session;
+    if (isBorrowed(account)) return ownerOnly(account, "reconnect", hideLabel);
+    if (await connectorAudience(auth, account.scope) === "external-team") return EXTERNAL_RECONNECT;
+    if (!await managesAccount(auth, account)) return reconnectElsewhere(auth, account);
+    return chatConnectBlocked(ctx, account.provider, true) ?? "Retry once to send the user a link to reconnect it.";
+  }
+
+  /** What to do about an account that works but was not given the permission an action needs. */
+  async function missingAccessAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
+    const { auth } = ctx.session;
+    if (isBorrowed(account)) return `${ownerOnly(account, "reconnect", hideLabel)} Tell the person to ask them to reconnect it with that permission.`;
+    if (await connectorAudience(auth, account.scope) === "external-team") return `${EXTERNAL_RECONNECT} They must approve that permission.`;
+    const { orgId } = await requireMember(auth);
+    const configs = await project?.listProviderConfigs({ signal: ctx.abortSignal }).catch(() => []) ?? [];
+    if (account.providerConfigId && findOrganizationOAuthConfig(configs, orgId, account.provider)?.id === account.providerConfigId) {
+      return `This team signs in to ${formatProviderName(account.provider)} with its own OAuth app, so reconnecting alone does not help. ` +
+        `First ${await isTeamAdmin(auth) ? "this person, a team admin," : await adminNames(orgId) || "a team admin"} must enable that permission in the service's connection settings at ${servicePage(account.provider, auth)}. Reconnect the account after that.`;
+    }
+    if (!await managesAccount(auth, account)) return reconnectElsewhere(auth, account);
+    if (chatConnectBlocked(ctx, account.provider)) return `Tell the person to reconnect it at ${servicePage(account.provider, auth)}, approve that permission and then try again.`;
+    return `Call connector_connect now with service "${account.provider}", scope "${account.scope}"${hideLabel ? "" : `, account "${account.label}"`} and missingPermission true. ` +
+      "It sends the person a link to sign in again. Tell them to approve every permission on that page. Then run the action again.";
+  }
+
+  /**
+   * Show the requester a private sign-in link and wait for it. Returns the connected row's ID once /connect/callback
+   * resumes the turn; eve fails the call instead for scheduled turns and for a sign-in that is cancelled or declined.
+   */
+
   async function connectFromChat(
     ctx: ToolContext,
-    target: { service: string; scope: "personal" | "team"; connectionId?: string; chooseScope?: boolean },
+    target: { service: string; scope: "personal" | "team"; connectionId?: string; chooseScope?: boolean; missingAccess?: boolean },
     chatLocale?: Locale,
   ) {
     const audience = await connectorAudience(ctx.session.auth, target.scope);
     if (audience === "external-team") {
       throw new Error("Connecting accounts is unavailable in external channels.");
     }
-    const blocked = chatConnectBlocked(ctx);
+    if (target.scope === "team" && target.connectionId) {
+      const existing = (await accounts(ctx.session.auth, target.service, "team")).find((account) => account.id === target.connectionId);
+      if (existing && !await managesAccount(ctx.session.auth, existing)) throw new Error(await reconnectElsewhere(ctx.session.auth, existing));
+    }
+    const blocked = chatConnectBlocked(ctx, target.service, Boolean(target.connectionId));
     if (blocked) throw new Error(blocked);
     const { orgId, userId, memberId } = await requireMember(ctx.session.auth);
     if (!userId || !memberId) throw new Error("No account is available in this scope. Ask the person to connect one from their own chat or Integrations.");
     requireConnectService(target.service);
     const { displayName, mode } = await inspectConnectable(orgId, target.service, ctx.abortSignal);
-    if (mode === "web_only") {
-      const path = chatPath(`/connector/${encodeURIComponent(target.service)}`, orgId, ctx.session.auth.current?.authenticator);
-      const base = appBaseURL(env);
-      const url = base ? new URL(path, base).href : path;
-      throw new Error(
-        `Cannot connect ${displayName} from a chat link because it requires setup on the web console (such as an API key, credentials, or a team OAuth app). Ask the user to set up and connect ${displayName} on the Integrations page (${url}), then try again.`,
-      );
+    if (mode === "setup_required") {
+      const page = servicePage(target.service, ctx.session.auth);
+      const admin = await isTeamAdmin(ctx.session.auth);
+      throw new Error(`Nobody in this team can connect ${displayName} yet: a team admin must first add the team's own OAuth app for it. ` + (admin
+        ? `This person is a team admin. Tell them to set it up at ${page} and then ask again here.`
+        : `This person is not an admin. Tell them to ask ${await adminNames(orgId) || "a team admin"} to set it up at ${page} and then ask again here.`));
     }
     if (mode === "unsupported") {
       throw new Error(
         `${displayName} (${target.service}) is not supported for connection yet and is not available on the Integrations page. Do not send the user to the Integrations page to look for it; let them know it cannot be connected yet and suggest a supported alternative if one fits.`,
       );
-    }
-    if (target.scope === "team" && target.connectionId) {
-      const existing = (await accounts(ctx.session.auth, target.service, "team")).find((account) => account.id === target.connectionId);
-      if (existing && !await managesAccount(ctx.session.auth, existing)) {
-        throw new Error(`${teamManagersOnly(existing, "reconnect")} Ask one of them to do it from their own chat or Integrations.`);
-      }
     }
     const full: ConnectTarget = {
       orgId, userId, memberId, ...target,
@@ -610,7 +663,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         if (error instanceof OomolConnectorError) {
           if (error.errorCode === "scope_missing") {
             return { ok: false, status: "action_failed", service: account.provider, account: label,
-              error: "scope_missing", httpStatus: error.status, detail: error.detail, guidance: scopeGuidance(action, account) };
+              error: "scope_missing", httpStatus: error.status, detail: error.detail,
+              guidance: scopeGuidance(action, await missingAccessAdvice(ctx, account, !!consent)) };
           }
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
             // Only the call that moves the account to expired emails about it.
@@ -620,8 +674,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               });
               await notifyConnectorExpired(account.id);
             }
-            throw new TerminalAccountError(isBorrowed(account) ? `This account's sign-in expired. ${ownerOnly(account, "reconnect", !!consent)}`
-              : "This account's sign-in expired. Retry once to send the user a link to reconnect it.");
+            throw new TerminalAccountError(`This account's sign-in expired. ${await expiredAdvice(ctx, account, !!consent)}`);
           }
           if (ambiguous) {
             throw new Error(WRITE_UNKNOWN);
@@ -1060,7 +1113,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           added = true;
         } else {
           // Resumed after a sign-in this call started: the account is in the database now, but it was just connected.
-          if (audience !== "external-team" && account.status !== "expired" && !chatConnectBlocked(ctx)) {
+          if (audience !== "external-team" && account.status !== "expired" && !chatConnectBlocked(ctx, provider)) {
             const keys = [
               { service: provider, scope: account.scope, callId: ctx.callId },
               // Someone who left the scope open picked it on the page.
@@ -1075,7 +1128,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           }
           if (account.status === "expired") {
             if (audience === "external-team") {
-              throw new Error(`This ${provider} account's sign-in expired. Ask a team admin or the member who connected it to reconnect it on the Integrations page.`);
+              throw new Error(`This ${provider} account's sign-in expired. ${EXTERNAL_RECONNECT}`);
             }
             account = await connectFromChat(ctx, { service: provider, scope: account.scope, connectionId: account.id }, input.language);
             signedIn = true;
@@ -1190,7 +1243,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         "In a shared Teams chat, only team accounts can be connected; for a personal account, tell the person to ask in their private chat with Waka. " +
         "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. Any member can add a personal or a team account. " +
         "Pass scope only when the person said who the account is for. Otherwise omit it without asking: the person picks that on the sign-in page. " +
-        "Set another to add an account even if an existing one has expired. Pass language (the language the person is writing in).",
+        "Set another to add an account even if an existing one has expired. Set missingPermission only when an action failed with scope_missing: it signs in again to an account that otherwise works. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
         requireConnectService(input.service);
@@ -1215,19 +1268,20 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const [existing] = matches;
           if (isBorrowed(existing)) throw new Error(ownerOnly(existing, "reconnect", audience !== "direct"));
           if (existing.status === "reconnecting") throw new Error("This account is being reconnected. Finish the sign-in already in progress.");
-          account = await connectFromChat(ctx, { service: input.service, scope: existing.scope, connectionId: existing.id }, input.language);
+          account = await connectFromChat(ctx, { service: input.service, scope: existing.scope, connectionId: existing.id, missingAccess: input.missingPermission }, input.language);
         } else {
           const { scope, chooseScope } = await connectDefaults(ctx.session.auth, audience, input.scope, input.another ? [] : visible);
           // An account a teammate shares is not this person's own connection. With the scope left open, nor is a team account they don't manage.
           const member = chooseScope && await currentMember(ctx.session.auth);
           const scoped = visible.filter((item) => !isBorrowed(item) && (!chooseScope ? item.scope === scope
             : item.scope === "personal" || Boolean(member && managesTeamAccount(member, item))));
-          const connected = scoped.filter((item) => item.status !== "expired");
+          // The account that lacks a permission is asked for by scope only where its name stays hidden.
+          const connected = input.missingPermission ? [] : scoped.filter((item) => item.status !== "expired");
           if (connected.length && !input.another) {
             // Resumed after the sign-in this call started: report the account it connected, and let eve settle that sign-in.
             const target = { service: input.service, scope, callId: ctx.callId };
             let fresh: ConnectionAccount | undefined;
-            if (!chatConnectBlocked(ctx)) {
+            if (!chatConnectBlocked(ctx, input.service)) {
               const getToken = ctx.getToken.bind(ctx);
               // Someone who left the scope open picked it on the page, so the account now has a scope the call never named.
               const finished = (!input.scope && await finishedSignIn(getToken, { ...target, chooseScope: true })) || await finishedSignIn(getToken, target);
@@ -1258,9 +1312,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (!input.another && scoped.length > 1) {
             throw new Error(`Select an account to reconnect by name. Available accounts: ${JSON.stringify(accountViews(scoped, audience, true))}`);
           }
-          const expired = input.another ? undefined : scoped[0];
-          account = await connectFromChat(ctx, expired
-            ? { service: input.service, scope: expired.scope, connectionId: expired.id }
+          const existing = input.another ? undefined : scoped[0];
+          account = await connectFromChat(ctx, existing
+            ? { service: input.service, scope: existing.scope, connectionId: existing.id, missingAccess: input.missingPermission }
             : { service: input.service, scope, chooseScope }, input.language);
         }
         return {

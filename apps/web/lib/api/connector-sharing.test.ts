@@ -8,6 +8,7 @@ import {
   CONNECTION_SHARE_LIMIT, db, listConnectionAccounts, markConnectionExpired, requireRow, setConnectionToolPolicy, tables,
 } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { organizationOAuthConfigSlug } from "@waka/connector-client";
 
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
 import { approvalCard } from "../../agent/lib/approval-fixture";
@@ -78,6 +79,8 @@ async function setup(t: TestContext) {
 
   Object.assign(process.env, env);
   const calls: { userId?: string }[] = [];
+  /** What the connector service answers: an error for the next actions, and the team's own OAuth apps. */
+  const remote: { errorCode?: string; configs: Record<string, unknown>[] } = { configs: [] };
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
     const target = String(url instanceof Request ? url.url : url);
@@ -88,7 +91,10 @@ async function setup(t: TestContext) {
       const result = actionId ? { action: actions.find((a) => a.actionId === actionId) } : { actions };
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: result } });
     }
-    calls.push(JSON.parse(String(options?.body)));
+    if (target.includes("/provider-configs")) return Response.json({ success: true, data: remote.configs });
+    if (typeof options?.body !== "string") throw new TypeError("Not served here: " + target);
+    if (remote.errorCode) return Response.json({ success: false, errorCode: remote.errorCode }, { status: 403 });
+    calls.push(JSON.parse(options.body));
     return Response.json({ data: { output: { ok: true } } });
   });
 
@@ -133,8 +139,85 @@ async function setup(t: TestContext) {
   const visible = async (who: Person) => (await listConnectionAccounts(orgId, service, who.userId)).map((account) => account.id);
   const grants = () => db.query.connectionMemberAccess.findMany({ where: { connectionId: id } });
   const row = () => db.query.connection.findFirst({ where: { id } }).then(requireRow);
-  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, patch, request, share, chat, tools, run, ask, visible, grants, row };
+  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, remote, patch, request, share, chat, tools, run, ask, visible, grants, row };
 }
+
+test("an account that stopped working says who can fix it and where", async (t) => {
+  const { f, orgId, admin, mate, join, connect, chat, tools, remote } = await setup(t);
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://waka.test", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
+  const page = "https://waka.test/connector/github";
+  const nora = await join("Nora");
+  const team = await connect(null, "Company", nora.userId);
+  const mine = await connect(mate.memberId, "My own", mate.userId);
+  const status = (id: string, value: string) => db.update(tables.connection).set({ status: value }).where(eq(tables.connection.id, id));
+  const act = async (context: unknown, scope?: string) => {
+    const result = await tools.connector_execute_action.execute({ actionId: read, scope } as never,
+      { callId: randomUUID(), getToken, ...context as object } as unknown as ToolContext) as { ok: boolean; guidance?: string };
+    return result.guidance ?? "";
+  };
+  const failing = async (context: unknown, scope?: string) => {
+    try { return await act(context, scope); } catch (error) { return String(error); }
+  };
+  const task = (await scheduledToolsContext(f, "web", "personal")).ctx;
+
+  // Someone who does not manage a team account hears who connected it. Whoever does gets the link right away.
+  await status(team, "expired");
+  assert.match(await failing(chat(mate), "team"), new RegExp(`Tell the person to ask Nora to reconnect it at ${page} and then try again`));
+  assert.match(await failing(chat(nora), "team"), /requires authorization/);
+  assert.match(await failing(chat(admin), "team"), /requires authorization/);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", account: "Company" }, chat(mate)), /ask Nora/);
+  // The same answer when the sign-in turns out to be gone in the middle of a call.
+  await status(team, "active");
+  remote.errorCode = "credential_expired";
+  assert.match(await failing(chat(mate), "team"), /sign-in expired.*ask Nora/);
+  await status(team, "active");
+  assert.match(await failing(chat(nora), "team"), /Retry once to send the user a link/);
+  // Nobody is told to ask a person who left.
+  await db.delete(tables.member).where(eq(tables.member.id, nora.memberId));
+  const left = await failing(chat(mate), "team");
+  assert.match(left, /ask Admin to reconnect it/);
+  assert.doesNotMatch(left, /Nora/);
+  // An external channel names nobody.
+  await db.update(tables.connection).set({ status: "active", allowExternalChannels: true }).where(eq(tables.connection.id, team));
+  f.room.external = true;
+  const partners = await failing(f.makeContext("CPARTNER"), "team");
+  assert.match(partners, /Ask a team admin or the member who connected it/);
+  assert.doesNotMatch(partners, /Admin to|Nora|\/connector\//);
+  f.room.external = false;
+
+  // A scheduled run tells a missing account from an expired one, links to where it is fixed, and never names it.
+  await db.delete(tables.connection).where(eq(tables.connection.id, team));
+  remote.errorCode = undefined;
+  await status(mine, "expired");
+  const expired = await failing(task);
+  assert.match(expired, new RegExp(`GitHub account's sign-in has expired.*reconnect it: ${page} .*run the task again`));
+  assert.doesNotMatch(expired, /My own/);
+  assert.match(await failing(task, "team"), new RegExp(`GitHub is not connected.*connect it: ${page} .*run the task again`));
+
+  // A missing permission: the tool to call where the person can sign in at once, and otherwise whom to ask.
+  await status(mine, "active");
+  remote.errorCode = "scope_missing";
+  assert.match(await act(chat(mate), "personal"), /connector_connect now with service "github", scope "personal", account "My own" and missingPermission true/);
+  assert.match(await act(task, "personal"), new RegExp(`reconnect it at ${page}`));
+  await connect(null, "Company", admin.userId);
+  assert.match(await act(chat(mate), "team"), /ask Admin to reconnect it/);
+  // Signing in again to the team's own app gives nothing the app itself does not ask for.
+  remote.configs = [{ id: "config", service, authType: "oauth2", slug: organizationOAuthConfigSlug(orgId, service), oauthConfig: { clientConfigSource: "custom" } }];
+  assert.match(await act(chat(mate), "team"), new RegExp(`own OAuth app.*First Admin must enable that permission.*${page}`));
+  assert.match(await act(chat(admin), "team"), /First this person, a team admin, must enable/);
+});
+
+test("an account that lacks a permission can be signed in to again without its name", async (t) => {
+  const { f, mate, connect, tools } = await setup(t);
+  const id = await connect(mate.memberId, "My own", mate.userId);
+  const started: string[] = [];
+  const context = { ...f.makeContext("CROOM"), callId: randomUUID(), abortSignal: AbortSignal.timeout(30_000),
+    getToken: async (_: unknown, options: { authKey: string }) => { started.push(options.authKey); return { token: id }; } } as unknown as ToolContext;
+  const reconnect = (fields: object) => tools.connector_connect.execute({ service, scope: "personal", ...fields }, context) as Promise<{ status: string }>;
+  assert.equal((await reconnect({ missingPermission: true })).status, "connected");
+  assert.equal(started.length, 1);
+  assert.ok(started[0]!.startsWith(`connector:github:personal:${id}:`), "it reconnects that account");
+});
 
 /** The catalog reads need the service list, which the plain fetch mock above does not serve. */
 async function withCatalog(t: TestContext) {

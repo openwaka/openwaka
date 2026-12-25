@@ -900,6 +900,8 @@ test("a web goal asks the owner once per audience and gives colleagues only team
     await assert.rejects(async () => action.execute({ ...lookup, account: "Other" }, other), /direct chat/);
     await action.execute({ actionId: read, scope: "team" }, other);
     assert.equal(calls.length, 2);
+    // No sign-in link in a chat others read. The person gets the page where they connect the account themselves.
+    await assert.rejects(async () => connectorTools(env)!.connector_connect.execute({ service: "linear" }, owner), /connect Linear at \S*\/connector\/linear and then ask again here/);
     await setGoalPeople(actor, row.id, []);
     await assert.rejects(async () => action.execute({ actionId: read, scope: "team" }, other));
     await setGoalPeople(actor, row.id, [memberId]);

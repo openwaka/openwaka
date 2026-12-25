@@ -5,25 +5,48 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { ConnectRequestView, type ConnectRequest } from "@/app/(app)/connect/connect-view";
 import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
-import { LOCALES } from "@/lib/locale";
+import { LOCALES, type Locale } from "@/lib/locale";
 
 const request: ConnectRequest = {
   token: "token", kind: "connector", scope: "personal", chooseScope: true, memberName: "Mia", orgName: "Acme", serviceName: "Linear",
   iconUrl: null, account: null, usable: [], takenNames: [], mode: "oauth", adminRequired: false,
 };
 
+const render = (locale: Locale, fields: Partial<ConnectRequest>) => renderToStaticMarkup(
+  <AppRouterContext.Provider value={null}>
+    <LocaleProvider initialLocale={locale}><ConnectRequestView request={{ ...request, ...fields }} /></LocaleProvider>
+  </AppRouterContext.Provider>,
+);
+
 test("a link from a Slack channel says above its sign-in button that everyone there sees the results", () => {
-  for (const initialLocale of LOCALES) {
-    const copy = DICTIONARY[initialLocale];
-    const render = (fields: Partial<ConnectRequest>) => renderToStaticMarkup(
-      <AppRouterContext.Provider value={null}>
-        <LocaleProvider initialLocale={initialLocale}><ConnectRequestView request={{ ...request, ...fields }} /></LocaleProvider>
-      </AppRouterContext.Provider>,
-    );
-    const html = render({ inRoom: true });
+  for (const locale of LOCALES) {
+    const copy = DICTIONARY[locale];
+    const html = render(locale, { inRoom: true });
     const notice = html.indexOf(copy.connectRoomResults);
-    assert.ok(notice > html.indexOf(`name="scope"`) && notice < html.indexOf(`type="submit"`), initialLocale);
-    assert.ok(render({ inRoom: true, chooseScope: false }).includes(copy.connectRoomResults));
-    assert.ok(!render({}).includes(copy.connectRoomResults));
+    assert.ok(notice > html.indexOf(`name="scope"`) && notice < html.indexOf(`type="submit"`), locale);
+    assert.ok(render(locale, { inRoom: true, chooseScope: false }).includes(copy.connectRoomResults));
+    assert.ok(!render(locale, {}).includes(copy.connectRoomResults));
+  }
+});
+
+test("a service without a sign-in page takes its key on the link's own page", () => {
+  const field = { key: "region", label: "Region", required: true, secret: false };
+  const credentials: ConnectRequest["credentials"] = {
+    methods: ["api_key"], apiKeyLabel: "Access token", apiKeyDescription: "Found under Settings", apiKeyFields: [field], customFields: [],
+  };
+  for (const locale of LOCALES) {
+    const copy = DICTIONARY[locale];
+    const html = render(locale, { mode: "credentials", credentials });
+    assert.match(html, /<input[^>]*type="password"[^>]*id="credential-api-key"|<input[^>]*id="credential-api-key"[^>]*type="password"/);
+    for (const text of ["Access token", "Found under Settings", "Region", `name="label"`, `name="scope"`]) assert.ok(html.includes(text), text);
+    assert.ok(!html.includes(copy.connectUnavailable) && !html.includes(`action="/api/connect/start"`), locale);
+    // The key must never end up in an address, even before the page's script runs.
+    assert.match(html, /<form[^>]*method="post"/);
+    // Whoever still has to sign in to Waka does that before typing a key.
+    const team = render(locale, { mode: "credentials", credentials, scope: "team", teamNeedsSignIn: true });
+    assert.ok(!team.includes("credential-api-key") && team.includes(copy.connectSignInToContinue), locale);
+    // A reconnect keeps the account's name and scope.
+    const again = render(locale, { mode: "credentials", credentials, account: "Mia's Linear" });
+    assert.ok(again.includes("credential-api-key") && !again.includes(`name="label"`), locale);
   }
 });

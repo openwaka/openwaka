@@ -23,6 +23,7 @@ import {
   finishChatConnect,
   isDirectNavigation,
   readChatConnect,
+  saveChatCredentials,
   setConnectCallbackDeliveryForTests,
   startChatConnect,
   startChatConnectDirect,
@@ -106,6 +107,15 @@ function post(fields: Record<string, string>, headers: Record<string, string> = 
     headers: { "content-type": "application/x-www-form-urlencoded", origin: "http://localhost:3000", ...headers },
     body: new URLSearchParams(fields).toString(),
   });
+}
+
+async function credentials(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+  const response = await saveChatCredentials(new Request("http://localhost:3000/api/connect/credentials", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "http://localhost:3000", ...headers },
+    body: JSON.stringify(body),
+  }));
+  return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
 
 function cookiesOf(response: Response): string {
@@ -609,19 +619,75 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0);
   });
 
-  it("distinguishes web-only services from unsupported services on the connect page and start route", async () => {
-    const apiKeyToken = sealConnectLink(link({ service: "notification_webhook", callbackUrl: `${CALLBACK}/web-only-key` }));
-    const apiKeyRead = await readChatConnect(apiKeyToken, null);
-    assert.ok(apiKeyRead.ok);
-    if (apiKeyRead.ok) assert.equal(apiKeyRead.summary.mode, "web_only");
-    assert.equal(doneOf(await startChatConnect(post({ token: apiKeyToken }))).state, "unavailable");
+  it("saves an API key entered on the link's page and resumes the chat", async () => {
+    const callbackUrl = `${CALLBACK}/api-key`;
+    const token = sealConnectLink(link({ service: "notification_webhook", callbackUrl }));
+    const read = await readChatConnect(token, memberUser);
+    assert.ok(read.ok);
+    assert.equal(read.summary.mode, "credentials");
+    assert.deepEqual([read.summary.credentials?.methods, read.summary.credentials?.apiKeyLabel, read.summary.credentials?.apiKeyFields.map((field) => field.key)],
+      [["api_key"], "Webhook Token", ["signingSecret"]]);
+    assert.equal(connectsDirectly(read, memberUser), false, "the page stays open for the key");
+    // A press before the page's script ran comes back to the form.
+    assert.equal((await startChatConnect(post({ token }))).headers.get("location"), `/connect/${token}?stay=1`);
 
-    const customToken = sealConnectLink(link({ service: "notification_app", callbackUrl: `${CALLBACK}/web-only-custom` }));
-    const customRead = await readChatConnect(customToken, null);
-    assert.ok(customRead.ok);
-    if (customRead.ok) assert.equal(customRead.summary.mode, "web_only");
-    assert.equal(doneOf(await startChatConnect(post({ token: customToken }))).state, "unavailable");
+    const entered = { token, method: "api_key", label: "Mia's webhook", apiKey: "secret-key", extra: { signingSecret: "secret-extra" } };
+    const cached = async () => JSON.stringify(await db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache`, "objects"));
+    // A key the service refuses can be corrected on the same page.
+    fixture.failNextPost("/connected-accounts/api-key", "invalid_input", "bad key", 422);
+    assert.deepEqual(await credentials(entered), { status: 422, body: { error: "credential_rejected" } });
+    assert.deepEqual(delivered, []);
+    const saved = await credentials(entered);
+    assert.equal(saved.status, 200);
+    assert.match(String(saved.body.location), /^\/connect\/done\?state=connected&.*svc=notification_webhook&delivery=delivered$/);
+    const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "notification_webhook", status: "active" } }).then(requireRow);
+    assert.deepEqual([row.ownerMemberId, row.accountLabel], [memberMember, "Mia's webhook"]);
+    assert.deepEqual(delivered, [{ url: callbackUrl, params: { outcome: "connected", connection: row.id } }]);
+    assert.doesNotMatch(JSON.stringify([saved, delivered, row]) + await cached(), /secret-key|secret-extra/);
+    assert.match(String((await credentials(entered)).body.location), /state=expired/, "the link works once");
+  });
 
+  it("saves other entered values, for the team only after a Waka sign-in", async () => {
+    const token = sealConnectLink(link({ service: "notification_app", chooseScope: true, callbackUrl: `${CALLBACK}/custom` }));
+    const entered = { token, method: "custom", label: "Alerts", scope: "team", values: { appId: "app-1", appSecret: "secret-app" } };
+    assert.equal((await credentials(entered, { origin: "https://evil.example" })).status, 403);
+    assert.equal((await credentials({ ...entered, scope: "personal", method: "api_key" })).status, 400, "not how this service connects");
+    assert.equal((await credentials({ ...entered, scope: "personal", values: {} })).status, 400);
+    assert.deepEqual((await credentials(entered)).body, { location: `/login?next=${encodeURIComponent(`/connect/${token}?scope=team&name=Alerts`)}` });
+    setSessionResolverForTests(async () => adminUser);
+    assert.deepEqual((await credentials(entered)).body, { location: `/connect/${token}?scope=team&name=Alerts` });
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0);
+    setSessionResolverForTests(async () => memberUser);
+    assert.match(String((await credentials(entered)).body.location), /state=connected/);
+    const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "notification_app" } }).then(requireRow);
+    assert.deepEqual([row.status, row.ownerMemberId, row.connectedByUserId], ["active", null, memberUser]);
+
+    // An expired account is reconnected in place, under its own name.
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, row.id));
+    const again = sealConnectLink(link({ service: "notification_app", scope: "team", connectionId: row.id, callbackUrl: `${CALLBACK}/custom-again` }));
+    assert.match(String((await credentials({ token: again, method: "custom", values: entered.values })).body.location), /state=connected/);
+    assert.equal((await db.query.connection.findFirst({ where: { id: row.id } }))?.status, "active");
+    // A service that signs in has nothing to enter.
+    const oauth = sealConnectLink(link({ callbackUrl: `${CALLBACK}/no-values` }));
+    assert.equal((await credentials({ token: oauth, method: "api_key", label: "GitHub", apiKey: "secret-key" })).status, 400);
+  });
+
+  it("does not offer an account that lacks a permission as it is", async () => {
+    const id = randomUUID();
+    await db.insert(tables.connection).values({ id, organizationId: orgId, provider: "github", accountLabel: "Work", status: "active", ownerMemberId: memberMember,
+      connectedByUserId: memberUser, remoteUserId: memberMember, connectedAccountId: "ca_work", providerConfigId: "pc_work", remoteProjectId: "project" });
+    const read = async (fields: Partial<ConnectLink>) => {
+      const result = await readChatConnect(sealConnectLink(link({ connectionId: id, ...fields })), memberUser);
+      assert.ok(result.ok);
+      return result;
+    };
+    assert.deepEqual((await read({})).summary.usable.map((account) => account.id), [id]);
+    const again = await read({ missingAccess: true });
+    assert.deepEqual(again.summary.usable, []);
+    assert.equal(connectsDirectly(again, memberUser), true);
+  });
+
+  it("distinguishes services an admin must set up from unsupported services on the connect page and start route", async () => {
     const unsupportedToken = sealConnectLink(link({ service: "unknown_service", callbackUrl: `${CALLBACK}/unsupported` }));
     const unsupportedRead = await readChatConnect(unsupportedToken, null);
     assert.ok(unsupportedRead.ok);
@@ -632,7 +698,7 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
       const token = sealConnectLink(link({ service, callbackUrl: `${CALLBACK}/setup-${service}` }));
       const read = await readChatConnect(token, null);
       assert.ok(read.ok);
-      assert.equal(read.summary.mode, "web_only");
+      assert.equal(read.summary.mode, "setup_required");
       assert.equal(doneOf(await startChatConnect(post({ token }))).state, "unavailable");
     }
   });

@@ -281,7 +281,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const before = sent.length;
     await cap.press("Enter");
     t.assert.deepEqual([sent.length, await card.getByRole("button", { name: "Approve and start" }).count()], [before, 1], "only the button approves");
-    await t.screenshot(page, "plan-card", { caption: "The plan, its terms and two actions." });
+    await t.screenshot(page, "plan-card", { caption: "The plan, its terms and two actions.", fullPage: false });
     await page.evaluate(() => { window.samePage = true; });
     let release;
     approvedInHistory = new Promise((resolve) => { release = resolve; });
@@ -337,7 +337,7 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(await lead.evaluate((element) => element === document.activeElement), true, "focus goes to what leads next");
     await main.getByText("robin@harbor.example").waitFor();
     await main.getByRole("textbox", { name: "Message Waka" }).or(page.getByPlaceholder("Say what to change")).first().waitFor();
-    await t.screenshot(page, "approval", { caption: "The email as it will go out." });
+    await t.screenshot(page, "approval", { caption: "The email as it will go out.", fullPage: false });
     await writesLong("an open card");
 
     // While the goal is paused the card can be read, not answered. It is the same card once the goal goes on.
@@ -350,7 +350,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByText("robin@harbor.example").waitFor();
     t.assert.equal(await main.getByText("No longer open").count(), 0, "the card is not closed");
     t.assert.equal(await page.getByPlaceholder("Say what to change").count(), 0);
-    await t.screenshot(page, "approval-paused", { caption: "A paused goal keeps its card readable and takes no decision." });
+    await t.screenshot(page, "approval-paused", { caption: "A paused goal keeps its card readable and takes no decision.", fullPage: false });
     // On a small window it opens at its first line, although its text stood there before.
     const window = page.viewportSize();
     await page.setViewportSize({ width: 1440, height: 400 });
@@ -541,7 +541,7 @@ test("goals: from the first sentence to the result", async (t) => {
         await main.getByText(title).first().waitFor({ timeout: 30_000 });
         const open = await decide.count();
         t.assert.ok(status === "active" ? open >= 2 : open === 0, `${title}, ${status}: ${open} buttons to decide`);
-        await t.screenshot(page, `card-${status}`, { caption: `A check’s card while the goal is ${status}.` });
+        await t.screenshot(page, `card-${status}`, { caption: `A check’s card while the goal is ${status}.`, fullPage: false });
       }
       talk.messages.pop();
     }
@@ -564,7 +564,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await said.waitFor();
     await page.reload();
     await said.waitFor({ timeout: 30_000 });
-    await t.screenshot(page, "done-asked", { caption: "A question about a goal that is done, below its result." });
+    await t.screenshot(page, "done-asked", { caption: "A question about a goal that is done, below its result.", fullPage: false });
     await writesLong("a goal that is done");
 
     // A new goal is another talk. Starting over drops it, unless it is taken back.
@@ -779,7 +779,7 @@ test("goals: people the owner chose", async (t) => {
     const left = (page, text) => page.getByRole("log").getByText(text, { exact: true }).evaluate((element) => element.getBoundingClientRect().left - element.closest("[role=log]").getBoundingClientRect().left);
     t.assert.ok(await left(owner.page, "On Tuesday") < 100, "someone else’s words begin on the left");
     t.assert.ok(await left(owner.page, "Weekdays only, please") > 300, "one’s own words stay on the right");
-    await t.screenshot(owner.page, "people-conversation", { caption: "Three people write in one conversation." });
+    await t.screenshot(owner.page, "people-conversation", { caption: "Three people write in one conversation.", fullPage: false });
 
     // Without the owner a colleague can answer what a check asks. The choices are words, and the goal goes on.
     const check = (id, text) => talk.messages.push({ id: "reply::session:" + id, role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text }] });
@@ -794,7 +794,7 @@ test("goals: people the owner chose", async (t) => {
     t.assert.deepEqual(await guest.main.getByRole("log").getByRole("listitem").allInnerTexts(), ["Monday", "Friday"]);
     t.assert.equal(await guest.main.getByRole("button", { name: /^(Monday|Friday)$/ }).count(), 0);
     await guest.facts.getByText("Continues with an answer").waitFor();
-    await t.screenshot(guest.page, "people-guest-question", { caption: "A question from a check, which an added person can answer." });
+    await t.screenshot(guest.page, "people-guest-question", { caption: "A question from a check, which an added person can answer.", fullPage: false });
     await guest.box.fill("Friday");
     await guest.box.press("Enter");
     await guest.main.getByText("Noted for bob: Friday").waitFor();
@@ -896,7 +896,7 @@ test("goals: people the owner chose", async (t) => {
     await waits.waitFor();
     t.assert.equal(await guest.main.getByRole("button", { name: "Stop" }).count(), 0, "nothing of theirs runs yet");
     t.assert.equal(await guest.main.getByText(/approved/).count(), 0);
-    await t.screenshot(guest.page, "people-guest-waiting", { caption: "Waka waits for the owner and reads the colleague’s words after that." });
+    await t.screenshot(guest.page, "people-guest-waiting", { caption: "Waka waits for the owner and reads the colleague’s words after that.", fullPage: false });
     await owner.page.reload();
     await owner.page.locator("[data-lead]").filter({ hasText: "Send this email?" }).waitFor({ timeout: 30_000 });
     await owner.main.getByText("Approve", { exact: true }).first().waitFor();
@@ -921,7 +921,7 @@ test("goals: people the owner chose", async (t) => {
     t.assert.equal(await guest.main.getByRole("alert").count(), 0, "that is no error");
     await guest.main.getByText("One more thing").waitFor();
     t.assert.equal(await guest.main.getByRole("button", { name: "Resume" }).count(), 0);
-    await t.screenshot(guest.page, "people-guest-paused", { caption: "A paused goal takes no messages from others." });
+    await t.screenshot(guest.page, "people-guest-paused", { caption: "A paused goal takes no messages from others.", fullPage: false });
     await setStatus("active");
     await guest.page.reload();
     await guest.box.waitFor({ timeout: 30_000 });
@@ -934,7 +934,7 @@ test("goals: people the owner chose", async (t) => {
     await owner.facts.getByText(/^Bob can also read the chat\.\s*Change$/).waitFor();
     t.assert.equal(await see(/^Whole team/).isChecked(), true);
     t.assert.deepEqual([await visibility(), await people()], ["org", [by.bob.memberId]]);
-    await t.screenshot(owner.page, "people-and-team", { caption: "The whole team sees the overview, and the chosen people stay." });
+    await t.screenshot(owner.page, "people-and-team", { caption: "The whole team sees the overview, and the chosen people stay.", fullPage: false });
     await owner.facts.getByRole("button", { name: "Change", exact: true }).click();
     await dialog.getByRole("checkbox", { name: /Cleo/ }).check();
     await dialog.getByRole("button", { name: "Save" }).click();
@@ -1050,7 +1050,7 @@ test("goals: people the owner chose", async (t) => {
     await guest.main.getByText(/Finished .*, 400 credits used/).waitFor();
     t.assert.equal(await guest.main.getByRole("textbox").count(), 0);
     await guest.facts.getByText("They read everything here.", { exact: true }).waitFor();
-    await t.screenshot(guest.page, "people-guest-done", { caption: "A finished goal, as an added person sees it." });
+    await t.screenshot(guest.page, "people-guest-done", { caption: "A finished goal, as an added person sees it.", fullPage: false });
     await owner.facts.getByRole("button", { name: "Change", exact: true }).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).uncheck();
     await dialog.getByRole("button", { name: "Save" }).click();

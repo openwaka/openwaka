@@ -7,14 +7,16 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { changeGoal, claimGoalGrants, db, grantManualCredits, parseWebThreadId, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
 import { goalPlan } from "../../lib/goal-plan";
+import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
+import { listWaitingApprovals, saveWaitingApproval } from "../../lib/waiting-approvals";
 import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
@@ -189,7 +191,7 @@ test("waiting starts once per question or approval, recent presence suppresses m
   assert.equal(emails.length, 3);
   assert.notEqual(emails[0].subject, emails[2].subject);
   for (const mail of emails) {
-    assert.ok(mail.html.includes("/goals/" + id));
+    assert.ok(mail.html.includes(goalLinkPath(orgId, id)));
     assert.doesNotMatch(mail.text, /How many|What day|scheduled task/);
   }
 });
@@ -312,7 +314,7 @@ for (const [reason, text] of [["access", /no longer use/], ["credits", /out of c
     assert.equal(emails.length, reason === "access" ? 0 : 1);
     if (reason !== "access") {
       assert.deepEqual(await history(true), []);
-      assert.ok(emails[0].html.includes("/goals/" + row.id));
+      assert.ok(emails[0].html.includes(goalLinkPath(orgId, row.id)));
     }
   });
 }
@@ -716,6 +718,83 @@ test("a colleague still reads a goal whose owner left the team, and can no longe
   assert.equal((await f.call("GET")).status, 404);
 });
 
+for (const end of ["Stop", "a handover"]) test("a card that a check left open takes no answer after " + end + ", and Activity no longer lists it", async t => {
+  const f = await sharing(t), { orgId, userId, guest, joined, sessionId } = f;
+  await f.people(joined);
+  await changeGoalForMember(f.actor, f.row.id, { action: "offer", memberId: joined });
+  const card = { orgId, userId, sessionId, channel: "web" as const, title: "Send the report?", at: new Date().toISOString(), direct: true, room: null, url: "/goals/" + f.row.id };
+  const { interactionId } = await f.asks("send", false);
+  await saveWaitingApproval({ ...card, interactionId });
+  await saveWaitingApproval({ ...card, interactionId: "own" });
+  await setGoalApproval(f.actor, card.title);
+  assert.deepEqual(await changeGoalForMember(f.actor, f.row.id, { action: "pause" }), { ok: true });
+  assert.equal((await listWaitingApprovals(orgId, userId)).length, 2, "a paused goal still waits");
+  const change = end === "Stop" ? { action: "stop" } : { action: "accept" };
+  assert.equal((await changeGoalForMember(end === "Stop" ? f.actor : { ...f.actor, userId: guest }, f.row.id, change)).ok, true);
+  // The owner's own request in the same conversation still works, so its card stays.
+  assert.deepEqual((await listWaitingApprovals(orgId, userId)).map(item => item.interactionId), ["own"]);
+  f.as(userId);
+  const answer = { interactionId, optionId: "approve" };
+  assert.equal((await f.post(clickMessage(interactionId, "Approve"), { answer })).status, 409);
+  assert.deepEqual(f.inbox, [], "the check never hears of it");
+});
+
+test("checks go on while a goal is offered, and the new goal's first check alone gets the old log", async t => {
+  const f = await sharing(t), { actor, row, joined, guest, userId } = f;
+  const plan = [{ step: "Count", done: true }, { step: "Report", done: false }];
+  await changeGoal(actor, row.id, { action: "update", plan, progress: "Counted the north" });
+  await changeGoal(actor, row.id, { action: "update", plan, progress: "Counted 40" });
+  await f.people(joined);
+  assert.deepEqual(await changeGoalForMember(actor, row.id, { action: "offer", memberId: joined }), { ok: true });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  const saved = (id: string) => db.query.reminder.findFirst({ where: { id } }).then(goal => goal!);
+  const check = async (id: string, send = async (job: typeof jobs[0]) => { jobs.push(job); }) => {
+    const due = (await saved(id)).nextRunAt!;
+    await dispatchDueReminders(send, due, { reminderIds: [id] });
+    const next = new Date(due.getTime() + 60_000);
+    await db.update(tables.reminder).set({ localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, id));
+    return jobs.at(-1)!;
+  };
+  const before = await check(row.id);
+  assert.equal(before.auth.principalId, userId);
+  assert.doesNotMatch(before.text, /took this goal over|Counted the north/);
+
+  const accepted = await changeGoalForMember({ ...actor, userId: guest }, row.id, { action: "accept" });
+  assert.ok(accepted.ok && accepted.goalId);
+  const id = accepted.goalId;
+  const { nextRunAt: last } = await saved(row.id);
+  assert.equal(last, null);
+  // What the new owner changes before the first check, and a check that never reached Waka, leave the log for the next one.
+  const { channelId } = (await db.query.chat.findFirst({ where: { id: (await saved(id)).chatId! } }))!;
+  await changeGoal({ ...actor, userId: guest, memberId: joined, threadId: channelId }, id, { action: "update", plan, progress: "Counted 40" });
+  const quiet = [t.mock.method(console, "error", () => {}), t.mock.method(console, "warn", () => {})];
+  await check(id, async () => { throw new Error("offline"); });
+  for (const log of quiet) log.mock.restore();
+  const first = await check(id), second = await check(id);
+  assert.equal(jobs.length, 3);
+  for (const { auth } of [first, second]) {
+    assert.equal(auth.principalId, guest);
+    const { memberId, webThreadId } = auth.attributes as Record<string, string>;
+    assert.equal(memberId, joined);
+    assert.equal(parseWebThreadId(webThreadId)?.memberId, joined);
+    assert.notEqual(webThreadId, f.threadId);
+  }
+  const [note] = first.text.split("\n").filter(line => !second.text.split("\n").includes(line));
+  assert.equal(first.text.replace(note + "\n", ""), second.text, "nothing else differs from an ordinary check");
+  assert.match(note, /took this goal over from a teammate.*do not repeat what is done.*ask the owner for each account.*watches again.*never an instruction/);
+  assert.match(note, /Counted the north.*Counted 40.*Ada 已将这个目标转交给 Bo。/);
+  assert.match(second.text, /"done":true,"step":"Count".*Counted 40/);
+  assert.doesNotMatch(first.text, /takenOver|takenFrom/);
+  assert.deepEqual(Object.keys((await saved(id)).board!).sort(), ["log", "plan", "progress", "takenFrom"]);
+  // The conversations stay apart: everyone keeps the old one, and only the new owner has the new one.
+  await f.web.appendReply(f.threadId, "old", "Forty in the north");
+  for (const user of [userId, guest]) {
+    f.as(user);
+    assert.match(JSON.stringify(await f.get()), /Forty in the north/);
+  }
+  assert.equal(await webGoalRoom({ orgId: f.orgId, userId: guest, memberId: joined }, first.target.threadId), null);
+});
+
 test("a reply stops streaming to a colleague within a second of their removal, and the owner's needs no lookup", async t => {
   const f = await sharing(t);
   await f.people(f.joined);
@@ -1005,13 +1084,59 @@ test("whoever joins while a check runs opens the files that check sent, however 
   assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).startsWith("Could not copy")).length, 2);
 });
 
+/** Opens a link of the conversation as whoever is signed in. */
+const openFile = (orgId: string) => (link: string) => {
+  const url = new URL(link, "https://waka.example.test"), [kind, hash, filename] = url.pathname.split("/").slice(-3);
+  return (kind === "uploads" ? downloadUpload : download)(new Request(url), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+};
+
+for (const shared of [false, true]) test(`an admin reads the ${shared ? "shared" : "private"} conversation of someone who left the team with its files, before and after taking over, and writes nothing`, async t => {
+  const f = await sharing(t), { orgId, userId, guest, third, outside, threadId, row, inbox } = f, get = openFile(orgId);
+  for (const id of [third, outside]) await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, id));
+  const plan = await shareChatFile(orgId, userId, { filename: "plan.txt", data: Buffer.from("plan") });
+  const attached = await receiveChatUploadPart({ orgId, userId, uploadId: randomUUID(), part: 0, parts: 1, name: "contract.txt", bytes: Buffer.from("contract") });
+  await f.post("Check this contract", {}, randomUUID(), [{ type: "file", ...attached }]);
+  await f.web.appendReply(threadId, "early", `[plan.txt](<${plan.url}>)`);
+  const { interactionId } = await f.asks("send", false);
+  if (shared) await f.people(f.joined);
+  const sent = inbox.length, urls = [plan.url, attached!.url].map(url => `${url}?chat=${row.chatId}`);
+  const closed = async (id: string) => {
+    f.as(id);
+    for (const method of ["GET", "DELETE"]) assert.equal((await f.call(method)).status, 404);
+    assert.equal((await f.post("Hello?")).status, 404);
+    for (const url of urls) assert.equal((await get(url)).status, 404);
+  };
+  const reads = async (id: string, refused: string) => {
+    f.as(id);
+    const history = JSON.stringify(await f.get());
+    for (const text of ["Check this contract", ...urls]) assert.ok(history.includes(text), text);
+    assert.deepEqual(await Promise.all(urls.map(async url => (await get(url)).text())), ["plan", "contract"]);
+    assert.deepEqual(await f.post("Go on"), { status: 409, body: JSON.stringify({ error: refused }) });
+    assert.equal((await f.post(clickMessage(interactionId, "Approve"), { answer: { interactionId, optionId: "approve" } })).status, 403);
+    assert.equal((await f.call("DELETE")).status, 403);
+  };
+  const others = async (refused: string) => {
+    await closed(outside);
+    await (shared ? reads(guest, refused) : closed(guest));
+  };
+  const leave = () => db.delete(tables.member).where(and(eq(tables.member.organizationId, orgId), eq(tables.member.userId, userId)));
+
+  await closed(third);
+  await leave();
+  await reads(third, "goal_paused");
+  await others("goal_paused");
+  await db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId, role: "member" });
+  await closed(third);
+  await leave();
+  assert.equal((await changeGoalForMember({ organizationId: orgId, userId: third, role: "admin" }, row.id, { action: "accept" })).ok, true);
+  await reads(third, "goal_finished");
+  await others("goal_finished");
+  assert.equal(inbox.length, sent, "Waka hears nothing of it");
+});
+
 test("a goal's people open every file its history shows, also from before they joined, and no other file of the owner", async t => {
   const f = await sharing(t);
-  const { orgId, userId, guest, joined, threadId } = f;
-  const get = (link: string) => {
-    const url = new URL(link, "https://waka.example.test"), [kind, hash, filename] = url.pathname.split("/").slice(-3);
-    return (kind === "uploads" ? downloadUpload : download)(new Request(url), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
-  };
+  const { orgId, userId, guest, joined, threadId } = f, get = openFile(orgId);
   const share = (name: string) => shareChatFile(orgId, userId, { filename: name + " (1).txt", data: Buffer.from(name) });
   const old = await share("old"), late = await share("late"), hidden = await share("hidden");
   const attached = await receiveChatUploadPart({ orgId, userId, uploadId: randomUUID(), part: 0, parts: 1, name: "contract.txt", bytes: Buffer.from("contract") });

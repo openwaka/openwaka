@@ -39,10 +39,10 @@ async function seedWebState(memberId: string) {
   const threads = [webThreadId(memberId), webConversationThreadId(memberId, "goal-" + randomUUID())];
   const keys = threads.flatMap(thread => [`active:${thread}`, `receipt:${thread}:message`, `answered:card:${thread}`,
     `present:${thread}`, `goal-grants:id:owner:${thread}`, `uploads:file:${thread}`, `prompt:${thread}`]);
-  const receipt = "session:" + randomUUID();
-  keys.push("settled:" + receipt);
+  const receipt = "session:" + randomUUID(), offer = "goal-offer:" + randomUUID();
+  keys.push("settled:" + receipt, offer);
   await db.insert(tables.chatStateCache).values(keys.map(cacheKey => ({ keyPrefix: "web", cacheKey,
-    value: cacheKey.startsWith("receipt:") ? JSON.stringify(receipt) : "{}" })));
+    value: cacheKey === offer ? memberId : cacheKey.startsWith("receipt:") ? JSON.stringify(receipt) : "{}" })));
   const lists = threads.map(thread => "msg-history:" + thread);
   await db.insert(tables.chatStateLists).values(lists.map(listKey => ({ keyPrefix: "web", listKey, value: "{}" })));
   return async () => {

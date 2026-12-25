@@ -47,7 +47,7 @@ const actionSchema = z.discriminatedUnion("action", [
 
 /** Also a Teams chat, which starts and reads web goals and leaves the rest to their pages. */
 const inMainChat = (actor: GoalActor) => actor.app === "web" && actor.threadId === webThreadId(actor.memberId);
-const goalPath = (actor: GoalActor, id: string) => actor.postTo ? goalUrl(id) : `/goals/${id}`;
+const goalPath = (actor: GoalActor, id: string) => actor.postTo ? goalUrl(actor.organizationId, id) : `/goals/${id}`;
 
 async function unfinished(actor: GoalActor) {
   const room = goalRoom(actor.postTo);

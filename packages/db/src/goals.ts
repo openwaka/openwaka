@@ -1,12 +1,17 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
-import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
 import { chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
-/** `postTo`: the Teams place a goal was started in, as `teamsDestination` writes it. Every write of the board keeps it. */
-type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string };
+/**
+ * `postTo`: the Teams place a goal was started in, as `teamsDestination` writes it. Every write of the board keeps it.
+ * `takenOver`: the goal came from a teammate and its first check has not started yet.
+ * `takenFrom`: the ID of the goal it came from. Every write of the board keeps it.
+ */
+type Board = NonNullable<Row["board"]> & { waitingSince?: string; postTo?: string; takenOver?: true; takenFrom?: string };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
 type Place = { app: "slack"; teamId: string; threadId: string; postTo?: never } | { app: "web"; threadId: string; teamId?: never; webAudience?: string; postTo?: string };
@@ -64,11 +69,23 @@ function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
 const slackChannel = sql<string>`split_part(${chat.channelId}, ':', 1)`;
 
 /**
- * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
- * see, and for a goal in a Slack channel whoever can open that channel. The list, the goal page and the team view all ask
- * here. `channels` are the ones Slack just confirmed for this member, so without an answer a title stays hidden.
+ * Who may read the whole of an unfinished web goal, with its conversation and files, and take it over once the membership that
+ * owns it has ended: an admin while its owner is not in the team, or the owner after coming back as a new member. All of it is
+ * read each time and never stored, so the right ends when any of it changes.
  */
-const maySeeTitle = (actor: Creator, channels: string[]) => or(ownedBy(actor),
+export const mayTakeOver = ({ organizationId, userId }: Pick<Creator, "organizationId" | "userId">) => sql<boolean>`(
+  ${and(eq(chat.platform, "web"), isUnfinished)}
+  AND NOT EXISTS (SELECT 1 FROM member m WHERE m.id = ${chat.threadRootId})
+  AND EXISTS (SELECT 1 FROM member m WHERE m."organizationId" = ${organizationId} AND m."userId" = ${userId} AND (m."userId" = ${reminder.createdByUserId}
+    OR m.role = 'admin' AND NOT EXISTS (SELECT 1 FROM member o WHERE o."organizationId" = ${organizationId} AND o."userId" = ${reminder.createdByUserId}))))`;
+
+/**
+ * Who may see a goal's title and the report behind it: its owner, a person the owner added, the team for a web goal it can
+ * see, whoever may take it over, and for a goal in a Slack channel whoever can open that channel. The list,
+ * the goal page and the team view all ask here. `channels` are the ones Slack just confirmed for this member, so without an
+ * answer a title stays hidden.
+ */
+const maySeeTitle = (actor: Creator, channels: string[]) => or(ownedBy(actor), mayTakeOver(actor),
   and(eq(chat.platform, "web"), or(eq(reminder.visibility, "org"), isNotNull(chatParticipant.memberId))),
   and(eq(chat.platform, "slack"), inArray(slackChannel, channels)));
 
@@ -107,7 +124,7 @@ const isUnfinished = inArray(reminder.status, ["active", "paused"]);
 /** The goals whose title this member may see. Without `channels` those that others have in Slack are left out. */
 export async function visibleGoals(actor: Creator, id?: string, channels: string[] = []) {
   await membership(db, actor);
-  const query = () => db.select({ row: reminder, participant: chatParticipant.memberId, name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
+  const query = () => db.select({ row: reminder, participant: chatParticipant.memberId, takeOver: mayTakeOver(actor), name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
     .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
     .leftJoin(chatParticipant, and(eq(chatParticipant.chatId, chat.id), eq(chatParticipant.memberId, actor.memberId)));
   const visible = and(goalsOf(actor.organizationId), maySeeTitle(actor, channels));
@@ -157,11 +174,97 @@ export async function setGoalPeople(actor: Creator, id: string, memberIds: strin
     if (people.length !== memberIds.length) return { error: "invalid_input" } as const;
     await tx.delete(chatParticipant).where(and(eq(chatParticipant.chatId, chatId),
       memberIds.length ? notInArray(chatParticipant.memberId, memberIds) : undefined));
+    // Someone who is added again later needs a new offer.
+    await tx.delete(chatStateCache).where(and(offerOf(id), memberIds.length ? notInArray(chatStateCache.value, memberIds) : undefined));
     const added = people.length ? await tx.insert(chatParticipant)
       .values(memberIds.map(memberId => ({ organizationId, chatId, memberId, addedByUserId: userId })))
       .onConflictDoNothing().returning({ id: chatParticipant.memberId }) : [];
     return { owner: goal.owner, title: goal.title, recipients: people.filter(person => added.some(row => row.id === person.memberId)) };
   });
+}
+
+const OFFER_MS = 14 * 86_400_000;
+const offerOf = (id: string) => and(eq(chatStateCache.keyPrefix, "web"), eq(chatStateCache.cacheKey, `goal-offer:${id}`));
+
+/** Who the owner offered this unfinished goal to. Only someone who is still in the goal and in the team counts. */
+export async function goalOffer(id: string, tx: Database = db) {
+  const [offer] = await tx.select({ memberId: member.id, name: user.name }).from(chatStateCache)
+    .innerJoin(reminder, and(eq(reminder.id, id), isUnfinished))
+    .innerJoin(chatParticipant, and(eq(chatParticipant.chatId, reminder.chatId), eq(chatParticipant.memberId, chatStateCache.value)))
+    .innerJoin(member, eq(member.id, chatParticipant.memberId)).innerJoin(user, eq(user.id, member.userId))
+    .where(and(offerOf(id), gt(chatStateCache.expiresAt, new Date())));
+  return offer ?? null;
+}
+
+/** Holds the row of an unfinished web goal, so an offer, its answer and the goal's end follow one another. */
+async function lockWebGoal(tx: Database, actor: Creator, id: string) {
+  await membership(tx, actor);
+  const [goal] = await tx.select({ row: reminder, chatId: chat.id, threadId: chat.channelId, memberId: chat.threadRootId, owner: user.name, takeOver: mayTakeOver(actor) })
+    .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
+    .where(and(goalsOf(actor.organizationId), eq(chat.platform, "web"), isUnfinished, eq(reminder.id, id))).for("update", { of: reminder });
+  return goal && { ...goal, mine: goal.row.createdByUserId === actor.userId && goal.memberId === actor.memberId };
+}
+
+/** Offer a goal to someone in it. The goal itself does not change, so its checks go on. Return whom to tell. */
+export async function offerGoal(actor: Creator, id: string, memberId: string) {
+  return transaction(async tx => {
+    const goal = await lockWebGoal(tx, actor, id);
+    if (!goal?.mine) return { error: "conflict" } as const;
+    const [person] = await tx.select({ email: user.email, locale: user.locale }).from(chatParticipant)
+      .innerJoin(member, eq(member.id, chatParticipant.memberId)).innerJoin(user, eq(user.id, member.userId))
+      .where(and(eq(chatParticipant.chatId, goal.chatId), eq(member.id, memberId)));
+    if (!person) return { error: "invalid_input" } as const;
+    const known = (await goalOffer(id, tx))?.memberId === memberId;
+    const offer = { value: memberId, expiresAt: new Date(Date.now() + OFFER_MS) };
+    await tx.insert(chatStateCache).values({ keyPrefix: "web", cacheKey: `goal-offer:${id}`, ...offer })
+      .onConflictDoUpdate({ target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: offer });
+    return { owner: goal.owner, title: goal.row.title, recipients: known ? [] : [person] };
+  });
+}
+
+/** The owner takes the offer back, or the person it was made to declines. */
+export async function endGoalOffer(actor: Creator, id: string) {
+  return transaction(async tx => {
+    const goal = await lockWebGoal(tx, actor, id), offer = await goalOffer(id, tx);
+    if (!goal || !offer || (!goal.mine && offer.memberId !== actor.memberId)) return { error: "conflict" } as const;
+    await tx.delete(chatStateCache).where(offerOf(id));
+    return { by: goal.mine ? "owner" : "person" } as const;
+  });
+}
+
+/**
+ * The person a goal was offered to takes it over, or whoever `mayTakeOver` names. A goal never changes its owner:
+ * this ends it as Stop does and starts one of theirs in a new conversation, with the plan, the progress, the log and the
+ * credits that are left. The old owner's accounts, watches and open cards stay behind. `entry` says in both logs who took over
+ * from whom.
+ */
+export async function acceptGoal(actor: Creator, id: string, { entry, capMicros, postTo }: { entry: string; capMicros?: bigint; postTo?: string }) {
+  return transaction(async tx => {
+    const goal = await lockWebGoal(tx, actor, id);
+    if (!goal || (!goal.takeOver && (await goalOffer(id, tx))?.memberId !== actor.memberId)) return { error: "conflict" } as const;
+    const { organizationId, userId, memberId } = actor, { title, instruction } = goal.row;
+    const left = goal.row.capMicros! - (billingEnabled() ? await goalSpend(organizationId, id, tx) : BigInt(0));
+    const cap = left > 0 ? left : capMicros;
+    if (!cap) return { error: "goal_cap_too_low" } as const;
+    const previous: Board = goal.row.board!, log = appendLog(previous, entry);
+    // The goal ends here, and with it this right to read it. Whoever took it over stays among its people.
+    if (goal.takeOver) await tx.insert(chatParticipant).values({ organizationId, chatId: goal.chatId, memberId, addedByUserId: userId }).onConflictDoNothing();
+    await leaveGoal(tx, id, goal.threadId);
+    await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, board: { ...previous, log }, scheduleVersion: version }).where(eq(reminder.id, id));
+    const target = await ensureChat({ organizationId, platform: "web", chatType: "p2p", threadRootId: memberId,
+      channelId: webConversationThreadId(memberId, "goal-" + randomUUID()) }, tx);
+    const board: Board = { plan: previous.plan, progress: previous.progress, log, postTo, takenOver: true, takenFrom: id };
+    const [created] = await tx.insert(reminder).values({
+      title, instruction, capMicros: cap, board, organizationId, createdByUserId: userId, chatId: target.id,
+      visibility: "personal", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
+    }).returning({ id: reminder.id });
+    return { id: created.id };
+  });
+}
+
+/** The first check has the old log now. Later ones read only the board, as in every goal. */
+export async function goalLogGiven(id: string) {
+  await db.execute(sql`UPDATE reminder SET board = board - 'takenOver' WHERE id = ${id}`);
 }
 
 function slot(at = new Date(Date.now() + 60_000)) {
@@ -178,6 +281,19 @@ async function retainHistory(tx: Database, threadId: string, open: boolean) {
   await tx.execute(sql`UPDATE chat_state_cache SET expires_at = ${expiresAt} WHERE key_prefix = 'web'
     AND (cache_key LIKE 'answered:%' OR cache_key LIKE 'uploads:%' OR cache_key LIKE 'sign-in-settled:%' OR cache_key LIKE 'prompt:%')
     AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`);
+}
+
+/** Everything that ends with a goal. `webThread` is its conversation, if it has one here. */
+async function leaveGoal(tx: Database, id: string, webThread?: string) {
+  // The event subscription sweep reconciles sources that lost their last handler.
+  await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
+  if (!webThread) return;
+  await retainHistory(tx, webThread, false);
+  await tx.delete(chatStateCache).where(offerOf(id));
+  // The card of a check takes no answer now, so Activity must not list it. A card for the owner's own message still works.
+  const prompt = await tx.query.chatStateCache.findFirst({ where: { keyPrefix: "web", cacheKey: `prompt:${webThread}` }, columns: { value: true } });
+  const { id: card, check } = JSON.parse(prompt?.value ?? "{}") as { id?: string; check?: { sessionId: string } };
+  if (check) await tx.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, "openwaka:waiting-approval"), eq(chatStateCache.cacheKey, `${check.sessionId}/${card}`)));
 }
 
 const grantsKey = (actor: GoalActor, id: string) => `goal-grants:${id}:${actor.userId}:${actor.threadId}`;
@@ -265,15 +381,11 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       return save({ visibility: change.visibility, updatedAt: row.updatedAt });
     }
     if (change.action === "pause" || change.action === "finish" || change.action === "stop") {
-      if (change.action !== "pause") {
-        if (result.platform === "web") await retainHistory(tx, result.threadId, false);
-        // The event subscription sweep reconciles sources that lost their last handler.
-        await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
-      }
+      if (change.action !== "pause") await leaveGoal(tx, id, result.platform === "web" ? result.threadId : undefined);
       if (change.action === "finish") {
         const previous: Board = row.board!;
         const board: Board = {
-          plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo,
+          plan: change.plan ?? previous.plan, result: change.result, log: appendLog(previous, change.result), postTo: previous.postTo, takenFrom: previous.takenFrom,
         };
         return save({ status: "completed", nextRunAt: null, board });
       }
@@ -293,7 +405,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       const board: Board = {
         plan: change.plan, progress: change.progress, waitingFor: change.waitingFor, approval: previous.approval,
         waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
-        log: appendLog(previous, change.progress), postTo: previous.postTo,
+        log: appendLog(previous, change.progress), postTo: previous.postTo, takenOver: previous.takenOver, takenFrom: previous.takenFrom,
       };
       return save({ board });
     }

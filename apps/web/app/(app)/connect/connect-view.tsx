@@ -340,7 +340,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
 
         <div className={cn(SECTION, "space-y-6 border-t border-border pt-6 pb-7")}>
           {request.notForAdmin ? (
-            <Notice>{t("connectAskAdmin", { service })}</Notice>
+            <Notice>{t("connectAskAdmin", { name: request.memberName, service })}</Notice>
           ) : request.signedInAsOther ? (
             <>
               <Notice>{t("connectWrongAccount", { name: request.memberName })}</Notice>

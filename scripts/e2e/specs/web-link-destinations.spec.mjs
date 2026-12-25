@@ -95,7 +95,7 @@ test("link destinations: a chat sign-in link offers the right account, or says t
 
   const member = await t.page(omar, { viewport: DESKTOP });
   await member.goto(await connectPath(t, team, omar, connections.Invoices));
-  await member.getByText("Ask an admin to connect or reconnect Gmail in Waka.").waitFor();
+  await member.getByText("An admin can connect or reconnect Gmail in Waka.").waitFor();
   t.assert.equal(await link(member, "Sign in as an admin").count(), 0);
   t.assert.equal(await button(member, "Sign in with another account").count(), 0);
   await shots(t, member, "connect-ask-admin", "The person the link is for is no admin. No sign-in would help, so the page says whom to ask.");
@@ -173,6 +173,13 @@ test("link destinations: team creation, Slack and its skills keep the person's p
       const text = await dialog.getByText(/^@Waka \//).innerText();
       await dialog.getByText("Paste it in your direct message with Waka, then send it.").waitFor();
       await shots(t, page, name + "-slack", "Using a skill in Slack shows the message, copies it and opens the direct message.");
+      if (name === "skill-card") {
+        // Safari can block the tab. The dialog then stays, with a link that opens Slack.
+        await page.evaluate(() => { window.realOpen = window.open; window.open = () => null; });
+        await button(dialog, "Copy and open Slack").click();
+        t.assert.equal(await link(dialog, "Open Slack").getAttribute("href"), "https://slack.com/app_redirect?app=AE2E&team=TLINKS");
+        await page.evaluate(() => { window.open = window.realOpen; });
+      }
       const slack = page.waitForEvent("popup");
       await button(dialog, "Copy and open Slack").click();
       t.assert.match((await slack).url(), /^https:\/\/slack\.com\/app_redirect\?app=AE2E&team=TLINKS$/);

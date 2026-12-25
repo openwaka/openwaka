@@ -1258,7 +1258,7 @@
   "connectUseAccount": "Usar \"{label}\"",
   "connectUseHint": "Já existe uma conta conectada que funciona. Você pode usá-la sem entrar de novo.",
   "connectAdminRequired": "Conectar para a equipe exige um administrador da equipe conectado ao app web.",
-  "connectAskAdmin": "Você precisa ser administrador da equipe para usar este link. Peça a um administrador que conecte ou reconecte {service} no Waka.",
+  "connectAskAdmin": "Este link é só para {name}, que não é administrador da equipe. Um administrador pode conectar ou reconectar {service} no Waka.",
   "connectSignInAsAdmin": "Entrar como administrador",
   "connectSignInRequired": "Entre na sua conta Waka primeiro para continuar conectando {service}.",
   "connectSignInToContinue": "Entrar no Waka",

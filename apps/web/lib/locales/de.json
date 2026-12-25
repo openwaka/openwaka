@@ -1258,7 +1258,7 @@
   "connectUseAccount": "„{label}“ verwenden",
   "connectUseHint": "Ein aktives Konto ist bereits verbunden. Sie können es nutzen, ohne sich erneut anzumelden.",
   "connectAdminRequired": "Für das Verbinden im Namen des Teams muss ein Team-Admin in der Web-App angemeldet sein.",
-  "connectAskAdmin": "Für diesen Link müssen Sie Team-Admin sein. Bitten Sie einen Admin, {service} in Waka zu verbinden oder neu zu verbinden.",
+  "connectAskAdmin": "Dieser Link ist nur für {name} bestimmt, und {name} ist kein Team-Admin. Ein Admin kann {service} in Waka verbinden oder neu verbinden.",
   "connectSignInAsAdmin": "Als Admin anmelden",
   "connectSignInRequired": "Melden Sie sich zuerst bei Ihrem Waka-Konto an, um {service} zu verbinden.",
   "connectSignInToContinue": "Bei Waka anmelden",

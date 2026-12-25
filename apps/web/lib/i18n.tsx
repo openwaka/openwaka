@@ -1295,7 +1295,7 @@ export const DICTIONARY = {
     connectUseAccount: "使用「{label}」",
     connectUseHint: "已经有可用的账号，可以直接使用，不用重新登录。",
     connectAdminRequired: "为团队连接需要用团队管理员身份登录网页。",
-    connectAskAdmin: "这个链接只供 {name} 使用，而 {name} 不是团队管理员。管理员可以在 Waka 里连接或重新连接 {service}。",
+    connectAskAdmin: "这个链接只有 {name} 能用，但 TA 不是团队管理员。管理员可以在 Waka 里连接或重新连接 {service}。",
     connectSignInAsAdmin: "用管理员身份登录",
     connectSignInRequired: "请先登录你的 Waka 账号，再继续连接 {service}。",
     connectSignInToContinue: "登录 Waka 继续",

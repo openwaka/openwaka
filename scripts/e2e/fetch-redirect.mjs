@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from "node:module";
 // - api.dub.co -> the fake Dub collector (fake-dub.mjs, WAKA_E2E_DUB_ORIGIN)
 // - api.resend.com -> the fake Resend inbox (fake-email.mjs, WAKA_E2E_RESEND_ORIGIN)
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
-// - slack.com/api and files.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
+// - slack.com/api, files.slack.com and hooks.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
 // The product code keeps its https addresses. It is in no build output or image; NODE_ENV=production or a target that
 // is not local refuses to start.
 function localOrigin(name) {
@@ -57,7 +57,7 @@ function targetFor(url) {
     if (!telegram) throw new Error("e2e Telegram requires a local fake");
     return telegram;
   }
-  if ((host === "slack.com" && url.pathname.startsWith("/api/")) || host === "files.slack.com") {
+  if ((host === "slack.com" && url.pathname.startsWith("/api/")) || host === "files.slack.com" || host === "hooks.slack.com") {
     if (!slack) throw new Error("e2e Slack requires a local fake");
     return slack;
   }

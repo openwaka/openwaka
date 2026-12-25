@@ -97,10 +97,10 @@ test("Teams greets only a verified room once and answers exact help without mode
   assert.match(posts[1]!.text, /私聊/);
   assert.match(posts[1]!.path, /room\/activities\/help1$/);
   for (const [locale, expected, warning] of [
-    ["en", /private chat/, /AI.*Check important information.*report/],
-    ["zh", /私聊/, /AI.*核对重要信息.*举报/],
-    ["pt-BR", /conversa privada/, /IA.*Confira.*denunciar/],
-    ["de", /privaten Chat/, /KI.*Prüfe.*melden/],
+    ["en", /approval cards appear in the conversation/, /AI.*Check important information.*report/],
+    ["zh", /审批卡会出现在原会话中/, /AI.*核对重要信息.*举报/],
+    ["pt-BR", /aparecem na própria conversa/, /IA.*Confira.*denunciar/],
+    ["de", /erscheinen Freigabekarten in der Unterhaltung/, /KI.*Prüfe.*melden/],
   ] as const) {
     await db.update(tables.organization).set({ replyLanguage: locale }).where(eq(tables.organization.id, org));
     const before: number = posts.length;

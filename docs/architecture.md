@@ -80,7 +80,7 @@ Each channel is an Eve channel in [`agent/channels/`](../apps/web/agent/channels
 
 After authentication the principal carries `orgId`, `userId` and `memberId`. Everything downstream (tools, files, connectors, credits) is scoped to that team and member. [`identity.ts`](../apps/web/agent/lib/identity.ts) defines the identity shape and which chat a scheduled task posts back to.
 
-Chat SDK keeps subscriptions, locks and thread history for the channels in `chat_state_*` tables, namespaced by a key prefix per channel.
+Chat SDK keeps the channels' subscriptions and locks, and web chat's thread history, in `chat_state_*` tables, namespaced by a key prefix per channel.
 
 ## Data model
 
@@ -130,7 +130,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, the last [question asked before linking](channels.md#a-question-asked-before-linking) (encrypted) under `openwaka:first-question`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 

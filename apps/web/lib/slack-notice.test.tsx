@@ -55,6 +55,17 @@ test("a failed Slack install offers Web chat only after required setup and retry
   }
 });
 
+test("a failed Slack install on the setup page offers another try there, not Web chat", () => {
+  const html = renderToStaticMarkup(
+    <LocaleProvider initialLocale="en">
+      <SlackNotice surface="setup" notice={slackResultNotice("denied")!} retryUrl="/install?from=setup" onDismiss={() => {}} />
+    </LocaleProvider>,
+  );
+  assert.match(html, /href="\/install\?from=setup"/);
+  assert.doesNotMatch(html, /href="\/chat"/);
+  assert.equal(productProperties("waka_slack_notice_interacted", { surface: "setup" })?.surface, "setup");
+});
+
 test("Slack notice interactions retain the validated result and drop URLs and unknown codes", () => {
   for (const result of ["denied", "invalid_state", "workspace_taken", "exchange_failed", "forbidden", "not_configured",
     "email_required", "sign_in_required", "team_limit"]) {

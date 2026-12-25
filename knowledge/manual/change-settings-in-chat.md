@@ -28,7 +28,7 @@ Other articles cover what else you can do in chat: [connected accounts](connecte
 
 ## Availability and prerequisites
 
-Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In Teams, the approval card arrives in your private chat. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
+Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In an internal Teams room, everyone can read the approval card, but only you can answer. This is unavailable in Slack Connect channels, chats with guests, unverified chats and automations.
 
 Personal settings need a Waka account you can sign in with. If you use Waka only through Slack or Teams, your name comes from that app.
 

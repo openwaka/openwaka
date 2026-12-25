@@ -12,6 +12,7 @@ import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
 import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
+import { withOrg } from "../../lib/org-link";
 import type { Actor, Change, Input, PlanContext } from "../tools/workspace_settings";
 import { fitSettingsLines } from "./settings-approval-copy";
 import { cut } from "./skill-review-cards";
@@ -146,9 +147,9 @@ function requirePrivate(actor: Actor) {
   if (actor.sharedRoom) throw new Error("Submitted skills are listed and decided in a direct chat with Waka or on the Skills page.");
 }
 
-const page = (submission: { id: string; name: string }) => {
+const page = (submission: { id: string; name: string }, organizationId: string) => {
   const base = appBaseURL()?.replace(/\/+$/, "");
-  return base && { page: base + skillSubmissionPath(submission) };
+  return base && { page: base + withOrg(skillSubmissionPath(submission), organizationId) };
 };
 
 /** An admin's waiting drafts and everyone's own recent ones, or one draft in full. */
@@ -167,7 +168,7 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
       return { path, size, text };
     });
     const { content, ...rest } = draft;
-    return { ...rest, ...page(draft), ...(content && { files, scripts: content.scripts, connectors: content.connectors, personalData: content.personalData, changes: content.changes }) };
+    return { ...rest, ...page(draft, organizationId), ...(content && { files, scripts: content.scripts, connectors: content.connectors, personalData: content.personalData, changes: content.changes }) };
   }
   const [waiting, mine] = await Promise.all([
     isAdmin ? pendingSkillSubmissions(organizationId) : null,
@@ -176,7 +177,7 @@ export async function listSkillSubmissions(actor: Actor, { submission }: Input) 
     }),
   ]);
   return {
-    ...(waiting && { waitingForAdmin: waiting.map(item => ({ submission: item.id, skill: item.name, description: item.description, submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item) })) }),
+    ...(waiting && { waitingForAdmin: waiting.map(item => ({ submission: item.id, skill: item.name, description: item.description, submittedBy: item.submittedBy, submittedAt: item.submittedAt, ...page(item, organizationId) })) }),
     submittedByThisPerson: mine.map(({ id, name, createdAt, ...rest }) => ({ submission: id, skill: name, submittedAt: createdAt.toISOString(), ...rest })),
   };
 }
@@ -209,7 +210,7 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
           ...personalLines(personal, locale),
           { label: copy.files, to: files.shown.join(", ") },
           { label: copy.content, to: body.text },
-          ...([purpose, personal, files, body].some(part => part.cut) || content.files.length > 1 ? [copy.cut, ...Object.values(page(draft) || {})] : []),
+          ...([purpose, personal, files, body].some(part => part.cut) || content.files.length > 1 ? [copy.cut, ...Object.values(page(draft, actor.organizationId) || {})] : []),
         ];
       });
     },

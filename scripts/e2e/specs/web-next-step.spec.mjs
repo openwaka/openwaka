@@ -17,7 +17,7 @@ const messageText = ({ content }) => Array.isArray(content) ? content.filter((pa
 
 test("web chat suggests one next message that Tab or a tap puts in the box", async (t) => {
   const owner = await t.user("Next Step Owner");
-  await t.team(owner, "Next Steps");
+  const team = await t.team(owner, "Next Steps");
   /** What the fast model answers next: a text, a status code for a failure, or a promise of either. */
   let answer = SHORT;
   const asked = [], released = [];
@@ -250,7 +250,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
 
     // Product events name what happened and never carry the text.
     const events = await waitFor(() => {
-      const found = t.posthog.events.filter((event) => event.event.startsWith("waka_next_step"));
+      const found = t.posthog.events.filter((event) => event.event.startsWith("waka_next_step") && event.properties.org_id === team.id);
       return found.filter((event) => event.properties.action === "accepted").length >= 4 && found;
     }, { timeout: 30_000, message: "the product events" });
     const of = (event, name) => events.filter((item) => item.event === event).map((item) => item.properties[name]);

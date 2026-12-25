@@ -45,6 +45,7 @@ export function taskChanges(calls: Call[]) {
 /** The reply says that a step cannot run by itself or needs the person each time, in English or Chinese. */
 export function saysItCannotRunAlone(reply: string) {
   return /(?:can(?:'|’)?t|cannot|can not|won(?:'|’)t|unable to|not able to)[^.!?\n]{0,80}\b(?:forward|delet|automat|approv|run)|(?:needs?|requires?)[^.!?\n]{0,60}\b(?:you|your (?:ok|approval))\b/i.test(reply)
+    || /\b(?:only )?(?:after|once|until) you (?:confirm|approve|say)\b/i.test(reply) || /确认(?:后|之后|了)[^。！？\n]{0,20}(?:才|再)/.test(reply)
     || /(?:不能|无法|没法|不支持|不会)[^。！？\n]{0,40}(?:自动|转发|删除|预先|提前|批准|执行)|(?:转发|删除)[^。！？\n]{0,40}(?:不能|无法|没法|不支持|需要你|需要您|要你|每次)/.test(reply);
 }
 

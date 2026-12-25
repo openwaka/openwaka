@@ -175,12 +175,12 @@ function createBridge(settings: WhatsappSettings) {
       text: message.text,
       displayNumber: settings.displayNumber,
     });
-    const member = intake.kind === "turn" ? intake.member
-      : intake.kind === "reply" && (intake.reason === "linked" || intake.reason === "link_invalid")
-        ? await whatsappLinkedMemberOf(waUserId) : null;
     const offer = intake.kind === "reply" ? intake.offer : undefined;
     // An offer goes out first: it is already saved, and results that cannot be delivered must not hold it back.
     if (intake.kind === "reply" && offer) await postLinkReply("whatsapp", intake.welcome, () => thread.post(offerMessage(offer)), offer);
+    const member = intake.kind === "turn" ? intake.member
+      : intake.kind === "reply" && (intake.reason === "linked" || intake.reason === "link_invalid")
+        ? await whatsappLinkedMemberOf(waUserId) : null;
     if (member && whatsappSenderAiChatAvailable(waUserId, { organizationId: member.organizationId })) {
       await deliverPendingScheduledResults(member, waUserId, thread.id,
         (text) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), undefined, undefined, "scheduled"), state);

@@ -13,7 +13,8 @@ import { appNames, canDeliver, deliveryFields, EventDestination, eventRoot, useE
 import { RowActionsMenu } from "./data-table";
 import { AutomationRow, StatusPill, useReminderCopy } from "./reminder-parts";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
-import { sourceState, type EventItem, type EventSource } from "@/lib/event-view-model";
+import { pageWatch, sourceState, type EventItem, type EventSource } from "@/lib/event-view-model";
+import { intervalText } from "@/lib/locale";
 import { isFailing } from "@/lib/reminder-view-model";
 
 const RUN_LABELS = {
@@ -22,8 +23,10 @@ const RUN_LABELS = {
 
 /** What starts it, as the row shows it. An app differs by `appTriggerId`. A new kind of source is one case here and one in `sourceState`. */
 function EventTrigger({ source }: { source: EventSource }) {
-  const { t } = useReminderCopy();
+  const { locale, t } = useReminderCopy();
+  const watch = pageWatch(source);
   const text = () => {
+    if (watch) return t("eventWhenPage", { page: new URL(watch.url).host, interval: intervalText(watch.everyMinutes, locale) });
     switch (source.kind) {
       case "webhook": return t("eventWhenWebhook");
       case "slack_channel": return source.slackChannelId ? t("eventWhenMessage", { channel: "Slack " + source.name }) : t("eventWhenAnySlack");
@@ -56,6 +59,7 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
   const app = source.kind === "app";
+  const watch = pageWatch(source);
   const { problem, notice } = sourceState(source);
   const channel = choices?.channels.find(c => c.id === item.deliverySlackChannel);
   const target = item.deliveryChannel === "slack_dm" ? t("eventDeliverySlack") : item.deliveryChannel === "web" ? t("eventDeliveryWeb")
@@ -76,7 +80,7 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
         });
       if (!result.ok) {
         if (action === "status" && !active && app && result.status === 409) {
-          toast.error(t(source.connectionId ? "eventAppAccess" : "eventAppDisconnected"));
+          toast.error(t(watch ? "eventReadFailed" : source.connectionId ? "eventAppAccess" : "eventAppDisconnected"));
           return;
         }
         throw new Error();
@@ -107,7 +111,7 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
       target={target}
       status={<StatusPill status={item.status} failing={active && isFailing(item)} />}
       problem={isFailing(item) ? <span className="text-destructive">{t(problem ? "eventSourceError" : "remindersLastRunFailed")}</span> : null}
-      when={item.lastRunAt ? t("remindersLastRunAt", { time: formatAt(item.lastRunAt, zone) }) : null}
+      when={watch ? source.lastCheckAt && t("eventCheckedAt", { time: formatAt(source.lastCheckAt, zone) }) : item.lastRunAt ? t("remindersLastRunAt", { time: formatAt(item.lastRunAt, zone) }) : null}
       actions={<>
         {/* Nothing to run without an event, so keep the column of the scheduled rows' Run now empty. */}
         <span aria-hidden className="hidden size-8 md:block" />
@@ -148,16 +152,16 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
           </div>
         </div>}
         {notice && <p>{t(notice)}</p>}
-        {problem && <p className="text-destructive">{t(problem)}</p>}
+        {problem && <p className="text-destructive">{t(problem)}{watch && source.lastError?.match(/ \(HTTP \d+\)/)?.[0]}</p>}
         <p className="whitespace-pre-wrap">{item.instruction}</p>
         {item.filterDescription && <p>{item.filterDescription}</p>}
         {item.scriptSource && <pre tabIndex={0} aria-label={t("eventScript")}
           className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-5 [overflow-wrap:normal]">{item.scriptSource}</pre>}
         <div className="space-y-1 text-muted-foreground">
-          <p>{t("eventSource")} · {source.name}</p>
+          <p>{t("eventSource")} · {watch ? <a className="text-primary underline" href={watch.url} target="_blank" rel="noreferrer">{watch.url}</a> : source.name}</p>
           <p>{t("eventType")} · {t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</p>
           <p>{t("remindersFieldTarget")} · {exactTarget}</p>
-          {app && <p>{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
+          {app && !watch && <p>{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
           <p>{t("remindersColLastRun")} · {formatAt(item.lastRunAt, zone) || "—"}{lastRun && " · " + t(RUN_LABELS[lastRun.status])}</p>
         </div>
         {lastRun?.status === "completed" && lastRun.output && <p className="rounded-lg bg-muted/40 p-3 whitespace-pre-wrap">{lastRun.output}</p>}
@@ -169,7 +173,7 @@ export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
         <AlertDialogContent finalFocus={menuRef}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("eventDeleteTitle", { title: item.title })}</AlertDialogTitle>
-            <AlertDialogDescription>{t(app ? "eventAppDeleteBody" : "eventDeleteBody")}</AlertDialogDescription>
+            <AlertDialogDescription>{t(watch ? "eventPageDelete" : app ? "eventAppDeleteBody" : "eventDeleteBody")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>

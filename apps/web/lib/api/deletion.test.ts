@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
 import type { TestContext } from "node:test";
 import { OomolProjectClient } from "@waka/connector-client";
-import { db, eveMemoryObjectKey, tables, webThreadId, withDeletionLock } from "@waka/db";
+import { createEventTrigger, db, eveMemoryObjectKey, tables, webThreadId, withDeletionLock } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
@@ -107,6 +107,10 @@ async function watchSubscription(t: TestContext, organizationId: string, created
   const id = randomUUID();
   await db.insert(tables.eventSource).values({ organizationId, createdByUserId, name: "Support", kind: "app",
     appSubscriptionId: id, appTriggerId: "linear.on_issue_event", appTriggerConfig: {} });
+  const watch = await createEventTrigger({ organizationId, userId: createdByUserId }, {
+    kind: "app", name: "Plans", appTriggerId: "web.page_changed", appTriggerConfig: { url: "https://example.test/", everyMinutes: 60 },
+    baseline: { value: "{}", updatedAt: new Date() },
+  }, { title: "Watch plans", instruction: "Report price changes." });
   const env = { OOMOL_CONNECTOR_BASE_URL: "https://connector.test", OOMOL_PROJECT_API_KEY: "project-key",
     OOMOL_PROJECT_ID: "project", OOMOL_PERSONAL_API_KEY: "team-key" };
   for (const [key, value] of Object.entries(env)) {
@@ -122,6 +126,8 @@ async function watchSubscription(t: TestContext, organizationId: string, created
     throw new Error("Project unavailable");
   });
   return async () => {
+    assert.equal(await db.query.eventSource.findFirst({ where: { id: watch.sourceId } }), undefined);
+    assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: watch.sourceId } }), undefined);
     assert.ok(removed);
     assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "app-subscription-delete", cacheKey: id } }));
   };

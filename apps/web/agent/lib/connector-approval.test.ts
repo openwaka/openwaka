@@ -59,10 +59,19 @@ test("SharePoint reads and additions run directly; sharing and overwriting ask",
   ]) assert.equal(asks(name, "write", description), true, name);
 });
 
-test("creating a share link asks in every service; reading, listing or overwriting settings does not", () => {
+test("creating or generating a share link asks; reading, listing or overwriting settings does not", () => {
   const asks = (actionId: string, operationType: string, description: string) =>
     connectorNeedsApproval({ actionId, service: actionId.split(".")[0], name: actionId.split(".")[1], operationType, description }, actionId);
   assert.equal(asks("dropbox.create_shared_link", "write", "Create one Dropbox shared link with optional custom settings."), true);
+  for (const [actionId, description] of [
+    ["feedier.create_report_share_link", "Generate a new expiring share link for a Feedier report."],
+    ["mingdao.generate_record_share_link", "Generate a record share link with selected visible fields, optional password and expiration."],
+    ["feishu.create_base_record_share_links", "Generate share links for up to 100 Base records."],
+  ]) {
+    assert.equal(asks(actionId, "write", description), true, actionId);
+    assert.equal(asks("files.operation_7", "write", description), true, description);
+  }
+  assert.equal(asks("files.save_shared_file", "write", "Create a file from a share link."), false);
   assert.equal(asks("dropbox.list_shared_links", "read", "List Dropbox shared links for the current user or a specific path."), false);
   assert.equal(asks("app_store_connect.update_in_app_purchase_localization", "write", "Overwrite the display name or description of an in-app purchase localization."), false);
 });

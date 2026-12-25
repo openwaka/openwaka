@@ -48,14 +48,24 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     return res.json();
   };
   const card = async () => {
-    const last = (await history(owner)).messages.at(-1);
-    const marker = /<!--waka-answers:(.*?)-->/.exec(last?.parts[0].text);
-    t.assert.ok(marker, JSON.stringify(last));
+    // The reply can end just before its card is saved.
+    const marker = await waitFor(async () => /<!--waka-answers:(.*?)-->/.exec((await history(owner)).messages.at(-1)?.parts[0].text), { message: "card in history" });
     const [interactionId, optionId] = JSON.parse(decodeURIComponent(marker[1]));
     t.assert.equal(optionId, "approve");
     return (user, status) => send(user, "[waka:answer:" + encodeURIComponent(interactionId) + "] Approve", { answer: { interactionId, optionId } }, status);
   };
   try {
+    // Start over drops a talk before its goal starts. Its plan card stops waiting with it.
+    const dropped = "goal-" + randomUUID();
+    const waiting = () => t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix='openwaka:waiting-approval' AND value::jsonb->>'orgId'=$1", [team.id]);
+    const first = await fetch(url, { method: "POST", headers: { cookie: owner.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ id: dropped, messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text: "#e2e goal-start" }] }] }) });
+    t.assert.match(await first.text(), /waka-goal:/);
+    await waitFor(async () => (await waiting()).length === 1, { message: "the plan card to wait in Activity" });
+    const drop = () => fetch(url + "?conversation=" + dropped, { method: "DELETE", headers: { cookie: owner.cookie } });
+    t.assert.equal((await drop()).ok, true);
+    await waitFor(async () => !(await waiting()).length, { message: "the dropped plan card to be gone" });
+
     const contract = await upload(owner, 11);
     await send(owner, "#e2e goal-start", undefined, 200, [contract]);
     await (await card())(owner);

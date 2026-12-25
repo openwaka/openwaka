@@ -33,7 +33,12 @@ export const events = {
   waka_scheduled_task_changed: {
     action: ["update", "pause", "resume", "cancel"], change_group: ["content", "timing", "audience", "budget", "status", "multiple"], frequency_band, channel,
   },
+  waka_goal_draft_opened: { resumed: "boolean" },
+  waka_goal_draft_started: {},
+  waka_goal_plan_decided: { decision: ["approved", "declined"], cap_changed: "boolean", surface: ["goal", "chat"] },
+  waka_goal_answered: { kind: ["question", "approval"], method: ["button", "message"], by: ["owner", "participant"] },
   waka_goal_changed: { action: ["pause", "resume", "stop", "cap", "visibility", "people"] },
+  waka_team_goals_opened: { goal_count: "count", private_count: "count", waiting_count: "count" },
   waka_activity_opened: { approval_count: "count", goal_count: "count", run_count: "count" },
   waka_activity_action: { action: ["open", "dismiss", "undo"], item: ["approval", "goal", "run"] },
   waka_scheduled_run_requested: { trigger, channel, context_mode: ["task", "conversation"] },

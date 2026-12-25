@@ -9,7 +9,7 @@ import { GET as list } from "../../app/api/orgs/[orgId]/goals/route";
 import { GET as read, PATCH as change } from "../../app/api/orgs/[orgId]/goals/[goalId]/route";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import type { GoalDetail, GoalSummary } from "../goals";
+import type { GoalDetail, GoalSummary, TeamGoals } from "../goals";
 import { invalidateSlackConnections } from "../slack-connection";
 import { resolveMeContext } from "./me-context";
 
@@ -17,12 +17,20 @@ after(() => db.$client.end());
 
 const credit = 2_500;
 
+/** A channel in Slack, public unless `kind` says otherwise, and who is in it. Of an `unreadable` one Slack only says that. */
+type Room = { kind?: "private" | "group" | "unreadable"; external?: boolean; members?: string[] };
+/** What Slack says about a person's account: a full member unless given here. */
+type Account = "none" | "guest";
+
 /** A team with Slack, its member Ada signed in, and a second member Bob who is an admin. */
 async function workspace(t: TestContext, { billing = true, slackFails = false } = {}) {
   const orgId = await makeTestOrg();
   const [ada, bob] = [await makeTestUser(), await makeTestUser()];
   await makeTestMember(orgId, ada);
   await db.insert(tables.member).values({ id: `m-${orgId}-${bob}`, organizationId: orgId, userId: bob, role: "admin" });
+  for (const [id, name] of [[ada, "Ada"], [bob, "Bob"]]) {
+    await db.update(tables.user).set({ name, email: `${name.toLowerCase()}-${randomUUID()}@example.test`, emailVerified: true }).where(eq(tables.user.id, id));
+  }
   t.mock.property(process, "env", {
     ...process.env, WAKA_FLAG_SLACK_GOALS: "1", CHANNEL_SECRET_KEY: "goals-api-tests-only", WAKA_BILLING: billing ? "1" : "", WAKA_CREDIT_USD: "0.0025", WAKA_CREDIT_MARKUP: "1",
   });
@@ -32,12 +40,26 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
   });
   invalidateSlackConnections();
   const fetch = globalThis.fetch;
+  const asked: string[] = [];
+  const rooms: Record<string, Room> = {};
+  const accounts: Record<string, Account> = {};
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname !== "slack.com") return fetch(input, init);
-    if (slackFails) return Response.json({ ok: false, error: "missing_scope" });
     const body = new URLSearchParams(String(init?.body)), channel = body.get("channel");
-    if (url.pathname.endsWith("/conversations.info")) return Response.json({ ok: true, channel: { id: channel, name: "sales" } });
+    const operation = url.pathname.split("/").at(-1)!, room = rooms[channel!];
+    asked.push([operation, channel ?? body.get("email")].join(" "));
+    if (slackFails) return Response.json({ ok: false, error: "missing_scope" });
+    if (operation === "conversations.info") return Response.json(room && room.kind !== "unreadable" ? { ok: true, channel: {
+      id: channel, is_channel: room.kind !== "group", is_mpim: room.kind === "group", is_private: !!room.kind, is_shared: !!room.external, is_ext_shared: !!room.external,
+    } } : { ok: false, error: "channel_not_found" });
+    if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", ...room?.members ?? []] });
+    if (operation === "users.lookupByEmail") {
+      const email = body.get("email")!;
+      const id = "U" + email.split("-")[0].toUpperCase();
+      if (accounts[id] === "none") return Response.json({ ok: false, error: "users_not_found" });
+      return Response.json({ ok: true, user: { id, team_id: teamId, is_restricted: accounts[id] === "guest", profile: { email } } });
+    }
     if (url.pathname.endsWith("/chat.getPermalink")) return Response.json({ ok: true, permalink: `https://team.slack.com/archives/${channel}/p${body.get("message_ts")}` });
     throw new Error("Unexpected Slack call: " + url.pathname);
   });
@@ -64,13 +86,25 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
     ]);
     await db.insert(tables.reminderOccurrence).values({ reminderId: row.id, scheduledAt: new Date(), messageId: turn });
   }
+  /** The goal has waited this many hours for an answer. */
+  async function wait({ actor, row }: { actor: GoalActor; row: { id: string } }, hours: number, waitingFor = "Which one?") {
+    await changeGoal(actor, row.id, { action: "update", plan: [{ step: "Find people", done: false }], progress: "Found 40", waitingFor });
+    const { board } = (await db.query.reminder.findFirst({ where: { id: row.id }, columns: { board: true } }))!;
+    await db.update(tables.reminder).set({ board: { ...board!, waitingSince: ago(hours) } as typeof board }).where(eq(tables.reminder.id, row.id));
+  }
   const request = (body?: unknown) => new Request("http://localhost", body === undefined ? {} : { method: "PATCH", body: JSON.stringify(body) });
   return {
-    orgId, ada, bob, goal, spend,
+    orgId, ada, bob, goal, spend, wait, asked, rooms, accounts,
     as: (id: string | null) => { user = id; },
     list: async (org = orgId) => {
       const res = await list(request(), { params: Promise.resolve({ orgId: org }) });
       return { status: res.status, body: await res.json() as { goals: GoalSummary[]; webGoals: boolean; slackUrl: string | null } };
+    },
+    /** The goals of others that only the Goals page reads. */
+    scope: async <Body = { goals: GoalSummary[] }>(scope: "channels" | "team") => {
+      const res = await list(new Request("http://localhost?scope=" + scope), { params: Promise.resolve({ orgId }) });
+      const text = await res.text();
+      return { status: res.status, text, body: JSON.parse(text) as Body };
     },
     read: async (id: string, org = orgId) => {
       const res = await read(request(), { params: Promise.resolve({ orgId: org, goalId: id }) });
@@ -82,6 +116,8 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
     },
   };
 }
+
+const ago = (hours: number) => new Date(Date.now() - hours * 60 * 60_000).toISOString();
 
 test("a member lists and reads their own goals in every state", async (t) => {
   const w = await workspace(t);
@@ -102,7 +138,8 @@ test("a member lists and reads their own goals in every state", async (t) => {
     [["Paused", "paused"], ["Waiting", "waiting"], ["Active", "active"], ["Stopped", "stopped"], ["Done", "done"]]);
   assert.deepEqual(body.goals.map((goal) => [Boolean(goal.nextCheckAt), Boolean(goal.endedAt)]),
     [[false, false], [true, false], [true, false], [false, true], [false, true]]);
-  assert.deepEqual([body.goals[1].direct, body.goals[1].channelName, body.goals[2].direct, body.goals[2].channelName], [false, "sales", true, null]);
+  assert.deepEqual(w.asked, [], "every page reads the list, so it never asks Slack");
+  assert.deepEqual(body.goals.map((goal) => goal.waitingFor), [null, "Approve the email", null, null, null]);
   assert.match(body.slackUrl!, /^https:\/\/slack\.com\/app_redirect\?app=AAPP/);
 
   const { goal } = await w.read(active.row.id);
@@ -115,6 +152,9 @@ test("a member lists and reads their own goals in every state", async (t) => {
   await changeGoal(active.actor, active.row.id, { action: "update", plan: [{ step: "Book calls", done: false }], progress: "Drafted" });
   const card = (await w.read(active.row.id)).goal;
   assert.deepEqual([card.state, card.waitingFor], ["waiting", "Send an email to pat@example.com?"], "an open card outlives other updates");
+  const own = (await w.list()).body.goals;
+  assert.deepEqual(["Active", "Waiting"].map((title) => own.find((goal) => goal.title === title)).map((goal) => [goal!.waitingFor, goal!.approval]),
+    [["Send an email to pat@example.com?", true], ["Approve the email", undefined]], "the list tells a card from a question");
   await setGoalApproval(active.actor, null);
   assert.equal((await w.read(active.row.id)).goal.state, "active");
   assert.equal((await w.read(done.row.id)).goal.result, "All booked");
@@ -223,7 +263,6 @@ test("what wakes a goal is listed without provider IDs, and goals show while Sla
     { on: "event", name: "Orders" },
   ]);
   assert.doesNotMatch(JSON.stringify(goal), /secret|CDEALS/);
-  assert.equal(goal.channelName, null);
   assert.match(goal.slackUrl!, /app_redirect/, "the link falls back to Waka in Slack");
   assert.equal((await w.list()).body.goals.length, 1);
 });
@@ -399,4 +438,161 @@ test("participants get the conversation independently of team visibility and onl
   w.as(w.ada);
   assert.equal((await w.change(id, people([colleague])))[0], 200);
   assert.equal(sent.length, 2);
+});
+
+test("an admin finds every goal that waits longer than a day, and private ones only as numbers next to a name", async t => {
+  const w = await workspace(t);
+  const carla = await makeTestUser();
+  t.after(() => dropTestUsers([carla]));
+  await makeTestMember(w.orgId, carla);
+  await db.update(tables.user).set({ name: "Carla" }).where(eq(tables.user.id, carla));
+  w.rooms.COPEN = {};
+  w.rooms.CLOSED = { kind: "private", members: ["UADA"] };
+  w.rooms.GROUP = { kind: "group", members: ["UADA", "UBOB"] };
+  const web = async (userId: string, title: string, visibility: "org" | "personal") => {
+    const memberId = `m-${w.orgId}-${userId}`;
+    const actor: GoalActor = { app: "web", organizationId: w.orgId, memberId, userId, threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) };
+    const row = await startGoal(actor, { title, instruction: "Secret criteria", plan: ["Secret step"], capMicros: BigInt(100 * credit) });
+    if (visibility === "org") await db.update(tables.reminder).set({ visibility }).where(eq(tables.reminder.id, row.id));
+    return { actor, row };
+  };
+  const checks = (row: { id: string }, hours: number) => db.update(tables.reminder).set({ nextRunAt: new Date(ago(-hours)) }).where(eq(tables.reminder.id, row.id));
+
+  // Started in another order than the one they are listed in, whichever way it is read.
+  const long = await w.goal(w.ada, "Waits 30 hours", "COPEN");
+  await checks((await w.goal(w.ada, "Checked soon", "COPEN")).row, 2);
+  const paused = await w.goal(w.bob, "Paused", "DBOB");
+  await changeGoal(paused.actor, paused.row.id, { action: "pause" });
+  const longest = await web(carla, "Waits 3 days", "org");
+  const ended = await w.goal(w.ada, "Ended", "COPEN");
+  await changeGoal(ended.actor, ended.row.id, { action: "finish", result: "All booked" });
+  await checks((await w.goal(w.ada, "Checked later", "COPEN")).row, 48);
+  const short = await w.goal(w.ada, "Waits 2 hours", "COPEN");
+  await w.wait(short, 2, "Secret question");
+  await w.wait(long, 30, "Secret question");
+  await w.wait(longest, 72, "Secret question");
+  await w.spend(long.row, 12);
+
+  const dm = await w.goal(w.ada, "Secret raise");
+  const closed = await w.goal(w.ada, "Secret hire", "CLOSED");
+  const group = await w.goal(w.ada, "Secret trip", "GROUP");
+  const gone = await w.goal(w.ada, "Secret and done");
+  await w.wait(dm, 25, "Secret question");
+  await setGoalApproval(dm.actor, "Secret approval");
+  await w.wait(closed, 23, "Secret question");
+  await changeGoal(group.actor, group.row.id, { action: "update", plan: [{ step: "Secret step", done: true }], progress: "Secret progress" });
+  await changeGoal(gone.actor, gone.row.id, { action: "finish", result: "Secret result" });
+  await w.spend(dm.row, 7);
+  await w.spend(closed.row, 5);
+  await web(carla, "Secret move", "personal");
+
+  w.as(w.bob);
+  const queries = t.mock.method(db, "execute");
+  const { status, text, body } = await w.scope<TeamGoals>("team");
+  assert.equal(status, 200);
+  assert.deepEqual(body.goals.map(goal => [goal.title, goal.state, goal.owner.name, goal.creditsUsed]), [
+    ["Waits 3 days", "waiting", "Carla", 0], ["Waits 30 hours", "waiting", "Ada", 12], ["Waits 2 hours", "waiting", "Ada", 0],
+    ["Checked soon", "active", "Ada", 0], ["Checked later", "active", "Ada", 0], ["Paused", "paused", "Bob", 0], ["Ended", "done", "Ada", 0],
+  ]);
+  assert.deepEqual(body.goals.map(goal => !!goal.waitingSince), [true, true, true, false, false, false, false]);
+  assert.deepEqual(body.private, [
+    { name: "Ada", open: 3, creditsUsed: 12, waitingLong: 1 },
+    { name: "Carla", open: 1, creditsUsed: 0, waitingLong: 0 },
+  ]);
+  assert.doesNotMatch(text, /Secret/, "neither a title, question, step, progress nor result of a private goal, nor what a visible one asks");
+  assert.equal(queries.mock.callCount(), 1, "one query for the credits of all goals");
+  assert.deepEqual(w.asked.filter(call => call.startsWith("conversations.info")).sort(), ["COPEN", "CLOSED", "GROUP"].map(id => "conversations.info " + id).sort(), "each channel once, a direct message never");
+  for (const { row } of [dm, closed, group]) assert.equal((await w.read(row.id)).status, 404);
+
+  w.rooms.CLOSED.members!.push("UBOB");
+  const inside = (await w.scope<TeamGoals>("team")).body;
+  assert.ok(inside.goals.some(goal => goal.title === "Secret hire"));
+  assert.deepEqual(inside.private[0], { name: "Ada", open: 2, creditsUsed: 7, waitingLong: 1 });
+  process.env.WAKA_BILLING = "";
+  assert.doesNotMatch((await w.scope("team")).text, /credits/);
+});
+
+test("the team view keeps the 100 goals that ended last and all others", async t => {
+  const w = await workspace(t);
+  const { row } = await w.goal(w.bob, "Still active", "DBOB");
+  await db.insert(tables.reminder).values(Array.from({ length: 101 }, (_, i) => ({
+    ...row, id: randomUUID(), title: "Closed " + i, nextRunAt: null, updatedAt: new Date(Date.now() - i * 1000), status: i % 2 ? "completed" as const : "cancelled" as const,
+  })));
+  w.as(w.bob);
+  const { goals } = (await w.scope<TeamGoals>("team")).body;
+  assert.deepEqual([goals.length, goals[0].title, goals[1].title, goals.at(-1)?.title], [101, "Still active", "Closed 0", "Closed 99"]);
+});
+
+test("a member sees the goals of a Slack channel while they can open it", async t => {
+  const w = await workspace(t);
+  Object.assign(w.rooms, {
+    COPEN: {}, CTEAM: { kind: "private", members: ["UADA"] }, COTHER: { kind: "private", members: ["UBOB"] }, GROUP: { kind: "group", members: ["UADA"] },
+    CPARTNER: { external: true }, CDEAL: { external: true, kind: "private", members: ["UADA"] }, CLIENT: { external: true, kind: "private" },
+    CGONE: { kind: "unreadable", members: ["UADA"] },
+  } satisfies Record<string, Room>);
+  const rows = new Map<string, string>();
+  for (const channel of ["DBOB", ...Object.keys(w.rooms)]) rows.set(channel, (await w.goal(w.bob, channel, channel)).row.id);
+  await w.goal(w.ada, "Mine", "COPEN");
+  const titles = async () => (await w.scope("channels")).body.goals.map(goal => goal.title).sort();
+
+  assert.equal((await w.list()).body.goals.length, 1);
+  assert.equal(w.asked.length, 0, "the list that every page reads never asks Slack");
+  assert.deepEqual(await titles(), ["CDEAL", "COPEN", "CPARTNER", "CTEAM"]);
+  assert.equal(new Set(w.asked).size, w.asked.length, "each question once");
+  assert.ok(!w.asked.some(call => call.endsWith("DBOB")));
+
+  const id = rows.get("CTEAM")!;
+  const { goal } = await w.read(id);
+  assert.deepEqual(Object.keys(goal).sort(), ["access", "app", "credits", "endedAt", "id", "mine", "nextCheckAt", "owner", "plan", "progress", "result", "slackUrl", "state", "steps", "title", "visibility", "waitingSince"]);
+  assert.deepEqual([goal.mine, goal.access, goal.owner], [false, "team", { name: "Bob" }]);
+  assert.match(goal.slackUrl!, /^https:\/\/team\.slack\.com\/archives\/CTEAM\/p100\./);
+  for (const body of [{ action: "pause" }, { action: "stop" }, { action: "cap", capCredits: 500 }, { action: "visibility", visibility: "personal" }, { action: "people", memberIds: [] }]) {
+    assert.notEqual((await w.change(id, body))[0], 200);
+  }
+  for (const channel of ["DBOB", "CGONE", "COTHER", "GROUP", "CLIENT"]) assert.equal((await w.read(rows.get(channel)!)).status, 404, channel);
+
+  const refused = await w.scope<{ error: string }>("team");
+  assert.deepEqual([refused.status, refused.body], [403, { error: "forbidden_role" }]);
+
+  w.rooms.CTEAM.members = [];
+  assert.deepEqual(await titles(), ["CDEAL", "COPEN", "CPARTNER"]);
+  assert.equal((await w.read(id)).status, 404);
+});
+
+test("a member without a full Slack account sees no goal of a channel, public or not", async t => {
+  const w = await workspace(t);
+  Object.assign(w.rooms, { COPEN: {}, CTEAM: { kind: "private", members: ["UBOB"] } } satisfies Record<string, Room>);
+  const { row } = await w.goal(w.ada, "Public channel", "COPEN");
+  await w.goal(w.ada, "Private channel", "CTEAM");
+  w.as(w.bob);
+  const seen = async () => [(await w.scope("channels")).body.goals.length, (await w.scope<TeamGoals>("team")).body.goals.length, (await w.read(row.id)).status];
+  for (const account of ["none", "guest"] as const) {
+    w.accounts.UBOB = account;
+    assert.deepEqual(await seen(), [0, 0, 404], account);
+  }
+  delete w.accounts.UBOB;
+  assert.deepEqual(await seen(), [2, 2, 200]);
+  const infos = w.asked.filter(call => call.startsWith("conversations.info"));
+  assert.equal(new Set(infos).size, infos.length, "what kind of channel it is, once a minute");
+});
+
+test("while Slack does not answer in time, the lists load and channel goals of others stay hidden", async t => {
+  const w = await workspace(t);
+  w.rooms.COPEN = {};
+  await w.wait(await w.goal(w.ada, "Channel goal", "COPEN"), 30);
+  await w.goal(w.bob, "Mine", "DBOB");
+  w.as(w.bob);
+  const hidden = async () => {
+    assert.deepEqual((await w.list()).body.goals.map(goal => goal.title), ["Mine"]);
+    assert.deepEqual((await w.scope("channels")).body, { goals: [] });
+    const { status, body } = await w.scope<TeamGoals>("team");
+    assert.deepEqual([status, body.goals.map(goal => goal.title), body.private], [200, ["Mine"], [{ name: "Ada", open: 1, creditsUsed: 0, waitingLong: 1 }]]);
+  };
+  const late = t.mock.method(AbortSignal, "timeout", () => AbortSignal.abort());
+  await hidden();
+  late.mock.restore();
+  assert.equal((await w.scope("channels")).body.goals.length, 1);
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, w.orgId));
+  invalidateSlackConnections();
+  await hidden();
 });

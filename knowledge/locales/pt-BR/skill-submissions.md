@@ -2,7 +2,7 @@
 id: skill-submissions
 title: Enviar uma habilidade para toda a equipe
 summary: Quem não é admin pode transformar seu trabalho em habilidade e enviá-la. Qualquer admin pode publicar ou devolver com um motivo. O que os admins veem e como você recebe o resultado.
-source: ccf8b96ee155
+source: 14578e688f3e
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Só admins podem adicionar [habilidades da equipe](skills.md). Se você não é 
 
 ## Disponibilidade e pré-requisitos
 
-Qualquer membro pode enviar uma habilidade em um chat com a Waka que só a equipe consegue ler. Admins não precisam enviar. A Waka adiciona a habilidade para eles depois que concordam.
+Qualquer membro pode enviar uma habilidade em um chat com a Waka que só a equipe consegue ler. Admins não precisam enviar. A Waka adiciona a habilidade para eles depois que concordam. Se a Waka disser para você procurar um admin em vez de enviar, sua instalação ainda não oferece o recurso.
 
 Os admins decidem no cartão que a Waka envia, em um chat direto com a Waka ou na página Habilidades, em **Aguardando publicação**.
 

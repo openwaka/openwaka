@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {
       "total": 26,
-      "deterministic": 600,
+      "deterministic": 601,
       "semantic": 0
     },
     "live": {
@@ -15,7 +15,7 @@
   "groups": {
     "core": {
       "total": 24,
-      "deterministic": 558,
+      "deterministic": 559,
       "semantic": 0
     },
     "credit": {
@@ -34,7 +34,7 @@
     {"id": "U02", "category": 1, "mode": "live", "group": "live", "deterministic": 16, "semantic": 3, "verdict": "passed"},
     {"id": "U03", "category": 1, "mode": "live", "group": "live", "deterministic": 13, "semantic": 1, "verdict": "passed"},
     {"id": "U04", "category": 1, "mode": "protocol", "group": "core", "deterministic": 24, "semantic": 0, "verdict": "passed"},
-    {"id": "U05", "category": 1, "mode": "protocol", "group": "core", "deterministic": 19, "semantic": 0, "verdict": "passed"},
+    {"id": "U05", "category": 1, "mode": "protocol", "group": "core", "deterministic": 20, "semantic": 0, "verdict": "passed"},
     {"id": "U06", "category": 1, "mode": "live", "group": "live", "deterministic": 17, "semantic": 2, "verdict": "passed"},
     {"id": "U07", "category": 1, "mode": "protocol", "group": "core", "deterministic": 19, "semantic": 0, "verdict": "passed"},
     {"id": "U08", "category": 2, "mode": "protocol", "group": "core", "deterministic": 19, "semantic": 0, "verdict": "passed"},

@@ -893,7 +893,7 @@ async function webCreditNotice(
 ) {
   const notice = await readCreditNotice(data, member, { ...options, webMember: member });
   if (notice?.unstarted && intro) return welcomeWithoutCredits(member);
-  return notice && (notice.admin?.text ?? notice.member);
+  return notice && (notice.admin ?? notice.member);
 }
 
 /**

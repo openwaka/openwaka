@@ -30,7 +30,7 @@ import { admitTeamsMessage, installedRoom, noteExpiredCard, teamsInstallerAccess
 import { conversationLink, notePrivateReply } from "./teams-private-chat";
 import { memberLocale } from "./connector-sign-in";
 import { CONTINUED_RUN, giveBackContinuedRun, hasOpenRequest, privateChatBusy, sendReply } from "./continued-run";
-import { readCreditNotice, type CreditNotice } from "./credit-notice";
+import { readCreditNotice } from "./credit-notice";
 import { memberScope, requireMember, type MemberAuth } from "./tool-support";
 import { messageScheduledBudget } from "./scheduled-budget";
 import { teamsChecked } from "./teams-channel-members";
@@ -210,11 +210,6 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
     id = posted.id;
   }
   if (follow) await noteTeamsQuestion(auth.attributes, id, reply);
-}
-
-/** Microsoft does not allow links to payment in Teams on phones, so an admin gets the notice without the Billing link. */
-function creditReply(auth: MemberAuth["current"], channel: TeamsChannelContext, { member, admin }: CreditNotice) {
-  return interactiveReply(auth, channel, admin?.plain ?? member);
 }
 
 // Retry only an explicit rate limit. An ambiguous network failure can mean the post succeeded.
@@ -558,7 +553,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
           if (data.outcome !== "completed") await giveBackContinuedRun({ session, view }, data.turnId, teamsNoticeThread(channel.teams));
           if (auth?.attributes.teamsFollow === "true") return;
           const credits = await readCreditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
-          if (credits) return await creditReply(auth, replyContext(channel, auth), credits);
+          if (credits) return await interactiveReply(auth, replyContext(channel, auth), credits.teams);
           const notice = await turnFailureNotice(data);
           if (notice) await interactiveReply(auth, replyContext(channel, auth), notice);
         } finally {

@@ -211,7 +211,7 @@ for (const scope of scopes) test("a goal from a Teams " + scope + " chat asks it
   assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** needs your approval on its page.\n\nSend the email to Anna?\n\n[Open goal](${link(f, id)})` }]);
   await db.update(tables.reminder).set({ capMicros: BigInt(1000) }).where(eq(tables.reminder.id, id));
   for (const [reason, words] of [["cap", "reached its credit cap and is paused. You can raise the cap on its page."],
-    ["credits", "is paused because your team is out of credits. After an admin adds credits, resume it on its page."]] as const) {
+    ["credits", "is paused because your team is out of credits. Once it has credits, resume it on its page."]] as const) {
     await pauseGoalWithNotice(f.orgId, id, reason);
     assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** ${words}\n\n[Open goal](${link(f, id)})` }]);
     await pauseGoalWithNotice(f.orgId, id, reason);

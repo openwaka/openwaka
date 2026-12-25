@@ -188,7 +188,7 @@ test("an existing channel session replies and opens a private approval using the
   assert.equal(f.state.serviceUrl, "https://smba.trafficmanager.net/emea/");
 });
 
-test("out of credits: members are told to ask an admin, and nobody in Teams gets a payment link", async t => {
+test("out of credits: Teams names who can help, and never links to Billing or asks for payment", async t => {
   const f = await fixture(t);
   process.env.WAKA_BILLING = "1";
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
@@ -208,7 +208,7 @@ test("out of credits: members are told to ask an admin, and nobody in Teams gets
     return { room: f.hints as { text: string }[], direct: f.posts.map(post => ({ path: post.path, ...JSON.parse(post.body) })) };
   }
   const direct = { teamsConversationType: "personal", teamsConversationId: f.dm, teamsReplyToId: "" };
-  const member = "你的团队积分已用完。请联系管理员充值。";
+  const member = "你的团队积分已用完。请联系团队管理员。";
 
   let { room, direct: sent } = await stopped();
   assert.deepEqual([room.map(post => post.text), sent.length], [[member], 0]);
@@ -216,7 +216,7 @@ test("out of credits: members are told to ask an admin, and nobody in Teams gets
   assert.deepEqual([room.length, sent.map(post => post.text)], [0, [member]]);
 
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.id.memberId));
-  const admin = "你的团队积分已用完。";
+  const admin = "你的团队积分已用完。你可以在 Waka 网页控制台管理积分。";
   ({ room, direct: sent } = await stopped());
   assert.deepEqual([room.map(post => post.text), sent.length], [[admin], 0]);
   ({ room, direct: sent } = await stopped(direct));

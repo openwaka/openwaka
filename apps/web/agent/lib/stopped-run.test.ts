@@ -379,7 +379,7 @@ test("the notice says why in each language, with a link; continuing is offered o
       assert.match(text, /View this run: https/);
     }
   }
-  assert.match((await notice("credits_exhausted")).text, /out of credits\. Ask an admin to add credits\./);
+  assert.match((await notice("credits_exhausted")).text, /out of credits\. Please contact a team admin\./);
   assert.match((await notice("turn_limit_reached")).text, /raise the limit\.\n\nYou can continue it/);
 });
 

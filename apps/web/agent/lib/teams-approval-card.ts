@@ -5,13 +5,13 @@ import { localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { batchCopy, batchRows, ROW_BREAK } from "../../lib/batch-selection";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import type { Locale } from "../../lib/locale";
-import { splitScript } from "../../lib/script-approval";
+import { SCRIPT_PROMPT_LIMITS, splitScript } from "../../lib/script-approval";
 import { browserLink } from "./browser-link";
 import { recipientLabels } from "./connector-approval-copy";
 
 type Element = Record<string, unknown>;
-type Style = { weight?: "Bolder"; size?: "Medium" | "Small"; isSubtle?: boolean };
-type Row = { label?: string; lines: string[] };
+type Style = { weight?: "Bolder"; size?: "Medium" | "Small"; isSubtle?: boolean; fontType?: "Monospace" };
+type Row = { label?: string; lines: string[]; code?: boolean };
 
 const PREVIEW_CHARS = 400;
 const PREVIEW_LINES = 8;
@@ -26,21 +26,25 @@ export const goalCopy = {
     approval: (goal: string) => `The goal ${goal} needs your approval.`, answer: (goal: string) => `The goal ${goal} needs your answer.`,
     view: "View goal", hint: "Type your answer", send: "Send answer", sent: "Answer sent.",
     paused: "This goal is paused. Resume it on its page first.", ended: "This goal no longer waits for this.",
+    long: "This script is too long to review here. Open the goal to read and approve it.",
   },
   zh: {
     approval: (goal: string) => `目标 ${goal} 需要你批准。`, answer: (goal: string) => `目标 ${goal} 需要你回答。`,
     view: "查看目标", hint: "输入你的回答", send: "发送回答", sent: "回答已发送。",
     paused: "目标已暂停。请先在目标页面恢复。", ended: "这个目标已不再等待这项处理。",
+    long: "脚本太长，无法在这里完整查看。请打开目标页面查看并批准。",
   },
   "pt-BR": {
     approval: (goal: string) => `A meta ${goal} precisa da sua aprovação.`, answer: (goal: string) => `A meta ${goal} precisa da sua resposta.`,
     view: "Ver meta", hint: "Digite sua resposta", send: "Enviar resposta", sent: "Resposta enviada.",
     paused: "Esta meta está pausada. Retome-a primeiro na página dela.", ended: "Esta meta não espera mais por isto.",
+    long: "Este script é longo demais para revisar aqui. Abra a meta para ler e aprovar.",
   },
   de: {
     approval: (goal: string) => `Das Ziel ${goal} braucht deine Freigabe.`, answer: (goal: string) => `Das Ziel ${goal} braucht deine Antwort.`,
     view: "Ziel ansehen", hint: "Antwort eingeben", send: "Antwort senden", sent: "Antwort gesendet.",
     paused: "Dieses Ziel ist pausiert. Setze es zuerst auf seiner Seite fort.", ended: "Dieses Ziel wartet nicht mehr darauf.",
+    long: "Dieses Skript ist zu lang, um es hier zu prüfen. Öffne das Ziel, um es zu lesen und freizugeben.",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -83,9 +87,13 @@ function promptRows(lines: string[]) {
   return rows;
 }
 
-function rowBlocks({ label, lines }: Row) {
+/** Teams drops the spaces before a line and all but one inside it. In a script they are part of what the person approves. */
+const spaced = (line: string) => line.replaceAll("\t", "    ").replace(/^ +| {2,}/g, spaces => "\u00a0".repeat(spaces.length));
+
+function rowBlocks({ label, lines, code }: Row) {
   return lines.map((line, i) => ({
-    ...runs(...(label && i === 0 ? [{ text: label + ": ", weight: "Bolder" as const }] : []), { text: line || "\u00a0" }),
+    ...runs(...(label && i === 0 ? [{ text: label + ": ", weight: "Bolder" as const }] : []),
+      { text: (code ? spaced(line) : line) || "\u00a0", ...(code && { fontType: "Monospace" as const }) }),
     ...(i > 0 && { spacing: "None" }),
   }));
 }
@@ -120,22 +128,26 @@ function row(value: Row, id: string, locale: Locale): Element[] {
 }
 
 function details(prompt: string, locale: Locale): Element[] {
-  const always = offeredAlwaysApprove(prompt);
-  const [heading = "", ...lines] = prompt.split("\n").filter(line => line);
+  const always = offeredAlwaysApprove(prompt), script = splitScript(prompt);
+  const [heading = "", ...lines] = (script?.text ?? prompt).split("\n").filter(line => line);
   const note = always && lines.pop();
   return [
     runs({ text: heading, weight: "Bolder", size: "Medium" }),
     ...promptRows(lines).flatMap((value, i) => row(value, "detail-" + i, locale)),
+    ...(script ? row({ lines: script.source.split("\n"), code: true }, "script", locale) : []),
     ...(note ? [{ ...runs({ text: note, size: "Small", isSubtle: true }), separator: true }] : []),
   ];
 }
 
 const unescaped = (text: string) => text.replace(/\\([\\`*_[\]<>~|])/g, "$1");
 
+/** Web chat has no limit. In Teams nobody could read this script in full, so nobody can approve it there. */
+const tooLong = (prompt: string) => !!splitScript(prompt) && prompt.length > SCRIPT_PROMPT_LIMITS["waka-teams"];
+
 /** A prompt as people read it. One written for web chat escapes Markdown, except in a script, which is code. */
 function shown(prompt: string, web: boolean) {
   const script = web && splitScript(prompt);
-  return script ? unescaped(script.text) + "\n" + script.block : web ? unescaped(prompt) : prompt;
+  return script ? unescaped(script.text) + (tooLong(prompt) ? "" : "\n" + script.block) : web ? unescaped(prompt) : prompt;
 }
 
 type Options = readonly { id: string; label: string }[];
@@ -185,7 +197,9 @@ function questionCard({ prompt, options = [] }: { prompt: string; options?: Opti
 /** What a goal waits for, in its owner's private chat. An approval comes from the goal's web conversation. */
 export function goalCard(goal: { title: string; url: string }, request: { kind?: string; prompt: string; options?: Options }, data: Record<string, string>, locale: Locale) {
   const approval = request.kind === "approval";
-  const card = approval ? approvalCard(request, data, locale, true) : questionCard(request, data, locale);
+  const card = approval && tooLong(request.prompt)
+    ? { body: [...details(shown(request.prompt, true), locale), { ...runs({ text: goalCopy[locale].long }), separator: true }], actions: [] }
+    : approval ? approvalCard(request, data, locale, true) : questionCard(request, data, locale);
   const [before = "", after = ""] = goalCopy[locale][approval ? "approval" : "answer"]("\n").split("\n");
   return card && adaptiveCard({
     body: [runs({ text: before }, { text: goal.title, weight: "Bolder" }, { text: after }), ...card.body],

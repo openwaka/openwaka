@@ -15,6 +15,7 @@ import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../
 import { alwaysOffer } from "../../lib/connector-always-approve";
 import { goalAccountsNotice, goalCardCopy } from "../../lib/goal-plan";
 import { LOCALES } from "../../lib/locale";
+import { withScript } from "../../lib/script-approval";
 import { clickMessage } from "../../lib/web-chat";
 import goalsHook from "../hooks/goals";
 import dynamicGoal, { goal } from "../tools/goal";
@@ -57,13 +58,14 @@ const places: Record<Scope, string> = {
 };
 
 type Run = { text: string };
-type Card = { body: { inlines?: Run[]; id?: string; choices?: { title: string }[] }[]; actions: { type: string; title: string; url?: string; data?: Record<string, string>; associatedInputs?: string }[] };
+type Block = { inlines?: Run[]; id?: string; choices?: { title: string }[]; items?: Block[] };
+type Card = { body: Block[]; actions: { type: string; title: string; url?: string; data?: Record<string, string>; associatedInputs?: string }[] };
 /** A card as people read it, and what one of its buttons sends. */
 function read(content: unknown) {
   const { body, actions } = content as Card;
   return {
     text: body.flatMap(item => item.inlines ? [item.inlines.map(run => run.text).join("")] : item.choices?.map(choice => choice.title) ?? []).join("\n"),
-    buttons: actions.map(action => action.title), actions,
+    buttons: actions.map(action => action.title), actions, body,
     press: (title: string, inputs = {}): Record<string, string> => ({ ...actions.find(action => action.title === title)!.data, ...inputs }),
   };
 }
@@ -588,6 +590,34 @@ test("a card shows text without the backslashes that the page needs, and reads i
   // A question is plain text on the page too.
   await page.asks({ kind: "question", prompt: "Is the path C:\\_new?", options: [] });
   assert.match(f.card().text, /C:\\_new\?/);
+});
+
+test("a script keeps its indentation and blank lines on the card, and one that is too long is approved on the page only", async t => {
+  const f = await goalsWorkspace(t);
+  const page = await f.begin(), text = "Create this handler?\nOrders\\_new";
+  const inside = "if paid:\n    refund()\n\n    notify()", outside = "if paid:\n    refund()\n\nnotify()";
+  const asks = async (source: string) => {
+    const { settle } = await page.asks({ kind: "approval", prompt: withScript(text, source), options });
+    return { card: f.card(), settled: async () => { await settle("declined", {}); return f.updated()[0]!; } };
+  };
+  const shown = (source: string) => "Create this handler?\nOrders_new\n" + source.replace(/^ +/gm, spaces => "\u00a0".repeat(spaces.length)).replace("\n\n", "\n\u00a0\n");
+  for (const source of [inside, outside]) {
+    const { card, settled } = await asks(source);
+    assert.equal(card.text, "The goal Orders needs your approval.\n" + shown(source));
+    assert.deepEqual(card.buttons, ["Approve", "Deny", "View goal"]);
+    assert.ok((await settled()).text.startsWith(shown(source) + "\n"));
+  }
+  // Folded, the full text has every line.
+  const long = Array.from({ length: 60 }, (_, i) => `${" ".repeat(i % 3 * 4)}step_${i}()`), folded = await asks(long.join("\n"));
+  const full = folded.card.body.find(item => item.id === "script-full")!.items!;
+  assert.deepEqual(full.map(item => item.inlines![0]!.text), long.map(line => line.replaceAll(" ", "\u00a0")));
+  assert.ok(folded.card.buttons.includes("Approve"));
+  await folded.settled();
+
+  const { card, settled } = await asks("x = 1\n".repeat(700));
+  assert.deepEqual(card.buttons, ["View goal"]);
+  assert.equal(card.text, "The goal Orders needs your approval.\nCreate this handler?\nOrders_new\nThis script is too long to review here. Open the goal to read and approve it.");
+  assert.match((await settled()).text, /^Create this handler\?\nOrders_new\n.*Ada/);
 });
 
 test("a click with terms the card did not offer, from someone else or after Eve failed changes nothing", async t => {

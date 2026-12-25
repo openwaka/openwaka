@@ -269,6 +269,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
 
   let releaseFirstReply;
   const firstReplyHeld = new Promise((resolve) => { releaseFirstReply = resolve; });
+  const rightAwayHeld = Promise.withResolvers();
   const disconnectedReply = Promise.withResolvers();
   const followUp = "#e2e include a file";
   const holdApproval = Promise.withResolvers();
@@ -315,6 +316,12 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       res.write(sse({ type: "text-start", id: "hello" }) + sse({ type: "text-delta", id: "hello", delta: "Hello from " }));
       await firstReplyHeld;
       res.end(sse({ type: "text-delta", id: "hello", delta: "**Waka**." }) + sse({ type: "text-end", id: "hello" }) + sse(finish(false)));
+      return;
+    }
+    if (said.includes("#e2e right away")) {
+      res.write(sse({ type: "text-start", id: "right-away" }) + sse({ type: "text-delta", id: "right-away", delta: "Shown while " }));
+      await rightAwayHeld.promise;
+      res.end(sse({ type: "text-delta", id: "right-away", delta: "it streams." }) + sse({ type: "text-end", id: "right-away" }) + sse(finish(false)));
       return;
     }
     if (said.includes("#e2e disconnect") || said.includes(followUp)) {
@@ -397,8 +404,8 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await secondTab.goto(web.url + "/chat");
     const secondInput = secondTab.getByRole("textbox", { name: "Message Waka" });
     const secondMessage = "#e2e second tab";
-    // Saving this reply takes two seconds, so the page asks for its history before the reply is in it.
-    await t.query(`CREATE FUNCTION slow_reply() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $$`);
+    // Saving this tab's replies takes three seconds, so the page asks for its history before the reply is in it.
+    await t.query(`CREATE FUNCTION slow_reply() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(3); RETURN NEW; END $$`);
     await t.query(`CREATE TRIGGER slow_reply BEFORE INSERT ON chat_state_lists FOR EACH ROW
       WHEN (NEW.value::text LIKE '%echo: ${secondMessage}%') EXECUTE FUNCTION slow_reply()`);
     await secondInput.fill(secondMessage);
@@ -417,8 +424,28 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await secondTab.getByRole("button", { name: "Send" }).waitFor();
     await secondTab.waitForTimeout(1_000);
     t.assert.equal(await secondTab.locator(".is-assistant", { hasText: `echo: ${secondMessage}` }).count(), 1, "a reply that was shown stays");
-    await t.query("DROP FUNCTION slow_reply CASCADE");
     t.assert.equal(modelRequests.filter((request) => lastUserText(request.prompt) === secondMessage).length, 1);
+
+    // A message sent while the last reply is still being saved streams its own reply.
+    const savedLate = "#e2e second tab, saved late";
+    await secondInput.fill(savedLate);
+    await secondInput.press("Enter");
+    await secondTab.locator(".is-assistant", { hasText: `echo: ${savedLate}` }).waitFor({ timeout: 30_000 });
+    await secondTab.getByRole("button", { name: "Send" }).waitFor();
+    const { messages: beforeSave } = await (await secondTab.request.get(web.url + "/eve/v1/web")).json();
+    t.assert.ok(!beforeSave.some(({ parts }) => parts[0].text === `echo: ${savedLate}`), "the page takes the next message before the reply is saved");
+    await secondInput.fill("#e2e right away");
+    await secondInput.press("Enter");
+    await secondTab.locator(".is-assistant", { hasText: "Shown while" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await secondTab.getByText("Still working…").count(), 0);
+    await t.screenshot(secondTab, "right-away", { caption: "A message sent while the last reply is still being saved: its reply shows as it is written." });
+    rightAwayHeld.resolve();
+    await secondTab.locator(".is-assistant", { hasText: "Shown while it streams." }).waitFor({ timeout: 30_000 });
+    await secondTab.getByRole("button", { name: "Send" }).waitFor();
+    for (const text of [`echo: ${savedLate}`, "Shown while it streams."]) {
+      t.assert.equal(await secondTab.locator(".is-assistant", { hasText: text }).count(), 1);
+    }
+    await t.query("DROP FUNCTION slow_reply CASCADE");
     await secondTab.close();
 
     await waitFor(async () => {
@@ -771,6 +798,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.deepEqual(other.errors, []);
   } finally {
     releaseFirstReply();
+    rightAwayHeld.resolve();
     holdApproval.resolve();
     disconnectedReply.resolve();
     cancelHeld.resolve();

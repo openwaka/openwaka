@@ -25,8 +25,9 @@ import {
   type ConnectLink,
   type ConnectScope,
 } from "../connect-link";
+import { markNewAccountSignIn, NEW_ACCOUNT_ERROR, reportSlackConnect, slackLinkMember, slackReturnUrl, type SlackConnectResult } from "../../agent/lib/slack-connect";
 import { ensureTelegramWebhook, telegramBotToken } from "../telegram-bot";
-import { chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
+import { chatConnectServiceName, chatConnectSummary, finishChatAttempt, startCatalogOAuth, type ChatConnectSummary } from "./catalog-connection";
 import { isOrgAdminRole } from "./org-role";
 import { startSlackOAuth } from "./slack-oauth";
 
@@ -41,8 +42,25 @@ type DoneState =
 
 export { setConnectCallbackDeliveryForTests };
 
-function deliver(link: ConnectLink, params: Record<string, string>): Promise<CallbackDelivery> {
-  return deliverChatConnectCallback(link.callbackUrl, params);
+async function deliver(link: ConnectLink, params: Record<string, string>): Promise<CallbackDelivery> {
+  return link.callbackUrl ? deliverChatConnectCallback(link.callbackUrl, params) : "ended";
+}
+
+/**
+ * Report how a link's sign-in ended, and say where the browser goes next. A link created by a click in Slack reports
+ * there and returns there. The web page is only its fallback when Slack could not be told.
+ */
+async function settle(
+  link: ConnectLink & { newAccount?: boolean }, result: SlackConnectResult, connection: string | null, page: (delivery: CallbackDelivery) => string,
+): Promise<string> {
+  const { slack } = link;
+  // The waiting turn runs as the person's old Slack-only membership and cannot use what their web account connects.
+  const stopped = link.newAccount && connection;
+  if (stopped && slack?.interactionId) await markNewAccountSignIn(slack.interactionId);
+  const delivery = await deliver(link, stopped ? { outcome: "failed", error: NEW_ACCOUNT_ERROR }
+    : connection ? { outcome: "connected", connection } : { outcome: "failed", error: "connect_failed" });
+  if (slack && await reportSlackConnect(link, result, !stopped && delivery === "delivered").catch(() => false)) return slackReturnUrl(slack);
+  return page(delivery);
 }
 
 const NO_STORE = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
@@ -78,12 +96,13 @@ function sameOrigin(request: Request): boolean {
 
 /**
  * A link is used once: the first start or account choice claims it until it expires, so a second click can neither
- * add another account nor restart (and revoke) a reconnect that just finished. Keyed by eve's callback, one per sign-in.
+ * add another account nor restart (and revoke) a reconnect that just finished. Keyed by eve's callback, one per sign-in,
+ * or by the click that created the link in Slack, so people pressing the same button never use up each other's link.
  */
 const LINK_PREFIX = "connect-link";
 
 function linkKey(link: ConnectLink): string {
-  return createHash("sha256").update(link.callbackUrl).digest("hex");
+  return createHash("sha256").update(link.nonce ?? link.callbackUrl ?? "").digest("hex");
 }
 
 async function linkUsed(link: ConnectLink): Promise<boolean> {
@@ -117,6 +136,8 @@ type ChatConnectRead = {
   adminRequired: boolean;
   signInRequired: boolean;
   signedInAsOther: boolean;
+  /** See ConnectAttempt. */
+  newAccount: boolean;
 };
 
 async function channelConnectSummary(link: ConnectLink, token: string): Promise<ChatConnectSummary | null> {
@@ -158,19 +179,31 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
 export async function readChatConnect(token: string, sessionUserId: string | null, picked?: ConnectScope): Promise<ChatConnectRead | { ok: false }> {
   const opened = openConnectLink(token);
   if (!opened || await linkUsed(opened)) return { ok: false };
-  const link = opened.chooseScope && picked ? { ...opened, scope: picked } : opened;
+  const asked = opened.chooseScope && picked ? { ...opened, scope: picked } : opened;
+  // Slack says again who pressed Connect. Someone who signed in with Slack since then now has an account of their own.
+  const clicker = asked.slack ? await slackLinkMember(asked) : null;
+  if (asked.slack && !clicker) return { ok: false };
+  const newAccount = Boolean(clicker && asked.callbackUrl && clicker.memberId !== asked.memberId);
+  const link = clicker ? { ...asked, ...clicker, ...(newAccount ? { connectionId: undefined } : {}) } : asked;
+  const own = sessionUserId === link.userId;
   const summary = link.kind === "channel"
     ? await channelConnectSummary(link, token)
     // The team's accounts are listed only to the person the link is for, not to whoever it was forwarded to.
-    : await chatConnectSummary(link, Boolean(link.chooseScope) && sessionUserId === link.userId);
+    : await chatConnectSummary(link, Boolean(link.chooseScope) && own);
   if (!summary) return { ok: false };
+  if (link.slack) {
+    // Only this person, signed in, gets past the page: whoever the link was forwarded to can start nothing with it.
+    if (!own) Object.assign(summary, { usable: [], takenNames: [], account: null });
+    const mayPickTeam = Boolean(link.memberTeam) || Boolean(summary.account?.connectedByRequester) || isOrgAdminRole(summary.actor.role);
+    return { ok: true, link, summary, newAccount, signInRequired: !own, signedInAsOther: !own && Boolean(sessionUserId), adminRequired: own && link.scope === "team" && !mayPickTeam };
+  }
   // Team accounts need the person who asked signed in to the web app: an admin, or the member who connected this account.
   const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
-  const adminRequired = link.scope === "team" && !reconnectsOwn && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
+  const adminRequired = link.scope === "team" && !reconnectsOwn && (!own || !isOrgAdminRole(summary.actor.role));
   // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
-  const signInRequired = (reconnectsOwn || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
+  const signInRequired = (reconnectsOwn || (link.kind === "channel" && link.service === "whatsapp")) && !own;
   const signedInAsOther = signInRequired && Boolean(sessionUserId);
-  return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther };
+  return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther, newAccount };
 }
 
 /**
@@ -255,12 +288,14 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
   if (use) {
     const account = summary.usable.find((item) => item.id === use);
     if (!account || !await claimLink(link)) return redirect(donePath("expired"));
-    const delivery = await deliver(link, { outcome: "connected", connection: account.id });
-    return redirect(donePath("used", { delivery }));
+    return redirect(await settle({ ...link, newAccount: read.newAccount }, { state: "connected", service: summary.serviceName, label: account.label, scope: account.scope },
+      account.id, (delivery) => donePath("used", { delivery })));
   }
   if (summary.mode !== "oauth") return redirect(donePath(summary.mode === "web_only" ? "unavailable" : "unsupported"));
 
-  if (link.kind === "channel" && link.service === "whatsapp") {
+  const { callbackUrl } = link;
+  if (link.kind === "channel" && !callbackUrl) return redirect(donePath("expired"));
+  if (link.kind === "channel" && callbackUrl && link.service === "whatsapp") {
     const displayNumber = readWhatsappSettings()?.displayNumber ?? null;
     if (!displayNumber) return redirect(donePath("unsupported"));
     const view = await whatsappBindingView(link.memberId, displayNumber);
@@ -270,14 +305,14 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
       return redirect(donePath("connected", { service: summary.serviceName, svc: link.service, delivery }));
     }
     // Keep the redirect link reusable until the binding finishes or expires, so closing the tab does not strand the card.
-    await storeWhatsappConnectCallback(link.memberId, link.callbackUrl, new Date(link.expiresAt));
+    await storeWhatsappConnectCallback(link.memberId, callbackUrl, new Date(link.expiresAt));
     await ensureActiveOrganization(request, link.userId, link.orgId);
     return redirect("/channels?connect=whatsapp");
   }
 
   if (!await claimLink(link)) return redirect(donePath("expired"));
 
-  if (link.kind === "channel") {
+  if (link.kind === "channel" && callbackUrl) {
     if (link.service === "telegram") {
       let username: string;
       try {
@@ -290,11 +325,11 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
       captureProductEvent("waka_connection_started", { orgId: link.orgId, userId: link.userId }, {
         kind: "channel", provider_class: "telegram", method: "link_code", scope: "personal", entry_point: "chat",
       });
-      await storeTelegramConnectCallback(code, link.callbackUrl, link.memberId, expiresAt);
+      await storeTelegramConnectCallback(code, callbackUrl, link.memberId, expiresAt);
       return redirect(`https://t.me/${username}?start=${code}`);
     }
     if (link.service === "slack") {
-      const response = await startSlackOAuth(request, link.orgId, { connectCallbackUrl: link.callbackUrl });
+      const response = await startSlackOAuth(request, link.orgId, { connectCallbackUrl: callbackUrl });
       const location = response.headers.get("location") ?? "";
       if (location.includes("/connect/done")) await releaseLink(link);
       return response;
@@ -307,7 +342,7 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
     summary.actor,
     link.service,
     link.connectionId ? { connectionId: link.connectionId, scope: link.scope } : { scope: link.scope, label },
-    { fromChat: true },
+    { fromChat: true, memberTeam: Boolean(link.slack && link.memberTeam) },
   );
   if (!started.ok) {
     await releaseLink(link);
@@ -323,6 +358,7 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
     attemptId: started.attemptId,
     requestId: started.connectionRequestId,
     ...(label && !link.connectionId ? { label } : {}),
+    ...(read.newAccount ? { newAccount: true } : {}),
     // The browser has the sign-in window to come back; the link's own expiry no longer matters.
     expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
   });
@@ -368,16 +404,14 @@ export async function finishChatConnect(request: Request): Promise<Response> {
     }
     cleared.push(attemptCookie(name, "", 0));
     if (result.state === "failed") {
-      await deliver(attempt, { outcome: "failed", error: "connect_failed" });
-      show(2, donePath("failed"));
+      show(2, await settle(attempt, { state: "failed", service: await chatConnectServiceName(attempt.service) }, null, () => donePath("failed")));
       continue;
     }
-    const delivery = await deliver(attempt, { outcome: "connected", connection: attempt.connectionId });
-    show(3, donePath("connected", {
+    show(3, await settle(attempt, { state: "connected", service: result.serviceName, label: result.label, scope: result.scope }, attempt.connectionId, (delivery) => donePath("connected", {
       service: result.serviceName.slice(0, 80),
       svc: attempt.service,
       delivery,
-    }));
+    })));
   }
   const final = shown as { location: string } | null;
   return redirect(final?.location ?? donePath("expired"), cleared);

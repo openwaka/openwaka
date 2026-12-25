@@ -37,7 +37,7 @@ export default async function ConnectPage({
         token,
         kind: link.kind ?? "connector",
         scope: link.scope,
-        chooseScope: Boolean(link.chooseScope) && isOrgAdminRole(summary.actor.role),
+        chooseScope: Boolean(link.chooseScope) && (Boolean(link.memberTeam) || isOrgAdminRole(summary.actor.role)),
         pickedScope: scope === "team" ? "team" : link.scope,
         memberName: summary.memberName,
         orgName: summary.orgName,

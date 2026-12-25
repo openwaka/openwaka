@@ -23,6 +23,10 @@ export const events = {
   waka_channel_policy_changed: { channel: ["slack", "teams"], policy_kind: ["workspace_external", "team_accounts", "channel", "follow_ups", "reply_without_mention", "workspace_reply_without_mention", "access_list"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
   waka_channel_access_refused: { channel: ["slack", "teams"], reason: ["guest", "unknown", "external", "workspace_policy", "blocked", "not_listed"], audience_class: ["direct", "room"] },
   waka_slack_external_access: { action: ["mention", "direct_message", "later"], outcome: ["delivered", "unreachable", "dismissed"] },
+  waka_slack_connect_clicked: {
+    surface: ["connect_button", "sign_in_card"],
+    outcome: ["link_sent", "sender_refused", "external_room", "unverified", "not_requester", "ended", "account_required", "unavailable"],
+  },
   waka_slack_notice_interacted: {
     surface: ["channels", "login"], action: ["shown", "retry", "use_web", "dismiss"],
     result: ["denied", "invalid_state", "forbidden", "workspace_taken", "wrong_workspace", "exchange_failed", "not_configured", "email_required", "sign_in_required", "team_limit"],

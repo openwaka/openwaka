@@ -9,6 +9,7 @@ import { placeholderEmail, slackProfile, type SlackUser } from "../../agent/lib/
 import { afterResponse } from "../after-response";
 import { refreshTeamSites } from "../api/sites";
 import { captureProductEvent } from "../analytics/product-server";
+import { openConnectLink } from "../connect-link";
 import { slackConnectionForTeam } from "../slack-connection";
 import { isPlaceholderEmail } from "./placeholder-email";
 import { lockOrganization, membershipLimit } from "./team-limit";
@@ -27,13 +28,17 @@ export async function rememberSlackIdentity(profile: Record<string, unknown>) {
 }
 
 /**
- * The Slack workspace a sign-in should open when it returns to a Doc: the one connected to the Doc's team. Someone who
- * belongs to several workspaces with one email otherwise lands in whichever Slack picks, outside the Doc's team.
+ * The Slack workspace a sign-in should open when it returns to a Doc or to a link from Connect in Slack: the one
+ * connected to the Doc's team, or the one where Connect was pressed. Someone who belongs to several workspaces with one
+ * email otherwise lands in whichever Slack picks, outside that team.
  */
 export async function slackWorkspaceForReturn(callbackURL: unknown): Promise<string | null> {
   if (typeof callbackURL !== "string" || !URL.canParse(callbackURL, "http://localhost")) return null;
   const url = new URL(callbackURL, "http://localhost");
-  const docId = /^\/p\/([a-z0-9_-]+)(?:[/?]|$)/i.exec(url.searchParams.get("next") ?? url.pathname)?.[1];
+  const path = url.searchParams.get("next") ?? url.pathname;
+  const connectToken = /^\/connect\/([A-Za-z0-9_-]+)(?:\?|$)/.exec(path)?.[1];
+  if (connectToken) return openConnectLink(connectToken)?.slack?.teamId ?? null;
+  const docId = /^\/p\/([a-z0-9_-]+)(?:[/?]|$)/i.exec(path)?.[1];
   if (!docId) return null;
   const [row] = await db.select({ slackTeamId: tables.slackConnection.slackTeamId }).from(tables.doc)
     .innerJoin(tables.slackConnection, eq(tables.slackConnection.organizationId, tables.doc.organizationId))

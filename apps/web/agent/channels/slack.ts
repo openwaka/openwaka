@@ -49,6 +49,7 @@ import { slackBrowserCard } from "../lib/browser-link";
 import {
   SLACK_SIGN_IN_CANCEL_ACTION_ID,
   SLACK_SIGN_IN_OPEN_ACTION_ID,
+  SLACK_SIGN_IN_PAGE_ACTION_ID,
   consumeSlackSignInResponseUrl,
   deliverSlackSignInResponseUrl,
   parseSignInTarget,
@@ -65,6 +66,7 @@ import {
   storeSlackSignInSettled,
   type SlackSignInState,
 } from "../lib/slack-sign-in";
+import { dropSlackConnectOffer, handleSlackConnectClick, saveSlackConnectOffer, SLACK_CONNECT_ACTION_ID, takeNewAccountSignIn } from "../lib/slack-connect";
 import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
@@ -849,7 +851,7 @@ const slack = slackChannel({
           const slackUserId = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : state.triggeringUserId;
           if (slackUserId && channelId) {
             const isDm = channelId.startsWith("D");
-            // Only a team account's link checks who opens it, so only that card may sit in an internal room's thread.
+            // The room may see that a team account is being connected. Someone's private account is their own business.
             const inThread = isDm || (target.scope === "team" && !externalTurn(ctx));
             const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
@@ -857,12 +859,13 @@ const slack = slackChannel({
             const cancel = turnId
               ? { channelId, ...(threadTs ? { threadTs } : {}), turnId, interactionId: event.data.interactionId, userId: slackUserId }
               : undefined;
+            const clickable = target.kind === "connector" && await saveSlackConnectOffer(event.data.interactionId, signIn.url, slackUserId, serviceName).catch(() => false);
             const card = slackSignInOpenCard({
               locale,
               scope: target.scope,
               service: serviceName,
               instructions: signIn.instructions,
-              url: signIn.url,
+              url: clickable ? undefined : signIn.url,
               interactionId: event.data.interactionId,
               cancel,
               requester: isDm || !inThread ? undefined : slackUserId,
@@ -990,8 +993,11 @@ const slack = slackChannel({
             Object.entries(state.wakaSignIns ?? {}).filter(([id]) => id !== event.data.interactionId),
           );
           state.wakaSignIns = Object.keys(rest).length ? rest : undefined;
-          const ending = signInEnding(event.data.outcome ?? "failed");
-          const account = ending === "connected" && trackedSignIn.kind === "connector" && trackedSignIn.member
+          if (trackedSignIn.kind === "connector") await dropSlackConnectOffer(event.data.interactionId).catch(() => undefined);
+          const settled = signInEnding(event.data.outcome ?? "failed");
+          const resend = settled === "failed" && await takeNewAccountSignIn(event.data.interactionId).catch(() => false);
+          const ending = resend ? "connected" : settled;
+          const account = settled === "connected" && trackedSignIn.kind === "connector" && trackedSignIn.member
             ? await connectedAccount(
               trackedSignIn.member,
               { service: trackedSignIn.provider, scope: trackedSignIn.scope, connectionId: trackedSignIn.connectionId },
@@ -1004,6 +1010,7 @@ const slack = slackChannel({
             service: trackedSignIn.serviceName,
             ending,
             account,
+            resend,
           });
           if (trackedSignIn.mode !== "ephemeral") {
             if (trackedSignIn.ts) {
@@ -1025,7 +1032,7 @@ const slack = slackChannel({
                 .catch(() => console.warn("Slack ephemeral sign-in fallback notice failed"));
             }
           }
-          if (ending === "connected") {
+          if (settled === "connected") {
             await ctx.channel.thread.startTyping(slackSignInResumingStatus(trackedSignIn.locale, trackedSignIn.serviceName))
               .catch(() => undefined);
             if (!state.wakaPromptOrder?.length && !state.wakaSignIns) {
@@ -1593,7 +1600,17 @@ const routes = slack.routes.map((route) => {
             return new Response("ok");
           }
           if (action?.action_id === "waka_batch_pick") return new Response("ok");
-          if (action?.action_id === SLACK_SIGN_IN_OPEN_ACTION_ID) {
+          const pressed = {
+            userId: userId ?? "", teamId, channelId: payload.channel?.id ?? "",
+            messageTs: payload.message?.ts ?? payload.container?.message_ts, threadTs: payload.message?.thread_ts ?? payload.container?.thread_ts,
+          };
+          if (action?.action_id === SLACK_CONNECT_ACTION_ID) {
+            if (pressed.userId && pressed.channelId) {
+              args.waitUntil(handleSlackConnectClick(connection, pressed, { value: action.value }).catch(() => console.warn("Slack connect action failed")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id === SLACK_SIGN_IN_OPEN_ACTION_ID || action?.action_id === SLACK_SIGN_IN_PAGE_ACTION_ID) {
             const interactionId = action.value;
             const responseUrl = payload.response_url;
             if (interactionId && responseUrl) {
@@ -1602,6 +1619,10 @@ const routes = slack.routes.map((route) => {
                 await deliverSlackSignInResponseUrl(responseUrl, settled, fetchSlack);
               } else {
                 await storeSlackSignInResponseUrl(interactionId, responseUrl).catch(() => false);
+                // A card with a link of its own (a chat app) opens it. A connector card gets one now, for the person who pressed.
+                if (action.action_id === SLACK_SIGN_IN_OPEN_ACTION_ID && !action.url && pressed.userId && pressed.channelId) {
+                  args.waitUntil(handleSlackConnectClick(connection, pressed, { interactionId }).catch(() => console.warn("Slack connect action failed")));
+                }
               }
             }
             return new Response("ok");

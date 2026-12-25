@@ -88,12 +88,12 @@ after(async () => {
 });
 
 function link(overrides: Partial<ConnectLink> = {}): ConnectLink {
-  const made: ConnectLink = {
+  const { callbackUrl = CALLBACK, ...rest } = overrides;
+  callbackUrls.add(callbackUrl);
+  return {
     orgId, userId: memberUser, memberId: memberMember, service: "github", scope: "personal",
-    callbackUrl: CALLBACK, expiresAt: Date.now() + 60_000, ...overrides,
+    callbackUrl, expiresAt: Date.now() + 60_000, ...rest,
   };
-  callbackUrls.add(made.callbackUrl);
-  return made;
 }
 
 function post(fields: Record<string, string>, headers: Record<string, string> = {}) {

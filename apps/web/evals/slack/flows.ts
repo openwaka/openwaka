@@ -50,6 +50,18 @@ export async function click(f: Fixture, msg: Message, value: string, actor: Acto
   return payload;
 }
 
+/** Press Connect on a sign-in card and return the link from the private message only the person who pressed sees. */
+export async function connectLink(f: Fixture, msg: Message, actor: Actor) {
+  const from = f.ephemeral.length;
+  await click(f, msg, "waka_sign_in:open", actor);
+  const find = () => f.ephemeral.slice(from).find(m => has(m, "waka_sign_in:page"));
+  await until("private sign-in link", () => !!find(), f.signal, 10_000);
+  const notice = find()!;
+  const url = new URL(String(nodes(notice.blocks).find(n => n.action_id === "waka_sign_in:page")!.url));
+  if (url.origin !== f.origin) throw new Error("Unexpected sign-in link origin");
+  return { notice, token: url.pathname.split("/").at(-1)! };
+}
+
 export type Flow = {
   root: string; channel: string; actor: Actor; call: Model; session: EveEvalSession;
   turn: EveEvalTurn; posts: Message[]; reply: string; start: number;

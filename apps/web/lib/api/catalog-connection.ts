@@ -1006,7 +1006,7 @@ export async function updateCommentRequests(
  * Creation chooses access and may name the account. Reconnect keeps both; scope changes use the explicit save endpoint
  * and renames use renameServiceAccount. A name already in use is refused here, before any remote call or row.
  */
-async function checkTarget(actor: OrgActor, service: string, target: ConnectionTarget): Promise<CheckedTarget | Failure> {
+async function checkTarget(actor: OrgActor, service: string, target: ConnectionTarget, memberTeam = false): Promise<CheckedTarget | Failure> {
   if (target.scope !== undefined && target.scope !== "personal" && target.scope !== "team") return { ok: false, status: 400, error: "invalid_input" };
   let row: CheckedTarget["row"] = null;
   if (target.connectionId) {
@@ -1020,7 +1020,7 @@ async function checkTarget(actor: OrgActor, service: string, target: ConnectionT
   if (target.scope !== "personal" && target.scope !== "team") return { ok: false, status: 400, error: "invalid_input" };
   let ownerMemberId: string | null = null;
   if (target.scope === "team") {
-    if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+    if (!memberTeam && !isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
   } else {
     const member = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member) return { ok: false, status: 404, error: "not_found" };
@@ -1048,14 +1048,15 @@ function catalogSetupFailure(actor: OrgActor, status: number, error: string): Fa
   return { ok: false, status, error };
 }
 
+/** `memberTeam`: a verified click on Connect in Slack lets any member give their new account to the whole team. Never set it from request input. */
 export async function startCatalogOAuth(
   actor: OrgActor,
   service: string,
   target: ConnectionTarget,
-  options: { fromChat?: boolean } = {},
+  options: { fromChat?: boolean; memberTeam?: boolean } = {},
 ): Promise<{ ok: true; authorizationUrl: string; connectionRequestId: string; connectionId: string; attemptId: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
-  const checked = await checkTarget(actor, service, target);
+  const checked = await checkTarget(actor, service, target, options.memberTeam);
   if (!checked.ok) return checked;
   const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : "/connector/callback");
   if (!origin.ok) return catalogSetupFailure(actor, 500, origin.error);
@@ -1337,7 +1338,7 @@ export type ChatAttempt = { organizationId: string; connectionId: string; attemp
 export type ChatAttemptResult =
   | { state: "pending" }
   | { state: "failed" }
-  | { state: "connected"; label: string; serviceName: string };
+  | { state: "connected"; label: string; serviceName: string; scope: ConnectionScope };
 
 /**
  * The browser came back from a chat link's sign-in: settle that one attempt now instead of waiting for a page to poll it.
@@ -1364,6 +1365,7 @@ export async function finishChatAttempt(attempt: ChatAttempt): Promise<ChatAttem
     state: "connected",
     label: await applyChosenLabel(row.id, attempt, row.accountLabel),
     serviceName: await serviceDisplayName(row.provider, loadDetail),
+    scope: row.ownerMemberId ? "personal" : "team",
   };
 }
 
@@ -1647,6 +1649,12 @@ export type ChatConnectSummary = {
   /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
   adminApproval: AdminApproval | null;
 };
+
+/** A service's name for reporting a sign-in that failed, or its ID when the catalog can't say. */
+export async function chatConnectServiceName(service: string): Promise<string> {
+  const catalog = parseServiceId(service) ? teamClient() : null;
+  return catalog ? serviceDisplayName(service, (id) => cachedDetail(catalog, id)) : service;
+}
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
 export async function chatConnectServiceIcon(service: string): Promise<string | null> {

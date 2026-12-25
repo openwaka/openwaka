@@ -41,7 +41,9 @@ export async function complete(f: Case, login: Awaited<ReturnType<typeof start>>
   const callback = oauth.headers.get("location");
   if (oauth.status !== 302 || callback !== f.setup.slack.origin + "/connect/callback") throw new Error("Unexpected local callback");
   const done = await companionApi().finishChatConnect(new Request(callback, { headers: { cookie: login.cookie } }));
-  f.check(done.status === 303 && new URL(done.headers.get("location")!, callback).searchParams.get("state") === "connected",
+  // A link created in Slack returns there. Every other link ends on the result page.
+  const end = new URL(done.headers.get("location")!, callback);
+  f.check(done.status === 303 && (end.searchParams.get("state") === "connected" || end.origin === "https://slack.com"),
     "provider callback completed");
 }
 

@@ -262,6 +262,11 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
               </label>
             ))}
           </div>
+          {/* Both are always shown: the person compares what each choice lets others see before picking. */}
+          <ul className="mt-3 space-y-1.5 text-[13px] leading-relaxed text-muted-foreground">
+            <li><span className="font-medium text-foreground">{t("connectorAccessMe")}</span>: {t("connectAccessMeHint")}</li>
+            <li><span className="font-medium text-foreground">{t("connectorAccessTeam")}</span>: {t("connectAccessTeamHint", { org: request.orgName })}</li>
+          </ul>
         </fieldset>
       ) : null}
       <SignInButton service={service} starting={start.starting} />

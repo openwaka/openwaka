@@ -36,8 +36,9 @@ import {
 const usd = (micros: number) => micros / 1_000_000;
 /** Why a paid batch cannot start, with the numbers, so the model can say what is left and what is on hold. */
 function creditsShortMessage(needed: bigint, available: bigint, heldByJobs: bigint) {
-  const credits = (micros: bigint) => formatCredits(micros, "en", readCreditUsd(), { grouping: false });
-  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed)} and the team can use ${credits(available)} now.`;
+  const credits = (micros: bigint, rounding?: "ceil") => formatCredits(micros, "en", readCreditUsd(), { grouping: false, rounding });
+  // Rounded up, so it never reads as the same number the team can use.
+  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed, "ceil")} and the team can use ${credits(available)} now.`;
   return heldByJobs > BigInt(0)
     ? `${short} Another ${credits(heldByJobs)} are on hold for jobs still running, such as a video. Retry once they finish or add credits.`
     : short;

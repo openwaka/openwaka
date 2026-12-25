@@ -263,6 +263,8 @@ Run `pnpm e2e web-connector-watch` to check the [requests offered after an accou
 
 Run `pnpm e2e web-google-comments --report` to follow [requests in Google comments](google-comments.md) against a fake Google Drive: the switch, an answer, a change approved in web chat, and an answer reviewed before it goes into a file that outsiders can open.
 
+Run `pnpm e2e web-slack-connect --report` to follow [Connect in Slack](integrations.md#connecting-from-a-button-in-slack) from a signed press to the private link, a forwarded link, the choice of who can use the account (English on desktop, Chinese at 390 px), the return to Slack and what an admin sees afterwards. Slack and the connected service are fakes.
+
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-skill-submission --report` to follow a [member's skill draft](skills.md#a-members-draft) through chat: submit, return with a reason, submit again, publish on the Skills page and replace on a phone. The spec turns the default-off flag on for its team. The [review tests](../apps/web/agent/lib/skill-review.test.ts) cover the Slack and Teams cards, email and two admins deciding at once.
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-tools --report` to check account permissions, search, persistence, bulk changes, member access and the Chinese phone layout. [Policy tests](../apps/web/agent/lib/connector-tool-policy.test.ts) exercise verified scheduler identities, live role changes and one-time approvals against disposable databases. [API tests](../apps/web/lib/api/connector-tools-api.test.ts) cover private ownership, team visibility, reset and the analytics payload.

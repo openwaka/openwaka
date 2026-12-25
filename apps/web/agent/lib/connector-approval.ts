@@ -58,6 +58,13 @@ const outgoingWriteVerb = /^(?:sends?|resends?|forwards?|repl(?:y|ies)|publish(?
 const postDraftOrTemplate = /^posts? (?:(?:create|save|update) )?(?:an? |the )?(?:new )?(?:(?:email|message|post|comment) )?(?:draft|template)s?$/;
 
 function eventHasInvitees(input: Record<string, unknown>) {
+  const { named, notified } = eventGuests(input);
+  return named || notified;
+}
+
+/** Whether an event input names guests, and whether it asks to notify them. */
+function eventGuests(input: Record<string, unknown>) {
+  let named = false, notified = false;
   // Set iteration also visits newly added containers, once per object even for cyclic inputs.
   const pending = new Set<object>([input]);
   for (const fields of pending) {
@@ -65,7 +72,10 @@ function eventHasInvitees(input: Record<string, unknown>) {
       const field = words(key);
       if (/\b(?:send (?:updates?|notifications?)|notify)\b/.test(field)) {
         const mode = words(value);
-        if (value === true || ["true", "all", "external only", "external"].includes(mode)) return true;
+        if (value === true || ["true", "all", "external only", "external"].includes(mode)) {
+          notified = true;
+          continue;
+        }
         if (mode === "false" || mode === "none") continue;
       }
       if (/\b(?:attendee|invitee|guest|participant)s?\b/.test(field) && typeof value !== "boolean") {
@@ -76,12 +86,12 @@ function eventHasInvitees(input: Record<string, unknown>) {
             : value && typeof value === "object"
               ? Object.keys(value).length
               : value;
-        if (recipients) return true;
+        if (recipients) named = true;
       }
       if (value !== null && typeof value === "object") pending.add(value);
     }
   }
-  return false;
+  return { named, notified };
 }
 
 /** By default destructive catalog entries need approval. For writes, match outgoing operations, including issuing a
@@ -132,11 +142,11 @@ function savesMessageDraft(action: Record<string, unknown>, actionId: string) {
 }
 
 // Autonomous frees only what these patterns recognize. Everything else that asks today keeps asking.
-const chatKind = "(?:(?:direct|private|channel|chat|text|thread|email|draft|gmail|outlook|slack|teams|whatsapp|telegram) )*";
+const chatKind = "(?:(?:direct|private|channel|chat|text|thread|email|gmail|outlook|slack|teams|whatsapp|telegram) )*";
 const chatTarget = "(?: (?:to|in|on|via) (?:an? |the )?(?:user|person|contact|channel|chat|conversation|thread|dm|email))?";
-const ordinarySend = new RegExp(`^(?:(?:sends?|forwards?|posts?|adds?|creates?) ${article}${chatKind}(?:e ?mails?|mails?|messages?|sms|mms|dms?|drafts?|repl(?:y|ies))${chatTarget}`
+const ordinarySend = new RegExp(`^(?:(?:sends?|forwards?|posts?|adds?|creates?) ${article}${chatKind}(?:e ?mails?|mails?|messages?|sms|mms|dms?|repl(?:y|ies))${chatTarget}`
   + `|(?:repl(?:y|ies)|forwards?) (?:to )?${article}${chatKind}(?:e ?mails?|mails?|messages?|threads?|chats?)`
-  + "|(?:users )?(?:e ?mails?|mails?|messages?|drafts?) (?:send|reply|forward|post))$");
+  + "|(?:users )?(?:e ?mails?|mails?|messages?) (?:send|reply|forward|post))$");
 const commentSubject = "(?:issue|pull request|pr|review|task|card|page|file|document|doc|ticket|work item)";
 const ordinaryComment = new RegExp(`^(?:(?:creates?|adds?|posts?) ${article}(?:${commentSubject} )?(?:comments?|repl(?:y|ies))(?: (?:to|on) (?:an? |the )?${commentSubject})?|(?:${commentSubject}s? )?(?:comments?|repl(?:y|ies)) (?:create|add|insert))$`);
 const eventChange = /^(?:(?:quick )?(?:creates?|adds?|inserts?|updates?|patch(?:es)?|edits?|schedules?|reschedules?|moves?) (?:(?:an?|the|new|online|calendar|google|outlook) )*(?:events?|meetings?)|(?:calendar )?(?:events?|meetings?) (?:create|insert|update|patch))$/;
@@ -147,39 +157,103 @@ const publicServices = /^(?:x|twitter|linkedin|facebook|instagram|threads|reddit
 const alwaysReviewed = /\b(?:pay(?:s|ments?|outs?)?|invoices?|faturas?|quotes?|refunds?|purchases?|charges?|billing|money|fiscal|tax|contracts?|signatures?|publish(?:es|ing)?|publicly|broadcasts?|campaigns?|newsletters?|marketing|bulk|mass|batch(?:es)?|subscribers?|audiences?|mailing lists?|social media)\b/;
 // Broad words count in the ID and titles only. In a description they are usually about something else.
 const wideReach = /\b(?:all|every(?:one|body)|lists?|segments?|multiple|many|multi|public|share|sharing|access|permissions?|invit(?:e|es|ation|ations))\b/;
-const mentionsEveryone = /<!(?:channel|here|everyone)\b|(?:^|\s)@(?:channel|here|everyone|all)\b/i;
+/** The one recipient these take can be a group, a set of devices or a shared screen, and the input does not say which. */
+const unseenAudience = /^(?:pushover|pushsafer|intuiface|vestaboard)$/;
+/** A group here is a chat channel, and the only place a message can go. */
+const groupIsChannel = /^roam\b/;
 /** From this many recipients or list entries on, sending counts as bulk. */
 const BULK_RECIPIENTS = 10;
 
-/** One email, chat message, work comment or invitation to a few people, with nothing that commits money, publishes or reaches a crowd. */
+/** One email, chat message, work comment or invitation to a few people, with nothing that commits money, publishes or
+ * reaches a crowd. Sending a saved draft is never ordinary, because the input does not show who receives it. */
 function ordinaryMessage(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
   const service = words(action.service) || words(actionId.split(".")[0]);
-  if (publicServices.test(service)) return false;
+  if (publicServices.test(service) || unseenAudience.test(service) || sendsDraft(action, actionId)) return false;
   const labels = operationLabels(action, actionId), titles = operationLabels({ ...action, description: "" }, actionId);
   if (labels.some(label => alwaysReviewed.test(label) || fiscalIssuance.some(pattern => pattern.test(label)))) return false;
   if (titles.some(title => wideReach.test(title))) return false;
-  const known = titles.some(title => ordinarySend.test(title)
-    || (workTools.test(service) && ordinaryComment.test(title))
-    || (eventChange.test(title) && eventHasInvitees(input)));
-  return known && !reachesCrowd(input);
+  if (titles.some(title => eventChange.test(title))) {
+    const { named, notified } = eventGuests(input);
+    if (!named && notified) return false;
+    if (named) return !reachesCrowd(input, service);
+  }
+  return titles.some(title => ordinarySend.test(title) || (workTools.test(service) && ordinaryComment.test(title))) && !reachesCrowd(input, service);
 }
 
-function reachesCrowd(input: Record<string, unknown>) {
-  let recipients = 0;
-  // Each container maps to whether a list above it already counted its people.
-  const pending = new Map<object, boolean>([[input, false]]);
-  for (const [fields, counted] of pending) {
+// How chat apps write "everyone here" or "this user group" inside a message.
+const mentionsEveryone = new RegExp([
+  String.raw`<!(?:channel|here|everyone|subteam)\b`,
+  String.raw`(?<![\w.+/-])@_?(?:channel|here|every(?:one|body)|all|room|board|card|followers|watchers|assignees)\b`,
+  "@(?:所有人|全体成员|全员)", // DingTalk, Lark and WeCom
+  String.raw`<users/all>`, // Google Chat
+  String.raw`\[toall\]`, // Chatwork
+  String.raw`<@&\d`, // Discord role
+  String.raw`<at\s[^>]{0,200}=\s*\\*["']?all\b`, // Lark text and cards
+  String.raw`\buser_?id\\*["']?\s*:\s*\\*["']?all\b`, // Lark rich text passed as a JSON string
+].join("|"), "i");
+const everyone = /^@?(?:(?:reply[ _-]?)?(?:to[ _-]?)?all|every(?:one|body))$/i;
+const everyoneFlag = /\b(?:repl(?:y|ies)|at|mentions?|notif(?:y|ies)|sends?|emails?|messages?|tag|ping|alert)(?: to)? (?:all|every ?(?:one|body))\b|\bmentions? (?:channel|here)\b|^(?:is )?(?:all|every ?(?:one|body)|broadcast)$/;
+const audienceMode = /\b(?:repl(?:y|ies)|mentions?|audience|target|recipients?|receivers?)(?: (?:type|mode|scope|to))?$/;
+const personField = /\b(?:to|cc|bcc|recipients?|receivers?|attendees?|invitees?|guests?|participants?|emails?|phones?|mobiles?|numbers|contacts?|destinations?|users?|channels?|chats?)\b|^number$/;
+const guestField = /\b(?:attendee|invitee|guest|participant)s?\b/;
+const groupField = /(?<!\b(?:media|message) )\b(?:user ?)?groups? (?:ids?|uuids?|names?|keys?|slugs?|assignees?)$|^(?:(?:contact|recipient|user|customer|member|mailing|distribution|target|send|to|sms) )?(?:user ?)?groups?$/;
+const listField = /\b(?:lists?|segments?|audiences?) (?:ids?|uuids?|names?|keys?|slugs?|pattern)$|^(?:(?:contact|mailing|distribution) )?lists?$|^(?:\w+ )?(?:segments?|audiences?)$/;
+const typeField = /\b(?:target|recipient|receiver|audience|destination|to) type$/;
+const groupType = /^(?:team|user ?group|group|list|segment|audience|department|company|tenant|topic)$/;
+const savedMessage = /^(?:(?:e ?mail|mail|message|gmail) )?drafts?(?: ids?)?$|^(?:raw|mime|eml)(?: (?:e ?mail|message|content))?$/;
+
+function filled(value: unknown): boolean {
+  if (typeof value === "string") return value.trim() !== "";
+  if (Array.isArray(value)) return value.some(filled);
+  return value !== null && typeof value === "object" ? Object.keys(value).length > 0 : Boolean(value);
+}
+
+function countPeople(value: unknown): number {
+  if (Array.isArray(value)) return value.reduce<number>((sum, item) => sum + (typeof item === "string" ? countPeople(item) : 1), 0);
+  if (typeof value === "number") return 1;
+  if (typeof value !== "string") return value ? Object.keys(value).filter(key => key.includes("@")).length : 0;
+  const parts = value.split(/[,;|\n，；、]|\s(?=\+?\d{8}|[^\s<>,;]+@)/).filter(part => part.trim());
+  return parts.filter(part => part.includes("@")).length || parts.length;
+}
+
+/** Many recipients, or an audience whose size the input does not show: everyone in a chat or on a thread, a contact list,
+ * a group, a segment, a saved message. A plain chat, channel or thread ID is one recipient. */
+function reachesCrowd(input: Record<string, unknown>, service: string) {
+  const workTool = workTools.test(service);
+  let recipients = 0, wholeTeam = false, placed = workTool;
+  // Each container maps to the field it came from and whether a list above it already counted its people.
+  const pending = new Map<object, { from: string; counted: boolean }>([[input, { from: "", counted: false }]]);
+  for (const [fields, { from, counted }] of pending) {
     if (Array.isArray(fields) && fields.length >= BULK_RECIPIENTS) return true;
+    const inPeople = personField.test(from), inMention = /\bmention(?:s|ed)?\b/.test(from);
     for (const [key, value] of Object.entries(fields)) {
-      if (typeof value === "string" && mentionsEveryone.test(value)) return true;
-      const field = words(key);
-      const people = !counted && /\b(?:to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|emails?|phones?|users?|channels?|chats?)\b/.test(field);
-      if (people && Array.isArray(value)) recipients += value.length;
-      else if (people && typeof value === "string" && !/\b(?:body|text|html|subject|content|message)\b/.test(field)) {
-        recipients += value.split(/[,;\n]/).filter(part => part.trim()).length;
+      const field = Array.isArray(fields) ? "" : words(key), isObject = value !== null && typeof value === "object";
+      const person = personField.test(field), place = /\b(?:channel|chat)s?\b/.test(field || from);
+      if (typeof value === "string") {
+        if (mentionsEveryone.test(value)) return true;
+        if ((person || inPeople || inMention || audienceMode.test(field)) && !place && everyone.test(value.trim())) return true;
+        const kind = words(value);
+        if ((typeField.test(field) || (field === "type" && inPeople)) && groupType.test(kind)) return true;
+        // Inviting a chat invites everyone in it. Mentioning a channel or a team does the same.
+        if (field === "type" && guestField.test(from) && kind === "chat") return true;
+        if (/\b(?:mention|identity) type$/.test(field) && /^(?:channel|chat|team|here)$/.test(kind)) return true;
+        if (field === "type" && /^(?:broadcast|user ?group)$/.test(kind)) return true;
       }
-      if (value !== null && typeof value === "object" && !pending.has(value)) pending.set(value, counted || (people && Array.isArray(value)));
+      if (everyoneFlag.test(field) && (value === true || value === 1 || /^(?:true|1|yes|on|all)$/i.test(String(value).trim()))) return true;
+      if (typeof value !== "boolean" && filled(value)) {
+        if (groupField.test(field) && !groupIsChannel.test(service)) return true;
+        // In a work tool a list holds tasks. An object named list is usually message content, such as a menu.
+        if (listField.test(field) && !workTool && (!isObject || Array.isArray(value) || !/\blists?$/.test(field))) return true;
+        if (savedMessage.test(field) && !isObject) return true;
+        if ((inPeople && /^tenants?(?: ids?)?$/.test(field)) || (inMention && /^(?:tags?|roles?|teams?)$/.test(field))) return true;
+        if (/^(?:teams?|departments?|company)$/.test(field)) wholeTeam = true;
+        if (/\b(?:room|space|conversation|thread)s?\b/.test(field)) placed = true;
+      }
+      if (field === "additional guests" && typeof value === "number") recipients += value;
+      else if (person && !counted && !(typeof value === "string" && /\b(?:body|text|html|subject|content|message)\b/.test(field))) recipients += countPeople(value);
+      if (isObject && !pending.has(value)) pending.set(value, { from: field || from, counted: counted || (person && Array.isArray(value)) });
     }
   }
-  return recipients >= BULK_RECIPIENTS;
+  // A team next to a person, a channel or a task is only where they belong. On its own it is the recipient.
+  return recipients >= BULK_RECIPIENTS || (wholeTeam && !recipients && !placed);
 }

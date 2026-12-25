@@ -444,7 +444,7 @@ test("a page watch shows its site, interval, last check and read error", async t
   await openEvents(page, false, "Pricing alerts");
   const row = eventRow(page, "Pricing alerts");
   await row.getByText("When example.test changes, checked every 1 day", { exact: true }).waitFor();
-  await row.getByText(/^Last check: .*\d/).first().waitFor();
+  await row.getByText(/^Last check: .*\d/).filter({ visible: true }).waitFor();
   await row.getByText("Source error", { exact: true }).waitFor();
   await row.getByText("Could not read this page. (HTTP 404)", { exact: true }).waitFor();
   t.assert.equal(await row.getByRole("link", { name: url }).getAttribute("href"), url);

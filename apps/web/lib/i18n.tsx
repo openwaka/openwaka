@@ -755,7 +755,7 @@ export const DICTIONARY = {
     eventWhenMessage: "{channel} 有新消息时",
     eventWhenAnySlack: "任一可读的 Slack 频道有新消息时",
     eventWhenApp: "{app} 有新动态时",
-    eventWhenPage: "{page} 有变化时，每 {interval}检查一次",
+    eventWhenPage: "{page} 有变化时（每 {interval}检查一次）",
     eventCheckedAt: "上次检查：{time}",
     eventReadFailed: "无法读取此页面。",
     eventPageTimeout: "读取页面超时。",

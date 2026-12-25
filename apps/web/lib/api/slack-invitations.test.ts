@@ -48,10 +48,10 @@ async function setup(t: TestContext) {
     }
     if (operation !== "chat.postMessage") return fetch(input, init);
     const to = fields.get("channel")!;
-    posts.push({ to, text: fields.get("markdown_text")! });
+    const attempt = posts.push({ to, text: fields.get("markdown_text")! });
     // Give the other request time to overlap.
     await sleep(5);
-    return await slack.post?.(to, posts.length) ?? Response.json({ ok: true, channel: "D" + to, ts: posts.length + ".1" });
+    return await slack.post?.(to, attempt) ?? Response.json({ ok: true, channel: "D" + to, ts: attempt + ".1" });
   });
   return { ...workspace, slackTeamId, person, directory, posts, lists, slack };
 }

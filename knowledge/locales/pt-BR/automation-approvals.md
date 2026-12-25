@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Aprovar etapas de uma automação com antecedência
 summary: Aprove uma vez e a automação por horário envia, compartilha ou atualiza algo em cada execução. O que dá para aprovar antes, o que não dá e o que encerra a aprovação.
-source: b8bdba642a73
+source: 4e0f70cce007
 ---
 
 ## O que faz
@@ -42,6 +42,7 @@ A aprovação vale só para esta automação e esta conta. No chat, a Waka conti
 - Encerram a aprovação: mudar a instrução ou quem pode ver a automação, outra pessoa mudar o horário ou o destino, e cancelar. Quando você muda a instrução no chat, a Waka pode listar as etapas de novo no novo cartão. Uma cópia começa sem aprovações.
 - Ela também deixa de valer quando a conta é desconectada ou reconectada, a ferramenta passa para **Desativar**, ou quem aprovou sai da equipe ou perde o acesso à conta. O mesmo vale quando a ferramenta passa para **Perguntar** e essa pessoa não gerencia a conta.
 - Pausar, renomear ou mudar você mesmo o horário mantém a aprovação.
+- Se a ferramenta estiver em **Auto**, as execuções fazem a etapa mesmo depois que você revoga a aprovação. Para impedir, coloque a ferramenta em **Perguntar** ou **Desativar** nas [permissões de ferramentas da conta](connected-accounts.md).
 - O WhatsApp só mostra cartões curtos. Se o seu não couber, nada é salvo. Peça no chat na web ou salve a automação sem essas etapas.
 - Não vale para [automações iniciadas por um evento](event-triggers.md), metas, pedidos em comentários do Google nem conversas com pessoas de fora da equipe.
 

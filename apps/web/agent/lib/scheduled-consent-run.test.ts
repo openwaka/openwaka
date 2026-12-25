@@ -250,13 +250,19 @@ test("an edit keeps, shows or drops the approvals", async t => {
   const text = await daily.approve();
   assert.match(text, heading, "it runs more often now");
   assert.match(text, /boss@example\.test/);
+  const row = () => db.query.reminderToolConsent.findFirst({ where: { reminderId: id }, columns: { id: true, approvedAt: true } });
+  const approvedAt = new Date("2026-12-01T09:00:00Z");
+  await db.update(tables.reminderToolConsent).set({ approvedAt }).where(eq(tables.reminderToolConsent.reminderId, id));
+  const original = await row();
   await daily.execute();
   assert.deepEqual(await s.held(id), held);
+  assert.deepEqual(await row(), original, "the approval that stays is the one given then");
 
   const listed = await s.update({ id, instruction: "Send the report to my boss, shorter.", actions: [report] });
   assert.match(await listed.approve(), heading);
   await listed.execute();
   assert.deepEqual(await s.held(id), held);
+  assert.ok((await row())!.approvedAt > approvedAt, "listed again and approved now");
 
   const reworded = await s.update({ id, instruction: "Send the report and the numbers." });
   assert.doesNotMatch(await reworded.approve(), heading);
@@ -346,10 +352,11 @@ test("a person's edit keeps what an admin approved", async t => {
   await s.policy(account, send, "ask");
   await s.role("member");
   await (await s.update({ id, status: "paused" })).unapproved();
+  const [before] = await db.select().from(tables.reminderToolConsent).where(eq(tables.reminderToolConsent.reminderId, id));
   const resume = await s.update({ id, status: "active" });
   assert.match(await resume.approve(), heading);
   await resume.execute();
-  assert.equal((await s.held(id))[0]!.approvedByUserId, admin);
+  assert.deepEqual(await db.select().from(tables.reminderToolConsent).where(eq(tables.reminderToolConsent.reminderId, id)), [before], "still the admin's, from when the admin approved");
 });
 
 test("a room with outsiders never hears what a task was approved to do", async t => {
@@ -729,10 +736,10 @@ test("the task page shows what was approved and takes one approval away", async 
   assert.equal(more.length, 0);
   assert.equal(mail!.title, "Gmail · Send an email · team@example.test (team)");
   assert.deepEqual(mail!.details, ["To: boss@example.test", "Subject: Weekly report", "Waka fills in on each run: Message"]);
-  assert.deepEqual([mail!.approvedBy, mail!.counts], ["Member", true]);
+  assert.deepEqual([mail!.approvedBy, mail!.state], ["Member", "approved"]);
   assert.ok(Math.abs(Date.now() - Date.parse(mail!.approvedAt)) < 60_000);
   assert.match(draftStep!.title, /Create email draft/i, "named by the service's own tool");
-  assert.equal(draftStep!.counts, false, "set to Ask, and the person who approved no longer manages the account");
+  assert.equal(draftStep!.state, "ended", "set to Ask, and the person who approved no longer manages the account");
   assert.match((await list(creator, "zh"))[0]!.details[0]!, /^发送给：/);
 
   assert.equal(await revokeTaskApproval(teammate, id, mail!.id), "forbidden");
@@ -748,11 +755,52 @@ test("the task page shows what was approved and takes one approval away", async 
   await events.none();
 
   await db.update(tables.connection).set({ connectedAccountId: "again" }).where(eq(tables.connection.id, account));
-  assert.equal((await listTaskApprovals(creator, second.id, "en"))![0]!.counts, false, "connected again");
+  assert.equal((await listTaskApprovals(creator, second.id, "en"))![0]!.state, "ended", "connected again");
 
   const personal = await s.account("me@example.test", "personal");
   const own = await s.saved([{ ...report, account: "me@example.test", scope: "personal" }]);
   assert.equal((await s.held(own.id))[0]!.connectionId, personal);
   assert.equal(await listTaskApprovals({ ...teammate, role: "admin" }, own.id, "en"), null, "a personal task is its creator's");
   assert.equal(await revokeTaskApproval({ ...teammate, role: "admin" }, own.id, (await s.held(own.id))[0]!.connectionId), "not_found");
+});
+
+test("the task page says what a run really does with an approved step", async t => {
+  const s = await setup(t);
+  const account = await s.account("team@example.test", "team");
+  await s.role("admin");
+  const { ctx, task } = await s.run([{}], account, "org");
+  const actor = { organizationId: s.f.orgId, userId: s.f.userId, role: "admin" };
+  const state = async () => (await listTaskApprovals(actor, task.id, "en"))!.map(row => row.state);
+  const connection = (values: Partial<typeof tables.connection.$inferInsert>) => db.update(tables.connection).set(values).where(eq(tables.connection.id, account));
+
+  assert.deepEqual(await state(), ["approved"]);
+  await s.covered(ctx, "approved");
+
+  await connection({ ownerMemberId: s.f.memberId });
+  assert.deepEqual(await state(), ["ended"], "a team task cannot use an account that became personal");
+  assert.equal((await s.attempt(ctx)).sent, 0);
+  await connection({ ownerMemberId: null });
+
+  await s.policy(account, send, "off");
+  assert.deepEqual(await state(), ["ended"]);
+  assert.equal((await s.attempt(ctx)).sent, 0);
+
+  await s.policy(account, send, "auto");
+  await connection({ connectedAccountId: "again" });
+  assert.deepEqual(await state(), ["automatic"], "connected again, but the tool does not ask");
+  await s.covered(ctx, "Auto needs no approval");
+  await s.policy(account, send, null);
+  assert.deepEqual(await state(), ["ended"], "connected again");
+  await s.refused(ctx, "connected again");
+  await connection({ connectedAccountId: "grant-" + account });
+
+  await s.policy(account, send, "auto");
+  assert.equal(await revokeTaskApproval(actor, task.id, (await listTaskApprovals(actor, task.id, "en"))![0]!.id), "revoked");
+  await s.covered(ctx, "revoked, and the tool still runs without asking");
+
+  // Adding a draft asks only while its tool is set to Ask, so clearing that setting makes it automatic.
+  await s.hold(task.id, [{ connectionId: account, connectedAccountId: "grant-" + account, actionId: add, approvedByUserId: s.f.userId, fixed: {}, variable: ["body"] }]);
+  assert.deepEqual(await state(), ["automatic"]);
+  await s.policy(account, add, "ask");
+  assert.deepEqual(await state(), ["approved"]);
 });

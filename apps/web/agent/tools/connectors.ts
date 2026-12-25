@@ -719,14 +719,14 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   }
 
   /** The approvals a task keeps through this edit, as its card shows them again. One that no longer counts is dropped. */
-  async function keptTaskActions(auth: MemberAuth, consents: TaskConsent[], signal: AbortSignal): Promise<ReviewedTaskAction[]> {
+  async function keptTaskActions(auth: MemberAuth, consents: TaskConsent[], visibility: "org" | "personal", signal: AbortSignal): Promise<ReviewedTaskAction[]> {
     const { orgId } = await requireMember(auth);
     const kept: ReviewedTaskAction[] = [];
     for (const consent of consents) {
       const row = await db.query.connection.findFirst({ where: { id: consent.connectionId, organizationId: orgId }, columns: { provider: true } });
       const [account] = row ? await listConnectionAccounts(orgId, row.provider, consent.approvedByUserId, consent.connectionId) : [];
       // Whoever edits the task, the approval stays that of the person who gave it.
-      if (!account || !await approverMayUse(consent, orgId, account, [consent.actionId])) continue;
+      if (!account || !await approverMayUse(consent, { organizationId: orgId, visibility }, account, [consent.actionId])) continue;
       const policy = await readConnectionToolPolicy(account.id, consent.actionId);
       if (policy === "off") continue;
       const { action } = await getAction(consent.actionId, signal);

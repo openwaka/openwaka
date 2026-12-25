@@ -1,9 +1,8 @@
-import { db, listConnectionAccounts, readConnectionToolPolicy } from "@waka/db";
+import { db, listConnectionAccounts } from "@waka/db";
 import { assertLockedReminderUpdateAllowed, LockedReminderUpdateRejection, visibleReminderWhere } from "@waka/db/reminder-management";
 
-import { consentRule } from "../../agent/lib/scheduled-consent";
 import { consentLines } from "../../agent/lib/scheduled-consent-copy";
-import { approverMayUse } from "../../agent/lib/scheduled-consent-run";
+import { consentState } from "../../agent/lib/scheduled-consent-run";
 import { removeTaskConsent } from "../../agent/lib/scheduled-consent-store";
 import type { Locale } from "../locale";
 import { editTrackedReminder } from "../reminder-analytics";
@@ -18,29 +17,30 @@ export type TaskApproval = {
   details: string[];
   approvedBy: string | null;
   approvedAt: string;
-  /** False when a run no longer accepts it, for example after the account was connected again. */
-  counts: boolean;
+  /** What a run does with the step now: takes it as approved, takes it anyway because its tool is set to Auto, or skips it. */
+  state: "approved" | "automatic" | "ended";
 };
 
 const visibleTask = (actor: OrgActor, reminderId: string) => db.query.reminder.findFirst({
-  where: { ...visibleReminderWhere(actor), id: reminderId }, columns: { id: true }, with: { chat: { columns: { platform: true } } },
+  where: { ...visibleReminderWhere(actor), id: reminderId }, columns: { id: true, organizationId: true, visibility: true }, with: { chat: { columns: { platform: true } } },
 });
 
 /** What a task's runs may do without asking, for whoever can read its instruction. Null when the task is not visible. */
 export async function listTaskApprovals(actor: OrgActor, reminderId: string, locale: Locale): Promise<TaskApproval[] | null> {
-  if (!await visibleTask(actor, reminderId)) return null;
+  const task = await visibleTask(actor, reminderId);
+  if (!task) return null;
   const { organizationId } = actor;
   const consents = await db.query.reminderToolConsent.findMany({ where: { organizationId, reminderId }, orderBy: { approvedAt: "asc", id: "asc" } });
   const [connections, people] = consents.length ? await Promise.all([
     db.query.connection.findMany({ where: { organizationId, id: { in: consents.map(consent => consent.connectionId) } }, columns: { id: true, provider: true, accountLabel: true, ownerMemberId: true } }),
     db.query.user.findMany({ where: { id: { in: consents.map(consent => consent.approvedByUserId) } }, columns: { id: true, name: true } }),
   ]) : [[], []];
+  // The page still opens when the catalog does not answer.
+  const catalogs = new Map([...new Set(connections.map(({ provider }) => provider))].map(provider => [provider, connectorToolCatalog(provider, AbortSignal.timeout(5_000)).catch(() => null)]));
   return Promise.all(consents.map(async consent => {
     const row = connections.find(({ id }) => id === consent.connectionId)!;
     const [account] = await listConnectionAccounts(organizationId, row.provider, consent.approvedByUserId, row.id);
-    // Only these are named after the service's own tool. The page still opens when the catalog does not answer.
-    const action = consentRule(consent.actionId)?.kind === "change"
-      ? (await connectorToolCatalog(row.provider, AbortSignal.timeout(5_000)).catch(() => null))?.get(consent.actionId) : undefined;
+    const action = (await catalogs.get(row.provider))?.get(consent.actionId) ?? null;
     const [title, ...details] = consentLines({
       ...consent, action: action ?? {},
       account: account ?? { provider: row.provider, label: row.accountLabel ?? "", scope: row.ownerMemberId ? "personal" : "team", sharedBy: null },
@@ -48,8 +48,7 @@ export async function listTaskApprovals(actor: OrgActor, reminderId: string, loc
     return {
       id: consent.id, title: title!, details, approvedAt: consent.approvedAt.toISOString(),
       approvedBy: people.find(({ id }) => id === consent.approvedByUserId)?.name ?? null,
-      counts: !!account && consentRule(consent.actionId) !== null && await readConnectionToolPolicy(account.id, consent.actionId) !== "off"
-        && await approverMayUse(consent, organizationId, account, [consent.actionId]),
+      state: await consentState(consent, task, account, action),
     };
   }));
 }

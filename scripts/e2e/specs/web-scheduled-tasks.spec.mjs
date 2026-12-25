@@ -354,27 +354,56 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
     [t.uid("consent-"), team.id, taskId, accountId, grant, JSON.stringify({ to, subject: "Weekly sales summary" }), creator.userId]);
   }
 
+  const opsId = t.uid("approvals-ops-");
+  await t.query(`insert into connection (id, "organizationId", provider, "accountLabel", status, "connectedAccountId", "remoteProjectId", "providerConfigId", "remoteUserId", "updatedAt")
+    values ($1, $2, 'gmail', 'ops@harbor.example', 'active', 'grant-ops', 'e2e', 'e2e', $2, now())`, [opsId, team.id]);
+  await t.query(`insert into connection_tool_policy ("connectionId", "actionId", mode) values ($1, 'gmail.send_email', 'auto')`, [opsId]);
+  const approveOps = () => t.query(`insert into reminder_tool_consent (id, "organizationId", "reminderId", "connectionId", "connectedAccountId", "actionId", fixed, variable, "approvedByUserId", "approvedAt")
+    values ($1, $2, $3, $4, 'grant-ops', 'gmail.send_email', '{"to":"ops@harbor.example"}', '{subject,body}', $5, '2026-12-22T09:00:00Z')`, [t.uid("consent-ops-"), team.id, taskId, opsId, creator.userId]);
+  await approveOps();
+
   const page = await t.page(creator);
+  let failing = true;
+  await page.route("**/approvals", (route) => failing ? route.fulfill({ status: 500, json: { error: "internal" } }) : route.continue());
   await page.goto(`/reminders/${taskId}`);
+  await page.getByText("The approved steps could not be loaded.").waitFor({ timeout: 60_000 });
+  failing = false;
+  await page.getByRole("button", { name: "Retry" }).click();
   const steps = page.getByRole("region", { name: "Approved steps" });
   await steps.waitFor({ timeout: 60_000 });
-  t.assert.equal(await steps.getByRole("listitem").count(), 2);
-  const [boss, finance] = ["boss", "finance"].map((name) => steps.getByRole("listitem").filter({ hasText: `${name}@harbor.example` }));
+  t.assert.equal(await steps.getByRole("listitem").count(), 3);
+  const [boss, finance, ops] = ["boss", "finance", "To: ops"].map((name) => steps.getByRole("listitem").filter({ hasText: `${name}@harbor.example` }));
   t.assert.match(await boss.innerText(), /Gmail · Send an email · sales@harbor\.example \(team\)\s+To: boss@harbor\.example\s+Subject: Weekly sales summary\s+Waka fills in on each run: Message\s+Approved by Approvals Creator on /);
   t.assert.ok(!(await boss.innerText()).includes("no longer counts"));
   t.assert.match(await finance.innerText(), /no longer counts/, "the account was connected again after this approval");
-  await t.screenshot(page, "approved-steps", { caption: "The task page lists the steps its runs take without asking: account, recipient, what stays the same, who approved it and when. One no longer counts, because the account was connected again." });
+  t.assert.match(await ops.innerText(), /set to Auto, so runs take this step with or without the approval/);
+  await t.screenshot(page, "approved-steps", { caption: "The task page lists the approved steps: account, recipient, what stays the same, who approved it and when. One no longer counts, because the account was connected again. Another runs in any case, because its tool is set to Auto." });
 
   await boss.getByRole("button", { name: /^Revoke/ }).click();
   const dialog = page.getByRole("alertdialog");
   await dialog.getByText("Revoke this approval?").waitFor();
+  t.assert.match(await dialog.innerText(), /To: boss@harbor\.example/, "the dialog names the step");
   await t.screenshot(page, "revoke-approved-step", { caption: "Revoking says what happens: runs skip the step and the rest of the task goes on." });
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  t.assert.equal(await steps.getByRole("listitem").count(), 2);
+  t.assert.equal(await steps.getByRole("listitem").count(), 3);
   await boss.getByRole("button", { name: /^Revoke/ }).click();
   await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
   await boss.waitFor({ state: "detached" });
-  t.assert.equal(await steps.getByRole("listitem").count(), 1);
+  t.assert.equal(await steps.getByRole("listitem").count(), 2);
+  await page.getByText("Approval revoked").waitFor();
+
+  // Approved again in chat while this page was open, so the page holds an approval that is gone.
+  await t.query(`delete from reminder_tool_consent where "connectionId" = $1`, [opsId]);
+  await approveOps();
+  await ops.getByRole("button", { name: /^Revoke/ }).click();
+  await dialog.getByText("runs still take the step", { exact: false }).waitFor();
+  await t.screenshot(page, "revoke-automatic-step", { caption: "For a tool set to Auto, the dialog says that revoking does not stop the step and where to change that." });
+  await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+  await page.getByText("was not revoked. Check the updated list.", { exact: false }).waitFor();
+  t.assert.equal(await steps.getByRole("listitem").count(), 2, "still approved");
+  await ops.getByRole("button", { name: /^Revoke/ }).click();
+  await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+  await ops.waitFor({ state: "detached" });
   const left = await t.query(`select fixed->>'to' as "to" from reminder_tool_consent where "reminderId" = $1`, [taskId]);
   t.assert.deepEqual(left.map((row) => row.to), ["finance@harbor.example"]);
 
@@ -391,5 +420,5 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   await page.getByText("Read last week's orders", { exact: false }).waitFor();
   await page.waitForLoadState("networkidle");
   t.assert.equal(await page.getByRole("heading", { name: "Approved steps" }).count(), 0, "a task without approvals shows nothing");
-  t.assert.deepEqual([...page.errors, ...reader.errors], []);
+  t.assert.deepEqual([...page.errors.filter((error) => !/^HTTP 500 .*\/approvals$/.test(error)), ...reader.errors], []);
 }, { timeout: 240_000 });

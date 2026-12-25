@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, LoaderCircle, Search } from "lucide-react";
+import { Check, LoaderCircle, Search, ShieldCheck } from "lucide-react";
 import { cn } from "cn";
 
 import { ServiceIcon } from "@/components/connector-shared";
@@ -49,7 +49,10 @@ const SHORT_NAMES: Record<string, string> = { googlecalendar: "Calendar", google
 /** Three rows of icons. Search finds the rest. */
 const MORE_COUNT = 12;
 
-/** Where a colleague invited in Slack connects their own tools, one after another. */
+/**
+ * Where a colleague invited in Slack connects their own tools, one after another. It says by name whose accounts these become:
+ * whoever else got the link and signs in would hand theirs to that colleague.
+ */
 export function ToolsView({ token, personName, orgName, department, updateComing, services, failed, slackUrl }: {
   token: string;
   personName: string;
@@ -100,7 +103,7 @@ export function ToolsView({ token, personName, orgName, department, updateComing
       <main className="flex-1 space-y-6 px-5 pt-4 pb-8">
         <div>
           <h1 className="text-2.5xl font-semibold tracking-tight text-balance">{t(connected.length ? "connectToolsTitleMore" : "connectToolsTitle")}</h1>
-          <p className="mt-1 text-md text-muted-foreground">{t("connectToolsOnlyYou")}</p>
+          <p className="mt-1 text-md text-muted-foreground">{t("connectToolsOnly", { name: personName })}</p>
           {services?.length ? (
             <div className="relative mt-4">
               <Search className="pointer-events-none absolute top-3 left-3 size-5 text-muted-foreground" strokeWidth={1.8} aria-hidden />
@@ -193,6 +196,12 @@ export function ToolsView({ token, personName, orgName, department, updateComing
             ) : null}
           </>
         )}
+        {services?.length ? (
+          <p className="flex gap-2 text-sm text-muted-foreground">
+            <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />
+            {t("connectOnlyFor", { name: personName })}
+          </p>
+        ) : null}
       </main>
 
       {slackUrl ? (

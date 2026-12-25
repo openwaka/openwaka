@@ -159,6 +159,9 @@ test("phone: a colleague invited in Slack says where they work, connects a tool 
     await phone.getByRole("heading", { name: "Connect a tool" }).waitFor();
     const [mia, ...others] = await colleagues();
     t.assert.deepEqual([mia.department, others], ["marketing", []]);
+    // Someone she forwards the link to must see whose account theirs would become.
+    await phone.getByText("Only Mia Torres can use the accounts connected here").waitFor();
+    await phone.getByText("This link is for Mia Torres only.").waitFor();
     await shot(t, phone, "tools", "Tools that suit marketing come first. Change goes back to the question.");
     await phone.getByRole("button", { name: /^Analytics/ }).click();
     await phone.getByText("Your first update will be in Slack in a few minutes.").waitFor({ timeout: 60_000 });

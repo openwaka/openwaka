@@ -1310,7 +1310,7 @@
   "connectToolsTitle": "Conecte uma ferramenta",
   "connectToolsTitleMore": "Conecte outra ferramenta",
   "connectToolsFor": "{name}, {org}",
-  "connectToolsOnlyYou": "Só você pode usar as contas que conectar",
+  "connectToolsOnly": "Só {name} pode usar as contas conectadas aqui",
   "connectToolsSearch": "Buscar ferramentas",
   "connectToolsMore": "Mais ferramentas",
   "connectToolsAsk": "Perguntar à Waka no Slack",

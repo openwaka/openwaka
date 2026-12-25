@@ -50,11 +50,11 @@ test("The privacy policy and terms cover Teams and have no pricing link, as the 
         await page.getByRole("dialog").locator('a[href$="/integrations"]').waitFor();
       }
       t.assert.equal(await pricing.count(), 0, `${locale} ${name}`);
-      await t.screenshot(page, `legal-${name}-${locale}`, { caption: `${name} in ${locale} at ${width}px: the header has no pricing link.` });
+      await t.screenshot(page, `legal-${name}-${locale}`, { fullPage: false, caption: `${name} in ${locale} at ${width}px: the header has no pricing link.` });
     }
     await page.goto(prefix + "/privacy#other-channels");
     await page.locator("#other-channels").scrollIntoViewIfNeeded();
-    await t.screenshot(page, "legal-teams-" + locale, { caption: `What the privacy policy says about Microsoft Teams in ${locale}.` });
+    await t.screenshot(page, "legal-teams-" + locale, { fullPage: false, caption: `What the privacy policy says about Microsoft Teams in ${locale}.` });
     await page.goto(prefix + "/support");
     t.assert.ok(await pricing.count() > 0, "other pages keep the link");
     t.assert.deepEqual(page.errors, []);

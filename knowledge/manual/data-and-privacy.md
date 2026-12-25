@@ -24,7 +24,7 @@ Private, even from admins:
 Shared with your team:
 
 - Webhooks, team automations, files, skills, ad, social and other accounts, memory, instructions, brand kit.
-- Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
+- Docs default to team access. Waka notes when one was last opened, never by whom, for 30 days. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and automations, including Slack members outside Waka. Teams shows only names and emails of people in rooms you share.
@@ -70,6 +70,6 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 ## Common misconceptions
 
 - "An admin can see everything." No. Only team settings and shared resources.
-- "My web chat is visible to my team." No. Chats are private. Team files, memory and Docs are shared.
+- "My web chat is visible to my team." No. Direct chats are private.
 - "Leaving a team deletes what I put in the team files." No. They stay.
-- "Data from one team can show up in another." No. Files, memory, chats and connections stay apart.
+- "Data from one team can show up in another." No. Teams stay apart.

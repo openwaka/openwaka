@@ -19,7 +19,11 @@ type Retry = "transient" | "rate-limit" | "scheduled";
 
 /** Only an explicit rejection of the first post makes the whole result safe to send again. */
 export class RefusedDelivery extends Error {}
-type Delivery = { retry: Retry; channel: Channel; retries: number; sentParts: number; failure?: Failure; authorize?: () => Promise<void> };
+type Delivery = {
+  retry: Retry; channel: Channel; retries: number; sentParts: number; failure?: Failure; authorize?: () => Promise<void>;
+  /** Slack's timestamp of the first message, which replies and emoji name. */
+  slackTs?: string;
+};
 type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
@@ -75,7 +79,11 @@ export function recordSlackReplyPart(operation: string, result: Record<string, u
   const refused = result?.ok === false && result.error !== "internal_error" && result.error !== "fatal_error";
   if (refused && delivery.retry === "scheduled") delivery.failure = 400;
   if (result?.ok === true && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
+  if (result?.ok === true && operation === "chat.postMessage" && typeof result.ts === "string") delivery.slackTs ??= result.ts;
 }
+
+/** Inside `send`: the timestamp of the first Slack message it posted. */
+export const sentSlackTs = () => activeReply.getStore()?.slackTs;
 
 /** SDKs can split long replies. Retry only the provider request that failed. */
 export const fetchFinalReply: typeof fetch = async (input, init) => {

@@ -131,13 +131,41 @@ A run starts at the first tick after its slot. On Vercel Hobby, private Vercel S
 
 Each tick ([`pollDueReminders`](../packages/db/src/reminder-run.ts)):
 
-1. Finds active tasks whose `nextRunAt` has passed (at most 100 per tick). The latest due slot runs if it is up to one hour late. For interval tasks the grace window is capped at half the interval to keep catch-up close to its scheduled time. Earlier slots and a latest slot outside the window are recorded as `missed` (up to the 50 most recent per task per tick). `nextRunAt` moves to the first future slot.
+1. Finds active tasks whose `nextRunAt` has passed (at most 100 per tick). The latest due slot runs if it is up to one hour late. For interval tasks the grace window is capped at half the interval to keep catch-up close to its scheduled time. Earlier slots and a latest slot outside the window are recorded as `missed` (up to the 50 most recent per task per tick). `nextRunAt` moves to the first future slot. A slot of a [task nobody reacts to](#tasks-nobody-reacts-to) can be passed over without a row.
 2. Takes pending occurrences (new ones, manual runs, and ones that failed before starting) and, for each, skips it if the task was paused, cancelled or completed in the meantime, resolves the delivery target, and fails it if the target cannot be reached.
 3. Claims the occurrence in one transaction that inserts the trigger message and an unfinished assistant message into the destination chat, so several instances never start the same run twice, and dispatches it to Eve.
 
 A start that throws before the run begins is retried on later ticks and recorded as `failed` (`execute_failed`) after five attempts. A dispatch that cannot be confirmed is left with an unknown outcome and never re-sent.
 
 A one-off task becomes `completed` when its scheduled run starts, fails before starting, or is marked `missed`. Under the task row lock, manual runs recheck visibility, the actor’s permission, channel eligibility and active status before creating or reusing an occurrence. Only creation records a new run request. Manual runs from the console reuse an existing manual occurrence while it is pending or within 60 seconds of creation or start. The run endpoint returns HTTP 201 on creation or 200 on reuse with the occurrence ID, status, `reused` and `deferred`. The Runs tab selects this ID and polls only an unfinished selection (or the latest run without a selection) for up to two minutes per visit. Detail requests with `?run=<id>` can include a selected occurrence outside the recent window, restricted to the same visible task.
+
+### Tasks nobody reacts to
+
+A recurring task whose results get no reaction asks its creator once, in private, whether it should stay as it is. Silence is weak evidence, because most people read a report without reacting. So Waka never pauses such a task by itself: without an answer for 7 days it runs once a week, until somebody reacts. [`quiet-tasks.ts`](../apps/web/lib/quiet-tasks.ts) decides, and [`quiet-question.ts`](../apps/web/agent/lib/quiet-question.ts) asks. No model takes part.
+
+**Which tasks.** Active tasks with more than one slot a week (`runsMoreThanWeekly`) whose creator is still in the team, except goals and memory runs. The destination must be a chat where Waka stores that a person wrote: any Slack channel, thread or DM, and with billing on also a private web, Telegram, iMessage or Teams chat, where each turn leaves a charge row. Teams rooms keep no such record. A WhatsApp chat that was silent for a day accepts no question.
+
+**When Waka asks.** Each of the last five scheduled runs that did not fail delivered a result and has `usedTool` on its trigger, and there was no sign of a reader for 7 days or since the fifth-last of these runs, whichever is longer. The [scheduled hook](../apps/web/agent/hooks/scheduled.ts) sets `usedTool` when a run called any tool other than `no_reply`, `report_problem` and the memory tools. A plain reminder uses none. A run that stayed silent is not `delivered`, so a monitor that speaks only when something is wrong is left alone.
+
+**Signs of a reader.** Any one is enough, from anyone:
+
+| Sign | Where Waka sees it |
+| --- | --- |
+| A message in the task's private chat, or a reply in the Slack thread of a result | The [Slack thread cache](channels.md#thread-behavior), or a charge row that is not one of a run |
+| An emoji on one of the last five Slack results | `reactions.get`, called only when everything else already says to ask, and at each slot while the question is open. The timestamp of a result's first message is the tool call ID of its delivery part |
+| A Doc linked in a result was opened | A `chat_state_cache` row under `openwaka:doc-opened`, written by [the route that serves a Doc](../apps/web/lib/api/doc-file-route.ts) at most once an hour. It holds the Doc's ID and the time, never who opened it, and expires after 30 days |
+| Run now | A manual occurrence |
+| An edit, **Keep** or **Resume** | `Reminder.updatedAt`. Moving `nextRunAt` to the next slot leaves it alone |
+
+**The question** goes to the creator in the app where the task reports, in their language, and the due run goes ahead. In Slack it is a DM with **Keep** and **Pause**. The other apps get a link to the task page, and a question in web chat is also emailed. Only the creator can use the buttons, once: a second tap says that the question is already answered. A task is asked about at most once in 90 days, and a creator at most once a day. A question that could not be delivered is dropped.
+
+**Once a week.** From 7 days after the question on, `pollDueReminders` passes over each slot less than 7 days after the last run that did not fail, using its `passOver` callback. The next run has the same local time across a clock change. A slot that was passed over has no occurrence and is not `missed`. The schedule and `nextRunAt` stay as they are; the console and the `reminders` tool work out the run that will really happen with `weeklySlot`. Each result of these runs ends with a line that says so and links to the task. The result of **Run now** does not.
+
+**Back to the schedule.** A sign of a reader brings the usual schedule back at the next original slot. An answer or an edit does so at once. An emoji counts at the next slot, so until then the console still shows the weekly run.
+
+**State.** One `chat_state_cache` row under `openwaka:quiet-task`, keyed by task ID. `value` is when Waka asked. Without an expiry the question is open. An expiry means that it was answered or never arrived, and that the task is not asked about before then. The claim inserts the row closed and opens it after delivery. The row goes with the team, and the daily clean-up removes it once the task is cancelled or gone.
+
+If a check fails, or Slack does not answer in time, the task runs as usual.
 
 ## How a run executes
 
@@ -198,7 +226,7 @@ At the session cap or the end of the wrap-up window, the [scheduled hook](../app
 
 A failed run attempts one short notice in the task creator’s language. It goes to the task’s target chat after the same recipient check used for results. It says when a step needed approval. A credit notice asks the recipient to contact an admin. A usage limit notice suggests smaller steps or a higher limit. Other failures advise checking the task or trying again. OpenWaka records the failure before attempting delivery and uses no model or credits for the notice. An unreachable or revoked destination leaves the failure in the run history.
 
-The notice links to the run, and so does a delivered result whose `taskOutcome` is `partial` or `blocked`. [`runPath`](../apps/web/lib/run-link.ts) builds the address. Slack and Teams show the link as its label, the other chats show the address. The page opens under the reader's own access and their active team. Goals have no run page, so their notices have no link. In Slack preview mode a failed run sends no notice.
+The notice links to the run, and so does a delivered result whose `taskOutcome` is `partial` or `blocked`. [`runPath`](../apps/web/lib/run-link.ts) builds the address. Slack and Teams show the link as its label, the other chats show the address. The page opens under the reader's own access and their active team. Goals have no run page, so their notices have no link. The same line tells the reader when a [task nobody reacts to](#tasks-nobody-reacts-to) runs once a week, with a link to the task. It is added while sending and is not part of the stored result. In Slack preview mode a failed run sends no notice.
 
 The web channel reads the final Eve reply when the turn settles and adds a titled assistant message to the existing chat history. Main chat history holds up to 100 messages and expires after seven days of inactivity. A silent run adds no message. When Resend is configured, a delivered result also sends a short notice in the creator's language with the start of the result as plain text (Markdown removed, about 400 characters) and a link to `/chat`, or to the run when it left work undone. A failed web run also emails the creator the failure notice. Email is best effort, so an email failure leaves the chat delivery marked as delivered.
 

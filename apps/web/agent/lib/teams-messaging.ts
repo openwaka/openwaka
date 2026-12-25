@@ -515,8 +515,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         }
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
           const segmentId = auth.attributes.scheduledSegmentId;
-          const line = typeof segmentId === "string" ? await unfinishedRunLine(segmentId, true, teamsReplyWay(channel.teams)) : "";
-          return deliverTeamsRun(auth, channel.teams, replyParts(data.value + line), data.value, !!line);
+          const { line, stopped } = typeof segmentId === "string" ? await unfinishedRunLine(segmentId, true, teamsReplyWay(channel.teams)) : { line: "", stopped: false };
+          return deliverTeamsRun(auth, channel.teams, replyParts(data.value + line), data.value, stopped);
         }
         await interactiveReply(auth, replyContext(channel, auth), data.value, true);
       },

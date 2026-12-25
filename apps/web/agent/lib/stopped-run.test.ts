@@ -116,7 +116,7 @@ test("a run refused an approval delivers its reply with the link and can be cont
   await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
 
   assert.deepEqual(sent.map(({ text, link }) => ({ text, link })), [{ text: "The report is ready but not sent.",
-    link: { label: "View this run", path: new URL(run.url).pathname + new URL(run.url).search, hint: "You can continue it from the run page." } }]);
+    link: { label: "View this run", path: new URL(run.url).pathname + new URL(run.url).search, stopped: true, hint: "You can continue it from the run page." } }]);
   const record = await run.record();
   assert.equal(record?.reason, "approval_required");
   assert.deepEqual(record?.steps?.map(({ name, outcome }) => [name, outcome]), [["read_file", "done"], ["send_email", "needs_approval"], ["call_api", "needs_approval"]]);
@@ -139,10 +139,10 @@ test("a refused run that then resolves every gap is finished", async () => {
   const refuse = (id: string) => run.call(id, "send_email", {}, { outcome: "rejected", cause: { policy: "approval" }, output: { message: refusal.reason } });
   await refuse("send");
   await run.report("completed");
-  assert.equal(await run.inside(() => unfinishedRunLine(run.segmentId)), "");
+  assert.deepEqual(await run.inside(() => unfinishedRunLine(run.segmentId)), { line: "", stopped: false });
   // Another refusal is a new gap, and does not soften a task reported as blocked.
   await refuse("again");
-  assert.match(await run.inside(() => unfinishedRunLine(run.segmentId)), /View this run/);
+  assert.match((await run.inside(() => unfinishedRunLine(run.segmentId))).line, /View this run/);
   await run.report("blocked");
   await refuse("last");
   const segment = await db.query.message.findFirst({ where: { id: run.segmentId }, columns: {}, with: { turn: { columns: { parts: true } } } });
@@ -161,6 +161,17 @@ test("a run refused once that gets there another way and ends silently is finish
   const [history] = (await getReminderDetailForOrg({ organizationId: orgId, userId, role: "member" }, run.taskId))!.runs;
   assert.deepEqual([history!.taskOutcome, history!.reason ?? null, history!.continuable ?? false], ["completed", null, false]);
   assert.equal(await run.record(), null);
+});
+
+test("a run is marked when it did some work, not when it only ended silently, reported a problem or remembered something", async () => {
+  const used = async (...names: string[]) => {
+    const run = await dueRun();
+    for (const name of names) await run.call(name, name, {}, { outcome: "completed", output: {} });
+    await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
+    const segment = await db.query.message.findFirst({ where: { id: run.segmentId }, columns: {}, with: { turn: { columns: { parts: true } } } });
+    return scheduledTriggerOf(readParts(segment!.turn.parts))?.usedTool ?? false;
+  };
+  assert.deepEqual([await used(), await used("no_reply", "report_problem", "task__add", "organization__read"), await used("no_reply", "web_search")], [false, false, true]);
 });
 
 test("a result posted in a chat app is said to be there, without its text", async () => {
@@ -377,7 +388,7 @@ test("a run that belongs to no scheduled task, such as a request in a file comme
   await run.report("partial");
   await db.delete(tables.reminderOccurrence).where(eq(tables.reminderOccurrence.id, run.runId));
   await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
-  assert.equal(await run.inside(() => unfinishedRunLine(run.segmentId)), "");
+  assert.deepEqual(await run.inside(() => unfinishedRunLine(run.segmentId)), { line: "", stopped: false });
   assert.deepEqual((await rows()).filter((row) => row.cacheKey === run.runId), []);
 });
 

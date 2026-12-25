@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: f00f83cc069a
+source: 88d93c260782
 ---
 
 ## Überblick
@@ -56,4 +56,4 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im 
 
 - „Admins sehen eine andere Konsole.“ Admins sehen dieselben Seiten, mit zusätzlichen Bedienelementen wie Personen einladen, Team-Einstellungen und Tarifänderungen.
 - „Die Seite Docs enthält alle meine Dateien.“ Sie listet veröffentlichte Docs auf. Dateien, die Waka für Sie oder das Team aufbewahrt, erreichen Sie über Waka im Chat.
-- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Erinnerungen, Folgeaufgaben und andere Automatisierungen, die einen Chat fortsetzen, verwenden die Sprache dieses Chats. Team-Automatisierungen und Automatisierungen, die jedes Mal separat laufen, verwenden die Antwortsprache des Teams oder, falls keine festgelegt ist, die Sprache der Automatisierung. Text aus Skripten wird unverändert gesendet. Für die festen Slack-Nachrichten von Waka und Nachrichten ohne erkennbare Sprache, etwa nur ein Link, eine Datei oder ein Emoji, gilt die Antwortsprache des Teams oder sonst Ihre eigene Spracheinstellung.
+- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Erinnerungen, Folgeaufgaben und andere Automatisierungen, die einen Chat fortsetzen, verwenden die Sprache dieses Chats. Team-Automatisierungen und Automatisierungen, die jedes Mal separat laufen, verwenden die Antwortsprache des Teams oder, falls keine festgelegt ist, die Sprache der Automatisierung. Text aus Skripten wird unverändert gesendet. Bei Nachrichten ohne erkennbare Sprache, etwa nur einer Zahl, einem Link, einer Datei oder einem Emoji, bleibt Waka bei der Sprache des Chats. In einem neuen Chat gilt dafür, wie für die festen Slack-Nachrichten von Waka, die Antwortsprache des Teams oder sonst Ihre eigene Spracheinstellung.

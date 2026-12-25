@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: f00f83cc069a
+source: 88d93c260782
 ---
 
 ## O que faz
@@ -56,4 +56,4 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 
 - "Admins veem um console diferente." Admins veem as mesmas páginas, com controles extras, como "Convidar pessoas", as configurações da equipe e as mudanças de plano.
 - "A página Documentos guarda todos os meus arquivos." Ela lista os Docs publicados. Os arquivos que a Waka guarda para você ou para a equipe são acessados pela Waka no chat.
-- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. Lembretes, acompanhamentos e outras automações que continuam uma conversa usam o idioma dessa conversa. Automações da equipe e automações executadas separadamente a cada vez usam o idioma de resposta da equipe ou, se não houver um definido, o idioma da automação. O texto de scripts é enviado como está. As mensagens fixas da Waka no Slack e as mensagens sem idioma claro, como só um link, um arquivo ou um emoji, usam o idioma de resposta da equipe ou, se não houver, o seu próprio idioma.
+- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. Lembretes, acompanhamentos e outras automações que continuam uma conversa usam o idioma dessa conversa. Automações da equipe e automações executadas separadamente a cada vez usam o idioma de resposta da equipe ou, se não houver um definido, o idioma da automação. O texto de scripts é enviado como está. Se a sua mensagem não tiver um idioma claro, como só um número, um link, um arquivo ou um emoji, a Waka mantém o idioma da conversa. Em uma conversa nova, essas mensagens usam o idioma de resposta da equipe ou, se não houver, o seu próprio idioma, assim como as mensagens fixas da Waka no Slack.

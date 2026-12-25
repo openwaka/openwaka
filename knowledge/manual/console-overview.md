@@ -68,4 +68,4 @@ What members and admins can do:
 
 - Admins have the same pages with extra controls.
 - Docs lists published Docs. Ask Waka in chat for other files.
-- Waka replies in the language of your latest message. Reminders, follow-ups and other automations that continue a chat use its language. Team ones and those that run separately (except scripts) use the team reply language, or their own if none is set. Fixed Slack messages and requests without a clear language use the team reply language, then your language.
+- Waka replies in the language of your latest message. If it has none (like an emoji), Waka keeps the chat's. So do reminders and other automations that continue a chat. Team ones and those run separately (except scripts) use the team reply language, or their own if none is set. Fixed Slack messages and new chats with no clear language use the team's, then yours.

@@ -4,7 +4,7 @@ title: Submit a skill for the whole team
 summary: Members who are not admins can turn their work into a skill and submit it. Any admin can publish it or return it with a reason. What admins see and how you hear the result.
 category: capabilities
 visibility: public
-status: beta
+status: shipped
 coversTools: [workspace_settings]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
@@ -17,7 +17,7 @@ Only admins can add [team skills](skills.md). If you are not an admin, Waka can 
 
 ## Availability and prerequisites
 
-Any member can submit a skill from a chat with Waka that only the team can read. Admins do not need to submit. Waka adds the skill for them once they agree.
+Any member can submit a skill from a chat with Waka that only the team can read. Admins do not need to submit. Waka adds the skill for them once they agree. If Waka sends you to an admin instead of submitting, your installation does not offer this yet.
 
 Admins decide on the card Waka sends them, in a direct chat with Waka, or on the Skills page under **Waiting to publish**.
 

@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, Pause, Play, Square, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, Pause, Play, Square, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import type { UIMessage } from "ai";
 
 import { MessageResponse } from "@/components/ai-elements/message";
 import { authorOf, textOf, type ChatParts } from "@/components/chat-view";
-import { GoalCapDialog, GoalCapForm, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
+import { GoalCapDialog, GoalCapForm, GoalHandoverDialog, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
   Clauses, Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, useNow,
 } from "@/components/goal-parts";
@@ -376,7 +376,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const [below, setBelow] = React.useState<{ key: string; from: number } | null>(null);
   const [open, setOpen] = React.useState<Record<string, boolean>>({});
   const [unfolded, setUnfolded] = React.useState(false);
-  const [dialog, setDialog] = React.useState<"stop" | "cap" | "share" | "people" | "alone" | "remove" | null>(null);
+  const [dialog, setDialog] = React.useState<"stop" | "cap" | "share" | "people" | "alone" | "remove" | "handover" | "handover-people" | "accept" | null>(null);
   const [facts, setFacts] = React.useState(false);
   const root = React.useRef<HTMLDivElement>(null);
   const stream = React.useRef<HTMLDivElement>(null);
@@ -385,8 +385,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const ended = !!goal && goalEnded(goal);
   const capped = !!goal && goalCapped(goal);
   const web = goal ? goal.app === "web" : true;
-  /** Whom everything here waits for, on the page of someone they chose. */
-  const owner = goal?.access === "participant" ? goal.owner.name : null;
+  /** Whom everything here waits for, on the page of someone else. */
+  const owner = goal && !goal.mine ? goal.owner.name : null;
   const { toEnd, stay } = useNewest(!ended || back, !!(goal || chat?.messages.length), stream);
   const toggle = (key: string) => {
     stay();
@@ -458,9 +458,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   if (goal?.result && written.length) written[written.length - 1] = { ...written.at(-1)!, text: t("goalsDone") };
   const away = goal && !ended && !back ? sinceVisit(written, visit, arrived, timeZone) : null;
   const closing = !away || goal!.state !== "active" || openPrompt >= 0 ? lead : null;
-  // Progress is also the last thing the goal wrote down. Where it leads, it stands once.
-  const told = closing?.key === "standing" && written.at(-1)?.text === goal!.progress ? written.at(-1) : undefined;
-  const log = told ? written.slice(0, -1) : written;
+  // Progress is also the last thing the goal wrote down, before a handover. Where it leads, it stands once.
+  const told = closing?.key === "standing" ? written.findLast(({ text }) => text === goal!.progress) : undefined;
+  const log = written.filter((entry) => entry !== told);
   const since = away?.at ?? 0;
   const time = (at?: string) => at ? Date.parse(at) : now;
   const today = dayKey(now, timeZone);
@@ -499,7 +499,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     const heading = leading ? root.current?.querySelector<HTMLElement>("[data-lead]") : null;
     (heading ?? stream.current)?.focus({ preventScroll: true });
     if (heading) moveFocus.current = false;
-  }, [leading, working, goal?.state]);
+  }, [leading, working, goal?.state, goal?.offer?.name]);
 
   // The first message opens the conversation, and its message box takes over.
   const talking = !!goal || messages.length > 0 || !!chat?.waiting;
@@ -529,7 +529,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   }, [starting, working]);
 
   const act = async (...inputs: OrgGoalChange[]) => {
-    if (["stop", "pause", "resume"].includes(inputs[0]!.action)) moveFocus.current = true;
+    if (["stop", "pause", "resume", "offer"].includes(inputs[0]!.action)) moveFocus.current = true;
     const code = await change(...inputs);
     if (code) toast.error(t(errorCopyKey(code)));
     return code;
@@ -542,8 +542,20 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     }
     const replaces = goal!.visibility === "org" && !goal!.people?.length;
     const code = await change({ action: "people", memberIds }, ...(replaces ? [{ action: "visibility", visibility: "personal" } as const] : []));
+    if (!code) setDialog(dialog === "handover-people" ? "handover" : null);
+    return code;
+  };
+  const offer = async (memberId: string) => {
+    moveFocus.current = true;
+    const code = await change({ action: "offer", memberId });
     if (!code) setDialog(null);
     return code;
+  };
+  /** The page goes on to the new goal. Without credits left it asks for a cap first. */
+  const accept = async () => {
+    const code = await change({ action: "accept" });
+    if (code === "goal_cap_too_low") setDialog("accept");
+    else if (code) toast.error(t(errorCopyKey(code)));
   };
   const decided = (you: TranslationKey, they: TranslationKey, params?: Record<string, string>) => owner ? t(they, { ...params, name: owner }) : t(you, params);
   const see = (audience: Audience) => {
@@ -735,7 +747,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 
   const plan = goal?.plan ?? [];
   const step = plan.findIndex(({ done }) => !done);
-  const tick = goal && !ended ? goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
+  const tick = goal && !ended ? goal.takeOver ? t("goalsPaused") : goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
     : owner && (capped || goal.state === "waiting") ? mayAnswer && !capped ? t("goalsTickAnswer") : t("goalsTickOwner", { name: owner })
     : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickWaiting" : "goalsTickPaused") : null;
   const [reached, ...terms] = (goal?.doneWhen ?? "").split(/\n+/);
@@ -743,11 +755,11 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     <>
       <GoalRoute steps={plan} ended={ended} over={goal.state === "done"} tick={tick} end={reached} endNote={terms.join("\n")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
       {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={ended || owner ? undefined : () => setDialog("cap")} /></div> : null}
-      {owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
+      {goal.takeOver ? null : owner ? <GoalReaders goal={goal} /> : web ? <GoalAudience goal={goal} busy={busy} onChoose={see} onPeople={() => setDialog("people")} /> : null}
     </>
   ) : null;
 
-  const scene = JSON.stringify([goal?.id, goal?.state, plan.map(({ done }) => done), talking, lead?.key, anchored, planning, hidden, open, unfolded, !!away, shown.length, log.length, !!chat?.waiting]);
+  const scene = JSON.stringify([goal?.id, goal?.state, plan.map(({ done }) => done), talking, lead?.key, anchored, planning, hidden, open, unfolded, !!away, shown.length, log.length, !!chat?.waiting, goal?.offer]);
   const waiting = !!goal && (goal.state === "waiting" || capped);
 
   return (
@@ -755,6 +767,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       <div ref={root} className="flex min-h-[calc(100svh-var(--above,0px))] flex-col">
         {chat?.dropping}
         {page.inline && !talking ? null : <GoalHeader
+          back={goal?.access === "team" ? "/goals?tab=team" : undefined}
           title={goal ? goal.title : t("goalsNewTitle")}
           badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} capped={capped} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(capped ? "goalsCapped" : owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
           scrolled={scrolled}
@@ -771,6 +784,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
               // The card of the member's own message leads, so the line that resumes the goal has no place.
               paused={goal.state === "paused"} resumes={openPrompt >= 0 && !capped} busy={busy}
               onPause={() => void act({ action: "pause" })} onResume={() => void act({ action: "resume" })} onStop={() => setDialog("stop")}
+              onHandover={web && !goal.offer ? () => setDialog("handover") : undefined}
             />
           )}
         >
@@ -796,6 +810,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
               <>
                 <div ref={stream} role="log" tabIndex={-1} aria-label={goal?.title ?? t("goalsNewTitle")} className="flex-1 pt-3 pb-5 outline-hidden @max-[640px]/pane:pb-3">
                   {goal && ended ? <GoalResult goal={goal} /> : null}
+                  {goal?.earlier ? <Row id="earlier"><Link href={`/goals/${goal.earlier}`} className="justify-self-start text-sm leading-6 text-muted-foreground underline underline-offset-4 hover:text-foreground">{t("goalsEarlier")}</Link></Row> : null}
                   {away ? (
                     <>
                       {before.length ? (
@@ -817,6 +832,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
                     </>
                   )}
                   {typing}
+                  {goal?.offer ? <OfferRow owner={owner} name={goal.offer.name} busy={busy} onAccept={() => void accept()} onEnd={() => void act({ action: "offer", memberId: null })} />
+                    : goal?.takeOver ? <TakeOverRow text={goal.takeOver === "returned" ? t("goalsReturnedDesc") : t("goalsTakeOverDesc", { name: goal.owner.name })}><Button disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={() => void accept()}>{t(goal.takeOver === "returned" ? "remindersActionResume" : "goalsTakeOver")}</Button></TakeOverRow> : null}
                 </div>
                 <div className="sticky bottom-0 z-4 bg-background pt-3 pb-6 @max-[640px]/pane:pb-4">
                   {chat ? chat.composer : goal?.slackUrl ? (
@@ -835,7 +852,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       {goal ? (
         <>
           <GoalStopDialog open={dialog === "stop"} title={goal.title} onClose={() => setDialog(null)} onStop={() => { setDialog(null); void act({ action: "stop" }); }} />
-          <GoalPeopleDialog open={dialog === "people"} ended={ended} people={goal.people ?? []} busy={busy} onClose={() => setDialog(null)} onSave={share} />
+          <GoalPeopleDialog open={dialog === "people" || dialog === "handover-people"} ended={ended} people={goal.people ?? []} busy={busy} onClose={() => setDialog(dialog === "handover-people" ? "handover" : null)} onSave={share} />
+          <GoalHandoverDialog open={dialog === "handover"} people={goal.people ?? []} busy={busy} onClose={() => setDialog(null)} onAdd={() => setDialog("handover-people")} onOffer={offer} />
           <GoalPeopleRemoveDialog open={dialog === "alone" || dialog === "remove"} people={goal.people ?? []} onClose={() => setDialog(null)} onRemove={() => {
             setDialog(null);
             // People first, so that whatever fails after it leaves nobody in the conversation.
@@ -847,6 +865,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           }} />
           <GoalShareDialog open={dialog === "share"} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
           {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "cap", capCredits })} /> : null}
+          {goal.credits ? <GoalCapDialog open={dialog === "accept"} credits={{ used: 0, cap: goal.credits.cap }} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "accept", capCredits })} /> : null}
         </>
       ) : null}
     </Glide>
@@ -986,14 +1005,43 @@ export function GoalHeader({ back = "/goals", title, badge, actions, scrolled, c
   );
 }
 
-/** Pause and stop. A paused goal is resumed from the line that says so, or from here while something else leads. */
-function GoalActions({ paused, resumes, busy, onPause, onResume, onStop }: {
-  paused: boolean; resumes: boolean; busy: boolean; onPause: () => void; onResume: () => void; onStop: () => void;
+/** A handover that waits for its answer. The owner can take it back. The person it is offered to reads what changes and decides. */
+function OfferRow({ owner, name, busy, onAccept, onEnd }: { owner: string | null; name: string; busy: boolean; onAccept: () => void; onEnd: () => void }) {
+  const { t } = useLocale();
+  if (!owner) return (
+    <Row id="offer" className="mt-4">
+      <p className="min-w-0 text-sm leading-6 break-words text-muted-foreground">{t("goalsOffered", { name })} <GoalLink disabled={busy} onClick={onEnd}>{t("goalsOfferTakeBack")}</GoalLink></p>
+    </Row>
+  );
+  return (
+    <TakeOverRow text={t("goalsOffer", { name: owner })}>
+      <Button disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onAccept}>{t("goalsOfferAccept")}</Button>
+      <Button variant="outline" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10" onClick={onEnd}>{t("goalsOfferDecline")}</Button>
+    </TakeOverRow>
+  );
+}
+
+/** What changes for whoever takes the goal over, above the buttons that decide. */
+function TakeOverRow({ text, children }: { text: string; children: React.ReactNode }) {
+  return (
+    <Row id="offer" wide className="mt-4">
+      <div className="min-w-0">
+        <p className="max-w-[560px] leading-[26px] text-pretty break-words">{text}</p>
+        <div className="mt-3 flex flex-wrap gap-2">{children}</div>
+      </div>
+    </Row>
+  );
+}
+
+/** Pause, hand over and stop. A paused goal is resumed from the line that says so, or from here while something else leads. */
+function GoalActions({ paused, resumes, busy, onPause, onResume, onHandover, onStop }: {
+  paused: boolean; resumes: boolean; busy: boolean; onPause: () => void; onResume: () => void; onHandover?: () => void; onStop: () => void;
 }) {
   const { t } = useLocale();
   const actions = [
     ...(!paused ? [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]
       : resumes ? [{ key: "resume", name: t("remindersActionResume"), Icon: Play, size: "size-4", run: onResume }] : []),
+    ...(onHandover ? [{ key: "handover", name: t("goalsHandover"), Icon: UserRound, size: "size-4", run: onHandover }] : []),
     { key: "stop", name: t("goalsStopConfirm"), Icon: Square, size: "size-3.5", run: onStop },
   ];
   return (

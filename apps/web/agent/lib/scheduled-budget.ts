@@ -131,6 +131,20 @@ function typedChoice(text: string | null | undefined) {
   return index === undefined ? undefined : index === 0 ? "continue" : "stop-here";
 }
 
+async function openCards({ channel, orgId, userId }: { channel: string; orgId: string; userId: string }, threadId?: string) {
+  const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
+    sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
+  return rows.filter(row => {
+    const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
+    return authenticator === channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId);
+  });
+}
+
+/** Whether this person has an open card in the thread, also one of a run in its own session. */
+export async function hasOpenCard(sender: { channel: string; orgId: string; userId: string }, threadId: string) {
+  return (await openCards(sender, threadId)).length > 0;
+}
+
 /**
  * Eve holds every message in a session that waits for an answer, so an open card would silence the creator's chat for a day.
  * A typed label answers the card and returns its receipt. Any other message returns null and ends the wait: the run hands
@@ -141,13 +155,10 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
   const { orgId, userId, memberId } = auth?.attributes ?? {};
   if (!auth || typeof orgId !== "string" || typeof userId !== "string" || typeof memberId !== "string") return;
   try {
-    const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
-      sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
     const sender = { channel: auth.authenticator, orgId, userId, memberId };
-    const card = rows.find(row => {
-      const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
-      return authenticator === sender.channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId) &&
-        attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
+    const card = (await openCards(sender, threadId)).find(row => {
+      const { attributes } = (JSON.parse(row.value) as Pending).auth;
+      return attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
     });
     if (!card) return;
     const choice = typedChoice(text);

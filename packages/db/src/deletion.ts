@@ -441,7 +441,7 @@ async function deleteChatStateForMembers(
     const receipt = `^receipt:${thread}:`;
     await db.execute(sql`
       DELETE FROM chat_state_cache WHERE key_prefix = 'web'
-        AND (cache_key ~ ${suffix} OR cache_key ~ ${receipt} OR cache_key IN (
+        AND (cache_key ~ ${suffix} OR cache_key ~ ${receipt} OR (cache_key LIKE 'goal-offer:%' AND value = ${memberId}) OR cache_key IN (
           SELECT 'settled:' || trim(both '"' from value) FROM chat_state_cache
           WHERE key_prefix = 'web' AND cache_key ~ ${receipt}
         ))

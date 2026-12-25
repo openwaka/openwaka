@@ -20,6 +20,8 @@ export const failureCopy = {
     delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the automation.`,
     resume: "You can continue it from the run page.",
     resumeShared: "The person who created the automation can continue it from the run page.",
+    reply: "Reply in this thread to continue it.",
+    replyShared: "The person who created the automation can continue it by replying in this thread.",
     viewRun: "View this run",
     weekly: "I didn’t hear back, so this now runs once a week.",
     changeBack: "Change it back",
@@ -37,6 +39,8 @@ export const failureCopy = {
     delivery: (title: string) => `Waka 未能发送「${title}」的结果。请重试或查看任务。`,
     resume: "你可以在运行页面继续。",
     resumeShared: "创建这个任务的人可以在运行页面继续。",
+    reply: "在这个话题里回复即可继续。",
+    replyShared: "创建这个任务的人在这个话题里回复即可继续。",
     viewRun: "查看这次运行",
     weekly: "我没有收到答复，所以现在每周运行一次。",
     changeBack: "改回原来的时间",
@@ -54,6 +58,8 @@ export const failureCopy = {
     delivery: (title: string) => `A Waka não conseguiu enviar o resultado da automação “${title}”. Tente novamente ou verifique a automação.`,
     resume: "Você pode continuá-la na página da execução.",
     resumeShared: "Quem criou a automação pode continuá-la na página da execução.",
+    reply: "Responda nesta conversa para continuá-la.",
+    replyShared: "Quem criou a automação pode continuá-la respondendo nesta conversa.",
     viewRun: "Ver esta execução",
     weekly: "Não tive resposta, então agora executo isto uma vez por semana.",
     changeBack: "Voltar à programação de antes",
@@ -71,6 +77,8 @@ export const failureCopy = {
     delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Automatisierung.`,
     resume: "Auf der Seite des Durchlaufs können Sie die Automatisierung fortsetzen.",
     resumeShared: "Wer die Automatisierung erstellt hat, kann sie auf der Seite des Durchlaufs fortsetzen.",
+    reply: "Antworten Sie in diesem Thread, um die Automatisierung fortzusetzen.",
+    replyShared: "Wer die Automatisierung erstellt hat, kann sie mit einer Antwort in diesem Thread fortsetzen.",
     viewRun: "Diesen Durchlauf ansehen",
     weekly: "Ich habe nichts gehört, deshalb läuft das jetzt einmal pro Woche.",
     changeBack: "Zurück zum bisherigen Zeitplan",
@@ -165,11 +173,14 @@ export async function markDeliveryUnknown(id: string, channel: string, parts: Me
     .where(whereSql("message", { id, status: "unknown", error: { isNull: true } }));
 }
 
-/** `hint` says why to open it, for example that the creator can continue the run there. */
-export type RunLink = { label: string; path: string; hint?: string };
+/** `hint` says why to open it, for example that the creator can continue the run there. `stopped`: it leads to an unfinished run. */
+export type RunLink = { label: string; path: string; hint?: string; stopped?: boolean };
+
+const resumeHint = (copy: (typeof failureCopy)["en"], shared: boolean, inThread: boolean) =>
+  inThread ? shared ? copy.replyShared : copy.reply : shared ? copy.resumeShared : copy.resume;
 
 /** The link as the last lines of a chat message. */
-function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
+export function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
   const url = new URL(path, authBaseURL()).href;
   return "\n\n" + (hint ? hint + " " : "") + (markdown ? `[${label}](${url})` : `${label}: ${url}`);
 }
@@ -177,8 +188,9 @@ function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
 /**
  * The link for the end of the message that delivers a result: to a run that reported unfinished work, or to a task that
  * runs once a week because nobody reacted. Goals have no run page.
+ * `inThread`: the channel lets the creator continue by replying in the thread of that message.
  */
-export async function unfinishedRunLink(segmentId: string): Promise<RunLink | null> {
+export async function unfinishedRunLink(segmentId: string, inThread = false): Promise<RunLink | null> {
   try {
     await recordScheduledOutcome(segmentId, undefined, true);
     const run = await db.query.message.findFirst({
@@ -195,10 +207,10 @@ export async function unfinishedRunLink(segmentId: string): Promise<RunLink | nu
     // Somebody who runs it by hand reacted.
     const weekly = occurrence.trigger === "schedule" && await ranWeekly(occurrence.reminderId, occurrence.scheduledAt) ? copy.weekly : null;
     if (outcome !== "partial" && outcome !== "blocked") return weekly ? { hint: weekly, label: copy.changeBack, path: `/reminders/${occurrence.reminderId}` } : null;
-    const resumable = await keepStoppedRun(segmentId, null) ? occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume : null;
+    const resumable = await keepStoppedRun(segmentId, null) ? resumeHint(copy, occurrence.reminder.visibility === "org", inThread) : null;
     // The run's page also has the button that brings the usual schedule back.
     const hint = [weekly, resumable].filter(Boolean).join(" ");
-    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(hint && { hint }) };
+    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), stopped: true, ...(hint && { hint }) };
   } catch {
     // The result matters more than its link.
     return null;
@@ -237,6 +249,7 @@ export async function failScheduledRun(
   error: string,
   deliver: (text: string, notice: { markdown: string; message: string; link: RunLink | null }) => Promise<unknown>,
   refusedText?: string,
+  inThread = false,
 ) {
   const run = await openRun(id);
   if (!run || run.error?.endsWith("_delivery_unknown")) return;
@@ -263,7 +276,7 @@ export async function failScheduledRun(
   // Without credits a new message cannot run either.
   const resumable = !undelivered && await keepStoppedRun(id, reason) && reason !== "credits_exhausted" && reason !== "low_balance_busy";
   const link = occurrence && occurrence.reminder.capMicros == null
-    ? { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume }) } : null;
+    ? { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: resumeHint(copy, occurrence.reminder.visibility === "org", inThread) }) } : null;
   const message = format(title);
   try {
     await deliver(message + (link ? linkLine(link, false) : ""), { markdown: message + (link ? linkLine(link, true) : ""), message, link });

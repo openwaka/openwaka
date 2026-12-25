@@ -8,7 +8,7 @@ import { z } from "zod";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
 import { teamsFollowEnabled } from "./teams-history";
-import { currentTeamsRoster } from "./teams-member";
+import { currentTeamsRoster, teamsPersonAllowed, teamsProfileMatchesUser, teamsRoster, teamsUserColumns } from "./teams-member";
 
 // Access can change during a Connector Retry-After delay.
 export const teamsRetryCheck = new AsyncLocalStorage<() => Promise<boolean>>();
@@ -121,6 +121,24 @@ export async function verifyRoom(orgId: string, userId: string, attrs: Record<st
   if (scope === "channel" && attrs.teamsFollow === "true" && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId &&
       !await teamsFollowEnabled({ orgId, connectionId: id.teamsConnectionId, room })) return;
   return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl, botId: link.botId } };
+}
+
+/** This member among the people in a room right now. It does not matter who wrote there first or whether they are still in it. */
+export async function roomPerson(orgId: string, userId: string, { teamsConnectionId, teamsTenantId, teamsConversationType, teamsConversationId }: z.infer<typeof conversation>) {
+  const settings = readTeamsSettings(), room = teamsConversationId.split(";messageid=")[0]!;
+  const link = await db.query.teamsConnection.findFirst({
+    where: { id: teamsConnectionId, organizationId: orgId, teamsTenantId }, columns: { botId: true, serviceUrl: true },
+  });
+  if (!settings || !link?.botId || !validService(link.serviceUrl) || !await teamsEnabled(orgId)) return;
+  const signal = teamsVerificationDeadline();
+  const handle = installedTeamsHandle(settings, {
+    tenantId: teamsTenantId, conversationId: room, conversationType: teamsConversationType, serviceUrl: link.serviceUrl, bot: { id: link.botId },
+  }, signal, verificationFetch);
+  const [roster, user] = await Promise.all([
+    teamsRoster(handle, room, teamsTenantId, link.botId, signal), db.query.user.findFirst({ where: { id: userId }, ...teamsUserColumns }),
+  ]);
+  const person = user && roster?.find(entry => teamsProfileMatchesUser(entry, user));
+  return person && await teamsPersonAllowed(teamsConnectionId, person) ? person : undefined;
 }
 
 const recentRooms = new Map<string, { read: ReturnType<typeof verifyRoom>; expiresAt: number }>();

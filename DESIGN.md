@@ -210,6 +210,7 @@ One idea carries the goal pages ([`goal-pane.tsx`](apps/web/components/goal-pane
 - **New goal**: one question as the title, one message box and three examples that fill it.
 - **An added person** gets the same page without its controls. The owner’s name stands where the buttons are, the choices of an open question are a numbered list, and one line under it says whether they can answer or whom Waka waits for. In a paused or ended goal one muted line takes the place of the message box.
 - **Names in the conversation** appear once others can write: 13px muted above what someone else wrote, on the left, once for lines in a row. The member’s own words stay on the right without a name.
+- **A handover** is the last line of the conversation. The owner reads one muted line with **Take back**. The person it is offered to reads what changes, in body text, above **Accept** and **Decline**. Nobody else sees it, and what leads the page stays the same. An admin reads the goal of someone who left the team in the same place, above a single **Take over**. A muted line replaces the message box, and the panel beside it leaves out who can see the goal. The new goal starts with one muted underlined link, **Earlier conversation**, above its first day.
 - **A teammate’s goal** is one reading column that starts with its owner. It has no message box and no empty places where controls would be. A goal in a Slack channel ends with the button to its thread.
 
 ### Custom domains in Share

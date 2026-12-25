@@ -40,7 +40,7 @@ export const events = {
   waka_goal_draft_started: {},
   waka_goal_plan_decided: { decision: ["approved", "declined"], cap_changed: "boolean", surface: ["goal", "chat"] },
   waka_goal_answered: { kind: ["question", "approval"], method: ["button", "message"], by: ["owner", "participant"] },
-  waka_goal_changed: { action: ["pause", "resume", "stop", "cap", "visibility", "people"] },
+  waka_goal_changed: { action: ["pause", "resume", "stop", "cap", "visibility", "people", "offer", "take_back", "decline", "accept", "take_over"] },
   waka_team_goals_opened: { goal_count: "count", private_count: "count", waiting_count: "count" },
   waka_activity_opened: { approval_count: "count", goal_count: "count", run_count: "count" },
   waka_activity_action: { action: ["open", "dismiss", "undo"], item: ["approval", "goal", "run"] },

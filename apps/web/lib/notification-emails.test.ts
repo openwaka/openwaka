@@ -13,6 +13,7 @@ import { noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type
 const NOTICES: Notice[] = [
   { kind: "welcome" },
   { kind: "goal_shared", owner: "Bo <b>", title: "Stock <check>", path: "/goals/g1" },
+  { kind: "goal_shared", offer: true, owner: "Bo <b>", title: "Stock <check>", path: "/goals/g1" },
   { kind: "account_deleted" },
   { kind: "team_deleted", team: "Tea <Co>", byYou: true },
   { kind: "team_deleted", team: "Tea <Co>", byYou: false },

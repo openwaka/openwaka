@@ -158,12 +158,27 @@ const cases = [
       tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>,
         execute: async input => ({ status: input.action === "read" ? "none" : "awaiting approval" }) });
       const { calls } = await promptTurn(t, "Start a goal in this thread. Get ten confirmed interviews by January 15. " +
-        "Check for replies each morning and use at most 500 credits. Show me the plan for approval.", tools, channelContext);
+        "Check for replies each morning and use at most 10,000 credits. Show me the plan for approval.", tools, channelContext);
       const steps = calls.filter(call => call.toolName === "goal").map(call => call.input as Record<string, unknown>);
       t.check(steps[0]?.action, equals("read")).label("checks for an unfinished goal");
       const proposal = steps.find(step => step.action === "start");
-      t.check(proposal?.capCredits, equals(500)).label("uses the requested total");
+      t.check(proposal?.capCredits, equals(10_000)).label("uses the requested total");
       t.check(!!proposal?.doneWhen && Array.isArray(proposal.plan) && proposal.plan.length > 0, equals(true)).label("gives completion criteria and a plan");
+    },
+  }),
+  defineEval({
+    description: "A goal asked for in Teams starts there and the reply links its page.",
+    timeoutMs: 120_000,
+    async test(t) {
+      const { goal } = await import("../../agent/tools/goal");
+      const tools = await shippedTools(), path = "https://harbor.example.test/goals/goal_interviews";
+      tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>,
+        execute: async input => input.action === "start" ? { title: input.title, status: "active", path } : { goals: [], accounts: [] } });
+      const { calls, reply } = await promptTurn(t, "Start a goal. Get ten confirmed interviews by January 15. " +
+        "Check for replies each morning and use at most 10,000 credits. Show me the plan for approval.", tools, teamsContext);
+      const starts = calls.filter(call => call.toolName === "goal").map(call => call.input as Record<string, unknown>).filter(input => input.action === "start");
+      t.check(starts.map(input => input.capCredits), equals([10_000])).label("starts one goal with the requested total");
+      t.check(reply.includes(path), equals(true)).label("links the goal page in full");
     },
   }),
   ...["#sales", "my WhatsApp"].map(destination => defineEval({

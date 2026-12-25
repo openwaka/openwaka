@@ -34,7 +34,7 @@ const GoalConversation = (chat: ChatParts) => <GoalPane chat={chat} />;
 /** A goal works while nobody looks, so an open page reads it again now and then. */
 const WATCH = { revalidateOnFocus: true, refreshInterval: 30_000 };
 
-/** The page of one goal: with its conversation for its owner and the people they chose, else what the team can see. */
+/** The page of one goal: with its conversation for its owner, the people they chose and an admin who may take it over, else what the team can see. */
 export function GoalView({ goalId }: { goalId: string }) {
   const { orgId } = useWorkbenchOrg();
   return orgId ? <GoalById key={`${orgId}:${goalId}`} orgId={orgId} goalId={goalId} /> : <GoalPaneSkeleton />;
@@ -58,7 +58,7 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
     if (!error) return <GoalPaneSkeleton />;
     return <GoalFrame><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalFrame>;
   }
-  if (goal.access === "team") return <SharedGoal orgId={orgId} goal={goal} reload={reload} />;
+  if (goal.access === "team" && !goal.takeOver) return <SharedGoal orgId={orgId} goal={goal} reload={reload} />;
   return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} visit={visit} />;
 }
 
@@ -141,7 +141,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
   const { busy, change } = useGoalChange(orgId, goalId, reload);
   const sendingRef = React.useRef<GoalPageValue["sendingRef"]["current"]>(null);
   const sent = React.useRef(false);
-  const guest = goal?.access === "participant";
+  const guest = !!goal && !goal.mine;
   const people = goal?.people;
   const colleague = React.useCallback((message: UIMessage) => {
     const author = authorOf(message);
@@ -197,7 +197,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
     onRefused: refused,
     guest,
     colleague,
-    closed: !guest ? null : goalEnded(goal) ? t("goalsClosedEnded") : goal.state === "paused" ? t("goalsClosedPaused", { name: goal.owner.name }) : null,
+    closed: !guest ? null : goal.takeOver ? t("goalsClosedLeft") : goalEnded(goal) ? t("goalsClosedEnded") : goal.state === "paused" ? t("goalsClosedPaused", { name: goal.owner.name }) : null,
     onSend: (kind) => {
       sendingRef.current?.(kind);
       if (goalId || sent.current) return;
@@ -213,6 +213,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
 }
 
 function useGoalChange(orgId: string, goalId: string | null, reload: () => Promise<unknown>) {
+  const router = useRouter();
   const { reload: reloadList } = useGoals();
   const [busy, setBusy] = React.useState(false);
   const change = async (...inputs: OrgGoalChange[]): Promise<string | null> => {
@@ -220,7 +221,11 @@ function useGoalChange(orgId: string, goalId: string | null, reload: () => Promi
     let refused: string | null = null;
     for (const input of inputs) {
       const { status, body } = await changeOrgGoal(orgId, goalId!, input);
-      if (status === 200) continue;
+      if (status === 200) {
+        // Whoever takes a goal over goes on in the new one.
+        if (typeof body.goalId === "string") router.push(`/goals/${body.goalId}`);
+        continue;
+      }
       refused = typeof body.error === "string" ? body.error : `HTTP ${status}`;
       break;
     }

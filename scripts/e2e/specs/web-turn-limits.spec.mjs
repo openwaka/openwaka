@@ -337,7 +337,7 @@ test("a private web message joins a scheduled turn with its permissions and one 
     const history = await handled("question", "continue");
     t.assert.deepEqual(history.messages.map(m => m.role), ["user", "assistant", "user", "assistant"]);
     t.assert.equal(history.messages[0].parts[0].text, question);
-    t.assert.match(history.messages.at(-1).parts[0].text, /Scheduled task “Orders”[\s\S]*17 orders, 12 shipped\./);
+    t.assert.match(history.messages.at(-1).parts[0].text, /Automation “Orders”[\s\S]*17 orders, 12 shipped\./);
   } finally {
     await eve?.stop();
     await gateway.stop();

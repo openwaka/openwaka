@@ -15,17 +15,24 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   const team = await t.team(admin, "Studio");
   const member = await t.member(admin, team, "Maya Silva");
 
-  async function seed(user, platform, task) {
+  /** `task` names a scheduled task, or an event handler with `event`. */
+  async function seed(user, platform, task, event) {
     const chat = randomUUID();
-    const reminder = randomUUID();
+    const automation = randomUUID();
+    const visibility = user === admin ? "org" : "personal";
     const [{ id: memberId }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, user.userId]);
     // The member's own web chat has a fixed ID, so its activity links to Chat.
     await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType") VALUES ($1,$2,$3,$4,'p2p')`,
       [chat, team.id, platform, platform === "web" && !task ? `web:${memberId}:chat` : chat]);
-    if (task) await t.query(`INSERT INTO reminder
+    if (event) {
+      await t.query(`INSERT INTO event_source (id, "organizationId", kind, name, "createdByUserId", "webhookAuthMode", "webhookSecretSealed")
+        VALUES ($1,$2,'webhook','CRM',$3,'shared_token','sealed')`, [automation, team.id, user.userId]);
+      await t.query(`INSERT INTO event_handler (id, "organizationId", "sourceId", title, instruction, visibility, "createdByUserId")
+        VALUES ($1,$2,$1,$3,'Tell me about it',$4,$5)`, [automation, team.id, task, visibility, user.userId]);
+    } else if (task) await t.query(`INSERT INTO reminder
       (id, "organizationId", "chatId", "createdByUserId", title, instruction, visibility, kind, "timeZone", "localStart", "updatedAt")
       VALUES ($1,$2,$3,$4,$5,'Update report',$6,'once','UTC',now(),now())`,
-      [reminder, team.id, chat, user.userId, task, user === admin ? "org" : "personal"]);
+      [automation, team.id, chat, user.userId, task, visibility]);
     for (let i = 0; i < 30; i++) {
       if (task ? i % 7 !== 0 : i % 4 === 1) continue;
       const turn = randomUUID();
@@ -34,8 +41,11 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
       if (task) {
         await t.query(`INSERT INTO message (id, "organizationId", "chatId", role, parts, "turnId", "createdAt")
           VALUES ($1,$2,$3,'user','[]',$1,$4)`, [turn, team.id, chat, at]);
-        await t.query(`INSERT INTO reminder_occurrence (id, "reminderId", "messageId", "scheduledAt", status)
-          VALUES ($1,$2,$3,$4,'executed')`, [randomUUID(), reminder, turn, at]);
+        await t.query(event
+          ? `INSERT INTO event_handler_run (id, "organizationId", "handlerId", "sourceId", "turnMessageId", "createdAt", status)
+            VALUES ($1,$5,$2,$2,$3,$4,'completed')`
+          : `INSERT INTO reminder_occurrence (id, "reminderId", "messageId", "scheduledAt", status)
+            VALUES ($1,$2,$3,$4,'executed')`, [randomUUID(), automation, turn, at, ...event ? [team.id] : []]);
       }
       const cost = (5 + (i * 17 + platform.length * 7) % 31) * (user === admin ? 5000 : 2500);
       await t.query(`INSERT INTO message (id, "organizationId", "chatId", role, parts, "turnId", "createdAt", "createdByUserId")
@@ -53,6 +63,8 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   await seed(member, "web");
   await seed(admin, "web", "Weekly sales report");
   await seed(member, "web", "Personal forecast");
+  await seed(admin, "web", "New lead alert", true);
+  await seed(member, "web", "Personal mail sorter", true);
 
   const page = await t.page(admin, { viewport: { width: 1440, height: 1100 } });
   const requests = [];
@@ -74,11 +86,11 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
 
   const views = page.getByRole("tablist", { name: "Usage" });
   await views.waitFor();
-  t.assert.deepEqual(await views.getByRole("tab").allInnerTexts(), ["Overview", "Team", "Activity", "Routines"]);
+  t.assert.deepEqual(await views.getByRole("tab").allInnerTexts(), ["Overview", "Team", "Activity", "Automations"]);
   await page.getByRole("region", { name: "By channel" }).getByText("Slack").waitFor();
   await page.getByRole("region", { name: "By model" }).getByText("Claude Sonnet 5.5").waitFor();
   const metrics = page.locator("dl");
-  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Scheduled runs", "Active days", "Team balance"]);
+  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Automation runs", "Active days", "Team balance"]);
   const bars = page.getByRole("group", { name: /Daily credits/ }).getByRole("button");
   await t.waitFor(async () => await bars.count() === 30);
   await t.waitFor(async () => !await metrics.getByText("—").count());
@@ -93,25 +105,27 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   await views.getByRole("tab", { name: "Activity" }).click();
   const activity = page.getByRole("region", { name: "Recent activity" });
   await activity.getByText("Private chat").first().waitFor();
-  await activity.getByText("Private task").first().waitFor();
+  await activity.getByText("Private automation").first().waitFor();
   await activity.getByText("Weekly sales report").first().waitFor();
   t.assert.equal(await activity.getByRole("row").count(), 31); // The header and the 30 latest rows.
-  t.assert.equal(await activity.getByRole("row").filter({ hasText: /Private (chat|task)/ }).getByRole("link").count(), 0);
+  t.assert.equal(await activity.getByRole("row").filter({ hasText: /Private (chat|automation)/ }).getByRole("link").count(), 0);
   t.assert.equal(await activity.getByRole("link", { name: "Open chat" }).first().getAttribute("href"), "/chat");
-  t.assert.match(await activity.getByRole("link", { name: "Open task" }).first().getAttribute("href"), /^\/reminders\//);
-  t.assert.equal(await page.getByText("Personal forecast").count(), 0);
+  t.assert.match(await activity.getByRole("link", { name: "Open automation" }).first().getAttribute("href"), /^\/reminders\//);
+  // An event automation is named, without a page to open.
+  t.assert.equal(await activity.getByRole("row").filter({ hasText: "New lead alert" }).first().getByRole("link").count(), 0);
+  t.assert.equal(await page.getByText(/Personal (forecast|mail sorter)/).count(), 0);
   await noCurrency(page);
-  await capture(page, "billing-activity", "Activity links to what you can open. Other members' private chats and tasks have no name or link.");
+  await capture(page, "billing-activity", "Activity links to what you can open. Other members' private chats and automations have no name or link.");
 
-  await views.getByRole("tab", { name: "Routines" }).click();
-  await page.getByRole("region", { name: "By scheduled task" }).getByText("Weekly sales report").waitFor();
-  t.assert.equal(await page.getByText("Personal forecast").count(), 0);
+  await views.getByRole("tab", { name: "Automations" }).click();
+  for (const title of ["Weekly sales report", "New lead alert"]) await page.getByRole("region", { name: "By automation" }).getByText(title).waitFor();
+  t.assert.equal(await page.getByText(/Personal (forecast|mail sorter)/).count(), 0);
   await noCurrency(page);
-  await capture(page, "billing-routines", "Routines shows scheduled tasks. Other members' personal tasks share one row.");
+  await capture(page, "billing-routines", "Automations lists each automation that used credits. Other members' personal ones share one row.");
 
   // The open view survives another date range.
   await page.getByRole("button", { name: "7d", exact: true }).click();
-  await page.getByRole("region", { name: "By scheduled task" }).waitFor();
+  await page.getByRole("region", { name: "By automation" }).waitFor();
   await views.getByRole("tab", { name: "Overview" }).click();
   await t.waitFor(async () => await bars.count() === 7);
   await bars.first().focus();
@@ -143,7 +157,7 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   const hours = page.getByRole("figure").filter({ hasText: "When you work" });
   await t.waitFor(async () => await hours.getByRole("button").count() === 24);
   await page.getByRole("region", { name: "Models" }).getByText("Claude Sonnet 5.5").waitFor();
-  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Scheduled runs", "Active days"]);
+  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Automation runs", "Active days"]);
   t.assert.doesNotMatch(await page.locator("main").innerText(), /Maya Silva|By member|Private chat/);
   await noCurrency(page);
   await capture(page, "profile-usage", "Profile has your own usage: figures, daily credits, the hours you work and the models used.");
@@ -153,15 +167,15 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   await self.getByRole("heading", { name: "Your usage" }).waitFor();
   const ownViews = self.getByRole("tablist", { name: "Usage" });
   await ownViews.waitFor();
-  t.assert.deepEqual(await ownViews.getByRole("tab").allInnerTexts(), ["Overview", "Activity", "Routines"]);
+  t.assert.deepEqual(await ownViews.getByRole("tab").allInnerTexts(), ["Overview", "Activity", "Automations"]);
   await t.waitFor(async () => !await self.locator("dl").getByText("—").count());
-  for (const name of ["Activity", "Routines"]) {
+  for (const name of ["Activity", "Automations"]) {
     await ownViews.getByRole("tab", { name }).click();
-    await self.getByText("Personal forecast").first().waitFor();
-    t.assert.doesNotMatch(await self.locator("body").innerText(), /By member|Alex Chen|Weekly sales report/);
+    for (const title of ["Personal forecast", "Personal mail sorter"]) await self.getByText(title).first().waitFor();
+    t.assert.doesNotMatch(await self.locator("body").innerText(), /By member|Alex Chen|Weekly sales report|New lead alert/);
     await noCurrency(self);
   }
-  await capture(self, "member-routines", "Members see their own costs and personal task names alongside the shared balance.");
+  await capture(self, "member-routines", "Members see their own costs and the names of their personal automations alongside the shared balance.");
   await self.goto("/account?tab=usage");
   await self.getByRole("heading", { name: "When you work" }).waitFor();
   await self.getByRole("region", { name: "Models" }).waitFor();

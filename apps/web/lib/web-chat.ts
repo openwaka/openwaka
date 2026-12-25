@@ -147,23 +147,21 @@ export function webReplyPrefix(messageId: string) {
 }
 
 /**
- * The line above a scheduled task's result in web chat (agent/lib/web-scheduled.ts), in the member's language.
- * The chat page finds it again with scheduledReply.
+ * The line above an automation's result in web chat and in a Slack DM, in the member's language, whatever started the
+ * run. It also keeps text in a script's output from becoming buttons. The chat page finds it again with scheduledReply.
  */
-export const SCHEDULED_HEADING = {
-  en: (title: string) => `Scheduled task “${title}”`,
-  zh: (title: string) => `定时任务「${title}」`,
-  "pt-BR": (title: string) => `Tarefa agendada “${title}”`,
-  de: (title: string) => `Geplante Aufgabe „${title}“`,
+export const AUTOMATION_HEADING = {
+  en: (title: string) => `Automation “${title}”`,
+  zh: (title: string) => `自动任务「${title}」`,
+  "pt-BR": (title: string) => `Automação “${title}”`,
+  de: (title: string) => `Automatisierung „${title}“`,
 } as const;
 
-/** The line above a script handler's output (agent/channels/web.ts). It also keeps text in the output from becoming buttons. */
-export const EVENT_HEADING = {
-  en: (title: string) => `Event handler “${title}”`,
-  zh: (title: string) => `事件处理器「${title}」`,
-  "pt-BR": (title: string) => `Resposta a evento “${title}”`,
-  de: (title: string) => `Ereignisaktion „${title}“`,
-} as const;
+/** What comes before and after the title in headings saved before scheduled tasks and event handlers had one name. */
+const EARLIER_HEADINGS = [
+  ["Scheduled task “", "”"], ["定时任务「", "」"], ["Tarefa agendada “", "”"], ["Geplante Aufgabe „", "“"],
+  ["Event handler “", "”"], ["事件处理器「", "」"], ["Resposta a evento “", "”"], ["Ereignisaktion „", "“"],
+] as const;
 
 /** Above what Waka writes in web chat about a request in a file comment. */
 export const COMMENT_HEADING = {
@@ -173,14 +171,13 @@ export const COMMENT_HEADING = {
   de: (file: string) => `Kommentar in „${file}“`,
 } as const;
 
-/** A history reply split into its scheduled-task, event or comment heading and the reply under it; null for any other reply. */
+/** A history reply split into its automation or comment heading and the reply under it; null for any other reply. */
 export function scheduledReply(text: string): { heading: string; body: string } | null {
   const end = text.indexOf("\n");
   const line = end === -1 ? text : text.slice(0, end);
-  const scheduled = [...Object.values(SCHEDULED_HEADING), ...Object.values(EVENT_HEADING), ...Object.values(COMMENT_HEADING)].some((heading) => {
-    const [before, after] = heading("\0").split("\0");
-    return line.length > before.length + after.length && line.startsWith(before) && line.endsWith(after);
-  });
+  const headings = [...Object.values(AUTOMATION_HEADING), ...Object.values(COMMENT_HEADING)].map((heading) => heading("\0").split("\0"));
+  const scheduled = [...headings, ...EARLIER_HEADINGS].some(([before, after]) =>
+    line.length > before.length + after.length && line.startsWith(before) && line.endsWith(after));
   if (!scheduled) return null;
   // The heading went through markdown, which escapes punctuation in the title.
   return { heading: line.replace(/\\([!-/:-@[-`{-~])/g, "$1"), body: end === -1 ? "" : text.slice(end + 1).trimStart() };

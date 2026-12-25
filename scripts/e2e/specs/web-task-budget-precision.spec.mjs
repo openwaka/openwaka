@@ -22,7 +22,7 @@ test("web: editing a task preserves micro-dollar budgets and only submits delibe
     }
     await form.getByLabel("Title").fill("Renamed inventory check");
     const response = page.waitForResponse(r => r.url().endsWith(path + "/" + reminder.id) && r.request().method() === "PATCH");
-    await form.getByRole("button", { name: "Save task" }).click();
+    await form.getByRole("button", { name: "Save automation" }).click();
     const saved = await response;
     t.assert.equal(saved.status(), 200);
     t.assert.equal("aisaBudgetMicros" in saved.request().postDataJSON(), false);

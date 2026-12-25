@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe
 summary: Waka sucht selbst im Web und nutzt kostenpflichtige AIsa-Aufrufe für Live-Daten zu Unternehmen, Preisen, Social Media und Finanzen und zum Erstellen von Bildern und Videos, mit Preis vorab.
-source: ffa237f78429
+source: 458f10bc8c17
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Kleine Abfragen laufen, ohne Sie zu unterbrechen. Waka bittet vorher um Ihre Fre
 
 Wählen Sie **Freigeben** nur für diesen Stapel, **Bis US$1 freigeben** (oder den angezeigten Betrag) für ein Gesamtbudget oder **Ablehnen**. Sie können auch einen bestimmten Betrag bis 100 US-Dollar nennen, etwa „Nutze für diese Recherche ein Budget von 3 Dollar.“ Bestätigen Sie den Betrag auf der Karte.
 
-Das Budget gilt sieben Tage lang nur für Sie in dieser Unterhaltung oder diesem Slack-Thread. Es schließt frühere Ausgaben und ausstehende Abfragen ein. Innerhalb dieses Budgets gelten die Standardlimits nicht mehr. Würden die nächsten Abfragen das verbleibende Budget übersteigen, zeigt Waka den bereits verbrauchten Betrag an und fragt erneut. Eine Änderung des Budgets behält frühere Abbuchungen bei. Geplante Aufgaben haben eigene Budgets.
+Das Budget gilt sieben Tage lang nur für Sie in dieser Unterhaltung oder diesem Slack-Thread. Es schließt frühere Ausgaben und ausstehende Abfragen ein. Innerhalb dieses Budgets gelten die Standardlimits nicht mehr. Würden die nächsten Abfragen das verbleibende Budget übersteigen, zeigt Waka den bereits verbrauchten Betrag an und fragt erneut. Eine Änderung des Budgets behält frühere Abbuchungen bei. Geplante Automatisierungen haben eigene Budgets.
 
 ## Grenzen
 
@@ -33,9 +33,9 @@ Das Budget gilt sieben Tage lang nur für Sie in dieser Unterhaltung oder diesem
 - Ein Stapel enthält höchstens 20 Aufrufe.
 - Videoerstellung und andere lang laufende Aufträge werden erst fertig, nachdem Waka geantwortet hat, und werden abgebucht, wenn sie fertig sind, nicht beim Start. Waka reserviert beim Start den veranschlagten Betrag; er zählt einmal zu Ihrem Budget, und den Fortschritt abzufragen ist kostenlos. Dem Team werden die endgültigen Kosten berechnet; sie können niedriger oder höher sein als der reservierte Betrag. Ein fehlgeschlagener oder abgebrochener Auftrag wird nicht berechnet. Reserviertes Guthaben lässt sich nicht ausgeben und löst kein automatisches Aufladen aus. Deckt es das gesamte restliche Guthaben, pausieren neue Anfragen, bis die Aufträge fertig sind oder Guthaben aufgeladen wird. Die Abrechnung zeigt das Guthaben vor Abzug der reservierten Beträge.
 - Gibt es für eine Abfrage keine Preisobergrenze, warnt die Freigabekarte vor möglichen Mehrkosten, auch bei einer Schätzung von null.
-- Geplante Aufgaben können Freigaben nicht sofort beantworten. Standardmäßig wird eine Abfrage, die den Lauf über 0,30 US-Dollar bringen würde, in einem geplanten Lauf abgelehnt, es sei denn, Sie geben beim Erstellen oder Bearbeiten der Aufgabe vorab ein AIsa-Datenbudget pro Lauf frei. Ein Budget von 0,00 US-Dollar für die Aufgabe blockiert kostenpflichtige oder unbegrenzte Abfragen.
+- Automatisierungen können Freigaben nicht sofort beantworten. Standardmäßig wird eine Abfrage, die den Lauf über 0,30 US-Dollar bringen würde, bei einer Automatisierung nach Zeitplan abgelehnt, es sei denn, Sie geben beim Erstellen oder Bearbeiten der Automatisierung vorab ein AIsa-Datenbudget pro Lauf frei. Ein Budget von 0,00 US-Dollar für die Automatisierung blockiert kostenpflichtige oder unbegrenzte Abfragen. Durch ein Ereignis gestartete Automatisierungen können keine kostenpflichtigen Abfragen ausführen.
 - Ist die Abrechnung aktiv, lehnt Waka eine Abfrage ab, deren Kostenschätzung höher ist als das verbleibende Guthaben des Teams, und sagt Ihnen, dass das Team nicht genug Guthaben hat. Erreicht das Guthaben null, kann Waka keine Anfragen mehr annehmen, bis Guthaben aufgeladen wird. Admins erhalten einen Link zur Seite Abrechnung, andere Mitglieder werden gebeten, sich an einen Admin zu wenden.
-- Läuft ein kostenpflichtiger Aufruf in ein Zeitlimit, kann er trotzdem gelaufen und abgebucht worden sein. Im Chat und in geplanten Läufen mit Budget blockiert Waka eine Wiederholung desselben Aufrufs mit Zeitüberschreitung und pausiert weitere kostenpflichtige Aufrufe nach zwei unbegrenzten Stapeln mit Zeitüberschreitung im selben Lauf.
+- Läuft ein kostenpflichtiger Aufruf in ein Zeitlimit, kann er trotzdem gelaufen und abgebucht worden sein. Im Chat und in automatischen Läufen mit Budget blockiert Waka eine Wiederholung desselben Aufrufs mit Zeitüberschreitung und pausiert weitere kostenpflichtige Aufrufe nach zwei unbegrenzten Stapeln mit Zeitüberschreitung im selben Lauf.
 - Wenn Sie Waka stoppen, während eine kostenpflichtige Abfrage läuft, kann die Abfrage trotzdem fertig werden und wird zu den tatsächlichen Kosten abgebucht. Waka blockiert dieselbe Abfrage, bis die erste beendet ist, höchstens etwa vier Minuten lang. Wird sie danach erneut ausgeführt, wird sie erneut abgebucht.
 - Lehnt ein Dienst eine Abfrage oder eine Preisanfrage ab, kann Waka den Grund nennen, sofern der Dienst eine Erklärung liefert, die Waka weitergeben darf. Andernfalls teilt Waka Ihnen mit, was sich nicht prüfen ließ.
 

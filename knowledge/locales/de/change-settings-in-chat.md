@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: 2cc6cb02a7ff
+source: 9721b85e2526
 ---
 
 ## Überblick
@@ -18,17 +18,17 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 | Admins, für Tools | Eine [eigene API](custom-integrations.md) oder einen [MCP-Server](custom-mcp-servers.md) umbenennen, ein- oder ausschalten. Einen MCP-Server testen. Eine API, einen MCP-Server oder ein [Teamkonto](connected-accounts.md) für externe Kanäle freigeben oder sperren |
 | Admins, für Chat-Apps | In [Slack](channel-slack.md) Modelle, Antworten ohne @Erwähnung, Teamkonten und, falls verfügbar, externen Zugriff und Versand prüfen oder ändern. Kanalmodelle und Zugriff für Microsoft Teams wählen |
 
-Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](connected-accounts.md), [Docs](online-docs.md), [geplante Aufgaben](scheduled-tasks.md), [Slack-Kanäle](channel-slack.md) sowie [Kommunikationsstil und Anweisungen](personalization-and-brand-kit.md) des Teams.
+Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](connected-accounts.md), [Docs](online-docs.md), [Automatisierungen](scheduled-tasks.md), [Slack-Kanäle](channel-slack.md) sowie [Kommunikationsstil und Anweisungen](personalization-and-brand-kit.md) des Teams.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nutzen Sie den Web-Chat, Ihr verknüpftes WhatsApp, Telegram oder iMessage oder einen verifizierten internen Chat in Slack oder Microsoft Teams. In Teams kommt die Freigabekarte in Ihrem privaten Chat an. In Slack-Connect-Kanälen, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist das nicht möglich.
+Nutzen Sie den Web-Chat, Ihr verknüpftes WhatsApp, Telegram oder iMessage oder einen verifizierten internen Chat in Slack oder Microsoft Teams. In Teams kommt die Freigabekarte in Ihrem privaten Chat an. In Slack-Connect-Kanälen, Chats mit Gästen, ungeprüften Chats und Automatisierungen ist das nicht möglich.
 
 Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmelden können. Wenn Sie Waka nur über Slack oder Teams nutzen, stammt Ihr Name aus dieser App.
 
 ## Verwendung
 
-Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen.“ Waka kann diesen Wunsch ohne Rückfrage speichern. Unter Profil → Persönlicher Kontext können Sie die Notizen in Markdown bearbeiten, Änderungen verwerfen oder den Text löschen und speichern. Teammitglieder und Admins können Ihre Notizen nicht sehen. Waka nutzt sie für Ihre Anfragen in diesem Team. In internen Kanälen und Gruppenchats passt Waka den Stil an die fragende Person an. Ihre Notizen bleiben dann in Wakas Erinnerung an dieses Gespräch. Waka ist angewiesen, sie nie preiszugeben, aber notieren Sie nichts Vertrauliches. Auch Ihre persönlichen geplanten Aufgaben richten sich danach. Teamaufgaben und Ereignisaktionen verwenden sie nie.
+Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen.“ Waka kann diesen Wunsch ohne Rückfrage speichern. Unter Profil → Persönlicher Kontext können Sie die Notizen in Markdown bearbeiten, Änderungen verwerfen oder den Text löschen und speichern. Teammitglieder und Admins können Ihre Notizen nicht sehen. Waka nutzt sie für Ihre Anfragen in diesem Team. In internen Kanälen und Gruppenchats passt Waka den Stil an die fragende Person an. Ihre Notizen bleiben dann in Wakas Erinnerung an dieses Gespräch. Waka ist angewiesen, sie nie preiszugeben, aber notieren Sie nichts Vertrauliches. Auch Ihre persönlichen Automatisierungen nach Zeitplan richten sich danach. Team-Automatisierungen und solche bei einem Ereignis verwenden sie nie.
 
 - „Stelle meine Sprache auf Deutsch und meine Zeitzone auf Berlin.“ Änderungen an Ihren eigenen Einstellungen gelten sofort.
 - „Welche Modelle kann ich nutzen? Mach Claude Haiku zu meinem Standard.“

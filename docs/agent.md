@@ -104,10 +104,10 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | [Custom REST APIs](../apps/web/agent/tools/custom_api.ts) | One tool per allowed method on a configured API. The setup tool issues a private link. | See [permissions](integrations.md#custom-rest-apis). |
 | `ads_list_connections`, `ads_search_operations`, `ads_get_operation` | List the team's ad connections and find and read [AIsa Ads](integrations.md#aisa-ads) operations. | When `AISA_API_KEY` is set, in chats with team access and scheduled runs. Slack rooms limited to personal accounts and Teams do not get them. |
 | `ads_execute` | Runs one AIsa Ads operation on a team connection. Reads run directly; changes and spend need the requester's [approval](security.md#actions-that-need-a-members-approval), and new items are created paused. Only team admins change who has access, create ad accounts or change their settings or billing, in a direct chat. | Same. Scheduled runs can only read. |
-| `ads_connect`, `ads_disconnect` | Team admins connect an ad platform from a direct chat, or disconnect one after approval. | Same, except scheduled runs. |
+| `ads_connect`, `ads_disconnect` | [Full members of the company](integrations.md#who-may-connect-and-who-may-manage) connect an ad platform from a direct chat. Team admins disconnect one after approval. | Same, except scheduled runs. |
 | `social_list_accounts`, `social_search_operations`, `social_get_operation` | List the team's social media accounts and find and read [AIsa Social](integrations.md#aisa-social) operations. | When `AISA_API_KEY` is set, in chats with team access and scheduled runs. Slack Connect channels, Slack rooms limited to personal accounts and Teams do not get them. |
 | `social_execute` | Runs one AIsa Social operation for the team's accounts. Reads run directly. Publishing, scheduling, drafts, edits, deletes and replies need the requester's [approval](security.md#actions-that-need-a-members-approval). Changing which Page, organization or location an account acts as, or its default board, subreddit or playlist, also needs a team admin in a direct chat. | Same. Scheduled runs can only read. |
-| `social_connect`, `social_disconnect` | Team admins connect a social media account, or disconnect one from a direct chat after approval. Asked in an internal Slack room, `social_connect` sends the sign-in link to the admin's own DM. | Same, except scheduled runs. |
+| `social_connect`, `social_disconnect` | [Full members of the company](integrations.md#who-may-connect-and-who-may-manage) connect a social media account. Team admins disconnect one from a direct chat after approval. Asked in an internal Slack room, `social_connect` sends the sign-in link to the person's own DM. | Same, except scheduled runs. |
 | Team MCP tools | Tools of the team's enabled MCP servers. The model finds them with `eve__search` and calls them with `eve__tool`. | When the team has an enabled server. |
 | `eve__skill` | Loads a skill's instructions and files. An Eve built-in. | When skills exist. |
 
@@ -209,9 +209,9 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `create_custom_api` | Team admins (others see it, but a call is refused) | — | — | — |
 | Custom REST API methods | Enabled team APIs | External-enabled APIs, writes require approval | Auto only | Auto only |
 | `ads_list_connections`, `ads_search_operations`, `ads_get_operation`, `ads_execute` | Team access, changes with approval | — | Reads only | Reads only |
-| `ads_connect`, `ads_disconnect` | Admin in a direct chat, disconnect with approval | — | — | — |
+| `ads_connect`, `ads_disconnect` | Connect: full member in a direct chat. Disconnect: admin in a direct chat, with approval | — | — | — |
 | `social_list_accounts`, `social_search_operations`, `social_get_operation`, `social_execute` | Team access, changes with approval | — | Reads only | Reads only |
-| `social_connect`, `social_disconnect` | Admin. Disconnect in a direct chat, with approval | — | — | — |
+| `social_connect`, `social_disconnect` | Connect: full member. Disconnect: admin in a direct chat, with approval | — | — | — |
 | Custom MCP | Ready servers | External-enabled servers | Read-only | Read-only |
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |
 

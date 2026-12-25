@@ -1,7 +1,7 @@
 ---
 id: social-media
 title: Social media posts
-summary: Team admins connect X, Instagram, LinkedIn, TikTok and more from chat; members read results and draft, schedule or publish posts, with approval before anything goes out.
+summary: Members connect X, Instagram, LinkedIn, TikTok and more from chat, read results and draft, schedule or publish posts, with approval before anything goes out. Admins disconnect accounts.
 category: integrations
 visibility: public
 status: shipped
@@ -21,11 +21,11 @@ Nothing goes out without your approval. Before Waka publishes, schedules, edits,
 
 AIsa Social works only if your installation has an AIsa key configured. It is not set up on the Integrations page.
 
-A team admin connects each account once, from a direct chat with Waka (web chat, a Slack DM, Telegram, WhatsApp or iMessage) or an internal Slack channel. After that every member of the team can use it in chats with team access, including Slack channels where team accounts are allowed. Social media accounts belong to the team, and one team never sees or posts with another team's accounts.
+Any full member of the company can connect an account, whatever their job, from a direct chat with Waka (web chat, a Slack DM, Telegram, WhatsApp or iMessage) or an internal Slack channel. Slack guests and people from other companies cannot. After that every member of the team can use it in chats with team access, including Slack channels where team accounts are allowed. Social media accounts belong to the team, and one team never sees or posts with another team's accounts.
 
 ## How to use it
 
-- Connect: as a team admin, ask "connect our Instagram account". Waka sends you a private sign-in link; if you ask in a Slack channel, it comes to your own DM. First check which account your browser is signed in to on that platform, because that is the one that gets connected. Approve access, then tell Waka you are done so it can confirm the account. If an account stops working, ask Waka to reconnect it.
+- Connect: ask "connect our Instagram account". Waka sends you a private sign-in link; if you ask in a Slack channel, it comes to your own DM. First check which account your browser is signed in to on that platform, because that is the one that gets connected. Approve access, then tell Waka you are done so it can confirm the account. The team can use it right away. Waka tells the other admins who connected it, and they can disconnect it with one click. If an account stops working, an admin can ask Waka to reconnect it.
 - See what is connected: "which social media accounts do we have connected?"
 - Read: "how did our LinkedIn posts do this month?" or "show the latest comments on our last Instagram post". Reads run right away.
 - Post: describe the post in plain words, with the text, any images or videos as links, the accounts and the time. Waka shows an approval with the accounts, the text, a link to every image or video, any first comment and platform options, when it goes out with the time zone, and the most AIsa charges to publish it. Approve to run it, or deny.
@@ -39,7 +39,7 @@ A team admin connects each account once, from a direct chat with Waka (web chat,
 - Give a scheduled time with its time zone, or Waka asks for it. The approval shows both, so check that they are what you meant.
 - Publishing costs a small amount per platform, charged by AIsa to your installation once the post goes out. An X post with a link costs more. The approval shows the most it can cost, and drafts are free. Some analytics reads cost a fraction of a cent each and run without approval.
 - Automations can read posts and analytics and send reports, but they cannot post or change anything. Ask for changes in chat. Those that run a [script](event-triggers.md) cannot read them.
-- Only team admins connect or disconnect accounts. The sign-in link goes only to the admin who asked. Disconnecting works only in a direct chat.
+- The sign-in link goes only to the person who asked. Only team admins disconnect or reconnect accounts. They disconnect in a direct chat or with the button in the message about a new account.
 - Changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as, or its default Pinterest board, subreddit or YouTube playlist, affects every later post, so only a team admin can do it, in a direct chat.
 - Waka does not work with social media accounts in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel. Social media accounts are not available in Microsoft Teams.
 - Images and videos must be public links to the file itself. Waka cannot attach a file you send in the chat.
@@ -52,6 +52,6 @@ A team admin connects each account once, from a direct chat with Waka (web chat,
 
 - "Waka posts as soon as I mention it." Nothing goes out until you approve, and Waka publishes immediately only when you asked for that.
 - "I give Waka my social media password." You sign in on the platform through a private link; Waka never sees the password.
-- "Any member can connect an account." Only team admins can; members use the accounts the team has connected.
+- "Only admins can connect an account." Any full member can. Only admins can disconnect it.
 - "A teammate can approve my post." Only the person who asked can approve it.
 - "Disconnecting deletes our posts." It only removes Waka's access. Posts already published stay on the platform.

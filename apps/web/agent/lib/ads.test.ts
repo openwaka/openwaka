@@ -166,7 +166,7 @@ const openapiAuth: (string | undefined)[] = [];
 const profiles: { id: string; name: string; isDefault: boolean; createdAt: string }[] = [];
 const connections = new Map<string, { id: string; platform: string; profileId: string; displayName: string; status: string }>();
 const sessions = new Map<string, Record<string, unknown>>();
-const state = { patch: "ok" as "ok" | "unknown" | "confirm", raceOnCreate: false, profilePosts: 0 };
+const state = { patch: "ok" as "ok" | "unknown" | "confirm", raceOnCreate: false, profilePosts: 0, signIns: 0 };
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake.test");
@@ -216,7 +216,7 @@ const server = createServer(async (req, res) => {
   if (session) return sessions.has(session) ? send(200, sessions.get(session)) : fail(404, "not_found", "No such session.");
   const platform = url.pathname.match(/^\/apis\/v1\/ads\/connect\/([a-z]+)$/)?.[1];
   if (platform) {
-    return send(200, { alreadyConnected: false, authUrl: "https://connect.example.test/s/cs_1", connectSessionId: "cs_1", expiresAt: "2026-12-17T12:00:00Z", connection: null });
+    return send(200, { alreadyConnected: false, authUrl: `https://connect.example.test/s/cs_${++state.signIns}`, connectSessionId: `cs_${state.signIns}`, expiresAt: "2026-12-17T12:00:00Z", connection: null });
   }
   if (route === "GET /apis/v1/ads/accounts") {
     return send(200, { accounts: [{ id: "act_1", name: "Main account", currency: "USD", timezoneName: "America/New_York" }], stale: false });
@@ -630,7 +630,7 @@ test("a 409 confirmation request and an unknown outcome are reported and never r
   state.patch = "ok";
 });
 
-test("scheduled runs and Slack guests cannot change ads, and only admins connect or disconnect from a direct chat", async (t) => {
+test("scheduled runs and Slack guests cannot change ads, members connect their own account from a direct chat, and only admins disconnect", async (t) => {
   const scheduled = makeSession(null, null, "waka-web", { scheduledOccurrenceId: "occ_ads", threadId: "thread", scheduledSegmentId: "seg" });
   const change = { operationId: "createCampaign", connectionId: "adc_A1", body: { name: "Night run", budgetAmount: 10 } };
   const before = seen.length;
@@ -649,21 +649,24 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
   assert.ok("ads_connect" in await dynamicEvaluate(dynamicAds)({ session: admin }));
 
   const member = makeSession(memberUserId, memberMemberId);
-  assert.equal((await run(tools.ads_connect, member, { platform: "meta" }, "call-connect-member")).status, "admin_required");
+  const own = await run(tools.ads_connect, member, { platform: "meta" }, "call-connect-member");
+  assert.deepEqual([own.status, own.signInUrl], ["sign_in_required", "https://connect.example.test/s/cs_1"]);
+  assert.equal((await run(tools.ads_connect, admin, { sessionId: "cs_1" }, "call-poll-foreign")).status, "not_found", "someone else's sign-in");
+  await assert.rejects(() => run(tools.ads_connect, guest, { platform: "meta" }, "call-connect-guest"), /no longer available/);
   const room = await adminRoom(t);
   assert.equal((await run(tools.ads_connect, room, { platform: "meta" }, "call-connect-room")).status, "direct_chat_required");
 
   const link = await run(tools.ads_connect, admin, { platform: "meta" }, "call-connect");
-  assert.deepEqual([link.status, link.signInUrl, link.sessionId], ["sign_in_required", "https://connect.example.test/s/cs_1", "cs_1"]);
+  assert.deepEqual([link.status, link.signInUrl, link.sessionId], ["sign_in_required", "https://connect.example.test/s/cs_2", "cs_2"]);
   const start = sent("GET", /^\/apis\/v1\/ads\/connect\/meta$/).at(-1)!;
   assert.equal(start.query.get("profileId"), teamProfile);
   assert.equal(start.query.has("redirectUrl"), false);
-  sessions.set("cs_1", { id: "cs_1", state: "pending" });
-  assert.equal((await run(tools.ads_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "pending");
-  sessions.set("cs_1", { id: "cs_1", state: "completed", connectionId: "adc_B1" });
-  assert.equal((await run(tools.ads_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "not_found");
-  sessions.set("cs_1", { id: "cs_1", state: "completed", connectionId: "adc_A1" });
-  const done = await run(tools.ads_connect, admin, { sessionId: "cs_1" }, "call-poll");
+  sessions.set("cs_2", { id: "cs_2", state: "pending" });
+  assert.equal((await run(tools.ads_connect, admin, { sessionId: "cs_2" }, "call-poll")).status, "pending");
+  sessions.set("cs_2", { id: "cs_2", state: "completed", connectionId: "adc_B1" });
+  assert.equal((await run(tools.ads_connect, admin, { sessionId: "cs_2" }, "call-poll")).status, "not_found", "another team's account");
+  sessions.set("cs_2", { id: "cs_2", state: "completed", connectionId: "adc_A1" });
+  const done = await run(tools.ads_connect, admin, { sessionId: "cs_2" }, "call-poll");
   assert.deepEqual([done.status, (done.connection as { connectionId: string }).connectionId], ["connected", "adc_A1"]);
 
   const disconnect = tools.ads_disconnect;

@@ -1,8 +1,8 @@
 ---
 id: social-media
 title: Publicações em redes sociais
-summary: Admins da equipe conectam X, Instagram, LinkedIn, TikTok e outras pelo chat; membros veem resultados e criam, agendam ou publicam posts, com aprovação antes de qualquer envio.
-source: 09e47d58bdc5
+summary: Membros conectam X, Instagram, LinkedIn, TikTok e outras pelo chat, veem resultados e criam, agendam ou publicam posts, com aprovação antes de qualquer envio. Admins desconectam contas.
+source: b3506b772437
 ---
 
 ## O que faz
@@ -15,11 +15,11 @@ Nada é enviado sem a sua aprovação. Antes de publicar, agendar, editar, exclu
 
 O AIsa Social só funciona se a sua instalação tiver uma chave da AIsa configurada. Ele não é configurado na página Integrações.
 
-Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka (chat na web, uma DM no Slack, Telegram, WhatsApp ou iMessage) ou em um canal interno do Slack. Depois disso, todos os membros da equipe podem usá-la em chats com acesso à equipe, incluindo canais do Slack onde contas da equipe são permitidas. As contas de redes sociais pertencem à equipe, e uma equipe nunca vê nem publica com as contas de outra.
+Qualquer membro pleno da empresa pode conectar uma conta, seja qual for sua função, em um chat direto com a Waka (chat na web, uma DM no Slack, Telegram, WhatsApp ou iMessage) ou em um canal interno do Slack. Convidados do Slack e pessoas de outras empresas não podem. Depois disso, todos os membros da equipe podem usá-la em chats com acesso à equipe, incluindo canais do Slack onde contas da equipe são permitidas. As contas de redes sociais pertencem à equipe, e uma equipe nunca vê nem publica com as contas de outra.
 
 ## Como usar
 
-- Conectar: como admin da equipe, peça "conecte nossa conta do Instagram". A Waka envia um link de login privado; se você pedir em um canal do Slack, ele chega na sua própria DM. Primeiro confira em qual conta seu navegador está conectado nessa plataforma, porque é ela que será conectada. Autorize o acesso; depois avise a Waka que terminou para ela confirmar a conta. Se uma conta parar de funcionar, peça à Waka para reconectá-la.
+- Conectar: peça "conecte nossa conta do Instagram". A Waka envia um link de login privado; se você pedir em um canal do Slack, ele chega na sua própria DM. Primeiro confira em qual conta seu navegador está conectado nessa plataforma, porque é ela que será conectada. Autorize o acesso; depois avise a Waka que terminou para ela confirmar a conta. A equipe já pode usá-la. A Waka avisa os outros admins quem a conectou, e eles podem desconectá-la com um clique. Se uma conta parar de funcionar, um admin pode pedir à Waka para reconectá-la.
 - Ver o que está conectado: "quais contas de redes sociais temos conectadas?"
 - Ler: "como foram nossos posts no LinkedIn este mês?" ou "mostre os últimos comentários do nosso último post no Instagram". Leituras rodam na hora.
 - Postar: descreva o post em palavras simples, com o texto, imagens ou vídeos como links, as contas e o horário. A Waka mostra uma aprovação com as contas, o texto, um link para cada imagem ou vídeo, o primeiro comentário e as opções da plataforma, se houver, quando ele sai com o fuso horário e o máximo que a AIsa cobra para publicá-lo. Aprove para executar, ou recuse.
@@ -33,7 +33,7 @@ Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka (cha
 - Informe o horário agendado com o fuso horário, senão a Waka pergunta. A aprovação mostra os dois; confira se são o que você queria.
 - Publicar custa um valor pequeno por plataforma, cobrado pela AIsa da sua instalação quando o post sai. Um post no X com link custa mais. A aprovação mostra o máximo que pode custar, e rascunhos são gratuitos. Algumas leituras de métricas custam uma fração de centavo cada e rodam sem aprovação.
 - Automações podem ler posts e métricas e enviar relatórios, mas não podem postar nem mudar nada. As que usam um [script](event-triggers.md) não leem esse conteúdo. Peça as mudanças no chat.
-- Só admins da equipe conectam ou desconectam contas. O link de login vai só para o admin que pediu. Desconectar só funciona em um chat direto.
+- O link de login vai só para quem pediu. Só admins da equipe desconectam ou reconectam contas. Eles desconectam em um chat direto ou pelo botão na mensagem sobre uma conta nova.
 - Mudar a Página do Facebook, a organização do LinkedIn ou o local do Perfil da Empresa no Google com que uma conta conectada publica, ou o board do Pinterest, o subreddit ou a playlist do YouTube padrão dela, afeta todos os posts seguintes; por isso, só um admin da equipe pode fazer isso, em um chat direto.
 - A Waka não trabalha com contas de redes sociais em canais do Slack Connect, nem para membros da sua equipe. Use um chat direto ou um canal interno. As contas de redes sociais não estão disponíveis no Microsoft Teams.
 - Imagens e vídeos precisam ser links públicos para o próprio arquivo. A Waka não consegue anexar um arquivo que você envia no chat.
@@ -46,6 +46,6 @@ Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka (cha
 
 - "A Waka posta assim que eu falo do assunto." Nada sai até você aprovar, e a Waka só publica na hora quando você pediu isso.
 - "Eu passo para a Waka a senha da rede social." Você entra na plataforma por um link privado; a Waka nunca vê a senha.
-- "Qualquer membro pode conectar uma conta." Só admins da equipe podem; os membros usam as contas que a equipe conectou.
+- "Só admins podem conectar uma conta." Qualquer membro pleno pode. Só admins podem desconectá-la.
 - "Um colega pode aprovar meu post." Só quem fez o pedido pode aprovar.
 - "Desconectar apaga nossos posts." Só remove o acesso da Waka. Posts já publicados continuam na plataforma.

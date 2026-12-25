@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-mails da Waka
 summary: Quais e-mails a Waka envia (códigos de acesso, convites, mudanças de equipe e conta, cobrança, automações, contas expiradas), quem recebe cada um e em qual idioma.
-source: 6f5a285d092a
+source: 752304c04882
 ---
 
 ## O que faz
@@ -24,6 +24,7 @@ E-mails para os admins da equipe:
 
 - Quando alguém entra na equipe pelo link de convite.
 - Quando uma conta conectada da equipe expira.
+- Quando alguém conecta uma conta de [anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) para a equipe e a Waka não consegue avisar você por DM no Slack.
 - Cobrança: pagamento recebido (créditos do plano ou uma recarga), falha na renovação, um lembrete cerca de um dia antes do fim do período de carência de uma renovação não paga, uma assinatura encerrada, faturas e lembretes de recarga, alertas de orçamento e de uso, e pedidos de mais créditos feitos por membros.
 
 ## Disponibilidade e pré-requisitos

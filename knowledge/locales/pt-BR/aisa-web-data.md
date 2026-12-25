@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Dados da web em tempo real e chamadas pagas da AIsa
 summary: A Waka busca na web por conta própria e usa chamadas pagas da AIsa para dados em tempo real (empresas, preços, redes sociais, finanças) e para gerar imagens ou vídeos, informando o preço antes.
-source: 458f10bc8c17
+source: df3e083bdd71
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Ao fazer várias consultas, o Waka informa o que encontrou em cada uma e quais r
 
 ## Disponibilidade e pré-requisitos
 
-A AIsa já vem integrada: ninguém precisa conectar uma conta. Ela só funciona se a instalação tiver uma chave da AIsa configurada. Sem ela, a Waka ainda consegue buscar na web e ler um link público que você mandar, mas não consegue usar os serviços de dados e de geração da AIsa. Gerenciar as contas de anúncios e de redes sociais da equipe usa a mesma chave, mas um admin da equipe precisa conectar cada conta antes; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
+A AIsa já vem integrada: ninguém precisa conectar uma conta. Ela só funciona se a instalação tiver uma chave da AIsa configurada. Sem ela, a Waka ainda consegue buscar na web e ler um link público que você mandar, mas não consegue usar os serviços de dados e de geração da AIsa. Gerenciar as contas de anúncios e de redes sociais da equipe usa a mesma chave, mas um membro precisa conectar cada conta antes; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
 
 Encontrar um serviço de dados, ver do que ele precisa e pedir um orçamento é grátis. Rodar uma consulta é pago por chamada. Onde a cobrança está ativada, o custo sai do saldo de créditos compartilhado da equipe.
 

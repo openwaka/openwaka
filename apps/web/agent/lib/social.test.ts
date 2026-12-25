@@ -159,7 +159,7 @@ const profiles: { id: string; name: string; isDefault: boolean; createdAt: strin
 const accounts = new Map<string, Account>();
 const posts = new Map<string, Record<string, unknown>>();
 const sessions = new Map<string, Record<string, unknown>>();
-const state = { create: "ok" as "ok" | "unknown" | "price", profilePosts: 0 };
+const state = { create: "ok" as "ok" | "unknown" | "price", profilePosts: 0, signIns: 0 };
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake.test");
@@ -196,7 +196,7 @@ const server = createServer(async (req, res) => {
   const session = url.pathname.match(/^\/apis\/v1\/social\/connect\/sessions\/([^/]+)$/)?.[1];
   if (session) return sessions.has(session) ? send(200, sessions.get(session)) : fail(404, "not_found", "No such session.");
   if (/^\/apis\/v1\/social\/connect\/[a-z]+$/.test(url.pathname)) {
-    return send(200, { authUrl: "https://connect.example.test/s/cs_1", connectSessionId: "cs_1", expiresAt: "2026-12-17T12:00:00Z" });
+    return send(200, { authUrl: `https://connect.example.test/s/cs_${++state.signIns}`, connectSessionId: `cs_${state.signIns}`, expiresAt: "2026-12-17T12:00:00Z" });
   }
   if (route === "GET /apis/v1/social/posts") return send(200, { data: [...posts.values()].filter((item) => item.profileId === url.searchParams.get("profileId")), nextCursor: null });
   if (route === "POST /apis/v1/social/posts") {
@@ -719,7 +719,7 @@ test("an unknown outcome is never retried, and a price above the approval needs 
   state.create = "ok";
 });
 
-test("scheduled runs and Slack guests cannot change social accounts, and only admins connect, and disconnect from a direct chat", async (t) => {
+test("scheduled runs and Slack guests cannot change social accounts, members connect their own account, and only admins reconnect or disconnect", async (t) => {
   const scheduled = makeSession(null, null, "waka-web", { scheduledOccurrenceId: "occ_social", threadId: "thread", scheduledSegmentId: "seg" });
   const change = { operationId: "createPost", body: { content: "Night post", publishNow: true, platforms: [{ accountId: "acc_X1" }] } };
   const before = seen.length;
@@ -738,21 +738,24 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   assert.ok("social_connect" in await dynamicEvaluate(dynamicSocial)({ session: admin }));
 
   const member = makeSession(memberUserId, memberMemberId);
-  assert.equal((await run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member")).status, "admin_required");
+  assert.equal((await run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member")).status, "sign_in_required");
+  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll-foreign")).status, "not_found", "someone else's sign-in");
+  assert.equal((await run(tools.social_connect, member, { platform: "twitter", reconnectAccountId: "acc_X1" }, "call-reconnect-member")).status, "admin_required");
+  await assert.rejects(() => run(tools.social_connect, guest, { platform: "twitter" }, "call-connect-guest"), /no longer available/);
   const room = await adminRoom(t);
   const dms = captureSlackDms(t);
   const privately = await run(tools.social_connect, room, { platform: "twitter", language: "zh" }, "call-connect-room");
-  assert.deepEqual([privately.status, privately.sessionId, privately.platformName], ["link_sent_privately", "cs_1", "X"]);
+  assert.deepEqual([privately.status, privately.sessionId, privately.platformName], ["link_sent_privately", "cs_2", "X"]);
   assert.doesNotMatch(JSON.stringify(privately), /connect\.example\.test/, "the link never reaches the room");
   assert.equal(dms.length, 1);
   assert.deepEqual(dms[0].slice(0, 2), ["post", "USENDER"]);
-  assert.match(dms[0][2], /\[为团队连接 X\]\(https:\/\/connect\.example\.test\/s\/cs_1\)[^]*当前登录的是哪个 X 账号[^]*每个人都可以用它发帖/);
-  sessions.set("cs_1", { id: "cs_1", state: "pending" });
-  assert.equal((await run(tools.social_connect, room, { sessionId: "cs_1" }, "call-poll-room")).status, "pending");
+  assert.match(dms[0][2], /\[为团队连接 X\]\(https:\/\/connect\.example\.test\/s\/cs_2\)[^]*当前登录的是哪个 X 账号[^]*每个人都可以用它发帖/);
+  sessions.set("cs_2", { id: "cs_2", state: "pending" });
+  assert.equal((await run(tools.social_connect, room, { sessionId: "cs_2" }, "call-poll-room")).status, "pending");
   assert.equal(dms.length, 1, "checking a sign-in sends nothing");
 
   const link = await run(tools.social_connect, admin, { platform: "tiktok" }, "call-connect");
-  assert.deepEqual([link.status, link.signInUrl, link.sessionId, link.platformName], ["sign_in_required", "https://connect.example.test/s/cs_1", "cs_1", "TikTok"]);
+  assert.deepEqual([link.status, link.signInUrl, link.sessionId, link.platformName], ["sign_in_required", "https://connect.example.test/s/cs_3", "cs_3", "TikTok"]);
   assert.match(String(link.hint), /signed in to[^]*everyone on the team/);
   const begin = sent("GET", /^\/apis\/v1\/social\/connect\/tiktok$/).at(-1)!;
   assert.equal(begin.query.get("profileId"), teamProfile);
@@ -761,18 +764,18 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   await run(tools.social_connect, admin, { platform: "twitter", reconnectAccountId: "acc_X1" }, "call-reconnect");
   assert.equal(sent("GET", /^\/apis\/v1\/social\/connect\/twitter$/).at(-1)?.query.get("reconnectAccountId"), "acc_X1");
 
-  sessions.set("cs_1", { id: "cs_1", state: "pending" });
-  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "pending");
-  sessions.set("cs_1", { id: "cs_1", state: "completed", accountId: "acc_B1", profileId: "prf_other_team" });
-  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll")).status, "not_found");
+  sessions.set("cs_3", { id: "cs_3", state: "pending" });
+  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_3" }, "call-poll")).status, "pending");
+  sessions.set("cs_3", { id: "cs_3", state: "completed", accountId: "acc_B1", profileId: "prf_other_team" });
+  assert.equal((await run(tools.social_connect, admin, { sessionId: "cs_3" }, "call-poll")).status, "not_found");
   accounts.set("acc_T1", { id: "acc_T1", platform: "tiktok", displayName: "Acme TikTok", username: "acmetok", profileId: teamProfile, status: "active" });
-  sessions.set("cs_1", { id: "cs_1", state: "completed", accountId: "acc_T1", profileId: teamProfile });
-  const done = await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll");
+  sessions.set("cs_3", { id: "cs_3", state: "completed", accountId: "acc_T1", profileId: teamProfile });
+  const done = await run(tools.social_connect, admin, { sessionId: "cs_3" }, "call-poll");
   assert.deepEqual([done.status, (done.account as { accountId: string }).accountId], ["connected", "acc_T1"]);
   assert.match(String(done.hint), /offer to disconnect/);
-  assert.match(String((await run(tools.social_connect, room, { sessionId: "cs_1" }, "call-done-room")).hint), /in a direct message/);
-  sessions.set("cs_1", { id: "cs_1", state: "failed", error: { code: "denied", isUserFixable: true, message: "The admin declined access." } });
-  assert.deepEqual(await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll"), { ok: false, status: "failed", error: "The admin declined access.", userFixable: true });
+  assert.match(String((await run(tools.social_connect, room, { sessionId: "cs_3" }, "call-done-room")).hint), /in a direct message/);
+  sessions.set("cs_3", { id: "cs_3", state: "failed", error: { code: "denied", isUserFixable: true, message: "The person declined access." } });
+  assert.deepEqual(await run(tools.social_connect, admin, { sessionId: "cs_3" }, "call-poll"), { ok: false, status: "failed", error: "The person declined access.", userFixable: true });
 
   const disconnect = tools.social_disconnect;
   assert.match(await reason(disconnect, member, { accountId: "acc_L1" }, "call-disc-member"), /Only a team admin/);

@@ -8,7 +8,7 @@ OpenWaka reaches outside services in three ways, all managed on the console's **
 | [Custom REST APIs](#custom-rest-apis) | A team HTTPS endpoint with shared credentials | Admins | One tool per allowed HTTP method |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | Tools discovered from the server at turn time |
 
-The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which team admins connect from chat rather than on the Integrations page.
+The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which any full member of the company connects from chat rather than on the Integrations page.
 
 ## Connectors
 
@@ -259,7 +259,7 @@ One deployment key serves every team, so each team gets its own AIsa social prof
 | `ads_search_operations` | Searches the AIsa Ads operations by keyword and shows whether each reads, writes or can spend |
 | `ads_get_operation` | Reads one operation's inputs and rules |
 | `ads_execute` | Runs one operation on one of the team's connections |
-| `ads_connect` | Team admins only: starts the sign-in for an ad platform, or checks one already started |
+| `ads_connect` | Full members of the company, in a direct chat: starts the sign-in for an ad platform, or checks one the same person started |
 | `ads_disconnect` | Team admins only, in a direct chat: disconnects a connection after approval |
 
 The operations come from the public AIsa Ads OpenAPI document (`/info/openapi/aisa-ads.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([ads-catalog.ts](../apps/web/agent/lib/ads-catalog.ts)). Only operations that take a `connectionId` are offered. Account-wide operations are left out, and connecting and disconnecting go through their own tools.
@@ -286,7 +286,22 @@ Each operation declares the scope it needs (`x-aisa-capabilities.required_scope`
 
 ### Connecting and disconnecting
 
-Only team admins connect or disconnect ad accounts, and only in a direct chat (web chat, a Slack DM, Telegram, WhatsApp or iMessage), because the sign-in link is private. In a group chat the tool tells the admin to message Waka directly. `ads_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL, and the agent checks the sign-in session when the admin says they finished; the resulting connection must belong to the team's profile. Disconnecting asks the admin to approve first. Campaigns keep running on the ad platform after a disconnect.
+Any full member of the company connects an ad account, only in a direct chat (web chat, a Slack DM, Telegram, WhatsApp or iMessage), because the sign-in link is private. In a group chat the tool tells the person to message Waka directly. `ads_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL; the resulting connection must belong to the team's profile. The team can use it at once. Only team admins disconnect one: `ads_disconnect` works in a direct chat and asks the admin to approve first. Campaigns keep running on the ad platform after a disconnect.
+
+#### Who may connect and who may manage
+
+One function, `teamAccountAccess` in [team-account-access.ts](../apps/web/agent/lib/team-account-access.ts), decides both for AIsa Ads and AIsa Social. The chat tools, a finished sign-in, and the Disconnect button in Slack and web chat all call it, and a team policy for this belongs there. It reads the database and Slack on every call.
+
+- **Connect:** a current member of the team. When the team has Slack connected, Slack must also confirm that they are a full member of the workspace, by the Slack account they write from or else by their email address. A Slack guest, a deactivated account or someone from another workspace is refused, even with a Waka membership and from web chat. If Slack does not answer, the person is refused with `membership_unverified`. Someone Slack does not know counts by their Waka membership. Team admins pass by their role. The job role people pick for themselves is not read.
+- **Manage:** team admins, by their role at that moment. This covers disconnecting, billing, access, ad account settings, reconnecting a social account and the Page an account posts as.
+
+#### Following a sign-in and telling the admins
+
+AIsa never calls OpenWaka back, and a new account works as soon as the sign-in ends. [team-account-connect.ts](../apps/web/agent/lib/team-account-connect.ts) therefore stores a note for every sign-in it starts in `chat_state_cache` for 24 hours: who started it, from which Slack account, and which accounts the team already had. It looks at the sign-in when the person says they finished, and the [`account-sign-ins`](../apps/web/agent/schedules/account-sign-ins.ts) schedule does so with the [reminder cadence](deploy/env.md#reminder-cadence). Only the person who started a sign-in can check it.
+
+- The permission is checked again when the sign-in ends. If the person has left the team or become a guest, a new account is disconnected at once. If Slack does not answer, the check is repeated for up to an hour, and then the admins are told anyway.
+- Every team admin except the person who connected it gets a message with who connected which account: a card in web chat, and a Slack DM or else an email. Claiming the note makes sure this happens once. Signing in again to an account the team already had says so.
+- The Disconnect button in Slack (`waka_account_disconnect`) and in web chat (`POST /eve/v1/connected-account`) disconnects with one click and no second question. The server reads who clicked and their role again, and that the account is on the team's profile.
 
 The tools exist only when `AISA_API_KEY` is set, for a member's turn or a team scheduled run in a chat with team access; Slack rooms limited to personal accounts do not get them. Scheduled runs get no `ads_connect` or `ads_disconnect`. Results are marked untrusted, and large ones are offloaded to the sandbox (`drafts/ads/`). AIsa's error text is cut to one line and stripped of the key.
 
@@ -310,10 +325,10 @@ When the deployment sets `AISA_API_KEY`, members can work with the team's social
 | `social_search_operations` | Searches the AIsa Social operations by keyword and shows whether each reads or makes a change, and its price |
 | `social_get_operation` | Reads one operation's inputs, price and rules |
 | `social_execute` | Runs one operation for the team's accounts |
-| `social_connect` | Team admins only: starts the sign-in for a social media account, or checks one already started |
+| `social_connect` | Full members of the company: starts the sign-in for a social media account, or checks one the same person started. Reconnecting an existing account: team admins only |
 | `social_disconnect` | Team admins only, in a direct chat: disconnects an account after approval |
 
-The operations come from the public AIsa Social OpenAPI document (`/info/openapi/aisa-social.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([social-catalog.ts](../apps/web/agent/lib/social-catalog.ts)). Only operations that take the team's profile, an account or a post are offered. Operations on the whole AIsa account (profiles, account groups, contacts, queues, webhooks, media uploads, public lookups) and services that are not social accounts are left out, and listing, connecting and disconnecting accounts go through their own tools. Assigning a Google Business Profile location to another profile is left out too, because it adds an account without a sign-in by an admin.
+The operations come from the public AIsa Social OpenAPI document (`/info/openapi/aisa-social.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([social-catalog.ts](../apps/web/agent/lib/social-catalog.ts)). Only operations that take the team's profile, an account or a post are offered. Operations on the whole AIsa account (profiles, account groups, contacts, queues, webhooks, media uploads, public lookups) and services that are not social accounts are left out, and listing, connecting and disconnecting accounts go through their own tools. Assigning a Google Business Profile location to another profile is left out too, because it adds an account without a sign-in.
 
 ### Approvals and prices
 
@@ -333,7 +348,7 @@ Each operation declares the scope it needs (`x-aisa-capabilities.required_scope`
 
 ### Connecting and disconnecting
 
-Only team admins connect or disconnect social media accounts. The sign-in link is private: a direct chat shows it, and a request in an internal Slack room gets it in the admin's own DM, never in the room or the tool result. If that message cannot be confirmed, the tool returns `dm_failed` without the link. The admin is told to check which account the browser is signed in to, since that account is connected and the whole team can post with it. `social_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL (valid for 30 minutes), and the agent checks the sign-in session when the admin says they finished; the new account must belong to the team's profile. An account that needs reconnecting keeps its ID and history (`reconnectAccountId`, which must be the team's). Reddit and Snapchat are not offered yet, and Bluesky and Telegram need credentials instead of a sign-in. Disconnecting works only in a direct chat and asks the admin to approve first. Posts already published stay on the platform.
+Any full member of the company connects a social media account, and only team admins disconnect or reconnect one, with the [same check, notice and Disconnect button](#who-may-connect-and-who-may-manage) as AIsa Ads. The sign-in link is private: a direct chat shows it, and a request in an internal Slack room gets it in the person's own DM, never in the room or the tool result. If that message cannot be confirmed, the tool returns `dm_failed` without the link. The person is told to check which account the browser is signed in to, since that account is connected and the whole team can post with it. `social_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL (valid for 30 minutes); the new account must belong to the team's profile. An account that needs reconnecting keeps its ID and history (`reconnectAccountId`, which must be the team's). Only admins may do that, because it can change the login and the Page behind an account others use. Reddit and Snapchat are not offered yet, and Bluesky and Telegram need credentials instead of a sign-in. `social_disconnect` works only in a direct chat and asks the admin to approve first. Posts already published stay on the platform.
 
 Changing which Facebook Page, LinkedIn profile or organization, or Google Business Profile location a connected account acts as affects every later post by the team, and so does setting its default Pinterest board, subreddit or YouTube playlist. Only a team admin can do either (`PUT` on the account's `facebook-page`, `linkedin-organization`, `gmb-locations`, `pinterest-boards`, `reddit-subreddits` or `youtube-playlists`), in a direct chat and after approving the card. Creating a board or a playlist stays with every member. The role and the chat are checked when the card opens and again before the change runs. Any member can list the choices, which is a read.
 

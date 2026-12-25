@@ -131,6 +131,7 @@ import { slackMentionLookup } from "../lib/team-directory";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
 import { SKILL_RETURN_VIEW } from "../lib/skill-review-cards";
 import { handleSkillAction, submitSkillReturn } from "../lib/skill-review-slack";
+import { DISCONNECT_ACCOUNT_ACTION, handleAccountAction } from "../lib/team-account-cards";
 import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
@@ -1617,6 +1618,10 @@ const routes = slack.routes.map((route) => {
               })
                 .catch(() => console.warn("Slack outside access action failed")));
             }
+            return new Response("ok");
+          }
+          if (action?.action_id === DISCONNECT_ACCOUNT_ACTION) {
+            args.waitUntil(handleAccountAction(payload, connection).catch(() => console.warn("Slack account disconnect failed")));
             return new Response("ok");
           }
           if (action?.action_id?.startsWith("waka_skill_")) {

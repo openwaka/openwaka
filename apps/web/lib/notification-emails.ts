@@ -4,6 +4,7 @@ import { after } from "next/server.js";
 
 import { appBaseURL } from "./auth/origin";
 import { isPlaceholderEmail } from "./auth/placeholder-email";
+import { CONNECTED_ACCOUNT_COPY, type AccountKind } from "./connected-account-copy";
 import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email";
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
@@ -30,6 +31,7 @@ export type Notice =
   | { kind: "task_unread"; task: string; detail: string; path: string }
   | { kind: "connector_expired"; service: string; account: string; team: string }
   | { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
+  | { kind: "account_connected"; accountKind: AccountKind; team: string; member: string; service: string; account: string; again: boolean }
   | { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
 type Accent = Array<string | { accent: string }>;
@@ -148,6 +150,11 @@ function en(notice: Notice): Content {
       paragraphs: [`${notice.member} submitted the skill ${notice.skill} for ${notice.team} on Waka. The team can use it once an admin publishes it.`],
       action: { label: "Review the skill", path: notice.path }, reason: admin(notice.team),
     };
+    case "account_connected": return {
+      subject: `${notice.member} connected a ${notice.service} account`, title: [{ accent: notice.service }, " account connected"],
+      paragraphs: [`${CONNECTED_ACCOUNT_COPY.en.title(notice)}.`, CONNECTED_ACCOUNT_COPY.en.body[notice.accountKind], "If it should not be there, disconnect it with one click in your chat with Waka."],
+      action: { label: "Open Waka", path: "/chat" }, reason: admin(notice.team),
+    };
     case "skill_decided": return {
       subject: `${notice.skill} was ${notice.returnReason === null ? "published" : "returned"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " was published" : " was returned"],
       paragraphs: notice.returnReason === null
@@ -256,6 +263,11 @@ function zh(notice: Notice): Content {
       subject: `${notice.member}提交了技能 ${notice.skill}`, title: [{ accent: notice.skill }, " 等你发布"],
       paragraphs: [`${notice.member}在 Waka 上向「${notice.team}」提交了技能 ${notice.skill}，管理员发布后全团队就能使用。`],
       action: { label: "查看技能", path: notice.path }, reason: admin(notice.team),
+    };
+    case "account_connected": return {
+      subject: `${notice.member}连接了 ${notice.service} 账号`, title: [{ accent: notice.service }, " 账号已连接"],
+      paragraphs: [`${CONNECTED_ACCOUNT_COPY.zh.title(notice)}。`, CONNECTED_ACCOUNT_COPY.zh.body[notice.accountKind], "如果不该连接它，可以在你和 Waka 的聊天里一键断开。"],
+      action: { label: "打开 Waka", path: "/chat" }, reason: admin(notice.team),
     };
     case "skill_decided": return {
       subject: `${notice.skill} ${notice.returnReason === null ? "已发布" : "被退回"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " 已发布" : " 被退回"],
@@ -366,6 +378,11 @@ function pt(notice: Notice): Content {
       paragraphs: [`${notice.member} enviou a habilidade ${notice.skill} para ${notice.team} na Waka. A equipe pode usá-la depois que um administrador publicar.`],
       action: { label: "Revisar a habilidade", path: notice.path }, reason: admin(notice.team),
     };
+    case "account_connected": return {
+      subject: `${notice.member} conectou uma conta do ${notice.service}`, title: ["Conta do ", { accent: notice.service }, " conectada"],
+      paragraphs: [`${CONNECTED_ACCOUNT_COPY["pt-BR"].title(notice)}.`, CONNECTED_ACCOUNT_COPY["pt-BR"].body[notice.accountKind], "Se ela não deveria estar ali, desconecte com um clique na sua conversa com a Waka."],
+      action: { label: "Abrir a Waka", path: "/chat" }, reason: admin(notice.team),
+    };
     case "skill_decided": return {
       subject: `${notice.skill} foi ${notice.returnReason === null ? "publicada" : "devolvida"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " foi publicada" : " foi devolvida"],
       paragraphs: notice.returnReason === null
@@ -474,6 +491,11 @@ function de(notice: Notice): Content {
       subject: `${notice.member} hat den Skill ${notice.skill} eingereicht`, title: [{ accent: notice.skill }, " wartet auf Sie"],
       paragraphs: [`${notice.member} hat den Skill ${notice.skill} für ${notice.team} in Waka eingereicht. Das Team kann ihn nutzen, sobald ein Admin ihn veröffentlicht.`],
       action: { label: "Skill prüfen", path: notice.path }, reason: admin(notice.team),
+    };
+    case "account_connected": return {
+      subject: `${notice.member} hat ein ${notice.service}-Konto verbunden`, title: [{ accent: notice.service }, "-Konto verbunden"],
+      paragraphs: [`${CONNECTED_ACCOUNT_COPY.de.title(notice)}.`, CONNECTED_ACCOUNT_COPY.de.body[notice.accountKind], "Wenn es dort nicht hingehört, trennen Sie es mit einem Klick in Ihrem Chat mit Waka."],
+      action: { label: "Waka öffnen", path: "/chat" }, reason: admin(notice.team),
     };
     case "skill_decided": return {
       subject: `${notice.skill} wurde ${notice.returnReason === null ? "veröffentlicht" : "zurückgegeben"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " wurde veröffentlicht" : " wurde zurückgegeben"],

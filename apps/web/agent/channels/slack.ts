@@ -30,6 +30,7 @@ import { closedChatTurn } from "../lib/slack-channel-manage";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { slackGuestRefusal } from "../lib/slack-refusal";
+import { tellRunCreator } from "../lib/slack-run-notice";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
 import {
@@ -525,10 +526,19 @@ async function scheduledDelivery(ctx: SlackDelivery, segmentId: string) {
   return { recipient: await requireScheduledSlackAudience({ current: auth }, room), internal: teamAudience(room.audience) };
 }
 
-async function postScheduledFailure(ctx: SlackDelivery, segmentId: string, text: string) {
-  if ((await scheduledDelivery(ctx, segmentId)).recipient) return false;
-  await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(text));
-  return true;
+/** Where the channel cannot show the notice, the creator gets it in their DM. */
+async function postScheduledFailure(ctx: SlackDelivery, segmentId: string, { markdown, message }: { markdown: string; message: string }) {
+  try {
+    if (!(await scheduledDelivery(ctx, segmentId)).recipient) {
+      await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(markdown));
+      return true;
+    }
+  } catch {
+    console.warn("Could not deliver scheduled task failure notice", { segmentId });
+  }
+  // Whoever sends a saved result again has no session here and sees what came of it.
+  if (ctx.session.id) await tellRunCreator(segmentId, { ran: true, message });
+  return false;
 }
 
 const noticeThread = (address: string) => "slack:" + address;
@@ -568,7 +578,7 @@ export async function postScheduledSlackResult(ctx: SlackDelivery, segmentId: st
     }, undefined, agentActor(auth, key), retry);
   } catch (error) {
     if (!eventRunId && !goalId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "slack");
-    return failScheduledRun(segmentId, "slack_send_failed", (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown), value);
+    return failScheduledRun(segmentId, "slack_send_failed", (_text, notice) => postScheduledFailure(ctx, segmentId, notice), value);
   }
   await updateThreadNotice(ctx, stopped);
   await finishScheduledRun(segmentId, null, scheduledDeliveryParts(sentId ?? segmentId, value, []));
@@ -605,7 +615,7 @@ async function checkReplyAudience(ctx: ChannelEventContext<SlackEventContext>, t
   return { review: state.wakaExternal, internal: !state.wakaExternal && state.wakaInternal === true };
 }
 
-type SlackDelivery = { channel: SlackEventContext; session: { auth: MemberAuth } };
+type SlackDelivery = { channel: SlackEventContext; session: { auth: MemberAuth; id?: string } };
 
 async function slackReplyMarkdown(ctx: SlackDelivery, value: string, internal: boolean, footer = "") {
   const { orgId, slackTeamId } = ctx.session.auth.current?.attributes ?? {};
@@ -1275,11 +1285,9 @@ const slack = slackChannel({
         } catch (error) {
           const reason = error instanceof Error && /^slack_[a-z_]+$/.test(error.message) ? error.message : "slack_send_failed";
           if (reason === "slack_send_failed") {
-            await failScheduledRun(segmentId, reason, (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown));
-          } else if (reason.startsWith("slack_preview_")) {
-            await finishScheduledRun(segmentId, reason);
-          } else {
-            await withholdScheduledRun(segmentId, reason, data.value);
+            await failScheduledRun(segmentId, reason, (_text, notice) => postScheduledFailure(ctx, segmentId, notice));
+          } else if ((await withholdScheduledRun(segmentId, reason, data.value)).count) {
+            await tellRunCreator(segmentId, { ran: true });
           }
         }
       },
@@ -1300,7 +1308,7 @@ const slack = slackChannel({
               } catch (error) {
                 await discardSlackTurn(ctx, data.turnId).catch(() => undefined);
                 const reason = error instanceof Error && error.message === "slack_external_paused" ? error.message : "slack_preview_failed";
-                await finishScheduledRun(segmentId, reason);
+                if ((await finishScheduledRun(segmentId, reason)).count) await tellRunCreator(segmentId, { ran: true });
               }
             } else if (typeof segmentId !== "string") {
               await reviewSlackReply(ctx, data.turnId);
@@ -1323,8 +1331,8 @@ const slack = slackChannel({
           if (auth && typeof segmentId === "string") {
             await settleChatEventRun(auth.attributes, false);
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
-            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (_text, { markdown, stopped }) => {
-              if (await postScheduledFailure(ctx, segmentId, markdown)) await updateThreadNotice(ctx, stopped);
+            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (_text, notice) => {
+              if (await postScheduledFailure(ctx, segmentId, notice)) await updateThreadNotice(ctx, notice.stopped);
             }, undefined, await threadMuted(ctx) ? undefined : "thread");
             return;
           }

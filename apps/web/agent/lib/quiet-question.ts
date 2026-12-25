@@ -11,8 +11,8 @@ import {
 } from "../../lib/quiet-tasks";
 import { editTrackedReminder } from "../../lib/reminder-analytics";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { escapeSlackTextChunk } from "./approval-ux";
 import { deliverPrivately } from "./skill-review";
-import { slackLabel } from "./slack-attribution";
 import { postMemberDm } from "./slack-dm";
 import { requestSlack } from "./slack-webhook";
 
@@ -47,7 +47,7 @@ const copy = {
   },
 } satisfies Record<Locale, unknown>;
 
-const oneLine = (title: string) => title.trim().replace(/\s+/g, " ");
+export const oneLine = (title: string) => title.trim().replace(/\s+/g, " ");
 
 /** Whether a person put an emoji on one of the last five results. Throws when Slack does not say, because no answer is not a no. */
 async function hasEmoji({ reminder, chat, runs }: QuietTask): Promise<boolean> {
@@ -86,7 +86,7 @@ async function deliverQuestion({ reminder, chat, member, since }: QuietTask, now
     // Somebody Waka knows only from Slack cannot open the task's page.
     const linked = !isSlackPlaceholderEmail(user.email);
     await postMemberDm(to, { text, blocks: [
-      { type: "section", text: linked ? { type: "mrkdwn", text: about(`<${url}|${slackLabel(title)!.replaceAll("&", "&amp;")}>`), verbatim: true } : { type: "plain_text", text, emoji: false } },
+      { type: "section", text: linked ? { type: "mrkdwn", text: about(`<${url}|${escapeSlackTextChunk(title)}>`), verbatim: true } : { type: "plain_text", text, emoji: false } },
       { type: "actions", elements: [button(keep, QUIET_ACTIONS.keep), button(pause, QUIET_ACTIONS.pause)] },
     ] });
     return;

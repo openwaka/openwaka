@@ -20,6 +20,7 @@ import {
 } from "./slack-external-review";
 import { resendResult } from "./resend-result";
 import { dispatchDueReminders } from "./scheduled-run";
+import { recordSlackReplyPart } from "./final-reply";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
 import { closedChatTurn } from "./slack-channel-manage";
@@ -1329,7 +1330,7 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
       mode === "revoked" ? "slack_task_audience_unavailable" : null);
     assert.equal(segment?.status, mode === "auto" ? "done" : "failed");
     assert.equal(f.buttons().length, 0);
-    const saved = mode === "paused" || mode === "revoked";
+    const saved = mode !== "auto";
     assert.equal(refusedResultOf(segment?.parts), saved ? "Team digest" : undefined);
     if (mode === "auto") assert.equal(f.posts.length + f.writes().length, 1);
     else f.privateOnly();
@@ -1344,11 +1345,65 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
     const kept = await db.query.message.findFirst({ where: { id: segment!.id } });
     assert.deepEqual([kept?.error, kept?.finishedAt], [segment?.error, segment?.finishedAt], "the reason and the length of the run stay");
     await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.id, connection.id));
-    await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: true }).where(eq(tables.slackChannelPolicy.id, policy.id));
+    await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: true, newPostsMode: "auto" }).where(eq(tables.slackChannelPolicy.id, policy.id));
     assert.deepEqual(await resend(), { ok: true, status: "delivered" });
     assert.deepEqual((await db.query.message.findFirst({ where: { id: segment!.id } }))?.finishedAt, segment?.finishedAt);
     assert.equal((await resend()).ok, false);
     assert.equal(f.posts.length + f.writes().length, 1);
+  });
+}
+
+for (const [failure, cause] of [
+  ["archived", "<#CROOM> is archived"], ["paused", "an admin paused Waka in channels with people from outside"],
+  ["preview", "I couldn’t send you the draft for <#CROOM> to approve"],
+] as const) {
+  test(`a member's channel task that ran but could not deliver tells them why in their DM (${failure})`, async t => {
+    const f = await fixture(t, "en", failure !== "archived", "CROOM", false, true);
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+    const { channelId, threadTs, teamId } = f.ctx.slack;
+    const chat = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: channelId + ":" + threadTs, threadRootId: f.memberId, chatType: "group" });
+    if (failure !== "archived") await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
+      slackChannelId: channelId, newPostsMode: failure === "preview" ? "preview" : "auto", threadReplyMode: "auto" });
+    const at = new Date(Date.now() - 60_000);
+    const reminder = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: chat.id, title: "Digest",
+      instruction: "Check updates", visibility: "org", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
+      now: new Date(at.getTime() - 60_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
+    const { auth } = jobs[0]!;
+    f.tool.session.auth.current = auth;
+    f.tool.session.auth.initiator = auth;
+    await f.emit("turn.started");
+    const { fetch } = globalThis;
+    const dms: string[] = [];
+    t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
+      if (operation === "conversations.open") return Response.json({ ok: true, channel: { id: "DCREATOR" } });
+      const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+      if (operation === "chat.postMessage" && fields.channel === "DCREATOR") dms.push(fields.text!);
+      return fetch(input, init);
+    });
+    if (failure === "archived") {
+      f.room.archived = true;
+      f.ctx.thread.post = async () => {
+        await globalThis.fetch("https://slack.com/api/chat.postMessage", { method: "POST", body: new URLSearchParams({ channel: channelId }) });
+        recordSlackReplyPart("chat.postMessage", { ok: false, error: "is_archived" });
+        throw new Error("is_archived");
+      };
+    }
+    if (failure === "paused") await db.update(tables.slackConnection).set({ allowExternalChannels: false })
+      .where(eq(tables.slackConnection.organizationId, f.orgId));
+    if (failure === "preview") f.failNext("chat.postMessage");
+    await f.reply("Team digest");
+    await f.settle();
+    const { scheduledSegmentId, scheduledOccurrenceId } = auth.attributes as Record<string, string>;
+    const segment = await db.query.message.findFirst({ where: { id: scheduledSegmentId } });
+    assert.equal(segment?.status, "failed");
+    assert.equal(refusedResultOf(segment.parts), "Team digest");
+    assert.equal(dms.length, 1);
+    const [about, link] = dms[0]!.split("\n\n");
+    assert.equal(about, `“Digest” ran, but I couldn’t post the result because ${cause}. The result is saved. To get the results here from now on, reply “Send Digest here”.`);
+    assert.match(link!, new RegExp(`^<https?://[^|]+/reminders/${reminder.id}\\?tab=runs&run=${scheduledOccurrenceId}&org=${f.orgId}\\|View this run>$`));
   });
 }
 

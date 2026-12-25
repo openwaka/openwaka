@@ -21,6 +21,7 @@ import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
 import { whoReads, SHARED_GOAL_RULES, TEAM_AUDIENCE, webGoalRoom } from "./web-conversation";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
+import { tellRunCreator } from "./slack-run-notice";
 import { quietTasks } from "./quiet-question";
 import { waitingInChat } from "./scheduled-budget";
 import { readTeamsDestination } from "./teams-scheduled";
@@ -272,6 +273,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
         .update(tables.message)
         .set({ status: "failed", error: reason, finishedAt: new Date() })
         .where(and(eq(tables.message.id, turn.segmentId), eq(tables.message.status, "unknown")));
+      if (target.platform === "slack") await tellRunCreator(turn.segmentId, { ran: false });
     } else {
       console.error("Eve could not confirm scheduled dispatch", { occurrenceId });
     }

@@ -63,10 +63,12 @@ function SlackSkillPopover({ openUrl, text, title, trigger, onOpenSlack }: {
   const { t } = useLocale();
   const { copy } = useCopy();
   const [open, setOpen] = React.useState(false);
+  const [copyFailed, setCopyFailed] = React.useState(false);
   async function copyAndOpen() {
     // Copy first: the browser refuses once the new tab has the focus.
     if (!(await copy(text, "slack"))) {
       toast.error(t("chatCopyFailed"));
+      setCopyFailed(true);
       return;
     }
     onOpenSlack();
@@ -86,6 +88,11 @@ function SlackSkillPopover({ openUrl, text, title, trigger, onOpenSlack }: {
               <Copy className="size-3.5" aria-hidden />
               {t("skillsCopyOpenSlack")}
             </Button>
+            {copyFailed ? (
+              <a href={openUrl} target="_blank" rel="noopener noreferrer" onClick={onOpenSlack} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {t("goalsOpenSlack")}
+              </a>
+            ) : null}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

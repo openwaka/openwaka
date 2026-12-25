@@ -21,7 +21,7 @@ import { CONSOLE_HOME, loginHref, sanitizeNextPath, SLACK_INSTALL_PATH } from "@
 import type { ChatAppId } from "@/lib/chat-apps";
 import { markFirstVisit } from "@/lib/first-visit";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { rememberSetupDestination } from "@/lib/setup-destination";
+import { rememberSetupDestination, takeSetupDestination } from "@/lib/setup-destination";
 import type { StarterReward } from "@/lib/starter-rewards";
 import { browserTimeZone } from "@/lib/time-zone";
 
@@ -114,6 +114,8 @@ export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boo
     const setup = slack ? "/setup" : `/setup?app=${app}`;
     const direct = installSlack || next?.startsWith("/setup?") ? next : null;
     if (next && !direct && next !== "/setup") rememberSetupDestination(next);
+    // Forget a page kept for an earlier team, possibly by someone else in this tab.
+    else takeSetupDestination();
     router.push(direct ?? setup);
     router.refresh();
   }

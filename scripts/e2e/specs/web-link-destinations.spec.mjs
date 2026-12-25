@@ -95,7 +95,7 @@ test("link destinations: a chat sign-in link offers the right account, or says t
 
   const member = await t.page(omar, { viewport: DESKTOP });
   await member.goto(await connectPath(t, team, omar, connections.Invoices));
-  await member.getByText("Only a team admin can connect Gmail for the team.").waitFor();
+  await member.getByText("Ask an admin to connect or reconnect Gmail in Waka.").waitFor();
   t.assert.equal(await link(member, "Sign in as an admin").count(), 0);
   t.assert.equal(await button(member, "Sign in with another account").count(), 0);
   await shots(t, member, "connect-ask-admin", "The person the link is for is no admin. No sign-in would help, so the page says whom to ask.");

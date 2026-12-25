@@ -258,7 +258,7 @@ test("goals: from the first sentence to the result", async (t) => {
 
     // A file dropped on the question is shown there. One that cannot be sent holds the goal back until it is removed.
     const files = main.getByRole("list", { name: "Attached files" });
-    for (const file of [["big.pdf", 26 * 1024 * 1024], ["cafés.pdf", 2_000]]) {
+    for (const file of [["big.pdf", 101 * 1024 * 1024], ["cafés.pdf", 2_000]]) {
       const dataTransfer = await page.evaluateHandle(([name, size]) => {
         const data = new DataTransfer();
         data.items.add(new File([new Uint8Array(size)], name, { type: "application/pdf" }));
@@ -266,7 +266,7 @@ test("goals: from the first sentence to the result", async (t) => {
       }, file);
       await ask.dispatchEvent("drop", { dataTransfer });
     }
-    await files.getByText("Over 25 MB, can’t be sent").waitFor();
+    await files.getByText("Over 100 MB, can’t be sent").waitFor();
     await files.locator("[data-status=ready]").filter({ hasText: "cafés.pdf" }).waitFor();
     t.assert.equal(await create.isDisabled(), true);
     await t.screenshot(page, "new-goal-files", { caption: "Files for a new goal are shown, also one that is too large." });

@@ -12,6 +12,9 @@ const LEGACY_CHAT_UPLOAD_PARTS_DIR = "chat-upload-parts/";
 const CHAT_UPLOAD_MAX_OPEN_UPLOADS = CHAT_UPLOAD_MAX_FILES;
 /** Incomplete multi-part uploads older than 30 minutes are swept automatically. */
 const CHAT_UPLOAD_PART_TTL_MS = 30 * 60 * 1000;
+/** Parts read at once when the last one assembles the file. */
+const CHAT_UPLOAD_PART_READS = 4;
+const TOO_LARGE = `The file is larger than ${CHAT_UPLOAD_MAX_BYTES / 1024 / 1024} MB.`;
 const LOCK_WAIT_BUDGET_MS = 12_000;
 const LOCK_BACKOFF_BASE_MS = [25, 50, 75, 100, 125, 150, 200] as const;
 const LOCK_JITTER_MS = 40;
@@ -89,14 +92,12 @@ export function parseChatUploadUrl(url: string): { orgId: string; hash: string; 
   }
 }
 
-function memberFiles(orgId: string, userId: string) {
-  // An attachment may be as large as one a chat app delivers, even where the workspace's own file limit is lower;
-  // the scope and team storage quotas still apply.
-  const limits = readFileLimits();
+function memberFiles(orgId: string, userId: string, maxBytes: number) {
+  // An attachment may be larger than the workspace's own file limit; the scope and team storage quotas still apply.
   return new ObjectFileSystem({
     blobs: workspaceBlobStore(),
     scope: { kind: "user", organizationId: orgId, userId },
-    limits: { ...limits, maxBytes: Math.max(limits.maxBytes, CHAT_UPLOAD_MAX_BYTES) },
+    limits: { ...readFileLimits(), maxBytes },
   });
 }
 
@@ -291,32 +292,30 @@ export async function receiveChatUploadPart(input: {
   }
   return withChatUploadLock(orgId, async () => {
     const earlier = Array.from({ length: parts - 1 }, (_, index) => partKey(orgId, userId, uploadId, index));
-    const chunks: Uint8Array[] = [];
+    const size = earlier.length * CHAT_UPLOAD_PART_BYTES + bytes.byteLength;
+    let data: Buffer;
     try {
-      for (const key of earlier) {
-        let found;
-        try {
-          found = await objects.get(key, undefined, undefined, CHAT_UPLOAD_PART_BYTES);
-        } catch (error) {
-          if (error instanceof ObjectTooLargeError) {
-            throw new ChatUploadError("too_large", "The file is larger than 25 MB.");
+      if (size > CHAT_UPLOAD_MAX_BYTES) throw new ChatUploadError("too_large", TOO_LARGE);
+      // Each part is copied to its place as it arrives, so the file is held in memory once.
+      data = Buffer.allocUnsafe(size);
+      for (let start = 0; start < earlier.length; start += CHAT_UPLOAD_PART_READS) {
+        await Promise.all(earlier.slice(start, start + CHAT_UPLOAD_PART_READS).map(async (key, index) => {
+          const found = await objects.get(key, undefined, undefined, CHAT_UPLOAD_PART_BYTES).catch((error: unknown) => {
+            throw error instanceof ObjectTooLargeError ? new ChatUploadError("too_large", TOO_LARGE) : error;
+          });
+          if (!found) throw new ChatUploadError("missing_parts", "Some parts of the upload are missing. Attach the file again.");
+          if (found.bytes.byteLength !== CHAT_UPLOAD_PART_BYTES) {
+            throw new ChatUploadError("invalid_input", "The upload part has the wrong size.");
           }
-          throw error;
-        }
-        if (!found) throw new ChatUploadError("missing_parts", "Some parts of the upload are missing. Attach the file again.");
-        if (found.bytes.byteLength !== CHAT_UPLOAD_PART_BYTES) {
-          throw new ChatUploadError("invalid_input", "The upload part has the wrong size.");
-        }
-        chunks.push(found.bytes);
+          data.set(found.bytes, (start + index) * CHAT_UPLOAD_PART_BYTES);
+        }));
       }
+      data.set(bytes, size - bytes.byteLength);
     } finally {
       if (earlier.length > 0) {
         await objects.deleteMany(earlier);
       }
     }
-    chunks.push(bytes);
-    const data = Buffer.concat(chunks);
-    if (data.byteLength > CHAT_UPLOAD_MAX_BYTES) throw new ChatUploadError("too_large", "The file is larger than 25 MB.");
     const hash = createHash("sha256").update(data).digest("hex").slice(0, 24);
     const folder = fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + inboxPath(hash, "").slice(1);
     // ObjectFileSystem also checks for a directory marker (key + "/") before creating the file.
@@ -333,7 +332,7 @@ export async function receiveChatUploadPart(input: {
       nowMs,
     });
     const mediaType = uploadMediaType(data, input.type);
-    const fs = memberFiles(orgId, userId);
+    const fs = memberFiles(orgId, userId, CHAT_UPLOAD_MAX_BYTES);
     try {
       await fs.mkdir(posix.dirname(path), { recursive: true });
       const result = await fs.putBytes(path, data, { expected: { id: null, sha256: null }, contentType: mediaType });
@@ -344,7 +343,7 @@ export async function receiveChatUploadPart(input: {
         }
       }
     } catch (error) {
-      if (error instanceof Error && error.message === "file_too_large") throw new ChatUploadError("too_large", "The file is larger than 25 MB.");
+      if (error instanceof Error && error.message === "file_too_large") throw new ChatUploadError("too_large", TOO_LARGE);
       if (error instanceof Error && (error.message === "path_limit_exceeded" || /quota_exceeded$/.test(error.message))) {
         throw new ChatUploadError("quota_exceeded", "Your files are using all of the storage available. Delete some files and try again.");
       }
@@ -368,12 +367,28 @@ export function uploadMediaType(bytes: Uint8Array, declared?: string) {
   return sniffed;
 }
 
-/** A file the member attached, read back from their own workspace inbox, or null when it is gone or was replaced. */
-export async function readChatUpload(orgId: string, userId: string, hash: string, filename: string) {
+/** Where an attached file is stored, or null for a hash or filename no upload has. */
+export function chatUploadKey(orgId: string, userId: string, hash: string, filename: string) {
+  if (!HASH.test(hash) || filename !== cleanUploadName(filename)) return null;
+  return fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + inboxPath(hash, filename).slice(1);
+}
+
+/** The saved copy of an attached file without its bytes, or null. Does not tell whether it was edited since. */
+export async function headChatUpload(orgId: string, userId: string, hash: string, filename: string) {
+  const key = chatUploadKey(orgId, userId, hash, filename);
+  const meta = key && await workspaceBlobStore().objects().head(key);
+  return meta ? { path: inboxPath(hash, filename), size: meta.size, mediaType: meta.contentType } : null;
+}
+
+/**
+ * A file the member attached, read back from their own workspace inbox, or null when it is gone, was replaced or is
+ * larger than `maxBytes`.
+ */
+export async function readChatUpload(orgId: string, userId: string, hash: string, filename: string, maxBytes = CHAT_UPLOAD_MAX_BYTES) {
   if (!HASH.test(hash) || filename !== cleanUploadName(filename)) return null;
   const path = inboxPath(hash, filename);
   try {
-    const file = await memberFiles(orgId, userId).readFileDigest(path);
+    const file = await memberFiles(orgId, userId, maxBytes).readFileDigest(path);
     if (!file.sha256.startsWith(hash)) return null;
     return { bytes: file.bytes, mediaType: file.contentType || sniffContentType(file.bytes), path };
   } catch (error) {

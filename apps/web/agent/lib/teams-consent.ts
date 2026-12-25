@@ -7,7 +7,7 @@ import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { chatFileKey, shareChatFile } from "../../lib/api/chat-file";
 import { cleanUploadName } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { TEAMS_FILES_MAX_BYTES } from "../../lib/chat-upload-limits";
 import { logEvent } from "../../lib/event-log";
 import { memberLocale } from "./connector-sign-in";
 import { teamsEnabled } from "../../lib/teams-config";
@@ -61,7 +61,7 @@ export async function requestTeamsConsent(input: {
   }
   const id = owner.safeParse(attrs).data;
   if (!id || id.orgId !== orgId || id.userId !== userId || attrs.scheduledOccurrenceId || attrs.scheduledSegmentId ||
-      !file.data.length || file.data.length > CHAT_UPLOAD_MAX_BYTES) throw new Error("Teams file consent unavailable");
+      !file.data.length || file.data.length > TEAMS_FILES_MAX_BYTES) throw new Error("Teams file consent unavailable");
   const link = await current(id);
   if (!link) throw new Error("Teams file consent unavailable");
 

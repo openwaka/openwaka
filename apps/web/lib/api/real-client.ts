@@ -108,9 +108,13 @@ export function dismissActivityRun(orgId: string, runId: string, dismissed: bool
 
 export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }
   /** Everyone who may open the conversation, besides the owner. */
-  | { action: "people"; memberIds: string[] };
+  | { action: "people"; memberIds: string[] }
+  /** Offer the goal to one of them. Null ends the offer. */
+  | { action: "offer"; memberId: string | null }
+  /** The offered person takes over, with a new cap if no credits are left. */
+  | { action: "accept"; capCredits?: number };
 
-/** Pause, resume, stop, change the credit cap or decide who sees the goal. */
+/** Pause, resume, stop, change the credit cap, decide who sees the goal or hand it over. */
 export function changeOrgGoal(orgId: string, goalId: string, change: OrgGoalChange) {
   return sendJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`, "PATCH", change);
 }

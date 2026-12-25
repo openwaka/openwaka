@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { fetchMeContext, type MeOrganization } from "@/lib/api/real-client";
+import { authClient } from "@/lib/auth/client";
 
 export type MeOrgState =
   | { state: "loading" }
@@ -27,6 +28,17 @@ function asOrganizations(value: unknown): MeOrganization[] {
   });
 }
 
+/** A link sent by email or to a chat app names its team, because whoever opens it may have another team open. */
+async function openLinkedTeam() {
+  const url = new URL(window.location.href), organizationId = url.searchParams.get("org");
+  if (!organizationId) return;
+  const result = await authClient.organization.setActive({ organizationId }).catch(() => null);
+  // Sign-in and a retry come back to this address. Someone who is not in that team stays in theirs, where the page cannot be found.
+  if (!result || result.error?.status === 401) return;
+  url.searchParams.delete("org");
+  window.history.replaceState(window.history.state, "", url);
+}
+
 /**
  * Resolve the current team from the server session. Reload when refreshKey changes after a team switch or
  * creation.
@@ -41,6 +53,7 @@ export function useMeOrg(enabled: boolean, refreshKey = ""): MeOrgState {
     const setResult = (result: MeOrgState) => setAnswer({ key: refreshKey, result });
     (async () => {
       try {
+        await openLinkedTeam();
         const res = await fetchMeContext();
         if (cancelled) return;
         if (res.status === 401) setResult({ state: "unavailable", reason: "not signed in" });

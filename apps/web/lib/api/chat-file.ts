@@ -1,4 +1,4 @@
-import { db, fileScopePrefix, sha256Hex, tables } from "@waka/db";
+import { db, fileScopePrefix, mayTakeOver, sha256Hex, tables } from "@waka/db";
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
@@ -45,7 +45,7 @@ export async function copyToConversation(orgId: string, userId: string, chatId: 
   if (status !== "copied") throw new Error("The file is " + status);
 }
 
-/** Team visibility never grants file access. The owner keeps access after removing the last person. */
+/** Team visibility never grants file access. The owner keeps access after removing the last person. An admin gets it with the right to take the goal over. */
 async function conversationReader(orgId: string, userId: string, chatId: string) {
   const { chat, chatParticipant: grant, member, reminder } = tables;
   const [reader] = await db.select({ threadId: chat.channelId, ownerId: reminder.createdByUserId, since: grant.createdAt }).from(chat)
@@ -53,7 +53,7 @@ async function conversationReader(orgId: string, userId: string, chatId: string)
     .innerJoin(member, and(eq(member.organizationId, orgId), eq(member.userId, userId)))
     .leftJoin(grant, and(eq(grant.chatId, chat.id), eq(grant.memberId, member.id)))
     .where(and(eq(chat.organizationId, orgId), eq(chat.platform, "web"), eq(chat.id, chatId),
-      or(and(eq(chat.threadRootId, member.id), eq(reminder.createdByUserId, userId)), isNotNull(grant.memberId))));
+      or(and(eq(chat.threadRootId, member.id), eq(reminder.createdByUserId, userId)), isNotNull(grant.memberId), mayTakeOver({ organizationId: orgId, userId }))));
   return reader;
 }
 

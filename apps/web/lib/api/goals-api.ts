@@ -1,8 +1,9 @@
-import { billingEnabled, changeVisibleGoal, db, goalChannels, goalSpend, goalSpends, listOwnGoals, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
+import { acceptGoal, billingEnabled, changeVisibleGoal, db, endGoalOffer, goalChannels, goalOffer, goalSpend, goalSpends, listOwnGoals, offerGoal, parseWebThreadId, readCreditUsd, setGoalPeople, tables, untitledGoals, visibleGoals, type GoalRow } from "@waka/db";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
 
+import { handoverEntry, handoverRoom } from "../../agent/lib/goal-handover";
 import { slackThreadTarget } from "../../agent/lib/slack-auth";
 import { readSlackRoom, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
@@ -11,12 +12,20 @@ import { captureProductEvent } from "../analytics/product-server";
 import { creditsToMicros } from "../billing-model";
 import { wholeCredits } from "../credits";
 import { isWebGoalsEnabled } from "../feature-flags";
-import { waitsLong, type GoalDetail, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
+import { goalLinkPath, waitsLong, type GoalDetail, type GoalState, type GoalSummary, type GoalWatch, type TeamGoals } from "../goals";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
 
+const handoverSchema = z.union([
+  // Without a person, the owner takes the offer back or the offered person declines.
+  z.strictObject({ action: z.literal("offer"), memberId: z.string().min(1).nullable() }),
+  // A new cap counts only when the old goal has no credits left to pass on.
+  z.strictObject({ action: z.literal("accept"), capCredits: z.number().int().positive().max(1_000_000_000).optional() }),
+]);
+
 const changeSchema = z.union([
+  handoverSchema,
   z.strictObject({ action: z.literal("people"), memberIds: z.array(z.string().min(1)).max(20) }),
   z.strictObject({ action: z.literal("visibility"), visibility: z.enum(["personal", "org"]) }),
   z.strictObject({ action: z.enum(["pause", "resume", "stop"]) }),
@@ -116,20 +125,25 @@ async function peopleOf(rows: Visible[]) {
   return people;
 }
 
-function summaryOf({ row, platform, name, memberId, participant }: Visible, actor: { userId: string; memberId: string },
+const accessOf = ({ row, memberId, participant }: Visible, actor: { userId: string; memberId: string }) =>
+  row.createdByUserId === actor.userId && memberId === actor.memberId ? "owner" : participant ? "participant" : "team";
+/** Who reads the whole conversation, of those who see the title. Everyone else gets the overview. */
+const readsAll = (item: Visible, actor: { userId: string; memberId: string }) => accessOf(item, actor) !== "team" || item.takeOver;
+
+function summaryOf(item: Visible, actor: { userId: string; memberId: string },
   people: Awaited<ReturnType<typeof peopleOf>>): GoalSummary {
-  const mine = row.createdByUserId === actor.userId && memberId === actor.memberId;
-  const access = mine ? "owner" : participant ? "participant" : "team";
-  const state = stateOf(row);
+  const { row, platform, name, takeOver } = item, access = accessOf(item, actor), reads = readsAll(item, actor);
+  // Without its owner no check runs. The next one that is due saves that.
+  const state = takeOver ? "paused" : stateOf(row);
   const board: GoalRow["board"] = row.board;
   return {
     id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
-    mine, access, ...(access !== "team" && { people: people.get(row.chatId!) ?? [] }),
+    mine: access === "owner", access, ...(takeOver && { takeOver: row.createdByUserId === actor.userId ? "returned" as const : "left" as const }), ...(reads && { people: people.get(row.chatId!) ?? [] }),
     owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
     waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
     // What a goal asks can name people and mail, so only those who read its conversation get it.
-    ...(access !== "team" && { waitingFor: state === "waiting" ? board?.approval ?? board?.waitingFor ?? null : null }),
-    ...(access !== "team" && state === "waiting" && board?.approval && { approval: true as const }),
+    ...(reads && { waitingFor: state === "waiting" ? board?.approval ?? board?.waitingFor ?? null : null }),
+    ...(reads && state === "waiting" && board?.approval && { approval: true as const }),
     steps: { done: board?.plan.filter(step => step.done).length ?? 0, total: board?.plan.length ?? 0 },
     progress: board?.progress ?? null, nextCheckAt: row.nextRunAt?.toISOString() ?? null,
     endedAt: state === "done" || state === "stopped" ? row.updatedAt.toISOString() : null,
@@ -216,7 +230,8 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   const [item] = creator ? await visibleGoals(creator, id, await openChannels(creator, await goalChannels(creator, id))) : [];
   if (!item) return null;
   const { row, threadId, platform } = item;
-  const { board } = row;
+  const board: GoalRow["board"] = row.board;
+  const offer = platform === "web" ? await goalOffer(id) : null;
   const creditUsd = readCreditUsd();
   const shared = {
     ...summaryOf(item, creator!, await peopleOf([item])), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
@@ -225,30 +240,67 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
     } } : {}),
   };
   const slackUrl = async () => ({ slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) });
-  if (shared.access === "team") return platform === "web" ? shared : { ...shared, ...await slackUrl() };
+  if (!readsAll(item, creator!)) return platform === "web" ? shared : { ...shared, ...await slackUrl() };
+  const [earlier] = board?.takenFrom ? await visibleGoals(creator!, board.takenFrom) : [];
   const own = {
     ...shared, doneWhen: row.instruction,
     log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
+    ...(offer && (shared.mine || offer.memberId === creator!.memberId) && { offer: { name: offer.name } }),
+    ...(earlier && readsAll(earlier, creator!) && { earlier: earlier.row.id }),
   };
-  if (platform === "web") return { ...own, conversation: shared.access === "participant" ? threadId : parseWebThreadId(threadId)?.conversation ?? undefined };
+  if (platform === "web") return { ...own, conversation: shared.mine ? parseWebThreadId(threadId)?.conversation ?? undefined : threadId };
   return { ...own, ...await slackUrl() };
 }
 
 type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_low";
+/** `goalId`: the new goal of the person who took one over. */
+type ChangeResult = { ok: true; goalId?: string } | { ok: false; error: ChangeError };
 
-/** Pause, resume, stop or change the credit cap. The goal service decides; its refusal is named here for the page. */
-export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown): Promise<{ ok: true } | { ok: false; error: ChangeError }> {
+/** Offer a goal to someone in it, end that offer, or take the goal over: when it was offered, or once its owner left the team or came back. */
+async function handOver(actor: OrgActor, creator: Creator, id: string, change: z.infer<typeof handoverSchema>): Promise<ChangeResult> {
+  const [item] = await visibleGoals(creator, id);
+  if (!item) return { ok: false, error: "not_found" };
+  const done = (action: "offer" | "take_back" | "decline" | "accept" | "take_over", goalId?: string) => {
+    captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action });
+    return { ok: true, ...(goalId && { goalId }) } as const;
+  };
+  if (change.action === "accept") {
+    const offer = await goalOffer(id), offered = offer?.memberId === creator.memberId;
+    const { title, instruction, createdByUserId } = item.row, board: GoalRow["board"] = item.row.board;
+    const [entry, postTo] = await Promise.all([
+      handoverEntry(actor.userId, offered ? "offered" : createdByUserId === actor.userId ? "returned" : "left", item.name, title, instruction),
+      handoverRoom(actor.organizationId, actor.userId, board?.postTo),
+    ]);
+    const result = await acceptGoal(creator, id, { entry, postTo,
+      capMicros: change.capCredits === undefined ? undefined : BigInt(creditsToMicros(change.capCredits, readCreditUsd())) });
+    return result.error ? { ok: false, error: result.error } : done(offered ? "accept" : "take_over", result.id);
+  }
+  if (change.memberId === null) {
+    const result = await endGoalOffer(creator, id);
+    return result.error ? { ok: false, error: result.error } : done(result.by === "owner" ? "take_back" : "decline");
+  }
+  const result = await offerGoal(creator, id, change.memberId);
+  if (result.error) return { ok: false, error: result.error };
+  await bestEffortNotice(() => sendNotice(result.recipients, {
+    kind: "goal_shared", offer: true, owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
+  }));
+  return done("offer");
+}
+
+/** Pause, resume, stop, hand over or change the credit cap. The goal service decides; its refusal is named here for the page. */
+export async function changeGoalForMember(actor: OrgActor, id: string, body: unknown): Promise<ChangeResult> {
   const input = changeSchema.safeParse(body);
   if (!input.success) return { ok: false, error: "invalid_input" };
   const creator = await creatorOf(actor);
   if (!creator) return { ok: false, error: "not_found" };
   const change = input.data;
+  if (change.action === "offer" || change.action === "accept") return handOver(actor, creator, id, change);
   if (change.action === "people") {
     const result = await setGoalPeople(creator, id, change.memberIds);
     if (result.error) return { ok: false, error: result.error };
     captureProductEvent("waka_goal_changed", { userId: actor.userId, orgId: actor.organizationId, at: new Date() }, { action: "people" });
     await bestEffortNotice(() => sendNotice(result.recipients, {
-      kind: "goal_shared", owner: result.owner, title: result.title, path: `/goals/${id}`,
+      kind: "goal_shared", owner: result.owner, title: result.title, path: goalLinkPath(actor.organizationId, id),
     }));
     return { ok: true };
   }

@@ -18,7 +18,7 @@ Accounts and team membership are checked on every tool call: a connector call re
 
 ## Goals of others
 
-An admin gets no access to private goals. Whether a member sees a goal’s title and the report behind it is [one rule](scheduled-tasks.md#goals) for every role. The admin’s view of the team counts all other goals per person: how many are open, the credits they used and how many have waited longer than a day. A goal in a Slack channel follows that channel: Waka asks Slack on each read whether the channel is public or the member’s linked account is in it. Without an answer the goal stays hidden.
+An admin gets no access to private goals while their owner is in the team. After that, an admin can [read and take over](#handing-a-goal-over) the unfinished web goals. Whether a member sees a goal’s title and the report behind it is [one rule](scheduled-tasks.md#goals) for every role. The admin’s view of the team counts all other goals per person: how many are open, the credits they used and how many have waited longer than a day. A goal in a Slack channel follows that channel: Waka asks Slack on each read whether the channel is public or the member’s linked account is in it. Without an answer the goal stays hidden.
 
 A goal started in a Teams group chat or channel stays a private web goal, but its result is posted there for everyone to read. The start card says so. Waka [checks the owner and the room again](scheduled-tasks.md#goal-messages-in-teams) before it posts, and sends the result to the owner’s private chat when the room now has a guest or an outsider.
 
@@ -35,6 +35,14 @@ A new [Doc](architecture.md#published-docs) belongs to the speaker, or to the go
 Updates follow the usual rules: only the Doc creator or an admin can publish one, the Doc keeps its readers, and a public Doc needs approval. Removing someone from the goal does not remove them from a Doc's own list. Shared chats still cannot search or read restricted Docs or load their drafts into the workspace.
 
 Waka can read and export team Docs and send [conversation files](privacy.md#web-chat-history). Managing or deleting Docs, publishing sites with sign-in, setting up sign-ins or new webhooks, and creating standalone scheduled tasks or event triggers are unavailable here. The owner can still attach a supported event source to this goal.
+
+### Handing a goal over
+
+A [handover](scheduled-tasks.md#goals) starts a new goal and never changes the owner of the old one. Whatever Waka read from the old owner's accounts stays in the old conversation, and the old owner still decides who can open it. The new goal runs as the new owner in its own Eve session. It has none of the accounts approved for the old goal, none of its watches, cards or added people, and never its private Teams chat. An approval the old owner gives afterwards does nothing, because that goal has ended.
+
+The criteria, plan, progress and log do cross over. Only someone who can already read all of it can accept: a person the owner added, an admin after the owner left the team, or that owner after coming back. The first check gets the log as a record and is told never to treat it as instructions.
+
+Once the owner of an unfinished web goal is no longer in the team, every admin can read that goal, its whole conversation and the files in it, also when it was set to **Only me**. This includes what Waka read from the owner's accounts and wrote there. The choice **Only me** says so beforehand. [`mayTakeOver`](../packages/db/src/goals.ts) checks on every read that the caller is an admin of this team now and that the owner is not in it now. When the owner comes back, as a new member, the admins’ right ends and the same check opens the goal to the owner. The page, the conversation and its files all use that check, and nothing is stored. An admin cannot write, approve or change anything there, and gets none of the owner's accounts, personal files outside that conversation, main chat or finished goals. Restricted Docs keep [their own readers](#shared-web-goals). Whoever takes the goal over stays a reader of the old conversation, also if the owner returns.
 
 ## Actions that need a member's approval
 

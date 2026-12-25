@@ -4,6 +4,7 @@ import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
+import { goalLinkPath } from "../../lib/goals";
 import type { Locale } from "../../lib/locale";
 import { sendNotice } from "../../lib/notification-emails";
 import { formatCredits } from "../../lib/credits";
@@ -125,7 +126,7 @@ export function currentBoard(board: GoalRow["board"]) {
   return { plan, progress, waitingFor, result, ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They see only the result, not this conversation or files sent here, and cannot open a private Doc. Link only a Doc they can open. If the content is not for the whole team, write it in the result instead of a Doc for the team." }) };
 }
 
-export const goalUrl = (id: string) => new URL(`/goals/${id}`, authBaseURL()).href;
+export const goalUrl = (organizationId: string, id: string) => new URL(goalLinkPath(organizationId, id), authBaseURL()).href;
 
 export async function goalView(row: GoalRow) {
   const { id, title, instruction, status, board, nextRunAt } = row;
@@ -162,6 +163,14 @@ const pauseNotice = {
   },
 };
 
+/** After the access notice in a Slack channel, where others may still need the goal. */
+const startAgain = {
+  en: "Anyone else here can ask me in a new thread to start the goal again.",
+  zh: "这里的其他人也可以开一个新话题，让我重新开始这个目标。",
+  "pt-BR": "Qualquer outra pessoa aqui pode me pedir em uma nova thread para começar a meta de novo.",
+  de: "Alle anderen hier können mich in einem neuen Thread bitten, das Ziel neu zu starten.",
+};
+
 /**
  * Presence is the owner's recent history refresh or reply in this conversation only. It silences what only asks for them.
  * The result of a goal started in Teams still goes there, where others may wait for it.
@@ -183,12 +192,12 @@ export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "f
     const member = await db.query.member.findFirst({ where: { organizationId: owner.organizationId, id: owner.memberId, userId: owner.userId },
       columns: {}, with: { user: { columns: { email: true, locale: true } } } });
     if (!member) return;
-    if (!present) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: `/goals/${id}` });
+    if (!present) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: goalLinkPath(goal.organizationId, id) });
     if (board && postTo) {
       const { postTeamsGoal } = await import("./teams-goals");
       const news = state === "waiting" ? board.approval ? "approval" : "answer"
         : state === "finished" ? state : reason === "cap" || reason === "credits" ? reason : "paused";
-      await postTeamsGoal(owner, postTo, news, { title: goal.title, board, url: goalUrl(id), locale: await goalCardLocale(owner.userId, goal.title) });
+      await postTeamsGoal(owner, postTo, news, { title: goal.title, board, url: goalUrl(goal.organizationId, id), locale: await goalCardLocale(owner.userId, goal.title) });
     }
   } catch {
     console.warn("Goal notice unavailable.");
@@ -225,7 +234,8 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
       return;
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
-    if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, pauseNotice[reason][locale], messageId);
+    const text = [pauseNotice[reason][locale], ...reason === "access" && !threadId.startsWith("D") ? [startAgain[locale]] : []].join("\n\n");
+    if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, text, messageId);
   } catch {
     console.warn("Goal pause notice delivery failed.");
   }

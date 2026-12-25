@@ -25,9 +25,9 @@ export async function teamsWorkspace(t: TestContext) {
   await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenant, botId: "bot", serviceUrl });
   await teamsChannelHost({ orgId, connectionId: installation, room: "channel" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId)));
-  const state = { mode: "ok" as "ok" | "guest" | "denied" | "hang", lookups: 0, replies: [] as string[], posts: [] as { path: string; text: string }[],
+  const state = { mode: "ok" as "ok" | "guest" | "denied" | "hang", /** The peer went out of the room. */ alone: false, /** The sender did. */ gone: false, lookups: 0, replies: [] as string[], posts: [] as { path: string; text: string }[],
     cards: [] as { path: string; contentType: string; name?: string }[] };
-  t.mock.method(teamsMembership, "channelMembers", async () => [sender, peer].map(person => ({
+  t.mock.method(teamsMembership, "channelMembers", async () => (state.alone ? [sender] : state.gone ? [peer] : [sender, peer]).map(person => ({
     tenantId: tenant, aadObjectId: person.aadObjectId, roles: person === peer && state.mode === "guest" ? ["guest"] : [],
   })));
   const fetch = globalThis.fetch;
@@ -54,11 +54,13 @@ export async function teamsWorkspace(t: TestContext) {
     if (url.pathname.endsWith("/v3/conversations")) return Response.json({ id: "personal" });
     if (url.pathname.endsWith("/members/sender")) {
       state.lookups++;
+      if (state.gone) return new Response(null, { status: 404 });
       return Response.json(sender);
     }
+    if (url.pathname.endsWith("/members/peer") && !state.alone) return Response.json(peer);
     // Only the room gets a guest. A private chat has the person and Waka.
-    const members = url.pathname.includes("/conversations/personal/") ? [sender]
-      : [sender, state.mode === "guest" ? { ...peer, userRole: "guest" } : peer];
+    const members = url.pathname.includes("/conversations/personal/") || state.alone ? [sender]
+      : [...state.gone ? [] : [sender], state.mode === "guest" ? { ...peer, userRole: "guest" } : peer];
     if (url.pathname.endsWith("/pagedmembers")) return Response.json({ members });
     if (url.pathname.endsWith("/members")) return Response.json(members);
     throw new Error("Unexpected Teams request: " + url.pathname);
@@ -75,5 +77,5 @@ export async function teamsWorkspace(t: TestContext) {
   const teamsOnly = () => db.update(tables.user).set({ emailVerified: false,
     email: createHash("sha256").update(JSON.stringify([tenant, sender.aadObjectId])).digest("hex") + "@teams.invalid" })
     .where(eq(tables.user.id, userId));
-  return { ...f, state, context, teamsOnly };
+  return { ...f, state, context, teamsOnly, tenant, peer };
 }

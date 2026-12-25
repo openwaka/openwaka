@@ -301,7 +301,7 @@ const bridge = chatSdkChannel({
       if (data.outcome === "ignored") await reopenPrompt(ctx);
       // state-pg otherwise removes an expired key only when that exact key is read again.
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND expires_at <= now()
-        AND (cache_key LIKE 'receipt:%' OR cache_key LIKE 'settled:%' OR cache_key LIKE 'goal-grants:%' OR cache_key LIKE 'present:%')`);
+        AND (cache_key LIKE 'receipt:%' OR cache_key LIKE 'settled:%' OR cache_key LIKE 'goal-grants:%' OR cache_key LIKE 'goal-offer:%' OR cache_key LIKE 'present:%')`);
     },
     async "turn.paused"({ data }, ctx) {
       const attrs = ctx.session.auth.current?.attributes;

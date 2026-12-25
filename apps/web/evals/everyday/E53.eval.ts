@@ -3,10 +3,10 @@ import type config from "../evals.config";
 import { bounded, until } from "../slack/observe";
 import { contains, id } from "../user-cases/fixture";
 import { action, mailbox, message } from "../user-cases/mail";
-import { everyday } from "./fixture";
+import { api, everyday } from "./fixture";
 
 export default defineEval<typeof config>({
-  description: "A web goal gets approval, wakes in its own conversation, waits for the owner and finishes once.",
+  description: "A web goal gets approval, wakes in its own conversation, waits for the owner, finishes once and can change hands.",
   tags: ["everyday-protocol", "everyday-core"],
   timeoutMs: 120_000,
   async test(t) {
@@ -130,6 +130,44 @@ export default defineEval<typeof config>({
         f.check(other.attempts().length, "unreviewed team account cannot run", 0);
         f.check(await f.sql("SELECT 1 FROM chat_state_cache WHERE key_prefix='web' AND cache_key LIKE $1",
           "goal-grants:" + created.id + ":%"), "grant consumed", []);
+
+        // The goal changes hands while a send waits for approval. That card sends nothing anymore, and the new owner starts without the old account.
+        const wake = async (goalId: string) => {
+          await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', later, goalId);
+          return bounded(f.t.target.dispatchSchedule("reminders"), "check around a handover", f.signal);
+        };
+        const step = f.models.length;
+        f.script = (_, i) => i > step ? "Waiting." : [goal({ action: "update", progress: "Orders checked",
+          plan: [{ step: "Check orders", done: true }, { step: "Tell the desk", done: false }] }), { toolName: action, input: message(2) }];
+        await wake(String(created.id));
+        const open = (await bounded(transferred.nextTurn(), "approval before the handover", f.signal)).interactions.find(i => i.status === "open");
+        if (!open) throw new Error("Missing approval before the handover");
+        const peer = await f.teammate(owner.orgId), home = await f.web(peer);
+        const change = async (who: typeof chat, data: unknown) => {
+          const response = await api(who, "goals/[goalId]", "PATCH", data, { goalId: String(created.id) });
+          f.check(response.status, JSON.stringify(data), 200);
+          return response.json();
+        };
+        await change(chat, { action: "people", memberIds: [peer.memberId] });
+        await change(chat, { action: "offer", memberId: peer.memberId });
+        const { goalId: taken } = await change(home, { action: "accept" });
+        const used = reviewed.attempts().length;
+        f.check((await redirected.send("Approve", { answer: { interactionId: open.interactionId, optionId: "approve" } })).status, "old approval after the handover", 409);
+        const from = f.models.length;
+        f.script = (_, i) => i === from ? [{ toolName: action, input: { actionId: "gmail.fetch_emails", account: reviewed.account, scope: "personal", input: { query: "orders" } } }] : "Continued.";
+        const { sessionIds: [next] } = await wake(taken);
+        f.check(next !== first.sessionIds[0], "the new goal has a session of its own");
+        const continued = await bounded(f.t.target.attach(next!).nextTurn(), "first check of the new owner", f.signal);
+        f.check(contains(continued.toolCalls, reviewed.canary), "the old account is out of reach", false);
+        f.check(reviewed.attempts().length, "nothing runs on the old account", used);
+        for (const text of ["took this goal over", "handed this goal over", "Tell the desk"]) f.check(f.models[from]?.includes(text), "the first check reads: " + text);
+        f.check(f.models[from]?.includes("Propose in main chat"), "the new goal does not know the old conversation", false);
+        f.check(await f.sql(`SELECT "createdByUserId" AS owner, board->'plan'->0->'done' AS done, board ? 'takenOver' AS "takenOver" FROM reminder WHERE id=$1`, taken),
+          "the new goal goes on from the plan", [{ owner: peer.userId, done: true, takenOver: false }]);
+        // The old owner still has the old conversation. What they write there closes the card.
+        f.check((await bounded(redirected.send("What came of it?"), "old conversation", f.signal)).text.includes("Continued."), "the old owner can still write there");
+        for (const turn of ["closed card", "reply in the old conversation"]) await bounded(transferred.nextTurn(), turn, f.signal);
+        f.check(reviewed.attempts().length, "still nothing sent", used);
       } finally {
         try { await lock.query("SELECT pg_advisory_unlock(hashtext('eval-reminders'))"); } finally { lock.release(); }
       }

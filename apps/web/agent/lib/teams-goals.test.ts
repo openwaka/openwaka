@@ -8,13 +8,13 @@ import { eq, sql } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
-import { listGoalsForMember, getGoalForMember } from "../../lib/api/goals-api";
+import { changeGoalForMember, listGoalsForMember, getGoalForMember } from "../../lib/api/goals-api";
 import { goalAccountsNotice, goalCardCopy } from "../../lib/goal-plan";
 import { LOCALES } from "../../lib/locale";
 import dynamicGoal, { goal } from "../tools/goal";
 import { approvalCard } from "./approval-fixture";
 import { goalView, notifyWebGoal, pauseGoalWithNotice, postGoalPaused, trackGoalApproval } from "./goals";
-import { teamsMembership } from "./teams-member";
+import { microsoftAccountId, teamsMembership } from "./teams-member";
 import { scopes, teamsWorkspace } from "./teams-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -36,7 +36,7 @@ after(async () => { hook.deregister(); await db.$client.end(); });
 type Scope = (typeof scopes)[number];
 const plan = { title: "Orders", doneWhen: "Every order is counted", plan: ["Count the orders"], capCredits: 1000 };
 const readers = /Everyone in the channel or group chat can read what I find\./;
-const base = "https://example.test/goals/";
+const link = (f: { orgId: string }, id: string) => `https://example.test/goals/${id}?org=${f.orgId}`;
 const places: Record<Scope, string> = {
   personal: "/emea/v3/conversations/personal/activities",
   groupChat: "/emea/v3/conversations/groupChat/activities/root",
@@ -109,7 +109,7 @@ for (const scope of scopes) test("a goal approved in a Teams " + scope + " chat 
   assert.ok(prompt.includes(goalAccountsNotice.en));
   assert.match(prompt, /gmail · Private mailbox/);
   assert.equal(readers.test(prompt), scope !== "personal");
-  assert.equal(started.path, base + started.id);
+  assert.equal(started.path, link(f, started.id));
 
   const row = await f.stored(started.id);
   assert.equal(row.chat?.platform, "web");
@@ -205,15 +205,15 @@ for (const scope of scopes) test("a goal from a Teams " + scope + " chat asks it
 
   await page.update("Which store?");
   await page.update("Which store, north or south?");
-  assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** needs your answer on its page.\n\nWhich store?\n\n[Open goal](${base}${id})` }]);
+  assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** needs your answer on its page.\n\nWhich store?\n\n[Open goal](${link(f, id)})` }]);
   await page.update();
   await page.waits("Send the email to Anna?\nSubject: Orders");
-  assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** needs your approval on its page.\n\nSend the email to Anna?\n\n[Open goal](${base}${id})` }]);
+  assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** needs your approval on its page.\n\nSend the email to Anna?\n\n[Open goal](${link(f, id)})` }]);
   await db.update(tables.reminder).set({ capMicros: BigInt(1000) }).where(eq(tables.reminder.id, id));
   for (const [reason, words] of [["cap", "reached its credit cap and is paused. You can raise the cap on its page."],
     ["credits", "is paused because your team is out of credits. After an admin adds credits, resume it on its page."]] as const) {
     await pauseGoalWithNotice(f.orgId, id, reason);
-    assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** ${words}\n\n[Open goal](${base}${id})` }]);
+    assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** ${words}\n\n[Open goal](${link(f, id)})` }]);
     await pauseGoalWithNotice(f.orgId, id, reason);
     assert.deepEqual(said(), [], "only the pause that takes effect");
     await changeGoal(page.actor, id, { action: "resume" });
@@ -228,7 +228,7 @@ for (const scope of scopes) test("a goal from a Teams " + scope + " chat asks it
   assert.deepEqual(said(), [], "the owner just looked at the page");
   process.env.WAKA_FLAG_WEB_GOALS = "off";
   await page.finish("**Total: 12**\n\n- North: 5\n- South: 7");
-  assert.deepEqual(said(), [{ path: places[scope], text: `The goal **Orders** is done.\n\n**Total: 12**\n\n- North: 5\n- South: 7\n\n[Open goal](${base}${id})` }]);
+  assert.deepEqual(said(), [{ path: places[scope], text: `The goal **Orders** is done.\n\n**Total: 12**\n\n- North: 5\n- South: 7\n\n[Open goal](${link(f, id)})` }]);
   assert.equal(f.emails.length, 4);
   const cached = await db.query.chatStateCache.findMany({ where: { keyPrefix: "openwaka:teams-history:" + f.orgId, value: "1" } });
   assert.equal(cached.length, scope === "personal" ? 0 : 1, "people can answer the result in the room without a mention");
@@ -291,6 +291,44 @@ test("a goal keeps its Teams place through every change, and no API returns it",
   await page.finish();
   assert.equal(await f.postTo(id), place);
   await hidden();
+});
+
+test("after a handover the result still goes to the room only if the new owner is in it, and never to the old owner's chat", async t => {
+  const f = await goalsWorkspace(t);
+  const colleague = await makeTestUser(), memberId = `m-${f.orgId}-${colleague}`;
+  t.after(() => dropTestUsers([colleague]));
+  await makeTestMember(f.orgId, colleague);
+  await db.insert(tables.account).values({ id: randomUUID(), userId: colleague, providerId: "microsoft", accountId: microsoftAccountId(f.tenant, f.peer.aadObjectId), updatedAt: new Date() });
+  const owner = { organizationId: f.orgId, userId: f.userId, role: "member" } as Parameters<typeof changeGoalForMember>[0];
+  /** `meanwhile`: what changes in Teams before the colleague accepts. */
+  async function handOver(scope: Scope, meanwhile: Partial<typeof f.state> = {}) {
+    Object.assign(f.state, { mode: "ok", alone: false, gone: false });
+    const { started: { id } } = await f.start(f.context(scope));
+    for (const change of [{ action: "people", memberIds: [memberId] }, { action: "offer", memberId }]) assert.ok((await changeGoalForMember(owner, id, change)).ok);
+    Object.assign(f.state, meanwhile, { lookups: 0 });
+    const accepted = await changeGoalForMember({ ...owner, userId: colleague }, id, { action: "accept" });
+    assert.ok(accepted.ok && accepted.goalId);
+    const { chat } = await f.stored(accepted.goalId), { lookups } = f.state;
+    f.state.posts.length = 0;
+    return { lookups, place: await f.postTo(accepted.goalId), finish: () => changeGoal({ app: "web", organizationId: f.orgId, userId: colleague, memberId, threadId: chat!.channelId },
+      accepted.goalId!, { action: "finish", result: "Total: 12" }).then(() => notifyWebGoal(accepted.goalId!, "finished")) };
+  }
+  for (const scope of ["groupChat", "channel"] as const) for (const gone of [false, true]) {
+    // Whoever left the company is usually gone from the room too.
+    const goal = await handOver(scope, { gone });
+    assert.partialDeepStrictEqual(JSON.parse(goal.place!), { teamsUserId: "peer", teamsAadObjectId: f.peer.aadObjectId, teamsConversationType: scope });
+    assert.doesNotMatch(goal.place!, /sender/);
+    await goal.finish();
+    assert.deepEqual(f.state.posts.map(post => post.path), [places[scope]]);
+  }
+  const direct = await handOver("personal");
+  assert.deepEqual([direct.place, direct.lookups], [undefined, 0], "a private chat stays with the old owner, and Teams is not asked about it");
+  await direct.finish();
+  for (const scope of ["groupChat", "channel"] as const) {
+    assert.equal((await handOver(scope, { alone: true })).place, undefined, "not in the room now");
+    assert.equal((await handOver(scope, { mode: "denied" })).place, undefined, "Teams does not say");
+  }
+  assert.deepEqual(f.state.posts, []);
 });
 
 test("later cards of a goal that reports to a room name its readers, and its checks know them too", async t => {

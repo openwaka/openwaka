@@ -124,6 +124,38 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     await people([member.id]);
     t.assert.ok((await history(peer)).messages.length);
     t.assert.equal(await download(peer, link), "site,total\nPort,11");
+
+    // The colleague takes the goal over. The old conversation and its files stay open to both, the new one is the new owner's alone.
+    const change = (user, body) => t.api(user, path, { method: "PATCH", body });
+    await change(owner, { action: "offer", memberId: member.id });
+    const { goalId: taken } = await change(peer, { action: "accept" });
+    for (const user of [owner, peer]) {
+      t.assert.ok((await history(user)).messages.length);
+      for (const file of [link, theirs.parts[0].url]) t.assert.match(await download(user, file), /^site,total/);
+    }
+    for (const user of [owner, outsider]) t.assert.equal(await opens(user, "/api/orgs/" + team.id + "/goals/" + taken), 404);
+    const address = (await t.query('SELECT c."channelId" FROM chat c JOIN reminder r ON r."chatId"=c.id WHERE r.id=$1', [taken]))[0].channelId;
+    const readAt = (user, at) => fetch(url + "?conversation=" + encodeURIComponent(at), { headers: { cookie: user.cookie } });
+    t.assert.equal((await readAt(owner, address)).status, 404);
+    // The first check runs as the new owner in the new conversation, which starts empty.
+    await t.query(`UPDATE reminder SET "nextRunAt"=date_trunc('minute', now()), "localStart"=date_trunc('minute', now()) WHERE id=$1`, [taken]);
+    t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+    const mine = async () => (await (await readAt(peer, address.split(":").at(-1))).json()).messages;
+    await waitFor(async () => (await mine()).length === 1, { message: "the reply of the first check" });
+    t.assert.equal((await read()).board.log.at(-1).text, "Sam handed this goal over to Robin.");
+
+    // The new owner leaves the team. Its admin reads that private conversation, writes nothing there and takes the goal over.
+    const opened = async user => { const res = await readAt(user, address); return res.ok ? (await res.json()).messages.length : res.status; };
+    t.assert.equal(await opened(owner), 404);
+    await t.api(owner, "/api/auth/organization/remove-member", { method: "POST", body: { memberIdOrEmail: member.id, organizationId: team.id } });
+    t.assert.deepEqual([await opened(owner), await opened(outsider), await opened(peer)], [1, 404, 401]);
+    const words = await fetch(url, { method: "POST", headers: { cookie: owner.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ id: address, messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text: "Go on" }] }] }) });
+    t.assert.equal(words.status, 409);
+    const { goalId: own } = await t.api(owner, "/api/orgs/" + team.id + "/goals/" + taken, { method: "PATCH", body: { action: "accept" } });
+    const { goal } = await t.api(owner, "/api/orgs/" + team.id + "/goals/" + own);
+    t.assert.deepEqual([goal.log[0].text, goal.earlier], ["Sam took this goal over after Robin left the team.", taken]);
+    t.assert.deepEqual([await opened(owner), await opened(outsider)], [1, 404]);
   } finally {
     await eve.stop();
   }

@@ -331,7 +331,7 @@ test("a stopped run and a run that reports a gap carry the link to the run", asy
       kind: "once", localStart: new Date(), timeZone: "UTC", status: "active", visibility: "personal" }).returning();
     const [occurrence] = await db.insert(tables.reminderOccurrence).values({ reminderId: task!.id, scheduledAt: new Date(), status: "executed", messageId: turnId }).returning();
     if (outcome) await recordScheduledOutcome(created.id, outcome);
-    return { ...created, url: `https://waka.example/reminders/${task!.id}?tab=runs&run=${occurrence!.id}` };
+    return { ...created, url: `https://waka.example/reminders/${task!.id}?tab=runs&run=${occurrence!.id}&org=${organizationId}` };
   };
   await db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId));
   const sent: string[] = [];

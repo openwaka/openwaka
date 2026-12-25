@@ -3040,7 +3040,7 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   });
   process.env.WAKA_BILLING = "1";
   assert.deepEqual(await runReply("", undefined, "DDM11", true), [
-    "Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](http://localhost:3000/billing), then ask me to continue.",
+    `Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](http://localhost:3000/billing?org=${replyOrgId}), then ask me to continue.`,
   ]);
 });
 

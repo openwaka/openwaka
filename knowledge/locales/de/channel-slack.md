@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: 03d13b9b365d
+source: 1dc6764f1061
 ---
 
 ## Überblick
@@ -29,7 +29,7 @@ Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und
 2. Nach Einrichtung oder unter **Chat-Apps → Slack → Verwalten → Zu Channels hinzufügen** öffentliche Kanäle wählen (geteilte einzeln), [Waka bitten](slack-channel-management.md) oder privat per `/invite @Waka` einladen. DMs ohne Einladung.
 3. Vollmitglieder stoppen die letzte Thread-Antwort mit **Stopp** oder `!stop`, in DMs nur die eigene. Waka nennt die Person. Automatisierungen gehen weiter.
 4. Nach Beitrag, Datei oder Gruß folgt Waka dem Thread 7 Tage ohne neue Erwähnung. Im Kanal pausiert `!mute` Antworten für 7 Tage, behält den Kontext. @Waka setzt fort.
-5. Persönliche Anmeldung per DM, Teamanmeldung, Antworten und [Ergebnisse](scheduled-tasks.md) meist im Thread.
+5. Anmeldekarten (öffnen nur für Sie), Antworten und [Ergebnisse](scheduled-tasks.md) meist im Thread.
 6. Per DM oder Kanal um Posts bitten oder Thread-Link für Antworten senden. Andere Ziele zeigen Ihren Namen, falls bekannt. DM-Vorschau prüfen. Waka muss Mitglied sein, in privaten oder geteilten Kanälen auch Sie. Externe posten nur hier bei Automatik.
 7. Private und geteilte Kanäle nur als Mitglied dort oder per DM auflisten und lesen. Kanal nennen. DM-Verlauf nur in Ihrer DM. Geplante Automatisierungen brauchen für andere Kanäle einen verifizierten Ersteller und lesen keine DMs. Fragen Sie im internen Chat „Wer hat mit ✅ reagiert?“ Slack nennt teils nur einige Personen. Waka zeigt bis zu 20 pro Emoji.
 8. DM-Text und Empfänger prüfen, bei Namensgleichheit Handles nutzen. Andere sehen Ihren Namen. Eigene DMs und bestätigte Weiterleitung möglich. Bei Slack Connect, Gästen oder unklarer Teilnahme keine Kanalsuche oder Kollegen-DMs, lokaler Verlauf nur interaktiv. Für eine Gruppen-DM nennen Sie die Kollegen. Waka fügt Sie automatisch hinzu. Insgesamt sind es 2–7 Vollmitglieder.

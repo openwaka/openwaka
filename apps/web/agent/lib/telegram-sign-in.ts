@@ -52,7 +52,7 @@ const TEXT: Record<Locale, {
       connected: "正在接着处理你刚才的请求…",
       cancelled: "需要时再让我连接就行。",
       expired: "需要时让我再发一个新链接。",
-      failed: "可以再试一次，或者在网页的集成页里连接。",
+      failed: "跟我说「再连一次」，我就发新链接。",
     },
   },
   en: {
@@ -75,7 +75,7 @@ const TEXT: Record<Locale, {
       connected: "Picking up your request now…",
       cancelled: "Ask me again whenever you need it.",
       expired: "Ask me for a new link whenever you need it.",
-      failed: "Try again, or connect it from Integrations in the web app.",
+      failed: "Say “connect again” and I'll send you a new link.",
     },
   },
   "pt-BR": {
@@ -98,7 +98,7 @@ const TEXT: Record<Locale, {
       connected: "Continuando seu pedido agora…",
       cancelled: "É só me pedir de novo quando precisar.",
       expired: "Peça um novo link quando precisar.",
-      failed: "Tente de novo ou conecte pela página Integrações do app web.",
+      failed: "Diga “conectar de novo” e eu envio um novo link.",
     },
   },
   de: {
@@ -121,7 +121,7 @@ const TEXT: Record<Locale, {
       connected: "Ich mache mit Ihrer Anfrage weiter…",
       cancelled: "Fragen Sie einfach erneut, wenn Sie so weit sind.",
       expired: "Fordern Sie einen neuen Link an, wenn Sie so weit sind.",
-      failed: "Versuchen Sie es erneut oder verbinden Sie den Dienst auf der Seite „Integrationen“ in der Web-App.",
+      failed: "Schreiben Sie „noch einmal verbinden“, dann schicke ich Ihnen einen neuen Link.",
     },
   },
 };
@@ -132,11 +132,13 @@ export type TelegramCard = {
   reply_markup: { inline_keyboard: { text: string; url: string }[][] };
 };
 
-export function signInCard(input: { locale: Locale; scope: SignInScope; service: string; url: string }): TelegramCard {
+/** `instructions` replace the standard text: linking a chat app has its own steps. */
+export function signInCard(input: { locale: Locale; scope: SignInScope; service: string; url: string; instructions?: string }): TelegramCard {
   const t = TEXT[input.locale];
   const service = escapeHtml(input.service);
   return {
-    text: `🔗 <b>${t.title[input.scope](service)}</b>\n\n${t.body[input.scope]}\n\n<i>${t.note[input.scope]}</i>`,
+    text: `🔗 <b>${t.title[input.scope](service)}</b>\n\n` +
+      (input.instructions ? escapeHtml(input.instructions) : `${t.body[input.scope]}\n\n<i>${t.note[input.scope]}</i>`),
     parse_mode: "HTML",
     reply_markup: { inline_keyboard: [[{ text: t.button(input.service), url: input.url }]] },
   };
@@ -169,6 +171,12 @@ export function signInEndedCard(input: {
   }
   lines.push(t.next[input.ending]);
   return { text: lines.join("\n"), parse_mode: "HTML", reply_markup: { inline_keyboard: [] } };
+}
+
+/** How a sign-in ended, for a chat that shows no cards. */
+export function signInEndedText(input: { locale: Locale; service: string; ending: Ending }): string {
+  const t = TEXT[input.locale];
+  return `${ICON[input.ending]} ${t.ended[input.ending](input.service)}\n${t.next[input.ending]}`;
 }
 
 /** Who a sign-in is for, from the turn's auth attributes. */

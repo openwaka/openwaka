@@ -160,6 +160,9 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                   <strong>{menus.resources.docs.label}</strong>
                   <span className="text-sm text-[#5E5E5E]">{menus.resources.docs.blurb}</span>
                 </a>
+                <LocaleLink href={menus.resources.templates.href} aria-current={pathname === menus.resources.templates.href ? "page" : undefined} className={MENU_LINK}>
+                  {menus.resources.templates.label}
+                </LocaleLink>
                 <a href={`${OPENWAKA_REPOSITORY_URL}/releases`} className={MENU_LINK}>{copy.source.releases} ↗</a>
                 {menus.resources.partners && <MenuLink item={menus.resources.partners} current={pathname === menus.resources.partners.href} />}
                 <MenuLink item={menus.resources.support} current={pathname === menus.resources.support.href} />
@@ -246,6 +249,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                   title: menus.resources.label,
                   links: [
                     { href: docsHref, label: menus.resources.docs.label },
+                    drawerLink(menus.resources.templates),
                     ...sections.filter(({ label }) => label !== copy.nav.integrations).map(({ href, label }) => ({ href, label })),
                     { href: `${base}#compare`, label: copy.compare.title },
                     { href: `${OPENWAKA_REPOSITORY_URL}/releases`, label: copy.source.releases },

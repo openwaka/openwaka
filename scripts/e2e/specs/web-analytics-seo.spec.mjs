@@ -4,8 +4,10 @@ import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
 // Skill solution articles are added over time, one skills/<slug>/solution.md each; count them rather than hard-code it.
+// An unpublished article (UNPUBLISHED_SOLUTION_SLUGS in apps/web/lib/skill-solutions.ts) has no page to list.
 const skillsDir = new URL("../../../skills/", import.meta.url);
-const skillSolutions = readdirSync(skillsDir).filter((slug) => existsSync(new URL(`${slug}/solution.md`, skillsDir))).length;
+const unpublishedSolutions = ["cn-content-research"];
+const skillSolutions = readdirSync(skillsDir).filter((slug) => !unpublishedSolutions.includes(slug) && existsSync(new URL(`${slug}/solution.md`, skillsDir))).length;
 const templates = readFileSync(new URL("../../../apps/web/lib/automation-templates.ts", import.meta.url), "utf8").match(/^ {4}id: "/gm).length;
 // The product documentation lists its public, shipped articles, in every Docs language (DOCS_LOCALES).
 const manualDir = new URL("../../../knowledge/manual/", import.meta.url);
@@ -54,6 +56,7 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
   t.assert.ok(!xml.includes("unsupported-and-boundaries"), "no internal article");
+  for (const slug of unpublishedSolutions) t.assert.ok(!xml.includes(`/solutions/${slug}<`), `no unpublished article: ${slug}`);
   for (const path of ["", "/zh", "/pt-br", "/product", "/zh/product", "/pt-br/product", "/solutions/agencies", "/pt-br/solutions/ad-library-spy", "/solutions/amazon-category-report", "/privacy", "/zh/terms", "/pt-br/support", "/security", "/zh/security", "/pt-br/security", "/zh/playbooks", "/experts", "/zh/experts", "/pt-br/experts", "/de/experts"]) {
     t.assert.ok(xml.includes(`<loc>${origin}${path}</loc>`), path);
   }
@@ -106,7 +109,7 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   const follower = await t.page(null, { locale: "zh" });
   await follower.goto("/");
   await follower.getByRole("link", { name: "切换到简体中文" }).click({ timeout: 30_000 });
-  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*新同事 Waka。/ }).waitFor({ timeout: 60_000 });
+  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*团队新同事 Waka。/ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(follower.url()).pathname, "/zh");
   t.assert.equal(await follower.evaluate(() => localStorage.getItem("waka_locale_preference")), "zh");
   await t.screenshot(follower, "language-bar-followed", { caption: "点「切换到简体中文」后打开 /zh，提示条不再出现。" });

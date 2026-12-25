@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-auth-destination";
+import { createTeamHref, loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-auth-destination";
 
 describe("sanitizeNextPath", () => {
   it("keeps same-origin paths and drops open redirects", () => {
@@ -33,6 +33,29 @@ describe("sanitizeNextPath", () => {
     assert.equal(sanitizeNextPath("/login/"), null);
     assert.equal(sanitizeNextPath("/login?next=/channels"), null);
     assert.equal(sanitizeNextPath("/login/extra"), null);
+    assert.equal(sanitizeNextPath("/x?next=https://evil.example"), null);
+    assert.equal(sanitizeNextPath("/channels%20bar"), null);
+    assert.equal(sanitizeNextPath("/channels%0Abar?prompt=ok"), null);
+    assert.equal(sanitizeNextPath("/chat%"), null);
+  });
+
+  it("keeps a prompt with encoded spaces, line breaks and percent signs", () => {
+    for (const prompt of ["Plan my week", "Line one\nLine two", "Costs are up 100% now", "整理 本周 销售", "50%25 off + tax"]) {
+      const next = `/chat?prompt=${encodeURIComponent(prompt)}`;
+      assert.equal(sanitizeNextPath(next), next, prompt);
+      const signIn = new URL(loginHref(next), "https://waka.example");
+      assert.equal(sanitizeNextPath(signIn.searchParams.get("next")), next, prompt);
+      assert.equal(resolvePostAuthDestination({ next, organizations: [{ id: "org-1" }] }).path, next, prompt);
+    }
+  });
+
+  it("still finds another site in the query next to a percent sign or a malformed escape", () => {
+    for (const site of ["https%3A%2F%2Fevil.example", "https%253A%252F%252Fevil.example", "%5C%5Cevil.example", "%255Cevil.example"]) {
+      for (const extra of ["", "&prompt=up%20100%25%20now", "%FF", "&prompt=100%"]) {
+        assert.equal(sanitizeNextPath(`/chat?next=${site}${extra}`), null, site + extra);
+      }
+    }
+    assert.equal(sanitizeNextPath("/chat#https%3A%2F%2Fevil.example"), null);
   });
 });
 
@@ -56,6 +79,21 @@ describe("resolvePostAuthDestination", () => {
     assert.deepEqual(resolvePostAuthDestination({ next, organizations: two }), {
       path: "/orgs?next=%2Fchannels%3Finstall%3Dslack", activateOrganizationId: null, createTeam: false,
     });
+  });
+
+  it("keeps the team that sign-in already opened", () => {
+    const resolve = (activeOrganizationId: string | null, next: string | null = null) =>
+      resolvePostAuthDestination({ next, organizations: two, activeOrganizationId }).path;
+    assert.equal(resolve("org-2"), "/chat");
+    assert.equal(resolve(null), "/orgs");
+    assert.equal(resolve("org-they-left"), "/orgs");
+    // Slack is added to a team the person picks, whichever is open.
+    assert.equal(resolve("org-2", "/channels?install=slack"), "/orgs?next=%2Fchannels%3Finstall%3Dslack");
+  });
+
+  it("carries the page someone was opening to team creation", () => {
+    const next = "/reminders?template=weekly&view=calendar";
+    assert.equal(new URL(createTeamHref(next), "https://waka.example").searchParams.get("next"), next);
   });
 
   it("lets a safe next win over the organization count", () => {

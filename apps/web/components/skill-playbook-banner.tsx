@@ -6,26 +6,18 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, FileText } from "lucide-react";
 
-import { ChannelLogo } from "@/components/brand-icons";
+import { SkillChannelLinks } from "@/components/skill-channel-links";
 import { SkillVisualPreview } from "@/components/skill-visual-preview";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useLocale } from "@/lib/i18n";
 import {
   showcaseForSkill,
-  skillChannelHref,
   skillChatHref,
   skillCommandText,
-  type ConnectedSkillChannel,
 } from "@/lib/skill-showcase";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
 import { useCopy } from "@/lib/use-copy";
 import { skillHref } from "@/lib/use-skills";
-
-const CHANNEL_USE_KEY: Record<ConnectedSkillChannel["id"], "skillsUseInWhatsapp" | "skillsUseInTelegram" | "skillsUseInSlack"> = {
-  whatsapp: "skillsUseInWhatsapp",
-  telegram: "skillsUseInTelegram",
-  slack: "skillsUseInSlack",
-};
 
 type SkillPlaybookBannerProps = {
   name: string;
@@ -97,19 +89,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
             </Button>
           )}
           {canLaunch
-            ? connectedChannels.map((channel) => (
-                <a
-                  key={channel.id}
-                  onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_detail", source_kind: source })} href={skillChannelHref(channel, name, primaryPrompt)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  <ChannelLogo id={channel.id} className="size-3.5 shrink-0" />
-                  {t(CHANNEL_USE_KEY[channel.id])}
-                  <ArrowUpRight className="size-3.5 shrink-0 opacity-70" aria-hidden />
-                </a>
-              ))
+            ? <SkillChannelLinks channels={connectedChannels} name={name} prompt={primaryPrompt} source={source} origin="skill_detail" />
             : null}
           {card.solutionHref ? (
             <Link href={card.solutionHref} className={buttonVariants({ variant: "ghost", size: "sm" })}>

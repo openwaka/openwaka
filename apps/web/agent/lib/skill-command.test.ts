@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryBlobStore } from "@waka/db/testing";
 
+import { slackSkillText } from "../../lib/skill-showcase";
 import { applySkillCommand, availableSkillNames, hasSkillCommandInstruction, webSkillCommands } from "./skill-command";
 
 const list = async () => ["report"];
@@ -27,7 +28,9 @@ test("Slack rewrites only the current message addressed to the verified bot", as
   const history = "<slack_thread_context>\n" + envelope("<@U123> /report previous") + "\n</slack_thread_context>\n\n";
   assert.equal(await applySkillCommand(history + envelope("<@U123|OpenWaka> /report today"), "org", "slack", list),
     history + envelope(instruction + "\n\ntoday"));
-  for (const text of ["<@OTHER> /report <@U123>", "/report", "hey <@U123> /report"]) {
+  assert.equal(await applySkillCommand(history + envelope(slackSkillText("report", "today")), "org", "slack", list),
+    history + envelope(instruction + "\n\ntoday"), "the text copied from Skills works even when Slack keeps the name as text");
+  for (const text of ["<@OTHER> /report <@U123>", "/report", "hey <@U123> /report", "@Wakanda /report"]) {
     assert.equal(await applySkillCommand(history + envelope(text), "org", "slack", list), history + envelope(text));
   }
 });

@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: fe996ef38a98
+source: 8eff0c7395ac
 ---
 
 ## O que faz
@@ -12,7 +12,7 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - Toda DM no Slack que você pedir, inclusive em grupo, respostas ou mensagens para você. Confira todos os destinatários e a prévia.
 - [Criar, entrar, sair ou arquivar um canal do Slack, mudar o tópico, convidar ou remover pessoas](slack-channel-management.md).
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat. Permitir perguntas externas no Slack usa créditos da equipe e ferramentas liberadas. As respostas ficam visíveis a todos sem revisão.
-- Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
+- Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir, substituir conteúdo no [SharePoint](sharepoint.md) ou alterar agendas com convidados ou avisos em apps conectados.
 - Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
 - Um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
@@ -48,7 +48,7 @@ Diga “quero aprovar antes” para receber um cartão em uma ação de app cone
 
 No Slack, colegas não aprovam por você. Em threads acompanhadas, peça ajustes sem @Waka. Para aprovar, clique ou mencione só @Waka. Respostas sem menção, mensagens a colegas, `!stop` e `!mute` não aprovam.
 
-No [piloto do Teams](channel-teams.md), login e aprovações, até para [outros chats](teams-other-rooms.md), chegam por DM. Peça cartões ausentes ali. Aprove rascunhos externos na DM em até 24 horas.
+No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](teams-other-rooms.md), chegam por DM. Peça cartões ausentes ali. Aprove rascunhos externos na DM em até 24 horas.
 
 ## Limites
 

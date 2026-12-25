@@ -141,6 +141,17 @@ export function ConnectorServiceView({ service }: { service: string }) {
   const [dialog, setDialog] = React.useState<DialogState>(null);
   const [tab, setTab] = React.useState("accounts");
   const [pendingConnect, setPendingConnect] = React.useState(false);
+  // "?add" opens the dialog once, then leaves the address. With an account already there, sharing or reconnecting it may be enough.
+  const router = useRouter();
+  const add = useSearchParams().has("add");
+  const [addRequested, setAddRequested] = React.useState(add);
+  if (addRequested && body) {
+    setAddRequested(false);
+    if (body.accounts.length === 0 && authMarks(body.service).length > 0) setDialog({ mode: "add" });
+  }
+  React.useEffect(() => {
+    if (add) router.replace(`/connector/${encodeURIComponent(service)}`, { scroll: false });
+  }, [add, router, service]);
   /** Null until an account is added on this visit, false once dismissed. */
   const [watchOffer, setWatchOffer] = React.useState<boolean | null>(null);
   const offerWatch = React.useCallback(() => setWatchOffer((current) => current ?? true), []);

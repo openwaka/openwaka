@@ -15,10 +15,10 @@ ownerDoc: docs/channels.md
 
 Decline to cancel. Waka asks before:
 
-- Every Slack DM, including group DMs, replies and self-messages. Check all recipients and the preview.
+- Every Slack DM, including group DMs, replies and self-messages. Check recipients and the preview.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
-- By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
+- By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting, overwriting in [SharePoint](sharepoint.md) or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Renaming, disconnecting or changing access to accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - Custom MCP tools unless marked read-only.
@@ -29,8 +29,8 @@ Decline to cancel. Waka asks before:
 - Updating a public Doc (version shown, link updates at once).
 - Changing an [online Doc](online-docs.md) or its audience, including public links. Check live data first.
 - Adding or changing [live data](sites.md). Check fields and viewers.
-- Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing its clients.
-- Paid data above US$0.30 per request by default or above your chat or run budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
+- Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing clients.
+- Paid data above US$0.30 per request by default or above your chat or run budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes need approval.
 
 In chat, Waka usually asks after 25 minutes. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours.
 
@@ -38,7 +38,7 @@ If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegr
 
 Only the creator can **Continue** for another full window. **Stop here**, 24 hours of silence or no safe way to ask means Waka sends finished work and lists gaps. Another message in that chat while the card is open does the same, then gets a reply. Shared rooms and iMessage skip the card.
 
-Check the account and scope. Switching or reconnecting accounts voids a pending approval.
+Check the account. Switching or reconnecting it voids a pending approval.
 
 Approve creating, editing, resuming, live-testing or deleting [event automations](event-triggers.md).
 
@@ -59,7 +59,7 @@ Say “let me approve first” to get a card for direct app actions.
 
 In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve.
 
-[Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
+[Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 
@@ -67,7 +67,7 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. Check recipients and subjects. If shortened, choose **View all** in Slack or ask for the full text.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need new approval.
-- Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Waka commits selected files one by one.
+- Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Files are committed one by one.
 - Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.
 
 ## Common misconceptions

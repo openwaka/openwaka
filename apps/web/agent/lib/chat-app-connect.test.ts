@@ -237,6 +237,9 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   assert.equal(adminSlackTools.connect_chat_app.inputSchema.safeParse({ channel: "whatsapp" }).success, true);
   assert.equal(adminSlackTools.connect_chat_app.inputSchema.safeParse({ channel: "telegram" }).success, true);
   assert.equal(adminSlackTools.connect_chat_app.inputSchema.safeParse({ channel: "slack" }).success, false);
+  const withImessage = chatAppTools(false, { ...env, LINQ_API_KEY: "fixture", LINQ_WEBHOOK_SECRET: "fixture", LINQ_PHONE_NUMBER: "+15555550123" }).connect_chat_app;
+  const inSlack = await exec(withImessage, { channel: "imessage" }, { session: adminSlack("DDIRECT") } as unknown as ToolContext);
+  assert.ok(String(inSlack.openUrl).endsWith(`/channels?connect=imessage&org=${orgId}`), JSON.stringify(inSlack));
 
   // A private WhatsApp or Telegram chat links the other app there. Slack stays in the web app, and scheduled runs get no tool.
   for (const [authenticator, channel] of [["waka-whatsapp", "telegram"], ["waka-telegram", "whatsapp"]] as const) {

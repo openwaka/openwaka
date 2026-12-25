@@ -15,6 +15,7 @@ import {
   skillChannelHref,
   skillChatHref,
   skillCommandText,
+  slackSkillText,
   sortShowcaseCards,
 } from "@/lib/skill-showcase";
 
@@ -143,10 +144,9 @@ describe("skill-showcase", () => {
       skillChannelHref(channels[1]!, "ad-library-spy", "Audit Allbirds ads"),
       "https://t.me/waka_bot?text=%2Fad-library-spy+Audit+Allbirds+ads",
     );
-    assert.equal(
-      skillChannelHref(channels[2]!, "ad-library-spy", "Audit Allbirds ads"),
-      "https://slack.com/app_redirect?app=A0CP76MTHLH&team=T0AN0BWKK09",
-    );
+    // A Slack link cannot carry a message, and Slack refuses to send one that starts with a slash.
+    assert.equal(channels[2]!.openUrl, "https://slack.com/app_redirect?app=A0CP76MTHLH&team=T0AN0BWKK09");
+    assert.equal(slackSkillText("ad-library-spy", "Audit Allbirds ads"), "@Waka /ad-library-spy Audit Allbirds ads");
 
     // Rejects invalid/untrusted URLs even when marked connected.
     assert.deepEqual(

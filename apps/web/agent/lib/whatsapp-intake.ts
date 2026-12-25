@@ -17,6 +17,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import { consumeWhatsappConnectCallback, deliverChatConnectCallback } from "../../lib/chat-connect-callback";
 import type { Locale } from "../../lib/locale";
+import { withOrg } from "../../lib/org-link";
 import { linkedReply, withdrawFirstQuestionOffer, type FirstQuestionOffer } from "./first-question";
 
 /**
@@ -98,7 +99,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
       const confirmation = outcome.status === "linked"
         ? (chinese ? "已关联 Waka。" : "Your Waka account is linked.")
         : (chinese ? "关联码无效或已过期。" : "Your link code is invalid or has expired.");
-      return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin) };
+      return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin, outcome.status === "linked" ? outcome.organizationId : undefined) };
     }
     if (outcome.status === "linked") {
       return { kind: "reply", reason, ...await linkedReply("whatsapp", waUserId, outcome, whatsappSenderLocale(waUserId), env) };
@@ -109,7 +110,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
   }
 
   const member = await whatsappLinkedMemberOf(waUserId);
-  if (!allowed(member?.organizationId)) return { kind: "reply", reason: "region_unavailable", text: whatsappAvailabilityNotice(market, origin) };
+  if (!allowed(member?.organizationId)) return { kind: "reply", reason: "region_unavailable", text: whatsappAvailabilityNotice(market, origin, member?.organizationId) };
   if (!member) {
     if (!origin) return { kind: "ignore" };
     const link = new URL("/login", origin);
@@ -124,8 +125,8 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
   return { kind: "turn", member: { memberId: member.memberId, organizationId: member.organizationId, userId: member.userId } };
 }
 
-function whatsappAvailabilityNotice(market: string | null, origin: string | null): string {
-  const channelsUrl = new URL("/channels", origin ?? "https://openwaka.com");
+function whatsappAvailabilityNotice(market: string | null, origin: string | null, organizationId?: string): string {
+  const channelsUrl = new URL(organizationId ? withOrg("/channels", organizationId) : "/channels", origin ?? "https://openwaka.com");
   const message = market === "CN"
     ? "这个号码暂不支持 WhatsApp AI 对话。前往 Open Waka 官网选择其他聊天应用。"
     : "WhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.";

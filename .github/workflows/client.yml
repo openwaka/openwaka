@@ -25,7 +25,7 @@ defaults:
 
 env:
   # nsh has frozen no compatible release yet, so every job pins the same one.
-  NSH_RELEASE: v0.10.1
+  NSH_RELEASE: v0.11.0
 
 jobs:
   headless:

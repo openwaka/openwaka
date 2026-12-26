@@ -48,7 +48,7 @@ const paidHeadings: Record<Locale, RegExp[]> = {
   de: lines(String.raw`(?:Diesen kostenpflichtigen Aufruf|\d+ kostenpflichtige Aufrufe) für voraussichtlich @ ausführen\?`, String.raw`Ein AIsa-Datenbudget von @ für diese Unterhaltung festlegen\?`),
 };
 const spentLines = lines("Conversation budget: @ / @ used", "本话题预算已用 @ / @", "Orçamento da conversa: @ / @ usados", "Budget der Unterhaltung: @ / @ verbraucht");
-/** Only the end of a row is a price. The rest says what the lookup asks for. */
+/** Each of several lookups ends in its price. The rest, and the whole row of a single lookup, says what it asks for. */
 const pricedRow = new RegExp("^(• .* · )(" + PRICE + ")$");
 
 const units: Record<Locale, [one: string, many: string]> = {
@@ -72,11 +72,12 @@ export function teamsPrompt(prompt: string) {
   if (!billingEnabled()) return prompt;
   const rows = prompt.split("\n");
   const paid = LOCALES.find(locale => paidHeadings[locale].some(heading => heading.test(rows[0]!)));
+  const several = rows.filter(row => row.startsWith("• ")).length > 1;
   const offer = offeredBudget(prompt);
   return rows.map((row, i) => {
     if (offer && i === rows.length - 1) return convert(row, offer.locale);
     if (paid && (i === 0 || spentLines.some(line => line.test(row)))) return convert(row, paid);
-    const priced = paid && pricedRow.exec(row);
+    const priced = paid && several && pricedRow.exec(row);
     if (priced) return priced[1]! + convert(priced[2]!, paid);
     const locale = LOCALES.find(locale => ownLines[locale].some(line => line.test(row)));
     return locale ? convert(row, locale) : row;

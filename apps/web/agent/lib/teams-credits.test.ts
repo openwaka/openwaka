@@ -108,3 +108,12 @@ test("a goal started in Teams follows the rules for Teams although it works in w
   }
   assert.equal(currentBoard(board)?.shownInTeams, undefined);
 });
+
+test("a single lookup keeps a price that ends what it asks for", t => {
+  billing(t);
+  const row = "• Create image generation — Summer sale · US$20";
+  const single = ["Run this paid request for an estimated US$0.40?", row, budgetOffer("en", 1_000_000)].join("\n");
+  assert.equal(teamsPrompt(single), ["Run this paid request for an estimated 160 credits?", row, "Optional conversation budget (7 days) · 400 credits"].join("\n"));
+  const two = ["Run 2 paid requests for an estimated US$0.80?", row + " · US$0.40", row + " · US$0.40"].join("\n");
+  assert.equal(teamsPrompt(two), ["Run 2 paid requests for an estimated 320 credits?", row + " · 160 credits", row + " · 160 credits"].join("\n"));
+});

@@ -65,4 +65,3 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 - Standardmäßig fragt Waka erst beim Versand von Entwürfen.
 - **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und privaten Teams-Chat. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
-- „Meine Automatisierung wartet auf Freigabe.“ Fragen Sie nach dem Lauf erneut.

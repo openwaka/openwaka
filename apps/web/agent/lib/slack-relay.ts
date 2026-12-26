@@ -1,5 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { chatAudience, liveInternalSlackChat } from "./chat-audience";
+import type { OwnCall } from "./connector-judge";
 import { memberLocale } from "./connector-sign-in";
 import { RefusedDelivery } from "./final-reply";
 import { agentActor } from "./product-events";
@@ -7,7 +8,7 @@ import { internalSlackRoom, slackChannelVisible, SLACK_VERIFICATION_MS, slackUna
 import { postSlackOnce } from "./slack-external-review";
 import { resolveSlackMember } from "./slack-member";
 import { claimSlackRelay, readSlackRelay } from "./slack-proactive-cache";
-import { relayMessage, relayQuestion, type RelayOption } from "./slack-relay-card";
+import { relayCall, relayMessage, relayQuestion, type RelayOption } from "./slack-relay-card";
 import { slackPermalink } from "./slack-webhook";
 import type { MemberAuth } from "./tool-support";
 
@@ -50,8 +51,11 @@ async function openQuestion(auth: MemberAuth, relayId: string) {
   return { chat, relay, signal, canOpen, openRoom };
 }
 
-/** The card's question, or why there is none. */
-export async function prepareRelayAnswer(auth: MemberAuth, relayId: string, answer: string) {
+/**
+ * The card's question, or why there is none. `sendTo` is where the person said the answer goes, and `check` tells whether
+ * Autonomous sends it there without a card.
+ */
+export async function prepareRelayAnswer(auth: MemberAuth, relayId: string, answer: string, sendTo?: RelayOption, check?: (call: OwnCall) => Promise<unknown>) {
   try {
     const open = await openQuestion(auth, relayId);
     if ("status" in open) return open;
@@ -61,7 +65,10 @@ export async function prepareRelayAnswer(auth: MemberAuth, relayId: string, answ
     if ((!room || !inside) && slackUnanswered(signal)) return notSent("unanswered");
     const options: RelayOption[] = room ? ["post_in_thread", "tell_privately"] : ["tell_privately"];
     const message = relayMessage(relay, options[0], answer);
-    return message ? relayQuestion(relay, await memberLocale(chat.userId), options, message, !!room && !inside) : notSent("empty");
+    if (!message) return notSent("empty");
+    // A thread that they cannot open keeps its card, which says so.
+    if (sendTo && (sendTo === "tell_privately" || inside) && await check?.(relayCall(relay, sendTo, answer)) === "approved") return { sendTo };
+    return relayQuestion(relay, await memberLocale(chat.userId), options, message, !!room && !inside);
   } catch {
     return notSent("unanswered");
   }

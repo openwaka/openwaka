@@ -381,7 +381,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       return { id: String(at), timestamp: new Date(at).toISOString(), conversation: recapGroup };
     };
     const excerpts = async () => (await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND value LIKE 'v1:%'", [historyPrefix]))[0].n;
-    const beforeRecap = prompts.length, stored = await excerpts();
+    const questions = async () => (await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND cache_key LIKE 'question:%'", [historyPrefix]))[0].n;
+    const beforeRecap = prompts.length, stored = await excerpts(), asked = await questions();
     t.assert.equal(await send(groupNote, { ...past(3), from: bystander }), 200);
     await waitFor(async () => await excerpts() > stored, { message: "observed group message" });
     const request = past(2);
@@ -392,6 +393,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(recapPost.path, "/emea/v3/conversations/recap/activities/" + request.id);
     t.assert.ok(prompts.at(-1).fullPrompt.includes(groupNote), "a group mention sees what others said before it");
     t.assert.equal(await send("<at>Waka</at> " + recap + ".", edit), 200);
+    // As with a card, a reaction counts only after Waka has saved the ID of its question.
+    await waitFor(async () => await questions() > asked, { message: "the question to be saved" });
     const reaction = { type: "messageReaction", conversation: recapGroup, replyToId: recapPost.id, reactionsAdded: [{ type: "like" }] };
     t.assert.equal(await send(undefined, reaction), 200);
     await posted("Added the date");

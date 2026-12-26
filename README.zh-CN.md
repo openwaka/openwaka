@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 - **一个团队一个 AI 员工，而不是每人一个机器人。** 技能、文档、文件和已接入的应用配置一次，所有成员的对话都能用上。
 - **私聊和共享话题。** 私聊内容只属于你。默认情况下，同事可以在同一 Slack 话题里接着彼此的请求补充信息，只有发起人能批准操作。
-- **难以撤销的事先问你。** 发送、发布、删除、付款和周期任务，都要成员在对话里批准（[哪些操作需要批准](docs/security.md#actions-that-need-a-members-approval)）。
+- **难以撤销的事先问你。** 发送、发布、删除和付款，都要成员在对话里批准（[哪些操作需要批准](docs/security.md#actions-that-need-a-members-approval)）。
 
 从智能体的决策逻辑到团队使用的控制台，你都可以查看源码、按需修改，再[部署到自己的 Vercel 账户](#在-vercel-上部署)。
 
@@ -112,7 +112,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 ### 团队功能
 
-- **[操作审批](docs/security.md#actions-that-need-a-members-approval)** — 对外发送和破坏性的连接器操作、非只读的 MCP 工具、超出预算的付费查询、大多数新建的自动任务，以及会话花费达到上限，都会等成员批准。自动任务运行时无法批准，这类操作会被拒绝。
+- **[操作审批](docs/security.md#actions-that-need-a-members-approval)** — 对外发送和破坏性的连接器操作、非只读的 MCP 工具、超出预算的付费查询、会发到其他聊天或操作账号的新自动任务，以及会话花费达到上限，都会等成员批准。自动任务运行时无法批准，这类操作会被拒绝。
 - **[内置技能](docs/skills.md#waka-provided-skills)** — Word、Excel、PowerPoint 和 PDF，以及广告库、亚马逊类目、B2B 线索、红人外联、竞品网站、关键词、社媒趋势、需求信号、用户评价、账号追踪、中文社媒内容和 AI 搜索可见度等调研。
 - **[记忆](docs/agent.md#conversation-memory)** — 团队、个人和频道记忆：一个成员教会 Waka 的事能帮到全队，个人信息不会外泄。
 - **[模型](docs/deploy/env.md)** — Vercel AI Gateway 上的任意模型，用 `WAKA_MODEL` 设置，默认 Claude Sonnet 5.6。

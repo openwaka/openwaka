@@ -49,7 +49,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Waka asks before sending email or taking an action a service marks as destructive. It also asks before using a custom MCP tool unless the tool is marked read-only.",
-          "Creating an automation usually requires approval, with an exception for short personal follow-ups. Permanently cancelling an automation also requires approval.",
+          "Waka saves an automation that reports to the internal chat where you ask for it without a separate approval. It asks first when results go elsewhere, when runs may take actions or have their own data budget, and when a one-off is more than a week away. Permanently cancelling an automation also requires approval.",
           "By default, Waka asks before paid lookups exceed US$0.30 per request. If you’ve approved a budget, the remaining amount determines when Waka asks again.",
           "Only the requester can approve an action. That approval applies to that action alone.",
           "If an automation reaches a step that needs approval, Waka blocks that step.",
@@ -121,7 +121,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         paragraphs: ["遇到需要审批的操作，Waka 会等你确认。你拒绝后，操作就不会执行。聊天指令无法跳过这些规则。"],
         bullets: [
           "发送邮件、执行服务标记为破坏性的操作，或调用未标明只读的自定义 MCP 工具，都需要审批。",
-          "创建自动任务通常需要审批，短期的个人跟进提醒除外。永久取消自动任务也需要审批。",
+          "在内部对话里创建自动任务，结果也发回这里时，不需要单独审批。如果结果要发到别处、任务会执行操作或有单独的数据预算，或者单次任务在一周以后，Waka 会先请你批准。永久取消自动任务也需要审批。",
           "默认情况下，一次请求的付费数据查询合计超过 0.30 美元，就需要审批。已批准预算的，按剩余预算判断。",
           "只有发起请求的人能批准操作。每次批准仅对当前操作有效。",
           "自动任务运行时，如果某一步需要审批，Waka 会阻止这一步。",
@@ -196,7 +196,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "A Waka pede autorização para enviar e-mails, executar ações que o serviço classifica como destrutivas ou usar ferramentas de um servidor MCP personalizado sem a indicação de somente leitura.",
-          "Criar uma automação exige aprovação, com exceção de lembretes pessoais de curto prazo. Cancelar uma automação em definitivo também exige aprovação.",
+          "Uma automação que envia o resultado para a conversa interna em que foi pedida é salva sem aprovação separada. A Waka pede autorização quando o resultado vai para outro lugar, quando a automação pode executar ações ou tem orçamento de dados próprio e quando uma tarefa única está a mais de uma semana. Cancelar uma automação em definitivo também exige aprovação.",
           "Por padrão, a Waka pede autorização para consultas pagas acima de US$ 0,30 por pedido. Se você já aprovou um orçamento, vale o saldo restante.",
           "Só quem fez o pedido pode autorizar a ação. A aprovação vale apenas para aquela ação.",
           "Se uma etapa de uma automação exigir aprovação, a Waka bloqueia essa etapa.",
@@ -273,7 +273,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Das Senden von E-Mails, Aktionen, die der verbundene Dienst als zerstörerisch kennzeichnet, sowie eigene MCP-Tools, die nicht als schreibgeschützt (nur lesend) markiert sind.",
-          "Das Anlegen einer Automatisierung (außer einer kurzen persönlichen Erinnerung) sowie das endgültige Abbrechen einer Automatisierung.",
+          "Das Anlegen einer Automatisierung, wenn Ergebnisse nicht in den internen Chat der Anfrage gehen, Läufe Aktionen ausführen dürfen oder ein eigenes Datenbudget haben oder ein einmaliger Termin mehr als eine Woche entfernt ist. Außerdem das endgültige Abbrechen einer Automatisierung.",
           "Kostenpflichtige Abfragen über 0,30 US$ pro Anfrage (Standard) oder über dem freigegebenen Budget.",
           "Nur wer die Anfrage gestellt hat, kann freigeben, und die Freigabe einer Aktion gilt nicht für die nächsten.",
           "Automatisierungen laufen ohne Person, die freigeben könnte. Eine Aktion mit Freigabepflicht wird deshalb in einem solchen Lauf abgelehnt.",

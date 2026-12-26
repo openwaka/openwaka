@@ -23,7 +23,7 @@ DMs default to personal ones, shared rooms to team ones. Personal ones can conti
 
 Internal Slack ones can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups while waiting for results.
 
-See also [System routines](proactive-updates.md).
+Also: [System routines](proactive-updates.md).
 
 ## Availability and prerequisites
 
@@ -32,8 +32,8 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 ## How to use it
 
 - In Slack, try “Post our report in #sales every Monday at 9.”
-- Ask Waka for a sample in the app where it runs. Use a direct chat.
-- Check the next run, time zone and destination on the card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
+- Ask Waka for a sample in a direct chat in the app where it runs.
+- Check the next run, time zone and destination in the reply, card or form when you create, copy, resume, move or reschedule. If you approve a repeating one too late, Waka tells you the next slot. Run now shows the destination.
 - List: “What automations do I have?” or “Show every team automation.” Shared rooms hide scheduled instructions.
 - Change, pause or resume one in chat. Approve a Slack move to keep it and its history. Its memory starts fresh. For private or shared channels, you must belong too.
 - Cancel for good after approval, or pause to skip runs.
@@ -42,23 +42,23 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active ones you manage can run.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
 - If Waka could not deliver a result, fix the destination (in Slack, [a DM says why](slack-notices.md)), then choose Send again on the run or ask and confirm. This sends only the saved result to its current chat, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
-- For Telegram, relink in Chat apps or ask an admin to set up the bot.
+- Telegram: relink in Chat apps or ask an admin to set up the bot.
 - Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
 - A copied future one-off keeps its instant. Check the zone around clock changes.
 
 ## Limits and boundaries
 
-- Personal ones in Slack require a verified DM. Members can schedule team ones in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team ones only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates one or automatic posting resumes. Paused or unverified external destinations block delivery.
-- Up to 30 active or paused ones per member and team from chat.
-- Every N minutes: at least 10 (30 on some self-hosted ones), at most 31 days.
+- Personal ones in Slack require a verified DM. Members can schedule team automations in internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team ones only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates one or automatic posting resumes. Paused or unverified external destinations block delivery.
+- Up to 30 active or paused ones per member and team when created in chat.
+- Every N minutes: 10 (30 on some self-hosted ones) to 31 days.
 - Titles up to 60 characters, instructions 2,000.
-- A follow-up skips the card only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have under 5 active one-off personal ones.
-- Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. Switching a team one to personal needs the full instruction. Channel and group ones stay team ones.
+- A new one skips approval in a DM (personal) or internal room (team) if it reports there without an AIsa budget or steps approved ahead. One-offs must also be due within 7 days, with under 5 active. If a colleague joins your request, Waka asks first.
+- Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. Switching one to personal needs the full instruction for review.
 - They cannot create others and run only Auto tools and [steps you approve](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
 - Only creators manage personal ones. Any member can pause a scheduled team one. Other changes need the creator or an admin.
-- Only creators can run those made in WhatsApp, Telegram, iMessage, Slack or Teams now, or edit their instructions. Admins can edit those of team ones in rooms they can open. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
-- Teams also delivers to [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones. History shows no sent content. Members can follow up for 7 days.
+- Only creators can run those made in chat apps now, or edit their instructions. Admins can edit those of team ones in rooms they can open. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
+- Personal ones run in DMs. Channels and groups allow only team ones. Teams also delivers to [a room you name](teams-other-rooms.md). History shows no sent content. Members can follow up for seven days.
 
 ## Common misconceptions
 

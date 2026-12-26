@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: 6214d044275c
+source: 25a89a9f4444
 ---
 
 ## Überblick
@@ -29,7 +29,7 @@ Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwa
 
 Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** erscheint, können Ersteller oder Admins eine Domain wie status.example.com hinzufügen. Kopieren Sie die DNS-Einträge zu Ihrem Domainanbieter und wählen Sie innerhalb von zwei Stunden **Erneut prüfen**. Danach müssen Sie die Domain erneut hinzufügen. Das Zertifikat wird automatisch ausgestellt. Sobald die Domain **Online** ist, öffnet sie die neueste Version. Pro Team sind bis zu 20 Domains möglich, jede für genau ein Doc. Wenn Sie den Zugriff einschränken, pausieren alle zugehörigen Domains, bis das Doc wieder öffentlich ist. **Entfernen** trennt eine Domain und lässt den öffentlichen Link bestehen. Domains lassen sich nur in der Web-App verwalten.
 
-- Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Bestätigen Sie den Zeitplan. Die persönliche Automatisierung behält die Zugriffsrechte bei.
+- Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Die persönliche Automatisierung behält die Zugriffsrechte bei.
 - Geben Sie für die Freigabe eines neuen Docs an bestimmte Personen Namen oder Team-E-Mail-Adressen an. Nutzen Sie bei gleichen Namen die E-Mail-Adresse.
 - „Nur Ana und Leo sollen das Onboarding-Doc öffnen können.“ Sie können auch Personen hinzufügen oder entfernen, ein Doc privat machen oder den öffentlichen Link ausschalten. Die Karte zeigt, wer es vorher und nachher öffnen kann. Im Einzelchat können Sie es für alle Teammitglieder oder alle mit dem Link freigeben. Prüfen Sie die Live-Daten. Auch künftige Versionen sind öffentlich herunterladbar.
 - „Finde das Onboarding-Doc und ergänze einen Abschnitt zur Sicherheit.“ Waka findet das Doc, lädt die aktuelle Version in einen Entwurf im Workspace, bearbeitet es und veröffentlicht unter demselben Link eine neue Version. Ist das Doc öffentlich geteilt, bittet Waka Sie vor dem Veröffentlichen der Aktualisierung um Freigabe.

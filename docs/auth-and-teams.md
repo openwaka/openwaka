@@ -36,7 +36,8 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to a member removed by someone else, and to a member whose role changes between admin and member;
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
   - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md));
-  - about a [request to open a Doc](architecture.md#requests-to-open-a-doc), to whoever decides and, once it is allowed, to the person who asked. Someone whom Waka reaches in Slack, Teams, Telegram or iMessage gets no email. to the team's admins when a custom MCP server [needs a new sign-in](integrations.md#oauth).
+  - about a [request to open a Doc](architecture.md#requests-to-open-a-doc), to whoever decides and, once it is allowed, to the person who asked. Someone whom Waka reaches in Slack, Teams, Telegram or iMessage gets no email.
+  - to the team's admins when a custom MCP server [needs a new sign-in](integrations.md#oauth).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 

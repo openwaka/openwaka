@@ -35,7 +35,8 @@ export type Notice =
   | InTeam & { kind: "task_unread"; task: string; detail: string; path: string }
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
   | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
-  | { kind: "doc_shared"; title: "mcp_sign_in_lost"; server: string; team: string; path: string }
+  | { kind: "doc_shared"; title: string; path: string }
+  | InTeam & { kind: "mcp_sign_in_lost"; server: string; team: string; path: string }
   | InTeam & { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
   | InTeam & { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 

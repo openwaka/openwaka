@@ -2,7 +2,7 @@
 id: email-notifications
 title: Waka 发送的邮件
 summary: Waka 会发哪些邮件（登录验证码、邀请、团队和账号变动、账单、自动任务、过期的账号），每封发给谁、用什么语言。
-source: 888333493561 b2f5a5613fc0
+source: ab51bdae093b
 ---
 
 ## 功能说明

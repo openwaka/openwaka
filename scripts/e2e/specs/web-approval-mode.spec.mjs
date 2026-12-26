@@ -66,6 +66,18 @@ test("web: an admin picks the team's approval mode, connected tools follow it an
   await tool("Create comment", "Ask");
   t.assert.equal((await t.query("SELECT metadata FROM organization WHERE id=$1", [team.id]))[0].metadata, "{}");
 
+  await t.query('UPDATE "user" SET locale=$1 WHERE id IN ($2, $3)', ["zh", admin.userId, member.userId]);
+  const zh = await t.page(admin, { locale: "zh", viewport: { width: 1280, height: 860 } });
+  await settings(zh, "设置");
+  await mode(zh, "审批模式").click();
+  for (const name of ["标准", "自主", "严格", "手动"]) await zh.getByRole("option", { name, exact: true }).waitFor();
+  await t.screenshot(zh, "options-zh", { caption: "The four modes in Chinese." });
+  const selfZh = await t.page(member, { locale: "zh" });
+  await settings(selfZh, "设置");
+  await mode(selfZh, "审批模式").filter({ hasText: "标准" }).waitFor();
+  t.assert.ok(await mode(selfZh, "审批模式").isDisabled());
+  await t.screenshot(selfZh, "member-zh", { caption: "A member's read-only view in Chinese." });
+
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["de", admin.userId]);
   const mobile = await t.page(admin, { locale: "de", viewport: { width: 375, height: 812 } });
   await settings(mobile, "Einstellungen");
@@ -73,5 +85,5 @@ test("web: an admin picks the team's approval mode, connected tools follow it an
   const box = await mode(mobile, "Freigabemodus").boundingBox();
   t.assert.ok(box.x >= 0 && box.x + box.width <= 375);
   await t.screenshot(mobile, "mobile-de", { caption: "The setting fits a 375-pixel screen in German." });
-  for (const screen of [page, self, mobile]) t.assert.deepEqual(screen.errors, []);
+  for (const screen of [page, self, zh, selfZh, mobile]) t.assert.deepEqual(screen.errors, []);
 }, { timeout: 150_000 });

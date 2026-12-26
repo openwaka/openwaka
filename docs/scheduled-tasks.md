@@ -128,6 +128,7 @@ When someone set a tool to **Ask** explicitly, only a person who manages the acc
 | New schedule or destination by the approver | Stay. A card for the edit shows them again, except in a room with outsiders. |
 | New schedule or destination by someone else | End |
 | Rename, pause, resume, or a save with the same schedule | Stay |
+| Run now | Stay, also when someone else approved them. The run can only do what the approval covers. |
 | `actions: []` in `update_scheduled_task` | End, without a card |
 | Cancel | End |
 | Duplicate | The copy has none |

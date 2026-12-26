@@ -46,7 +46,7 @@ Your approval counts for this automation and this account only. In chat, Waka st
 - A step that is not on the list, or differs from it, is still skipped. Waka names it in its report, and you can ask for it in chat.
 - These end an approval: changing the instruction or who can see the automation, someone else changing its schedule or destination, and cancelling. When you change the instruction in chat, Waka can list the steps again on the new card. A copy starts without approvals.
 - It also stops counting when the account is disconnected or reconnected, its tool is set to **Off**, or the person who approved leaves the team or loses access to the account. The same applies when the tool is set to **Ask** and that person does not manage the account.
-- Pausing, renaming or changing the schedule yourself keeps it.
+- Pausing, renaming, running it now or changing the schedule yourself keeps it.
 - WhatsApp shows only short cards. If yours does not fit, nothing is saved. Ask in web chat, or save the automation without these steps.
 - Not for [automations started by an event](event-triggers.md), goals, requests in Google comments, or chats with people outside your team.
 

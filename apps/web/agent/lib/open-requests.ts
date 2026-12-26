@@ -23,15 +23,21 @@ const WHATSAPP_ANSWER_MS = 23 * 60 * 60_000;
 /** Names a card to the app without its session. */
 const keyOf = ({ sessionId, interactionId }: WaitingApproval) => createHash("sha256").update(JSON.stringify([sessionId, interactionId])).digest("hex");
 
-/** The request as the session recorded it, or undefined once it no longer waits. `ends`: whether the end of the session closes it too. */
+/**
+ * The request as the session recorded it, or undefined once it no longer waits. `ends`: whether the end of the session closes
+ * it too. The last event about it decides, and a long conversation takes seconds to read. So this reads the end first, and
+ * everything only when the end says nothing.
+ */
 export async function waitingRequest(session: Pick<SessionReader, "stream">, interactionId: string, ends = true) {
-  let request: InteractionRequest | undefined;
-  for await (const event of session.stream({ follow: false })) {
-    if (event.type === "interaction.opened" && event.data.interactionId === interactionId) request = event.data.request;
-    if ((event.type === "interaction.settled" && event.data.interactionId === interactionId) ||
-        (ends && event.type === "session.ended") || event.type === "turn.settled") request = undefined;
+  for (const startIndex of [-500, 0]) {
+    let request: InteractionRequest | null | undefined;
+    for await (const event of session.stream({ startIndex, follow: false })) {
+      if (event.type === "interaction.opened" && event.data.interactionId === interactionId) request = event.data.request;
+      if ((event.type === "interaction.settled" && event.data.interactionId === interactionId) ||
+          (ends && event.type === "session.ended") || event.type === "turn.settled") request = null;
+    }
+    if (request !== undefined) return request ?? undefined;
   }
-  return request;
 }
 
 /** Checks everything again on each read: that the chat is the member's own, that it is still linked, and that the request still waits. */

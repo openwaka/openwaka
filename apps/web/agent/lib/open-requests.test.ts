@@ -14,7 +14,7 @@ import type { ActivityChannel } from "../../lib/activity";
 import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
 import privateChats from "../hooks/private-chats";
 import { goalWakeIssuerPrefix } from "./goal-auth";
-import { answerOpenRequest, openRequestsOf } from "./open-requests";
+import { answerOpenRequest, openRequestsOf, waitingRequest } from "./open-requests";
 import { privateChatSender } from "./private-chats";
 import { closeScheduledBudget, showScheduledBudget } from "./scheduled-budget";
 import { askedStep } from "./scheduled-step-fixture";
@@ -123,6 +123,23 @@ test("a settled request, a replaced turn and an unlinked chat app close the requ
   assert.deepEqual(await openRequestsOf(f.member), []);
   for (const { key } of [...items, last]) assert.equal(await f.press(key), false);
   assert.deepEqual(f.submitted, []);
+});
+
+test("a long conversation is read from its end, and in full only when the end says nothing about the request", async () => {
+  const reply = Array.from({ length: 5_000 }, () => ({ type: "content.delta", data: {} })), lines: object[] = [...reply];
+  let read = 0;
+  const session = { async *stream({ startIndex = 0 }) { for (const line of lines.slice(startIndex)) { read++; yield line; } } } as unknown as Parameters<typeof waitingRequest>[0];
+  lines.push({ type: "interaction.opened", data: { interactionId: "a", request: invite } });
+  assert.equal(await waitingRequest(session, "a"), invite);
+  assert.ok(read < 1_000, `read ${read} lines`);
+  // The turn can go on beside the card.
+  lines.push(...reply);
+  assert.equal(await waitingRequest(session, "a"), invite);
+  assert.equal(await waitingRequest(session, "b"), undefined);
+  lines.push({ type: "interaction.settled", data: { interactionId: "a" } });
+  read = 0;
+  assert.equal(await waitingRequest(session, "a"), undefined);
+  assert.ok(read < 1_000, `read ${read} lines`);
 });
 
 test("a batch, a shortened request and a long review are listed but answered only in their own chat", async (t) => {

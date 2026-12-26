@@ -5,7 +5,7 @@ import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { pauseGoal } from "./goals";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
-import { ensureChat, parseWebThreadId, webThreadId } from "./chat";
+import { ensureChat, parseWebThreadId, webThreadId, type ChatType } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
 import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, reminderOccurrence, user } from "./schema";
 
@@ -37,7 +37,8 @@ export type SubscriptionAction = {
 const pauseFailed = "Could not pause the app subscription.";
 export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
   | { channelId: string; connectionId: string }
-  | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string } };
+  | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string }
+  | { platform: "teams"; channelId: string; memberId: string; chatType: ChatType } };
 type Instruction = EventDelivery & { goal?: { id: string; match: NonNullable<Handler["match"]> } } & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
@@ -117,10 +118,11 @@ async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { 
   if (channel === "chat") {
     if (destination && "platform" in destination) {
       const { memberId, platform, channelId } = destination;
+      const chatType = platform === "teams" ? destination.chatType : "p2p";
       if (!await tx.query.member.findFirst({ where: { id: memberId, userId, organizationId }, columns: { id: true } })) {
         throw new EventHandlerConfigError("Choose your own linked chat.");
       }
-      return (await ensureChat({ organizationId, platform, chatType: "p2p", channelId, threadRootId: memberId }, tx)).id;
+      return (await ensureChat({ organizationId, platform, chatType, channelId, threadRootId: memberId }, tx)).id;
     }
     if (!destination || !/^[CG][A-Z0-9]+$/.test(destination.channelId) || !await tx.query.slackConnection.findFirst({
       where: { organizationId, id: destination.connectionId }, columns: { id: true },
@@ -661,11 +663,12 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
         return { ...started, chat: { id: chatId, threadId }, scheduled };
       }
     }
-    // Keep a receipt for private app deliveries, including scripts that may wait for a WhatsApp reply.
+    // Keep a receipt for private app and Teams deliveries, including scripts that may wait for a WhatsApp reply.
     if (item.deliveryChannel === "chat" && item.targetChatId) {
       const chat = await tx.query.chat.findFirst({
-        where: { organizationId, id: item.targetChatId, chatType: "p2p", threadRootId: recipient.id,
-          platform: { in: ["telegram", "imessage", "whatsapp"] } }, columns: { id: true, channelId: true },
+        where: { organizationId, id: item.targetChatId, threadRootId: recipient.id,
+          OR: [{ platform: "teams" }, { chatType: "p2p", platform: { in: ["telegram", "imessage", "whatsapp"] } }] },
+        columns: { id: true, channelId: true },
       });
       if (chat) {
         await recordTurn(tx, id, started, chat.id);

@@ -12,8 +12,7 @@ import { finishScheduledRun, markDeliveryUnknown, unfinishedRunLine } from "./sc
 import { requireSlackDeliveryTarget, slackThreadTarget } from "./slack-auth";
 import { ATTACHMENTS_LOST, reviewSlackPost } from "./slack-external-review";
 import { slackWebhookContext } from "./slack-webhook";
-import { teamsHandle } from "./teams-directory";
-import { deliverTeamsRun, teamsReplyWay, teamsRun } from "./teams-scheduled";
+import { deliverTeamsRun, teamsReplyWay, teamsRunHandle } from "./teams-scheduled";
 
 const unavailable = { ok: false, error: "result_unavailable" } as const;
 
@@ -90,12 +89,9 @@ async function prepare({ task, audience, segmentId, turnId, text, runId, failure
       return () => slackWebhookContext.run({ connection }, () => postScheduledSlackResult({ channel, session }, segmentId, text, internal, key));
     }
     case "teams": {
-      const { default: teams } = await import("../channels/teams");
       const { replyParts } = await import("./teams-messaging");
-      const checked = await teamsRun(auth);
-      if (!checked) return;
-      const { scope, serviceUrl, conversationId, tenant, botId, replyToActivityId } = checked;
-      const handle = teamsHandle(teams, { bot: { id: botId }, conversationType: scope, serviceUrl, tenantId: tenant, conversationId, replyToActivityId });
+      const handle = await teamsRunHandle(auth);
+      if (!handle) return;
       return async () => {
         const { line, stopped } = await unfinishedRunLine(segmentId, true, teamsReplyWay(handle));
         await deliverTeamsRun(auth, handle, replyParts(text + line), text, stopped);

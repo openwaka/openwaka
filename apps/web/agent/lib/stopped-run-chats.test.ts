@@ -6,7 +6,11 @@ import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
+import { APPROVAL_COPY } from "../../lib/approval-copy";
+import { withDetails } from "../../lib/approval-details";
+import { heldForDetails, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { telegramWebhookSecret } from "../../lib/telegram-bot";
+import { eveInteractions } from "./eve-interaction-fixture";
 import { noteTeamsQuestion } from "./teams-activity";
 import { teamsDestination } from "./teams-scheduled";
 import { rememberTeamsRoom } from "./teams-rooms";
@@ -39,6 +43,8 @@ const savedEnv = { ...process.env }, savedFetch = globalThis.fetch;
 /** What the apps were asked to show, newest last. */
 const posts: { id: string; text: string; template?: true }[] = [];
 let windowClosed = false;
+/** Runs before an app takes a message, with all of its content. */
+let taking: ((body: string) => Promise<void>) | undefined;
 let hook: ReturnType<typeof registerHooks>;
 
 async function apps(input: string | URL | Request, init?: RequestInit) {
@@ -53,6 +59,7 @@ async function apps(input: string | URL | Request, init?: RequestInit) {
   const body = await request.json().catch(() => ({}));
   if (body.type === "typing" || body.status || body.typing_indicator || !JSON.stringify(body).includes("text")) return Response.json({ ok: true, result: true, success: true });
   if (hostname === new URL(graph).hostname && body.type !== "template" && windowClosed) return Response.json({ error: { code: 131047, message: "closed" } }, { status: 400 });
+  await taking?.(JSON.stringify(body));
   const id = String(posts.length + 1), text = body.text?.body ?? body.message?.parts?.map((part: { value?: string }) => part.value).join("") ?? body.text ?? "";
   posts.push({ id, text, ...(body.type === "template" && { template: true }) });
   return Response.json({ id, ok: true, result: { message_id: Number(id), chat: { id: 1, type: "private" } }, messages: [{ id: "wamid." + id }],
@@ -108,7 +115,7 @@ after(async () => {
   await db.$client.end();
 });
 
-type Options = { auth: SessionAuthContext; context?: string[]; turnPolicy?: unknown; idempotencyKey?: string };
+type Options = { auth: SessionAuthContext; context?: string[]; turnPolicy?: unknown; idempotencyKey?: string; state?: object };
 type Adapter = Record<"turn.settled" | "content.completed", (event: object, ctx: object) => Promise<void>>;
 /** `at`: when the person wrote it. By default just after everything Waka posted. */
 type Said = { id?: string; at?: number; room?: Room | null; mention?: boolean };
@@ -442,3 +449,60 @@ test("whatsapp: a finished result that was held settles the task's notice before
   assert.equal(background(await say(ana, "continue")), undefined);
   assert.equal(requireRow(await db.query.message.findFirst({ where: { id: later.segmentId } })).status, "done");
 });
+
+/**
+ * Ana is asked to approve something too long for one message, through the channel's own handlers. `meanwhile` runs while the
+ * app still holds the second of the two messages that go out before the card.
+ */
+async function longApproval(name: keyof typeof APPS, meanwhile: () => Promise<void> = async () => {}) {
+  const { say } = conversation(name);
+  const [first] = await say(ana, "Write to everyone");
+  const adapter = Reflect.get(await app(name), "adapter");
+  const interactionId = randomUUID(), callId = randomUUID(), card = "Send an email?\nThe 2 messages above show everything: 60 recipients.";
+  const session = { id: randomUUID(), auth: { current: first!.auth, initiator: first!.auth }, turn: { id: "turn" } };
+  await rememberConnectorTarget("connector-action-target", orgId, ana.userId, JSON.stringify([session.id, callId]), heldForDetails("{}"));
+  const request = { kind: "approval", prompt: withDetails(["1. first@example.test", "2. second@example.test"], card),
+    options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const { view, run } = eveInteractions([{ interactionId, request }], { ...session, sessionId: session.id });
+  // Eve starts a session with the state of its first message, and gives the state of each later one to `deliver`.
+  const state = { ...structuredClone(adapter.state), ...first!.state };
+  const context = (state: object) => ({ ...adapter.createAdapterContext({ state, session }), state, session, view });
+  const ctx = context(state), start = posts.length;
+  taking = async (body) => { if (body.includes("second@")) await meanwhile(); };
+  await run(async () => {
+    await adapter["interaction.opened"]({ type: "interaction.opened", data: { interactionId, subject: { callId }, request }, scope: { turnId: "turn" } }, ctx);
+    await adapter.committed({ facts: [{ type: "turn.paused", data: { turnId: "turn" } }] }, ctx);
+  }).finally(() => { taking = undefined; });
+  return { say, state, interactionId, shown: posts.slice(start),
+    /** Eve hands over a message it held until the handlers above were done. */
+    take: ([sent]: Options[], message: string, held: object = state): Promise<{ answers?: object[]; message?: string } | undefined> =>
+      run(() => adapter.deliver({ auth: sent!.auth, message, state: sent!.state }, held === state ? ctx : context(held))) };
+}
+
+for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
+  test(`${name}: an answer sent before the card of a long approval does not count, and one sent after it does`, async () => {
+    const early: Record<string, Options[]> = {}, words = "yes, send it";
+    const { say, state, shown, interactionId, take } = await longApproval(name, async () => {
+      for (const text of ["approve", "1", "Deny", words]) early[text] = await conversation(name).say(ana, text);
+    });
+    assert.equal(shown.length, 3);
+    const hint = APPROVAL_COPY.en.earlyAnswerHint, last = () => posts.at(-1)!.text;
+    for (const text of ["approve", "1", "Deny"]) {
+      const count = posts.length;
+      assert.equal(await take(early[text]!, text), undefined, text);
+      assert.deepEqual([posts.length, last()], [count + 1, hint], text);
+    }
+    assert.equal(await take([{ ...early.approve![0]!, state: undefined }], "approve"), undefined, "a message without a time is not trusted");
+    // The app delivered this one late.
+    assert.equal(await take(await say(ana, "approve", { at: Date.now() - 5_000 }), "approve"), undefined);
+    assert.equal(last(), hint);
+    const count = posts.length;
+    for (const [sent, counts] of [[early[words]!, false], [await say(ana, words), true]] as const) {
+      const held = structuredClone(state);
+      assert.equal((await take(sent, words, held))?.message, words);
+      assert.equal(Reflect.has(held, "wakaReply"), counts, "only words sent after the card can answer the same request when it is made again");
+    }
+    assert.deepEqual((await take(await say(ana, "1"), "1"))?.answers, [{ interactionId, optionId: "approve" }]);
+    assert.equal(posts.length, count);
+  });
+}

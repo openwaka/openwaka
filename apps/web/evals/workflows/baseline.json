@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {
       "total": 26,
-      "deterministic": 566,
+      "deterministic": 568,
       "semantic": 0
     },
     "live": {
@@ -15,7 +15,7 @@
   "groups": {
     "core": {
       "total": 23,
-      "deterministic": 510,
+      "deterministic": 512,
       "semantic": 0
     },
     "credit": {
@@ -207,7 +207,7 @@
       "mode": "protocol",
       "group": "core",
       "verdict": "passed",
-      "deterministic": 28,
+      "deterministic": 30,
       "semantic": 0
     },
     {
@@ -932,6 +932,7 @@
       "a list that did not arrive cannot be approved",
       "accessToken refused in batch",
       "accessToken refused in single",
+      "an approval sent before the card does not count, and the person hears it",
       "authorization refused in batch",
       "authorization refused in single",
       "every recipient is numbered once",
@@ -949,6 +950,7 @@
       "single message limit",
       "the list arrives in order before the card",
       "the model learns why and gets the web chat link",
+      "the same answer after the card sends once",
       "the short card counts the list",
       "waka-slack refuses excess routing details",
       "waka-slack shortened body retains every destination",

@@ -11,7 +11,7 @@ import { z } from "zod";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { logEvent } from "../../lib/event-log";
 import type { Locale } from "../../lib/locale";
-import { installApprovalSteering } from "./approval-steer";
+import { installApprovalSteering, messageTime } from "./approval-steer";
 import { extractPlainMessageText, resolveTypedApprovalInput, type ApprovalUxState } from "./approval-ux";
 import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
@@ -282,6 +282,9 @@ type Incoming = {
   waitUntil: RouteHandlerArgs<TeamsChannelState>["waitUntil"];
   verifiedBody?: string;
   source?: TeamsSource;
+  received: number;
+  /** Teams' own time of the message. */
+  sentAt?: number;
 };
 const incoming = new AsyncLocalStorage<Incoming>();
 const sessionAddress = new AsyncLocalStorage<string>();
@@ -537,10 +540,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         idempotencyKey,
       }));
       // A reaction answers a question, and outsiders have no tasks.
+      const sentAt = typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : undefined;
+      if (scope) scope.sentAt = sentAt;
       if (external || source?.kind === "reaction") await send(options);
       else await sendReply(options, {
-        channel: "teams", thread: teamsNoticeThread(ctx.teams), messageId: idempotencyKey, shared: !personal,
-        sentAt: typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : undefined,
+        channel: "teams", thread: teamsNoticeThread(ctx.teams), messageId: idempotencyKey, shared: !personal, sentAt,
       }, async () => answer === null || (personal ? privateChatBusy(principal, async () => resolve?.(key)) : hasOpenRequest(await resolve?.(key))), send);
       if (source) captureProductEvent("waka_follow_up_received", agentActor(principal, activity.id), { ...agentDimensions(principal), kind: source.kind });
       return null;
@@ -635,7 +639,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         const source = () => args.from(address());
         return {
           create: options => source().create(options),
-          send: (message, options) => source().send(message, options),
+          send: (message, options) => source().send(message, { ...options, state: { ...options.state, ...messageTime(scope.received, scope.sentAt) } }),
           respond: (answers, options) => source().respond(answers, options),
           cancel: options => source().cancel(options),
           compact: options => source().compact(options),
@@ -653,11 +657,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
       const work: Promise<unknown>[] = [];
       const waitUntil = (task: Promise<unknown>) => { work.push(task); };
       await dispatch(new Request(request.url, { method: "POST", headers, body: JSON.stringify(message.activity) }),
-        { ...args, waitUntil }, { resolve: args.resolveSession, to: args.to, waitUntil, source: message.source });
+        { ...args, waitUntil }, { resolve: args.resolveSession, to: args.to, waitUntil, source: message.source, received: Date.now() });
       await Promise.all(work);
     }
     return { ...route, async handler(request: Request, args: Args) {
-      const scope: Incoming = { resolve: args.resolveSession, to: args.to, waitUntil: args.waitUntil };
+      const scope: Incoming = { resolve: args.resolveSession, to: args.to, waitUntil: args.waitUntil, received: Date.now() };
       const body = verify ? undefined : request.clone();
       try {
         const result = await dispatch(request, args, scope);

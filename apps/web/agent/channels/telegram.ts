@@ -1,4 +1,4 @@
-import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
+import { approvalShown, installApprovalSteering, messageTime } from "../lib/approval-steer";
 import { approvalWaits } from "../lib/waiting-approvals";
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
@@ -215,6 +215,7 @@ if (!route) throw new Error("Eve Telegram webhook route is missing");
 const handleUpdate = route.handler;
 
 async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelState>) {
+  const received = Date.now();
   if (!telegramWebhookSecret()) return new Response("Telegram is not configured", { status: 503 });
   if (!validTelegramWebhook(request)) return new Response("unauthorized", { status: 401 });
   const update = record(await request.clone().json().catch(() => null));
@@ -250,13 +251,15 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
           const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
           if (answer) return answer;
           const destination = linkAddress(address, options.auth);
+          const { message_id: messageId, date } = record(update?.message) ?? {};
+          const sentAt = typeof date === "number" ? date * 1_000 : undefined;
           const send = (chosen: typeof options) => args.from(destination).send(input, {
             ...chosen, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+            state: { ...chosen.state, ...messageTime(received, sentAt) },
           });
-          const { message_id: messageId, date } = record(update?.message) ?? {};
-          return typeof messageId === "number" && typeof date === "number" ? sendReply(options, {
+          return typeof messageId === "number" && sentAt !== undefined ? sendReply(options, {
             // Intake admits only the person's own private chat.
-            channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt: date * 1_000,
+            channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt,
           }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(destination)), send) : send(options);
         },
         respond(answers, options) {

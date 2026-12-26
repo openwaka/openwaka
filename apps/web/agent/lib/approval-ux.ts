@@ -70,7 +70,7 @@ export type PendingApprovalRecord = {
   prompt: string;
   /** What has to reach the chat before the card, when it does not fit there. */
   details?: string[];
-  /** When the chat app took the card that follows the details. */
+  /** When the chat app took the card that follows the details. Nothing sent before that answers it. */
   shownAt?: number;
   messageId?: string;
   /** Slack user ID of the member who can answer. */
@@ -235,6 +235,14 @@ export function resolveTypedApprovalInput(
     answer: { interactionId: target.interactionId, optionId: choice.id },
     locale: target.locale,
   };
+}
+
+/** Whether a card takes this text as an answer, here or in Eve's own resolver: a number, an option by name, or items of a batch. */
+export function answersCard({ prompt, options = [], locale, kind }: PendingApprovalRecord, text: string) {
+  const reply = text.trim().toLowerCase(), number = Number(reply), batch = batchRows(prompt);
+  const last = batch ? Infinity : options.length + (offeredAlwaysApprove(prompt) || offeredBudget(prompt) ? 1 : 0);
+  return (reply !== "" && Number.isInteger(number) && number > 0 && number <= last) || (!!batch && /^(?:[\d,，\s]+|all|none)$/.test(reply)) ||
+    options.some(option => [option.id, option.label, localizeApprovalOptionLabel(option, locale, kind)].some(name => name.toLowerCase() === reply));
 }
 
 function truncateText(value: string, max: number): string {
@@ -674,7 +682,8 @@ export function wrapChatSdkCommitted<
                 actionPrefix,
                 pending.locale,
               );
-              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest);
+              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest) as { id?: string } | undefined;
+              if (pending.details && posted?.id) pending.shownAt = Date.now();
               await onPosted?.(ctx, pending.interactionId);
               return posted;
             }

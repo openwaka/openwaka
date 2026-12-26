@@ -5,6 +5,7 @@ import { until } from "../slack/observe";
 import { action, mailbox } from "../user-cases/mail";
 import { refused } from "../user-cases/tools";
 import { whatsapp } from "../user-cases/whatsapp";
+import { APPROVAL_COPY } from "../../lib/approval-copy";
 import { whatsappBatchText, batchRows } from "../../lib/batch-selection";
 import { alwaysOffer } from "../../lib/connector-always-approve";
 
@@ -73,6 +74,23 @@ export default defineEval<typeof config>({
       await long.reply();
       f.check(box.attempts().map(call => call.input.to), "one approval sends once, to everyone on the list", [long.to]);
 
+      const reached = Promise.withResolvers<void>(), rest = Promise.withResolvers<void>(), { earlyAnswerHint } = APPROVAL_COPY.en;
+      graph.failures.set(wa.sender, async (payload: { text?: { body: string } }) => {
+        if (payload.text?.body.includes("(2/")) { reached.resolve(); await rest.promise; }
+        return false;
+      });
+      const early = await ask(60);
+      await reached.promise;
+      await wa.send("Approve");
+      rest.resolve();
+      await until("hint after the card", () => early.messages().includes(earlyAnswerHint), f.signal, 8000);
+      f.t.log(JSON.stringify(early.messages()));
+      f.check(early.messages().at(-2)!.startsWith("CARD ") && early.messages().at(-1) === earlyAnswerHint && box.attempts().length === 1,
+        "an approval sent before the card does not count, and the person hears it");
+      await wa.send("Approve");
+      await early.reply();
+      f.check(box.attempts().slice(1).map(call => call.input.to), "the same answer after the card sends once", [early.to]);
+
       graph.failures.set(wa.sender, async (payload: { text?: { body: string } }) => payload.text?.body.includes("(2/") && 131026);
       const broken = await ask(60);
       await broken.reply();
@@ -81,7 +99,7 @@ export default defineEval<typeof config>({
       f.check(/declined this itself/.test(broken.told()) && broken.told().includes("/chat"), "the model learns why and gets the web chat link");
       await wa.send("Approve");
       await broken.reply(2);
-      f.check(box.attempts().length, "a list that did not arrive cannot be approved", 1);
+      f.check(box.attempts().length, "a list that did not arrive cannot be approved", 2);
       graph.failures.delete(wa.sender);
 
       const huge = await ask(400);

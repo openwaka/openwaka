@@ -2,7 +2,7 @@
 id: console-overview
 title: Waka 控制台
 summary: 带你看一遍 Waka 网页控制台：侧边栏和「设置」里的每个页面、Waka 用什么语言回复，以及哪些设置只有团队管理员能改。
-source: 4866f5a4d63d
+source: a467c64d83ae
 ---
 
 ## 功能说明
@@ -13,6 +13,7 @@ source: 4866f5a4d63d
 
 - 对话：当前团队里你和 Waka 的私密网页对话。
 - [动态](activity.md)：等你处理的事，例如批准和没有完成的定时自动任务。
+- [目标](slack-goals.md)：交给 Waka 连续跟进几天的事。
 - 聊天应用：连接你自己的 WhatsApp、Telegram 或 iMessage 账号，打开团队的 Slack 或 Teams 对话。
 - [自动任务](scheduled-tasks.md)：你的任务和团队的任务都在一个列表里，按时间运行的还可以用日历查看。可以按触发方式筛选。在「新建任务」里选择[自动化模板](automation-templates.md)或自定义任务。按时间运行的任务可以编辑、复制、暂停、恢复或取消；由事件触发的任务可以暂停、恢复或删除。
 - 集成：连接外部服务，选择每个账号谁能用，并查看团队的自定义 API 和 MCP 服务。AIsa Ads 使用的广告账户和 AIsa Social 使用的社交媒体账号则是在聊天里连接的，参见[广告投放](ad-campaigns.md)和[社交媒体发帖](social-media.md)。

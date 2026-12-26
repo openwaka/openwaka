@@ -38,18 +38,21 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
     await page.locator('section[aria-busy="false"]').first().waitFor();
   };
   await selected("GET", "Auto");
-  await selected("POST", "Ask");
-  for (const [method, mode] of [["DELETE", "Off"], ["POST", "Auto"], ["GET", "Ask"]]) {
+  await selected("POST", "Auto");
+  await selected("DELETE", "Ask");
+  await page.getByText("Automations can use GET. Other methods need Auto set here.", { exact: false }).waitFor();
+  for (const [method, mode] of [["DELETE", "Off"], ["POST", "Ask"], ["GET", "Ask"]]) {
     await persist(button(mode, group(method)));
   }
   await page.reload();
   await selected("DELETE", "Off");
-  await selected("POST", "Auto");
+  await selected("POST", "Ask");
   await selected("GET", "Ask");
-  await t.screenshot(page, "policies", { caption: "The saved permissions allow automatic creation and block deletion." });
+  await t.screenshot(page, "policies", { caption: "The saved permissions ask before every read and creation, and block deletion." });
   await persist(button("Reset to defaults"));
   await selected("GET", "Auto");
-  await selected("POST", "Ask");
+  await selected("POST", "Auto");
+  await selected("DELETE", "Ask");
   await tab("Settings").click();
   await button("Edit API").click();
   t.assert.equal(await field("API token").inputValue(), "");
@@ -71,7 +74,8 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
   await t.waitFor(async () => await toggle.getAttribute("aria-checked") === "false");
   await page.goto("/connector?tab=mcp");
   await page.getByRole("link", { name: /Order desk EU/ }).click();
-  await selected("POST", "Ask");
+  await selected("POST", "Auto");
+  await selected("DELETE", "Ask");
 
   const other = await t.page(member);
   await other.goto(detail);
@@ -83,7 +87,8 @@ test("web: create and manage team REST APIs, redeem a private link and check mob
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
   const mobile = await t.page(admin, { locale: "zh", viewport: { width: 375, height: 812 } });
   await mobile.goto(detail);
-  await group("POST", mobile).getByRole("button", { name: "询问", pressed: true }).waitFor();
+  await group("POST", mobile).getByRole("button", { name: "自动", pressed: true }).waitFor();
+  await group("DELETE", mobile).getByRole("button", { name: "询问", pressed: true }).waitFor();
   t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth &&
     [...document.querySelectorAll('[role="group"]')].every(el => el.getBoundingClientRect().right <= window.innerWidth)));
   await t.screenshot(mobile, "mobile-zh", { caption: "The method controls stack under each endpoint on a 375-pixel screen." });

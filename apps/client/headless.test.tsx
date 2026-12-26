@@ -233,33 +233,53 @@ test("counts a press when the conversation is read again before the finger lifts
   expect(pressed).toEqual(["stock", "always"]);
 });
 
-test("keeps the days and the time a person picks while the jobs are read again", async () => {
+/** Opens the days and the time of a job that runs on weekdays at 18:00. */
+async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23" }) {
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
   };
-  let reads = 0;
-  const saved: unknown[] = [];
+  // Not localhost, which the app on Android calls 127.0.0.1.
+  const host = "https://waka.test";
+  const server = { reads: 0, saved: [] as { schedule: { time: string; weekdays: number[] } }[] };
   const app = await open("./App.tsx", {
-    storage: { token: TOKEN }, localeSettings: { languages: ["en"], hourCycle: "h23" },
+    platform: options.platform, storage: { server: host, token: TOKEN }, localeSettings: { languages: ["en"], hourCycle: options.hourCycle },
     network: {
-      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
-      [`GET ${SERVER}/eve/v1/web*`]: hello(),
-      [`GET ${SERVER}/api/orgs/org/jobs`]: () => { reads++; return { body: { mine: [stock], team: [] } satisfies JobList }; },
-      [`PATCH ${SERVER}/api/orgs/org/reminders/task`]: (request: { body?: string | null }) => { saved.push(JSON.parse(request.body!)); return { body: {} }; },
+      [CONTEXT.replace(SERVER, host)]: context({ id: "org", name: "Green Foods" }),
+      [`GET ${host}/eve/v1/web*`]: hello(),
+      [`GET ${host}/api/orgs/org/jobs`]: () => { server.reads++; return { body: { mine: [stock], team: [] } satisfies JobList }; },
+      [`PATCH ${host}/api/orgs/org/reminders/task`]: (request: { body?: string | null }) => { server.saved.push(JSON.parse(request.body!)); return { body: {} }; },
     },
   });
   await app.press("id:job-stock");
   await app.press("id:bar");
   await app.press("text:When it runs");
+  return { app, server };
+}
+
+test("keeps the days and the time a person picks while the jobs are read again", async () => {
+  const { app, server } = await openTime({ hourCycle: "h23" });
   await app.press("role:checkbox[Saturday]");
   await app.scroll("label:Hour", 43);
-  const before = reads;
+  const before = server.reads;
   await app.wake();
   await app.wait(100);
-  expect(reads).toBeGreaterThan(before);
+  expect(server.reads).toBeGreaterThan(before);
   await app.press("role:button[Save, 19:00]");
-  expect(saved).toEqual([{ schedule: { kind: "weekly", time: "19:00", weekdays: [1, 2, 3, 4, 5, 6] } }]);
+  expect(server.saved).toEqual([{ schedule: { kind: "weekly", time: "19:00", weekdays: [1, 2, 3, 4, 5, 6] } }]);
+});
+
+test("sets a time on the clock of an Android phone, as the phone counts the hours", async () => {
+  for (const [hourCycle, presses, time] of [
+    // Twelve stays after noon until the person says otherwise.
+    ["h12", ["12", "45"], "12:45"], ["h12", ["12", "45", "AM"], "00:45"], ["h12", ["Minute", "05", "Hour", "7"], "19:05"],
+    ["h23", ["00", "05"], "00:05"], ["h23", ["12", "30"], "12:30"], ["h23", ["7", "00"], "07:00"],
+  ] as const) {
+    const { app, server } = await openTime({ platform: "android", hourCycle });
+    for (const press of presses) await app.press(/^\d/.test(press) ? `id:dial >> role:button[${press}]` : `role:radio[${press}]`);
+    await app.press("role:button[OK]");
+    expect(server.saved.map(({ schedule }) => schedule.time)).toEqual([time]);
+  }
 });
 
 /** A Mac or a Windows computer, whose window has room for the home page beside another one. */

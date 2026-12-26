@@ -2376,6 +2376,12 @@ common.cancel:
   pt-BR: "Cancelar"
   de: "Abbrechen"
 
+common.ok:
+  en: "OK"
+  zh: "确定"
+  pt-BR: "OK"
+  de: "OK"
+
 common.close:
   en: "Close"
   zh: "关闭"

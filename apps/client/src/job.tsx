@@ -10,7 +10,7 @@ import { Bar, Conversation, createRoom, Dock, Stream, type Room } from "./room";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { myTeam } from "./session";
-import { FLOATS, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble } from "./ui";
+import { barItem, Icon, IconButton, Mark, Option, Options, Panel, TextButton, Trouble } from "./ui";
 
 /** The member's own conversation with Waka. `tools` are the logos of what it can work in, and `greets` lets Waka speak first. */
 export function AskPage(props: { room: Room; greets: boolean; tools: string[]; onBack?: () => void; onTools: () => void }) {
@@ -21,7 +21,7 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; o
       <Stream room={room} />
       <Dock room={room} ideas={room.chat.loaded() && room.chat.items().length === 1 && !room.chat.sending() && !room.card() ? [t("chat.idea")] : []} />
       <Bar room={room} onBack={props.onBack} tile={<Mark mood={room.mood()} size={35} />} title="Waka" about={t("job.only_you")}>
-        <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${FLOATS}`}>
+        <Button accessibilityLabel={t("tools.tools")} onPress={props.onTools} class={`h-full flex-row items-center gap-1.5 rounded-full px-3.5 focus-visible:ring-2 focus-visible:ring-link ${barItem()}`}>
           <Logos of={props.tools.slice(0, 3)} size={20} />
           <Icon name="plus" size={20} class="tint-foreground" />
         </Button>
@@ -106,7 +106,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; inSlack: 
         about={place() || seen()}
         opens={live() ? { label: t("job.options"), onPress: () => panel.set("options") } : undefined}
       >
-        <If when={files().length}><IconButton icon="folder" label={t("job.files")} onPress={() => panel.set("files")} class={`h-[47px] w-[47px] ${FLOATS}`} /></If>
+        <If when={files().length}><IconButton icon="folder" label={t("job.files")} onPress={() => panel.set("files")} class={`h-[47px] w-[47px] ${barItem()}`} /></If>
       </Bar>
 
       <Panel open={panel() === "options"} title={live()?.title ?? job.title} note={seen()} onClose={close}>

@@ -15,7 +15,7 @@ import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";
 import { openLink, serverUrl } from "./session";
-import { Card, Cta, divided, FLOATS, Icon, IconButton, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
+import { android, barItem, Card, Cta, divided, Icon, IconButton, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
 import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
 import { AttachButton, createUploads, Tray } from "./uploads";
 import { createVoice, VoiceBar } from "./voice";
@@ -219,14 +219,15 @@ export function Bar(props: { room: Room; onBack?: () => void; tile: JSX.Element;
   const news = () => props.room.news();
   return (
     <View class="absolute inset-x-0 top-0 z-10" style={{ height: barSpace(), pointerEvents: "box-none" }}>
-      <View class="pointer-events-none absolute inset-0 bg-linear-to-b from-card from-80% to-card/0" />
+      <View class={`pointer-events-none absolute inset-x-0 top-0 ${android() ? "bottom-0.5 border-b border-border bg-card" : "bottom-0 bg-linear-to-b from-card from-80% to-card/0"}`} />
       <View class="w-full flex-row items-center justify-between gap-2.5" style={{ marginTop: topSpace(), height: BAR, paddingHorizontal: side(16), pointerEvents: "box-none" }}>
         <If when={props.onBack}>{(back) => <RoundBack onPress={() => back()()} />}</If>
         <Button
           testID="bar"
           accessibilityLabel={props.opens ? `${props.title}, ${news() || props.about}, ${props.opens.label}` : undefined}
           onPress={() => props.opens ? props.opens.onPress() : props.room.follow()}
-          class={`h-full flex-1 flex-row items-center gap-2.5 rounded-full pl-1.5 pr-4 focus-visible:ring-2 focus-visible:ring-link ${wide() ? "max-w-[360px]" : ""} ${FLOATS}`}
+          android={RIPPLE}
+          class={`h-full flex-1 flex-row items-center gap-2.5 focus-visible:ring-2 focus-visible:ring-link ${android() ? "rounded-xl px-0.5" : "rounded-full pl-1.5 pr-4"} ${wide() ? "max-w-[360px]" : ""} ${barItem()}`}
         >
           <View style={motion.style}>{props.tile}</View>
           <View class="shrink flex-1">
@@ -421,7 +422,7 @@ export function Stream(props: { room: Room; foot?: JSX.Element }) {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         class="flex-1"
-        contentStyle={{ gap: 18, paddingTop: barSpace(), paddingBottom: 16, paddingHorizontal: side(20) }}
+        contentStyle={{ gap: 18, paddingTop: barSpace() + (android() ? 14 : 0), paddingBottom: 16, paddingHorizontal: side(20) }}
         // What waits stands at the end. Unlike a row, the footer is never reused, so what was unticked stays so when it scrolls away.
         footer={
           <If when={asked()} else={<If when={!chat.sending() && !report()}>{props.foot}</If>}>
@@ -580,7 +581,7 @@ function Composer(props: { room: Room }) {
 /** The foot of a conversation: what went wrong, words to begin with, and the composer. */
 export function Dock(props: { room: Room; ideas?: string[] }) {
   const { chat, send } = props.room;
-  const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : Math.max(safeArea().bottom, 14);
+  const rest = () => keyboardFrame().height ? 10 : wide() ? 20 : Math.max(safeArea().bottom + (android() ? 10 : 0), 14);
   const trouble = () => chat.sending() ? chat.stopFailed() && t("chat.stop_failed") : chat.failed() && chat.loaded() && t("chat.failed");
   return (
     <View class="w-full gap-2.5 pt-1" style={{ paddingBottom: rest(), paddingHorizontal: side(12) }}>
@@ -589,7 +590,7 @@ export function Dock(props: { room: Room; ideas?: string[] }) {
         <View class="flex-row flex-wrap gap-2">
           <Each of={props.ideas}>
             {(idea) => (
-              <Button onPress={() => send(idea())} class="min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">
+              <Button onPress={() => send(idea())} android={RIPPLE} class="min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">
                 <Text class="text-[15px] font-semibold text-link">{idea()}</Text>
               </Button>
             )}

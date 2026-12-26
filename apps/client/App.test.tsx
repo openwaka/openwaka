@@ -125,6 +125,11 @@ async function send(app: App) {
   if (app.value("id:composer") && top() < before) await app.press("role:button[Send]");
 }
 
+/** Saves the days and the time, which on Android are in a dialog with a clock. */
+const saveTime = (app: App, time: string) => app.press(app.count("role:button[OK]") ? "role:button[OK]" : `role:button[Save, ${time}]`);
+/** They cover the page until they are gone. */
+const timeClosed = (app: App) => app.waitFor("role:checkbox[Saturday]", { state: "gone" });
+
 const DOT = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 /** What the server says when it has a file. */
@@ -580,8 +585,8 @@ test("changes the days of a job, pauses it, and says when the server refuses", a
   await app.press("id:bar");
   await app.press("text:When it runs");
   await app.press("role:checkbox[Saturday]");
-  await app.press("role:button[Save, 18:00]");
-  await app.waitFor("role:button[Save, 18:00]", { state: "gone" });
+  await saveTime(app, "18:00");
+  await timeClosed(app);
   await app.waitFor("id:schedule >> text:Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
   await app.press("id:bar");
   await app.press("text:Pause");
@@ -696,16 +701,16 @@ test("sends a new member's first report to their own Slack chat, and the next on
 
   await app.press("role:button[Change time]");
   await app.press("role:checkbox[Tuesday]");
-  await app.press("role:button[Save, 08:30]");
+  await saveTime(app, "08:30");
   await app.waitFor("text:Every Mon, Tue at 08:30");
-  await app.waitFor("role:button[Save, 08:30]", { state: "gone" });
+  await timeClosed(app);
   await app.press("role:button[Change time]");
   await app.press("role:button[Turn off]");
   await app.waitFor("text:Paused");
   expect(server.asked.slice(1)).toEqual([{ schedule: { kind: "weekly", time: "08:30", weekdays: [1, 2] }, status: "active" }, { status: "paused" }]);
 
   // The people of that Slack come next.
-  await app.waitFor("role:button[Save, 08:30]", { state: "gone" });
+  await timeClosed(app);
   await app.press("role:button[Continue]");
   await app.waitFor("text:This is just the start");
   await app.press("role:button[Skip, invite later]");

@@ -18,6 +18,7 @@ export function scriptedDecisions(t: TestContext, userId: string) {
     if (!String(input).endsWith("/decision-model")) return fetch(input, init);
     const request = new Request(input, init);
     const body = await request.json();
+    if (body.providerOptions?.gateway?.transcripts !== false) return Response.json({ error: { message: "The gateway may keep this conversation" } }, { status: 400 });
     states.push(body.stateParts[0].text);
     questions.push([request.headers.get("ai-model-id"), body.questions]);
     if (model.error) return Response.json({ error: { message: "Unavailable" } }, { status: 503 });

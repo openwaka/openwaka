@@ -143,10 +143,10 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }).finally(() => { readMs = Math.round(performance.now() - reading); });
     if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
     if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
-    // Eve's own decide leaves out the cost, which the team pays.
+    // Eve's own decide leaves out the cost, which the team pays. It would also keep a private conversation out of the gateway's transcripts.
     const { answers, usage, providerMetadata } = await decide({
       model: MODEL, questions: ordinary ? { outward: connectorQuestions.outward } : connectorQuestions, state, maxRetries: 0,
-      abortSignal: signal, telemetry: { isEnabled: false }, providerOptions: { gateway: { tags: ["connector-approval"] } },
+      abortSignal: signal, telemetry: { isEnabled: false }, providerOptions: { gateway: { tags: ["connector-approval"], transcripts: false } },
     });
     if (billingEnabled()) await recordTurnCharge({
       auth: ctx.session.auth, sessionId: ctx.session.id, turnId: ctx.session.turn.id, chargeId: "connector-decision:" + key,

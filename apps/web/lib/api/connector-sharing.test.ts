@@ -143,7 +143,7 @@ async function setup(t: TestContext) {
 }
 
 test("an account that stopped working says who can fix it and where", async (t) => {
-  const { f, orgId, admin, mate, join, connect, chat, tools, remote } = await setup(t);
+  const { f, orgId, admin, mate, join, connect, share, chat, tools, remote } = await setup(t);
   Object.assign(process.env, { BETTER_AUTH_URL: "https://waka.test", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
   const page = "https://waka.test/connector/github";
   const nora = await join("Nora");
@@ -194,21 +194,64 @@ test("an account that stopped working says who can fix it and where", async (t) 
   assert.doesNotMatch(expired, /My own/);
   assert.match(await failing(task, "team"), new RegExp(`GitHub is not connected.*connect it: ${page} .*run the task again`));
 
-  // A missing permission: the tool to call where the person can sign in at once, and otherwise whom to ask.
+  // A missing permission: the tool to call where the person can sign in at once, and otherwise whom to ask. Whoever reads
+  // it also hears what to approve, and what else can be wrong once a new sign-in did not help.
   await status(mine, "active");
   remote.errorCode = "scope_missing";
-  assert.match(await act(chat(mate), "personal"), /connector_connect now with service "github", scope "personal", account "My own" and missingPermission true/);
-  assert.match(await act(task, "personal"), new RegExp(`reconnect it at ${page}`));
   await connect(null, "Company", admin.userId);
-  assert.match(await act(chat(mate), "team"), /ask Admin to reconnect it/);
-  // The team's own app may not ask for the permission at all, and only an admin can change that. A new sign-in comes first.
-  remote.configs = [{ id: "config", service, authType: "oauth2", slug: organizationOAuthConfigSlug(orgId, service), oauthConfig: { clientConfigSource: "custom" } }];
-  const enable = `If it still fails with scope_missing after a new sign-in, .*must enable it at ${page}, which signs out every account on that app`;
-  assert.match(await act(chat(mate), "team"), new RegExp(`own OAuth app.*unticked.*ask Admin to reconnect it.*${enable}`));
-  assert.match(await act(chat(admin), "team"), new RegExp(`own OAuth app.*unticked.*connector_connect now.*missingPermission true.*approve every permission.*${enable}`));
-  assert.match(await act(chat(admin), "team"), /: this person, a team admin, must enable it/);
-  assert.match(await act(chat(mate), "personal"), /connector_connect now.*: Admin must enable it/);
-  assert.match(await act(task, "personal"), new RegExp(`own OAuth app.*Tell the person to reconnect it at ${page}.*${enable}`));
+  const goal = chat(admin);
+  Object.assign(goal.session.auth.current!.attributes, { webAudience: "team" });
+  const ways: [unknown, string, string][] = [
+    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal", account "My own" and missingPermission true.*approve every permission there'],
+    [chat(admin), "team", 'connector_connect now with service "github", scope "team", account "Company" and missingPermission true.*approve every permission there'],
+    [chat(mate), "team", `ask Admin to reconnect it and approve that permission at ${page}`],
+    [goal, "team", `Tell the person to reconnect it and approve that permission at ${page}`],
+    [task, "personal", `Tell the person to reconnect it and approve that permission at ${page}`],
+  ];
+  const app = { service, authType: "oauth2", oauthConfig: { clientConfigSource: "custom" } };
+  const own = { ...app, id: "config", slug: organizationOAuthConfigSlug(orgId, service) };
+  const useless = "If it still fails with scope_missing after a new sign-in, do not ask for another one: ";
+  const tried: [typeof remote.configs, string][] = [
+    // A reconnect would keep the app that lacks the permission.
+    [[], `${useless}.*register the team's own OAuth app with it at ${page}, or whoever runs this deployment.*added again as a new one`],
+    [[own], `${useless}the team's own OAuth app does not request.* must enable it at ${page}, which signs out every account on that app, and then the account must be reconnected`],
+  ];
+  for (const [configs, after] of tried) {
+    remote.configs = configs;
+    for (const [context, scope, way] of ways) assert.match(await act(context, scope), new RegExp(`${way}.*${after}`));
+  }
+  assert.match(await act(chat(admin), "team"), /This person, a team admin, must enable it/);
+  assert.match(await act(chat(mate), "personal"), /Admin must enable it/);
+
+  // The team has its own app, and the account signed in with another one. Only a new account uses the team's.
+  remote.configs = [{ ...app, id: "config", slug: "hosted", oauthConfig: { clientConfigSource: "system" } }, { ...own, id: "team-app" }];
+  for (const [context, scope, way] of [
+    [chat(mate), "personal", 'connector_connect now with service "github", scope "personal" and another true.*with the new account'],
+    [chat(mate), "team", `ask Admin to add the account again as a new one at ${page}`],
+    [task, "personal", `Tell the person to add the account again as a new one at ${page}`],
+  ] as [unknown, string, string][]) {
+    const said = await act(context, scope);
+    assert.match(said, new RegExp(way + ".*Do not suggest a reconnect.*only a new account uses the team's own OAuth app"));
+    assert.doesNotMatch(said, /missingPermission|register|must enable/);
+  }
+
+  // A key has no app and nothing to approve.
+  remote.configs = [{ id: "config", service, authType: "api_key", slug: "key" }, { ...own, id: "team-app" }];
+  for (const [context, scope, way] of [
+    [chat(mate), "personal", 'account "My own" and missingPermission true.*enter a key there that has this permission, created at GitHub'],
+    [chat(mate), "team", `ask Admin to create a key with that permission at GitHub and reconnect it with that key at ${page}`],
+    [task, "personal", `Tell the person to create a key with that permission at GitHub and reconnect it with that key at ${page}`],
+  ] as [unknown, string, string][]) {
+    const said = await act(context, scope);
+    assert.match(said, new RegExp(way));
+    assert.doesNotMatch(said, /OAuth app|approve|sign-in/);
+  }
+
+  // Only its owner can fix an account that a teammate shares.
+  await db.delete(tables.connection).where(eq(tables.connection.id, mine));
+  await share(mate);
+  remote.configs = [];
+  assert.match(await act(chat(mate), "personal"), new RegExp(`Only Olivia.*ask them to reconnect it and approve that permission\\..*${useless}`));
 });
 
 test("an account that lacks a permission can be signed in to again without its name", async (t) => {

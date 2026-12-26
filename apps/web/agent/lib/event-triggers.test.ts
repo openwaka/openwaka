@@ -1007,14 +1007,31 @@ test("a channel with people from outside hears neither who can fix the source ac
     return action.execute(query, call).then((result: { guidance?: string }) => String(result.guidance), String) as Promise<string>;
   };
   const cases: [string, object[]][] = [["credential_expired", []], ["scope_missing", []], ["scope_missing", [ownApp]]];
+  const external = async (readError: string) => {
+    w.room.external = true;
+    const said = await read();
+    assert.match(said, /Ask a team admin or the member who connected it to reconnect it on the Integrations page/);
+    assert.equal(/It needs that permission/.test(said), readError === "scope_missing");
+    assert.doesNotMatch(said, /Ada|Olivia|Support|\/connector\/|connector_connect|OAuth app/);
+  };
   for (const [readError, configs] of cases) {
     Object.assign(w.remote, { readError, configs });
     w.room.external = false;
     assert.match(await read(), /https:\/\/waka\.test\/connector\/gmail/, "the team's own channel gets the page");
-    w.room.external = true;
-    const said = await read();
-    assert.match(said, /Ask a team admin or the member who connected it to reconnect it on the Integrations page/);
-    assert.doesNotMatch(said, /Ada|\/connector\/|connector_connect|OAuth app/);
+    await external(readError);
+  }
+  // The account is a teammate's, shared with whoever set this up.
+  const olivia = await makeTestUser();
+  t.after(() => dropTestUsers([olivia]));
+  await db.update(tables.user).set({ name: "Olivia" }).where(eq(tables.user.id, olivia));
+  await makeTestMember(w.orgId, olivia);
+  await db.update(tables.connection).set({ ownerMemberId: `m-${w.orgId}-${olivia}`, connectedByUserId: olivia }).where(eq(tables.connection.id, w.connection.id));
+  await db.insert(tables.connectionMemberAccess).values({ connectionId: w.connection.id, organizationId: w.orgId, memberId: w.memberId });
+  for (const [readError, configs] of cases) {
+    Object.assign(w.remote, { readError, configs });
+    w.room.external = false;
+    assert.match(await read(), /Only Olivia.* can reconnect/);
+    await external(readError);
   }
 });
 

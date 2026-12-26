@@ -40,7 +40,7 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 
 Check the service name in Integrations. Reconnect accounts you manage there or in chat. For other accounts, Waka names who can and links to the page. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour. If only some items of a request need an account that isn't connected, Waka delivers the others first and then offers to connect it.
 
-Waka may request missing details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. If it is still missing, an admin must enable it for the team's sign-in app in service settings.
+Waka may ask for details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. If it is still missing, an admin enables it for the team's sign-in app in service settings. Then add the account again.
 
 In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who would get access. They can see what you can, for example in [SharePoint](sharepoint.md).
 
@@ -62,4 +62,4 @@ In direct chat ask Waka to remove one person, share your account with everyone o
 - "Teammates can change an account I share." They can only use it or remove it from their list.
 - "An admin can turn my account into a team account." Only you can.
 - "Sharing with the whole team hands my account to the admins." You keep managing it unless an admin reconnects it or makes it their own.
-- "Any member can fix an expired team account." Only someone who manages it can reconnect it.
+- "Any member can fix an expired team account." Only those who manage it can.

@@ -518,20 +518,20 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   }
 
   /** Whom this person can ask about a team account they do not manage: whoever connected it, or the admins once that person left. */
-  async function reconnectElsewhere(auth: MemberAuth, account: ConnectionAccount) {
+  async function reconnectElsewhere(auth: MemberAuth, account: ConnectionAccount, step = "reconnect it") {
     const { orgId } = await requireMember(auth);
     const connector = account.connectedByUserId ? await db.query.member.findFirst({
       where: { organizationId: orgId, userId: account.connectedByUserId }, columns: {}, with: { user: { columns: { name: true } } },
     }) : undefined;
     const who = (connector && namesOf([connector.user])) || await adminNames(orgId) || "a team admin";
-    return `${teamManagersOnly(account, "reconnect")} Tell the person to ask ${who} to reconnect it at ${servicePage(account.provider, auth)} and then try again.`;
+    return `${teamManagersOnly(account, "reconnect")} Tell the person to ask ${who} to ${step} at ${servicePage(account.provider, auth)} and then try again.`;
   }
 
   /** What to do about an account whose sign-in stopped working in the middle of a call. */
   async function expiredAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
     const { auth } = ctx.session;
-    if (isBorrowed(account)) return ownerOnly(account, "reconnect", hideLabel);
     if (!teamAudience((await connectorRoom(auth)).audience)) return EXTERNAL_RECONNECT;
+    if (isBorrowed(account)) return ownerOnly(account, "reconnect", hideLabel);
     if (!await managesAccount(auth, account)) return reconnectElsewhere(auth, account);
     return chatConnectBlocked(ctx, account.provider, true) ?? "Retry once to send the user a link to reconnect it.";
   }
@@ -539,22 +539,26 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   /** What to do about an account that works but was not given the permission an action needs. */
   async function missingAccessAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
     const { auth } = ctx.session;
-    if (isBorrowed(account)) return `${ownerOnly(account, "reconnect", hideLabel)} Tell the person to ask them to reconnect it with that permission.`;
-    if (!teamAudience((await connectorRoom(auth)).audience)) return `${EXTERNAL_RECONNECT} They must approve that permission.`;
+    if (!teamAudience((await connectorRoom(auth)).audience)) return `${EXTERNAL_RECONNECT} It needs that permission.`;
     const { orgId } = await requireMember(auth);
-    const page = servicePage(account.provider, auth);
-    const elsewhere = !await managesAccount(auth, account) ? await reconnectElsewhere(auth, account)
-      : chatConnectBlocked(ctx, account.provider) ? `Tell the person to reconnect it at ${page}, approve that permission and then try again.` : null;
-    const again = elsewhere ?? `Call connector_connect now with service "${account.provider}", scope "${account.scope}"${hideLabel ? "" : `, account "${account.label}"`} and missingPermission true. ` +
-      "It sends the person a link to connect it again. Tell them to approve every permission there, or, if the page asks for a key, to enter one that has this permission. Then run the action again.";
+    const service = formatProviderName(account.provider), page = servicePage(account.provider, auth);
     const configs = await project?.listProviderConfigs({ signal: ctx.abortSignal }).catch(() => []) ?? [];
-    if (account.providerConfigId && findOrganizationOAuthConfig(configs, orgId, account.provider)?.id === account.providerConfigId) {
-      return `This team signs in to ${formatProviderName(account.provider)} with its own OAuth app. If a permission may have been left unticked, signing in again once can fix it. ${again} ` +
-        `If it still fails with scope_missing after a new sign-in, the app does not request that permission: ${await isTeamAdmin(auth) ? "this person, a team admin," : await adminNames(orgId) || "a team admin"} ` +
-        `must enable it at ${page}, which signs out every account on that app, and then reconnect.`;
-    }
-    return elsewhere ?? `${again} If they signed in again and the action still fails with scope_missing, do not ask them to sign in once more: the app used for this sign-in does not request that permission. ` +
-      `Tell them so, and that a team admin can register the team's own OAuth app with it at ${page}, or whoever runs this deployment can add it.`;
+    const teamApp = findOrganizationOAuthConfig(configs, orgId, account.provider)?.id;
+    const usesKey = configs.some(({ id, authType }) => id === account.providerConfigId && authType !== "oauth2");
+    // A reconnect keeps the app the account signed in with. Only a new account moves to the team's own.
+    const otherApp = !usesKey && teamApp && teamApp !== account.providerConfigId;
+    const step = usesKey ? `create a key with that permission at ${service} and reconnect it with that key`
+      : otherApp ? "add the account again as a new one" : "reconnect it and approve that permission";
+    const how = isBorrowed(account) ? `${ownerOnly(account, "reconnect", hideLabel)} Tell the person to ask them to ${step}.`
+      : !await managesAccount(auth, account) ? await reconnectElsewhere(auth, account, step)
+      : chatConnectBlocked(ctx, account.provider) ? `Tell the person to ${step} at ${page} and then try again.`
+      : `Call connector_connect now with service "${account.provider}", scope "${account.scope}"${hideLabel || otherApp ? "" : `, account "${account.label}"`} and ${otherApp ? "another" : "missingPermission"} true. It sends the person a link. ` +
+        `Tell them to ${usesKey ? `enter a key there that has this permission, created at ${service}` : "approve every permission there"}. Then run the action again${otherApp ? " with the new account" : ""}.`;
+    if (usesKey) return how;
+    if (otherApp) return `${how} Do not suggest a reconnect: it keeps the app the account signed in with, and only a new account uses the team's own OAuth app. The old one can be disconnected afterwards.`;
+    return `${how} If it still fails with scope_missing after a new sign-in, do not ask for another one: ` + (teamApp
+      ? `the team's own OAuth app does not request that permission. ${await isTeamAdmin(auth) ? "This person, a team admin," : await adminNames(orgId) || "A team admin"} must enable it at ${page}, which signs out every account on that app, and then the account must be reconnected.`
+      : `the app used for it does not request that permission. A team admin can register the team's own OAuth app with it at ${page}, or whoever runs this deployment can add it. Then the account must be added again as a new one, because a reconnect can keep the old app.`);
   }
 
   /**

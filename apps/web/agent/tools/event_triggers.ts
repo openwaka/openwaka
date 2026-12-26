@@ -17,7 +17,7 @@ import { EVENT_APPROVAL_COPY, ReviewTooLong } from "../../lib/approval-copy";
 import { intervalText } from "../../lib/locale";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
 import { consoleUrl } from "../../lib/org-link";
-import { withScript } from "../../lib/script-approval";
+import { SCRIPT_PROMPT_LIMITS, withScript } from "../../lib/script-approval";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { defaultDelivery, eventDestination, privateApps } from "../lib/event-destination";
@@ -176,8 +176,7 @@ const update = z.object({
   message: "Use update to change an instruction, script or delivery channel.",
 });
 
-// Slack shows a long script in several blocks. The other chat apps cut a long approval, so it moves to web chat.
-const PROMPT_LIMITS: Record<string, number> = { "waka-web": Infinity, "waka-slack": 24_000, "waka-telegram": 3900, "waka-teams": 3900, "waka-imessage": 3000 };
+const PROMPT_LIMITS: Record<string, number> = SCRIPT_PROMPT_LIMITS;
 function checkPrompt(prompt: string, auth: MemberAuth) {
   if (prompt.length > (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024)) throw new ReviewTooLong("This automation is too long to review in this chat app.");
   return prompt;

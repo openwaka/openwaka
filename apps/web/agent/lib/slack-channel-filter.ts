@@ -1,6 +1,7 @@
 import { billingEnabled, readAvailableCredits } from "@waka/db";
 import { experimental_decide as decide } from "ai";
 
+import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { record } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
@@ -30,7 +31,7 @@ export async function skipChannelPost(orgId: string, channelId: string, ts: stri
   const log = { event: "slack.channel_filter", orgId, channelId, ts };
   try {
     const billing = billingEnabled();
-    if (billing && (await readAvailableCredits(orgId)).available <= BigInt(0)) {
+    if (billing && !await hasCredits(orgId)) {
       console.info(JSON.stringify({ ...log, reason: "no_credits", skip: true }));
       return true;
     }
@@ -56,6 +57,13 @@ export async function skipChannelPost(orgId: string, channelId: string, ts: stri
     console.warn(JSON.stringify({ ...log, error: true, skip: false }));
     return false;
   }
+}
+
+/** A starter stage is only granted when a turn starts or someone opens Billing, so a team can have earned one that is not in its balance yet. */
+async function hasCredits(orgId: string) {
+  if ((await readAvailableCredits(orgId)).available > BigInt(0)) return true;
+  await ensureStarterGrants(orgId, null, "agent");
+  return (await readAvailableCredits(orgId)).available > BigInt(0);
 }
 
 /** Charges the team itself, since a post has no member or turn yet. A post that Slack delivers again is not charged again. */

@@ -331,7 +331,9 @@ test("a failed, late or costless check is free, and a charge that cannot be writ
 
 test("without credits a post is dropped unchecked and unanswered, while a mention still starts its turn", async t => {
   const { orgId, slack, decisions, sends, deliver, post, charges } = await payingTeam(t);
+  const starter = (starterCreditsEligible: boolean) => db.update(tables.organization).set({ starterCreditsEligible }).where(eq(tables.organization.id, orgId));
   await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, orgId));
+  await starter(false);
   await deliver(post());
   assert.deepEqual([decisions.length, sends.length, slack.accepted.length, await charges()], [0, 0, 0, []]);
   await deliver({ ...post("<@" + slack.users.bot + "> Is the export broken?"), type: "app_mention" });
@@ -340,4 +342,9 @@ test("without credits a post is dropped unchecked and unanswered, while a mentio
   process.env.WAKA_BILLING = "0";
   await deliver(post());
   assert.deepEqual([decisions.length, sends.length, await charges()], [1, 2, []], "without billing every post is checked and none is charged");
+
+  process.env.WAKA_BILLING = "1";
+  await starter(true);
+  await deliver(post());
+  assert.deepEqual([decisions.length, sends.length, (await charges()).length], [2, 3, 1], "starter credits that were earned but not granted yet count");
 });

@@ -8,10 +8,10 @@ import { toast } from "sonner";
 import { useDemo } from "@/lib/state";
 import { useLocale } from "@/lib/i18n";
 import type { CustomApiView } from "@/lib/custom-api";
-import { sendJson } from "@/lib/api/real-client";
-import { ConnectorAccountTools } from "./connector-account-tools";
+import { customApiToolsUrl, sendJson } from "@/lib/api/real-client";
 import { CustomApiDialog } from "./custom-api-form";
 import { PageHeader, PageLoadError } from "./page-header";
+import { ToolPolicyTable } from "./tool-policy-table";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Skeleton } from "./ui/skeleton";
@@ -69,7 +69,7 @@ function DetailView({ id, orgId }: { id: string; orgId: string }) {
         <TabsTrigger value="settings">{t("connectorTabSettings")}</TabsTrigger>
       </TabsList>
       <TabsContent value="tools">
-        <ConnectorAccountTools key={api.allowedMethods.join()} orgId={orgId} service={null} accountId={id} />
+        <ToolPolicyTable key={api.allowedMethods.join()} url={customApiToolsUrl(orgId, id)} help={t("apiToolHelp")} readOnly={t("apiToolReadOnly")} />
       </TabsContent>
       <TabsContent value="settings" className="space-y-5">
         <div className="divide-y divide-border rounded-xl border border-border bg-card">

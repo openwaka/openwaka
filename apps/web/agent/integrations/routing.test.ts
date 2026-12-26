@@ -14,12 +14,12 @@ const { dynamicEvaluate } = eve("#dynamic/definition.js");
 test("new sign-ins prefer native services while existing app connections remain addressable", () => {
   for (const [service, platform] of Object.entries({
     x: "twitter", twitter: "twitter", facebook: "facebook", instagram: "instagram", tiktok: "tiktok", google_business_profile: "googlebusiness",
-    linkedin: "linkedin", youtube: "youtube", pinterest: "pinterest", threads: "threads",
+    linkedin: "linkedin", linkedin_community: "linkedin", youtube: "youtube", pinterest: "pinterest", threads: "threads",
   })) {
     assert.deepEqual(connection({ action: "connect", service }), { name: "social_connect", input: { platform } });
     assert.equal(connection({ action: "reconnect", service, source: "oomol", account: "Mine" }).name, "connector_connect");
   }
-  for (const service of ["google_ads", "meta_ads", "facebook_ads", "tiktok_ads", "microsoft_ads", "reddit_ads"]) {
+  for (const service of ["google_ads", "googleads", "meta", "tiktok_business", "tiktok_business_mcp", "meta_ads", "facebook_ads", "tiktok_ads", "microsoft_ads", "reddit_ads"]) {
     assert.equal(connection({ action: "connect", service }).name, "ads_connect");
   }
   for (const service of ["reddit", "tiktok_shop"]) assert.equal(connection({ action: "connect", service }).name, "connector_connect");

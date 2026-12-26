@@ -7,7 +7,7 @@ import { z } from "zod";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { Locale } from "../../lib/locale";
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
-import { aisaAuthKey, aisaSignIn, finishedAisaSignIn, parseAisaSession } from "../lib/aisa-sign-in";
+import { aisaAuthKey, aisaSignIn, disconnectAisaAccount, finishedAisaSignIn, parseAisaSession, requestAisaSignIn } from "../lib/aisa-sign-in";
 import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/chat-audience";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
@@ -470,15 +470,12 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           const finished = await finishedAisaSignIn(ctx.getToken.bind(ctx), target);
           if (finished) return connected(finished);
           try {
-            const query = new URLSearchParams({ profileId: owner.profileId });
             if (input.reconnectAccountId) {
               const account = (await listTeamAccounts(config, owner.orgId, owner.profileId, ctx.abortSignal)).find((item) => item.id === input.reconnectAccountId);
               if (!account) throw new Error(`The account ${input.reconnectAccountId} ${NOT_TEAM_ACCOUNT}`);
               if (!samePlatform(account.platform, input.platform)) throw new Error(`That account is on ${socialPlatformName(account.platform)}. Pass platform ${account.platform} to reconnect it.`);
-              query.set("reconnectAccountId", account.id);
             }
-            const { body } = await socialRequest(config, { method: "GET", path: `/apis/v1/social/connect/${input.platform}`, query, orgId: owner.orgId, signal: ctx.abortSignal });
-            const started = parseAisaSession(record(body), owner.profileId);
+            const started = parseAisaSession(await requestAisaSignIn(config, { product: "social", ...owner }, input, ctx.abortSignal), owner.profileId);
             if (!started) throw new Error(`AIsa Social did not return a sign-in link. ${CALL_FAILED}`);
             const { token } = await ctx.getToken(aisaSignIn(target, started, env), { authKey: aisaAuthKey(target), displayName: socialPlatformName(input.platform) });
             return connected(token);
@@ -524,7 +521,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
             throw new Error("The approval is missing, was used, or no longer matches this account. Nothing was disconnected.");
           }
           try {
-            await socialRequest(config, { method: "DELETE", path: `/apis/v1/social/accounts/${account.id}`, change: true, orgId: owner.orgId, signal: ctx.abortSignal });
+            await disconnectAisaAccount(config, { product: "social", orgId: owner.orgId, id: account.id }, ctx.abortSignal);
           } catch (error) {
             if (error instanceof AisaApiError && error.outcome === "unknown") {
               return { ok: false, status: "outcome_unknown", error: `${error.message} ${WRITE_UNKNOWN}` };

@@ -1,11 +1,12 @@
 import { db, readConnectionToolPolicy, toolPolicyStore } from "@waka/db";
 import type { ToolContext } from "eve/tools";
 import type { z } from "zod";
+import { preferredPlatform } from "../../lib/integration-platforms";
 import { defaultConnectorToolPolicy } from "../lib/connector-approval";
 import { requireMember } from "../lib/tool-support";
 import { connectorAudience, visibleConnectorAccounts } from "../tools/connectors";
 import type { Dispatch } from "./dispatch";
-import { actionSource, preferredPlatform, type describeInput, type searchInput } from "./routing";
+import { actionSource, type describeInput, type searchInput } from "./routing";
 
 type Service = "social" | "ads";
 type Row = Record<string, unknown>;

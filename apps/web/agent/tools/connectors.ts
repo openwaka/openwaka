@@ -1,5 +1,5 @@
 import type { DynamicContext } from "eve/tools";
-import { preferredPlatform } from "../integrations/routing";
+import { preferredPlatform } from "../../lib/integration-platforms";
 import { scheduledTurn, unifiedTurn } from "../integrations/flag";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";

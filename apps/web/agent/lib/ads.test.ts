@@ -176,7 +176,7 @@ const seen: Seen[] = [];
 const openapiAuth: (string | undefined)[] = [];
 const profiles: { id: string; name: string; isDefault: boolean; createdAt: string }[] = [];
 const connections = new Map<string, { id: string; platform: string; profileId: string; displayName: string; status: string }>();
-const state = { patch: "ok" as "ok" | "unknown" | "confirm", raceOnCreate: false, profilePosts: 0 };
+const state = { patch: "ok" as "ok" | "unknown" | "confirm", raceOnCreate: false, profilePosts: 0, signIn: {} as Record<string, unknown> };
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://fake.test");
@@ -222,6 +222,7 @@ const server = createServer(async (req, res) => {
     }
     return send(200, found);
   }
+  if (route === "GET /apis/v1/ads/connect/sessions/cs_1") return send(200, state.signIn);
   const platform = url.pathname.match(/^\/apis\/v1\/ads\/connect\/([a-z]+)$/)?.[1];
   if (platform) {
     return send(200, { alreadyConnected: false, authUrl: "https://connect.example.test/s/cs_1", connectSessionId: "cs_1", expiresAt: new Date(Date.now() + 60_000).toISOString(), connection: null });
@@ -793,6 +794,81 @@ test("unified API and chat share team policies, enforce admin access and reject 
   assert.match(JSON.stringify(await ask(unified.integration_execute, member, read, "read-off")), /turned off/);
   assert.deepEqual(await (await patch({ resetAll: true })).json(), { ok: true, overrides: {} });
   assert.equal(await ask(unified.integration_execute, member, read, "reset"), "not-applicable");
+});
+
+test("the Integrations page connects and disconnects ad accounts for team admins only", async t => {
+  const env = { ...testEnv, WAKA_FLAG_UNIFIED_INTEGRATIONS: "0", WAKA_DEV_HEADER_AUTH: "1" };
+  t.mock.property(process, "env", env);
+  const { POST: start } = await import("../../app/api/orgs/[orgId]/integrations/[source]/connect/route");
+  const { GET: outcome } = await import("../../app/api/orgs/[orgId]/integrations/[source]/connect/[sessionId]/route");
+  const { DELETE: remove } = await import("../../app/api/orgs/[orgId]/integrations/[source]/[targetId]/route");
+  const { GET: listing } = await import("../../app/api/orgs/[orgId]/integrations/route");
+  const { GET: context } = await import("../../app/api/me/context/route");
+  const request = (userId: string, body?: unknown) => new Request("https://example.test/api", {
+    headers: { "x-waka-user-id": userId }, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+  });
+  const connect = async (userId: string, body: unknown, source = "ads") => {
+    const res = await start(request(userId, body), { params: Promise.resolve({ orgId, source }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const check = async (userId: string, sessionId = "cs_1") => {
+    const res = await outcome(request(userId), { params: Promise.resolve({ orgId, source: "ads", sessionId }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const disconnect = async (userId: string, targetId: string) =>
+    (await remove(request(userId), { params: Promise.resolve({ orgId, source: "ads", targetId }) })).status;
+  const flag = async () => (await (await context(new Request("https://example.test/api/me/context?integrations=1", { headers: { "x-waka-user-id": memberUserId } }))).json()).unifiedIntegrations;
+
+  // With the flag off, nothing of this exists.
+  assert.equal(await flag(), undefined);
+  assert.equal((await connect(adminUserId, { platform: "meta" })).status, 404);
+  assert.equal((await check(adminUserId)).status, 404);
+  assert.equal(await disconnect(adminUserId, "adc_A1"), 404);
+  env.WAKA_FLAG_UNIFIED_INTEGRATIONS = orgId;
+  assert.equal(await flag(), true);
+
+  // Members see the accounts and cannot change which ones there are.
+  connections.set("adc_A3", { id: "adc_A3", platform: "tiktok", profileId: teamProfile, displayName: "Acme TikTok", status: "active" });
+  t.after(() => connections.delete("adc_A3"));
+  const before = seen.length;
+  assert.equal((await connect(memberUserId, { platform: "meta" })).status, 403);
+  assert.equal((await check(memberUserId)).status, 403);
+  assert.equal(await disconnect(memberUserId, "adc_A3"), 403);
+  for (const bad of [{ platform: "youtube" }, { platform: "" }, { platform: "meta", profileId: "prf_other_team" }]) {
+    assert.equal((await connect(adminUserId, bad)).status, 400);
+  }
+  assert.equal((await connect(adminUserId, { platform: "meta" }, "oomol")).status, 404);
+  assert.equal(seen.length, before, "a refused request never reaches AIsa");
+  assert.equal((await connect(adminUserId, { platform: "meta", reconnectId: "adc_B1" })).status, 404, "another team's account");
+  assert.equal((await connect(adminUserId, { platform: "meta", reconnectId: "adc_A3" })).status, 404, "an account of another platform");
+
+  const opened = await connect(adminUserId, { platform: "meta" });
+  assert.equal(opened.status, 200);
+  assert.deepEqual([opened.body.authorizationUrl, opened.body.sessionId], ["https://connect.example.test/s/cs_1", "cs_1"]);
+  const sentStart = sent("GET", /^\/apis\/v1\/ads\/connect\/meta$/).at(-1)!;
+  assert.equal(sentStart.query.get("profileId"), teamProfile);
+  assert.equal(sentStart.query.get("force"), "true");
+
+  assert.equal((await check(adminUserId, "../profiles")).status, 400);
+  for (const [signIn, expected] of [
+    [{ state: "pending" }, { state: "pending" }],
+    [{ state: "completed", connectionId: "adc_A3" }, { state: "connected", targetId: "adc_A3" }],
+    [{ state: "completed", connectionId: "adc_B1" }, { state: "failed", reason: "identity" }],
+    [{ state: "failed", error: { code: "access_denied" } }, { state: "failed", reason: "denied" }],
+    [{ state: "expired" }, { state: "failed", reason: "expired" }],
+  ] as const) {
+    state.signIn = signIn;
+    assert.deepEqual((await check(adminUserId)).body, expected);
+  }
+
+  assert.equal(await disconnect(adminUserId, "adc_B1"), 404);
+  assert.equal(connections.get("adc_B1")?.status, "active");
+  assert.equal(await disconnect(adminUserId, "adc_A3"), 200);
+  assert.equal(connections.get("adc_A3")?.status, "disconnected");
+  const list = await (await listing(request(adminUserId), { params: Promise.resolve({ orgId }) })).json();
+  assert.equal(list.canManage, true);
+  assert.equal(list.aisaTurnLimitMicros, 300_000);
+  assert.ok(!list.accounts.some((account: { targetId: string }) => account.targetId === "adc_A3"));
 });
 
 test("scheduled runs and Slack guests cannot change ads, and only admins connect or disconnect from a direct chat", async (t) => {

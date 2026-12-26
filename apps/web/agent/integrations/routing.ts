@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { preferredPlatform } from "../../lib/integration-platforms";
 import { connectorActionId, connectorBatch } from "../lib/connector-batch";
 
 const source = z.enum(["oomol", "social", "ads"]);
@@ -33,25 +34,6 @@ export const manageInput = z.object({
   changes: z.array(z.object({ actionId: connectorActionId, mode: z.enum(["off", "ask", "auto", "default"]) }).strict()).min(1).max(500).optional(),
   resetAll: z.boolean().optional(),
 }).strict();
-
-const social = new Map(Object.entries({
-  x: "twitter", twitter: "twitter", instagram: "instagram", facebook: "facebook", threads: "threads",
-  linkedin: "linkedin", tiktok: "tiktok", youtube: "youtube", pinterest: "pinterest",
-  google_business_profile: "googlebusiness", googlebusiness: "googlebusiness", google_my_business: "googlebusiness",
-}));
-const ads = new Map(Object.entries({
-  meta: "meta", facebook: "meta", instagram: "instagram", google: "google", tiktok: "tiktok",
-  microsoft: "microsoft", linkedin: "linkedin", pinterest: "pinterest", reddit: "reddit",
-}));
-
-export function preferredPlatform(value: string, requested?: "social" | "ads" | "oomol") {
-  const slug = value.toLowerCase().replace(/[ -]+/g, "_");
-  const ad = ads.get(slug.replace(/_ads$/, ""));
-  if (ad && (requested === "ads" || slug.endsWith("_ads") || slug === "meta" || slug === "microsoft")) return { source: "ads", platform: ad };
-  const account = social.get(slug);
-  if (account) return { source: "social", platform: account };
-  return { source: "oomol", platform: slug };
-}
 
 export function actionSource(id: string) {
   return id.startsWith("ads:") ? "ads" : id.startsWith("social:") ? "social" : "oomol";

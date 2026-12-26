@@ -8,7 +8,7 @@ OpenWaka reaches outside services in three ways, all managed on the console's **
 | [Custom REST APIs](#custom-rest-apis) | A team HTTPS endpoint with shared credentials | Admins | One tool per allowed HTTP method |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | Tools discovered from the server at turn time |
 
-The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which team admins connect from chat rather than on the Integrations page.
+The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which team admins connect from chat. With [unified integrations](#unified-integrations) they can also do it on the Integrations page.
 
 ## Unified integrations
 
@@ -20,7 +20,17 @@ The server flag `unified-integrations` is [off by default](deploy/env.md). When 
 - `integration_manage` delegates app account changes and permissions to the original handlers. Social and ad accounts retain provider names and team access. Members can inspect their tool settings. An admin can change them after reviewing the exact account and changes. The same [service](../apps/web/lib/api/service-tools.ts) validates console edits.
 - For Social and Ads, the approval rules below are defaults. Off on any affected account blocks execution. Ask requires a card even for reads. Explicit Auto on every affected account allows a change only after an affirmative check that the member requested it or a card approval. Admin-only changes still require a card in a direct chat. Execution checks permissions again. A profile-wide read respects all overrides for that operation.
 
-[GET /api/orgs/{orgId}/integrations](../apps/web/app/api/orgs/[orgId]/integrations/route.ts) lists accounts and any unavailable sources. [GET and PATCH /api/orgs/{orgId}/integrations/{source}/{targetId}/tools](../apps/web/app/api/orgs/[orgId]/integrations/[source]/[targetId]/tools/route.ts) use the connector tools format below with unprefixed operation IDs. Only a team admin can write. These routes return 404 when the flag is off.
+The console follows the same flag, which `/api/me/context` reports to it. Without the flag the pages below do not change.
+
+- **Catalog.** [`unifyCatalog`](../apps/web/lib/unified-catalog.ts) adds the built-in AIsa card, which stays first, and the team's custom integrations to the [catalog list](#catalog-list). Services that belong to one platform in [`PLATFORMS`](../apps/web/lib/integration-platforms.ts) share one card, with the accounts of every provider added up. The app catalog's AIsa entry is left out. TikTok Shop and Reddit posts keep their own cards. **Connected** counts AIsa and working custom integrations too. When a source does not answer within 10 seconds, the page shows the rest with an error and a retry.
+- **Platform page.** [`/connector/{service}`](../apps/web/components/unified-integrations.tsx) lists all of a platform's accounts under **Team**, **Shared** and **Private**, for any service ID of that platform. App accounts still open their own page, where they are renamed, shared, reconnected or disconnected. **Add account** makes a social account first, or an ad account where the platform has only that or the admin picks it. New app accounts of these platforms can no longer be added here, personal ones included.
+- **Social and ad accounts.** `/connector/social/{id}` and `/connector/ads/{id}` show who can use the account and its tools. Everyone on the team can look. Only a team admin can change tools, reconnect or disconnect.
+- **AIsa.** `/connector/aisa` shows what AIsa does and its [automatic spending limit](deploy/env.md#model-and-agent). It has no accounts.
+- **Without `AISA_API_KEY`** the platforms and their pages stay with the app catalog. Without the app catalog, AIsa and its platforms still show.
+
+An admin's sign-in starts with [`POST …/integrations/{source}/connect`](../apps/web/app/api/orgs/[orgId]/integrations/[source]/connect/route.ts), which makes the same AIsa request as the [chat tools](#connecting-and-disconnecting) and returns `authorizationUrl`, `sessionId` and `expiresAt`. AIsa does not send the browser back, so the page polls `GET …/connect/{sessionId}` every 3 seconds for `pending`, `connected` or `failed`. An account outside the team's profile counts as failed. [`DELETE …/integrations/{source}/{targetId}`](../apps/web/app/api/orgs/[orgId]/integrations/[source]/[targetId]/route.ts) disconnects an account of the team. All three need a team admin ([service-connect.ts](../apps/web/lib/api/service-connect.ts)).
+
+[GET /api/orgs/{orgId}/integrations](../apps/web/app/api/orgs/[orgId]/integrations/route.ts) lists accounts, `canManage`, the automatic AIsa limit and any unavailable sources. [GET and PATCH /api/orgs/{orgId}/integrations/{source}/{targetId}/tools](../apps/web/app/api/orgs/[orgId]/integrations/[source]/[targetId]/tools/route.ts) use the connector tools format below with unprefixed operation IDs. Only a team admin can write. These routes return 404 when the flag is off.
 
 The [policy store](../packages/db/src/service-tool-policy.ts) keeps overrides for upstream accounts by team, source, account and operation. Team deletion removes them. A separate server and tool key follows MCP server deletion. MCP execution does not consult these overrides.
 
@@ -227,7 +237,7 @@ Nothing in the app reads `ConnectorRevocation` rows back to retry a failed remot
 
 ### Tool permissions
 
-Open a connected account’s [Tools tab](../apps/web/components/connector-account-tools.tsx) to search by name, description or action ID. Whoever can use an account can view its settings. Only [its managers](#who-can-use-an-account) can edit them. The settings apply to everyone using the account and stay the same when its access changes.
+Open a connected account’s [Tools tab](../apps/web/components/tool-policy-table.tsx) to search by name, description or action ID. Whoever can use an account can view its settings. Only [its managers](#who-can-use-an-account) can edit them. The settings apply to everyone using the account and stay the same when its access changes.
 
 The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route.ts) joins the service catalog to the [saved choices](../packages/db/src/connector-tool-policy.ts). GET returns `canManage` and each tool’s empty-input default, nullable override and effective mode. Removed actions remain visible for reset. PATCH accepts one action and mode, up to 500 distinct updates, or `resetAll: true`. A null mode restores a single default. New settings must match the catalog. A management check under lock protects each save. Removing an account deletes its overrides. Renaming, reconnecting or changing scope retains them. Removing the last editor clears the editor reference.
 
@@ -302,7 +312,7 @@ Rules enforced in code:
 
 ## Custom REST APIs
 
-An admin uses **Integrations → Add Custom → API** to save a bearer token or a key sent in a named header. The **Custom** tab lists these APIs alongside MCP servers even without a catalog. Members can inspect an API at `/connector/api/{id}`. Its **Tools** tab shares the [account permissions controls](../apps/web/components/connector-account-tools.tsx). Only admins can change configuration, permissions and external access, or delete the API. The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
+An admin uses **Integrations → Add Custom → API** to save a bearer token or a key sent in a named header. The **Custom** tab lists these APIs alongside MCP servers even without a catalog. Members can inspect an API at `/connector/api/{id}`. Its **Tools** tab shares the [account permissions controls](../apps/web/components/tool-policy-table.tsx). Only admins can change configuration, permissions and external access, or delete the API. The page and chat save through [`editCustomApi`](../apps/web/lib/api/custom-api-config.ts).
 
 The [organization endpoints](../apps/web/app/api/orgs/%5BorgId%5D/custom-apis/route.ts) support list/create, read/patch/delete by ID and read/patch at `/{id}/tools`. The latter accepts the same action updates and reset as connector tools, using the uppercase method as `actionId`. Removing a method clears its override. Deletion cascades to all overrides and deletes the sealed credential. Disabling keeps both. Blank credentials preserve an existing secret for an unchanged target and auth configuration. Changes to the base URL or authentication require a replacement.
 

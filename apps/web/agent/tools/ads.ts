@@ -18,7 +18,7 @@ import {
   type AdsConnection,
 } from "../lib/ads-client";
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
-import { aisaAuthKey, aisaSignIn, finishedAisaSignIn, parseAisaSession } from "../lib/aisa-sign-in";
+import { aisaAuthKey, aisaSignIn, disconnectAisaAccount, finishedAisaSignIn, parseAisaSession, requestAisaSignIn } from "../lib/aisa-sign-in";
 import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/chat-audience";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
@@ -402,11 +402,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           const finished = await finishedAisaSignIn(ctx.getToken.bind(ctx), target);
           if (finished) return connected(finished);
           try {
-            const query = new URLSearchParams({ profileId: owner.profileId });
-            if (input.adAccountIds) query.set("adAccountIds", input.adAccountIds.join(","));
-            if (input.force) query.set("force", "true");
-            const { body } = await adsRequest(config, { method: "GET", path: `/apis/v1/ads/connect/${input.platform}`, query, orgId: owner.orgId, signal: ctx.abortSignal });
-            const result = record(body);
+            const result = await requestAisaSignIn(config, { product: "ads", ...owner }, input, ctx.abortSignal);
             if (result?.alreadyConnected === true) {
               const connection = parseConnection(result.connection);
               if (connection?.profileId !== owner.profileId) throw new Error(`AIsa Ads returned an unexpected connection. ${CALL_FAILED}`);
@@ -458,7 +454,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             throw new Error("The approval is missing, was used, or no longer matches this connection. Nothing was disconnected.");
           }
           try {
-            await adsRequest(config, { method: "DELETE", path: `/apis/v1/ads/connections/${connection.id}`, change: true, orgId: owner.orgId, signal: ctx.abortSignal });
+            await disconnectAisaAccount(config, { product: "ads", orgId: owner.orgId, id: connection.id }, ctx.abortSignal);
           } catch (error) {
             if (error instanceof AisaApiError && error.outcome === "unknown") {
               return { ok: false, status: "outcome_unknown", error: `${error.message} ${WRITE_UNKNOWN}` };

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { ToolPolicyMode, ToolPolicyUpdate } from "@waka/db";
 import { toast } from "sonner";
 import { useLocale } from "@/lib/i18n";
-import { fetchConnectorAccountTools, saveConnectorAccountTools } from "@/lib/api/real-client";
+import { sendJson } from "@/lib/api/real-client";
 import type { ConnectorTool } from "@/lib/api/connector-tools";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -13,8 +13,14 @@ import { Skeleton } from "./ui/skeleton";
 
 const modes = ["off", "auto", "ask"] as const;
 type Tools = { tools: ConnectorTool[]; canManage: boolean };
-/** ownerName: set when a teammate shares the account with the current member. */
-type Props = { orgId: string; service: string | null; accountId: string; ownerName?: string };
+type Props = {
+  /** The endpoint that lists the tools with GET and saves choices with PATCH. */
+  url: string;
+  /** What the three modes do for this kind of account. */
+  help: string;
+  /** Who can change the choices, for someone who cannot. */
+  readOnly: string;
+};
 
 function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolicyMode | null>) {
   return tools.map(tool => {
@@ -23,7 +29,8 @@ function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolic
   }).filter(tool => tool.available || tool.overrideMode);
 }
 
-export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: Props) {
+/** The tools of one connected account, from any source, each Off, Auto or Ask. */
+export function ToolPolicyTable({ url, help, readOnly }: Props) {
   const { t } = useLocale();
   const [data, setData] = useState<Tools | null>(null);
   const [query, setQuery] = useState("");
@@ -32,13 +39,13 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    void fetchConnectorAccountTools(orgId, service, accountId).then(({ status, body }) => {
+    void sendJson(url, "GET").then(({ status, body }) => {
       if (cancelled) return;
       if (status !== 200 || !Array.isArray(body.tools)) setError(true);
       else setData({ tools: body.tools, canManage: body.canManage === true });
     });
     return () => { cancelled = true; };
-  }, [orgId, service, accountId, revision]);
+  }, [url, revision]);
 
   if (error) return <PageLoadError message={t("connectorLoadError")} onRetry={() => { setError(false); setRevision(revision + 1); }} />;
   if (!data) return <Skeleton className="h-40 w-full" />;
@@ -56,7 +63,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
     else for (const item of updates) pending.set(item.actionId, item.mode);
     setData({ tools: applyOverrides(tools, pending), canManage });
     const payload = !updates ? { resetAll: true } : updates.length === 1 ? updates[0] : { updates };
-    const { status, body } = await saveConnectorAccountTools(orgId, service, accountId, payload);
+    const { status, body } = await sendJson(url, "PATCH", payload);
     if (status === 200 && body.overrides && typeof body.overrides === "object") {
       const overrides = new Map(Object.entries(body.overrides as Record<string, ToolPolicyMode>));
       setData({ tools: applyOverrides(tools, overrides), canManage });
@@ -70,7 +77,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
   const available = tools.filter(tool => tool.available);
   return (
     <section className="min-w-0 space-y-4" aria-busy={saving}>
-      <p className="text-[13px] text-muted-foreground">{t(service === null ? "apiToolHelp" : "connectorToolHelp")}</p>
+      <p className="text-[13px] text-muted-foreground">{help}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Input className="min-w-0 flex-1 basis-52" type="search" placeholder={t("connectorToolSearch")}
           aria-label={t("connectorToolSearch")} value={query} onChange={event => setQuery(event.target.value)} />
@@ -83,7 +90,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
             onClick={() => void save(null)}>{t("connectorToolReset")}</Button>
         </div>}
       </div>
-      {!canManage && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{ownerName ? t("connectorToolReadOnlyShared", { name: ownerName }) : t(service === null ? "apiToolReadOnly" : "connectorToolReadOnly")}</p>}
+      {!canManage && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{readOnly}</p>}
       <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {!rows.length && <p className="p-6 text-center text-sm text-muted-foreground">{t("connectorToolEmpty")}</p>}
         {rows.map(tool => (

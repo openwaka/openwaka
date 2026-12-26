@@ -1,0 +1,138 @@
+import type { CatalogList, CatalogListItem } from "@/components/connector-view";
+import type { CreditPricing } from "@/lib/aisa-price";
+import type { TranslationKey } from "@/lib/i18n";
+import { platformOf, platformSources, PLATFORMS, type IntegrationPlatform, type ServiceSource } from "@/lib/integration-platforms";
+
+type AppAccount = {
+  source: "oomol";
+  service: string;
+  targetId: string;
+  label: string;
+  status: "active" | "reconnecting" | "expired";
+  accessScope: "team" | "shared" | "personal";
+  /** The name of the teammate who shares it. */
+  sharedBy: string | null;
+};
+export type ServiceAccount = { source: ServiceSource; targetId: string; platform: string; label: string; status: string | null };
+type CustomIntegration = { source: "mcp" | "custom_api"; targetId: string; label: string; status: string };
+type BuiltIn = { source: "aisa_data"; targetId: string; status: "active" | "disabled" };
+
+/** GET /api/orgs/:orgId/integrations: every account the member can use and what is built in. */
+export type Integrations = {
+  accounts: (AppAccount | ServiceAccount | CustomIntegration | BuiltIn)[];
+  canManage: boolean;
+  aisaTurnLimitMicros: number;
+  aisaPricing: CreditPricing;
+  /** Sources that did not answer, so their accounts are missing here. */
+  unavailable: ServiceSource[];
+};
+
+export const AISA_ICON = "/brands/aisa-mark.svg";
+
+export function isIntegrations(value: unknown): value is Integrations {
+  const body = value as Partial<Integrations> | null;
+  return Array.isArray(body?.accounts) && Array.isArray(body.unavailable) && typeof body.canManage === "boolean";
+}
+
+export const isServiceAccount = (account: Integrations["accounts"][number]): account is ServiceAccount => account.source === "social" || account.source === "ads";
+
+/** Without AIsa a deployment has only the app catalog, so its services keep their own cards. */
+export const aisaReady = ({ accounts }: Integrations) => accounts.some(({ source, status }) => source === "aisa_data" && status === "active");
+
+/** AIsa names no reason a sign-in stopped working. Everything but an active account needs a new one. */
+export const serviceStatus = ({ status }: ServiceAccount) => status === null || status === "active" ? "active" : "expired";
+
+/** The accounts of a platform, whichever provider holds them. */
+export function platformAccounts({ accounts }: Integrations, platform: IntegrationPlatform) {
+  return accounts.filter((account): account is AppAccount | ServiceAccount =>
+    account.source === "oomol" ? platformOf(account.service)?.id === platform.id
+      : isServiceAccount(account) && platformOf(account.platform, account.source)?.id === platform.id);
+}
+
+const SCOPES = ["team", "shared", "personal"] as const;
+const CATEGORY_NAMES: Record<string, string> = { data: "Data & analytics", social: "Social", marketing: "Marketing" };
+const DESCRIPTIONS: Record<string, TranslationKey> = { social: "integrationSocialDesc", ads: "integrationAdsDesc", "social,ads": "integrationSocialAdsDesc" };
+const CUSTOM_NOTES: Record<string, TranslationKey> = { disabled: "mcpDisabled", sign_in_required: "mcpOAuthNotAuthorized", setup_required: "apiPending" };
+
+const noAccounts = () => ({ active: 0, reconnecting: 0, expired: 0 });
+
+export function platformDescription(platform: IntegrationPlatform): TranslationKey {
+  return DESCRIPTIONS[platformSources(platform).join()]!;
+}
+
+function platformCard(platform: IntegrationPlatform, apps: CatalogListItem[], accounts: ServiceAccount[], t: (key: TranslationKey) => string): CatalogListItem {
+  const counts = { ...noAccounts(), team: noAccounts(), shared: noAccounts(), personal: noAccounts() };
+  for (const app of apps) {
+    for (const status of ["active", "reconnecting", "expired"] as const) {
+      counts[status] += app.accounts[status];
+      for (const scope of SCOPES) counts[scope][status] += app.accounts[scope]?.[status] ?? 0;
+    }
+  }
+  for (const account of accounts) {
+    if (platformOf(account.platform, account.source)?.id !== platform.id) continue;
+    counts[serviceStatus(account)] += 1;
+    counts.team[serviceStatus(account)] += 1;
+  }
+  const own = [platform.social && "social", platform.ads && "marketing"].filter((id): id is string => Boolean(id));
+  return {
+    service: platform.id,
+    displayName: platform.name,
+    iconUrl: platform.icon,
+    description: t(platformDescription(platform)),
+    searchAliases: apps.flatMap((app) => [app.service, app.displayName, ...app.searchAliases]),
+    categoryIds: [...new Set([...own, ...apps.flatMap((app) => app.categoryIds)])],
+    accounts: counts,
+  };
+}
+
+/**
+ * The catalog with everything a team can connect or already has: AIsa first, then one card per platform in the app
+ * catalog's order, then what the team added itself. A platform that several services cover takes the place of the first.
+ */
+export function unifyCatalog(list: CatalogList, integrations: Integrations, t: (key: TranslationKey) => string): CatalogList {
+  const ready = aisaReady(integrations);
+  const apps = list.services.filter(({ service }) => service !== "aisa");
+  const accounts = integrations.accounts.filter(isServiceAccount);
+  const cards: CatalogListItem[] = [];
+  if (!ready) cards.push(...apps);
+  else {
+    const groups = new Map(PLATFORMS.map((platform) => [platform.id, apps.filter(({ service }) => platformOf(service)?.id === platform.id)]));
+    const card = (platform: IntegrationPlatform) => platformCard(platform, groups.get(platform.id)!, accounts, t);
+    for (const app of apps) {
+      const platform = platformOf(app.service);
+      if (!platform) cards.push(app);
+      else if (groups.get(platform.id)![0] === app) cards.push(card(platform));
+    }
+    // A platform the app catalog does not have follows the one before it in the list.
+    for (const [index, platform] of PLATFORMS.entries()) {
+      if (groups.get(platform.id)!.length) continue;
+      const before = PLATFORMS[index - 1]?.id;
+      cards.splice(cards.findIndex(({ service }) => service === before) + 1, 0, card(platform));
+    }
+    cards.unshift({
+      service: "aisa", displayName: "AIsa", iconUrl: AISA_ICON, description: t("integrationAisaDesc"), builtIn: true,
+      searchAliases: ["web search", "finance", "image", "video"], categoryIds: ["data"], accounts: noAccounts(),
+    });
+  }
+  for (const item of integrations.accounts) {
+    if (item.source !== "mcp" && item.source !== "custom_api") continue;
+    const active = { ...noAccounts(), active: item.status === "active" ? 1 : 0 };
+    cards.push({
+      service: `${item.source}:${item.targetId}`, displayName: item.label, iconUrl: null, categoryIds: [], searchAliases: [],
+      description: item.source === "mcp" ? t("customServer") : "REST API",
+      accounts: { ...active, team: active, shared: noAccounts(), personal: noAccounts() },
+      custom: { kind: item.source, href: `/connector/${item.source === "mcp" ? "mcp" : "api"}/${encodeURIComponent(item.targetId)}`, note: CUSTOM_NOTES[item.status] },
+    });
+  }
+  const known = new Map(list.categories.map((category) => [category.id, category]));
+  const ids = new Set([...known.keys(), ...cards.flatMap(({ categoryIds }) => categoryIds)]);
+  return {
+    runtime: ready ? "ready" : list.runtime,
+    canManage: list.canManage,
+    categories: [...ids].flatMap((id) => {
+      const count = cards.filter(({ categoryIds }) => categoryIds.includes(id)).length;
+      return count ? [{ id, displayName: known.get(id)?.displayName ?? CATEGORY_NAMES[id] ?? id, count }] : [];
+    }),
+    services: cards,
+  };
+}

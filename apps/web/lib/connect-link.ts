@@ -1,4 +1,5 @@
 import { openChannelSecret, sealChannelSecret } from "@waka/db";
+import { randomUUID } from "node:crypto";
 
 import { appBaseURL } from "./auth/origin";
 import { SERVICE_ID_RE } from "./connector-connect-mode";
@@ -87,14 +88,36 @@ export type ConnectLink = {
   expiresAt: number;
 };
 
-/** One sign-in started from a link, kept in an HttpOnly cookie until the browser comes back to /connect/callback. */
-export type ConnectAttempt = Omit<ConnectLink, "connectionId"> & {
+/**
+ * One sign-in, kept in an HttpOnly cookie until the browser comes back to /connect/callback. It then goes on in one of two
+ * places: the chat turn that waits at `callbackUrl`, or `returnTo`, the page of this site it was started from.
+ */
+export type ConnectAttempt = Omit<ConnectLink, "connectionId" | "callbackUrl"> & ({ callbackUrl: string; returnTo?: undefined } | { returnTo: string; callbackUrl?: undefined }) & {
   connectionId: string;
   attemptId: string;
   requestId: string;
   /** The name the person gave a new account on the link's page. */
   label?: string;
 };
+
+/**
+ * Who a tools link (`/connect/<token>`, like a chat sign-in link) is for: one person of a connected Slack workspace, who
+ * may not be on the team yet. It connects any number of that person's own accounts and is only sent to their direct chat.
+ */
+export type ToolsLink = { orgId: string; slackTeamId: string; slackUserId: string; /** As Slack shows it. */ name: string; expiresAt: number };
+
+/** People answer an invitation days later, and come back to connect another tool. */
+const TOOLS_LINK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * A member's start pages in another browser: an app such as Instagram opens its links in one where Google signs nobody in.
+ * The phone's own browser does not know the member, so the link (`/connect/<token>`) also signs them in there. It does so
+ * once, and not after they sign out where it was made.
+ */
+export type HandoffLink = { id: string; /** The session it was made in. */ sessionId: string; expiresAt: number };
+
+/** The button of a Slack invitation that opens the person's tools link. */
+export const SLACK_INVITATION_ACTION_ID = "waka_invitation:open";
 
 const ID_RE = /^[A-Za-z0-9_:-]{1,200}$/;
 
@@ -114,13 +137,13 @@ function open(purpose: string, sealed: string): Record<string, unknown> | null {
   }
 }
 
-function readLink(value: Record<string, unknown> | null, now: number): ConnectLink | null {
+function readLink(value: Record<string, unknown> | null, now: number): Omit<ConnectLink, "callbackUrl"> | null {
   if (!value) return null;
-  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, missingAccess, roomSession, callbackUrl, expiresAt } = value;
+  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, missingAccess, roomSession, expiresAt } = value;
   if ((kind !== undefined && kind !== "connector" && kind !== "channel" && !isAisaProduct(kind)) ||
       typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
       typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" ||
-      (scope !== "personal" && scope !== "team") || typeof callbackUrl !== "string" || !callbackUrl.startsWith("http") ||
+      (scope !== "personal" && scope !== "team") ||
       (connectionId !== undefined && (typeof connectionId !== "string" || !ID_RE.test(connectionId))) ||
       typeof expiresAt !== "number" || expiresAt <= now) return null;
   if (kind === "channel") {
@@ -132,9 +155,11 @@ function readLink(value: Record<string, unknown> | null, now: number): ConnectLi
     orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}),
     ...(missingAccess === true && connectionId ? { missingAccess } : {}),
     // Only a wider grant hangs on it, so a value that cannot be used is dropped and the link still works.
-    ...(typeof roomSession === "string" && ID_RE.test(roomSession) ? { roomSession } : {}), callbackUrl, expiresAt,
+    ...(typeof roomSession === "string" && ID_RE.test(roomSession) ? { roomSession } : {}), expiresAt,
   };
 }
+
+const isCallbackUrl = (value: unknown): value is string => typeof value === "string" && value.startsWith("http");
 
 export function sealConnectLink(link: ConnectLink): string {
   if (link.kind !== "channel" && !SERVICE_ID_RE.test(link.service)) throw new Error("Invalid connector service.");
@@ -142,18 +167,58 @@ export function sealConnectLink(link: ConnectLink): string {
 }
 
 export function openConnectLink(token: string, now = Date.now()): ConnectLink | null {
-  return readLink(open("connect-link", token), now);
+  const value = open("connect-link", token);
+  const link = readLink(value, now);
+  return link && isCallbackUrl(value?.callbackUrl) ? { ...link, callbackUrl: value.callbackUrl } : null;
 }
 
-/** The link a chat shows. Null when the deployment has no public origin to build it from. */
-export function connectLinkUrl(link: ConnectLink, env: Record<string, string | undefined> = process.env): string | null {
+export function sealToolsLink(link: ToolsLink): string {
+  return seal("tools-link", link);
+}
+
+export function openToolsLink(token: string, now = Date.now()): ToolsLink | null {
+  const value = open("tools-link", token);
+  if (!value) return null;
+  const { orgId, slackTeamId, slackUserId, name, expiresAt } = value;
+  if (typeof orgId !== "string" || !ID_RE.test(orgId) || typeof slackTeamId !== "string" || !ID_RE.test(slackTeamId) ||
+      typeof slackUserId !== "string" || !ID_RE.test(slackUserId) || typeof name !== "string" ||
+      typeof expiresAt !== "number" || expiresAt <= now) return null;
+  return { orgId, slackTeamId, slackUserId, name, expiresAt };
+}
+
+export function openHandoffLink(token: string, now = Date.now()): HandoffLink | null {
+  const value = open("handoff-link", token);
+  if (!value) return null;
+  const { id, sessionId, expiresAt } = value;
+  if (typeof id !== "string" || !ID_RE.test(id) || typeof sessionId !== "string" || !ID_RE.test(sessionId) ||
+      typeof expiresAt !== "number" || expiresAt <= now) return null;
+  return { id, sessionId, expiresAt };
+}
+
+/** The address of a sealed link. Null when the deployment has no public origin to build it from. */
+function connectUrl(token: string, env: Record<string, string | undefined>): string | null {
   const base = appBaseURL(env) ?? (env.NODE_ENV === "production" ? undefined : "http://localhost:3000");
   if (!base) return null;
   const url = new URL(base);
-  url.pathname = `/connect/${sealConnectLink(link)}`;
+  url.pathname = `/connect/${token}`;
   url.search = "";
   url.hash = "";
   return url.toString();
+}
+
+/** The link a chat shows. */
+export function connectLinkUrl(link: ConnectLink, env: Record<string, string | undefined> = process.env): string | null {
+  return connectUrl(sealConnectLink(link), env);
+}
+
+/** The link to the page where a person of the Slack workspace connects their tools. */
+export function toolsLinkUrl(link: Omit<ToolsLink, "expiresAt">, env: Record<string, string | undefined> = process.env): string | null {
+  return connectUrl(sealToolsLink({ ...link, expiresAt: Date.now() + TOOLS_LINK_TTL_MS }), env);
+}
+
+/** The link on which a member goes on in the phone's own browser. */
+export function handoffLinkUrl(sessionId: string, env: Record<string, string | undefined> = process.env): string | null {
+  return connectUrl(seal("handoff-link", { id: randomUUID(), sessionId, expiresAt: Date.now() + CONNECT_LINK_TTL_MS } satisfies HandoffLink), env);
 }
 
 export function sealConnectAttempt(attempt: ConnectAttempt): string {
@@ -165,10 +230,12 @@ export function openConnectAttempt(sealed: string, now = Date.now()): ConnectAtt
   const value = open("connect-attempt", sealed);
   const link = readLink(value, now);
   if (!link || !value) return null;
-  const { connectionId, attemptId, requestId, label } = value;
+  const { connectionId, attemptId, requestId, label, callbackUrl, returnTo } = value;
   if (typeof connectionId !== "string" || !ID_RE.test(connectionId) || typeof attemptId !== "string" || !ID_RE.test(attemptId) ||
       typeof requestId !== "string" || !ID_RE.test(requestId)) return null;
-  return { ...link, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}) };
+  // Browsers read "//host" and "/\host" as another site.
+  const goesOn = typeof returnTo === "string" && /^\/(?![/\\])/.test(returnTo) ? { returnTo } : isCallbackUrl(callbackUrl) ? { callbackUrl } : null;
+  return goesOn && { ...link, ...goesOn, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}) };
 }
 
 /** Which chat to tell about a finished connection (connect-origin.ts), good for one request between our own servers. */

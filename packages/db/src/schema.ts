@@ -381,6 +381,8 @@ export const member = pgTable("member", {
   userId: text().notNull(),
   role: text().default("member").notNull(),
   defaultModel: text(),
+  /** Where they work in the company, as they told Waka: one of `DEPARTMENTS` in the web app, `other` also for whoever skipped the question. Decides which tools it suggests first. */
+  department: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({

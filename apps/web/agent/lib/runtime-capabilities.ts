@@ -89,9 +89,10 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   if (!member) throw new Error("A current workspace member is required.");
   const memberRole = isOrgAdminRole(member.role) ? "admin" as const : "member" as const;
   const channelOnly = isTeamPlaceholderEmail(member.user.email);
+  const teamsOnly = isTeamsPlaceholderEmail(member.user.email);
   // A shared goal can use the owner's own accounts in the owner's turns, never those shared with the owner.
   const webOwner = !!attrs?.webAudience && !attrs.webParticipant;
-  const personal = (audience === "direct" || interactiveSlackRoom(auth, room) || webOwner) && !channelOnly;
+  const personal = (audience === "direct" || interactiveSlackRoom(auth, room) || webOwner) && !teamsOnly;
   const pilot = !!readTeamsSettings() && await teamsEnabled(orgId);
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
@@ -128,7 +129,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const whatsappDisplayNumber = readWhatsappSettings()?.displayNumber ?? null;
   const whatsappLinked = isCurrentWhatsappLink(member.whatsappBinding, whatsappDisplayNumber);
   return {
-    channel, audience, chatType: chat?.chatType, accountStatus: isTeamsPlaceholderEmail(member.user.email) ? "teams_only_unlinked" : channelOnly ? "slack_only_unlinked" : "linked_member",
+    channel, audience, chatType: chat?.chatType, accountStatus: teamsOnly ? "teams_only_unlinked" : channelOnly ? "slack_only_unlinked" : "linked_member",
     memberRole, teamAdmins,
     chatApps: {
       ...(pilot && { teams: {
@@ -153,7 +154,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
         ...(audience === "direct" && { linked: isCurrentImessageLink(member.imessageBinding, imessageSettings?.line ?? null) }),
       },
     },
-    personalConnectorsVisibility: personal ? "visible" : channelOnly ? "requires_link" : "dm_only",
+    personalConnectorsVisibility: personal ? "visible" : teamsOnly ? "requires_link" : "dm_only",
     connectors, mcpServers, customApis, skills, memory, scheduledTasks: !!chat && !!userId, docs: !!userId,
     files: { send: canSendFiles, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
     aisa: !!process.env.AISA_API_KEY?.trim(),

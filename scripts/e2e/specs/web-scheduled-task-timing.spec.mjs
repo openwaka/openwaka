@@ -23,8 +23,6 @@ test("web: every day of a future week includes all high-frequency task runs", as
   }
   await t.screenshot(page, "weekly-intervals", { caption: "Each day of the UTC week contains 144 ten-minute runs and 48 thirty-minute runs." });
   t.assert.deepEqual(page.errors, []);
-  // Specs share a database, and others count the runs of a tick: do not leave these tasks to come due.
-  await t.query('DELETE FROM reminder WHERE "organizationId" = $1', [team.id]);
 }, { timeout: 90_000 });
 
 test("web: duplicating a future task preserves its instant while the browser is abroad", async (t) => {

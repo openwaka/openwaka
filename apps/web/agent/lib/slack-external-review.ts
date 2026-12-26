@@ -703,12 +703,19 @@ export async function reviewSlackPost(
   }
 }
 
-export async function postSlackChannelMessage(token: string, channel: string, text: string, signal: AbortSignal, threadTs?: string) {
+/** `actions` are blocks shown below the text, such as buttons. */
+export async function postSlackChannelMessage(token: string, channel: string, text: string, signal: AbortSignal, threadTs?: string, actions?: Record<string, unknown>[]) {
   const { postSlackMessage } = await import("@chat-adapter/slack/api");
   let ts: string | undefined;
-  for (const part of slackMarkdownChunks(text)) {
+  const parts = slackMarkdownChunks(text);
+  for (const [index, part] of parts.entries()) {
     signal.throwIfAborted();
-    const message = await postSlackMessage({ ...slackApi(token), channel, ...(threadTs ? { threadTs } : {}), ...replyBody(part) });
+    const table = buildSlackReplyPayload(part);
+    // Slack takes blocks or markdown_text, not both. With blocks, `text` is what a notification shows.
+    const body = actions && index === parts.length - 1
+      ? { blocks: [...(table?.blocks ?? [{ type: "markdown", text: part }]), ...actions], text: part }
+      : replyBody(part);
+    const message = await postSlackMessage({ ...slackApi(token), channel, ...(threadTs ? { threadTs } : {}), ...body });
     if (!message.id) throw new Error("slack_send_failed");
     ts ??= message.id;
   }

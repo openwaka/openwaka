@@ -54,6 +54,9 @@ export function sanitizeNextPath(value: string | null | undefined): string | nul
 /** Console landing route. The public product page is at /. */
 export const CONSOLE_HOME = "/chat";
 
+/** Where someone who comes from an ad picks their first update. */
+export const START_PATH = "/start";
+
 export const SLACK_INSTALL_PATH = "/channels?install=slack";
 /** Public Slack install for visitors without a team yet (app/api/slack/install). Works only when the deployment has a Slack app. */
 export const SLACK_DIRECT_INSTALL_PATH = "/api/slack/install";

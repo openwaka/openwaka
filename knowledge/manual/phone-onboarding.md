@@ -1,0 +1,51 @@
+---
+id: phone-onboarding
+title: Start with Waka on your phone
+summary: Connect a tool from Waka’s message in Slack, or pick a morning update after one of our ads. How to get the first update, and how to stop messages.
+category: getting-started
+visibility: public
+status: beta
+coversTools: []
+coversSkills: []
+coversChannels: [web, slack]
+ownerDoc: docs/integrations.md
+---
+
+## What it does
+
+There are two short ways to begin on a phone. If an admin had Waka write to you in Slack, you connect a tool and get a first update there. If you come from one of our ads, you sign in, pick a morning update and read the first report.
+
+## Availability and prerequisites
+
+- Your team needs access to this preview. A link that Waka already sent you keeps working without it.
+- From Slack, you must be a full member of the workspace your team connected. You do not need to sign in to Waka.
+- From an ad, sign in on that page. Continue with Slack also creates your team and adds Waka to your Slack.
+
+## How to use it
+
+From Waka’s message in Slack:
+
+1. Choose **Get started** and say what your role is, so the tools that suit it come first, or choose **Skip for now**. Waka asks only once.
+2. Choose a tool and sign in to your own account there. You come back to the page and can connect another one.
+3. A few minutes later Waka sends you a first update from your tools in Slack, unless you already have [automations](scheduled-tasks.md). Choose **Send every weekday at 8:30** under it to keep it coming. To change or stop it, reply there.
+
+From an ad:
+
+1. Sign in, then pick a morning update, such as website visitors, emails to answer or competitor prices. If it needs a tool, sign in to your own account there.
+2. Waka shows the first report on the page, or asks you something in web chat first. It also comes to you as a Slack message, followed by a new one every day at 8:30. Some come on Mondays only.
+3. Choose **Change time** to pick another time or turn it off.
+4. Admins with Slack connected can then invite colleagues. Everyone is chosen at first. Waka sends each of them one message.
+
+## Limits and boundaries
+
+- The page behind **Get started** works for 30 days and is only for you. Do not forward it. If someone else signs in there, you can use their account.
+- Only you can use the accounts you connect in these two ways. See [Private, shared and team accounts](connected-accounts.md).
+- For no more messages, choose **Stop messages from Waka** at the bottom of the page behind **Get started**. This ends invitations, reminders and direct messages from [System routines](proactive-updates.md), and pauses your update. Waka still answers when you write. **Undo** brings them back.
+- If Waka cannot write to you in Slack, the page with your report says why and offers web chat instead.
+- Google allows no sign-in inside apps such as Instagram. Choose **Open in Safari** there, or copy the link to your browser. The link works once, within an hour, and signs you in, so keep it to yourself.
+- Your role only decides which tools come first. Your team does not see it, and it gives no permission.
+
+## Common misconceptions
+
+- “Waka’s message made me a team member.” No. You join when you choose or skip a role there, connect a tool or write to Waka.
+- “My colleagues get my update too.” No. Waka sends it only to you.

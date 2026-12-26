@@ -180,7 +180,7 @@ Register both Redirect URLs in the Slack app. If one is missing, Slack refuses t
 | `{BETTER_AUTH_URL}/api/slack/oauth/callback` | Add to Slack |
 | `{BETTER_AUTH_URL}/api/auth/callback/slack` | Sign in with Slack |
 
-The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page links to it.
+The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page and the [pages for ads](../integrations.md#the-first-steps-after-an-ad) link to it.
 
 | Variable | Required | What it does |
 | --- | --- | --- |
@@ -192,6 +192,7 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `WAKA_FLAG_WEB_GOALS` | Optional | [Web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams. On by default. Set `0` to turn them off, or a comma-separated list of team IDs to limit them to those teams. Existing goals keep running. |
 | `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
 | `WAKA_FLAG_NATIVE_CLIENT` | Optional | Opens the [native client](../channels.md#native-client) to `1` or a comma-separated list of team IDs, and lets Waka [read a member's private chats in other chat apps](../channels.md#continuing-from-another-chat-app) from web chat. Off by default. |
+| `WAKA_FLAG_PHONE_ONBOARDING` | Optional | Turns on the first steps on a phone, which are off by default: the [page behind Waka's Slack invitation](../integrations.md#the-tools-page-of-a-slack-invitation) and the [pages for people who come from an ad](../integrations.md#the-first-steps-after-an-ad). Set `1`, or a comma-separated list of team IDs. The pages that ads open need `1`. |
 
 ### Reminder cadence
 

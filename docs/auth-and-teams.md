@@ -134,6 +134,12 @@ The connected team is the first match:
 
 The session cookie is sent only after the workspace is connected. If a later step fails, the new session is deleted. The account and team stay, and a repeat install finds them. Code: [slack-installer.ts](../apps/web/lib/auth/slack-installer.ts), [slack-installer-plugin.ts](../apps/web/lib/auth/slack-installer-plugin.ts), a server-only Better Auth endpoint that no HTTP request can reach.
 
+### Going on in another browser
+
+On [`/start`](integrations.md#the-first-steps-after-an-ad), a member inside another app's browser gets a link for the phone's own one. `/connect/<token>` there names the member and the service, and starts nothing, so link previews are safe. **Continue** signs that browser in as the member, in the same team, and goes on to the service.
+
+The encrypted link holds an ID and the session it was made in. It works once, for an hour, and only while that session exists, so signing out cancels it. The new session keeps the time of the original sign-in, so it is no recent session for [linking a provider](#google-slack-microsoft-teams-and-aisa) or deleting an account. A used or expired link opens `/start`. Whoever has the link before it is used can sign in with it, as with a sign-in email. Code: `readHandoffLink` and `startForUpdate` in [chat-connect.ts](../apps/web/lib/api/chat-connect.ts).
+
 ### Signing in to the native client
 
 [`apps/client`](../apps/client) has no sign-in form. It opens `/native-sign-in?challenge=…&state=…` in the system browser, where every method above and its bot check already work. After the person confirms, the page asks for a one-time code, which it gets only when the [`native-client` flag](observability.md#feature-flags) is on for one of their teams. It then opens `waka://signed-in?code=…&state=…`, and shows six digits for the case that this link opens nothing. The client exchanges the code, or the digits that the person types, for a session of its own, and sends the session's signed token as `Authorization: Bearer`. The endpoints are in [`native-app-plugin.ts`](../apps/web/lib/auth/native-app-plugin.ts).

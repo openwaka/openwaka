@@ -59,7 +59,7 @@ export type InstallerSession = {
 
 export async function signInInstaller(
   request: Request,
-  account: { userId: string } | (SlackInstaller & { locale: Locale | null }),
+  account: { userId: string; signedInAt?: Date } | (SlackInstaller & { locale: Locale | null }),
   organizationId?: string,
 ): Promise<InstallerSession> {
   const auth = await getAuth();

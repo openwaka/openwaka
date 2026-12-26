@@ -5,6 +5,7 @@ import type { NextRequest } from "next/server";
 import { lookupDocDomain, routeDocDomain } from "@/lib/api/doc-domain-proxy";
 import { authBaseURL } from "@/lib/auth/origin";
 import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
+import { isPhoneOnboardingEnabled } from "@/lib/feature-flags";
 import { adminApprovalResultPath } from "@/lib/microsoft-approval";
 import { routing } from "@/i18n/routing";
 import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@/lib/landing-path";
@@ -66,8 +67,14 @@ export async function proxy(request: NextRequest) {
 
   // Only the original landing routes participate in locale handling on the app host.
   if (!/^\/(?:privacy|terms|support|security|playbooks|integrations|experts|pricing|slack|teams)?$/.test(pathname) &&
-      !/^\/(?:docs|product|solutions|templates|en|zh|pt-br|pt-BR|de|landing)(?:\/|$)/.test(pathname)) {
+      !/^\/(?:docs|product|solutions|templates|for|en|zh|pt-br|pt-BR|de|landing)(?:\/|$)/.test(pathname)) {
     return NextResponse.next();
+  }
+
+  // Where ads lead, in any language. A visitor has no team yet, so these pages open once the flag is on for everyone. They
+  // are prerendered, so only the proxy can close them.
+  if (/^(?:\/[^/]+)?\/for\//.test(pathname) && !await isPhoneOnboardingEnabled()) {
+    return NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
   }
 
   // An article's Markdown (`/docs/<id>.md`) comes from an internal route handler, since a segment cannot be named

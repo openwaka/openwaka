@@ -30,7 +30,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) können berechtigte Beschäf
 - Um einem Kollegen Zugriff zu geben, lädt ein Team-Admin ihn per E-Mail ein oder teilt den Einladungslink des Teams auf der Seite Mitglieder. In einem verbundenen Slack-Workspace können vollwertige Mitglieder des Workspaces Waka einfach per Direktnachricht oder @-Erwähnung ansprechen. Um auch Team-Docs und die Web-Konsole zu öffnen, wählen sie auf der Anmeldeseite „Mit Slack fortfahren“ und treten dem Team damit als Mitglied bei.
 - Um Waka in einen neuen Slack-Workspace zu bringen, klicken Sie auf der Slack-Seite von Waka auf „Zu Slack hinzufügen“. Ein Waka-Konto brauchen Sie vorher nicht. Sie werden Admin des neu eingerichteten Teams.
 - Antwortet Waka, dass Sie Ihr Konto verknüpfen müssen, öffnen Sie Chat-Apps in der Web-Konsole und verknüpfen Sie dort WhatsApp, Telegram oder iMessage.
-- Nutzen Sie nur Slack und möchten Ihr persönliches Gedächtnis und Ihre privaten Konten haben, wählen Sie auf der Anmeldeseite „Mit Slack fortfahren“, sofern verfügbar. Oder melden Sie sich mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil an und treten Sie dem Team per Einladung oder Einladungslink bei. Waka erkennt Sie dann in Slack als dieses Konto.
+- Nutzen Sie nur Slack und möchten Ihr persönliches Gedächtnis haben, wählen Sie auf der Anmeldeseite „Mit Slack fortfahren“, sofern verfügbar. Oder melden Sie sich mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil an und treten Sie dem Team per Einladung oder Einladungslink bei. Waka erkennt Sie dann in Slack als dieses Konto.
 
 ## Grenzen
 

@@ -142,6 +142,8 @@ async function main() {
           return join(testDir, file);
         },
       };
+      // The tests of a run share a database, and a scheduler tick starts everything that is due in it.
+      await stack.db.query("DELETE FROM reminder");
       const t = createContext({ stack, runOptions: opts, artifacts });
       const begin = Date.now();
       let error = null;

@@ -1621,6 +1621,20 @@
     "experts": {
       "title": "Programa de parceiros da Waka · OpenWaka",
       "description": "Conheça o programa de parceiros da Waka. Simule comissões sobre o plano Team e recargas, veja como indicar clientes por e-mail e confira os repasses."
+    },
+    "ads": {
+      "shops": {
+        "title": "As visitas de ontem, no Slack até 8h30 · Waka",
+        "description": "A Waka lê seu Google Analytics toda manhã, publica no Slack o que mudou e ajuda sua equipe a agir."
+      },
+      "agencies": {
+        "title": "O site de cada cliente, conferido até 8h30 · Waka",
+        "description": "A Waka confere o Google Analytics dos sites dos seus clientes toda manhã e publica no Slack o que mudou."
+      },
+      "software": {
+        "title": "O que sua equipe entregou, no Slack · Waka",
+        "description": "A Waka lê seu GitHub e publica no Slack o que a equipe concluiu e o que ainda espera revisão."
+      }
     }
   },
   "AdConsent": {
@@ -1799,6 +1813,61 @@
       "note": "Preencha os dados do cliente no seu e-mail. Baixar o modelo não registra a indicação.",
       "subject": "Indicação para a Waka · [Nome da empresa]",
       "body": "Olá, equipe de parcerias da Waka!\n\nGostaria de indicar um novo cliente que ainda não fez nenhum pagamento.\n\nEmpresa  [Nome da empresa]\nE-mail de cadastro  [Endereço de e-mail]\nContato  [Nome da pessoa]\n\nPor favor, confirmem se a indicação é válida e informem o horário da confirmação. Obrigado!"
+    }
+  },
+  "Ads": {
+    "sample": "Exemplo",
+    "body": "A Waka publica os números e ajuda toda a equipe a agir.",
+    "slack": "Continuar com Slack",
+    "more": "Outras formas de entrar",
+    "ways": {
+      "email": {
+        "name": "E-mail",
+        "label": "Continuar com e-mail"
+      },
+      "microsoft": {
+        "name": "Teams",
+        "label": "Continuar com Microsoft Teams"
+      },
+      "google": {
+        "name": "Google",
+        "label": "Continuar com Google"
+      }
+    },
+    "legal": "Ao continuar, você concorda com os <terms>Termos</terms> e a <privacy>Política de Privacidade</privacy>",
+    "leave": {
+      "title": "Abrir no {browser}",
+      "inside": "O Google não permite entrar dentro do {app}.",
+      "insideOther": "O Google não permite entrar dentro deste app.",
+      "copy": "Copiar link",
+      "copied": "Link copiado",
+      "close": "Fechar"
+    },
+    "pages": {
+      "shops": {
+        "headline": "As visitas de ontem, no Slack até 8h30",
+        "channel": "numeros-do-dia",
+        "result": "2.140 visitantes, 8% a mais",
+        "detail": "460 viram as mantas de inverno",
+        "person": "Mia",
+        "reply": "Vou destacar agora"
+      },
+      "agencies": {
+        "headline": "O site de cada cliente, conferido até 8h30",
+        "channel": "sites-dos-clientes",
+        "result": "Harbor Dental caiu 18%",
+        "detail": "Os outros 5 sites estão estáveis",
+        "person": "Priya",
+        "reply": "Já estou vendo o da Harbor"
+      },
+      "software": {
+        "headline": "O que sua equipe entregou, no Slack até 8h30",
+        "channel": "engenharia",
+        "result": "14 mudanças na semana",
+        "detail": "Uma correção espera revisão",
+        "person": "Sam",
+        "reply": "Deixa comigo, já reviso"
+      }
     }
   }
 }

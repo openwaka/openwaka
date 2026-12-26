@@ -588,7 +588,7 @@ export async function createReminderForOrg(
   await linkJobTask(jobThread, reminder.id);
   const entry = body.entryPoint;
   const channel = typeof body.platform === "string" ? body.platform : "whatsapp";
-  captureReminderCreated(reminder, channel, "web", entry === "form" || entry === "duplicate" || entry === "setup" ? entry : "api");
+  captureReminderCreated(reminder, channel, "web", entry === "form" || entry === "duplicate" || entry === "setup" || entry === "start" ? entry : "api");
   const created = await db.query.reminder.findFirst({ where: { id: reminder.id }, with: withRelations(actor.organizationId) }).then(requireRow);
   if (created.kind === "once" && (body.setupTemplate === "default" || body.setupTemplate === "edited")) {
     captureProductEvent("waka_setup_try_started", { userId: actor.userId, orgId: actor.organizationId, key: created.id, at: created.createdAt },

@@ -110,11 +110,17 @@ const ACTIONS = [
   },
 ];
 
+/** A service that a sign-in alone connects. */
+const signInService = ({ service, displayName, iconUrl = null }) => ({
+  ...GMAIL_SERVICE, service, displayName, iconUrl, description: displayName, oauthClientConfig: { ...GMAIL_SERVICE.oauthClientConfig, service },
+});
+
 /** @typedef {{ actionId: string, userId: string, providerConfigId: string, connectedAccountId: string,
  * input: Record<string, unknown>, status?: number, errorCode?: string }} RecordedExecution */
-export async function startFakeConnector({ memberData = false, slack = false } = {}) {
+/** With `signInServices`, the catalog has only these: `{ service, displayName, iconUrl? }`. */
+export async function startFakeConnector({ memberData = false, slack = false, signInServices } = {}) {
   const catalog = memberData ? (slack ? dataActions : dataActions.filter(action => action.service !== "linear")) : ACTIONS;
-  const services = memberData ? dataServices(slack) : undefined;
+  const services = memberData ? dataServices(slack) : signInServices?.map(signInService);
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
   const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog], outputs: new Map() };
@@ -247,11 +253,11 @@ export async function startFakeConnector({ memberData = false, slack = false } =
 function handle(state, method, path, body, language, query) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
+    const services = state.services ?? [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
     return ok(services, { meta: { totalCount: services.length } });
   }
   if (method === "GET" && path === "/v1/providers/googledrive") return ok(DRIVE_SERVICE);
-  if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
+  if (state.services && method === "GET" && path.startsWith("/v1/providers/")) {
     const service = state.services.find((item) => path === `/v1/providers/${item.service}`);
     return service ? ok(service) : null;
   }

@@ -36,7 +36,7 @@ In the [Microsoft Teams pilot](channel-teams.md), eligible employees can chat pr
 - Admins can invite colleagues by email or share the invite link from Members. Full members of a connected Slack workspace can DM or mention Waka. Choose Continue with Slack to join and open Docs and the console.
 - Choose Add to Slack on Waka’s Slack page to connect a new workspace. No Waka account is needed. You become admin of the new team.
 - If Waka asks you to link WhatsApp, Telegram or iMessage, open Chat apps in the web console.
-- To use personal memory and private accounts in Slack, choose Continue with Slack where available, or join by invitation or invite link with your matching verified email.
+- To use personal memory in Slack, choose Continue with Slack where available, or join by invitation or invite link with your matching verified email.
 
 ## Limits and boundaries
 

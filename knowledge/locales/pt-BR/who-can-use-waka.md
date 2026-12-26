@@ -30,7 +30,7 @@ No [piloto do Microsoft Teams](channel-teams.md), funcionários elegíveis podem
 - Para dar acesso a um colega, um admin da equipe convida a pessoa por e-mail ou compartilha o link de convite da equipe na página "Membros". Num workspace do Slack conectado, os membros plenos do workspace podem simplesmente mandar uma DM ou @mencionar a Waka. Para abrir também os Docs da equipe e o console web, eles escolhem "Continuar com Slack" na página de login e entram na equipe como membros.
 - Para levar a Waka a um novo workspace do Slack, clique em Adicionar ao Slack na página da Waka para o Slack. Não é preciso ter conta na Waka antes. Você vira admin da equipe criada.
 - Se a Waka responder que você precisa vincular a sua conta, abra "Apps de mensagens" no console na web e vincule o WhatsApp, o Telegram ou o iMessage por lá.
-- Se você usa só o Slack e quer ter a sua memória pessoal e as suas contas privadas, escolha "Continuar com Slack" na página de login, se a opção aparecer. Ou faça login com o mesmo e-mail verificado do seu perfil do Slack e entre na equipe com um convite ou o link de convite. A partir daí, a Waka reconhece você como essa conta no Slack.
+- Se você usa só o Slack e quer ter a sua memória pessoal, escolha "Continuar com Slack" na página de login, se a opção aparecer. Ou faça login com o mesmo e-mail verificado do seu perfil do Slack e entre na equipe com um convite ou o link de convite. A partir daí, a Waka reconhece você como essa conta no Slack.
 
 ## Limites
 

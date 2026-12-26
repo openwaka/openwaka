@@ -1,6 +1,6 @@
 import { detachMemberApps } from "./app-subscriptions";
 import {
-  collectScopedMemoryKeys, db, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
+  collectScopedMemoryKeys, db, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_INVITATION_PREFIX, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
 } from "@waka/db";
 import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -132,7 +132,7 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
     eq(eventSource.organizationId, organizationId), eq(eventSource.kind, "slack_channel"), eq(eventSource.slackTeamId, slackTeamId),
   ));
   await tx.delete(chatStateCache).where(and(
-    eq(chatStateCache.keyPrefix, "event-slack-access"), sql`starts_with(${chatStateCache.cacheKey}, ${purgeKey(organizationId, slackTeamId) + ":"})`,
+    inArray(chatStateCache.keyPrefix, ["event-slack-access", SLACK_INVITATION_PREFIX]), sql`starts_with(${chatStateCache.cacheKey}, ${purgeKey(organizationId, slackTeamId) + ":"})`,
   ));
   await tx.delete(slackAutoJoinBlock).where(and(
     eq(slackAutoJoinBlock.organizationId, organizationId), placeholderEmail(slackAutoJoinBlock.email, slackTeamId),

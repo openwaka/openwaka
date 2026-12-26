@@ -1621,6 +1621,20 @@
     "experts": {
       "title": "Waka 合作伙伴计划 · OpenWaka",
       "description": "了解 Waka 合作伙伴计划。按新客户的 Team 月费和充值总额测算佣金，查看邮件报备流程与结算规则。"
+    },
+    "ads": {
+      "shops": {
+        "title": "昨天来了多少人，8:30 前发到 Slack · Waka",
+        "description": "Waka 每天早上查看你的 Google Analytics，把变化发到 Slack，再帮团队把后面的事做完。"
+      },
+      "agencies": {
+        "title": "每个客户的网站，8:30 前查一遍 · Waka",
+        "description": "Waka 每天早上查看各个客户网站的 Google Analytics，把变化发到 Slack。"
+      },
+      "software": {
+        "title": "团队做完了什么，发到 Slack · Waka",
+        "description": "Waka 查看你的 GitHub，把团队完成的改动和还在等审查的内容发到 Slack。"
+      }
     }
   },
   "AdConsent": {
@@ -1799,6 +1813,61 @@
       "note": "请在邮件中填写客户资料。下载模板不会提交报备。",
       "subject": "Waka 客户报备 · [公司名称]",
       "body": "渠道团队好，\n\n我想报备一位尚未付费的新客户。\n\n客户公司名　[公司名称]\n注册邮箱　[注册邮箱]\n联系人　[联系人姓名]\n\n请确认该客户是否符合报备条件，并回复确认时间。谢谢！"
+    }
+  },
+  "Ads": {
+    "sample": "示例",
+    "body": "Waka 把数字发出来，也帮整个团队把后面的事做完。",
+    "slack": "使用 Slack 继续",
+    "more": "其他登录方式",
+    "ways": {
+      "email": {
+        "name": "邮箱",
+        "label": "使用邮箱继续"
+      },
+      "microsoft": {
+        "name": "Teams",
+        "label": "使用 Microsoft Teams 继续"
+      },
+      "google": {
+        "name": "Google",
+        "label": "使用 Google 继续"
+      }
+    },
+    "legal": "继续即表示你同意<terms>服务条款</terms>和<privacy>隐私政策</privacy>",
+    "leave": {
+      "title": "用 {browser} 打开",
+      "inside": "Google 不允许在 {app} 里登录。",
+      "insideOther": "Google 不允许在这个应用里登录。",
+      "copy": "复制链接",
+      "copied": "已复制链接",
+      "close": "关闭"
+    },
+    "pages": {
+      "shops": {
+        "headline": "昨天来了多少人，8:30 前发到 Slack",
+        "channel": "每日数字",
+        "result": "2,140 位访客，多了 8%",
+        "detail": "460 人看了冬季毛毯",
+        "person": "Mia",
+        "reply": "我把它放到首页"
+      },
+      "agencies": {
+        "headline": "每个客户的网站，8:30 前查一遍",
+        "channel": "客户网站",
+        "result": "Harbor Dental 的访客少了 18%",
+        "detail": "另外 5 个网站都正常",
+        "person": "Priya",
+        "reply": "我在查 Harbor 的原因"
+      },
+      "software": {
+        "headline": "团队做完了什么，8:30 前发到 Slack",
+        "channel": "研发",
+        "result": "上周完成了 14 个改动",
+        "detail": "结账的修复还没人审查",
+        "person": "Sam",
+        "reply": "我来，现在就看"
+      }
     }
   }
 }

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import workspaceActivity from "../hooks/workspace-activity";
+import { stopSlackMessages } from "../../lib/api/slack-invitations";
 import { recordHumanActivity, routineTeam, setRoutinePaused, type RoutineKind } from "../../lib/proactive-updates";
 import { proactiveTeam } from "./proactive-fixture";
 import { runDueRoutine, runRoutineTurn, withoutBroadcast } from "./proactive-runner";
@@ -107,6 +108,19 @@ test("discovery messages at most five people it read, once each, and one channel
   assert.equal(run.delivered.filter(item => item.to === "channel").length, 1);
   assert.equal(new Set(slack.accepted.map(message => message.channel)).size, 6);
   assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, team.orgId)), 0);
+});
+
+test("whoever asked Waka to stop gets no idea and no check-in in a DM", async t => {
+  const team = await proactiveTeam(t), { orgId, slack } = team;
+  team.say("alice", "Weekly update again", { ageMs: 60_000 });
+  for (const person of [slack.users.alice, slack.users.bob]) await stopSlackMessages(team.connection, person, true);
+  team.steps.push([{ tool: "read_channel", input: { channel: slack.rooms.room } }],
+    [{ tool: "message_teammate", input: { slackUserId: slack.users.alice, text: "Shall I prepare your weekly update?" } }], quiet);
+  assert.deepEqual(await runRoutineTurn("workflow_discovery", (await routineTeam(orgId))!, team.connection), { outcome: "silent", delivered: [] });
+  assert.match(team.prompts.at(-1)!.prompt, /asked Waka not to write to them/);
+  team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed." } }], quiet);
+  assert.deepEqual(await runRoutineTurn("heartbeat", (await routineTeam(orgId))!, team.connection), { outcome: "silent", delivered: [] });
+  assert.equal(team.posts().length, 0);
 });
 
 test("pausing while a DM opens blocks the DM and subsequent channel posts", async t => {

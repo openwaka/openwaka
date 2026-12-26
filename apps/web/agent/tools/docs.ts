@@ -1200,10 +1200,8 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       return {
         actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
           [...lines, ...(doc.visibility === "public" ? [labels.publicDoc] : [])], locale, channel),
-        // Readers outside see a public Doc change. Live data needs the owner's own confirmation.
-        ...(doc.visibility !== "public" && !live && { autonomous: autonomous(
-          input.action === "rename" ? "Renames a Doc." : "Makes an earlier version of a Doc the current one. Every version is kept.",
-          input.action === "rename" ? { from: doc.title, to: input.title } : { doc: doc.title, currentVersion, restoreVersion: input.version }) }),
+        // Readers outside see a public Doc change, and the console confirms a restore.
+        ...(input.action === "rename" && doc.visibility !== "public" && { autonomous: autonomous("Renames a Doc.", { from: doc.title, to: input.title }) }),
       };
     }),
     async execute(raw, ctx) {

@@ -61,7 +61,7 @@ test("manage_doc renames a Doc after a card with both titles", async t => {
   });
 });
 
-test("Autonomous renames or restores a Doc the person asked for, and asks before it changes who outside can read", async t => {
+test("Autonomous renames a Doc or shares it in the team when asked, and confirms a restore or a change for readers outside", async t => {
   const { f, actor, card, read, doc, peer } = await setup(t);
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Rename the launch notes to Launch plan");
@@ -79,7 +79,7 @@ test("Autonomous renames or restores a Doc the person asked for, and asks before
     assert.equal((await read()).doc.title, "Launch plan");
     await assert.rejects(again.unapproved, /fresh approval/, "a decision is used once");
 
-    const late = card({ action: "restore", version: 1 });
+    const late = card({ action: "rename", title: "Launch week" });
     assert.equal(await late.request(), "approved");
     await chooseMode(f, "standard");
     await assert.rejects(late.unapproved, /requires approval/);
@@ -93,14 +93,14 @@ test("Autonomous renames or restores a Doc the person asked for, and asks before
     await assert.rejects(extra.unapproved, /fresh approval/);
     model.asked = 1;
     assert.equal(await card({ action: "make_private" }).request(), "approved");
-    assert.match(states.at(-1)!, /Action: manage_doc\.make_private\n[^]*Input: \{"doc":"Launch plan","openToNow":"Everyone in the team"\}/);
+    assert.match(states.at(-1)!, /Action: manage_doc\.make_private\n[^]*Input: \{"doc":"Launch week","openToNow":"Everyone in the team"\}/);
     await updateDoc(actor, doc.id, { visibility: "specific" });
     const share = card({ action: "share_team" });
     assert.equal(await share.request(), "approved");
-    assert.match(states.at(-1)!, /Action: manage_doc\.share_team\n[^]*Input: \{"doc":"Launch plan","giveAccessTo":"Everyone in the team"\}/);
+    assert.match(states.at(-1)!, /Action: manage_doc\.share_team\n[^]*Input: \{"doc":"Launch week","giveAccessTo":"Everyone in the team"\}/);
     assert.equal((await share.unapproved()).ok, true);
     const asked = states.length;
-    assert.equal(await card({ action: "make_public" }).request(), "user-approval");
+    for (const input of [{ action: "make_public" }, { action: "restore", version: 1 }]) assert.equal(await card(input).request(), "user-approval", input.action);
     await updateDoc(actor, doc.id, { visibility: "public" });
     for (const input of [{ action: "rename", title: "Seen by readers outside" }, { action: "make_private" }, { action: "turn_off_public_link" }]) {
       assert.equal(await card(input).request(), "user-approval", input.action);

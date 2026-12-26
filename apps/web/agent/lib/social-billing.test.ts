@@ -380,6 +380,10 @@ test("a published post deleted before AIsa names its cost is reported, not charg
   became(id, "published", { linkedin: ["published", null] });
   await a.remove(id);
   assert.deepEqual([await status(id), await charges(a.orgId), warns()], ["settled", [], ["post_charge_missing"]]);
+  // This one was still on its way out, so AIsa may publish it after the delete.
+  const publishing = await a.create({ platforms: [a.linkedin] });
+  await a.remove(publishing);
+  assert.deepEqual([await status(publishing), await charges(a.orgId), warns()], ["settled", [], ["post_charge_missing", "post_charge_missing"]]);
 });
 
 test("a post cancelled or deleted outside Waka is released and reported, and an outage is not mistaken for that", async (t) => {

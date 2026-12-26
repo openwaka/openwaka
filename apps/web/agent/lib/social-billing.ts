@@ -131,7 +131,7 @@ export async function prepareSocialCharge(input: {
       const published = stored.targets.filter(isPublished);
       if (!published.length && unknown) return;
       // A deleted post cannot be read again, so a platform still on its way out, or one without its charge, needs a person.
-      const inFlight = stored.targets.some((target) => target.status === "processing" || target.status === "uploading");
+      const inFlight = stored.status === "publishing" || stored.targets.some((target) => target.status === "processing" || target.status === "uploading");
       if (inFlight || (published.length && !stored.targets.some((target) => target.charge))) log("post_charge_missing", stored.id, Number(row.heldMicros));
       await settle(published.reduce((sum, target) => sum + (target.charge?.micros ?? 0), 0));
     } else if (post?.kind === "update") {

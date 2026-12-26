@@ -1,6 +1,6 @@
 // AIsa Social in web chat: a post to another team's account is refused without a card, a scheduled post waits for the
 // requester's approval card (accounts, text, media, time and price) before it is sent with the team's profile and the
-// approved price cap, and an account that a team admin connects from the chat carries the turn on by itself.
+// approved price cap and holds its price in credits, and an account that a team admin connects from the chat carries the turn on by itself.
 import { once } from "node:events";
 import { createServer } from "node:http";
 
@@ -121,6 +121,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
       if (url.pathname === "/apis/v1/social/profiles") return json(200, { data: profiles, nextCursor: null });
       // Every team's accounts come back, so Waka must filter by the team's profile itself.
       if (url.pathname === "/apis/v1/social/accounts") return json(200, { data: accounts, nextCursor: null });
+      if (req.method === "POST" && url.pathname === "/apis/v1/social/posts" && req.headers["x-aisa-cost-mode"] === "quote") return json(200, { estimated_cost_micros_usd: 25_000 });
       if (req.method === "POST" && url.pathname === "/apis/v1/social/posts") {
         return json(201, { id: "pst_E2E1", status: "scheduled", ...body, platforms: body.platforms.map((item) => ({ ...item, status: "scheduled" })) });
       }
@@ -176,6 +177,8 @@ test("web: social posts stay inside the team's accounts and wait for the request
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
+      WAKA_BILLING: "1",
+      WAKA_CREDIT_MARKUP: "1.25",
       AISA_API_KEY: AISA_KEY,
       AISA_API_URL: fakeOrigin,
       AISA_MCP_URL: fakeOrigin,
@@ -187,7 +190,7 @@ test("web: social posts stay inside the team's accounts and wait for the request
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: INTRO }).waitFor({ timeout: 90_000 });
     const input = page.getByRole("textbox", { name: "Message Waka" });
-    const postCalls = () => socialCalls.filter((call) => call.method === "POST" && call.path === "/apis/v1/social/posts");
+    const postCalls = () => socialCalls.filter((call) => call.method === "POST" && call.path === "/apis/v1/social/posts" && !call.headers["x-aisa-cost-mode"]);
     const showAtBottom = (locator) => locator.evaluate((element) => element.scrollIntoView({ block: "end", behavior: "instant" }));
 
     // 1. A post to another team's account is refused before any card or post request.
@@ -205,12 +208,12 @@ test("web: social posts stay inside the team's accounts and wait for the request
       "Accounts: X @acme, LinkedIn Acme Inc", "Text: \"Holiday sale starts Friday\"",
       "Text on LinkedIn (firstComment): \"Opening hours: acme.example/sale\"", "Details on LinkedIn: geoRestriction.countries US / CA",
       "Media: 2 files: 1 https://cdn.example.test/holiday_front.png (type image), 2 https://cdn.example.test/holiday_back.png (type image)",
-      "When: Thursday, December 24, 2026 at 9:00 AM (America/New_York)", "Price: up to US$0.025, charged by AIsa per platform once published",
+      "When: Thursday, December 24, 2026 at 9:00 AM (America/New_York)", "Price: up to 13 credits, taken from your team's credits per platform once published",
     ]) {
       await page.getByText(line).waitFor({ timeout: 10_000 });
     }
     await showAtBottom(page.locator('[data-slot="chat-approval-choices"]').first());
-    await t.screenshot(page, "social-approval-card", { caption: "The approval card names the X and LinkedIn accounts and shows the text, LinkedIn's first comment and options, a link to each image, the time with its time zone and the most AIsa can charge." });
+    await t.screenshot(page, "social-approval-card", { caption: "The approval card names the X and LinkedIn accounts and shows the text, LinkedIn's first comment and options, a link to each image, the time with its time zone and the most it can cost the team in credits." });
     t.assert.equal(postCalls().length, 0);
 
     await page.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first().click();
@@ -224,6 +227,14 @@ test("web: social posts stay inside the team's accounts and wait for the request
     t.assert.deepEqual(posts[0].body, { ...SCHEDULE, profileId: "prf_team" });
     t.assert.equal(posts[0].headers["x-aisa-max-price-usd"], "0.025");
     t.assert.equal(posts[0].headers["idempotency-key"], undefined);
+
+    // The price stays on hold until the post is out, and Billing says so.
+    t.assert.deepEqual(await t.query('SELECT "jobId", "heldMicros"::int AS held, status FROM aisa_async_job WHERE "organizationId" = $1', [team.id]), [{ jobId: "pst_E2E1", held: 25_000, status: "pending" }]);
+    const billing = await t.page(admin, { viewport: { width: 1280, height: 900 } });
+    await billing.goto(web.url + "/billing");
+    await billing.getByText(/^You can use \S+ now\. The rest is on hold for work still running, such as a video, or for scheduled posts\.$/).waitFor({ timeout: 60_000 });
+    await t.screenshot(billing, "social-credits-on-hold", { caption: "The scheduled post holds its price: Billing shows what the team can use now." });
+    await billing.close();
 
     // 3. A team admin connects an account under the team's profile. The page they approve it on never comes back to Waka.
     // The link redirects there, and Playwright does not route redirect hops. So the first request follows Waka's own hops itself.

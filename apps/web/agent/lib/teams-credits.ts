@@ -5,8 +5,8 @@ import { aisaCredits, aisaPrice, creditPricing } from "../../lib/aisa-price";
 import { LOCALES, type Locale } from "../../lib/locale";
 
 /**
- * Cards are written in credits. This is only for cards from before that, which say US$ and can still be open or change
- * later: Microsoft allows no prices in Teams apps on phones. It rewrites the lines that Waka itself wrote, matched whole.
+ * Cards are written in credits, except for social posts. This is for those, and for cards from before that, which say US$
+ * and can still be open or change later: Microsoft allows no prices in Teams apps on phones. It rewrites the lines that Waka itself wrote, matched whole.
  * What a person reviews, such as the text of a post, can name prices too and stays as it is.
  */
 const PRICE = String.raw`(?:US\$\d+(?:\.\d+)?|\d+,\d+ US\$)`;

@@ -90,7 +90,8 @@ const when = {
 export type SocialPrice = { kind: "per_post" | "fixed" | "removal"; micros: number | null };
 
 function priceText(price: SocialPrice, locale: Locale) {
-  const value = price.micros === null ? null : aisaPrice(price.micros, locale);
+  // In US$ also with billing on: AIsa bills social posts to the deployment, and the team's credits are not used.
+  const value = price.micros === null ? null : aisaPrice(price.micros, locale, null);
   if (price.kind === "per_post") {
     if (locale === "zh") return value ? `最多 ${value}，由 AIsa 按平台在发布成功后收取` : "由 AIsa 按平台在发布成功后收取";
     if (locale === "pt-BR") return value ? `até ${value}, cobrado pela AIsa por plataforma após a publicação` : "cobrado pela AIsa por plataforma após a publicação";

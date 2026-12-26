@@ -136,6 +136,7 @@ Notes:
 | Action | What it changes | Limits |
 | --- | --- | --- |
 | `update_org` with `wakaName` or `logo` | Waka's name in chats and the team picture. Null restores the default name or removes the picture. | The picture is a file in the chat's workspace, checked by the same [`normalizeTeamPatch`](../apps/web/lib/team-settings.ts) rule as the page: PNG, JPEG or WebP up to 149 KB. The model first makes a small copy in the sandbox. The stored plan holds only a digest. |
+| `update_org` with `approvalMode` | The team's [approval mode](integrations.md#approval-mode). Members can read it with `get_settings`. | The card states the effect of the new mode. A mode changed after the card needs a new approval. |
 | `update_org` with `cloudBrowserEnabled` | Whether Waka may use websites in the [cloud browser](#cloud-browser). | Refused, and missing from `get_settings`, where the operator does not offer the browser to the team. |
 | `list_invitations`, `resend_invitations`, `revoke_invitations` | [Pending email invitations](auth-and-teams.md#invitations-and-join-links), named by address. | Listing returns addresses, so shared rooms refuse it. Resending covers member invitations only and needs email. An open invitation gets more time, an expired one is replaced. |
 | `turn_off_invite_link` | Disables the team's join link. | Chat never shows the link and cannot create or reset it. The stored plan holds a digest of its token, so a reset after the card needs a new approval. |

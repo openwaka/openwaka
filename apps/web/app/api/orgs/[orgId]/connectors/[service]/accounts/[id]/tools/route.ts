@@ -6,6 +6,7 @@ import { connectorActionId } from "@/agent/lib/connector-batch";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "@/lib/api/connector-tools";
 import { canManageAccount } from "@/lib/api/org-role";
+import { readApprovalMode } from "@/lib/api/team-settings";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { logOomolFailure } from "@/lib/upstream-events";
 
@@ -31,8 +32,10 @@ export async function GET(request: Request, context: Params) {
   const target = await access(request, context);
   if (target instanceof Response) return target;
   try {
-    const catalog = await connectorToolCatalog(target.service, request.signal);
-    return json({ canManage: target.canManage, tools: await accountTools(target.id, catalog) });
+    const [catalog, approvalMode] = await Promise.all([
+      connectorToolCatalog(target.service, request.signal), readApprovalMode(target.actor.organizationId),
+    ]);
+    return json({ canManage: target.canManage, approvalMode, tools: await accountTools(target.id, catalog, approvalMode) });
   } catch (error) {
     logOomolFailure(error, target.actor.organizationId, request.signal);
     return json({ error: "catalog_unavailable" }, 502);

@@ -4,9 +4,10 @@ import {
 } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { connectorToolName, defaultConnectorToolPolicy } from "../../agent/lib/connector-approval";
+import { connectorToolName, teamConnectorToolPolicy } from "../../agent/lib/connector-approval";
 import { connectorActionId } from "../../agent/lib/connector-batch";
 import { managesTeamAccount } from "./org-role";
+import type { ApprovalMode } from "../approval-mode";
 import type { OrgActor } from "./org-context";
 
 export type ConnectorTool = {
@@ -45,11 +46,12 @@ export async function connectorToolCatalog(service: string, signal: AbortSignal,
   return new Map(actions.filter(action => action.service === service).map(action => [action.actionId, action]));
 }
 
-export async function accountTools(connectionId: string, catalog: Awaited<ReturnType<typeof connectorToolCatalog>>) {
+/** Defaults are those of a request in a person's chat. */
+export async function accountTools(connectionId: string, catalog: Awaited<ReturnType<typeof connectorToolCatalog>>, approvalMode: ApprovalMode) {
   const overrides = await listConnectionToolPolicies(connectionId);
   return Array.from(new Set([...catalog.keys(), ...overrides.keys()]), (actionId): ConnectorTool => {
     const action = catalog.get(actionId);
-    const defaultMode = defaultConnectorToolPolicy(action ?? {}, actionId);
+    const defaultMode = teamConnectorToolPolicy(approvalMode, true, action ?? {}, actionId);
     const overrideMode = overrides.get(actionId) ?? null;
     return {
       actionId, name: connectorToolName(action, actionId),

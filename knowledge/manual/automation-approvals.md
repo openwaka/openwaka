@@ -22,7 +22,7 @@ You can approve:
 - Sharing Google Drive or SharePoint files with named people, a group, a domain or your organization. Each run may share a different file or folder. Links anyone can open are not possible.
 - New content in one Google Sheets, Excel, OneDrive, SharePoint or Google Drive file, one Notion page, one Feishu or Lark document or sheet, or one Linear project description.
 - Comments on one Linear issue or Notion page, and Feishu or Lark events with fixed guests.
-- Adding rows in Google Sheets, Gmail drafts and new Linear issues, if those tools are set to **Ask**.
+- Adding rows in Google Sheets, Gmail drafts and new Linear issues, if those tools are set to **Ask**. If your team uses the [approval mode](approval-modes.md) Strict, also the rows and issues without that setting.
 
 Your approval counts for this automation and this account only. In chat, Waka still asks as usual.
 
@@ -43,11 +43,12 @@ Your approval counts for this automation and this account only. In chat, Waka st
 ## Limits and boundaries
 
 - Every other action still needs approval in chat, or its tool set to **Auto** where that is possible. This includes forwarding, Google and Outlook calendar invitations, deleting, moving, payments, ad spending, invoices, public posts, several items at once, [custom APIs](custom-integrations.md), [custom MCP tools](custom-mcp-servers.md), and ad or social media tools.
+- If your team uses the approval mode Manual, you cannot approve steps in advance, and runs skip steps approved earlier. Those count again after a switch to another mode, unless a change to the automation ended them.
 - Up to 10 steps per automation. Recipients and the item to change stay fixed. A run may take an approved step more than once.
 - A step that is not on the list, or differs from it, is still skipped. Waka names it in its report, and you can ask for it in chat.
 - These end an approval: changing the instruction or who can see the automation, someone else changing its schedule or destination, and cancelling. When you change the instruction in chat, Waka can list the steps again on the new card. A copy starts without approvals.
 - It also stops counting when the account is disconnected or reconnected, its tool is set to **Off**, or the person who approved leaves the team or loses access to the account. The same applies when the tool is set to **Ask** and that person does not manage the account.
-- Pausing, renaming, running it now or changing the schedule yourself keeps it.
+- Pausing, renaming, running it now or changing the schedule yourself keeps it. In the approval mode Manual, changing the schedule in chat ends it.
 - If the tool is set to **Auto**, runs take the step even after you revoke its approval. To stop it, set the tool to **Ask** or **Off** in the [account's tool permissions](connected-accounts.md).
 - WhatsApp shows only short cards. If yours does not fit, nothing is saved. Ask in web chat, or save the automation without these steps.
 - Not for [automations started by an event](event-triggers.md), goals, requests in Google comments, or chats with people outside your team.

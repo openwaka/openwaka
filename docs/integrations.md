@@ -217,10 +217,31 @@ Open a connected account’s [Tools tab](../apps/web/components/connector-accoun
 
 The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route.ts) joins the service catalog to the [saved choices](../packages/db/src/connector-tool-policy.ts). GET returns `canManage` and each tool’s empty-input default, nullable override and effective mode. Removed actions remain visible for reset. PATCH accepts one action and mode, up to 500 distinct updates, or `resetAll: true`. A null mode restores a single default. New settings must match the catalog. A management check under lock protects each save. Removing an account deletes its overrides. Renaming, reconnecting or changing scope retains them. Removing the last editor clears the editor reference.
 
-- With no override, [the default](../apps/web/agent/lib/connector-approval.ts) considers the actual inputs. Adding attendees or enabling notifications can turn a calendar update into a request for approval.
+- With no override, the team's [approval mode](#approval-mode) applies. It considers the actual inputs. Adding attendees or enabling notifications can turn a calendar update into a request for approval.
 - **Ask** requires an interactive approval even for a read. A scheduled run can use such a tool only when it was [approved with the task](scheduled-tasks.md#actions-approved-with-the-task). **Auto** permits a single action without a prompt, including in scheduled runs. The first personal action in an internal Slack thread still needs consent, unless it is a read with an account [connected from that thread](#how-the-agent-uses-connectors). **Off** blocks it everywhere. Both approval and execution check the current policy, using the canonical action ID first. Batch review remains mandatory and a disabled item blocks the whole batch.
 - A person can ask to approve one action first. The model then sets `askFirst` on `connector_execute_action`, and the card opens even if the tool would run directly. The flag is not sent to the provider and changes no setting. A card that opens only for this reason does not offer **Always approve this tool**. A scheduled run refuses the action. Custom APIs and MCP tools have no such flag.
 - Tool settings never grant access to an account, extend upstream permissions or enable an external channel. In verified internal chats a manager can approve [a single action and future uses](channels.md#chat-sdk-controls-in-the-pinned-adapters) or request a separate change. Each change card lists the account, scope and previous and requested settings. Execution checks the exact approved changes, grant, audience and current management rights again.
+
+### Approval mode
+
+One team setting, `approvalMode`, supplies the default for every catalog action without an override. An admin picks it on the Members page or [in chat](agent.md#settings-from-chat). It is resolved on each call by [`teamConnectorToolPolicy`](../apps/web/agent/lib/connector-approval.ts) and never copied to an account, so new accounts follow it and switching back restores the earlier behavior exactly. The value is a key in the organization's `metadata` JSON. A missing or unknown value is `standard`. Only [`setApprovalMode`](../apps/web/lib/api/team-settings.ts) writes it, and Better Auth's organization update refuses `metadata`.
+
+| Action without an override | `standard` | `autonomous` | `strict` | `manual` |
+| --- | --- | --- | --- | --- |
+| Read | Auto | Auto | Auto | Auto |
+| Save a message draft | Auto | Auto | Auto | Ask |
+| Other write that does not go out | Auto | Auto | Ask | Ask |
+| Ordinary message, reply, work comment or calendar invitation | Ask | Auto with a person, otherwise Ask | Ask | Ask |
+| Any other outgoing write | Ask | Ask | Ask | Ask |
+| Destructive | Ask | Ask | Ask | Ask |
+
+- **Ordinary** is an allowlist. The ID or title must match a known message, comment or event pattern, and the catalog text must not mention payments, invoices, fiscal documents, contracts, publishing, campaigns or mass sending. Social networks and publishing services never qualify, and comments qualify in known work tools only. Inputs with 10 or more recipients or list entries, or a mention of a whole channel, still ask. Unrecognized actions keep asking.
+- **An audience the input does not show counts as a crowd.** Sending a saved draft, a true reply-all, at-all or notify-all flag, a contact list, group, segment, audience or team as the recipient, and an event change that notifies guests it does not name all ask. So do push and display services whose single target can be a group. A plain chat, channel or thread ID is one recipient, so a group chat addressed by its chat ID does not ask.
+- **With a person** excludes scheduled, event and goal runs, including the checks of goals started on the web, in Slack or in Teams. Autonomous gives them nothing beyond `standard`, also after someone answers a check, because a run keeps its identity until it ends. It gives nothing to the turn of a colleague in a [shared web goal](security.md#shared-web-goals) either, since only the owner can approve there. Strict and Manual do apply. A goal check then posts a card, and a scheduled or event run is refused a write that asks. A scheduled run can still take the actions [approved with its task](scheduled-tasks.md#actions-approved-with-the-task), which on Manual do not count.
+- A reply that [continues a stopped run](scheduled-tasks.md#continuing-a-stopped-run) is an ordinary message of the person who wrote it, so the mode applies as in any chat.
+- `askFirst` only adds a question. It asks in every mode, also over an Auto override, and never opens a tool that is Off.
+- `off`, `ask` and `auto` overrides win in every mode, including those saved by Always approve. Manual does not offer Always approve and refuses it on a card from before the switch.
+- The mode never relaxes batch review, the first personal action in a Slack thread, external rooms or requests in Google comments. Custom APIs, custom MCP servers and built-in tools have their own rules.
 
 ### How the agent uses connectors
 

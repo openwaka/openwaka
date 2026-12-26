@@ -1,15 +1,10 @@
 import { calls, deliveries, type UserPart } from "eve/events";
 import { defineDynamic, defineInstructions } from "eve/instructions";
 
-function question(parts?: readonly UserPart[]) {
-  if (parts?.length !== 1 || parts[0]?.kind !== "text") return "";
-  const text = parts[0].text;
-  // A Slack turn also carries its thread history and a fresh message timestamp.
-  const marker = "\n<content>\n";
-  const body = text.endsWith("\n</content>\n</slack_message>") && text.lastIndexOf(marker) >= 0
-    ? text.slice(text.lastIndexOf(marker) + marker.length, -"\n</content>\n</slack_message>".length) : text;
-  return body.trim();
-}
+import { messageText } from "../lib/message-text";
+
+// Text that came with a file asks about that file, so it is not the same question.
+const question = (parts?: readonly UserPart[]) => parts?.length === 1 ? messageText(parts) : "";
 
 // An identical question after a connection change is a new lookup. Use the earlier tool
 // decision rather than a list of service names or language-specific intent keywords.

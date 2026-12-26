@@ -30,17 +30,17 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 - Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply in your own words to a single action (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Cards for [Google comments](google-comments.md) stay open and need a click. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
 - When several emails wait for one approval, each keeps its paragraphs under its recipient and subject. Untick any you do not want to send.
 - To pick up a private chat from another app, say "continue the quote from Telegram". Waka reads it and answers here.
-- To send Waka images or files, click the paperclip button, drag them onto the message box, or paste a screenshot. Each file uploads right away; send once they are ready, with or without text. Your images and videos show in your message, and other files appear as links only you can open.
+- To send Waka images or files, click the paperclip button, drag them into the chat, or paste a screenshot. Each file uploads right away; send once they are ready, with or without text. Your images and videos show in your message, and other files appear as links only you can open.
 - While Waka works, use **Steer** to add details now or **Queue** to send after the reply. Your browser remembers the mode. Press Command+Shift+Enter or Ctrl+Shift+Enter to switch for one message.
 - Edit, remove or send queued messages early. Leave the composer empty to edit. The queue waits for answers and approvals. **Stop** interrupts work and pauses the queue. Leaving the page clears it.
-- Drop files anywhere in chat. With space for another file, pasting 2,000 characters or 30 lines creates a text attachment. Choose **Keep inline** to put it back in your message. Completed uploads remain in your private files.
-- You can close the page while Waka works. When you come back, on any device, or after a lost connection, it shows "Still working…" until the answer appears by itself, for up to 30 minutes. A later answer still appears. If Waka is waiting for you, you see its question or approval instead. You can press **Stop** or send another message meanwhile.
-- Files Waka sends arrive as a download link that only you can open. Images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) also show in the reply: click an image, or a video's expand button, to view it larger. Other files, including SVG, have a type icon before the link and a card with the name and type at the end of the reply; click either to download.
-- A linked [Doc](online-docs.md) has the Doc icon before the link and a card at the end of the reply; click either to open it in a new tab.
+- With space for another file, pasting 2,000 characters or 30 lines creates a text attachment. Choose **Keep inline** to put it back in your message. Completed uploads remain in your private files.
+- You can close the page while Waka works. When you come back, on any device, or after a lost connection, it shows "Still working…" until the answer appears by itself, for up to 30 minutes. A later answer still appears. If Waka waits for you, you see its question or approval. Meanwhile, press **Stop** or send another message. A request that ran out of credits [continues here](top-ups.md) after a top-up if its notice says so.
+- Files Waka sends arrive as a download link that only you can open. Images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) also show in the reply: click an image, or a video's expand button, to view it larger. Other files, including SVG, have a type icon before the link and a card with the name and type at the end; click either to download.
+- A linked [Doc](online-docs.md) has the Doc icon before the link and a card at the end; click either to open it in a new tab.
 - Each file or Doc gets one card, in the order the reply first mentions them. Cards appear once the reply has finished.
-- Clicking an email address in a reply copies it. It does not open your mail app.
+- Click an email address in a reply to copy it. This does not open your mail app.
 - Below each finished reply, Copy copies it as Markdown. Replies that ask for an approval or a sign-in have no Copy button.
-- Above the message box, a note can point to chat apps your team offers that you have not linked yet. You can dismiss it.
+- A note above the message box can point to chat apps you have not linked yet. You can dismiss it.
 
 ## Limits and boundaries
 

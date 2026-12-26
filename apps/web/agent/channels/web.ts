@@ -20,7 +20,7 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 import type { ChatHistory, NewJob, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { conversationPath, jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
+import { jobTitle, markJobOpened, readJob, startJob, threadExists, trackJob, trackReply, type JobRecord } from "../../lib/jobs";
 import { continueRun } from "../lib/continued-run";
 import { isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
@@ -88,7 +88,7 @@ import { isIsolatedScheduledAuth, scheduledSessionAddress } from "../lib/schedul
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
-import { goalClosed, ownerOnly, resolveWebConversation, sharedWebContext, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
+import { goalClosed, ownerOnly, resolveWebConversation, sharedWebContext, webChatPage, webGoal, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
 import { fetchWebUpload, webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
 import { deliveryTurnEvents, settleWebScheduledRun } from "../lib/web-scheduled";
@@ -200,12 +200,6 @@ const state = createPostgresState({
   keyPrefix: "web",
 });
 
-/** A goal conversation holds one goal, from the approved start on. */
-const webGoal = async (threadId: string): Promise<Pick<GoalRow, "id" | "status" | "createdByUserId" | "board"> | undefined> => db.query.reminder.findFirst({
-  where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } },
-  columns: { id: true, status: true, createdByUserId: true, board: true },
-});
-
 async function openWebGoal(threadId: string) {
   const goal = await webGoal(threadId);
   return goal && ["active", "paused"].includes(goal.status) ? goal : undefined;
@@ -275,7 +269,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
       // One can still ask for something after the goal ended. Before it starts, its plan waits on the page of a new goal.
-      url: inGoal ? `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? `new?talk=${inGoal}`}` : conversationPath(attrs.webThreadId),
+      url: goalId ? `/goals/${goalId}` : await webChatPage(attrs.webThreadId),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }

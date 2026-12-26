@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: um chat principal privado por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 8a1ea416e986
+source: 6c0bb58291ad
 ---
 
 ## O que faz
@@ -28,7 +28,7 @@ Digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos
 - Enquanto a Waka trabalha, use **Orientar** para acrescentar detalhes agora ou **Enfileirar** para enviar após a resposta. O navegador lembra sua escolha. Command+Shift+Enter ou Ctrl+Shift+Enter alterna o modo uma vez.
 - Remova ou envie mensagens da fila antes da hora. Para editar, deixe a caixa de mensagem vazia. A fila aguarda respostas e aprovações. **Parar** interrompe o trabalho e pausa a fila. Sair da página limpa a fila.
 - Solte arquivos em qualquer ponto do chat. Se houver espaço, colar pelo menos 2.000 caracteres ou 30 linhas cria um anexo de texto. Use **Manter no texto** para voltar à mensagem. Arquivos enviados continuam nos seus arquivos privados.
-- Você pode fechar a página enquanto a Waka trabalha. Quando voltar, em qualquer aparelho, ou depois de uma queda de conexão, a página mostra "Ainda trabalhando…" até a resposta aparecer sozinha, por até 30 minutos. Uma resposta que demore mais também aparece. Se a Waka estiver esperando por você, você vê a pergunta ou a aprovação. Enquanto isso, você pode clicar em **Parar** ou mandar outra mensagem.
+- Você pode fechar a página enquanto a Waka trabalha. Quando voltar, em qualquer aparelho, ou depois de uma queda de conexão, a página mostra "Ainda trabalhando…" até a resposta aparecer sozinha, por até 30 minutos. Uma resposta que demore mais também aparece. Se a Waka estiver esperando por você, você vê a pergunta ou a aprovação. Enquanto isso, você pode clicar em **Parar** ou mandar outra mensagem. Um pedido que parou por falta de créditos [continua aqui](top-ups.md) depois da recarga, se o aviso no chat disser isso.
 - Os arquivos que a Waka envia chegam como um link de download que só você consegue abrir. Imagens (PNG, JPEG, GIF, WebP) e vídeos (MP4, WebM, MOV) também aparecem na resposta: clique na imagem, ou no botão de ampliar do vídeo, para ver em tamanho maior. Outros arquivos, incluindo SVG, mostram um ícone do tipo antes do link e ganham um card com o nome e o tipo do arquivo no fim da resposta; clique em qualquer um dos dois para baixar.
 - Um link para um [Doc online](online-docs.md) que a Waka envia mostra o ícone de Doc antes do link e ganha um card no fim da resposta; clique em qualquer um dos dois para abrir o Doc em uma nova aba.
 - Cada arquivo ou Doc ganha um único card, na ordem em que a resposta o cita pela primeira vez, não importa quantas vezes apareça. Os cards aparecem quando a resposta termina.

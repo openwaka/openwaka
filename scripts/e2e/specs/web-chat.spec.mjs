@@ -1,11 +1,14 @@
 import { visitorPage } from "../analytics-page.mjs";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { startFakeConnector } from "../fake-connector.mjs";
 import { FAKE_MCP_TOKEN } from "../fake-mcp.mjs";
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, runSchedules, setCredits, stoppedRequests } from "../top-up.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 
@@ -1291,3 +1294,147 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
     await new Promise(resolve => gateway.close(resolve));
   }
 }, { timeout: 240_000 });
+
+test("web chat finishes a request that ran out of credits once a top-up is paid, and its email goes out once", async (t) => {
+  const admin = await t.user("Top-up Admin");
+  const team = await t.team(admin, "Top-up Team");
+  const [{ id: memberId }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1', [team.id]);
+  const connector = await startFakeConnector({ memberData: true });
+  const account = connector.seedAccount("gmail", memberId);
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId", "remoteProjectId", "providerConfigId", "ownerMemberId", "remoteUserId", "updatedAt")
+     VALUES ($1, $2, 'gmail', 'Work', 'active', $3, $4, $5, $6, $7, $7, now())`,
+    [randomUUID(), team.id, admin.userId, account.connectedAccountId, connector.env.OOMOL_PROJECT_ID, account.providerConfigId, memberId]);
+  const mail = { to: "ana@customer.example.test", subject: "Friday delivery", body: "Hi Ana,\n\nYour order leaves on Friday." };
+  const request = "Email Ana that her order leaves on Friday", answer = "Ana knows that her order leaves on Friday.";
+  const unwanted = "Write a long report about Friday", unfinished = "The report starts here.";
+  const writing = Promise.withResolvers(), release = Promise.withResolvers();
+  const prompts = [];
+  const gateway = createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models/catalog") {
+      return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+        models: [{ slug: modelId, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200_000 }] }],
+        providerAliases: {},
+      }));
+    }
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (req.method !== "POST" || !req.url?.endsWith("/language-model")) return void res.writeHead(404).end();
+    const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
+    const said = JSON.stringify(prompt.filter((message) => message.role === "user"));
+    prompts.push(said);
+    res.setHeader("content-type", "text/event-stream");
+    const write = (text) => res.write(sse({ type: "text-start", id: "r" }) + sse({ type: "text-delta", id: "r", delta: text }));
+    if (said.includes(unwanted)) {
+      write(unfinished);
+      writing.resolve();
+      await release.promise;
+    } else if (said.includes(request)) {
+      // The model sends the email unless the conversation shows that it did.
+      const sent = prompt.some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === "mail"));
+      if (!sent) {
+        return void res.end(sse({ type: "tool-call", toolCallId: "mail", toolName: "connector_execute_action",
+          input: JSON.stringify({ actionId: "gmail.send_email", scope: "personal", account: "Work", language: "en", input: mail }) }) + sse(finish(true)));
+      }
+      write(answer);
+    } else write(INTRO);
+    res.end(sse({ type: "text-end", id: "r" }) + sse(finish(false)));
+  }).listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+
+  let web;
+  try {
+    // The team pays for a plan, so that it can buy a top-up.
+    const billing = (path, body) => t.request(path, { method: "POST", cookie: admin.cookie, body });
+    const start = await billing("/api/auth/subscription/upgrade", { plan: "basic", referenceId: team.id, customerType: "organization", disableRedirect: true });
+    t.assert.equal(start.status, 200, start.text);
+    const checkout = t.stack.stripe.completeCheckout(start.json.url);
+    await checkout.publishSubscription();
+    await checkout.publishInvoice();
+
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
+    web = await t.stack.startWeb("web-top-up", {
+      ...stackEnv, ...connector.env, WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`, WAKA_MODEL: modelId,
+      AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "", RESEND_API_KEY: "",
+    }, { cleanEnv: true });
+    const page = await t.page(admin, { viewport: { width: 1280, height: 900 } });
+    await page.goto(web.url + "/chat");
+    const input = page.getByRole("textbox", { name: "Message Waka" });
+    const replies = page.locator(".is-assistant");
+    const reply = (text) => replies.filter({ hasText: text });
+    const send = async (text) => { await input.fill(text); await input.press("Enter"); };
+    await reply(INTRO).waitFor({ timeout: 90_000 });
+
+    // The last credits go while the email waits for approval. It is sent, and the request stops before it can say so.
+    await send(request);
+    const approve = replies.getByRole("button", { name: "Approve", exact: true });
+    await approve.waitFor({ timeout: 60_000 });
+    await setCredits(t, team, "empty");
+    await approve.click();
+    const notice = reply("Your team ran out of credits, so I stopped before finishing.");
+    await notice.getByText("I will continue on my own if credits arrive within 24 hours.").waitFor({ timeout: 60_000 });
+    t.assert.equal(await notice.getByRole("link", { name: "Billing" }).getAttribute("href"), "/billing");
+    const mails = () => connector.attempts.map((call) => call.input);
+    t.assert.deepEqual(mails(), [mail]);
+    await settlesAtBottom(page);
+    await t.screenshot(page, "stopped", { caption: "The notice says that Waka continues by itself after a top-up, and how to call it off." });
+
+    // Billing lists the request and leads back to it.
+    await page.goto(web.url + "/billing");
+    const stopped = page.getByRole("region", { name: "Stopped requests" });
+    await stopped.getByText(request, { exact: true }).waitFor({ timeout: 90_000 });
+    await stopped.getByText("Continues when credits arrive").waitFor();
+    await page.getByRole("alert").getByText("Your stopped requests continue by themselves when credits arrive.").waitFor();
+    await t.screenshot(page, "billing", { caption: "Billing shows the stopped request with a button back to its conversation." });
+    await stopped.getByRole("link", { name: `Open conversation: ${request}` }).click();
+    await page.waitForURL(web.url + "/chat");
+    await notice.waitFor({ timeout: 60_000 });
+
+    const before = prompts.length;
+    await runSchedules(t, web.url);
+    t.assert.equal(prompts.length, before, "nothing starts without credits");
+    const paid = await billing(`/api/orgs/${team.id}/billing/top-up`, { amountMicros: "10000000" });
+    t.assert.equal(paid.json?.status, "paid", paid.text);
+    await runSchedules(t, web.url);
+
+    // The open page shows both without a reload, and a reload shows the same.
+    const line = `Credits arrived, I am continuing “${request}”.`;
+    const shown = async () => {
+      await reply(answer).waitFor({ timeout: 90_000 });
+      const texts = await replies.allInnerTexts();
+      const places = [line, answer].map((part) => texts.flatMap((text, index) => text.includes(part) ? [index] : []));
+      t.assert.deepEqual(places.map(({ length }) => length), [1, 1], texts.join("\n---\n"));
+      t.assert.ok(places[0][0] < places[1][0], "the line comes before the answer");
+      return places.map(([index]) => texts[index]);
+    };
+    const live = await shown();
+    await settlesAtBottom(page);
+    await t.screenshot(page, "continued", { caption: "After the top-up Waka says once that it continues, and finishes the request in the same conversation." });
+    await page.reload();
+    t.assert.deepEqual(await shown(), live);
+    t.assert.equal(await page.locator(".is-user", { hasText: request }).count(), 1, "nobody seems to have asked again");
+    t.assert.deepEqual(mails(), [mail], "the email went out once");
+    t.assert.ok(prompts.at(-1).includes(CONTINUES));
+    await waitFor(async () => await stoppedRequests(t, team) === 0, { message: "the request to be finished" });
+
+    // Stop ends work that Waka continued by itself, and it does not start again.
+    await setCredits(t, team, "empty");
+    await send(unwanted);
+    await reply("I will start on my own if credits arrive within 24 hours.").waitFor({ timeout: 60_000 });
+    await setCredits(t, team, "full");
+    await runSchedules(t, web.url);
+    await writing.promise;
+    await page.reload();
+    await page.getByRole("button", { name: "Stop", exact: true }).click({ timeout: 60_000 });
+    await waitFor(async () => await stoppedRequests(t, team) === 0, { message: "the continued request to stop" });
+    const calls = prompts.length;
+    await runSchedules(t, web.url);
+    t.assert.equal(prompts.length, calls, "a stopped continuation stays stopped");
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    release.resolve();
+    await web?.stop();
+    gateway.closeAllConnections();
+    await Promise.all([new Promise((resolve) => gateway.close(resolve)), connector.close()]);
+  }
+}, { billing: true, stripe: true, oneTimeTopUps: true, timeout: 420_000 });

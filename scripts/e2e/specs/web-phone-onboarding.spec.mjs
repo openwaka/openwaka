@@ -250,10 +250,15 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     t.assert.deepEqual(await tasks(), [{ ...daily, minuteOfDay: 465 }]);
 
     await phone.getByRole("link", { name: "Continue", exact: true }).click();
-    await phone.getByText("2 people in your Slack").waitFor({ timeout: 60_000 });
-    await shot(t, phone, "invite", "Then he can have Waka write to colleagues. Nobody is chosen for him.");
-    await phone.getByRole("button", { name: "Choose people" }).click();
-    await phone.getByRole("checkbox", { name: "All 2" }).check();
+    await phone.getByText("Everyone, 2 people").waitFor({ timeout: 60_000 });
+    await shot(t, phone, "invite", "Then he can have Waka write to colleagues. Everyone is chosen at first.");
+    await phone.getByRole("button", { name: "Invite all 2 people" }).waitFor();
+    await phone.getByRole("button", { name: /^Everyone, 2/ }).click();
+    const all = phone.getByRole("checkbox", { name: "All 2" });
+    t.assert.equal(await all.isChecked(), true);
+    await all.uncheck();
+    await phone.getByRole("button", { name: "Done", exact: true }).waitFor();
+    await all.check();
     await shot(t, phone, "people", "He chooses who gets a message.");
     await phone.getByRole("button", { name: "Done, 2 people" }).click();
     await phone.getByRole("button", { name: "See it" }).click();

@@ -33,14 +33,15 @@ const firstName = ({ name }: SlackPerson) => name.split(/\s+/)[0]!;
 const listNames = (names: string[], locale: Locale) => names.join(locale === "zh" ? "、" : ", ");
 
 /**
- * Invites people of the team's Slack workspace. Waka writes to each of them, so nobody is chosen until the admin does it:
- * one by one, or everyone at once.
+ * Invites people of the team's Slack workspace. Everyone is chosen at first, and the admin can leave people out.
+ * Waka writes to nobody until the admin sends it.
  */
 export function InviteView({ orgId, icons, home }: { orgId: string; /** The logos of `WORK`. */ icons: (string | null)[]; home: string }) {
   const { t, locale } = useLocale();
   const [slack, setSlack] = useState<SlackPeople | "failed" | null>(null);
   const [tries, setTries] = useState(0);
-  const [chosen, setChosen] = useState<string[]>([]);
+  /** Null until the admin chooses: everyone. */
+  const [chosen, setChosen] = useState<string[] | null>(null);
   const [sheet, setSheet] = useState<"people" | "message" | null>(null);
   const [query, setQuery] = useState("");
   const [sending, setSending] = useState(false);
@@ -55,7 +56,8 @@ export function InviteView({ orgId, icons, home }: { orgId: string; /** The logo
   }, [path, tries]);
 
   const people = slack && slack !== "failed" ? slack.people.filter(({ state }) => state === "new") : [];
-  const picked = people.filter(({ id }) => chosen.includes(id));
+  const picked = people.filter(({ id }) => chosen?.includes(id) ?? true);
+  const pickedIds = picked.map(({ id }) => id);
   const everyone = picked.length > 1 && picked.length === people.length;
   const shown = picked.length ? picked : people;
   const count = (amount: number) => t(amount === 1 ? "startPerson" : "startPeople", { count: amount });
@@ -65,7 +67,7 @@ export function InviteView({ orgId, icons, home }: { orgId: string; /** The logo
   /** Whoever it did not reach is still chosen, for another try. */
   async function send() {
     setSending(true);
-    const ids = picked.map(({ id }) => id);
+    const ids = pickedIds;
     const reached: string[] = [];
     const missed: string[] = [];
     for (let start = 0; start < ids.length; start += AT_ONCE) {
@@ -177,7 +179,7 @@ export function InviteView({ orgId, icons, home }: { orgId: string; /** The logo
               <label className="flex min-h-12 cursor-pointer items-center gap-3 px-2 text-md">
                 <Face person={person} />
                 <span className="min-w-0 flex-1 truncate">{person.name}</span>
-                <input type="checkbox" checked={chosen.includes(person.id)} onChange={() => setChosen((before) => before.includes(person.id) ? before.filter((id) => id !== person.id) : [...before, person.id])} className="size-5 shrink-0 accent-primary" />
+                <input type="checkbox" checked={pickedIds.includes(person.id)} onChange={() => setChosen(pickedIds.includes(person.id) ? pickedIds.filter((id) => id !== person.id) : [...pickedIds, person.id])} className="size-5 shrink-0 accent-primary" />
               </label>
             </li>
           ))}

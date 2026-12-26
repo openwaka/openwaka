@@ -1182,12 +1182,6 @@ slack.does_ask:
   pt-BR: "Pergunta antes de enviar ou alterar algo"
   de: "Fragt, bevor es etwas sendet oder ändert"
 
-slack.does_read:
-  en: "Reads only the channels you add it to"
-  zh: "只读你把它加进去的频道"
-  pt-BR: "Lê só os canais em que você a adicionar"
-  de: "Liest nur die Kanäle, zu denen Sie es hinzufügen"
-
 slack.message_label:
   en: "Message to your admin"
   zh: "发给管理员的话"

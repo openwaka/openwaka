@@ -64,6 +64,7 @@ async function setup(t: TestContext, personal = false) {
       const result = id ? { action: actions.find(a => a.actionId === (id === alias ? send : id)) } : { actions };
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: result } });
     }
+    if (new URL(url).pathname === "/v1/actions") return Response.json({ data: [] });
     calls.push(String(url));
     requests.push(String(options.body));
     return Response.json({ data: { output: { ok: true } } });

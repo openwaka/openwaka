@@ -40,6 +40,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { ACTION_TIPS, argumentsByAction, searchResult } from "../lib/connector-search";
 import { formatProviderName } from "../lib/connected-summary";
 import { goalAccounts } from "../lib/goals";
 import { isGoalWake } from "../lib/goal-auth";
@@ -51,7 +52,7 @@ import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { movedToPrivate, privateChatUrl } from "../lib/private-chat";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
-import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
+import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import { channelEvent, commentRun, isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
@@ -886,7 +887,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     connector_search_actions: defineTool({
       description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. Shared Teams chats can use team accounts only. In chats that allow sign-in, running an action without an account opens sign-in.",
       inputSchema: z.object({ q: z.string().trim().min(1).max(200), service: service.optional(), limit: z.number().int().min(1).max(20).optional() }),
-      toModelOutput: projectOutput,
+      toModelOutput: externalOutput({ session, folder: "connectors", inlineLimit: SEARCH_INLINE_RESULT_CHARS }),
       async execute(input, ctx) {
         const audience = await connectorAudience(ctx.session.auth);
         const visible = await accounts(ctx.session.auth, input.service);
@@ -900,10 +901,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         const filtered = activeExternalProviders
           ? found.filter((action) => activeExternalProviders.has(String(action.service)))
           : found;
-        return { actions: filtered.map((action) => {
+        const names = await argumentsByAction(team, filtered);
+        return searchResult(filtered.map(({ inputSchema: _input, outputSchema: _output, ...action }) => {
           const matches = visible.filter((account) => account.provider === action.service);
           return { ...action, connected: matches.some(({ status }) => status === "active"), accounts: accountViews(matches, audience) };
-        }) };
+        }), names);
       },
     }),
     connector_list_actions: defineTool({
@@ -920,13 +922,14 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     connector_get_action: defineTool({
       description: "Read an action's full connector schema and operation type before executing it.",
       inputSchema: z.object({ actionId }),
-      toModelOutput: projectOutput,
+      toModelOutput: externalOutput<{ action: Record<string, unknown>; tip?: string }>({ session, folder: "connectors", metadata: ({ tip }) => ({ ...(tip && { tip }) }) }),
       async execute(input, ctx) {
         await requireMember(ctx.session.auth);
         const audience = await connectorAudience(ctx.session.auth);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
         if (audience === "external-team") await requireExternalService(ctx.session.auth, provider);
-        return { action };
+        const tip = ACTION_TIPS[canonicalId(action, input.actionId)];
+        return { ...(tip && { tip }), action };
       },
     }),
     connector_execute_action: defineTool({

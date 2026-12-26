@@ -228,7 +228,7 @@ The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[servic
 
 | Tool | Does |
 | --- | --- |
-| `connector_search_actions` | Searches the catalog by keyword and reports which accounts the person can use for each hit |
+| `connector_search_actions` | Searches the catalog by keyword and reports which accounts the person can use and which [arguments it takes](#arguments-and-tips-in-search-results) for each hit |
 | `connector_list_actions` | Lists a service's actions |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write` or `destructive`) |
 | `connector_execute_batch` | Shows one approval for 2–20 outgoing actions or file changes in one GitHub repository on the same service, account and scope. Reports each outcome |
@@ -257,7 +257,19 @@ Rules enforced in code:
 - A missing permission returns the declared action scopes when available and directs the requester to an authorized account or reconnection in Integrations. If the team uses its own OAuth app, an admin first enables the required permission in the service’s connection settings. One of [the account’s managers](#who-can-use-an-account) then reconnects it.
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
-- Results are marked untrusted, and results over 20 KB are offloaded to the sandbox for reading.
+- Results are marked untrusted, and results over 8,000 characters (12,000 for a search) are offloaded to the sandbox for reading.
+
+#### Arguments and tips in search results
+
+[connector-search.ts](../apps/web/agent/lib/connector-search.ts) adds hints to the hits of `connector_search_actions`, so the model does not have to guess argument names:
+
+- **`required`** lists the top-level arguments an action cannot run without and their types, such as `issue_id: string`. When an action accepts alternative input forms, only the arguments that all forms require are listed.
+- **`other`** lists the names of all other top-level arguments. An alternative form may still require some of them.
+- **`tip`** warns about a rule that the schema does not state and that models kept breaking in real use. Tips are written by hand in `ACTION_TIPS`, currently only for `posthog.run_query`. `connector_get_action` returns the tip too, because scheduled tasks often start there without a search.
+
+When a hit carries no input schema, the arguments come from OOMOL's `GET /v1/actions?service=`. Each process reads that list once per service and keeps the names for an hour. Search waits up to 2 seconds for the lists. If one fails, its hits come back without arguments, nobody is told, and the list is read again after a minute at the earliest. A slow list still serves the next search. Missing arguments therefore do not prove that an action takes none.
+
+Full schemas never reach the model through search; `connector_get_action` returns them. If the result would exceed the 12,000 characters shown inline, `other` is dropped first, then `tip`, then `required`. In a room with outsiders, hits of services the room cannot use are removed first, so no hint mentions them.
 
 ## Custom REST APIs
 

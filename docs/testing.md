@@ -39,7 +39,7 @@ Tests import connector fakes from `@waka/connector-client/testing` and in-memory
 `test-db.mjs` wraps one command:
 
 1. Loads the root `.env`. Its `DATABASE_URL` supplies the user, password and port; with no `.env` the fallback is `postgresql://waka:waka@localhost:5432/waka`. A host that is not loopback is refused.
-2. Creates `waka_test_<time>_<random>` on that server and runs `pnpm db:migrate` on it.
+2. Creates `waka_test_<time>_<random>` on that server, in UTC, and runs `pnpm db:migrate` on it.
 3. Runs the command with `DATABASE_URL` and `DATABASE_URL_UNPOOLED` both set to that database.
 4. Drops the database (`DROP DATABASE … WITH (FORCE)`) when the command succeeds, fails or is interrupted. After a `kill -9`, drop a leftover `waka_test_*` database by hand.
 

@@ -24,7 +24,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-26 09:16 UTC · Stale after 2026-12-27 09:16 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-26 15:34 UTC · Stale after 2026-12-27 15:34 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (907) | All (1,309) |
 | --- | ---: | ---: |

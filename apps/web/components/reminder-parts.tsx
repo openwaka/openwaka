@@ -40,7 +40,7 @@ export function isCreatorOnly(item: Pick<ReminderItem, "chatId" | "chatType" | "
   return isPrivateChat(item) && !item.mine;
 }
 
-/** A team task in a channel or group. Admins can change its instruction (isCreatorOnlyInstruction on the server). */
+/** A team task in a channel or group. An admin who can open it can change its instruction (instructionError on the server). */
 function isRoomTask(item: Pick<ReminderItem, "chatType" | "visibility">): boolean {
   return item.visibility === "org" && item.chatType === "group";
 }

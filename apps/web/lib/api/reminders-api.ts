@@ -33,6 +33,7 @@ import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type WeeklyPace } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
+import { withRoomAccess } from "../../agent/lib/room-access";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { quietPaces } from "../quiet-tasks";
@@ -595,8 +596,8 @@ async function getReminderForOrg(actor: OrgActor, reminderId: string) {
  * pause status. Interpret the schedule in the task's existing time zone.
  * A workspace member may pause a team task. Other edits require its creator or an admin.
  * Only the creator can change visibility. Even admins cannot make someone else's task personal or public.
- * Chat-app tasks reject retargeting with private_chat_task, and instruction edits by non-creators too, except by an
- * admin on a team task in a channel or group. A new target requires a connected channel and no requested run waiting to start (run_pending).
+ * Chat-app tasks reject retargeting with private_chat_task, and instruction edits by non-creators too. Exception: on a
+ * team task in a channel or group, an admin who can open it can edit the instruction (else room_access_required). A new target requires a connected channel and no requested run waiting to start (run_pending).
  */
 export async function updateReminderForOrg(
   actor: OrgActor,
@@ -605,12 +606,13 @@ export async function updateReminderForOrg(
   now = new Date(),
 ) {
   const existing = await getReminderForOrg(actor, reminderId);
-  const prepared = await prepareReminderUpdate(actor, existing, body, now);
+  const editor = await withRoomAccess(actor, existing, body.instruction);
+  const prepared = await prepareReminderUpdate(editor, existing, body, now);
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
   let updated;
   try {
     updated = await editTrackedReminder(actor, "web", reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
-      (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, prepared.patch));
+      (locked, tx) => assertLockedReminderUpdateAllowed(tx, editor, locked, prepared.patch));
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) {
       return { ok: false as const, error: error.code };

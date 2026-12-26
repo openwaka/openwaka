@@ -77,6 +77,7 @@ function saveErrorField(code: string): { field: keyof FormErrors; key: Translati
   if (code.startsWith("schedule_")) return { field: "schedule", key: "remindersErrorScheduleInvalid" };
   if (code === "title_required") return { field: "title", key: "remindersErrorTitleRequired" };
   if (code === "instruction_required") return { field: "instruction", key: "remindersErrorInstructionRequired" };
+  if (code === "room_access_required") return { field: "instruction", key: "errorRoomAccess" };
   if (code === "target_invalid") return { field: "target", key: "remindersErrorTargetInvalid" };
   if (code === "channel_not_connected") return { field: "target", key: "remindersRunRejectedChannel" };
   if (code === "aisa_budget_invalid") return { field: "aisaBudget", key: "remindersErrorAisaBudgetInvalid" };

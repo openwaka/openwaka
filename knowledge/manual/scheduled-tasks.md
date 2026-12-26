@@ -56,8 +56,8 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - A follow-up skips the card only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have under 5 active one-off personal ones.
 - Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. Switching one to personal needs the full instruction for review.
 - They cannot create others and run only Auto tools and [steps you approved ahead](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
-- Only creators manage personal ones. Any member can pause a scheduled team one; other changes need its creator or an admin.
-- Only creators can run those made in WhatsApp, Telegram, iMessage, Slack or Teams now, or edit their instructions. Admins can edit those of team ones in Slack or Teams rooms too. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
+- Only creators manage personal ones. Any member can pause a scheduled team one. Other changes need the creator or an admin.
+- Only creators can run those made in WhatsApp, Telegram, iMessage, Slack or Teams now, or edit their instructions. Admins can edit those of team ones in rooms they can open. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For DMs or other apps, make a new one and cancel the old.
 - Teams also delivers to [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones. History shows no sent content. Members can follow up for seven days.
 
 ## Common misconceptions

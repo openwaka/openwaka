@@ -187,6 +187,8 @@ test("The creator of a task continues a stopped run by replying under its messag
   let tick = 0;
   // Slack orders messages by timestamp, so replies and Waka's posts share one clock.
   const clock = () => `${clockStart}.${String(++tick).padStart(6, "0")}`;
+  /** Makes the channel private, with only these people in it. */
+  let roomPeople = null;
   const posts = [], prompts = [], unexpected = [];
   const sse = parts => parts.map(part => `data: ${JSON.stringify(part)}\n\n`).join("");
   const finish = unified => ({ type: "finish", finishReason: { unified }, usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } });
@@ -220,11 +222,11 @@ test("The creator of a task continues a stopped run by replying under its messag
     const operation = new URL(req.url, "http://localhost").pathname.slice("/api/".length);
     const fields = req.headers["content-type"]?.includes("application/json") ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
     const profile = id => ({ id, team_id: teamId, is_restricted: false, is_bot: id === "UBOT", profile: people[id] ?? {} });
-    const room = { id: channel, name: "stock", is_channel: true, is_member: true, is_private: false, is_shared: false, is_archived: false };
+    const room = { id: channel, name: "stock", is_channel: true, is_member: true, is_private: !!roomPeople, is_shared: false, is_archived: false };
     switch (operation) {
       case "conversations.list": return json({ ok: true, channels: [room] });
       case "conversations.info": return json({ ok: true, channel: room });
-      case "conversations.members": return json({ ok: true, members: ["UBOT", ...Object.keys(people)] });
+      case "conversations.members": return json({ ok: true, members: ["UBOT", ...(roomPeople ?? Object.keys(people))] });
       case "users.list": return json({ ok: true, members: ["UBOT", ...Object.keys(people)].map(profile) });
       case "users.info": return json({ ok: true, user: profile(fields.user) });
       case "users.lookupByEmail": {
@@ -324,13 +326,27 @@ test("The creator of a task continues a stopped run by replying under its messag
       VALUES ($1, $2, $3, 'Returns', $4, 'weekly', '{1}', 540, 'UTC', 'org', 'task', 'active', date_trunc('minute', now()) + interval '3 days', $5, now())`,
       [returns, team.id, ada.userId, RETURNS_INSTRUCTION, chat]);
     const nextRun = async () => (await t.query('SELECT status, "nextRunAt" FROM reminder WHERE id = $1', [returns]))[0];
-    const scheduled = await nextRun();
     // Bob is an admin, but the task is Ada's.
     const admin = await t.page(bob);
     await admin.goto(web.url + "/reminders/" + returns);
-    await admin.getByText("Only its creator can change the instruction or run it now.", { exact: false }).waitFor({ timeout: 60_000 });
+    await admin.getByText("Only its creator can run it now.", { exact: false }).waitFor({ timeout: 60_000 });
     t.assert.ok(await admin.getByRole("button", { name: "Run now", exact: true }).isDisabled());
     await t.screenshot(admin, "slack-task-admin", { caption: "An admin cannot run a teammate's Slack task. The note says who can." });
+    // He can change its instruction only in a channel he can open: its runs read the channel for Ada.
+    const instruction = RETURNS_INSTRUCTION + " Name the busiest hour.";
+    await admin.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = admin.getByRole("dialog");
+    await form.getByLabel("What should Waka do?").fill(instruction);
+    roomPeople = ["UADA"];
+    await form.getByRole("button", { name: "Save automation" }).click();
+    await form.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false }).waitFor();
+    await t.screenshot(admin, "slack-task-admin-outside", { caption: "In a private channel he is not in, the form says why the instruction was not saved." });
+    roomPeople = ["UADA", "UBOB"];
+    await form.getByRole("button", { name: "Save automation" }).click();
+    await form.waitFor({ state: "hidden" });
+    await admin.getByText(instruction, { exact: true }).waitFor();
+    roomPeople = null;
+    const scheduled = await nextRun();
 
     await page.goto(web.url + "/reminders/" + returns);
     const runNow = page.getByRole("button", { name: "Run now", exact: true });

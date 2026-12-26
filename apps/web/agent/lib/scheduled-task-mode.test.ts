@@ -444,7 +444,7 @@ test("a dispatch scoped to its own tasks leaves other due tasks for their own ru
   await db.update(tables.reminder).set({ status: "cancelled" }).where(eq(tables.reminder.id, theirs.id)).returning().then(([row]) => requireRow(row));
 });
 
-test("update_scheduled_task lets the creator update instruction on their own Slack/WhatsApp/Telegram task, keeps budget approval, and lets admins update only a team task in a channel", async () => {
+test("update_scheduled_task lets the creator update instruction on their own Slack/WhatsApp/Telegram task, keeps budget approval, and blocks admins who cannot open the chat", async () => {
   const adminUserId = randomUUID();
   const adminMemberId = randomUUID();
   await db.insert(tables.user).values({ id: adminUserId, name: "Workspace Admin", email: `${adminUserId}@example.test`, emailVerified: true, locale: "en", timeZone: "UTC" });
@@ -551,18 +551,16 @@ test("update_scheduled_task lets the creator update instruction on their own Sla
       /requires the user's approval/,
     );
 
-    // 3. A non-creator admin can edit the instruction of the creator's team task in a Slack channel, with approval.
+    // 3. Slack does not confirm that this admin can open the creator's channel, so they cannot edit the instruction (room-access.test.ts).
     const adminSession = toolsFor(memberAuth("waka-web", { orgId, userId: adminUserId, memberId: adminMemberId }, { webThreadId: webThreadId(adminMemberId) }));
     const adminTools = await adminSession.tools;
     assert.ok(adminTools);
     const adminApproval = adminTools.update_scheduled_task.approval;
     assert.ok(adminApproval && "request" in adminApproval && typeof adminApproval.request === "function");
     const approvedAdminCtx = { ...adminSession.toolCtx, approval: { responder: { type: "user", id: adminUserId } } } as unknown as ToolContext;
-    assert.equal(await adminApproval.request({ toolInput: budgetPatch, session: adminSession.session } as never), "user-approval");
-    await assert.rejects(async () => adminTools.update_scheduled_task.execute(budgetPatch, adminSession.toolCtx), /requires the user's approval/);
-    const adminUpdated = await adminTools.update_scheduled_task.execute(budgetPatch, approvedAdminCtx);
-    assert.ok("task" in adminUpdated);
-    assert.equal(adminUpdated.task.instruction, budgetPatch.instruction);
+    const outside = await adminApproval.request({ toolInput: budgetPatch, session: adminSession.session } as never);
+    assert.match(String(typeof outside === "object" && "reason" in outside ? outside.reason : ""), /admin who can open its Slack or Teams channel/);
+    await assert.rejects(async () => adminTools.update_scheduled_task.execute(budgetPatch, approvedAdminCtx), /admin who can open its Slack or Teams channel/);
 
     // 4. A team task in the creator's private chat can use personal accounts, so an admin cannot change its instruction.
     await db.update(tables.reminder).set({ chatId: waChat.id }).where(eq(tables.reminder.id, budgetedSlackTask.id));
@@ -574,9 +572,10 @@ test("update_scheduled_task lets the creator update instruction on their own Sla
 
     // 5. The same holds when the task moved there after the admin's edit was checked.
     const locked = requireRow(await db.query.reminder.findFirst({ where: { id: budgetedSlackTask.id } }));
-    const recheck = (actorUserId: string, chatId: string) => transaction((tx) => assertLockedReminderUpdateAllowed(
-      tx, { organizationId: orgId, userId: actorUserId, role: "admin" }, { ...locked, chatId }, { instruction: privatePatch.instruction }));
+    const recheck = (actorUserId: string, chatId: string, openChatId = slackChat.id) => transaction((tx) => assertLockedReminderUpdateAllowed(
+      tx, { organizationId: orgId, userId: actorUserId, role: "admin", openChatId }, { ...locked, chatId }, { instruction: privatePatch.instruction }));
     await assert.rejects(recheck(adminUserId, waChat.id), { code: "private_chat_task" });
+    await assert.rejects(recheck(adminUserId, slackChat.id, "another-channel"), { code: "room_access_required" });
     await recheck(adminUserId, slackChat.id);
     await recheck(userId, waChat.id);
   } finally {

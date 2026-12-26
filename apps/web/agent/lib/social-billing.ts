@@ -31,7 +31,9 @@ function postCost(post: StoredPost): number | null {
   if (post.status === "draft") return 0;
   if (post.status === "cancelled" && post.targets.every((target) => target.status === "cancelled" || target.status === "failed")) return 0;
   const charges = post.targets.flatMap((target) => (target.charge && !(target.status === "cancelled" && target.charge.status === "pending") ? [target.charge] : []));
-  if (!charges.length || charges.some((charge) => charge.status === "pending")) return null;
+  // A post that failed before AIsa billed it has no charge at all.
+  if (!charges.length) return post.status === "failed" ? 0 : null;
+  if (charges.some((charge) => charge.status === "pending")) return null;
   return charges.reduce((sum, charge) => sum + charge.micros, 0);
 }
 

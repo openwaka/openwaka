@@ -262,7 +262,11 @@ test("a post whose platforms all failed is free", async (t) => {
   const id = await a.create();
   became(id, "failed", { twitter: ["failed", "released"], linkedin: ["failed", "released"] });
   await poll(id);
-  assert.deepEqual([await status(id), await charges(a.orgId), await a.credits()], ["settled", [], [1_000_000, 0]]);
+  // This one failed before AIsa billed any platform.
+  const unbilled = await a.create();
+  became(unbilled, "failed", { twitter: ["failed", null], linkedin: ["failed", null] });
+  await poll(unbilled);
+  assert.deepEqual([await status(id), await status(unbilled), await charges(a.orgId), await a.credits()], ["settled", "settled", [], [1_000_000, 0]]);
 });
 
 test("a scheduled post is not read before it is due, and moving it moves the read", async (t) => {

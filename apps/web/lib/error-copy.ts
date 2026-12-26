@@ -67,6 +67,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   import_failed: "errorServer",
   // Scheduled tasks
   private_chat_task: "errorPrivateChatTask",
+  room_access_required: "errorRoomAccess",
   not_runnable: "errorNotRunnable",
   aisa_budget_invalid: "remindersErrorAisaBudgetInvalid",
   whatsapp_unavailable: "whatsappUnavailable",

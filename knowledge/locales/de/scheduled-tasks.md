@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Automatisierungen nach Zeitplan und Nachfassen
 summary: Automatisierungen startet Waka von selbst. Erinnerungen oder regelmäßige Berichte planen, das Ziel der Ergebnisse wählen und Automatisierungen pausieren, fortsetzen oder abbrechen.
-source: 19bbda68fcae
+source: e3742417a49a
 ---
 
 ## Überblick
@@ -53,7 +53,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Eine Automatisierung kann keine Automatisierungen erstellen. Nur automatisch erlaubte Werkzeuge und [vorab freigegebene Schritte](automation-approvals.md) können laufen. Eine nach Zeitplan kann sich selbst abbrechen, wenn sie persönlich ist, oder als einmalige Automatisierung nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Automatisierung kein ausdrückliches positives AIsa-Datenbudget hat).
 - In Chats mit Kontozugriff dürfen Tools mit **Auto** laufen. Tools mit **Fragen** laufen nur in vorab freigegebenen Schritten, Tools mit **Aus** nie.
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Automatisierung. Jedes Mitglied kann eine geplante Team-Automatisierung pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
-- Nur wer eine Automatisierung in WhatsApp, Telegram, iMessage, Slack oder Teams erstellt hat, kann ihre Anweisung ändern. Diese Automatisierungen lassen sich nicht manuell starten und in der Web-App nicht verschieben. In Slack können Sie eigene Slack-Team-Automatisierungen auf neue Beiträge in diesem oder einem anderen Kanal mit Waka umstellen. Für Direktnachrichten oder eine andere App erstellen Sie dort eine neue Automatisierung und brechen die alte gesondert ab.
+- Nur wer eine Automatisierung in WhatsApp, Telegram, iMessage, Slack oder Teams erstellt hat, kann ihre Anweisung ändern oder sie jetzt ausführen. In der Web-App lässt sie sich nicht verschieben. In Slack können Sie eigene Slack-Team-Automatisierungen auf neue Beiträge in diesem oder einem anderen Kanal mit Waka umstellen. Für Direktnachrichten oder eine andere App erstellen Sie dort eine neue Automatisierung und brechen die alte gesondert ab.
 - Automatisierungen in Teams senden Dateien und Ergebnisse an den ursprünglichen Chat oder an [ein von Ihnen genanntes Ziel](teams-other-rooms.md). Erstellen Sie persönliche Automatisierungen im privaten Chat. Interne Gruppen und Kanäle erlauben nur Team-Automatisierungen, die verbundene Teamkonten nutzen können. Der Verlauf zeigt keine gesendeten Inhalte. Mitglieder können nach einem Ergebnis sieben Tage lang im Gruppenchat oder Thread nachfragen. Erwähnen Sie Waka, wenn der Kanal dies erfordert.
 
 ## Häufige Irrtümer

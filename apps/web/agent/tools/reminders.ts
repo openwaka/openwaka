@@ -26,7 +26,7 @@ import {
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
-  assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isPrivateChatTask,
+  assertLockedReminderUpdateAllowed, assertNoRequestedRun, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isCreatorOnlyTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, weeklySlot, type Schedule, type WeeklyPace } from "@waka/db/reminder-schedule";
@@ -582,7 +582,7 @@ export function view(task: Task, destination = taskDestination(task, "en"), pace
 const RUN_NOW_FAILURES: Record<string, string> = {
   not_found: "Scheduled task was not found in this workspace.",
   forbidden: "Only the task's creator or a workspace admin can run it.",
-  private_chat_task: "Tasks that deliver to Slack, Microsoft Teams or a private Telegram or iMessage chat only run on their schedule.",
+  private_chat_task: "Only the task's creator can run a task that delivers to Slack, Microsoft Teams or a private chat in another app.",
   not_runnable: "Only an active task can run now. Resume it first.",
   channel_not_connected: "The chat this task delivers to is not connected.",
 };
@@ -591,6 +591,8 @@ const RUN_NOW_FAILURES: Record<string, string> = {
 async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
   const member = await settingsActor(auth);
   const row = await lookup({ ...member, teamOnly: (await chatAudience(auth)).audience !== "direct" }, id);
+  // First, because an admin cannot run such a task either. An admin can send a saved result again.
+  if (!resendRunId && isCreatorOnlyTask(member, row)) throw new Error(RUN_NOW_FAILURES.private_chat_task);
   if (!canManageReminder(member, row)) throw new Error(RUN_NOW_FAILURES.forbidden);
   if (resendRunId) {
     const { runs } = await loadReminderRuns([row], 0, resendRunId);
@@ -598,8 +600,7 @@ async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
     if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
     return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };
   }
-  const error = isPrivateChatTask(row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
-  if (error) throw new Error(RUN_NOW_FAILURES[error]);
+  if (row.status !== "active") throw new Error(RUN_NOW_FAILURES.not_runnable);
   const { title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros } = row;
   return { member, row, pin: JSON.stringify([id, title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros]) };
 }
@@ -613,7 +614,8 @@ export const runScheduledTask = defineTool({
     const { member, row, pin, run } = await runNowPlan(session.auth, id, resendRunId);
     const locale = language ?? await memberLocale(member.userId);
     const labels = SETTINGS_LABELS[locale];
-    const channel = taskDestination(row, locale, undefined, member.userId === row.createdByUserId ? null : row.createdBy?.name);
+    const room = await reminderRoom(member.organizationId, row.chat, reminderChatOf(session.auth.current) ?? undefined);
+    const channel = taskDestination(row, locale, room, member.userId === row.createdByUserId ? null : row.createdBy?.name);
     return { actor: member, pin, prompt: settingsPrompt(run ? "resendTask" : "runTask", [
       { label: labels.task, to: run ? `${row.title} · #${run.number} · ${describeInstant(new Date(run.runAt), row.timeZone)}` : row.title }, { label: labels.destination, to: channel },
       ...(row.createdBy ? [{ label: labels.creator, to: row.createdBy.name }] : []),
@@ -1215,6 +1217,7 @@ export async function reminderTools(ctx: DynamicContext) {
               if (!schedule || schedule.kind === "once") throw new Error("The scheduled time passed. Choose a new time.");
               patch.schedule = schedule;
             }
+            if (chat.id !== locked.chatId) await assertNoRequestedRun(tx, id);
             patch.chatId = chat.id;
             if (actor.userId === null) actor.slackChatIds.push(chat.id);
           });
@@ -1223,6 +1226,7 @@ export async function reminderTools(ctx: DynamicContext) {
           if (error instanceof LockedReminderUpdateRejection) {
             if (error.code === "not_found") throw new Error("Scheduled task was not found in this workspace.");
             if (error.code === "forbidden") throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to change it.`);
+            if (error.code === "run_pending") throw new Error("A run of this task is about to start in its current chat. Move the task after it has started.");
             throw new Error("Switching a team task to personal requires supplying the full instruction so the user can review and approve it.");
           }
           throw error;

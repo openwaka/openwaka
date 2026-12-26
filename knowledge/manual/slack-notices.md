@@ -34,7 +34,7 @@ You do not need to set anything up. In a channel that only your team can read, a
 - Slack may remove private notes, for example when you reopen the app. The card stays in your DM with Waka.
 - If you cannot use Waka in a channel, the note says what helps, such as an invitation from an admin.
 - If Waka lacks a Slack permission, it names the admins to ask and links to Chat apps, where an admin can reconnect Slack.
-- Waka reports the same problem with an automation once, until a run succeeds. A draft from an automation comes only to its creator’s DM, without a note in the channel.
+- Waka reports the same problem with an automation once, until a run succeeds. If you choose Run now, it tells you every time. A draft from an automation comes only to its creator’s DM, without a note in the channel.
 - If Slack does not accept the DM either, the automation’s run history shows the problem.
 
 ## Common misconceptions

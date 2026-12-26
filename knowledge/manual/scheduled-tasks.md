@@ -57,7 +57,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Approve a per-run AIsa budget in chat or on the Automations page for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. Switching a team one to personal needs the full instruction. Channel and group ones stay team ones.
 - Automations cannot create others. They run only Auto tools and [steps you approved ahead](automation-approvals.md). A personal one can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
 - Only the creator manages a personal one. Any member can pause a scheduled team one; other changes need its creator or an admin.
-- Only creators can edit the instructions of those made in WhatsApp, Telegram, iMessage, Slack or Teams. They cannot be run manually, and the web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For a DM or another app, create one there and cancel the old one.
+- Only creators can edit the instructions of those made in WhatsApp, Telegram, iMessage, Slack or Teams, or run them now. The web app cannot move them. In Slack, creators can move team ones to new posts in joined channels. For a DM or another app, create one there and cancel the old one.
 - Teams also delivers to [a room you name](teams-other-rooms.md). Personal ones run in DMs. Internal rooms allow only team ones. History shows no sent content. Members can follow up for 7 days.
 
 ## Common misconceptions

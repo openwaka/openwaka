@@ -26,13 +26,18 @@ import { runInProgress, type RunStatus } from "@waka/db/turn-outcome";
 import { useDemo, type DeliveryChannel, type PersonRef, type ReminderItem } from "@/lib/state";
 
 /**
- * A task made in a private chat-app chat, Slack or Teams: only its creator can change the instruction; the web cannot
- * retarget or run it now, and run records carry no body text (the server enforces the same in isPrivateChatTask).
- * A web chat task is the member's own console conversation, so it is managed like any console task.
+ * A task made in a private chat-app chat, Slack or Teams: the web cannot retarget it, and run records carry no body
+ * text (the server enforces the same in isPrivateChatTask). A web chat task is the member's own console conversation,
+ * so it is managed like any console task.
  */
 export function isPrivateChat(item: Pick<ReminderItem, "chatId" | "chatType" | "channel">): boolean {
   if (item.chatId === null || item.channel === "web") return false;
   return item.chatType !== "group" || item.channel === "slack" || item.channel === "teams";
+}
+
+/** Someone else's chat-app task: only its creator can change the instruction or run it now (isCreatorOnlyTask on the server). */
+export function isCreatorOnly(item: Pick<ReminderItem, "chatId" | "chatType" | "channel" | "mine">): boolean {
+  return isPrivateChat(item) && !item.mine;
 }
 
 /** Explain web limits on chat-app tasks without telling the creator it is someone else's chat or blocking instructions. */

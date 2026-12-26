@@ -2,7 +2,7 @@
 id: slack-notices
 title: Karten, Entwürfe und Hinweise in Slack
 summary: Wo Freigabekarten, Entwürfe und private Hinweise von Waka in Slack erscheinen, was eine Schaltfläche bewirkt hat und warum Waka nicht geantwortet oder nichts gepostet hat.
-source: 4f62a262646a
+source: 0afb2627d324
 ---
 
 ## Überblick
@@ -28,7 +28,7 @@ Sie müssen nichts einrichten. In einem Kanal, den nur Ihr Team lesen kann, blei
 - Slack kann private Hinweise entfernen, zum Beispiel wenn Sie die App neu öffnen. Die Karte bleibt in Ihrer DM mit Waka.
 - Können Sie Waka in einem Kanal nicht nutzen, nennt der Hinweis, was hilft, etwa eine Einladung durch einen Admin.
 - Fehlt Waka eine Slack-Berechtigung, nennt Waka die Admins, die Sie fragen können, und verlinkt Chat-Apps. Dort kann ein Admin Slack erneut verbinden.
-- Dasselbe Problem mit einer Automatisierung meldet Waka nur einmal, bis ein Lauf gelingt. Der Entwurf einer Automatisierung kommt nur in die DM der Person, die sie erstellt hat, ohne Hinweis im Kanal.
+- Dasselbe Problem mit einer Automatisierung meldet Waka nur einmal, bis ein Lauf gelingt. Wenn Sie „Jetzt ausführen“ wählen, meldet Waka es jedes Mal. Der Entwurf einer Automatisierung kommt nur in die DM der Person, die sie erstellt hat, ohne Hinweis im Kanal.
 - Nimmt Slack auch die DM nicht an, steht das Problem im Verlauf der Automatisierung.
 
 ## Häufige Irrtümer

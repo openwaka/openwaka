@@ -42,8 +42,9 @@ import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { formatProviderName } from "../lib/connected-summary";
 import { adminNames, namesOf } from "../lib/runtime-capabilities";
-import { goalAccounts } from "../lib/goals";
+import { ACCOUNT_NEEDS_APPROVAL, goalMayUse } from "../lib/goals";
 import { isGoalWake } from "../lib/goal-auth";
+import { webGoalRoom } from "../lib/web-conversation";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { readApprovalMode } from "../../lib/api/team-settings";
@@ -388,15 +389,27 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
     const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
     if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
-    if (auth.current?.authenticator === "waka-slack" && audience === "direct") return visible.filter(account => !isBorrowed(account));
-    // The conversation's personal-account consent never grants a goal access.
-    const consent = goalAccounts.get();
-    if (auth.current?.authenticator === "waka-web") {
-      return visible.filter(account => !isBorrowed(account) && consent.id === auth.current!.attributes.goalId &&
-        consent.grants.includes(connectorFingerprint(null, account)));
-    }
-    return visible.filter(account => account.scope === "team" || (account.isOwner &&
-      consent.id === auth.current!.attributes.goalId && consent.grants.includes(connectorFingerprint(null, account))));
+    // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
+    // owner may share the goal meanwhile, so one that began alone looks again.
+    const { goalId, webAudience, goalReportsPrivately, webThreadId } = auth.current!.attributes;
+    const othersRead = auth.current!.authenticator === "waka-web"
+      ? !!webAudience || !goalReportsPrivately || !!await webGoalRoom(await requireMember(auth), String(webThreadId))
+      : audience !== "direct";
+    return visible.filter(account => goalMayUse(goalId, account, othersRead));
+  }
+
+  /** The owner's own accounts that a check of a web goal cannot use before they approve them. The model must not call these unconnected. */
+  async function unapprovedAccounts(auth: MemberAuth, usable: ConnectionAccount[], provider?: string) {
+    if (auth.current?.authenticator !== "waka-web" || !isGoalWake(auth.current)) return [];
+    const { orgId, userId } = await requireMember(auth);
+    return (await chatConnectionAccounts(orgId, userId, false, provider))
+      .filter(({ id, isOwner, status }) => isOwner && status === "active" && !usable.some(account => account.id === id));
+  }
+
+  async function requireGoalApproval(auth: MemberAuth, usable: ConnectionAccount[], provider: string, { account, scope }: { account?: string; scope?: "personal" | "team" }) {
+    if (scope === "team") return;
+    const waiting = await unapprovedAccounts(auth, usable, provider);
+    if (waiting.some(({ label }) => !account || label.toLowerCase() === account.toLowerCase())) throw new Error(ACCOUNT_NEEDS_APPROVAL);
   }
 
   async function requireExternalService(auth: MemberAuth, provider: string) {
@@ -753,10 +766,11 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const visible = external
       ? (await requireExternalService(auth, provider)).filter(account => account.status === "active")
       : (await accounts(auth, provider, input.scope)).filter(account => !input.scope || account.scope === input.scope);
-    if (!visible.length) return null;
     const exact = visible.filter(account => account.label === input.account);
     const named = input.account?.toLowerCase();
     let matches = !named ? visible : exact.length ? exact : visible.filter(account => account.label.toLowerCase() === named);
+    if (!matches.length) await requireGoalApproval(auth, visible, provider, input);
+    if (!visible.length) return null;
     if (audience === "mixed" && !input.scope && matches.some(a => a.scope === "team")) {
       matches = matches.filter(a => a.scope === "team");
     }
@@ -1024,6 +1038,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     const visible = (await accounts(ctx.session.auth, input.service, input.scope)).filter(a => a.scope === input.scope);
     const unnamed = input.scope === "personal" && (audience === "mixed" || audience === "personal") && !input.account;
     const matches = visible.filter(a => unnamed || a.label === input.account);
+    if (!matches.length) await requireGoalApproval(ctx.session.auth, visible, input.service, input);
     if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
     const account = matches[0];
     if (matches.length !== 1 || account.status !== "active") {
@@ -1069,13 +1084,16 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         if (activeExternalProviders && input.service && !activeExternalProviders.has(input.service)) {
           return { actions: [] };
         }
+        const waiting = await unapprovedAccounts(ctx.session.auth, visible, input.service);
         const found = actionsFrom(await catalog("connector_search_actions", input, ctx.abortSignal));
         const filtered = activeExternalProviders
           ? found.filter((action) => activeExternalProviders.has(String(action.service)))
           : found;
         return { actions: filtered.map((action) => {
           const matches = visible.filter((account) => account.provider === action.service);
-          return { ...action, connected: matches.some(({ status }) => status === "active"), accounts: accountViews(matches, audience) };
+          const connected = matches.some(({ status }) => status === "active");
+          return { ...action, connected, accounts: accountViews(matches, audience),
+            ...(!connected && waiting.some(({ provider }) => provider === action.service) && { note: ACCOUNT_NEEDS_APPROVAL }) };
         }) };
       },
     }),

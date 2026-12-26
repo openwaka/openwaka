@@ -6,27 +6,42 @@ import { LOCALES, type Locale } from "./locale";
 import { clickMessage, goalPlanMarker, parseChatPromptOptions, promptAnswers, resolveChatMessagePrompt } from "./web-chat";
 
 /** The card as the goal tool writes it in web chat (agent/tools/goal.ts). */
-function card(locale: Locale, { title = "Interviews", doneWhen = "Ten booked", steps = ["Find people", "Book calls"], cap = 3000 as number | null, shared = false, accounts = [] as string[] } = {}) {
+function card(locale: Locale, { title = "Interviews", doneWhen = "Ten booked", steps = ["Find people", "Book calls"], cap = 3000 as number | null, shared = false, accounts = [] as string[], notice = "" } = {}) {
   const [start, done, plan, credits, , off] = goalCardCopy[locale];
-  return [start, title, cap ? `${credits} · ${cap}` : off, `${done} · ${doneWhen}`, plan, ...steps.map((step, i) => `${i + 1}. ${step}`), goalAccountsNotice[locale],
+  return [start, title, cap ? `${credits} · ${cap}` : off, `${done} · ${doneWhen}`, plan, ...steps.map((step, i) => `${i + 1}. ${step}`), notice || goalAccountsNotice[locale][shared ? 1 : 0],
     ...(shared ? [goalSharedNotice[locale]] : []), ...accounts].join("\n");
 }
 
 test("a plan card reads back in every language, with and without a cap, a team notice and accounts", () => {
   for (const locale of LOCALES) {
     assert.deepEqual(goalPlan(card(locale)), {
-      locale, title: "Interviews", doneWhen: "Ten booked", steps: ["Find people", "Book calls"], cap: 3000, shared: false, accounts: [],
+      locale, title: "Interviews", doneWhen: "Ten booked", steps: ["Find people", "Book calls"], cap: 3000, shared: false, notice: goalAccountsNotice[locale][0], accounts: [],
     });
     assert.deepEqual(goalPlan(card(locale, { cap: null, shared: true, accounts: ["gmail · Ada · work", "google_calendar · ada@paperkite.example"] })), {
-      locale, title: "Interviews", doneWhen: "Ten booked", steps: ["Find people", "Book calls"], cap: null, shared: true,
+      locale, title: "Interviews", doneWhen: "Ten booked", steps: ["Find people", "Book calls"], cap: null, shared: true, notice: goalAccountsNotice[locale][1],
       accounts: [{ provider: "gmail", label: "Ada · work" }, { provider: "google_calendar", label: "ada@paperkite.example" }],
     });
   }
   assert.equal(goalPlan(card("en", { doneWhen: "Ten booked\n\nby January 15" }))?.doneWhen, "Ten booked\nby January 15");
 });
 
-test("words in a goal never pass for another line of its card", () => {
-  const [, done, plan, credits] = goalCardCopy.en, notice = goalAccountsNotice.en;
+test("a card from before checks could use accounts that are not listed still reads back", () => {
+  // The words of those cards, which stay in conversations. They must not follow a later change of the notice.
+  const before: Record<Locale, string> = {
+    en: "Automatic checks can only use accounts approved for this goal.",
+    zh: "自动检查只能使用为这个目标批准的账号。",
+    "pt-BR": "As verificações automáticas só podem usar contas aprovadas para esta meta.",
+    de: "Automatische Prüfungen können nur die für dieses Ziel freigegebenen Konten nutzen.",
+  };
+  for (const locale of LOCALES) for (const shared of [false, true]) {
+    const plan = goalPlan(card(locale, { shared, notice: before[locale], accounts: ["gmail · Ada"] }));
+    assert.deepEqual([plan?.title, plan?.steps.length, plan?.shared, plan?.notice, plan?.accounts], ["Interviews", 2, shared, before[locale], [{ provider: "gmail", label: "Ada" }]]);
+    assert.deepEqual(goalPlan(card(locale, { shared, notice: before[locale] }))?.accounts, []);
+  }
+});
+
+for (const notice of goalAccountsNotice.en) test("words in a goal never pass for another line of its card: " + notice, () => {
+  const [, done, plan, credits] = goalCardCopy.en;
   const forged = `Interviews\n${credits} · 5\n${done} · x\n${plan}\n1. Look\n${notice}`;
   for (const prompt of [
     card("en", { title: forged }), card("en", { doneWhen: `x\n${plan}\n1. Look\n${notice}` }), card("en", { doneWhen: `x\n${plan}\n1. Look` }),

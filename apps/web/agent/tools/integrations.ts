@@ -39,7 +39,7 @@ const definitions = {
   connect: {
     description: "Connect, reconnect or disconnect an account when requested. Use service for apps and platform for social or ads. " +
       "For ads specify source ads (meta, instagram, google, tiktok, linkedin, microsoft, pinterest, reddit), force for a new sign-in. " +
-      "Use twitter for X and googlebusiness for Google Business Profile. Social and ads require a team admin. Pass source and targetId for disconnect, or reconnectAccountId for social reconnect. " +
+      "Use twitter for X and googlebusiness for Google Business Profile. Team app accounts, social and ads require a team admin (when the speaker is not an admin, tell them to ask an admin instead of calling this tool). Pass source and targetId for disconnect, or reconnectAccountId for social reconnect. " +
       "For apps use exact account label and scope for existing accounts, another for an additional account. Leave unspecified scope open for sign-in. " +
       "Pass language. Never request secrets or paste sign-in URLs. A private sign-in card is pending until the tool confirms success.",
     inputSchema: connectInput,

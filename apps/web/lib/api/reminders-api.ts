@@ -34,7 +34,6 @@ import { onceAtInZone, parseLocalDateTime, wallToInstant, weeklySlot, type Weekl
 import { sql } from "drizzle-orm";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
-import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";

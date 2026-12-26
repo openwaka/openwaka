@@ -28,7 +28,7 @@ Shared with your team:
 - Docs default to team access. Waka notes for 30 days when one was last opened, never by whom, and for 14 days who asked for access and the answer. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show approved fields from an account. In [sites with sign-in](sites-with-sign-in.md), teammates with access see all data, clients only their own.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
-- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and automations, including Slack members outside Waka. Teams shows only names and emails of people in rooms you share.
+- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and automations, also Slack members outside Waka. Teams shows only names and emails from rooms you share.
 
 ## Availability and prerequisites
 
@@ -36,7 +36,7 @@ Files and memory need storage.
 
 See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their own notice. Analytics and telemetry exports default to off.
 
-Product analytics measures team usage, approvals, delivery and billing. Events carry categories, counts and timings, never chat text, filenames or credentials.
+Product analytics measures usage, approvals, delivery and billing. Events carry categories, counts and timings, never chat text, filenames or credentials.
 
 With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google or Meta ad click for up to 90 days.
 

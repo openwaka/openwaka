@@ -198,7 +198,7 @@ test("the longer a card has waited, the less often its session is read", async t
     await db.update(cache).set({ updatedAt: new Date(Date.now() - minutesSinceCheck * 60_000) }).where(eq(cache.cacheKey, id + "/card"));
     // These cards come after new ones, so the batch has room for whatever other test files left behind.
     const read: string[] = [];
-    await sweepWaitingApprovals(async card => { read.push(card.sessionId); return true; }, undefined, 10_000);
+    await sweepWaitingApprovals(async card => { read.push(card.sessionId); return undefined; }, undefined, 10_000);
     return read.includes(id);
   };
   assert.deepEqual([await read(randomUUID(), 0, 11), await read(randomUUID(), 10, 60), await read(randomUUID(), 10, 25 * 60)], [true, false, true]);

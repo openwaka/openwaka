@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: 数据和隐私
 summary: 通过 Waka，队友和管理员能看到什么、团队与个人如何隔离、自托管默认遥测设置，以及如何删除内容、删除账号或删除团队。
-source: 3155f407f582
+source: c645fadf2097
 ---
 
 ## 功能说明

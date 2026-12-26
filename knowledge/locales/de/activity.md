@@ -2,7 +2,7 @@
 id: activity
 title: Aktivität: was auf Sie wartet und was erledigt ist
 summary: Sehen Sie auf einer Seite, welche Freigaben, Fragen zu Zielen und geplanten Automatisierungen auf Sie warten und wie frühere endeten. Öffnen, ausblenden oder entfernen Sie jeden Eintrag.
-source: d0e3bd8df753
+source: 161b9f78bf19
 ---
 
 ## Überblick

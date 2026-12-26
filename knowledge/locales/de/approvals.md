@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen tun nur, was Sie vorab freigegeben haben.
-source: 2a3ce672f1b6
+source: f3a8df1d2848
 ---
 
 ## Überblick
@@ -56,6 +56,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 - Automatisierungen stoppen bei Anmeldung und überspringen freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen [vorab freigegebene Schritte](automation-approvals.md) ausführen und bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
 - Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
 - Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
+- In privaten Chats in WhatsApp, iMessage, Telegram und Teams kommen Angaben verbundener Apps, die nicht auf die Karte passen, etwa viele Empfänger, vorher in bis zu sechs nummerierten Nachrichten. Antworten Sie erst nach der Karte. Längere Listen gehen in den Web-Chat. Langer Nachrichtentext wird nur gekürzt.
 - Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.
 - GitHub je Repository prüfen (Pfade, Branch, Commit-Text, Ersetzungen, Löschungen). Inhalte ausgeblendet. Ein Commit je gewählter Datei.
 - Freigaben erweitern keine Rechte.

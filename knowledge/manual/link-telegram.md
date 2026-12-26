@@ -30,6 +30,8 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 - Files you send: photos and documents, with or without a caption.
 - Files Waka sends arrive as attachments.
 - Use the approval buttons or type a button label. For one action, you can also reply in your own words. Only you can answer them, and a button from an older conversation cannot answer a new request.
+- If the recipients or other details of an approval for a connected app do not fit on one card, Waka first sends everything in up to six numbered messages. Then a short card asks. Check the messages, then answer the card. An answer sent before the card does not count. If a message cannot be sent, Waka cancels the request and gives you a link to web chat. Longer lists also go to web chat.
+- If only the text of a message is too long, the card shows the beginning of it and Waka sends nothing ahead. Ask Waka for the full text before you approve.
 - Disconnect: on Chat apps, choose Manage next to Telegram, then Disconnect, and confirm. Automation results no longer arrive in Telegram.
 
 You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.

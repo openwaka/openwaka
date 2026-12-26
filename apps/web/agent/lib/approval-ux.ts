@@ -4,6 +4,7 @@ import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always
 import { offeredBudget } from "../../lib/aisa-choices";
 import { rowCells, shownPart } from "../../lib/shown-part";
 import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
+import { splitDetails } from "../../lib/approval-details";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
   APPROVAL_COPY,
@@ -18,6 +19,7 @@ import { splitScript } from "../../lib/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
+import { showDetails } from "./approval-details";
 import { rejectedApproval } from "./product-events";
 import { hasConsentSection } from "./scheduled-consent-copy";
 import { sameInteractiveRequester, type MemberAuth } from "./tool-support";
@@ -67,6 +69,10 @@ export type PendingApprovalRecord = {
   locale: Locale;
   options?: ApprovalOption[];
   prompt: string;
+  /** What has to reach the chat before the card, when it does not fit there. */
+  details?: string[];
+  /** When the chat app took the card that follows the details. Nothing sent before that answers it. */
+  shownAt?: number;
   messageId?: string;
   /** Slack user ID of the member who can answer. */
   requester?: string;
@@ -103,6 +109,7 @@ export function trackOpenedInteraction(
     messageId?: string;
     requester?: string;
     subject?: object;
+    shownAt?: number;
   },
   locale: Locale,
 ) {
@@ -112,6 +119,7 @@ export function trackOpenedInteraction(
     state.wakaPromptOrder = [...order, input.interactionId];
   }
   if (input.kind === "approval" || input.kind === "budget") {
+    const { card, details } = splitDetails(input.prompt ?? "");
     state.wakaPendingApprovals = {
       ...state.wakaPendingApprovals,
       [input.interactionId]: {
@@ -124,7 +132,8 @@ export function trackOpenedInteraction(
           ...(option.description ? { description: option.description } : {}),
           ...(option.style ? { style: option.style } : {}),
         })),
-        prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : input.prompt ?? "",
+        prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : card,
+        ...(details.length ? { details, ...(input.shownAt && { shownAt: input.shownAt }) } : {}),
         ...(input.subject && "callId" in input.subject ? { callId: String(input.subject.callId) } : {}),
         ...(input.messageId ? { messageId: input.messageId } : {}),
         ...(input.requester ? { requester: input.requester } : {}),
@@ -227,6 +236,14 @@ export function resolveTypedApprovalInput(
     answer: { interactionId: target.interactionId, optionId: choice.id },
     locale: target.locale,
   };
+}
+
+/** Whether a card takes this text as an answer, here or in Eve's own resolver: a number, an option by name, or items of a batch. */
+export function answersCard({ prompt, options = [], locale, kind }: PendingApprovalRecord, text: string) {
+  const reply = text.trim().toLowerCase(), number = Number(reply), batch = batchRows(prompt);
+  const last = batch ? Infinity : options.length + (offeredAlwaysApprove(prompt) || offeredBudget(prompt) ? 1 : 0);
+  return (reply !== "" && Number.isInteger(number) && number > 0 && number <= last) || (!!batch && /^(?:[\d,，\s]+|all|none)$/.test(reply)) ||
+    options.some(option => [option.id, option.label, localizeApprovalOptionLabel(option, locale, kind)].some(name => name.toLowerCase() === reply));
 }
 
 function truncateText(value: string, max: number): string {
@@ -632,13 +649,16 @@ export function buildLocalizedChatSdkApproval(
   };
 }
 
+/** The prompts Eve posted, by message, to edit each once it is answered. */
+export type PromptCards = { pendingInputCards?: Record<string, { requests: unknown[]; resolved: Record<string, unknown> }> };
+
 /**
  * Wrap Eve's compiled `chatSdkChannel` `committed` handler so Eve performs its own `snapshotOf` + prompt-queue
  * selection on raw projection tables, while outgoing approval cards tracked on `interaction.opened` are localized.
  */
 export function wrapChatSdkCommitted<
   TThread extends { post: (...args: never[]) => Promise<unknown> },
-  TCtx extends { state: ApprovalUxState; thread?: TThread | null },
+  TCtx extends { state: ApprovalUxState & PromptCards; thread?: TThread | null; session?: Parameters<typeof showDetails>[0] },
 >(
   defaultCommitted: (event: unknown, ctx: TCtx) => Promise<void>,
   actionPrefix: string,
@@ -651,6 +671,7 @@ export function wrapChatSdkCommitted<
       await defaultCommitted(event, ctx);
       return;
     }
+    let long: { messageId: string; prompt: string } | undefined;
     const localizedThread = new Proxy(thread, {
       get(target, prop) {
         if (prop === "post") {
@@ -659,12 +680,19 @@ export function wrapChatSdkCommitted<
             const interactionId = extractChatSdkCardInteractionId(payload, actionPrefix);
             const pending = interactionId ? ctx.state.wakaPendingApprovals?.[interactionId] : undefined;
             if (pending) {
+              const send = async (text: string) => (await postFn.call(target, text) as { id?: string } | undefined)?.id;
+              // Without a message ID, Eve does not count the card as shown.
+              if (pending.details && !await showDetails(ctx.session, pending, pending.details, send)) return { id: "" };
               const localized = buildLocalizedChatSdkApproval(
                 { interactionId: pending.interactionId, request: { kind: pending.kind, prompt: pending.prompt, options: pending.options } },
                 actionPrefix,
                 pending.locale,
               );
-              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest);
+              const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest) as { id?: string } | undefined;
+              if (pending.details && posted?.id) {
+                pending.shownAt = Date.now();
+                long = { messageId: posted.id, prompt: pending.prompt };
+              }
               await onPosted?.(ctx, pending.interactionId);
               return posted;
             }
@@ -676,5 +704,12 @@ export function wrapChatSdkCommitted<
       },
     });
     await defaultCommitted(event, { ...ctx, thread: localizedThread });
+    // Eve keeps its own request, whose prompt also has the messages that went out before the card.
+    const cards = ctx.state.pendingInputCards, card = long && cards?.[long.messageId];
+    if (long && card) {
+      const { messageId, prompt } = long;
+      const requests = (card.requests as { request: object }[]).map(asked => ({ ...asked, request: { ...asked.request, prompt } }));
+      ctx.state.pendingInputCards = { ...cards, [messageId]: { ...card, requests } };
+    }
   };
 }

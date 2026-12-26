@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: effa6f337dd2
+source: f30070fb89e0
 ---
 
 ## Überblick
@@ -25,6 +25,8 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Ein Konto verbinden, etwa E-Mail oder ein CRM: Schreiben Sie „Gmail verbinden“ oder fragen Sie einfach nach etwas, das es braucht. Waka schickt Ihnen einen Link nur für Sie, der eine Stunde gilt, und macht mit Ihrer Anfrage weiter, sobald das Konto verbunden ist.
 - Freigaben und Fragen kommen als nummerierte Optionen an, weil iMessage keine Schaltflächen hat. Tippen Sie die Nummer oder die Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten. Bei einer Liste von Einträgen antworten Sie mit Nummern wie 1,3 oder mit ALL oder NONE.
+- Passen die Empfänger oder andere Angaben einer Freigabe für eine verbundene App nicht auf eine Karte, sendet Waka zuerst alles in bis zu sechs nummerierten Nachrichten. Danach folgt eine kurze Karte. Prüfen Sie die Nachrichten und antworten Sie dann auf die Karte. Eine Antwort vor der Karte zählt nicht. Lässt sich eine Nachricht nicht senden, bricht Waka die Anfrage ab und gibt Ihnen einen Link zum Web-Chat. Längere Listen gehen ebenfalls in den Web-Chat.
+- Ist nur der Nachrichtentext zu lang, zeigt die Karte den Anfang davon, und Waka sendet vorher nichts. Lassen Sie sich vor der Freigabe den vollständigen Text von Waka zeigen.
 - Senden Sie Fotos und Dateien wie jede andere Nachricht. Waka liest sie im selben Chat.
 - Dateien, die Waka sendet, und PDFs veröffentlichter Docs kommen als Anhänge an.
 - Wenn Sie Waka in diesem Chat bitten, eine Automatisierung zu planen, kommen ihre Ergebnisse hierher zurück.

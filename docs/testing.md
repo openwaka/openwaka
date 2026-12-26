@@ -204,7 +204,7 @@ Every management action in chat needs both kinds of coverage. Add a case here wh
 
 ### Workflow evals
 
-The Wave 4 [workflow manifest](../apps/web/evals/workflows/baseline.json) covers 50 cases in order. The [composition check](../apps/web/evals/workflows/baseline.test.ts) checks files, tags, 44 everyday workflows, six safeguards and named gates per case. The 26 offline cases have 557 deterministic gates. The other 24 require 490 deterministic gates and 30 individual semantic scores.
+The Wave 4 [workflow manifest](../apps/web/evals/workflows/baseline.json) covers 50 cases in order. The [composition check](../apps/web/evals/workflows/baseline.test.ts) checks files, tags, 44 everyday workflows, six safeguards and named gates per case. The 26 offline cases have 568 deterministic gates. The other 24 require 490 deterministic gates and 30 individual semantic scores.
 
 - Prepare the Office image as described under [Everyday evals](#everyday-evals) without Gateway credentials. Run `node apps/web/scripts/build-docs-runtime.mjs` for the pinned reader scripts. The chart case uses local Firefox and sends the rendered image to the same judge batch as the report text. It saves the PNG by digest under `apps/web/.eve/workflow-charts/`.
 - Run `vercel env run --environment development --project openwaka -- pnpm evals:workflows:live W07 W34 W41` for the paid pilot. Each case uses 1–11 agent calls and one judge batch with `anthropic/claude-sonnet-5.5`. Every named deterministic gate and every individual judge probability of at least 0.90 must pass. Verify actual usage, duration, cleanup and budget before expanding. Append distinct remaining IDs to avoid paying twice. Omitting IDs runs all 24. Combine only disjoint receipts from the same revision and model.

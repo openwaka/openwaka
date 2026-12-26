@@ -16,6 +16,7 @@ Verbraucht wird das Guthaben durch:
 - Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos, [Social-Media-Beiträge](social-media.md)), zu den tatsächlichen Kosten.
 - Läufe und [Vorschauen von Agent-Automatisierungen](event-triggers.md), persönlich und im Team, genauso wie eine Anfrage im Chat.
 - Wakas eigene [Prüfungen und Vertretungsantworten](proactive-updates.md) in Slack, auch wenn Waka nichts sendet.
+- Die Prüfung jedes neuen Beitrags in Slack-Kanälen mit [Antworten ohne @Erwähnung](channel-slack.md), auch ohne Antwort.
 
 Automatisierungen und Vorschauen mit einem [Skript](event-triggers.md) verbrauchen kein Guthaben.
 

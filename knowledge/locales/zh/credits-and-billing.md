@@ -16,6 +16,7 @@ source: 03fdd2962970
 - 付费的 AIsa 调用（数据、图片、视频、[社交媒体帖子](social-media.md)），按实际费用计算。
 - 自动任务的运行和[智能体自动任务的预览试跑](event-triggers.md)，个人任务和团队任务都算，和聊天里的请求一样计费。
 - Waka 自己在 Slack 里做的[检查和代答](proactive-updates.md)，没有发消息时也算。
+- 频道开启[免 @ 回复](channel-slack.md)后，Waka 对每条新消息的判断，不回复时也算。
 
 使用[脚本](event-triggers.md)的自动任务及其预览试跑不消耗积分。
 

@@ -72,8 +72,10 @@ test("the system reminder block is byte-identical a minute later; the local time
   assert.equal((await run(localTime, "turn-2", t1))?.content, "The user's current local time is 2026-12-10T09:03 in Asia/Shanghai.");
 });
 
-test("web chat keeps its budget example in US$ when billing is on", async t => {
+test("web chat gives its budget example in credits when billing is on, and in US$ without it", async t => {
   t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1" });
+  assert.match((await session()(reminders, "turn-1", t0))!.content, /'this run cost about 170 credits, so I suggest a 200-credit per-run budget'/);
+  process.env.WAKA_BILLING = "";
   assert.match((await session()(reminders, "turn-1", t0))!.content, /'this run cost about \$0\.42, so I suggest a \$0\.50 per-run budget'/);
 });
 

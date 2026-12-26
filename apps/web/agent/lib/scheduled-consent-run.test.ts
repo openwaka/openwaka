@@ -13,6 +13,7 @@ import { cancelTrackedReminder, editTrackedReminder } from "../../lib/reminder-a
 import { reminderTools } from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";
 import { hasConsentSection } from "./scheduled-consent-copy";
+import { heardState } from "./heard";
 import { approvedActionsNote } from "./scheduled-consent-run";
 import { dispatchDueReminders } from "./scheduled-run";
 import { add, addOrders, append, call, catalog, ContextContainer, contextStorage, draft, heading, list, orders, report, send, setup, sheet, trash } from "./scheduled-run-fixture";
@@ -728,6 +729,8 @@ test("Autonomous sends an ordinary message in chat, still lists it on a task's c
   t.mock.method(console, "info", (line: string) => {
     if (line.startsWith('{"event":"connector.decision"')) decisions.push(JSON.parse(line).outcome);
   });
+  const messages = [{ from: "owner" as const, text: "Send the weekly report to the boss", at: new Date().toISOString() }];
+  t.mock.method(heardState, "get", () => ({ people: { [s.f.userId]: [{ id: "turn", check: false, messages }] }, answers: {} }));
   process.env.WAKA_MODEL_BASE_URL = "https://local.example.test";
   const chat = approvalCard(s.connectors.connector_execute_action, call, s.chat);
   assert.equal(await contextStorage.run(new ContextContainer(), chat.request), "not-applicable", "nothing to approve in this chat");

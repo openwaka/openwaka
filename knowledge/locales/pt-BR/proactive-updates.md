@@ -2,7 +2,7 @@
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
 summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: b8bb96a6835e
+source: 76ef8b406ad9
 ---
 
 ## O que faz
@@ -27,7 +27,7 @@ A Waka lê as automações da equipe por horário, os Docs da equipe e os canais
 
 1. Ver as rotinas: abra "Automações" e escolha "Rotinas do sistema". Cada linha mostra a próxima verificação ou por que a rotina não está rodando.
 2. Admins podem ativar, pausar ou retomar uma rotina na linha correspondente. A pausa impede novos envios mesmo durante uma verificação. Só um admin pode desfazer uma pausa manual.
-3. Aceitar uma oferta: responda na mesma thread ou DM, por exemplo “Sim, pode configurar.” A Waka pergunta o que não estiver claro, como o horário ou o canal, e mostra a automação para você aprovar. Nada é criado antes disso. Veja [Automações](scheduled-tasks.md).
+3. Aceitar uma oferta: responda na mesma thread ou DM, por exemplo “Sim, pode configurar.” A Waka pergunta o que não estiver claro, como o horário ou o canal, e depois cria a automação. Nada é criado antes do seu sim. Uma automação que publica em outro lugar também precisa da [sua aprovação](approvals.md). Veja [Automações](scheduled-tasks.md).
 4. Ativar a cobertura (admins): em "Configurações → Membros", abra a aba "Configurações" e ative "Cobrir colegas ausentes". Admins também podem mudar as duas configurações [pelo chat](change-settings-in-chat.md).
 5. Ter cobertura: use um status do Slack que mostre sua ausência, como “Férias”, “Fora do escritório” ou 🌴. Quando um colega mencionar você em um canal, a Waka pode responder na thread. A resposta diz que é em seu lugar, traz o link da fonte e avisa que a Waka não pode aprovar nem decidir nada por você.
 6. Voltar: remova o status. Depois da sua próxima mensagem em um canal em que a Waka está, ela envia uma DM com links de até cinco threads que respondeu nos últimos 30 dias.

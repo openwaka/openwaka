@@ -10,7 +10,6 @@ import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/ch
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
-import { aisaPrice, creditPricing } from "../../lib/aisa-price";
 import { prepareSocialCharge } from "../lib/social-billing";
 import { socialApprovalPrompt, socialDisconnectPrompt, socialPlatformName, type CardAccount, type SocialPrice } from "../lib/social-approval-copy";
 import {
@@ -424,10 +423,9 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           }
           if (!change) readFailure(error);
           if (error.code === "estimated_price_exceeds_max_price") {
-            const rate = creditPricing() ? ` Name it in credits: US$1 is ${aisaPrice(1_000_000, "en")}.` : "";
             return {
               ok: false, status: "price_above_approval", ...base, ...detail,
-              error: `${error.message} AIsa expects to charge more than the member approved. Nothing was sent or charged. Tell the member the price AIsa asked for; only if they agree, call again with maxPriceUsd for a new approval.${rate}`,
+              error: `${error.message} AIsa expects to charge more than the member approved. Nothing was sent or charged. Tell the member the price AIsa asked for; only if they agree, call again with maxPriceUsd for a new approval.`,
             };
           }
           const failed = error.httpStatus === 404 ? "not_found" : error.httpStatus === 429 || (error.httpStatus ?? 500) >= 500 ? "failed" : "rejected";

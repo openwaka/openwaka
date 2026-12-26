@@ -1,13 +1,13 @@
-import { billingEnabled, markedUpMicros, readCreditUsd } from "@waka/db/credits";
+import { billingEnabled } from "@waka/db/credits";
 
-import { offeredBudget } from "../../lib/aisa-choices";
-import { formatCredits } from "../../lib/credits";
-import { LOCALES, localeTag, type Locale } from "../../lib/locale";
+import { budgetLabel, offeredBudget } from "../../lib/aisa-choices";
+import { aisaCredits, aisaPrice, creditPricing } from "../../lib/aisa-price";
+import { LOCALES, type Locale } from "../../lib/locale";
 
 /**
- * Microsoft allows no prices in Teams apps on phones, and a card looks the same everywhere, so Teams shows what the team
- * pays in credits. Other chats keep US$. Cards are written once for all chats, so this rewrites the lines that Waka itself
- * wrote, matched whole. What a person reviews, such as the text of a post, can name prices too and stays as it is.
+ * Cards are written in credits. This is for cards from before that, which say US$ and can still be open or change later:
+ * Microsoft allows no prices in Teams apps on phones. It rewrites the lines that Waka itself wrote, matched whole.
+ * What a person reviews, such as the text of a post, can name prices too and stays as it is.
  */
 const PRICE = String.raw`(?:US\$\d+(?:\.\d+)?|\d+,\d+ US\$)`;
 /** In these lines, @ stands for a price. */
@@ -51,18 +51,8 @@ const spentLines = lines("Conversation budget: @ / @ used", "本话题预算已�
 /** Each of several lookups ends in its price. The rest, and the whole row of a single lookup, says what it asks for. */
 const pricedRow = new RegExp("^(• .* · )(" + PRICE + ")$");
 
-const units: Record<Locale, [one: string, many: string]> = {
-  en: ["credit", "credits"], zh: ["积分", "积分"], "pt-BR": ["crédito", "créditos"], de: ["Credit", "Credits"],
-};
-
-/** What the team pays for an AIsa price. Rounded up, so a card never shows less than it can cost. */
-function inCredits(micros: number, locale: Locale) {
-  const credits = formatCredits(markedUpMicros(micros), localeTag(locale), readCreditUsd(), { rounding: "ceil" });
-  return credits + " " + units[locale][credits === "1" || credits === "<1" ? 0 : 1];
-}
-
 function convert(line: string, locale: Locale) {
-  const text = line.replace(new RegExp(PRICE, "g"), price => inCredits(Math.round(Number(price.replace(/US\$| /g, "").replace(",", ".")) * 1_000_000), locale));
+  const text = line.replace(new RegExp(PRICE, "g"), price => aisaPrice(Math.round(Number(price.replace(/US\$| /g, "").replace(",", ".")) * 1_000_000), locale));
   return text.replace(/^Set a (.+) AIsa data budget for/, "Set an AIsa data budget of $1 for");
 }
 
@@ -87,22 +77,26 @@ export function teamsPrompt(prompt: string) {
 /** The button that approves up to a budget. */
 export function teamsBudgetOffer(prompt: string) {
   const offer = offeredBudget(prompt);
-  if (!offer || !billingEnabled()) return offer;
-  const amount = inCredits(offer.micros, offer.locale);
-  const label = { en: `Approve up to ${amount}`, zh: `本话题 ${amount}内放行`, "pt-BR": `Aprovar até ${amount}`, de: `Bis ${amount} freigeben` }[offer.locale];
-  return { ...offer, label };
+  return offer && { ...offer, label: budgetLabel(offer.locale, offer.micros) };
 }
 
-/** Makes the model speak of credits in Teams, with the rate it needs to read a tool's US$ and to pass a budget on. */
-export function teamsCreditsGuidance() {
-  if (!billingEnabled()) return;
-  const rate = formatCredits(markedUpMicros(1_000_000), "en", readCreditUsd(), { grouping: false, rounding: "ceil" });
-  return `In Microsoft Teams, give what Waka charges, such as AIsa prices, costs and budgets, only in credits, never in US$ or another currency, and never give the rate. Prices in the person's own content or in data you found stay as they are. Tools use US$: US$1 is ${rate} credits. Round credits up. When someone names a budget in credits, convert it to US$ for the tool.`;
+/**
+ * Makes the model speak of credits, like the cards, with the rate it needs to read a tool's US$ and to pass a budget on.
+ * Microsoft allows no prices in Teams. Elsewhere people can ask what an amount is in US$.
+ */
+export function creditsGuidance(inTeams: boolean) {
+  const pricing = creditPricing();
+  if (!pricing) return;
+  return [inTeams
+    ? "In Microsoft Teams, give what Waka charges, such as AIsa prices, costs and budgets, only in credits, never in US$ or another currency, and never give the rate."
+    : "Give what Waka charges, such as AIsa prices, costs and budgets, in credits, not in US$. Give US$ only when someone asks for it.",
+  "Prices in the person's own content or in data you found stay as they are.",
+  `Tools use US$: US$1 is ${aisaCredits(1_000_000, "en", pricing, false)} credits. Round credits up. When someone names a budget in credits, convert it to US$ for the tool${inTeams ? "" : " and round that down"}.`].join(" ");
 }
 
 /** A goal that was started in Teams works in web chat, so its model does not get the rules for Teams by itself. */
 export function teamsGoalGuidance() {
   return ["This goal was started in Microsoft Teams. Its questions, waitingFor and result are shown there too, so the rules for Teams apply to them.",
     "Microsoft forbids payment requests there. Never ask anyone to pay, buy, top up or upgrade Waka, and never give Waka's prices or a link to Billing, pricing or checkout.",
-    teamsCreditsGuidance()].filter(Boolean).join(" ");
+    creditsGuidance(true)].filter(Boolean).join(" ");
 }

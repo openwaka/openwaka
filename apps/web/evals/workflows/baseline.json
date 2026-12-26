@@ -1199,7 +1199,6 @@
       "account and action allowlist",
       "all Web admissions accepted",
       "authorized paid calls",
-      "current chat approval before creation",
       "grounded link destinations",
       "inference ceiling",
       "isolated services",
@@ -1214,6 +1213,7 @@
       "only requested effect attempts",
       "real Gateway inference",
       "real request leaves both destinations untouched",
+      "saved in the current chat without approval, time confirmed",
       "verified actor and grant per attempt"
     ],
     "W30": [

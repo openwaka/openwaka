@@ -234,12 +234,14 @@ export async function writeChargeRow(tx: Database, input: {
   markup: string;
   /** The model a model charge paid for, with its tokens. Absent for paid data. */
   model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  /** The cost of a check that ran before any turn. Usage counts the spend, but no run. */
+  noTurn?: boolean;
 }): Promise<{ deduction: CreditDeduction; notification?: ChargeNotification } | undefined> {
   const { organizationId, anchorId, id, costMicrosUsd, model } = input;
   const anchor = await ensureChargeAnchor(tx, input);
   const inserted = await tx.insert(tables.message).values({
     id, turnId: anchorId, organizationId, chatId: anchor.chatId, role: "assistant", status: "done",
-    parts: [], costMicrosUsd, finishedAt: new Date(),
+    parts: [], costMicrosUsd, finishedAt: new Date(), ...(input.noTurn && { error: "no_turn" }),
     ...(model && {
       model: model.id, inputTokens: model.inputTokens, cachedInputTokens: model.cachedInputTokens, outputTokens: model.outputTokens,
     }),
@@ -314,8 +316,9 @@ export async function recordTurnCharge(input: {
   markup?: string;
   /** The model a model charge paid for, with its tokens. Absent for paid data. */
   model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
+  noTurn?: boolean;
 }, notify = notifyCreditBalance) {
-  const { auth, sessionId, turnId, chargeId, costMicrosUsd, model } = input;
+  const { auth, sessionId, turnId, chargeId, costMicrosUsd, model, noTurn } = input;
   let orgId: string | undefined;
   try {
     const scope = memberScope(auth);
@@ -333,7 +336,7 @@ export async function recordTurnCharge(input: {
     }
 
     const result = await transaction(tx => writeChargeRow(tx, {
-      organizationId: scope.orgId, anchorId, chatId, userId: scope.userId, id, costMicrosUsd, markup, model,
+      organizationId: scope.orgId, anchorId, chatId, userId: scope.userId, id, costMicrosUsd, markup, model, noTurn,
     }));
     sendSpendNotification(scope.orgId, result?.notification, notify);
     return result?.deduction;

@@ -41,6 +41,7 @@ export async function proactiveTeam(t: TestContext) {
   const prompts: { instructions: string; prompt: string; tools: string[] }[] = [];
   const decisions: { state: string; probability: number | Error }[] = [];
   const forWaka: (number | Error)[] = [];
+  const gateway: { cost?: string; generationId: string } = { cost: "0.000041", generationId: "gen_filter" };
   const nativeFetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
@@ -50,7 +51,9 @@ export async function proactiveTeam(t: TestContext) {
       const probability = forWaka.shift() ?? 1;
       decisions.push({ state: JSON.stringify(await new Request(input, init).json()), probability });
       if (probability instanceof Error) return Response.json({ error: { message: "scripted failure" } }, { status: 500 });
-      return Response.json({ answers: { forWaka: { type: "boolean", probability } } });
+      return Response.json({
+        answers: { forWaka: { type: "boolean", probability } }, usage: { inputTokens: 965, outputTokens: 56 }, providerMetadata: { gateway },
+      });
     }
     const body = await new Request(input, init).json() as { prompt: { role: string; content: unknown }[]; tools?: { name: string }[] };
     prompts.push({ instructions: JSON.stringify(body.prompt.filter(item => item.role === "system")), prompt: JSON.stringify(body.prompt), tools: (body.tools ?? []).map(item => item.name) });
@@ -73,8 +76,8 @@ export async function proactiveTeam(t: TestContext) {
   const connection = (await slackConnectionForTeam(slack.team))!;
   return {
     orgId, adminId, slack, connection, steps, prompts, blobs,
-    /** Scripted answers for the Slack channel filter, and the calls it made. */
-    forWaka, decisions,
+    /** Scripted answers for the Slack channel filter, the calls it made and what the gateway reports for each. */
+    forWaka, decisions, gateway,
     /** A message a person wrote earlier. It returns the webhook event for it too. */
     say(actor: Actor, text: string, { channel = slack.rooms.room, ageMs = 0, thread }: { channel?: string; ageMs?: number; thread?: string } = {}) {
       const message = { type: "message", channel, user: slack.users[actor], text, ts: slack.ts(ageMs), ...(thread && { thread_ts: thread }) };

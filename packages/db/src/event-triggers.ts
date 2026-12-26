@@ -540,7 +540,8 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
   const failed = status === "failed";
   const countFailure = failed && options?.countFailure !== false;
   const app = countFailure && options?.sync && await lockApp(tx, done.sourceId);
-  const [{ handlerType, failures }] = await tx.update(handler).set({
+  const [before] = countFailure ? await tx.select({ status: handler.status }).from(handler).where(eq(handler.id, done.handlerId)).for("update") : [];
+  const [{ handlerType, failures, state }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
     ...(failed
       ? countFailure
@@ -550,7 +551,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
         }
         : {}
       : { consecutiveFailures: 0 }),
-  }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures });
+  }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures, state: handler.status });
   if (app && failures >= 3) {
     try {
       await syncApp(tx, app, options?.sync);
@@ -558,10 +559,12 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
       await tx.update(source).set({ lastError: pauseFailed }).where(eq(source.id, app.id));
     }
   }
-  return { ...done, handlerType, failures };
+  // Runs that were already waiting can still fail after the pause, or after a person paused the handler.
+  return { ...done, handlerType, failures, paused: before?.status === "active" && state === "paused" };
 }
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
+// Returns the runs whose failure paused their handler.
 export async function expireEventRuns(sync?: SubscriptionAction) {
   await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
@@ -586,10 +589,13 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
   const stale = await db.select({ id: run.id, trigger: source.appTriggerId }).from(run).innerJoin(source, eq(source.id, run.sourceId)).where(and(
     pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)), notExists(live),
   )).limit(240);
-  for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.", undefined, {
+  const paused: { id: string; handlerId: string; organizationId: string }[] = [];
+  for (const { id, trigger } of stale) {
     // The person asks for each of these runs in a comment and sees there that it failed, so failures never turn the switch off.
-    sync, countFailure: item.trigger !== GOOGLE_COMMENTS,
-  });
+    const result = await finishEventRun(id, "failed", "Event run timed out.", undefined, { sync, countFailure: trigger !== GOOGLE_COMMENTS });
+    if (result?.paused) paused.push({ id, handlerId: result.handlerId, organizationId: result.organizationId });
+  }
+  return paused;
 }
 
 export async function startEventRun(id: string, sync?: SubscriptionAction) {

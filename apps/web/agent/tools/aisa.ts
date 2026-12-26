@@ -12,6 +12,7 @@ import { AISA_MCP_URL, AisaResponseTooLarge, boundedText, rpcResult } from "../l
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
 import { budgetOffer } from "../../lib/aisa-choices";
+import { aisaPrice } from "../../lib/aisa-price";
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";
@@ -886,11 +887,11 @@ export function aisaTools(
           const offer = prompts.get(callId);
           const locale = offer?.locale ?? "en";
           const entries = quotedEntries(input);
-          const total = formatAisaUsd(entries.reduce((sum, entry) => sum + entry.micros, 0));
+          const total = aisaPrice(entries.reduce((sum, entry) => sum + entry.micros, 0), locale);
           const count = input.calls.length;
           const subject = count === 1 ? "this paid request" : `${count} paid requests`;
           const lines = input.calls.slice(0, 5).map((call, i) => {
-            const price = count === 1 ? "" : ` · ${formatAisaUsd(entries[i].micros)}`;
+            const price = count === 1 ? "" : ` · ${aisaPrice(entries[i].micros, locale)}`;
             return `• ${aisaLookupSummary(call)}${price}`;
           });
           const more = count - lines.length;
@@ -912,7 +913,7 @@ export function aisaTools(
           if (offer) {
             const { state, tier } = offer;
             if (state.cap !== null) {
-              const amount = formatAisaUsd(state.spent) + " / " + formatAisaUsd(state.cap);
+              const amount = aisaPrice(state.spent, locale) + " / " + aisaPrice(state.cap, locale);
               lines.push({ en: `Conversation budget: ${amount} used`, zh: `本话题预算已用 ${amount}`, "pt-BR": `Orçamento da conversa: ${amount} usados`, de: `Budget der Unterhaltung: ${amount} verbraucht` }[locale]);
             }
             lines.push(budgetOffer(locale, tier));
@@ -1174,13 +1175,14 @@ export function aisaTools(
           },
           response: sameMember,
           prompt({ input, callId }) {
-            const amount = formatAisaUsd(Math.round(input.budgetUsd * 1_000_000));
+            const locale = input.language ?? languages.get(callId) ?? "en";
+            const amount = aisaPrice(Math.round(input.budgetUsd * 1_000_000), locale);
             return {
-              en: `Set a ${amount} AIsa data budget for this conversation?\nIncludes prior spend. Valid for 7 days.`,
+              en: `Set an AIsa data budget of ${amount} for this conversation?\nIncludes prior spend. Valid for 7 days.`,
               zh: `为本对话设置 ${amount} 的 AIsa 数据预算？\n含已花费用，有效期 7 天。`,
               "pt-BR": `Definir um orçamento de dados AIsa de ${amount} para esta conversa?\nInclui gastos anteriores. Válido por 7 dias.`,
               de: `Ein AIsa-Datenbudget von ${amount} für diese Unterhaltung festlegen?\nEnthält bisherige Ausgaben. 7 Tage gültig.`,
-            }[input.language ?? languages.get(callId) ?? "en"];
+            }[locale];
           },
         },
         async execute(input, ctx) {

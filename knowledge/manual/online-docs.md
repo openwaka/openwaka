@@ -33,7 +33,7 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com, public l
 
 If **Custom domain** appears in **Share** for a public Doc, the creator or an admin can add a domain like status.example.com. Copy the DNS records to your domain provider and select **Check again** within two hours. The certificate is automatic. **Live** opens the latest version. Each team can connect 20 domains, each to one Doc. Restricting access pauses them. **Remove** keeps the public link. Manage domains only on the web.
 
-- “Build a private client dashboard with a client filter. Refresh this same link every weekday morning.” Ask in a direct chat and approve the schedule. Updates keep who can read it.
+- “Build a private client dashboard with a client filter. Refresh this same link every weekday morning.” Ask in a direct chat. Updates keep who can read it.
 - “Share this new report only with the finance leads.” Give their names, or team email addresses if names match.
 - “Only let Ana and Leo open the onboarding Doc.” Ask privately to restrict access, share with the team or enable a public link. Review readers and live data before approving.
 - “Find the onboarding Doc and add a security section.” Waka edits a draft and publishes a new version at the same link. Only the creator or an admin can do this. Updating a public Doc needs your approval.

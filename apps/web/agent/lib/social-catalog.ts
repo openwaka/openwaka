@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-import { aisaPrice } from "../../lib/aisa-price";
 import { looksLikeIana } from "../../lib/time-zone";
 import { cardFields, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
@@ -569,7 +568,7 @@ function terms(value: string) {
 
 function priceLabel(op: SocialOperation) {
   if (op.pricing.kind === "free") return "free";
-  if (op.pricing.kind === "fixed") return op.pricing.micros ? `${aisaPrice(op.pricing.micros, "en")} per successful call` : "free";
+  if (op.pricing.kind === "fixed") return op.pricing.micros ? `US$${op.pricing.micros / 1_000_000} per successful call` : "free";
   if (op.pricing.kind === "per_post") return "charged per platform once published; drafts are free";
   return "see the operation";
 }

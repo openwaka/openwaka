@@ -238,7 +238,7 @@ async function workspaceSwitch({ actor, connection, externalPermissionsEnabled }
   const before = accounts ? connection.allowTeamAccountsInChannels : connection.allowExternalChannels;
   if (before === enabled) throw new Error("That is already the setting. Nothing changed.");
   return {
-    actor, pin: [connection.id, connection.slackTeamId, key, before, enabled], asks: !accounts && enabled,
+    actor, pin: [connection.id, connection.slackTeamId, key, before, enabled], asks: enabled,
     said: accounts ? { channel: "every channel", "accounts Waka may use": said(accountsInUse(before), accountsInUse(enabled)) }
       : { channel: "every external channel", "Waka works there": said("yes", "no") },
     card(locale: Locale, channel: string) {
@@ -261,7 +261,7 @@ async function workspaceSwitch({ actor, connection, externalPermissionsEnabled }
   };
 }
 
-/** `asks` marks what the Slack page confirms too: Waka in external channels, more for outsiders there, or replies to every post in all channels. */
+/** `asks` marks what gives outsiders more (Waka or team accounts in external channels, or more allowed there) and replies to every post in all channels. */
 async function plan(input: Input, workspace: Workspace) {
   const { actor, connection, externalPermissionsEnabled, current, visible } = workspace;
   const { channel, join, externalChannelsAllowed, teamAccountsInChannels, replyWithoutMentionInAllChannels: replyAll,

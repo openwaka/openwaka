@@ -572,7 +572,7 @@ test("Autonomous saves what the Slack page saves at once, and asks for what the 
     assert.match(states[0]!, /Action: change_slack_settings\n[^]*#general[^]*only when someone mentions it[^]*also when nobody mentions it/);
     assert.equal((await first.unapproved()).replyWithoutMention, true);
     await assert.rejects(first.unapproved, /fresh approval/, "a decision is used once");
-    for (const input of [{ channel: "random", join: true }, { teamAccountsInChannels: false }, { teamAccountsInChannels: true }]) {
+    for (const input of [{ channel: "random", join: true }, { teamAccountsInChannels: false }]) {
       const change = card(input);
       assert.equal(await change.request(), "approved", JSON.stringify(input));
       assert.equal((await change.unapproved()).ok, true);
@@ -582,6 +582,8 @@ test("Autonomous saves what the Slack page saves at once, and asks for what the 
     const confirmed = [
       { replyWithoutMentionInAllChannels: true }, { channel: "acme-partners", externalPeopleCanAsk: true },
       { channel: "acme-partners", threadReplyMode: "auto" }, { channel: "acme-partners", newPostsMode: "auto", defaultModel: null },
+      // External channels get their accounts back too.
+      { teamAccountsInChannels: true },
     ];
     for (const input of confirmed) {
       const change = card(input);

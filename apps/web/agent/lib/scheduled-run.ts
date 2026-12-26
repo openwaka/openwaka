@@ -259,7 +259,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
     const { webGoalOwner: owner, webAudience } = auth.attributes as Record<string, string>;
     const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. ${whoReads(webAudience === TEAM_AUDIENCE)} Only the owner can approve. An added colleague can also answer your questions. ${SHARED_GOAL_RULES}]\n` : "";
     // Without this note the run still works, and its covered calls are still accepted.
-    const approvedActions = job.goal || event ? "" : await approvedActionsNote(job.reminderId).catch(() => "");
+    const approvedActions = job.goal || event ? "" : await approvedActionsNote(target.organizationId, job.reminderId).catch(() => "");
     const text = shared + scheduledTriggerText(job, approvedActions) + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
     await send({ occurrenceId, target, title: job.title, text, auth });
     if (job.goal && takenOver(job.goal.board)) await goalLogGiven(job.reminderId);

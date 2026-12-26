@@ -1,11 +1,17 @@
 import { db, listConnectionAccounts, readConnectionToolPolicy, type ConnectionAccount } from "@waka/db";
 
 import { managesTeamAccount } from "../../lib/api/org-role";
-import { defaultConnectorToolPolicy } from "./connector-approval";
+import { readApprovalMode } from "../../lib/api/team-settings";
+import { teamConnectorToolPolicy } from "./connector-approval";
 import { consentRule, matchesConsent } from "./scheduled-consent";
 import { listTaskConsents, readTaskConsents, type TaskConsent } from "./scheduled-consent-store";
 import { liveScheduledTask } from "./scheduled-task-row";
 import type { MemberAuth } from "./tool-support";
+
+/** In Manual a person sees every change, so no approval given ahead of time counts. A stored one counts again in another mode. */
+export async function countsAheadOfTime(organizationId: string) {
+  return await readApprovalMode(organizationId) !== "manual";
+}
 
 /** The live task behind an ordinary scheduled run. Goals, event handlers and requests in Google comments have none. */
 async function consentingTask(auth: MemberAuth) {
@@ -43,7 +49,7 @@ export async function approvedForTask(auth: MemberAuth, { action, actionId, rawI
 }) {
   if (account?.status !== "active") return false;
   const task = await consentingTask(auth);
-  if (!task) return false;
+  if (!task || !await countsAheadOfTime(task.organizationId)) return false;
   for (const consent of await readTaskConsents(task.id)) {
     if (consent.connectionId !== account.id || consent.connectedAccountId !== account.connectedAccountId || consent.actionId !== actionId) continue;
     // A personal task runs with its creator's accounts, so nobody else can approve for it.
@@ -55,16 +61,19 @@ export async function approvedForTask(auth: MemberAuth, { action, actionId, rawI
 
 /**
  * What a run does with an approved step now. "automatic" means that its tool runs without asking, so the run takes the
- * step with or without the approval. `action` is its catalog entry, null when the catalog did not answer.
+ * step with or without the approval. "manual" means that it skips the step while the team's approval mode is Manual.
+ * `action` is its catalog entry, null when the catalog did not answer.
  */
 export async function consentState(consent: TaskConsent, task: ConsentingTask, account: ConnectionAccount | undefined, action: Record<string, unknown> | null) {
   const { actionId, fixed, variable } = consent;
   if (account?.status !== "active" || (task.visibility === "org" && account.scope !== "team")) return "ended";
   // As on the card, an input that a run fills in counts as given.
   const input = { ...fixed, ...Object.fromEntries(variable.map(name => [name, "all"])) };
-  const mode = await readConnectionToolPolicy(account.id, actionId) ?? (action ? defaultConnectorToolPolicy(action, actionId, input) : "ask");
+  const team = await readApprovalMode(task.organizationId);
+  const mode = await readConnectionToolPolicy(account.id, actionId) ?? (action ? teamConnectorToolPolicy(team, false, action, actionId, input) : "ask");
   if (mode !== "ask") return mode === "auto" ? "automatic" : "ended";
-  return consentRule(actionId) && await approverMayUse(consent, task, account, [actionId]) ? "approved" : "ended";
+  if (!consentRule(actionId) || !await approverMayUse(consent, task, account, [actionId])) return "ended";
+  return team === "manual" ? "manual" : "approved";
 }
 
 /** Approved actions as `schedule_task` and `update_scheduled_task` take them. One whose account is gone is left out. */
@@ -79,15 +88,15 @@ async function asProposals(consents: TaskConsent[]) {
   });
 }
 
-/** The approved actions of listed tasks, by task. The caller has checked who may see these tasks. */
-export async function approvedActionsOf(reminderIds: string[]) {
-  const held = await listTaskConsents(reminderIds);
+/** The approved actions of listed tasks that count now, by task. The caller has checked who may see these tasks. */
+export async function approvedActionsOf(organizationId: string, reminderIds: string[]) {
+  const held = await countsAheadOfTime(organizationId) ? await listTaskConsents(reminderIds) : [];
   return new Map(await Promise.all([...held].map(async ([id, consents]) => [id, await asProposals(consents)] as const)));
 }
 
 /** Tells a run what its task may do without asking. A call counts only with exactly these fixed inputs, so it has to know them. */
-export async function approvedActionsNote(reminderId: string) {
-  return approvedActionsText(await asProposals(await readTaskConsents(reminderId)));
+export async function approvedActionsNote(organizationId: string, reminderId: string) {
+  return await countsAheadOfTime(organizationId) ? approvedActionsText(await asProposals(await readTaskConsents(reminderId))) : "";
 }
 
 export function approvedActionsText(actions: object[]) {

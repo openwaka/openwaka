@@ -8,8 +8,10 @@ import { createReminder, db, ensureChat, setConnectionToolPolicy, tables, transa
 import { makeTestMember, makeTestUser } from "@waka/db/testing";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import type { ApprovalMode } from "../../lib/approval-mode";
 import { getReminderDetailForOrg, updateReminderForOrg } from "../../lib/api/reminders-api";
 import { listTaskApprovals, revokeTaskApproval } from "../../lib/api/task-approvals";
+import { setApprovalMode } from "../../lib/api/team-settings";
 import { cancelTrackedReminder, editTrackedReminder } from "../../lib/reminder-analytics";
 import { connectorTools } from "../tools/connectors";
 import { reminderTools } from "../tools/reminders";
@@ -23,6 +25,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const send = "gmail.send_email", list = "gmail.list_messages", add = "gmail.create_email_draft", trash = "gmail.trash_message", draft = "gmail.send_draft";
+const append = "googlesheets.spreadsheets_values_append", sheet = "googlesheets.add_sheet";
 const object = (names: string[]) => ({ type: "object", properties: Object.fromEntries(names.map(name => [name, {}])), additionalProperties: false });
 const catalog = [
   { actionId: send, service: "gmail", operationType: "write", displayName: "Send email", inputSchema: object(["to", "cc", "subject", "body"]) },
@@ -30,9 +33,13 @@ const catalog = [
   { actionId: list, service: "gmail", operationType: "read", inputSchema: object(["query"]) },
   { actionId: add, service: "gmail", operationType: "write", displayName: "Create email draft", inputSchema: object(["to", "body"]) },
   { actionId: trash, service: "gmail", operationType: "destructive", inputSchema: object(["id"]) },
+  { actionId: append, service: "googlesheets", operationType: "write", displayName: "Append rows", inputSchema: object(["spreadsheetId", "range", "values"]) },
+  { actionId: sheet, service: "googlesheets", operationType: "write", displayName: "Add sheet", inputSchema: object(["spreadsheetId", "title"]) },
 ];
 const report = { actionId: send, fixed: { to: "boss@example.test", subject: "Weekly report" }, variable: ["body"] };
 const call = { actionId: send, input: { to: "boss@example.test", subject: "Weekly report", body: "All good" } };
+const orders = { actionId: append, fixed: { spreadsheetId: "sales" }, variable: ["range", "values"] };
+const addOrders = { actionId: append, input: { spreadsheetId: "sales", range: "A1", values: [["Lamp", 40]] } };
 const heading = /After you approve, this task will do the following without asking again, possibly more than once per run:/;
 const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
 after(() => db.$client.end());
@@ -57,10 +64,10 @@ async function setup(t: TestContext) {
     sent.push(JSON.parse(String(options.body)));
     return Response.json({ data: { output: { ok: true } } });
   });
-  async function account(label: string, scope: "personal" | "team", owner = memberId) {
+  async function account(label: string, scope: "personal" | "team", owner = memberId, provider = "gmail") {
     const id = randomUUID();
     await db.insert(tables.connection).values({
-      id, organizationId: orgId, provider: "gmail", accountLabel: label, status: "active", connectedAccountId: "grant-" + id,
+      id, organizationId: orgId, provider, accountLabel: label, status: "active", connectedAccountId: "grant-" + id,
       remoteProjectId: "fixture", providerConfigId: "config", remoteUserId: scope === "personal" ? owner : orgId, ownerMemberId: scope === "personal" ? owner : null,
     });
     return id;
@@ -83,6 +90,18 @@ async function setup(t: TestContext) {
     return { id: task.id, text };
   };
   const policy = (connectionId: string, actionId: string, mode: ToolPolicyMode | null) => setConnectionToolPolicy({ connectionId, actionId, mode, updatedByUserId: userId });
+  const mode = (mode: ApprovalMode) => setApprovalMode({ organizationId: orgId, userId, role: "admin" }, mode);
+  /** Saves a task from its card and takes the run that the scheduler starts for it. */
+  async function fromCard(actions: unknown[]) {
+    await db.update(tables.user).set({ timeZone: "UTC" }).where(eq(tables.user.id, userId));
+    const due = new Date(Math.floor(Date.now() / 60_000 - 1) * 60_000);
+    const { id, text } = await saved(actions, { time: due.toISOString().slice(11, 16), weekdays: [1, 2, 3, 4, 5, 6, 7] });
+    await db.update(tables.reminder).set({ nextRunAt: due }).where(eq(tables.reminder.id, id));
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [id] });
+    const { auth, text: trigger } = jobs[0]!;
+    return { id, text, trigger, ctx: { ...chat, session: { id: randomUUID(), auth: { current: auth, initiator: auth } } } as unknown as ToolContext };
+  }
   /** A real scheduled run of a task that holds these consents. */
   async function run(consents: Partial<TaskConsent>[], connectionId: string, visibility: "personal" | "org" = "personal", target = "web") {
     const { ctx, task } = await scheduledToolsContext(f, target, visibility);
@@ -108,7 +127,7 @@ async function setup(t: TestContext) {
   const covered = async (ctx: ToolContext, why: string, input: Record<string, unknown> = call) =>
     assert.deepEqual(await attempt(ctx, input), { decision: "not-applicable", ok: true, error: undefined, sent: 1 }, why);
   const role = (value: string) => db.update(tables.member).set({ role: value }).where(eq(tables.member.id, memberId));
-  return { f, held, hold, rows, sent, account, chat, create, update, saved, policy, run, attempt, refused, covered, role, connectors, weekly, tools };
+  return { f, held, hold, rows, sent, account, chat, create, update, saved, policy, mode, fromCard, run, attempt, refused, covered, role, connectors, weekly, tools };
 }
 
 test("one approval saves the task with exactly the actions its card named", async t => {
@@ -645,10 +664,10 @@ test("the run is told the exact inputs, and a task without approvals gets no ext
   const s = await setup(t);
   const id = await s.account("work@example.test", "personal");
   const { task } = await s.run([{}], id);
-  const note = await approvedActionsNote(task.id);
+  const note = await approvedActionsNote(s.f.orgId, task.id);
   assert.match(note, /"to":"boss@example\.test"/);
   assert.match(note, /"account":"work@example\.test"/);
-  assert.equal(await approvedActionsNote(randomUUID()), "");
+  assert.equal(await approvedActionsNote(s.f.orgId, randomUUID()), "");
 });
 
 test("the task list shows approved actions to who may see the task, ready to be approved again", async t => {
@@ -803,4 +822,101 @@ test("the task page says what a run really does with an approved step", async t 
   assert.deepEqual(await state(), ["automatic"]);
   await s.policy(account, add, "ask");
   assert.deepEqual(await state(), ["approved"]);
+});
+
+test("Autonomous sends an ordinary message in chat, still lists it on a task's card, and the run sends it", async t => {
+  const s = await setup(t);
+  const id = await s.account("work@example.test", "personal");
+  await s.mode("autonomous");
+  assert.equal(await approvalCard(s.connectors.connector_execute_action, call, s.chat).request(), "not-applicable", "nothing to approve in this chat");
+  const { text, trigger, ctx } = await s.fromCard([report]);
+  assert.match(text, heading);
+  assert.match(text, /To: boss@example\.test/);
+  assert.match(trigger, /already approved for this task.*"to":"boss@example\.test"/);
+  await s.covered(ctx, "the approved message");
+  await s.refused(ctx, "another recipient", { ...call, input: { ...call.input, to: "someone@example.test" } });
+  await s.refused((await s.run([], id)).ctx, "a task without the approval");
+});
+
+test("Strict lists a change that sends nothing on a task's card, and the run makes it", async t => {
+  const s = await setup(t);
+  const id = await s.account("Sales", "personal", undefined, "googlesheets");
+  await s.account("work@example.test", "personal");
+  assert.doesNotMatch(await (await s.create([orders])).approve(), heading, "runs without asking on Standard");
+  await s.mode("strict");
+  const { text, ctx } = await s.fromCard([orders, report]);
+  assert.match(text, heading);
+  assert.match(text, /Google ?Sheets · Append rows · Sales \(personal\)/i);
+  await s.covered(ctx, "the approved change", addOrders);
+  await s.covered(ctx, "an approved message, as on Standard");
+  await s.refused(ctx, "another spreadsheet", { ...addOrders, input: { ...addOrders.input, spreadsheetId: "payroll" } });
+  const plain = await s.run([], id);
+  await s.refused(plain.ctx, "a task from before the switch", addOrders);
+  assert.doesNotMatch(await (await s.create([{ actionId: add, fixed: {}, variable: ["body"] }])).approve(), heading, "a message draft does not ask");
+  assert.match(await (await s.create([{ actionId: sheet, fixed: { spreadsheetId: "sales" }, variable: ["title"] }])).denial(), /add_sheet cannot be approved ahead of time/);
+});
+
+test("Manual approves nothing ahead of time, when a task is created and when it is changed", async t => {
+  const s = await setup(t);
+  const account = await s.account("work@example.test", "personal");
+  const { id } = await s.saved([report]);
+  const held = await s.held(id);
+  const early = await s.create([report]);
+  await early.approve();
+  await s.mode("manual");
+  const reason = /gmail\.send_email was not approved: the team's approval mode is Manual.*set this tool to Auto on the account, or leave the action out/;
+  await assert.rejects(early.execute(), reason, "the mode changed between the card and the click");
+  assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, s.f.orgId)), 1);
+  assert.match(await (await s.create([report])).denial(), reason);
+  assert.match(await (await s.create([{ actionId: add, fixed: {}, variable: ["body"] }])).denial(), /create_email_draft was not approved.*Manual/, "drafts ask too");
+  for (const input of [{ actions: [report] }, { instruction: "Send it shorter.", actions: [report] }]) assert.match(await (await s.update({ id, ...input })).denial(), reason);
+  await s.policy(account, send, "ask");
+  assert.match(await (await s.create([report])).denial(), reason, "Ask always asks");
+
+  // A tool set to Auto needs no approval, in every mode.
+  await s.policy(account, send, "auto");
+  const { text, ctx } = await s.fromCard([report]);
+  assert.doesNotMatch(text, heading);
+  await s.covered(ctx, "Auto runs on Manual");
+  await s.policy(account, send, null);
+
+  // An edit without a card leaves the stored approval alone. One with a card does not promise it again.
+  await (await s.update({ id, title: "Monday report" })).unapproved();
+  assert.deepEqual(await s.held(id), held);
+  const daily = await s.update({ id, schedule: { kind: "interval", everyMinutes: 60 } });
+  assert.doesNotMatch(await daily.approve(), heading);
+  assert.match(String((await daily.execute()).note), /ended approvals.*gmail\.send_email.*approval mode is Manual/);
+  assert.deepEqual(await s.held(id), []);
+});
+
+test("an approval given in another mode does not count while the team is on Manual, and counts again afterwards", async t => {
+  const s = await setup(t);
+  await s.account("work@example.test", "personal");
+  const { id, ctx } = await s.fromCard([report]);
+  const listed = async () => ((await (await s.tools()).list_scheduled_tasks.execute({}, s.chat as unknown as ToolContext)) as { tasks: { id: string; actions?: unknown[] }[] })
+    .tasks.find(task => task.id === id)!.actions?.length;
+  for (const [mode, counts] of [["standard", true], ["manual", false], ["strict", true], ["manual", false], ["autonomous", true], ["standard", true]] as const) {
+    await s.mode(mode);
+    await (counts ? s.covered : s.refused)(ctx, mode);
+    assert.equal(await listed(), counts ? 1 : undefined, mode);
+    assert.equal(await approvedActionsNote(s.f.orgId, id) !== "", counts, mode);
+    assert.equal((await s.held(id)).length, 1, mode);
+  }
+});
+
+test("the task page says what a run does with an approved step in each approval mode", async t => {
+  const s = await setup(t);
+  const gmail = await s.account("team@example.test", "team"), sheets = await s.account("Sales", "team", undefined, "googlesheets");
+  const { ctx, task } = await s.run([{}, { connectionId: sheets, connectedAccountId: "grant-" + sheets, actionId: append, fixed: orders.fixed, variable: orders.variable }], gmail, "org");
+  const actor = { organizationId: s.f.orgId, userId: s.f.userId, role: "admin" };
+  const states = async () => (await listTaskApprovals(actor, task.id, "en"))!.sort((a, b) => a.title.localeCompare(b.title)).map(row => row.state);
+  for (const [mode, expected] of [
+    ["standard", ["approved", "automatic"]], ["autonomous", ["approved", "automatic"]], ["strict", ["approved", "approved"]], ["manual", ["manual", "manual"]],
+  ] as const) {
+    await s.mode(mode);
+    assert.deepEqual(await states(), expected, mode);
+    for (const [index, input] of [call, addOrders].entries()) await (expected[index] === "manual" ? s.refused : s.covered)(ctx, mode, input);
+  }
+  await db.update(tables.connection).set({ connectedAccountId: "again" }).where(eq(tables.connection.id, gmail));
+  assert.deepEqual(await states(), ["ended", "manual"], "a reconnected account needs a new approval in every mode");
 });

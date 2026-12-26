@@ -48,8 +48,8 @@ import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { readApprovalMode } from "../../lib/api/team-settings";
 import { defaultConnectorToolPolicy, outgoingConnectorAction, teamConnectorToolPolicy } from "../lib/connector-approval";
-import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
-import { approvedForTask, approverMayUse } from "../lib/scheduled-consent-run";
+import { type ConsentFields, consentProblem, consentRule, notAheadOfTime, notInManualMode } from "../lib/scheduled-consent";
+import { approvedForTask, approverMayUse, countsAheadOfTime } from "../lib/scheduled-consent-run";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
@@ -155,8 +155,9 @@ function requireEnabled(mode: ToolPolicyMode | null | undefined, account: Connec
   if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account${hideLabel ? "" : ` "${account.label}"`}. An account manager must enable it in Integrations or in chat before it can run.`);
 }
 
-/** Why an action needs approval. "requested" means nothing else asks, only the person who wants to approve this one first. */
-async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false): Promise<"rule" | "requested" | false> {
+/** Why an action needs approval. "requested" means nothing else asks, only the person who wants to approve this one first.
+ * `unattended`: judge it as a run without a person does, whoever is in the chat now. */
+async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false, unattended = false): Promise<"rule" | "requested" | false> {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   if (account) requireEnabled(override, account, id, !!consent);
@@ -168,16 +169,16 @@ async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount 
   // Others can write in the file around a comment, so a change made from one is shown first unless the person set the tool to Auto.
   if (comment && !override && action.operationType !== "read") return "rule";
   if (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask") return "rule";
-  if ((override ?? await teamPolicy(auth, action, input)) === "ask") return "rule";
+  if ((override ?? await teamPolicy(auth, action, input, unattended)) === "ask") return "rule";
   return input.askFirst ? "requested" : false;
 }
 
 /** What the team's approval mode says about an action nobody set. */
-async function teamPolicy(auth: MemberAuth, action: Record<string, unknown>, input: z.infer<typeof execution>) {
+async function teamPolicy(auth: MemberAuth, action: Record<string, unknown>, input: z.infer<typeof execution>, unattended: boolean) {
   if (action.operationType === "read") return "auto";
   const attrs = auth.current?.attributes;
   // Not needsUserApproval: a check of a goal can post a card, but nobody is there. Nor can a colleague in a shared web goal approve anything.
-  const attended = !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId && !attrs?.eventRunId && !attrs?.webParticipant;
+  const attended = !unattended && !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId && !attrs?.eventRunId && !attrs?.webParticipant;
   const mode = await readApprovalMode((await requireMember(auth)).orgId);
   return teamConnectorToolPolicy(mode, attended, action, input.actionId, input.input);
 }
@@ -780,7 +781,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
    * anyway is left out, and one that cannot be approved ahead of time refuses the whole call with the reason.
    */
   async function reviewTaskActions(auth: MemberAuth, proposals: z.infer<typeof taskAction>[], visibility: "org" | "personal", signal: AbortSignal): Promise<ReviewedTaskAction[]> {
-    const { userId } = await requireMember(auth);
+    const { orgId, userId } = await requireMember(auth);
     if (!userId) throw new Error("Only a team member can approve actions for a task.");
     const reviewed = new Map<string, ReviewedTaskAction>();
     for (const proposal of proposals) {
@@ -796,7 +797,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const account = await resolveActionAccount(auth, probe, provider, audience, action.operationType);
       if (account?.status !== "active" || !account.connectedAccountId) throw new Error(`No working ${provider} account is available for ${actionId}. Ask the person to connect one first, then create or change the task.`);
       const id = canonicalId(action, actionId);
-      if (!await needsActionApproval(auth, account, action, probe)) continue;
+      // As its run will judge it. Autonomous lets an ordinary message go in this chat, but not in a run.
+      if (!await needsActionApproval(auth, account, action, probe, false, undefined, false, true)) continue;
+      if (!await countsAheadOfTime(orgId)) throw new Error(notInManualMode(actionId));
       const rule = consentRule(id);
       if (!rule) throw new Error(notAheadOfTime(actionId));
       const problem = connectorInputProblem(action, probe.input) ?? consentProblem(rule, fields);
@@ -814,6 +817,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   /** The approvals a task keeps through this edit, as its card shows them again. One that no longer counts is dropped. */
   async function keptTaskActions(auth: MemberAuth, consents: TaskConsent[], visibility: "org" | "personal", signal: AbortSignal): Promise<ReviewedTaskAction[]> {
     const { orgId } = await requireMember(auth);
+    if (!await countsAheadOfTime(orgId)) return [];
     const kept: ReviewedTaskAction[] = [];
     for (const consent of consents) {
       const row = await db.query.connection.findFirst({ where: { id: consent.connectionId, organizationId: orgId }, columns: { provider: true } });

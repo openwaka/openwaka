@@ -9,7 +9,7 @@ export const APPROVAL_MODE_COPY: Record<Locale, { label: string; kept: string; m
     modes: {
       standard: { name: "Standard", note: "Waka asks before it sends, shares or deletes. Other changes run directly." },
       autonomous: { name: "Autonomous", note: "Ordinary messages and invitations to a few people are sent without asking. Waka still asks before it deletes, publishes, shares, sends in bulk, or handles payments and invoices." },
-      strict: { name: "Strict", note: "Waka asks before every change in a connected account, except saving a message draft. Automations cannot make changes that are not set to Auto." },
+      strict: { name: "Strict", note: "Waka asks before every change in a connected account, except saving a message draft. Automations can only make changes set to Auto or, on a schedule, approved in advance." },
       manual: { name: "Manual", note: "Waka asks before every change in a connected account, drafts included, and cards no longer offer to always approve. Automations cannot make changes that are not set to Auto." },
     },
   },
@@ -19,7 +19,7 @@ export const APPROVAL_MODE_COPY: Record<Locale, { label: string; kept: string; m
     modes: {
       standard: { name: "标准", note: "发送、共享或删除前，Waka 会先询问。其他更改直接执行。" },
       autonomous: { name: "自主", note: "发给少数人的普通消息和邀请会直接发出，不再询问。删除、发布、共享、群发以及处理付款和发票前，Waka 仍会询问。" },
-      strict: { name: "严格", note: "在已连接账号中做任何更改前，Waka 都会询问，保存消息草稿除外。自动任务无法执行未设为自动的更改。" },
+      strict: { name: "严格", note: "在已连接账号中做任何更改前，Waka 都会询问，保存消息草稿除外。自动任务只能执行设为自动的更改，按时间运行的还可以执行提前批准的更改。" },
       manual: { name: "手动", note: "在已连接账号中做任何更改前，Waka 都会询问，包括保存草稿，审批卡片也不再提供“始终允许”。自动任务无法执行未设为自动的更改。" },
     },
   },
@@ -29,7 +29,7 @@ export const APPROVAL_MODE_COPY: Record<Locale, { label: string; kept: string; m
     modes: {
       standard: { name: "Padrão", note: "A Waka pergunta antes de enviar, compartilhar ou excluir. As outras alterações são feitas diretamente." },
       autonomous: { name: "Autônomo", note: "Mensagens comuns e convites para poucas pessoas são enviados sem perguntar. A Waka ainda pergunta antes de excluir, publicar, compartilhar, enviar em massa ou lidar com pagamentos e faturas." },
-      strict: { name: "Rigoroso", note: "A Waka pergunta antes de cada alteração em uma conta conectada, exceto ao salvar um rascunho de mensagem. As automações não podem fazer alterações que não estejam em Auto." },
+      strict: { name: "Rigoroso", note: "A Waka pergunta antes de cada alteração em uma conta conectada, exceto ao salvar um rascunho de mensagem. As automações só podem fazer alterações que estejam em Auto ou, nas agendadas, aprovadas antes." },
       manual: { name: "Manual", note: "A Waka pergunta antes de cada alteração em uma conta conectada, incluindo rascunhos, e os cartões não oferecem mais aprovar sempre. As automações não podem fazer alterações que não estejam em Auto." },
     },
   },
@@ -39,7 +39,7 @@ export const APPROVAL_MODE_COPY: Record<Locale, { label: string; kept: string; m
     modes: {
       standard: { name: "Standard", note: "Waka fragt, bevor es etwas sendet, teilt oder löscht. Andere Änderungen laufen direkt." },
       autonomous: { name: "Autonom", note: "Gewöhnliche Nachrichten und Einladungen an wenige Personen werden ohne Nachfrage gesendet. Waka fragt weiterhin vor dem Löschen, Veröffentlichen, Teilen und Massenversand sowie bei Zahlungen und Rechnungen." },
-      strict: { name: "Streng", note: "Waka fragt vor jeder Änderung in einem verbundenen Konto, außer beim Speichern eines Nachrichtenentwurfs. Automatisierungen können keine Änderungen vornehmen, die nicht auf Auto stehen." },
+      strict: { name: "Streng", note: "Waka fragt vor jeder Änderung in einem verbundenen Konto, außer beim Speichern eines Nachrichtenentwurfs. Automatisierungen können nur Änderungen vornehmen, die auf Auto stehen oder bei geplanten vorab freigegeben sind." },
       manual: { name: "Manuell", note: "Waka fragt vor jeder Änderung in einem verbundenen Konto, auch bei Entwürfen, und Karten bieten keine dauerhafte Freigabe mehr an. Automatisierungen können keine Änderungen vornehmen, die nicht auf Auto stehen." },
     },
   },

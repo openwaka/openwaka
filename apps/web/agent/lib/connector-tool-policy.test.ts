@@ -398,6 +398,44 @@ test("Autonomous frees the owner's message in a shared web goal, not a colleague
   });
 });
 
+test("Standard decides as before there were modes: in chat, in a run, in a check of a goal and for a colleague there", async t => {
+  const draft = "shop.create_draft", remove = "shop.delete_order";
+  actions.push({ actionId: draft, service: "shop", operationType: "write", displayName: "Create email draft" }, { actionId: remove, service: "shop", operationType: "destructive", displayName: "Delete order" });
+  t.after(() => actions.splice(-2));
+  const { f, ctx, action, review } = await setup(t);
+  const userId = await makeTestUser(), memberId = `m-${f.orgId}-${userId}`;
+  t.after(() => dropTestUsers([userId]));
+  await makeTestMember(f.orgId, userId);
+  const as = (current: unknown) => ({ ...ctx, session: { ...ctx.session, id: randomUUID(), auth: { current, initiator: current } } }) as unknown as ToolContext;
+  const threadId = webConversationThreadId(f.memberId, "goal-" + randomUUID());
+  const actor = { app: "web" as const, organizationId: f.orgId, userId: f.userId, memberId: f.memberId, threadId };
+  const [shop] = await chatConnectionAccounts(f.orgId, f.userId, false, account.service);
+  const goal = await startGoal(actor, { title: "Orders", instruction: "Confirm orders", plan: ["Confirm"], capMicros: BigInt(10_000), transferGrants: [connectorFingerprint(null, shop)] });
+  await setGoalPeople(actor, goal.id, [memberId]);
+  const checks: unknown[] = [];
+  await dispatchDueReminders(async ({ auth }) => { checks.push(auth); }, goal.nextRunAt!, { reminderIds: [goal.id] });
+  const people = { orgId: f.orgId, userId, memberId }, room = await webGoalRoom(people, threadId);
+  const contexts = {
+    chat: ctx, run: (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext, check: as(checks[0]),
+    colleague: as(memberAuth("waka-web", people, { webThreadId: threadId, webAudience: room!.audience, webParticipant: "true" })),
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    await goalsHook.events["turn.started"]!({} as never, contexts.check as never);
+    const inputs = [{ actionId: read }, { actionId: draft, input: { text: "Hello" } }, rows, message, { actionId: remove, input: { id: "1" } }];
+    const decided = async () => Object.fromEntries(await Promise.all(Object.entries(contexts).map(async ([name, context]) => [name, await Promise.all(inputs.map(async input => {
+      const decision = await review(action, input, context).request();
+      return typeof decision === "string" ? decision : "denied";
+    }))])));
+    const runs = "not-applicable", asks = "user-approval", person = [runs, runs, runs, asks, asks];
+    const before = { chat: person, run: [runs, runs, runs, "denied", "denied"], check: person, colleague: person };
+    assert.deepEqual(await decided(), before, "a team that never chose a mode");
+    await chooseMode(f, "manual");
+    assert.notDeepEqual(await decided(), before);
+    await chooseMode(f, "standard");
+    assert.deepEqual(await decided(), before, "a team that went back to Standard");
+  });
+});
+
 for (const app of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-teams"] as const) test("a reply that continues a stopped run follows the approval mode in " + app, async t => {
   const { f, ctx, action, review } = await setup(t);
   const { orgId: organizationId, memberId } = f, boundAt = new Date(), id = String(Date.now()) + app.length;

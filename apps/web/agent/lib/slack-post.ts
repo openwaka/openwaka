@@ -131,7 +131,7 @@ export async function resolveJoinedChannel(
   };
 }
 
-export type SlackDestination = { channelId: string; connectionId: string; requested: string; label: string; preview?: boolean };
+export type SlackDestination = { channelId: string; connectionId: string; requested: string; label: string; preview?: boolean; external?: boolean };
 
 export async function scheduleDestination(auth: MemberAuth | { resolve: (channel: string) => ReturnType<typeof resolveJoinedChannel> }, requested: string, pinned?: SlackDestination) {
   const target = "resolve" in auth ? await auth.resolve(pinned?.channelId ?? requested)
@@ -142,7 +142,7 @@ export async function scheduleDestination(auth: MemberAuth | { resolve: (channel
     throw new Error("The approved Slack destination changed. Request a new approval.");
   }
   return { requested, channelId: target.channelId, connectionId: target.connection.id,
-    preview: target.review, label: target.channelName ? "#" + target.channelName : `<#${target.channelId}>` };
+    preview: target.review, ...(target.external && { external: true }), label: target.channelName ? "#" + target.channelName : `<#${target.channelId}>` };
 }
 
 type SlackPostInput = { text: string; channel?: string; threadTs?: string };

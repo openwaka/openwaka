@@ -200,6 +200,9 @@ function checkPrompt(prompt: string, auth: MemberAuth) {
   if (prompt.length > (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024)) throw new ReviewTooLong("This automation is too long to review in this chat app.");
   return prompt;
 }
+/** A channel with people from outside the company. */
+const external = (destination?: Awaited<ReturnType<typeof eventDestination>>) => Boolean(destination && "external" in destination && destination.external);
+
 function reviewable(prompt: string, auth: MemberAuth) {
   try {
     checkPrompt(prompt, auth);
@@ -272,14 +275,28 @@ export default defineDynamic(async ctx => {
     if (destination.platform !== "teams" || destination.chatType === "p2p") return labels.privateApp + " · " + destination.label;
     return reminderDestination("teams", locale, await reminderRoom(current.organizationId, destination, destination)) + "\n" + labels.conversation;
   };
-  const channelApproval = reviewedApproval("event-destination-target", async (raw, { session }) => {
+  /** Where results go, for the check in Autonomous. A card also shows whose access is used. */
+  const resultsTo = (channel: string, destination?: Awaited<ReturnType<typeof eventDestination>>) =>
+    destination ? `${"platform" in destination ? "the person's chat in " : "the channel "}${destination.label}` : channel === "slack_dm" ? "a Slack DM to the person" : "the person's own web chat";
+  const changeApproval = reviewedApproval("event-destination-target", async (raw, { session }) => {
     const actor = await requireActor(session.auth);
     const input = update.parse(raw);
     const item = await named(session.auth, input.handlerId);
-    if (!item.isCreator) throw new Error("Only the creator can choose the destination.");
-    const destination = await eventDestination(actor, input);
-    const prompt = changePrompt(input, await destinationCopy(destination, item.source.kind === "app" && item.source.personal));
-    return { actor, pin: JSON.stringify({ destination, hash: fingerprint(input) }), prompt: checkPrompt(prompt, session.auth) };
+    const toChat = input.deliveryChannel === "chat";
+    if (toChat && !item.isCreator) throw new Error("Only the creator can choose the destination.");
+    const destination = toChat ? await eventDestination(actor, input) : undefined;
+    const prompt = changePrompt(input, destination && await destinationCopy(destination, item.source.kind === "app" && item.source.personal));
+    // A script has to be read, and results from a personal account would reach the others in a room.
+    const asks = input.scriptSource || external(destination) || item.source.personal && destination && !("platform" in destination && !("chatType" in destination && destination.chatType === "group"));
+    return {
+      actor, pin: JSON.stringify({ destination, hash: fingerprint(input) }), prompt: toChat || input.scriptSource ? checkPrompt(prompt, session.auth) : prompt,
+      ...(!asks && { autonomous: {
+        action: input.action + "_automation", locale,
+        description: input.action === "resume" ? "Turns a paused automation of the team back on. It can be paused again." : "Changes what an automation of the team does with an event or where its results go. The replaced instruction is kept in the chat, so it can be put back.",
+        reaches: input.deliveryChannel ? resultsTo(input.deliveryChannel, destination) : "nobody new",
+        input: { automation: item.title, ...(input.instruction && { instructionNow: item.instruction, newInstruction: input.instruction }), ...(input.deliveryChannel && { resultsGoTo: resultsTo(input.deliveryChannel, destination) }) },
+      } }),
+    };
   });
   const appApproval = reviewedApproval("app-trigger-target", async (raw, { session }, key) => {
     const input = createInput(raw);
@@ -300,7 +317,16 @@ export default defineDynamic(async ctx => {
       const text = [labels.create, input.title, page.title, config.url, labels.interval + " · " + intervalText(config.everyMinutes, locale), labels.visible + " · " + labels.team,
         input.filterDescription, input.instruction, delivery, input.scriptSource && labels.script].filter(Boolean).join("\n");
       const prompt = input.scriptSource ? withScript(text, input.scriptSource) : text;
-      return { actor, pin: JSON.stringify({ destination, hash: fingerprint(input), page }), prompt: checkPrompt(prompt, session.auth) };
+      return {
+        actor, pin: JSON.stringify({ destination, hash: fingerprint(input), page }), prompt: checkPrompt(prompt, session.auth),
+        // The page's own title is left out: a website wrote it.
+        ...(!external(destination) && { autonomous: {
+          action: "watch_page", locale, reaches: resultsTo(input.deliveryChannel, destination),
+          description: "Checks a public web page or feed again and again, and reports changes. Each report uses a few of the team's credits. It can be paused or deleted at any time.",
+          input: { title: input.title, page: config.url, checkedEvery: intervalText(config.everyMinutes, "en"), whenItChanges: input.instruction,
+            ...(input.filterDescription && { only: input.filterDescription }), ...(input.scriptSource && { script: input.scriptSource }), resultsGoTo: resultsTo(input.deliveryChannel, destination) },
+        } }),
+      };
     }
     if (!app) {
       const prompt = createPrompt(input, delivery);
@@ -378,14 +404,14 @@ export default defineDynamic(async ctx => {
       },
       async execute(raw, call) {
         const actor = await requireActor(call.session.auth);
-        if (!call.approval) throw new Error("Approval required.");
         const input = createInput(raw);
+        if (!call.approval && !(input.kind === "app" && input.triggerId === PAGE_CHANGED)) throw new Error("Approval required.");
         const refusal = unreadable(actor, input.deliveryChannel);
         if (refusal) throw new Error(refusal);
         const approved = reviewed(input) ? JSON.parse(await claimReviewTarget("app-trigger-target", actor, call)) : undefined;
         const destination = input.deliveryChannel === "chat" ? await eventDestination(actor, input, approved.destination) : undefined;
         if (input.kind === "app" && input.triggerId === PAGE_CHANGED) {
-          if (!approved.page || approved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this watch.");
+          if (!approved.page || approved.hash !== fingerprint(input) || !call.approval && external(destination)) throw new Error("Request fresh approval for this watch.");
           const { title, extract, value, updatedAt, config, delivery } = approved.page;
           const { handlerId, sourceId, kind } = await createEventTrigger(actor, {
             kind: "app", name: title, appTriggerId: PAGE_CHANGED, appTriggerConfig: config,
@@ -518,15 +544,16 @@ export default defineDynamic(async ctx => {
           const refusal = unreadable(current, input.deliveryChannel);
           if (refusal) return { type: "denied", reason: refusal };
           if (input.deliveryChannel === "slack_dm" && await slackUnavailable()) return disconnected;
-          if (input.deliveryChannel === "chat") return channelApproval.request(context);
           const item = await named(session.auth, input.handlerId).catch(unavailable);
           if ("type" in item) return item;
-          if (!input.scriptSource) return "user-approval";
-          if (item.handlerType === "script") return reviewable(changePrompt(input), session.auth);
-          return { type: "denied", reason: "Only a script handler can have a script. Create a new handler instead. Nothing changed." };
+          if (input.action === "delete") return "user-approval";
+          if (input.scriptSource && item.handlerType !== "script") {
+            return { type: "denied", reason: "Only a script handler can have a script. Create a new handler instead. Nothing changed." };
+          }
+          return changeApproval.request(context);
         },
-        response: context => context.request.toolInput?.deliveryChannel === "chat" ? channelApproval.response(context) : sameMemberConnectorResponder(context),
-        prompt: context => context.input.deliveryChannel === "chat" ? channelApproval.prompt(context) : changePrompt(context.input),
+        response: context => context.request.toolInput?.action === "delete" ? sameMemberConnectorResponder(context) : changeApproval.response(context),
+        prompt: context => context.input.action === "delete" ? changePrompt(context.input) : changeApproval.prompt(context),
       },
       async execute(raw, call) {
         const actor = await requireActor(call.session.auth);
@@ -543,18 +570,22 @@ export default defineDynamic(async ctx => {
           trackHandler(actor, "agent", item, "setup");
           return sendSetup(actor, item.sourceId, token);
         }
-        if (action !== "pause" && !call.approval) throw new Error("Approval required.");
+        if (action === "delete" && !call.approval) throw new Error("Approval required.");
         let destination;
-        if (deliveryChannel === "chat") {
+        // Without a card, only what the check in Autonomous approved runs.
+        if (action !== "pause" && action !== "delete" && (!call.approval || deliveryChannel === "chat")) {
           const approved = JSON.parse(await claimReviewTarget("event-destination-target", actor, call));
-          if (approved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this destination.");
-          destination = await eventDestination(actor, input, approved.destination);
+          if (approved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this change.");
+          if (deliveryChannel === "chat") destination = await eventDestination(actor, input, approved.destination);
+          if (!call.approval && external(destination)) throw new Error("Request fresh approval for this destination.");
         }
         const result = await changeEventHandler(actor, handlerId, action === "delete" ? "delete" : action === "update" ?
           { instruction, scriptSource, deliveryChannel, destination } : { status: action === "pause" ? "paused" : "active" }, syncSubscription);
         if (!result) throw new Error("Handler unavailable.");
         trackHandler(actor, "agent", result, action);
-        return { handlerId, action };
+        return { handlerId, action, ...(instruction && !call.approval && {
+          replaced: item.instruction, next: "Quote the replaced instruction word for word in your reply, so that the person can have it put back.",
+        }) };
       },
     }),
   };

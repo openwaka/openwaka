@@ -199,6 +199,7 @@
     "GitHub Actions": {
       "actions/cache": "Caches build and test files across jobs",
       "actions/checkout": "Checks out the repository",
+      "actions/download-artifact": "Hands the one build of the browser tests to every part of the run",
       "actions/setup-node": "Installs Node.js for CI",
       "actions/upload-artifact": "Stores test reports and artifacts",
       "pnpm/action-setup": "Provides the pnpm command"

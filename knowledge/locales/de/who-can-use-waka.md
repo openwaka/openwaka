@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Wer Waka nutzen kann
 summary: Wer in welcher App mit Waka sprechen kann, wer Waka zu Slack hinzufügen kann, was die Anmeldung mit Slack bringt und wann Slack Connect externe Teilnehmer zulässt.
-source: 71fa8eb9a0a8
+source: aae792741e85
 ---
 
 ## Überblick
@@ -40,7 +40,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) können berechtigte Beschäf
 - Ohne Waka-Konto können nur vollwertige Mitglieder des Workspaces, keine Gäste, mit einer in Slack bestätigten E-Mail-Adresse Waka hinzufügen. Das neue Konto übernimmt Namen, E-Mail-Adresse und Zeitzone aus Slack. Gehört zu dieser Adresse bereits ein nie verifiziertes Waka-Konto, melden Sie sich zuerst dort an.
 - Ein Slack-Workspace gehört zu genau einem Waka-Team. Nur dessen Admins können Waka erneut hinzufügen. Andere vollwertige Mitglieder des Workspaces treten dem Team bei, indem sie sich mit Slack anmelden.
 - Externe Teilnehmer müssen Waka in einem aktivierten Kanal mit @ erwähnen. Das gibt ihnen keine Team-Mitgliedschaft. Bots und gelöschte Konten können keine Anfragen stellen.
-- Waka erklärt Zugriffsbeschränkungen standardmäßig privat. Teams mit aktivierten öffentlichen Hinweisen sehen die erste Ablehnung im Thread. In den nächsten 10 Minuten sieht nur der Absender jeden weiteren Hinweis in diesem Thread.
+- Waka erklärt Zugriffsbeschränkungen standardmäßig privat. Teams mit aktivierten öffentlichen Hinweisen sehen die erste Ablehnung im Thread. In den nächsten 10 Minuten sieht nur der Absender jeden weiteren [Hinweis](slack-notices.md) in diesem Thread.
 - Geteilte Kanäle nutzen standardmäßig nur das Kanal-Gedächtnis. [Slack-Connect-Berechtigungen](channel-slack.md) können auch das Lesen und Aktualisieren des Team-Gedächtnisses erlauben.
 - Das persönliche Gedächtnis wird nur in Eins-zu-eins-Chats genutzt: Web-Chat, verknüpftes WhatsApp, Telegram oder iMessage und Direktnachrichten in Slack oder im Teams-Pilotprojekt (für Personen mit vollwertigem Konto). In Kanälen nutzt Waka das Team- und Kanal-Gedächtnis, soweit der Kanal es zulässt.
 - KI-Antworten in WhatsApp sind nach Region begrenzt. Standardmäßig erhalten nur Nummern aus der EU, Island, Liechtenstein, Norwegen, Brasilien und der Türkei Antworten. Andere Nummern können sich verknüpfen, erhalten aber den Hinweis „Für diese Nummer nicht verfügbar“. Der Admin der Installation kann die Prüfung abschalten oder ein Team ausnehmen, damit seine verknüpften Mitglieder aus jeder Region chatten können.

@@ -36,6 +36,10 @@ While the conversation is shared, [uploads and sent files](../apps/web/lib/api/c
 
 For each approval and goal question that was handled, the [Activity page](channels.md#activity-page) keeps how it ended, the first line that was asked and where it was: the app, the channel name if the app gave it, and a link to the card. It also keeps which items the member opened, dismissed or removed, and when. Only that member can read it, no admin can. The text of a result is not kept there. Rows are deleted after 12 months, and earlier with the membership, the account, the team or the goal. Those from Slack also go with [the purge](channels.md#slack) after a team disconnects Slack.
 
+## Requests that wait for credits
+
+When the team's credits run out, Waka keeps an interrupted chat request for up to 24 hours so that it can [continue after a top-up](billing.md#requests-that-continue-after-a-top-up). The record holds up to 2,000 characters of each message, the person's identity in that conversation and a link to it, encrypted in Postgres. Only internal IDs, times and the chat app's name are readable. It is removed when the work ends, when the person calls it off, and with the account or the team. Only the person sees its title. Everyone else in the team sees how many requests wait.
+
 ## Server logs (on by default, stay on your host)
 
 Eve writes one JSON line per agent turn, tool call and model call to the server console: event name, session and turn IDs, outcome, duration, known tool names, finish reason and token counts. It makes no network request; the lines go wherever your host keeps server logs (on Vercel, the project's runtime logs). They never contain conversation text, prompts, tool arguments or results. Set `WAKA_AGENT_TELEMETRY=0` or `false` to turn them off. See [Agent lifecycle logs](observability.md#agent-lifecycle-logs).

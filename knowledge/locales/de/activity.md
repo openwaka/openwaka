@@ -24,7 +24,7 @@ Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Inst
 ## Verwendung
 
 1. Öffnen Sie **Aktivität**. Für nur eine Art wählen Sie oben eine App, **Ziele** oder **Automatisierungen**.
-2. Wählen Sie einen Eintrag. Eine Freigabe öffnet die Nachricht in Slack oder Teams oder den zugehörigen Chat. Ein Ziel öffnet seine Seite. Eine Automatisierung öffnet diesen Durchlauf.
+2. Wählen Sie einen Eintrag. Eine Freigabe öffnet die Nachricht in Slack oder Teams, Ihre Anfrage im Gruppenchat oder Kanal in Teams oder den zugehörigen Chat. Ein Ziel öffnet seine Seite. Eine Automatisierung öffnet diesen Durchlauf.
 3. Erledigen Sie es dort. Der Eintrag wechselt von selbst zu **Erledigt**.
 4. Einen wartenden Eintrag legen Sie mit **Ausblenden** beiseite. Einen erledigten nehmen Sie auf einem breiten Bildschirm mit **Entfernen** von der Seite. **Rückgängig** in der Meldung nimmt beides zurück.
 

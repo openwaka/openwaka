@@ -54,6 +54,12 @@ export async function listWaitingApprovals(orgId: string, userId: string): Promi
   return rows.map(row => JSON.parse(row.value) as WaitingApproval).sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/** The link to one open card, for someone in the same chat who has to wait for it. */
+export async function waitingApprovalUrl(sessionId: string, interactionId: string) {
+  const [row] = await db.select({ value: cache.value }).from(cache).where(and(waiting, eq(cache.cacheKey, keyOf(sessionId, interactionId))));
+  return row ? (JSON.parse(row.value) as WaitingApproval).url : null;
+}
+
 /**
  * Settles expired cards and cards whose request ended without the hook seeing it. `endingOf` reads the session: undefined
  * while the request is open, null when it ended nobody knows how. When it fails the card stays, since hiding one that still

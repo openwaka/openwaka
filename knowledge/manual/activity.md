@@ -30,7 +30,7 @@ Every member has the page. If you do not see it, your installation has not turne
 ## How to use it
 
 1. Open **Activity**. To see one kind only, choose an app, **Goals** or **Automations** at the top.
-2. Choose an item. An approval opens its Slack or Teams message, or the chat it is in. A goal opens its page. An automation opens that run.
+2. Choose an item. An approval opens its Slack or Teams message, your request in the Teams room, or the chat it is in. A goal opens its page. An automation opens that run.
 3. Handle it there. The item moves to **Handled** by itself.
 4. To put a waiting item aside, choose **Dismiss**. To take a handled one off the page, choose **Remove**, on a wide screen. **Undo** in the message that appears takes either back.
 

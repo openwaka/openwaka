@@ -9,7 +9,7 @@ import { z } from "zod";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
-import { COMMENT_PREFIX, commentCopy, driveAction as drive, shortReply, writeCommentReply as writeReply } from "../../lib/google-comment-reply";
+import { COMMENT_PREFIX, commentCopy, driveAction as drive, shortReply, withWebChat, writeCommentReply as writeReply } from "../../lib/google-comment-reply";
 import { emailLocale } from "../../lib/locale";
 import { COMMENT_HEADING } from "../../lib/web-chat";
 import { memberAuth } from "./whatsapp-auth";
@@ -205,7 +205,7 @@ export async function holdCommentRun(runId: string) {
   if (!source) return null;
   await endRun(runId, "completed");
   const locale = emailLocale(source.locale);
-  await writeReply(source, job, commentCopy[locale].approve).catch(() => undefined);
+  await writeReply(source, job, withWebChat(commentCopy[locale].approve, source.organizationId)).catch(() => undefined);
   return { heading: COMMENT_HEADING[locale]((job.fileName || "Google").replace(/\s+/g, " ")), note: commentCopy[locale].card };
 }
 
@@ -221,19 +221,19 @@ async function deliverAnswer(runId: string, job: GoogleCommentJob, answer: strin
   // Sharing may have changed while Waka worked.
   const audience = await fileAudience(source, job.fileId);
   if (!answer) {
-    await writeReply(source, job, expired ? text.expired : text.failed).catch(() => undefined);
+    await writeReply(source, job, withWebChat(expired ? text.expired : text.failed, organizationId)).catch(() => undefined);
     finished("failed", audience);
     return false;
   }
   const chat = (output: string) => postToChat(source, runId, job.fileName, output);
   if (audience === "external" || audience === "unverified") {
-    const token = await saveGoogleCommentDraft({ userId, organizationId, job, text: shortReply(answer, source.locale).text });
+    const token = await saveGoogleCommentDraft({ userId, organizationId, job, text: shortReply(answer, source).text });
     await chat(`${answer}\n\n${text.private} [${text.confirm}](${new URL(`/comment-reply/${token}`, authBaseURL()).href})`);
-    await writeReply(source, job, text.review).catch(() => undefined);
+    await writeReply(source, job, withWebChat(text.review, organizationId)).catch(() => undefined);
     finished("sent_private", audience);
     return true;
   }
-  const short = shortReply(answer, source.locale);
+  const short = shortReply(answer, source);
   try {
     await writeReply(source, job, short.text);
   } catch {

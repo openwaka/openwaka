@@ -65,6 +65,9 @@ export async function mergeMember(
   const items = tables.activityItem;
   await tx.update(items).set({ userId: to.userId }).where(and(eq(items.organizationId, organizationId), eq(items.userId, from.userId)));
   await tx.update(tables.connection).set({ ownerMemberId: to.memberId }).where(eq(tables.connection.ownerMemberId, from.memberId));
+  const consent = tables.reminderToolConsent;
+  await tx.update(consent).set({ approvedByUserId: to.userId })
+    .where(and(eq(consent.organizationId, organizationId), eq(consent.approvedByUserId, from.userId)));
   await tx.update(tables.docVersionSource).set({ memberId: to.memberId }).where(eq(tables.docVersionSource.memberId, from.memberId));
   await tx.update(tables.eventSource).set({ ownerMemberId: to.memberId }).where(eq(tables.eventSource.ownerMemberId, from.memberId));
   // Skip accounts already shared with the target. Their old rows go with the old membership.

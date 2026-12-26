@@ -32,6 +32,9 @@ import {
   withoutPromptAnswers,
   COMMENT_HEADING,
   commentCardForPage,
+  docAccessMarker,
+  docAccessMessage,
+  isPostedCard,
   skillReviewMarker,
   workingBrowser,
 } from "@/lib/web-chat";
@@ -758,6 +761,11 @@ it("the card of a comment stays open until its own click, whatever comes after i
   const own = said("assistant", "Send it?\n\n1. Approve\n2. Deny");
   assert.equal(resolve([own, doc, said("assistant", AUTOMATION_HEADING.en("News") + "\nNothing new.")], 0, ["doc"]).disabled, false);
   assert.equal(resolve([own, said("assistant", `${skillReviewMarker("s1")}\n\nLin submitted a skill`)], 0, []).disabled, false, "nor when a skill to review arrives");
+  for (const request of [{ docId: "d1", memberId: "m-1" }, undefined]) {
+    const text = `${docAccessMarker(request)}\n\nLin wants to see “Plan”`;
+    assert.equal(resolve([own, said("assistant", text)], 0, []).disabled, false, "nor when someone asks to open a Doc or may open one now");
+    assert.deepEqual([docAccessMessage(text), isPostedCard(text), isPostedCard("Lin wants to see “Plan”")], [{ body: "Lin wants to see “Plan”", ...(request && { request }) }, true, false]);
+  }
   const answered = [own, doc, said("user", clickMessage("doc", "Approve")), said("assistant", "Renamed.")];
   assert.deepEqual([resolve(answered, 0, []).disabled, resolve(answered, 1, []).selectedLabel], [false, "Approve"], "nor does the answer to that card close it");
   assert.equal(resolve(answered.slice(0, 3), 0, [], true).paused, true);
@@ -785,7 +793,7 @@ it("keeps a card open under the words of someone who cannot answer it", () => {
   assert.equal(resolve(card, colleague, { id: "mine", role: "user", text: "2" })?.selectedLabel, "Deny");
 });
 
-it("takes a colleague's words as the answer only to what a check asks", () => {
+it("takes a colleague's words as the answer to a question, never to an approval", () => {
   const colleague = { id: "theirs", role: "user", text: "Saturday", colleague: true };
   const asked = (id: string, options: string[]) => ({
     id, role: "assistant", colleague: false,
@@ -795,7 +803,7 @@ it("takes a colleague's words as the answer only to what a check asks", () => {
   const days = ["Friday", "Saturday"], decide = ["Approve", "Deny"];
   assert.deepEqual(aside(asked("reply::check:1", days), colleague), [false, false]);
   assert.deepEqual(aside(asked("reply::check:1", decide), colleague), [false, true], "an approval waits for the owner");
-  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, true], "so does what Waka asks the owner in their own turn");
+  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, false], "Waka also reads them when it asked the owner in their own turn");
   assert.deepEqual(aside(asked("reply::check:1", days), colleague, asked("reply::check:2", decide), colleague), [false, false, false, true]);
 });
 

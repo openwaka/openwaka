@@ -1,8 +1,8 @@
 ---
 id: top-ups
 title: Recargas e recarga automática
-summary: Como admins compram créditos extras com cartão ou Pix, configuram recarga automática ou lembrete de recarga por Pix com limite de gasto, recebem avisos de créditos baixos e encontram as faturas.
-source: 8802d4c393ee
+summary: Como admins compram créditos com cartão ou Pix, definem recarga automática ou lembrete por Pix com limite de gasto, recebem avisos e encontram faturas. O que continua depois da recarga.
+source: 282864b62772
 ---
 
 ## O que faz
@@ -31,6 +31,7 @@ Há três jeitos de adicionar créditos, todos na página "Cobrança":
 
 ## Limites
 
+- Um pedido no chat que parou por falta de créditos continua automaticamente na mesma conversa se o saldo passar de US$ 0,50 em até 24 horas (22 no WhatsApp). A Waka avisa antes, não repete etapas concluídas e continua pedindo as aprovações. Para cancelar, envie `!stop` ou um novo pedido nessa conversa, ou apague sua mensagem no Slack. Se o aviso da Waka disser para você pedir que ela continue, faça isso depois da recarga, por exemplo quando uma etapa ainda estava em andamento ou pessoas de fora podem ler a conversa. Automações e metas nunca continuam dessa forma.
 - O saldo mínimo deve ser menor que a quantidade de créditos do pacote. Se o saldo já estiver no mínimo ou abaixo dele ao salvar uma alteração, a Waka também compra um pacote ou envia uma fatura Pix. Gastos adicionais enquanto o saldo continua baixo não repetem a compra ou o lembrete.
 - O limite por período deve cobrir pelo menos um pacote. Os admins recebem um e-mail quando as recargas no cartão atingem 80% do limite. Se o próximo pacote ultrapassaria o limite, recebem apenas o aviso de pausa. As recargas podem voltar no próximo período ou se um admin aumentar o limite.
 - Os admins recebem um e-mail quando a equipe já usou 70% e 90% dos créditos que tinha após a última recarga ou renovação, e quando os créditos acabam. Adicionar créditos reinicia a contagem. Se um gasto cruzar vários níveis, o aviso indica o mais alto. Com um pacote disponível configurado para recarga automática ou lembrete Pix, o aviso de uso só chega quando os créditos acabam.

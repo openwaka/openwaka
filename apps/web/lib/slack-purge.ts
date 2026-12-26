@@ -121,7 +121,7 @@ async function deleteSlackObjects(job: SlackPurgeJob, blobs: BlobStore, otherWor
 
 async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace: boolean) {
   const { organizationId, slackTeamId } = job;
-  const { activityItem, chat, chatStateCache, eventSource, member, reminder, slackAutoJoinBlock, slackChannelPolicy, user } = tables;
+  const { activityItem, chat, chatStateCache, eventSource, member, reminder, reminderToolConsent, slackAutoJoinBlock, slackChannelPolicy, user } = tables;
   const members = await placeholderMembers(tx, job);
   const memberIds = members.map(row => row.id);
   const userIds = members.map(row => row.userId);
@@ -152,6 +152,8 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
     and(eq(reminder.visibility, "personal"), inArray(reminder.createdByUserId, userIds)),
     and(or(eq(reminder.executionMode, "memory"), isNotNull(reminder.capMicros)), inArray(reminder.chatId, chatIds)),
   )));
+  const cancelled = tx.select({ id: reminder.id }).from(reminder).where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, chatIds)));
+  await tx.delete(reminderToolConsent).where(inArray(reminderToolConsent.reminderId, cancelled));
   await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, chatId: null })
     .where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, chatIds)));
   await keepChargeRows(tx, organizationId, chats);

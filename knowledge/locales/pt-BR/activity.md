@@ -24,7 +24,7 @@ Todos os membros têm a página. Se você não a vê, ela não foi ativada na su
 ## Como usar
 
 1. Abra **Atividade**. Para ver só um tipo, escolha um app, **Metas** ou **Automações** no topo.
-2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução.
+2. Escolha um item. Uma aprovação abre a mensagem no Slack ou no Teams, o seu pedido no grupo ou canal do Teams, ou o chat em que está. Uma meta abre a página dela. Uma automação abre aquela execução.
 3. Resolva por lá. O item passa sozinho para **Resolvidos**.
 4. Para deixar de lado um item pendente, escolha **Dispensar**. Para tirar da página um item resolvido, escolha **Remover**, em uma tela larga. **Desfazer**, na mensagem que aparece, reverte as duas ações.
 

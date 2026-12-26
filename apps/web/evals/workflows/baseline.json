@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {
       "total": 26,
-      "deterministic": 557,
+      "deterministic": 568,
       "semantic": 0
     },
     "live": {
@@ -15,7 +15,7 @@
   "groups": {
     "core": {
       "total": 23,
-      "deterministic": 501,
+      "deterministic": 512,
       "semantic": 0
     },
     "credit": {
@@ -207,7 +207,7 @@
       "mode": "protocol",
       "group": "core",
       "verdict": "passed",
-      "deterministic": 19,
+      "deterministic": 30,
       "semantic": 0
     },
     {
@@ -928,19 +928,30 @@
     ],
     "W18": [
       "Eve run succeeded",
+      "a list beyond the cap still moves to web chat",
+      "a list that did not arrive cannot be approved",
       "accessToken refused in batch",
       "accessToken refused in single",
+      "an approval sent before the card does not count, and the person hears it",
       "authorization refused in batch",
       "authorization refused in single",
+      "every recipient is numbered once",
       "headers refused in batch",
       "headers refused in single",
+      "no card without the whole list",
       "no external fetch",
       "no live inference",
       "no transcription",
+      "nothing goes out before the answer",
+      "one approval sends once, to everyone on the list",
       "only recognized local traffic",
       "raw refused in batch",
       "raw refused in single",
       "single message limit",
+      "the list arrives in order before the card",
+      "the model learns why and gets the web chat link",
+      "the same answer after the card sends once",
+      "the short card counts the list",
       "waka-slack refuses excess routing details",
       "waka-slack shortened body retains every destination",
       "waka-whatsapp refuses excess routing details",
@@ -1075,7 +1086,7 @@
       "imessage creator edits",
       "imessage history and CSV redacted",
       "imessage invisible to peer",
-      "imessage manual run denied",
+      "imessage manual run delivered",
       "imessage scheduled result delivered",
       "no external fetch",
       "no live inference",
@@ -1085,7 +1096,7 @@
       "telegram creator edits",
       "telegram history and CSV redacted",
       "telegram invisible to peer",
-      "telegram manual run denied",
+      "telegram manual run delivered",
       "telegram scheduled result delivered",
       "telegram_not_configured claimed failure before turn",
       "telegram_not_configured localized reason",

@@ -2,7 +2,7 @@ import type { Thread } from "chat";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import type { Locale } from "../../lib/locale";
-import { parseSignInTarget, resolveSignInLocale } from "./slack-sign-in";
+import { parseSignInTarget, resolveSignInLocale, signInClass, signInProvider } from "./slack-sign-in";
 import { signInEndedText, signInEnding, signInLocale, signInMember } from "./telegram-sign-in";
 import type { MemberAuth } from "./tool-support";
 
@@ -42,12 +42,11 @@ export function installPlainSignIns(adapter: Record<string, unknown>, surface: "
     }
     if (ctx.state.plainSignIns?.[interactionId]) return;
     const member = signInMember(ctx.session?.auth.current?.attributes);
-    const connector = target.kind === "connector";
-    const service = signIn.displayName ?? (connector ? target.service : target.channel);
+    const service = signIn.displayName ?? signInProvider(target);
     const locale = resolveSignInLocale(signIn.instructions, target, service, await signInLocale(member));
     if (!await send(ctx, `${signIn.instructions}\n\n${signIn.url}`)) return;
     if (member) captureProductEvent("waka_connection_prompt_presented", { ...member, source: "agent", key: interactionId }, {
-      kind: connector ? "connector" : "channel", provider_class: connector ? "catalog" : target.channel, source_surface: surface,
+      ...signInClass(target), source_surface: surface,
     });
     ctx.state.plainSignIns = { ...ctx.state.plainSignIns, [interactionId]: { service, locale } };
   };

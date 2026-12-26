@@ -6,6 +6,7 @@ import type { CustomOAuthClient } from "@waka/connector-client";
 import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
+import type { DocAccessRequest } from "../web-chat";
 import type { UsageRange } from "../billing-model";
 import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
@@ -132,6 +133,14 @@ export function reminderDetailUrl(orgId: string, reminderId: string, runId?: str
 /** Where a shared chat's results go. Asks the chat app for the room's name, so only the form requests it. */
 export function reminderRoomUrl(orgId: string, reminderId: string) {
   return `${reminderDetailUrl(orgId, reminderId)}?room=1`;
+}
+
+export async function fetchTaskApprovals(orgId: string, reminderId: string) {
+  return getJson(`${reminderDetailUrl(orgId, reminderId)}/approvals`);
+}
+
+export async function revokeTaskApproval(orgId: string, reminderId: string, approvalId: string) {
+  return sendJson(`${reminderDetailUrl(orgId, reminderId)}/approvals/${encodeURIComponent(approvalId)}`, "DELETE");
 }
 
 export async function fetchReminderRoom(orgId: string, reminderId: string) {
@@ -351,6 +360,18 @@ export function fetchSkillSubmissions(orgId: string) {
 
 export function fetchSkillSubmission(orgId: string, id: string) {
   return getJson(`/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}`);
+}
+
+const DOC_REQUEST_API = "/eve/v1/doc-access/decision";
+
+export const docRequestUrl = ({ docId, memberId }: DocAccessRequest) => `${DOC_REQUEST_API}?${new URLSearchParams({ doc: docId, member: memberId })}`;
+
+export function fetchDocRequest(request: DocAccessRequest) {
+  return getJson(docRequestUrl(request));
+}
+
+export function sendDocRequestAnswer(request: DocAccessRequest, decision: "allow" | "decline") {
+  return sendJson(DOC_REQUEST_API, "POST", { ...request, decision });
 }
 
 export function skillSubmissionExportUrl(orgId: string, id: string) {

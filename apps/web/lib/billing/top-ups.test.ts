@@ -12,6 +12,7 @@ import { POST as authPost } from "../../app/api/auth/[...all]/route";
 import { notifyCreditBalance } from "../api/billing-balance";
 import { getOrgBilling, postOrgCreditRequest, postOrgTopUp, putOrgAutoTopUp, type BillingReport } from "../api/billing";
 import { setSessionResolverForTests } from "../auth/session-user";
+import { clearStoppedRequests, saveStoppedRequest } from "../stopped-requests";
 import { resetAuthForTests } from "../auth/auth";
 import { getAutoTopUpPacks, getStripeConnection, resetStripeForTests } from "./stripe";
 import { readInvoiceHistory } from "./invoice-report";
@@ -276,6 +277,7 @@ it("reports balances, runway and period spending with role-scoped fields", async
       plan: "basic", status: "active", periodEnd: null, cancelAt: null,
       price: { priceCents: 2000, valueMicros: "25000000", currency: "usd" },
     },
+    continuing: { own: [], others: 0 },
   });
   const now = Date.now();
   for (const [source, amount, remaining, created, expires] of [
@@ -323,6 +325,16 @@ it("reports balances, runway and period spending with role-scoped fields", async
   assert.deepEqual({ ...memberReport, runway: { ...memberReport.runway, runOutAt: balance.runway.runOutAt } }, {
     ...balance, subscription: { ...balance.subscription, price: { priceCents: 2000, valueMicros: "25000000", currency: "usd" } },
   });
+  // Everyone opens only their own stopped requests, also an admin.
+  for (const [userId, title, url] of [[admin, "Send the offer", "/chat"], [member, "My salary letter", null]] as const) {
+    await saveStoppedRequest({
+      orgId: organizationId, userId, sessionId: randomUUID(), turnId: "turn", channel: "slack", audience: "direct", url, requests: [{ turnId: "turn", title, text: title }],
+      auth: { authenticator: "waka-slack", principalType: "user", principalId: userId, attributes: {} },
+    }, new AbortController().signal, 5_000);
+  }
+  t.after(() => clearStoppedRequests({ orgId: organizationId }));
+  assert.deepEqual((await read(admin)).continuing, { own: [{ title: "Send the offer", state: "waiting", channel: "slack", url: "/chat" }], others: 1 });
+  assert.deepEqual((await read(member)).continuing, { own: [{ title: "My salary letter", state: "waiting", channel: "slack", url: null }], others: 1 });
   assert.equal((await postOrgTopUp(request, organizationId)).status, 403);
   assert.equal((await putSettings(organizationId, { off: true })).status, 403);
   await db
@@ -1085,7 +1097,7 @@ it("gives members the plan card's summary and no admin field", async (t) => {
     return response.json();
   };
   const report = await read(member);
-  assert.deepEqual(Object.keys(report).sort(), ["balanceMicros", "breakdown", "freeExpiresAt", "periodMicros", "runway", "starter", "subscription"]);
+  assert.deepEqual(Object.keys(report).sort(), ["balanceMicros", "breakdown", "continuing", "freeExpiresAt", "periodMicros", "runway", "starter", "subscription"]);
   assert.deepEqual(report.subscription, {
     plan: "basic", status: "active", periodEnd: periodEnd.toISOString(), cancelAt: cancelAt.toISOString(),
     price: { priceCents: 2000, valueMicros: "25000000", currency: "usd" },

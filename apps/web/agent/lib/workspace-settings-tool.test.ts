@@ -11,6 +11,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
+import { setApprovalMode } from "../../lib/api/team-settings";
 import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
@@ -167,6 +168,36 @@ test("an admin turns on cover and a routine only by approving the exact change",
 
   assert.notEqual(await card(start, ctx).request(), "user-approval", "already on");
   assert.notEqual(await card({ ...start, enabled: false }, peerCtx).request(), "user-approval", "members cannot change it");
+});
+
+test("an admin changes the approval mode in chat after a card, and members only read it", async t => {
+  const { ctx, peerCtx, f, tool, card, setRole } = await setup(t);
+  const events = captureProductEvents(t);
+  const mode = async (context: unknown = ctx) => (await tool.execute({ action: "get_settings" }, context)).approvalMode;
+  const change = (approvalMode: string, context: unknown = ctx) => card({ action: "update_org", approvalMode, language: "en" }, context);
+  assert.equal(await mode(peerCtx), "standard");
+  assert.match(await change("manual", peerCtx).denial(), /Only a team admin/);
+  await assert.rejects(change("manual", peerCtx).unapproved);
+  assert.match(await change("standard").denial(), /differs from the current one/);
+
+  const manual = change("manual");
+  await assert.rejects(manual.unapproved, /requires approval/);
+  assert.match(await manual.approve(), /^Change settings for the whole team\?\nApproval mode · Standard → Manual\nWaka asks before every change.*\nTools set to Auto, Ask or Off individually stay as they are\.$/);
+  assert.equal(await mode(), "standard");
+  assert.equal((await manual.execute()).approvalMode, "manual");
+  assert.equal(await mode(peerCtx), "manual");
+  const { source, mode: sent } = ownProperties(await events.next());
+  assert.deepEqual([source, sent], ["agent", "manual"]);
+
+  const stale = change("autonomous");
+  await stale.approve();
+  await setApprovalMode({ organizationId: f.orgId, userId: f.userId, role: "admin" }, "strict");
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
+  const demoted = change("autonomous");
+  await demoted.approve();
+  await setRole("member");
+  await assert.rejects(async () => demoted.execute(), /Only a team admin/);
+  assert.equal(await mode(), "strict");
 });
 
 test("the cloud browser is switched in chat by an admin with a card, and only where the installation offers it", async t => {
@@ -330,7 +361,8 @@ test("invitations are listed in private only, and revoked or sent again by addre
     ["one@example.test", "member", "Member", false], ["two@example.test", "member", "Member", false],
   ]);
   assert.doesNotMatch(JSON.stringify(invitations), /http|boss-/, "no link or invitation ID");
-  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)), /only in a direct chat/);
+  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)),
+    /only in a direct chat.*app_redirect.*\/members\?org=/);
   await assert.rejects(tool.execute({ action: "list_invitations" }, peerCtx), /Only a team admin/);
   assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext("DADMIN"))).invitations.length, 4);
 
@@ -675,7 +707,7 @@ test("disconnect reviews the requester's own link", async t => {
   const { f, card } = await setup(t);
   const input = (app: string) => ({ action: "disconnect_chat_app", app, language: "en" });
   const room = f.makeContext("CROOM");
-  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat/);
+  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat.*app_redirect.*\/channels\?org=/);
   const memberId = f.memberId;
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: f.userId, boundAt: new Date(1000) });
   const stale = card(input("telegram"));

@@ -20,7 +20,7 @@ type NewItem = typeof item.$inferInsert;
 const mine = (actor: OrgActor) => and(eq(item.organizationId, actor.organizationId), eq(item.userId, actor.userId));
 
 /** These apps cannot link to one message, so the link opens the chat with Waka. */
-async function chatUrl(channel: ActivityChannel) {
+export async function chatUrl(channel: ActivityChannel) {
   if (channel === "whatsapp") {
     const number = readWhatsappSettings()?.displayNumber;
     return number ? `https://wa.me/${number}` : null;

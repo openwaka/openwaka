@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture } from "./fixture";
 import { randomUUID } from "node:crypto";
-import { SLACK_EXTERNAL_NOTICE } from "../../agent/lib/slack-refusal";
+import { SLACK_REFUSAL } from "../../agent/lib/slack-refusal";
 
 export default defineEval<typeof config>({
   description: "External humans have independent host-attributed sessions and only opted-in connectors.",
@@ -35,7 +35,7 @@ export default defineEval<typeof config>({
       f.check(f.accepted.length === posts && f.models.length === before, "no external unmentioned work");
       await f.sql('UPDATE slack_connection SET allow_external_channels=false WHERE id=$1', f.installation);
       await f.message("Check PK-74 again.", { channel, actor: "priya", thread: first.root });
-      f.check(f.models.length === before && f.ephemeral.at(-1)?.text === SLACK_EXTERNAL_NOTICE.paused.en &&
+      f.check(f.models.length === before && f.ephemeral.at(-1)?.text === SLACK_REFUSAL.outside.en &&
         f.calls.some(c => c.op === "chat.postEphemeral" && c.fields.user === f.users.priya), "private pause notice before dispatch");
     });
   },

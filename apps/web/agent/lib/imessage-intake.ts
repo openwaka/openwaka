@@ -12,6 +12,7 @@ import type { Lock } from "chat";
 
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
+import { resumeAppLink } from "../../lib/chat-connect-callback";
 import type { Locale } from "../../lib/locale";
 import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
 import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
@@ -125,6 +126,7 @@ export async function imessageIntake(input: {
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
+      await resumeAppLink("imessage", outcome.memberId);
       const [locale, connected] = await Promise.all([
         memberLocale(outcome),
         activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env: input.env }).catch(() => emptyConnectedSummary()),

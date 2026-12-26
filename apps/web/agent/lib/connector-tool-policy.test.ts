@@ -1226,10 +1226,38 @@ test("only the last six attributed chat turns count, including the owner's own a
   });
 });
 
+test("Eve reads the end of a conversation from before 1.24 without starting over", async () => {
+  // Our patch of Eve. Its own reader converts old lines, for which it reads the whole session again.
+  const eve = (path: string) => import(new URL("../../node_modules/eve/dist/src/execution/" + path, import.meta.url).href);
+  const [{ registerSessionLineStore }, { streamSessionEvents }] = await Promise.all([eve("hosts.js"), eve("session-event-stream.js")]);
+  const at = "2026-12-22T00:00:00.000Z", id = randomUUID(), starts: number[] = [];
+  const lines = [
+    { type: "session.started", data: {}, meta: { at } },
+    ...["0", "1"].flatMap(turnId => [
+      { type: "turn.started", data: { turnId }, meta: { at } },
+      { type: "message.received", data: { turnId, message: "Before" }, meta: { at } },
+    ]),
+    { at, facts: [{ type: "delivery.admitted", data: { deliveryId: "after" } }] },
+  ];
+  const remove = registerSessionLineStore(id, {
+    tail: async () => lines.length - 1,
+    readable: (_: string, start: number) => { starts.push(start); return new Blob([lines.slice(start).map(line => JSON.stringify(line) + "\n").join("")]).stream(); },
+  });
+  const read = async (startIndex: number) => {
+    const found: [number, string][] = [];
+    for await (const event of streamSessionEvents(id, { startIndex, follow: false })) found.push([event.meta.position.line, event.type]);
+    return found;
+  };
+  try {
+    assert.deepEqual([await read(-3), starts], [[[5, "delivery.admitted"]], [3]]);
+    assert.equal((await read(0))[0][1], "session.started");
+  } finally { remove(); }
+});
+
 test("a long conversation is read from its end, as far back as the person's own turns or the goal need", async t => {
   const { f, ctx, action } = await setup(t);
   await chooseMode(f, "autonomous");
-  const { say, fact, states, reads, old, logs } = scriptedDecisions(t, f.userId);
+  const { say, fact, states, reads, old } = scriptedDecisions(t, f.userId);
   const goal = (await goalWake(f, false)).current;
   let turns = 0;
   const talk = (count: number, words: number, speaker = f.userId) => {
@@ -1261,12 +1289,11 @@ test("a long conversation is read from its end, as far back as the person's own 
     talk(40, 40, randomUUID());
     const last = talk(1, 0);
     assert.deepEqual(await seen(), [[...long.slice(-5), ...last], [-500, -2000, -8000]]);
-    // What came before Eve 1.24 cannot be read in time. The turns after it still decide, but a goal needs all of its own.
-    old.lines = 1300;
-    assert.deepEqual(await seen(), [last, [-500, -2000, -8000]]);
-    const session = { ...ctx.session, turn: { id: randomUUID(), sequence: 0 }, auth: { current: goal, initiator: goal } };
-    await approvalCard(action, message, { ...ctx, session }).request();
-    assert.deepEqual([states.length, logs.at(-1)!.failed], [0, "TimeoutError"]);
+    // It stops once going further back finds nothing earlier: 45 turns here are from after Eve 1.24.
+    old.lines = 2100;
+    const recent = await seen(goal);
+    assert.deepEqual(recent, [[...long.slice(-4), ...last], [-500, -2000, -8000, -32000]]);
+    assert.deepEqual(await seen(), recent);
   });
 });
 

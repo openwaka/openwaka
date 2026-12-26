@@ -25,6 +25,7 @@ import { continueRun } from "../lib/continued-run";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
 import { failScheduledRun, finishScheduledRun, type RunLink } from "../lib/scheduled-result";
+import { noticePausedHandler } from "../lib/event-dispatch";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun, type MemberAuth } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
@@ -542,6 +543,7 @@ const bridge = chatSdkChannel({
           if (result) captureProductEvent("waka_event_run_finished", {
             orgId: result.organizationId, key: eventRunId, source: "agent",
           }, { status, handler_type: result.handlerType });
+          if (result?.paused) await noticePausedHandler({ ...result, id: eventRunId });
           return;
         }
         await settleWebScheduledRun(auth, error, text, ({ id, threadId, heading, text, link }) =>

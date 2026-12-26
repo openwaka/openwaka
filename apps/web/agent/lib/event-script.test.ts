@@ -280,7 +280,10 @@ for (const [name, scriptSource, timeoutMs, message] of [
     assert.deepEqual([item.status, item.consecutiveFailures, item.lastRun], ["paused", 3, { status: "failed", output: null }]);
     assert.match(item.lastError!, message);
     assert.equal((await enqueueEvent(actor.organizationId, created.sourceId, 10)).runs.length, 0);
-    assert.equal((await chat()).length, 0);
+    const [notice, ...more] = await chat();
+    assert.match(notice.text, /three times in a row, so I paused it/);
+    assert.doesNotMatch(notice.text, message);
+    assert.equal(more.length, 0);
   });
 }
 

@@ -31,7 +31,8 @@ import { memoryGrant } from "./memory-scope";
 import personalContext from "../instructions/personal-context";
 import connectors from "../tools/connectors";
 import triggers from "../tools/event_triggers";
-import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
+import { dispatchEvents, noticePausedHandler, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
+import type { runEventScript } from "./event-script";
 import { dispatchDueReminders } from "./scheduled-run";
 import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
 import { teamsDestination } from "./teams-scheduled";
@@ -437,9 +438,24 @@ test("a reply that was delivered completes its run even when the turn is cancell
   }
 });
 
+/** Let the web channel see the end of the turn that an event started. */
+async function webTurn(auth: Principal, outcome: "completed" | "failed") {
+  const web = (await import("../channels/web")).default;
+  const id = randomUUID(), turnId = String(auth.attributes.scheduledTurnId);
+  const session = { id, sessionId: id, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
+  const container = new ContextContainer();
+  container.set(SessionKey, session);
+  const view = emptySessionView();
+  const settled = { type: "turn.settled", data: { turnId, outcome, ...(outcome === "failed" && { error: { code: "model_unavailable", message: "Unavailable" } }) } };
+  for (const fact of [
+    { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "delivery" } } },
+    ...(outcome === "completed" ? [{ type: "content.completed", data: { partId: randomUUID(), kind: "text", phase: "reply", value: "One new order." } }] : []), settled,
+  ]) foldLine(view, { facts: [{ ...fact, scope: { turnId } }] }, view.position, { retention: "operational" });
+  await contextStorage.run(container, () => Reflect.get(web, "adapter")["turn.settled"](settled, { waitUntil: () => {}, state: {}, session, view }));
+}
+
 test("an agent's result for an event arrives in web chat as an automation, never as a scheduled task", async t => {
   const w = await workspace(t);
-  const web = (await import("../channels/web")).default;
   const sent: Sent[] = [];
   const to = ((channel: unknown, target: Sent["target"]) => ({
     async send(_: string, { auth }: { auth: Principal }) { sent.push({ channel, target, auth }); },
@@ -450,18 +466,8 @@ test("an agent's result for an event arrives in web chat as an automation, never
   ] as const).entries()) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, w.userId));
     await dispatchEvents(to, (await enqueueEvent(w.orgId, sourceId, 2)).runs, "{}");
-    const { auth } = sent[index], turnId = String(auth.attributes.scheduledTurnId);
-    const id = randomUUID();
-    const session = { id, sessionId: id, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
-    const container = new ContextContainer();
-    container.set(SessionKey, session);
-    const view = emptySessionView();
-    const settled = { type: "turn.settled", data: { turnId, outcome: "completed" } };
-    for (const fact of [
-      { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "delivery" } } },
-      { type: "content.completed", data: { partId: randomUUID(), kind: "text", phase: "reply", value: "One new order." } }, settled,
-    ]) foldLine(view, { facts: [{ ...fact, scope: { turnId } }] }, view.position, { retention: "operational" });
-    await contextStorage.run(container, () => Reflect.get(web, "adapter")["turn.settled"](settled, { waitUntil: () => {}, state: {}, session, view }));
+    const { auth } = sent[index];
+    await webTurn(auth, "completed");
     const rows = await db.execute<{ value: string }>(sql`SELECT value::text FROM chat_state_lists WHERE list_key LIKE ${"%" + webThreadId(w.memberId)} ORDER BY seq`, "objects");
     assert.equal(rows.length, index + 1);
     assert.deepEqual(scheduledReply((JSON.parse(rows[index].value) as { text: string }).text), { heading, body: "One new order." });
@@ -1155,7 +1161,10 @@ test("API requires the creator’s Slack membership, and runs recheck membership
   w.room.archived = false;
   await db.update(tables.slackConnection).set({ id: randomUUID() }).where(eq(tables.slackConnection.organizationId, w.orgId));
   assert.match(await run(), /reinstalled/);
-  assert.equal(calls.filter(([op]) => op === "post").length, 1);
+  const notices = calls.filter(([op]) => op === "post").map(call => String(call[2]));
+  assert.equal(notices.length, 2);
+  assert.match(notices[0], /couldn’t deliver/);
+  assert.match(notices[1], /three times in a row, so I paused it/);
   await changeEventHandler(w.actor, handlerId, { status: "active" });
   await db.delete(tables.member).where(eq(tables.member.id, w.memberId));
   assert.match(await run(), /team member/);
@@ -1286,6 +1295,68 @@ test("a notice about a page watch also reaches the private chat it reports to", 
   }
   await (await (await import("../channels/imessage")).configuredImessage())?.state.disconnect();
   await (await (await import("../channels/whatsapp")).configuredWhatsapp())?.state.disconnect();
+});
+
+test("the third failure in a row pauses an automation and tells its creator once, whatever ends the run", async t => {
+  const w = await linkedApps(t);
+  const destination = await eventDestination(w.actor, { deliveryPlatform: "telegram" });
+  const notices = async () => (await db.execute<{ value: string }>(sql`SELECT value::text FROM chat_state_lists WHERE list_key LIKE ${"%" + webThreadId(w.memberId)} ORDER BY seq`, "objects"))
+    .map(({ value }) => (JSON.parse(value) as { text: string }).text).filter(text => text.includes("three times in a row"));
+  const sent: Sent[] = [];
+  const to = ((channel: unknown, target: Sent["target"]) => ({
+    async send(_: string, { auth }: { auth: Principal }) { sent.push({ channel, target, auth }); },
+  })) as unknown as RouteHandlerArgs["to"];
+  const admit = async (sourceId: string) => (await enqueueEvent(w.orgId, sourceId, 2)).runs;
+
+  // A script that keeps failing, with one run that was already waiting when the third failure paused it.
+  const script = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Orders", handlerType: "script", scriptSource: "raise ValueError()", deliveryChannel: "chat", destination });
+  const runScript: typeof runEventScript = async () => ({ ok: false, timedOut: false, unavailable: false, exitCode: 1, output: null, error: "secret order 7" });
+  const waiting = await admit(script.sourceId);
+  const fail = async (runs: readonly { id: string }[]) => dispatchEvents(to, runs, "{}", { runScript });
+  await fail(await admit(script.sourceId));
+  await fail(await admit(script.sourceId));
+  assert.deepEqual([await notices(), w.sent], [[], []]);
+  const [late] = await admit(script.sourceId);
+  await db.update(tables.eventHandlerRun).set({ status: "running" }).where(eq(tables.eventHandlerRun.id, late.id));
+  await fail(waiting);
+  await finishEventRun(late.id, "failed", "Failed");
+  assert.equal((await notices()).length, 1);
+  assert.match((await notices())[0], /“Orders” failed three times in a row, so I paused it/);
+  assert.equal(w.sent.length, 1);
+  assert.match(w.sent[0], /“Orders” failed three times in a row/);
+  assert.doesNotMatch(w.sent[0], /secret order/);
+
+  // After it is resumed, three more failures are news again.
+  await changeEventHandler(w.actor, script.handlerId, { status: "active" });
+  for (let i = 0; i < 3; i++) await fail(await admit(script.sourceId));
+  assert.equal((await notices()).length, 2);
+
+  // An agent whose turn fails in web chat.
+  const agent = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Leads" });
+  for (let i = 0; i < 3; i++) {
+    await dispatchEvents(to, await admit(agent.sourceId), "{}");
+    assert.equal((await notices()).length, 2);
+    await webTurn(sent.pop()!.auth, "failed");
+  }
+  assert.equal((await notices()).length, 3);
+  assert.match((await notices())[2], /“Leads”/);
+
+  // Runs that nobody ended. The sweep reports each paused automation once.
+  const lost = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Invoices" });
+  for (let i = 0; i < 4; i++) await admit(lost.sourceId);
+  await db.update(tables.eventHandlerRun).set({ createdAt: new Date(0) }).where(eq(tables.eventHandlerRun.sourceId, lost.sourceId));
+  const paused = await expireEventRuns();
+  assert.deepEqual(paused.map(run => run.handlerId), [lost.handlerId]);
+  await noticePausedHandler(paused[0]);
+  assert.match((await notices())[3], /“Invoices”/);
+
+  // The creator paused this one, so a run that fails afterwards is no news.
+  const own = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Own" });
+  const runs = [await admit(own.sourceId), await admit(own.sourceId), await admit(own.sourceId)].flat();
+  await finishEventRun(runs[0].id, "failed", "Failed");
+  await finishEventRun(runs[1].id, "failed", "Failed");
+  await changeEventHandler(w.actor, own.handlerId, { status: "paused" });
+  assert.equal((await finishEventRun(runs[2].id, "failed", "Failed"))?.paused, false);
 });
 
 test("a chat gets every webhook, even with the same body, unless the sender repeats an event ID", async t => {

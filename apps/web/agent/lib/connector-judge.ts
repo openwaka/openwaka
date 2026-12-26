@@ -1,7 +1,6 @@
 import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount } from "@waka/db";
 import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
-import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 
 import { readApprovalMode } from "../../lib/api/team-settings";
@@ -11,16 +10,13 @@ import { BULK_RECIPIENTS, defaultConnectorToolPolicy, needsHumanReview, protecte
 import { connectorReach, recipients, type SlackLookup } from "./connector-reach";
 import { actionKind, reasonCopy, reviewableConnectorInput, type ReviewReason } from "./connector-approval-copy";
 import { connectorFingerprint } from "./connector-batch";
-import { ASKED_MIN, PERMANENT_MAX, DESTRUCTIVE_MAX, OUTWARD_MAX, OUTWARD_SURE, connectorDecisionState, connectorQuestions, type DecisionCall, type DecisionMessage } from "./connector-decision";
-import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "./goal-auth";
-import { messageText, nameWaka } from "./message-text";
-import { typedCommand } from "./skill-command";
+import { ASKED_MIN, PERMANENT_MAX, DESTRUCTIVE_MAX, OUTWARD_MAX, OUTWARD_SURE, connectorDecisionState, connectorQuestions, type DecisionCall } from "./connector-decision";
+import { isGoalWake } from "./goal-auth";
+import { heardInStep, heardState, wordsOf } from "./heard";
 import { commentRun, memberScope, record } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const MODEL = "typesafe-ai/jev";
-/** How many of the person's own last turns the model sees in an ordinary chat. */
-const TURNS = 6;
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
 type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
@@ -30,69 +26,7 @@ type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | n
 // Keep only this turn's digests and verdicts in Eve's checkpoint, including a failed lookup.
 const decisions = defineState("waka.connector.decisions", () => ({ turn: "", calls: {} as Record<string, Verdict> }));
 
-/** The live view discards prior turns. Read only attributed deliveries, answers and final text replies
- * from Eve's recorded conversation. A schedule's own delivery is the wake instruction, never the owner.
- *
- * Reading a long conversation in full takes longer than a decision may. Start at its last lines and go further back only while
- * the person's own last turns, or the goal's start, are missing. Such a read skips lines from before Eve 1.24, which do not say
- * who wrote them, so it can find nothing more although the conversation is longer. */
-async function transcript(ctx: DecisionContext, userId: string, since?: Date, lines = 500, reached?: number): Promise<DecisionMessage[]> {
-  const people = new Set<string>(), checks = new Set<string>(), responses = new Set<string>();
-  const turns = new Map<string, DecisionMessage[]>(), replies = new Map<string, string>();
-  let firstLine: number | undefined, firstTime = 0;
-  for await (const event of sessions.attach(ctx.session.id).stream({ startIndex: -lines, follow: false, signal: ctx.abortSignal })) {
-    firstLine ??= event.meta.position.line;
-    // Streamed text has no time of its own. Eve gives it the time of the line before, or 1970 when the read starts there.
-    firstTime ||= Date.parse(event.meta.at);
-    if (since && !(Date.parse(event.meta.at) > since.getTime())) continue;
-    if (event.type === "delivery.admitted") {
-      const { principal, source, deliveryId, reply } = event.data;
-      if (principal?.type !== "user" || principal.id !== userId || !source || !("channel" in source) || source.hook || reply) continue;
-      if (principal.issuer?.startsWith("goal:")) checks.add(deliveryId);
-      else if (!source.scheduleId && !principal.issuer?.startsWith("scheduled:")) people.add(deliveryId);
-    } else if (event.type === "turn.started") {
-      const { turnId, follows, cause } = event.data;
-      if (follows === null) turns.clear();
-      if (since && "deliveryId" in cause && checks.has(cause.deliveryId)) turns.set(turnId, []);
-    } else if (event.type === "delivery.consumed") {
-      const { deliveryId, turnId, parts } = event.data;
-      if (!people.has(deliveryId)) continue;
-      const first = parts[0];
-      if (first?.kind !== "text" || first.text.startsWith("[Files attached in web chat]")) continue;
-      // A Slack delivery may include older messages from other speakers before the current content.
-      const text = nameWaka(typedCommand(messageText([first])), [first]);
-      if (!text || text.includes("<slack_message") || text.includes("They did not write this message and will not see it")) continue;
-      turns.set(turnId, [...turns.get(turnId) ?? [], { from: "owner", text }]);
-    } else if (event.type === "response.submitted" && people.has(event.data.deliveryId)) {
-      responses.add(event.data.responseId);
-    } else if (event.type === "interaction.settled") {
-      const { response, cause } = event.data;
-      const turnId = event.scope?.turnId;
-      if (!turnId || !cause || !("responseId" in cause) || !responses.has(cause.responseId) || typeof response?.text !== "string") continue;
-      // The web channel can withdraw a question on the owner's behalf when a new message arrives.
-      const text = response.text.split("[Files attached in web chat]")[0].trim();
-      if (!text || text === MESSAGE_FIRST || text === COLLEAGUE_FIRST) continue;
-      turns.set(turnId, [...turns.get(turnId) ?? [], { from: "owner", text: typedCommand(text) }]);
-    } else if (event.type === "content.completed") {
-      const { kind, phase, partId, value } = event.data;
-      if (kind === "text" && phase === "reply" && typeof value === "string") replies.set(partId, value);
-    } else if (event.type === "turn.settled") {
-      const messages = turns.get(event.data.turnId);
-      for (const id of event.data.reply ?? []) {
-        const text = replies.get(id);
-        if (text) messages?.push({ from: "waka", text });
-      }
-      replies.clear();
-    }
-  }
-  ctx.abortSignal.throwIfAborted();
-  // One turn more than needed, because a message can arrive before the turn that takes it up.
-  const complete = since ? firstTime > 0 && firstTime <= since.getTime() : turns.size > TURNS;
-  if (firstLine && firstLine !== reached && !complete) return transcript(ctx, userId, since, lines * 4, firstLine);
-  return [...turns.values()].slice(since ? 0 : -TURNS).flat();
-}
-
-async function stateFor(ctx: DecisionContext, call: DecisionCall) {
+async function stateFor(ctx: DecisionContext, call: DecisionCall, inStep: boolean) {
   const { session } = ctx;
   const current = session.auth.current, scope = memberScope(session.auth);
   if (!current || !scope?.userId || !scope.memberId || session.parent || current.attributes.webIntroduction) return null;
@@ -103,15 +37,17 @@ async function stateFor(ctx: DecisionContext, call: DecisionCall) {
     ? await approvedGoal({ organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId }, web ? "web" : "slack", thread,
       typeof goalId === "string" ? goalId : undefined) : undefined;
   if (goal === null || (goalId && !goal)) return null;
-  return connectorDecisionState(call, await transcript(ctx, scope.userId, goal?.createdAt), goal);
+  const heard = inStep ? await heardInStep(session.id, ctx.abortSignal) : heardState.get();
+  const messages = wordsOf(heard, scope.userId, goal?.createdAt);
+  return messages && connectorDecisionState(call, messages, goal);
 }
 
-async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, key?: string): Promise<Verdict> {
+async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<string, unknown>, rawId: string, target: Target, key?: string, inStep = false): Promise<Verdict> {
   const start = performance.now(), goal = isGoalWake(ctx.session.auth.current);
   const own = "reaches" in target ? target : undefined;
   const ordinary = "account" in target && defaultConnectorToolPolicy(catalog, rawId, call.input) === "auto";
   let verdict: Verdict = ordinary ? "fallback_auto" : "fallback_ask";
-  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null, readMs: number | null = null, failed: string | null = null;
+  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null, failed: string | null = null;
   try {
     if (!ordinary && !own && needsHumanReview(catalog, rawId, call.input)) {
       reach = "unknown";
@@ -137,8 +73,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
       }
     }
     if (!ctx.session.turn) return verdict;
-    const reading = performance.now();
-    const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }).finally(() => { readMs = Math.round(performance.now() - reading); });
+    const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }, inStep);
     if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
     if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
     // Eve's own decide leaves out the cost, which the team pays. It would also keep a private conversation out of the gateway's transcripts.
@@ -167,7 +102,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints || call.service === "custom_api" ? "custom" : call.action,
       asked, permanent, outward, reach, decidedBy: outward === null ? "code" : "model",
       outcome: typeof verdict === "object" ? "ask" : verdict, reason: typeof verdict === "object" ? verdict.reason : null,
-      ms: Math.round(performance.now() - start), readMs, failed, source: goal ? "goal" : "chat" }));
+      ms: Math.round(performance.now() - start), failed, source: goal ? "goal" : "chat" }));
   }
 }
 
@@ -177,7 +112,7 @@ export async function autonomousDecision(ctx: DecisionContext, call: DecisionCal
   const key = connectorFingerprint([ctx.callId, ctx.session.auth.current?.principalId, rawId, call],
     "account" in target ? target.account : "server" in target ? target.server : "waka");
   // A workflow step cannot use Eve's state. It decides once, right before it runs the call.
-  if (inStep) return review(ctx, call, catalog, rawId, target, key);
+  if (inStep) return review(ctx, call, catalog, rawId, target, key, inStep);
   const saved = decisions.get();
   if (saved.turn === turn && saved.calls[key]) return saved.calls[key];
   const verdict = await review(ctx, call, catalog, rawId, target, key);

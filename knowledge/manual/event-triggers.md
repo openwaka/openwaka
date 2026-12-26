@@ -53,7 +53,7 @@ Slack listeners can cover one channel or all eligible channels you can read. A T
 
 A script runs up to 10 minutes per event (or less on some installations) in an isolated space, without your files, accounts or memory. Live runs can reach the internet; previews cannot. Never put passwords in one. Scripts allow up to 16,000 characters and send up to 8,000 per event.
 
-Waka pauses an automation after three consecutive failures. Timeouts count, temporary outages do not. Fix the error before resuming.
+Waka pauses an automation after three consecutive failures and tells its creator. Timeouts count, brief outages do not. Fix the error, then resume.
 
 ## Common misconceptions
 

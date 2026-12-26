@@ -9,78 +9,104 @@ import { formatCredits } from "../../lib/credits";
 import { isLocale, type Locale } from "../../lib/locale";
 import { teamAdminRecipients } from "../../lib/notification-emails";
 import { consoleUrl } from "../../lib/org-link";
+import { stoppedTurn, waitHours } from "../../lib/stopped-requests";
 import { adminNames, namesOf } from "./runtime-capabilities";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 
 const outOfCredits = {
   en: {
-    admin: (url: string) => `Your team is out of credits. Go to [Billing](${url}).`,
-    member: "Your team is out of credits. Ask an admin to top up.",
-    plain: "Your team is out of credits.",
+    admin: (url: string, own?: string) => `Your team is out of credits. Go to [Billing](${url}).${own ? " " + own : ""}`,
+    member: (own?: string) => `Your team is out of credits. Ask an admin to top up.${own ? " " + own : ""}`,
+    plain: () => "Your team is out of credits.",
   },
   zh: {
-    admin: (url: string) => `你的团队积分已用完。请前往[账单](${url})。`,
-    member: "你的团队积分已用完。请联系管理员充值。",
-    plain: "你的团队积分已用完。",
+    admin: (url: string, own = "") => `你的团队积分已用完。请前往[账单](${url})。${own}`,
+    member: (own = "") => `你的团队积分已用完。请联系管理员充值。${own}`,
+    plain: () => "你的团队积分已用完。",
   },
   "pt-BR": {
-    admin: (url: string) => `Sua equipe está sem créditos. Acesse [Faturamento](${url}).`,
-    member: "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
-    plain: "Sua equipe está sem créditos.",
+    admin: (url: string, own?: string) => `Sua equipe está sem créditos. Acesse [Faturamento](${url}).${own ? " " + own : ""}`,
+    member: (own?: string) => `Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.${own ? " " + own : ""}`,
+    plain: () => "Sua equipe está sem créditos.",
   },
   de: {
-    admin: (url: string) => `Das Team hat kein Guthaben mehr. Öffnen Sie die [Abrechnung](${url}).`,
-    member: "Das Team hat kein Guthaben mehr. Bitten Sie einen Admin, Guthaben aufzuladen.",
-    plain: "Das Team hat kein Guthaben mehr.",
+    admin: (url: string, own?: string) => `Das Team hat kein Guthaben mehr. Öffnen Sie die [Abrechnung](${url}).${own ? " " + own : ""}`,
+    member: (own?: string) => `Das Team hat kein Guthaben mehr. Bitten Sie einen Admin, Guthaben aufzuladen.${own ? " " + own : ""}`,
+    plain: () => "Das Team hat kein Guthaben mehr.",
   },
 };
 
-/** Credits ran out after the turn had already called the model, so the request is unfinished. */
+/** Credits ran out after the turn had already called the model, so the request is unfinished. `own` is what Waka does by itself after a top-up. */
 const outOfCreditsUnfinished = {
   en: {
-    admin: (url: string) => `Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](${url}), then ask me to continue.`,
-    member: "Your team ran out of credits, so I stopped before finishing. Ask an admin to top up, then ask me to continue.",
-    plain: "Your team ran out of credits, so I stopped before finishing. Once it has credits, ask me to continue.",
+    admin: (url: string, own?: string) => `Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](${url})${own ? `. ${own}` : ", then ask me to continue."}`,
+    member: (own?: string) => `Your team ran out of credits, so I stopped before finishing. Ask an admin to top up${own ? `. ${own}` : ", then ask me to continue."}`,
+    plain: (own?: string) => `Your team ran out of credits, so I stopped before finishing.${own ? "" : " Once it has credits, ask me to continue."}`,
   },
   zh: {
-    admin: (url: string) => `团队积分已用完，这个请求还没做完就停止了。请前往[账单](${url})充值，然后让我继续。`,
-    member: "团队积分已用完，这个请求还没做完就停止了。请联系管理员充值，然后让我继续。",
-    plain: "团队积分已用完，这个请求还没做完就停止了。有积分后，让我继续即可。",
+    admin: (url: string, own?: string) => `团队积分已用完，这个请求还没做完就停止了。请前往[账单](${url})充值${own ? `。${own}` : "，然后让我继续。"}`,
+    member: (own?: string) => `团队积分已用完，这个请求还没做完就停止了。请联系管理员充值${own ? `。${own}` : "，然后让我继续。"}`,
+    plain: (own?: string) => `团队积分已用完，这个请求还没做完就停止了。${own ? "" : "有积分后，让我继续即可。"}`,
   },
   "pt-BR": {
-    admin: (url: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. Adicione créditos em [Faturamento](${url}) e depois peça para eu continuar.`,
-    member: "Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador para adicionar créditos e depois peça para eu continuar.",
-    plain: "Os créditos da sua equipe acabaram e eu parei antes de terminar. Quando houver créditos, peça para eu continuar.",
+    admin: (url: string, own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. Adicione créditos em [Faturamento](${url})${own ? `. ${own}` : " e depois peça para eu continuar."}`,
+    member: (own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador para adicionar créditos${own ? `. ${own}` : " e depois peça para eu continuar."}`,
+    plain: (own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar.${own ? "" : " Quando houver créditos, peça para eu continuar."}`,
   },
   de: {
-    admin: (url: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Laden Sie in der [Abrechnung](${url}) Guthaben auf und bitten Sie mich dann, weiterzumachen.`,
-    member: "Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Bitten Sie einen Admin, Guthaben aufzuladen, und bitten Sie mich dann, weiterzumachen.",
-    plain: "Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Sobald wieder Guthaben da ist, bitten Sie mich, weiterzumachen.",
+    admin: (url: string, own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Laden Sie in der [Abrechnung](${url}) Guthaben auf${own ? `. ${own}` : " und bitten Sie mich dann, weiterzumachen."}`,
+    member: (own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. Bitten Sie einen Admin, Guthaben aufzuladen${own ? `. ${own}` : ", und bitten Sie mich dann, weiterzumachen."}`,
+    plain: (own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten.${own ? "" : " Sobald wieder Guthaben da ist, bitten Sie mich, weiterzumachen."}`,
   },
+};
+
+/** The end of the notice when Waka saved the request and goes on by itself. `stopped`: it had started. */
+const continuesAlone = {
+  en: {
+    stopped: (hours: number) => `I will continue on my own if credits arrive within ${hours} hours. If you no longer need it, send \`!stop\`.`,
+    empty: (hours: number) => `I will start on my own if credits arrive within ${hours} hours. If you no longer need it, send \`!stop\`.`,
+  },
+  zh: {
+    stopped: (hours: number) => `${hours} 小时内积分到账，我会自动继续。不需要了就发送 \`!stop\`。`,
+    empty: (hours: number) => `${hours} 小时内积分到账，我会自动开始。不需要了就发送 \`!stop\`。`,
+  },
+  "pt-BR": {
+    stopped: (hours: number) => `Se os créditos chegarem em até ${hours} horas, vou continuar automaticamente. Se não precisar mais, envie \`!stop\`.`,
+    empty: (hours: number) => `Se os créditos chegarem em até ${hours} horas, vou começar automaticamente. Se não precisar mais, envie \`!stop\`.`,
+  },
+  de: {
+    stopped: (hours: number) => `Wenn innerhalb von ${hours} Stunden Guthaben eingeht, mache ich von selbst weiter. Falls Sie es nicht mehr brauchen, senden Sie \`!stop\`.`,
+    empty: (hours: number) => `Wenn innerhalb von ${hours} Stunden Guthaben eingeht, fange ich von selbst an. Falls Sie es nicht mehr brauchen, senden Sie \`!stop\`.`,
+  },
+};
+
+/** Answers a `!stop` that called off a request which waited for credits. */
+export const notContinuing: Record<Locale, string> = {
+  en: "OK, I won't continue.", zh: "好的，我不继续了。", "pt-BR": "Certo, não vou continuar.", de: "In Ordnung, ich mache nicht weiter.",
 };
 
 /** The same two notices for a member, around the sentence that names the admins. */
 const askAdmins = {
   en: {
     ask: (names: string) => `Ask an admin${names && ` (${names})`} to add credits.`, told: (names: string) => `I’ve told the admins (${names}).`,
-    empty: (admins: string) => `Your team is out of credits. ${admins} After a top-up, ask me to continue.`,
-    stopped: (admins: string) => `Your team ran out of credits, so I stopped before finishing. ${admins} After a top-up, ask me to continue.`,
+    empty: (admins: string, own?: string) => `Your team is out of credits. ${admins} ${own ?? "After a top-up, ask me to continue."}`,
+    stopped: (admins: string, own?: string) => `Your team ran out of credits, so I stopped before finishing. ${admins} ${own ?? "After a top-up, ask me to continue."}`,
   },
   zh: {
     ask: (names: string) => `请联系管理员${names && `（${names}）`}充值。`, told: (names: string) => `已通知管理员（${names}）。`,
-    empty: (admins: string) => `你的团队积分已用完。${admins}充值后回来说一声「继续」。`,
-    stopped: (admins: string) => `团队积分已用完，这个请求还没做完就停止了。${admins}充值后回来说一声「继续」。`,
+    empty: (admins: string, own?: string) => `你的团队积分已用完。${admins}${own ?? "充值后回来说一声「继续」。"}`,
+    stopped: (admins: string, own?: string) => `团队积分已用完，这个请求还没做完就停止了。${admins}${own ?? "充值后回来说一声「继续」。"}`,
   },
   "pt-BR": {
     ask: (names: string) => `Peça a um administrador${names && ` (${names})`} para adicionar créditos.`, told: (names: string) => `Já avisei os administradores (${names}).`,
-    empty: (admins: string) => `Sua equipe está sem créditos. ${admins} Depois da recarga, peça para eu continuar.`,
-    stopped: (admins: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. ${admins} Depois da recarga, peça para eu continuar.`,
+    empty: (admins: string, own?: string) => `Sua equipe está sem créditos. ${admins} ${own ?? "Depois da recarga, peça para eu continuar."}`,
+    stopped: (admins: string, own?: string) => `Os créditos da sua equipe acabaram e eu parei antes de terminar. ${admins} ${own ?? "Depois da recarga, peça para eu continuar."}`,
   },
   de: {
     ask: (names: string) => `Bitten Sie einen Admin${names && ` (${names})`}, Guthaben aufzuladen.`, told: (names: string) => `Die Admins (${names}) sind informiert.`,
-    empty: (admins: string) => `Das Team hat kein Guthaben mehr. ${admins} Bitten Sie mich nach dem Aufladen, weiterzumachen.`,
-    stopped: (admins: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. ${admins} Bitten Sie mich nach dem Aufladen, weiterzumachen.`,
+    empty: (admins: string, own?: string) => `Das Team hat kein Guthaben mehr. ${admins} ${own ?? "Bitten Sie mich nach dem Aufladen, weiterzumachen."}`,
+    stopped: (admins: string, own?: string) => `Das Guthaben des Teams ist aufgebraucht, deshalb habe ich vor dem Abschluss angehalten. ${admins} ${own ?? "Bitten Sie mich nach dem Aufladen, weiterzumachen."}`,
   },
 };
 
@@ -102,23 +128,23 @@ export async function adminsForCredits(orgId: string, locale: Locale, named = tr
 const lowBalanceBusy = {
   en: {
     admin: (url: string) => `Your team's credit balance is low and another request is already running. Retry once it finishes or add credits in [Billing](${url}).`,
-    member: "Your team's credit balance is low and another request is already running. Retry once it finishes or ask an admin to add credits.",
-    plain: "Your team's credit balance is low and another request is already running. Retry once it finishes.",
+    member: () => "Your team's credit balance is low and another request is already running. Retry once it finishes or ask an admin to add credits.",
+    plain: () => "Your team's credit balance is low and another request is already running. Retry once it finishes.",
   },
   zh: {
     admin: (url: string) => `你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或前往[账单](${url})充值。`,
-    member: "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或联系管理员充值。",
-    plain: "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试。",
+    member: () => "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试，或联系管理员充值。",
+    plain: () => "你的团队余额较低且已有其他请求正在运行。请等待当前请求完成后重试。",
   },
   "pt-BR": {
     admin: (url: string) => `O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou adicione créditos em [Faturamento](${url}).`,
-    member: "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou peça a um administrador para adicionar créditos.",
-    plain: "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar.",
+    member: () => "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar ou peça a um administrador para adicionar créditos.",
+    plain: () => "O saldo de créditos da sua equipe está baixo e outro pedido já está em andamento. Tente novamente quando terminar.",
   },
   de: {
     admin: (url: string) => `Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
-    member: "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
-    plain: "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut.",
+    member: () => "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
+    plain: () => "Das Guthaben des Teams ist niedrig und eine andere Anfrage läuft bereits. Versuchen Sie es nach deren Abschluss erneut.",
   },
 };
 
@@ -126,23 +152,23 @@ const lowBalanceBusy = {
 const creditsHeld = {
   en: {
     admin: (url: string) => `Your team's remaining credits are held by tasks still in progress. Retry once they finish or add credits in [Billing](${url}).`,
-    member: "Your team's remaining credits are held by tasks still in progress. Retry once they finish or ask an admin to add credits.",
-    plain: "Your team's remaining credits are held by tasks still in progress. Retry once they finish.",
+    member: () => "Your team's remaining credits are held by tasks still in progress. Retry once they finish or ask an admin to add credits.",
+    plain: () => "Your team's remaining credits are held by tasks still in progress. Retry once they finish.",
   },
   zh: {
     admin: (url: string) => `你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或前往[账单](${url})充值。`,
-    member: "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或联系管理员充值。",
-    plain: "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试。",
+    member: () => "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或联系管理员充值。",
+    plain: () => "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试。",
   },
   "pt-BR": {
     admin: (url: string) => `Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou adicione créditos em [Faturamento](${url}).`,
-    member: "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou peça a um administrador para adicionar créditos.",
-    plain: "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem.",
+    member: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou peça a um administrador para adicionar créditos.",
+    plain: () => "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem.",
   },
   de: {
     admin: (url: string) => `Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
-    member: "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
-    plain: "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut.",
+    member: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
+    plain: () => "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut.",
   },
 };
 
@@ -190,8 +216,11 @@ function noticeMember(scope: ChatMember & { memberId: string; userId: string }):
 }
 
 /** A person's Stop ends the call without a result. A cancelled result means that a hook stopped the browser agent. */
-const browserStopped = (view: SessionView, turnId: string) =>
+export const browserStopped = (view: SessionView, turnId: string) =>
   calls(view, { turnId }).some(({ name, output }) => name === "use_browser" && record(output)?.status === "cancelled");
+
+/** Whether the turn ended with a whole reply. */
+export const repliedInFull = (view: SessionView, turnId: string) => parts(view, { turnId }).some((part) => part.phase === "reply" && !part.interrupted);
 
 type CreditNotice = {
   /** The team had no credits left before the turn called the model. */
@@ -220,13 +249,15 @@ export async function readCreditNotice(
   const { view, webMember, sessionId } = options;
   if (data.outcome !== "cancelled" || !billingEnabled() || !scope?.memberId || !scope.userId) return null;
   // The last model call can spend the final credits on a complete answer, which needs no notice.
-  if (view && parts(view, { turnId: data.turnId }).some((part) => part.phase === "reply" && !part.interrupted)) return null;
+  if (view && repliedInFull(view, data.turnId)) return null;
   const started = options.started ?? Boolean(view && runs(view, { turnId: data.turnId }).length);
+  // A request that Waka saved continues by itself. The notice says so also when credits arrived in the meantime.
+  const stop = sessionId ? await stoppedTurn(sessionId, scope.userId, data.turnId).catch(() => null) : null;
   const credits = await readAvailableCredits(scope.orgId);
   // What is left to spend after the holds of jobs that have not settled.
   const balance = credits.available;
   let kind: "exhausted" | "held" | "low_balance_busy" | null = null;
-  if (credits.balance <= BigInt(0)) {
+  if (stop || credits.balance <= BigInt(0)) {
     kind = "exhausted";
   } else if (balance <= BigInt(0)) {
     kind = "held";
@@ -242,15 +273,18 @@ export async function readCreditNotice(
   const member = webMember ?? await noticeMember({ ...scope, memberId: scope.memberId, userId: scope.userId });
   if (!member) return null;
   const locale = isLocale(member.locale) ? member.locale : "en";
+  if (stop?.state === "cancelled") return { unstarted: false, member: notContinuing[locale], teams: notContinuing[locale] };
   const copy = kind === "exhausted" ? (started ? outOfCreditsUnfinished : outOfCredits)[locale]
     : kind === "held" ? creditsHeld[locale] : lowBalanceBusy[locale];
+  const ending = started ? "stopped" : "empty";
+  const own = stop ? continuesAlone[locale][ending](waitHours(stop.channel)) : undefined;
   const unstarted = kind === "exhausted" && !started;
   const admin = isOrgAdminRole(member.role);
-  const teams = kind === "exhausted" ? copy.plain + (locale === "zh" ? "" : " ") + creditsHelp[locale][admin ? "admin" : "member"] : copy.plain;
-  if (!admin) return { unstarted, member: copy.member, teams,
-    ...(kind === "exhausted" && { named: async () => askAdmins[locale][started ? "stopped" : "empty"](await adminsForCredits(scope.orgId, locale)) }) };
+  const teams = [copy.plain(own), kind === "exhausted" && creditsHelp[locale][admin ? "admin" : "member"], own].filter(Boolean).join(locale === "zh" ? "" : " ");
+  if (!admin) return { unstarted, member: copy.member(own), teams,
+    ...(kind === "exhausted" && { named: async () => askAdmins[locale][ending](await adminsForCredits(scope.orgId, locale), own) }) };
   const url = webMember ? "/billing" : consoleUrl("/billing", scope.orgId);
-  return { unstarted, member: copy.member, admin: copy.admin(url), teams };
+  return { unstarted, member: copy.member(own), admin: copy.admin(url, own), teams };
 }
 
 /** The notice as one text, with a Billing link for admins. For one person's chat or a room inside the team. */

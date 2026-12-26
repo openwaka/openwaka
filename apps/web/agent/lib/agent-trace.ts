@@ -53,7 +53,7 @@ export function traceDimensions(caller?: Caller | null) {
   if (!caller) return undefined;
   const attrs = caller.attributes ?? {};
   const channel = channelName(caller.authenticator);
-  const fields: Record<string, string> = { "waka.trigger": attrs.scheduledOccurrenceId ? "scheduled" : "message" };
+  const fields: Record<string, string> = { "waka.trigger": attrs.scheduledOccurrenceId ? "scheduled" : attrs.continuedRequest !== undefined ? "continuation" : "message" };
   if (channel) {
     fields["waka.channel"] = channel;
     const thread = attrs.slackThreadId ?? attrs.threadId;

@@ -14,7 +14,7 @@ export default defineEval<typeof config>({
         reserveAisaCredits: reserve, releaseAisaCredits: drop } = await import("../../agent/lib/turn-credits");
       const zero = await f.member(), low = await f.member(), high = await f.member();
       const cancelled: string[] = [];
-      await hook.events["turn.started"]!({ type: "turn.started", data: { turnId: id() } } as never,
+      await hook.events["turn.started"]!({ type: "turn.started", data: { turnId: id(), cause: {} } } as never,
         { session: await webSession(zero), cancel: (why: string) => cancelled.push(why) } as never);
       f.check(cancelled.length === 1 && f.models.length === 0, "empty balance cancelled before inference");
       await fund(f, low.orgId, 500000);

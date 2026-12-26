@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: c9c0ecd5bdc6
+source: 721bae4a2fe4
 ---
 
 ## Überblick
@@ -35,7 +35,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - PNG-, JPEG-, GIF- und WebP-Bilder erscheinen direkt im Chat. Bei großen Bildern sehen Sie eine kleinere Vorschau, danach folgt eine Karte mit dem Original.
 - Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal oder Gruppenchat **@Waka** aus dem Menü für Erwähnungen, um Waka direkt anzusprechen.
 - Sobald Waka in einer internen Unterhaltung eine Anfrage beantwortet oder ein geplantes Ergebnis veröffentlicht hat, können bestehende Mitglieder des Waka-Teams im selben Kanal-Thread oder Gruppenchat ohne Erwähnung nachfragen. Die sieben Tage zählen ab Wakas letztem Beitrag dieser Art. Waka kann sich aus dem Gespräch heraushalten. Erwähnen Sie Waka, wenn Sie ihn direkt ansprechen möchten, oder ergänzen Sie **@Waka** nachträglich in einer Nachricht der letzten 24 Stunden. Jede Nachricht wird nur einmal bearbeitet. Waka-Teamadmins können mit `@Waka follow-ups off` in einem internen Kanal eine Erwähnung für alle Threads verlangen. Mit `@Waka follow-ups on` erlauben sie Nachfragen ohne Erwähnung wieder.
-- Um Ihre laufende Anfrage zu stoppen, senden Sie im selben privaten Chat, internen Gruppenchat oder internen Kanal-Thread nur `!stop`. Sie können @Waka erwähnen. Lassen Sie Anhänge weg. Wenn dort keine Anfrage von Ihnen läuft, bleibt Waka still. Bereits ausgeführte Aktionen und künftige Automatisierungen bleiben davon unberührt.
+- Um Ihre laufende Anfrage zu stoppen, senden Sie im selben privaten Chat, internen Gruppenchat oder internen Kanal-Thread nur `!stop`. Sie können @Waka erwähnen. Lassen Sie Anhänge weg. Das beendet dort auch Ihre Anfrage, die [auf Guthaben wartet](top-ups.md). Gibt es keine, bleibt Waka still. Bereits ausgeführte Aktionen und künftige Automatisierungen bleiben davon unberührt.
 - Ein 👀 an Ihrer Nachricht zeigt, dass Waka daran arbeitet. Es verschwindet, wenn die Antwort da ist oder die Anfrage gestoppt wird oder fehlschlägt.
 - Wenn Sie Waka direkt fragen und die Bearbeitung nach 30 Sekunden weitergeht, kann Waka einmal kurz Bescheid geben, ohne Einzelheiten zur Aufgabe zu nennen.
 - Endet Wakas Antwort an Sie mit einer Frage, bedeutet eine Reaktion mit 👍 oder ✅ „Ja“. Reaktionen geben keine Aktionen frei. Nutzen Sie die Karte oder antworten Sie Waka bei einer einzelnen Aktion direkt im ursprünglichen Chat.

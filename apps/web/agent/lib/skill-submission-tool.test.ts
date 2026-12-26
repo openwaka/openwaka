@@ -23,6 +23,7 @@ import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
 import { parseApprovalCardContent } from "../../lib/web-chat";
 import workspaceSettings, { type Change } from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { SETTINGS_LABELS, settingsPrompt } from "./settings-approval-copy";
 import { slackFileView, slackSkillCard, teamsSkillCard } from "./skill-review-cards";
 import { withWorkspace } from "./workspace";
@@ -33,6 +34,7 @@ import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const evaluate = dynamicEvaluate(workspaceSettings);
 before(loadWebChannel);
 after(() => db.$client.end());
@@ -113,6 +115,29 @@ test("a member submits a draft with one confirmation, and an admin reads and pub
   assert.equal((await publish.execute()).status, "published");
   assert.match(await card({ action: "review_skill_submission", submission: id, decision: "publish" }, admin).denial(), /already published/);
   assert.match(await card({ action: "submit_team_skill", path: FOLDER }, member).denial(), /already has exactly this/);
+});
+
+test("Autonomous submits or returns a skill as asked, and an admin still reads one before it is published", async t => {
+  const { f, member, admin, card, lin } = await setup(t);
+  await chooseMode(f, "autonomous");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const person = scriptedDecisions(t, lin);
+    person.say("Submit my weekly report skill to the admins");
+    const submit = card({ action: "submit_team_skill", path: FOLDER }, member);
+    assert.equal(await submit.request(), "approved");
+    const { submission } = await submit.unapproved() as { submission: string };
+    const boss = scriptedDecisions(t, f.userId);
+    boss.say("Publish it");
+    const publish = card({ action: "review_skill_submission", submission, decision: "publish" }, admin);
+    assert.equal(await publish.request(), "user-approval");
+    assert.equal(boss.states.length, 0);
+    await assert.rejects(publish.unapproved, /fresh approval/);
+    boss.say("Send it back, the sources are missing");
+    const back = card({ action: "review_skill_submission", submission, decision: "return", reason: "The sources are missing." }, admin);
+    assert.equal(await back.request(), "approved");
+    assert.match(boss.states[0]!, /"change":"Return this skill to the person who submitted it\?"/);
+    assert.equal((await back.unapproved()).status, "returned");
+  });
 });
 
 test("a draft that changed after the confirmation is not sent, and bad folders are refused", async t => {

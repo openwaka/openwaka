@@ -1666,8 +1666,8 @@
       }
     ],
     "permissions": {
-      "title": "What the room owner approves",
-      "body": "When the app is installed or upgraded, the team or group chat owner grants access to all new messages in that scope, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
+      "title": "What you agree to on installation",
+      "body": "When someone installs or upgrades the app in a team or group chat, Teams asks for consent to all new messages there, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
     }
   },
   "Slack": {

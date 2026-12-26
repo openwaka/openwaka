@@ -1666,8 +1666,8 @@
       }
     ],
     "permissions": {
-      "title": "O que o proprietário autoriza",
-      "body": "Ao instalar ou atualizar o app, o proprietário da equipe ou do chat em grupo autoriza a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
+      "title": "O que é autorizado na instalação",
+      "body": "Quando o app é instalado ou atualizado em uma equipe ou chat em grupo, o Teams pede consentimento para a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
     }
   },
   "Slack": {

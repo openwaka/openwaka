@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
@@ -12,10 +13,12 @@ import slackSettings, { slackChannelSettingsPrompt, slackChannelSettingsTools, s
 import { DEFAULT_SLACK_CHANNEL_POLICY } from "../../lib/slack-channel-policy";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { approvalCard } from "./approval-fixture";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
 const evaluate = dynamicEvaluate(slackSettings);
 after(() => db.$client.end());
 
@@ -549,4 +552,58 @@ test("changing the internal default in a channel identifies its own exception", 
   assert.match(await review.approve(), /own setting: #general/);
   assert.match(String((await review.execute()).note), /keeps its own setting \(off\)/);
   assert.match(await f.card(input, ctx).denial(), /keeps its own setting \(off\)/);
+});
+
+test("Autonomous saves what the Slack page saves at once, and asks for what the page confirms", async t => {
+  const f = await setup(t);
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Have Waka reply without a mention in #general");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const turn = { session: { ...f.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
+    const card = (input: Record<string, unknown>) => f.card(input, turn);
+    const reply = { channel: "general", replyWithoutMention: true };
+    assert.equal(await card(reply).request(), "user-approval");
+    assert.equal(states.length, 0, "no other mode asks the model");
+    await chooseMode(f, "autonomous");
+
+    const first = card(reply);
+    await assert.rejects(first.unapproved, /fresh approval/, "nothing runs before it was reviewed");
+    assert.equal(await first.request(), "approved");
+    assert.match(states[0]!, /Action: change_slack_settings\n[^]*#general[^]*only when someone mentions it[^]*also when nobody mentions it/);
+    assert.equal((await first.unapproved()).replyWithoutMention, true);
+    await assert.rejects(first.unapproved, /fresh approval/, "a decision is used once");
+    for (const input of [{ channel: "random", join: true }, { teamAccountsInChannels: false }]) {
+      const change = card(input);
+      assert.equal(await change.request(), "approved", JSON.stringify(input));
+      assert.equal((await change.unapproved()).ok, true);
+    }
+
+    const here = f.makeContext("CGENERAL");
+    const inRoom = f.card({ defaultModel: null, replyWithoutMention: false }, { ...turn, session: { ...turn.session, auth: here.session.auth } });
+    assert.equal(await inRoom.request(), "approved");
+    assert.match(states.at(-1)!, /this channel, #general/, "a request often says only this channel");
+
+    const asked = states.length;
+    const confirmed = [
+      { replyWithoutMentionInAllChannels: true }, { channel: "acme-partners", externalPeopleCanAsk: true },
+      { channel: "acme-partners", threadReplyMode: "auto" }, { channel: "acme-partners", newPostsMode: "auto", defaultModel: null },
+      // External channels get their accounts back too.
+      { teamAccountsInChannels: true },
+    ];
+    for (const input of confirmed) {
+      const change = card(input);
+      assert.equal(await change.request(), "user-approval", JSON.stringify(input));
+      await assert.rejects(change.unapproved, /fresh approval/);
+    }
+    await f.change({ externalChannelsAllowed: false });
+    assert.equal(await card({ externalChannelsAllowed: true }).request(), "user-approval");
+    assert.equal(states.length, asked, "code decides these without the model");
+
+    await f.change(confirmed[2]!);
+    const close = card({ channel: "acme-partners", threadReplyMode: "preview" });
+    assert.equal(await close.request(), "approved", "giving outsiders less is saved at once on the page too");
+    assert.equal((await close.unapproved()).threadReplyMode, "preview");
+    model.asked = 0.3;
+    assert.equal(await card({ channel: "general", replyWithoutMention: false }).request(), "user-approval");
+  });
 });

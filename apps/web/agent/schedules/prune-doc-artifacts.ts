@@ -1,4 +1,4 @@
-import { pruneDocArtifacts, pruneDocData } from "@waka/db";
+import { pruneActivityItems, pruneDocArtifacts, pruneDocData } from "@waka/db";
 import { defineSchedule } from "eve/schedules";
 
 import { syncAllSites } from "../../lib/api/sites";
@@ -14,6 +14,7 @@ export default defineSchedule({
   async run() {
     // First, so a failing Doc step cannot keep a sign-in past the 30 days people are promised.
     console.info("Pruned browser sign-ins", { removed: await pruneBrowserSignIns() });
+    console.info("Pruned Activity history", { removed: await pruneActivityItems().catch(() => 0) });
     const domains = await pruneDocDomains().catch(() => 0);
     if (domains) console.info("Removed Doc domains", { removed: domains });
     await syncAllSites();

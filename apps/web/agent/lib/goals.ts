@@ -94,10 +94,12 @@ export async function trackGoalApproval(auth: MemberAuth, view: SessionView, int
     if (!parseWebThreadId(auth.current.attributes.webThreadId)?.conversation) return;
     const actor = await goalActor(auth);
     if (!actor) return;
-    const kind = interaction(view, interactionId)?.request.kind;
+    const asked = interaction(view, interactionId), kind = asked?.request.kind;
     if (kind !== "approval" && kind !== "question") return;
     const card = openInteractions(view, { kind })[0];
-    const started = await setGoalApproval(actor, card?.request.prompt?.trim().split("\n")[0] || null, kind);
+    // A question that takes the place of an open one says nothing about how that one ended.
+    const ended = !asked?.outcome ? null : asked.outcome === "accepted" ? "answered" : "withdrawn";
+    const started = await setGoalApproval(actor, card?.request.prompt?.trim().split("\n")[0] || null, kind, ended);
     if (started) await notifyWebGoal(started, "waiting");
     return;
   }

@@ -104,7 +104,7 @@ export function workspaceInstructionTools() {
     }),
     update_workspace_instructions: defineTool({
       availableInSubagents: false,
-      description: "Only on a team admin's explicit request in this chat, change the team's communication style or replace its standing workspace instructions. Preserve unrelated instructions. The admin must approve.",
+      description: "Only on a team admin's explicit request in this chat, change the team's communication style or replace its standing workspace instructions. Preserve unrelated instructions. When it needs approval, the admin sees a card by itself.",
       inputSchema: updateInput,
       approval: reviewedApproval("workspace-instructions-target", async (input, { session }) => {
         const current = await settings(session.auth);
@@ -112,10 +112,16 @@ export function workspaceInstructionTools() {
         const next = change(input);
         const delta = hasEffectiveChange(current, next);
         if (!delta.styleChanged && !delta.instructionsChanged) throw new Error("No changes requested.");
+        const locale = next.language ?? await memberLocale(current.userId);
         return {
           actor: { organizationId: current.orgId, userId: current.userId },
           pin: pin(current, next),
-          prompt: prompt(current, next, next.language ?? await memberLocale(current.userId)),
+          prompt: prompt(current, next, locale),
+          // A change too long for the check to read in full asks.
+          autonomous: {
+            action: "update_workspace_instructions", locale, reaches: "only how Waka works for this team", input: { changes: prompt(current, next, "en").split("\n").slice(1) },
+            description: "Changes the team's communication style or the standing instructions Waka follows for everyone in the team. Lines with - go away, lines with + are new, and all other instructions stay. The replaced text is kept in the chat, so an admin can put it back.",
+          },
         };
       }),
       async execute(input, ctx) {
@@ -137,7 +143,10 @@ export function workspaceInstructionTools() {
             scope: "team", setting_class: setting,
           });
         }
-        return { ok: true, message: "Team settings saved." };
+        // Nothing else keeps the old text, and no card showed it.
+        const kept = new Set(workspaceInstructions?.split("\n"));
+        const replaced = ctx.approval || workspaceInstructions === undefined ? [] : (current.workspaceInstructions ?? "").split("\n").filter(line => line.trim() && !kept.has(line));
+        return { ok: true, message: "Team settings saved.", ...(replaced.length && { replaced, next: "Quote every replaced line word for word in your reply, so that the admin can have it put back." }) };
       },
     }),
   };

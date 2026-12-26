@@ -123,7 +123,7 @@ async function deleteSlackObjects(job: SlackPurgeJob, blobs: BlobStore, otherWor
 
 async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace: boolean) {
   const { organizationId, slackTeamId } = job;
-  const { chat, chatStateCache, eventSource, member, reminder, reminderToolConsent, slackAutoJoinBlock, slackChannelPolicy, user } = tables;
+  const { activityItem, chat, chatStateCache, eventSource, member, reminder, reminderToolConsent, slackAutoJoinBlock, slackChannelPolicy, user } = tables;
   const members = await placeholderMembers(tx, job);
   const memberIds = members.map(row => row.id);
   const userIds = members.map(row => row.userId);
@@ -142,6 +142,8 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
       eq(slackChannelPolicy.organizationId, organizationId), eq(slackChannelPolicy.slackTeamId, slackTeamId),
     ));
     await tx.delete(chatStateCache).where(eq(chatStateCache.keyPrefix, SLACK_REFUSAL_PREFIX + organizationId));
+    // Answered cards name what was asked and link into the workspace. Those of goals and removed members go with them.
+    await tx.delete(activityItem).where(and(eq(activityItem.organizationId, organizationId), eq(activityItem.channel, "slack")));
   }
 
   const chats = purgedChats(organizationId, memberIds, otherWorkspace);

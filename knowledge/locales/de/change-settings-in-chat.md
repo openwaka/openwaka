@@ -32,7 +32,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 
 - „Stelle meine Sprache auf Deutsch und meine Zeitzone auf Berlin.“ Änderungen an Ihren eigenen Einstellungen gelten sofort.
 - „Welche Modelle kann ich nutzen? Mach Claude Haiku zu meinem Standard.“
-- „Benenne unser Team in North Wind um und antworte auf Portugiesisch.“ Waka zeigt die aktuellen und die neuen Werte. Erst nach Ihrer Freigabe ändert sich etwas. Bei einem neuen Standardmodell steht auch dabei, wie viele Mitglieder betroffen sind.
+- „Benenne unser Team in North Wind um und antworte auf Portugiesisch.“ Waka zeigt die aktuellen und die neuen Werte. Erst nach Ihrer Freigabe ändert sich etwas, außer im Modus [Autonom](approval-modes.md). Bei einem neuen Standardmodell nennt die Karte auch die Zahl der betroffenen Mitglieder.
 - „Du heißt jetzt Momo“ oder „Nimm dieses Bild für unser Team.“ Hängen Sie das Bild an. „Verwende wieder deinen normalen Namen“ stellt den Standard wieder her.
 - „Schalte den Skill für Anzeigenbibliotheken für das Team aus.“
 - „Beantworte in Slack Sachfragen für Abwesende.“ oder „Pausiere Heartbeat.“ Siehe [Systemroutinen und Vertretung](proactive-updates.md).

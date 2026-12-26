@@ -18,6 +18,12 @@ export async function teamEmails(organizationId: string, userId: string) {
   return { team, company: actor?.email.toLowerCase().split("@")[1], verified: actor?.emailVerified && !isPlaceholderEmail(actor.email) };
 }
 
+/** Someone in the team, or at the company's own domain as the requester's confirmed address shows it. */
+export function isColleague({ team, company, verified }: Awaited<ReturnType<typeof teamEmails>>, email: string) {
+  const domain = email.split("@")[1];
+  return team.has(email) || Boolean(verified && domain && company === domain && !publicMail.has(domain));
+}
+
 // Only routing fields count. Never infer recipients from names, prose, sender addresses or a thread ID.
 const target = /^(?:(?:to|cc|bcc|recipient|receiver|receive|destination|target|user|member|person|contact|phone|mobile|room|space|conversation|channel|chat|guest|attendee|invitee|participant)s?(?: (?:e ?mail|address|number|id|uuid|name|user|recipient)s?)?|e ?mails?|e ?mail addresses|e ?mail address|numbers?)$/;
 export function recipients(input: Record<string, unknown>, reply = false) {
@@ -109,7 +115,7 @@ export async function connectorReach(action: Record<string, unknown>, id: string
     const email = (address?.[1] ?? address?.[2] ?? "").trim().toLowerCase();
     const domain = /^[^\s@,;]+@([^\s@,;]+)$/.exec(email)?.[1];
     if (!mail || !domain || isPlaceholderEmail(email)) count.unknown++;
-    else if (mail.team.has(email) || (mail.verified && mail.company === domain && !publicMail.has(domain))) count.inside += index < named.length ? 1 : 0;
+    else if (isColleague(mail, email)) count.inside += index < named.length ? 1 : 0;
     else count.outside++;
   }
   const reach = count.outside ? "outside" : count.unknown ? "unknown" : count.inside ? "inside" : kind === "none" ? "none" : "unknown";

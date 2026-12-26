@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { root } from "../root-env.mjs";
 import { createContext, registeredTests, setCurrentFile } from "./harness.mjs";
 import { buildReport, gitInfo, shotFileName, testSlug } from "./report.mjs";
+import { splitSpecs } from "./split.mjs";
 import { startStack } from "./stack.mjs";
 
 const SPEC_DIR = resolve(root, "scripts/e2e/specs");
@@ -75,7 +76,8 @@ const color = (code, text) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const files = specFiles(opts.specs).filter((_, index) => !opts.shard || index % opts.shard.total === opts.shard.part - 1);
+  const specs = specFiles(opts.specs);
+  const files = opts.shard ? splitSpecs(specs, opts.shard) : specs;
   for (const file of files) {
     setCurrentFile(relative(root, file));
     await import(pathToFileURL(file).href);

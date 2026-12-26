@@ -579,10 +579,13 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const teamName = async () => (await t.query("SELECT name FROM organization WHERE id = $1", [team.id]))[0].name;
     const settingsRoom = { ...room, id: "room;messageid=settings" };
     const settingsPath = "/emea/v3/conversations/room%3Bmessageid%3Dsettings/activities/settings";
+    const savedCards = async () => (await t.query("SELECT cache_key FROM chat_state_cache WHERE key_prefix = 'openwaka:waiting-approval'")).map(row => row.cache_key);
     const askRename = async (name, fields) => {
-      const before = posts.length;
+      const before = posts.length, saved = await savedCards();
       t.assert.equal(await send("rename our team to " + name, fields), 200);
       const card = await waitFor(() => posts.slice(before).find(approval), { message: "card to rename to " + name, timeout: 50_000 });
+      // Waka ignores a click until it has saved the ID that Teams returned for the card.
+      await waitFor(async () => (await savedCards()).some(key => !saved.includes(key)), { message: "the card to be saved" });
       t.assert.equal(card.path, fields ? settingsPath : directPath);
       const [heading, change] = cardLines(card).slice(fields ? 1 : 0);
       if (fields) t.assert.equal(cardLines(card)[0], waiting);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { LOCAL_HOSTS } from "../local-db.mjs";
 import { openBrowser } from "./browser.mjs";
@@ -297,7 +298,8 @@ export function createContext({ stack, runOptions, artifacts }) {
       page.label = [user ? (user.name ?? user.email) : "未登录", locale, viewport ? `${viewport.width}px` : null].filter(Boolean).join(" · ");
       page.on("request", (req) => {
         if (new URL(req.url()).pathname !== "/api/auth/update-user") return;
-        const save = req.response().catch(() => null).finally(() => accountSaves.delete(save));
+        // A page change cuts a save off, and Playwright then never reports its end. The server still gets it, so give it time.
+        const save = Promise.race([req.response().catch(() => null), sleep(15_000, null, { ref: false })]).finally(() => accountSaves.delete(save));
         accountSaves.add(save);
       });
       page.on("pageerror", (error) => page.errors.push(`pageerror: ${error.message}`));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { connectorNeedsApproval, outgoingConnectorAction } from "./connector-approval";
+import { connectorNeedsApproval, outgoingConnectorAction, teamConnectorToolPolicy } from "./connector-approval";
 
 const write = { operationType: "write" };
 const read = { operationType: "read" };
@@ -185,4 +185,86 @@ test("calendar input traversal terminates on cycles and visits other branches", 
   assert.equal(outgoingConnectorAction(write, "calendar.create_event", input), false);
   values.push({ participant: "guest" });
   assert.equal(outgoingConnectorAction(write, "calendar.create_event", input), true);
+});
+
+test("Autonomous frees ordinary messages and invitations only", () => {
+  const policy = (id: string, input: Record<string, unknown> = {}, action: Record<string, unknown> = {}, attended = true) =>
+    teamConnectorToolPolicy("autonomous", attended, { ...write, service: id.split(".")[0], ...action }, id, input);
+  const guest = "guest@example.test", many = Array.from({ length: 10 }, (_, i) => `guest${i}@example.test`);
+  for (const [id, input] of [
+    ["gmail.send_email", { to: guest, cc: "a@example.test, b@example.test", body: "One, two, three, four, five, six, seven, eight, nine, ten, eleven" }],
+    ["gmail.messages.send", { to: guest }], ["gmail.reply_to_email", { body: "Thanks" }],
+    ["outlook.send_mail", { toRecipients: many.slice(0, 6).map(address => ({ emailAddress: { address } })) }],
+    ["slack.send_message", { channel: "C1", text: "Done" }], ["slack.send_direct_message", { user: "U1" }], ["twilio.send_sms", { to: "+15555550100" }],
+    ["github.create_issue_comment", { body: "Fixed" }], ["linear.create_comment", { body: "Fixed" }],
+    ["googlecalendar.create_event", { attendees: many.slice(0, 6).map(email => ({ email })) }],
+    // Fields that can name a crowd but do not here.
+    ["qq_mail.reply_email", { uid: 1, text: "Thanks" }], ["qq_mail.reply_email", { uid: 1, replyAll: false }], ["porteden.reply_email", { emailId: "1", replyAll: "false" }],
+    ["agent_mail.reply_to_message", { message_id: "1", reply_all: false }], ["dingtalk_bot.send_text_message", { content: "Done", isAtAll: false, atUserIds: ["U1"] }],
+    ["clicksend.send_sms", { messages: [{ to: "+15555550100", list_id: "" }] }], ["serwersms_pl.send_sms", { phone: "+15555550100", group_id: null }],
+    ["serwersms_pl.send_sms", { phone: "+15555550100", group_id: [] }], ["sms_alert.send_sms", { mobileNumbers: "+1 555 555 0100, +1 555 555 0101" }],
+    ["googlecalendar.patch_event", { eventId: "1", event: { attendees: [{ email: guest }] }, sendUpdates: "all" }],
+    ["discordbot.create_message", { channel_id: "1", content: "Mail all@example.test", allowed_mentions: { parse: ["everyone"] } }],
+    ["microsoft_teams.send_channel_message", { teamId: "T1", channelId: "C1", mentions: [{ mentioned: { user: { id: "U1" } } }] }],
+    ["dailybot.send_message", { target_type: "channel", target_uuid: "1" }], ["slack.send_message", { team: "T1", channel: "all" }],
+    ["slack.reply_message", { channelId: "C1", threadTs: "1", replyBroadcast: true }], ["telegram.send_message", { chatId: -100, messageThreadId: 2 }],
+    ["roam.send_message", { groupId: "G1", text: "Done" }], ["clickup.create_comment", { taskId: "1", list_id: "2", team: "T1" }],
+    ["feishu.send_message", { receiveIdType: "chat_id", receiveId: "C1", content: '{"text":"<at user_id=\\"ou_1\\">Ana</at>"}' }],
+    ["bird.send_message", { message: { receiver: { contacts: [{ identifierValue: "+15555550100" }] }, body: { type: "list", list: { sections: [{}] } } } }],
+    ["courier.send_message", { message: { to: { user_id: "U1" } } }],
+  ] as [string, Record<string, unknown>][]) {
+    assert.equal(connectorNeedsApproval({ ...write, service: id.split(".")[0] }, id, input), true, id);
+    assert.equal(policy(id, input), "auto", id);
+    assert.equal(policy(id, input, {}, false), "ask", id + " without a person");
+  }
+  for (const [id, input, action] of [
+    ["gmail.send_email", { to: many }], ["gmail.send_email", { to: many.join(", ") }], ["gmail.send_email", { to: many.slice(0, 5), bcc: many.slice(5) }],
+    ["gmail.send_email", { messages: many.map(to => ({ to })) }], ["googlecalendar.create_event", { attendees: many.map(email => ({ email })) }],
+    ["slack.send_message", { text: "<!channel> Lunch" }], ["discord.send_message", { content: "Hi @everyone" }],
+    // The recipients exist, but the input does not show them.
+    ["gmail.send_draft", { draftId: "1" }], ["outlook.send_draft", { messageId: "1" }], ["agent_mail.send_draft", { draft_id: "1" }], ["gmail.drafts.send", { id: "1" }],
+    ["gmail.messages.send", { draftId: "1" }], ["gmail.messages.send", { raw: "VG86" }],
+    ["dingtalk_bot.send_text_message", { content: "Lunch", isAtAll: true }], ["dingtalk_bot.send_text_message", { at: { isAtAll: "true" } }],
+    ["generic_imap.reply_email", { replyAll: true }], ["qq_mail.reply_email", { replyAll: true }], ["netease_mail.reply_email", { replyAll: true }],
+    ["netease_enterprise_mail.reply_email", { replyAll: true }], ["porteden.reply_email", { replyAll: true }], ["agent_mail.reply_to_message", { reply_all: true }],
+    ["mail.reply_email", { replyType: "all" }], ["clickup.create_comment", { taskId: "1", notifyAll: true }], ["clickup.create_comment", { groupAssignee: "1" }],
+    ["clicksend.send_sms", { messages: [{ list_id: "42" }] }], ["clicksend.send_sms", { messages: [{ list_id: 42 }] }], ["serwersms_pl.send_sms", { group_id: "7" }],
+    ["serwersms_pl.send_sms", { group_id: ["7"] }], ["wbiztool.send_message", { group_name: "Buyers" }], ["mail.send_email", { segmentId: "1" }], ["mail.send_email", { audience: "all" }],
+    ["sms_alert.send_sms", { mobileNumbers: Array(12).fill("15555550100").join(",") }], ["quriiri.send_sms", { destination: Array(12).fill("15555550100").join(" ") }],
+    ["bird.send_message", { message: { receiver: { contacts: [{ list_id: "1" }] } } }], ["mail.send_email", { to: "all" }],
+    ["courier.send_message", { message: { to: { list_id: "1" } } }], ["courier.send_message", { message: { to: [{ audience_id: "1" }] } }],
+    ["courier.send_message", { message: { to: { tenant_id: "1" } } }], ["amara.send_message", { team: "core" }], ["dailybot.send_message", { target_type: "team", target_uuid: "1" }],
+    ["pushover.send_message", { user: "G1" }], ["pushsafer.send_message", { target: "a" }], ["intuiface.send_message", { playerTags: ["lobby"] }], ["vestaboard.send_message", { text: "Hi" }],
+    ["googlecalendar.patch_event", { eventId: "1", event: {}, sendUpdates: "all" }], ["googlecalendar.patch_event", { eventId: "1", event: { attendees: [] }, sendUpdates: "externalOnly" }],
+    ["googlecalendar.quick_add_event", { text: "Lunch with Ana", sendUpdates: "all" }], ["feishu.create_calendar_event", { attendees: [{ type: "chat", id: "C1" }] }],
+    ["feishu.send_message", { content: '{"text":"<at user_id=\\"all\\">Everyone</at>"}' }], ["feishu.reply_message", { content: [[{ tag: "at", user_id: "all" }]] }],
+    ["feishu.reply_message", { content: '[[{"tag":"at","user_id":"all"}]]' }], ["wecom_bot.send_text_message", { mentionedList: ["@all"] }], ["webex.create_message", { markdown: "<@all> Lunch" }],
+    ["googlechat.create_message", { text: "<users/all> Lunch" }], ["chatwork.post_message", { body: "[toall] Lunch" }], ["sendbird.send_message", { mention_type: "channel" }],
+    ["microsoft_teams.send_channel_message", { mentions: [{ mentioned: { conversation: { id: "1", conversationIdentityType: "channel" } } }] }],
+    ["slack.post_message", { text: "<!subteam^S1> Lunch" }], ["slack.post_message", { blocks: [{ elements: [{ type: "broadcast", range: "channel" }] }] }],
+    ["discordbot.create_message", { content: "<@&12> Lunch" }], ["trello.create_comment", { text: "@board Done" }],
+    ["mailchimp.send_campaign"], ["mail.send_newsletter"], ["mail.send_bulk_email"], ["mail.send_email_to_list"], ["mail.reply_all", { body: "Hi" }],
+    ["slack.broadcast_message"], ["blog.publish_post"], ["blog.create_comment"], ["x.create_post"], ["linkedin.send_message", { to: "1" }], ["reddit.create_comment"],
+    ["youtube.create_comment"], ["drive.share_file"], ["drive.permissions.create"], ["github.invite_member"], ["github.add_collaborator"],
+    ["stripe.send_invoice"], ["stripe.create_payment_request"], ["paypal.send_payment"], ["omie.issue_nfe"], ["bling.nfe.enviar"], ["erp.faturar_pedido"],
+    ["erp.send_message", {}, { description: "Sends the invoice to the customer." }], ["erp.send_message", {}, { name: "Transmit NF-e" }],
+    ["erp.send_quote"], ["pagerduty.notify_oncall"], ["shop.dispatch_order"], ["gmail.send_email", { to: guest }, { operationType: "destructive" }],
+    ["gmail.delete_message", {}, { operationType: "destructive" }],
+  ] as [string, Record<string, unknown>?, Record<string, unknown>?][]) {
+    assert.equal(policy(id, input, action), "ask", id + JSON.stringify(input ?? {}));
+  }
+  assert.equal(policy("crm.create_record"), "auto");
+  const cyclic: Record<string, unknown> = { to: guest };
+  cyclic.self = cyclic;
+  assert.equal(policy("gmail.send_email", cyclic), "auto");
+});
+
+test("Strict and Manual ask before every write, and only Strict saves message drafts directly", () => {
+  for (const mode of ["strict", "manual"] as const) for (const attended of [true, false]) {
+    const policy = (id: string, action: Record<string, unknown> = write) => teamConnectorToolPolicy(mode, attended, { ...action, service: id.split(".")[0] }, id);
+    for (const id of ["crm.create_record", "contaazul.create_draft_invoice", "gmail.send_email", "gmail.send_draft", "blog.publish_post"]) assert.equal(policy(id), "ask", id);
+    for (const id of ["gmail.create_draft", "gmail.drafts.create", "outlook.update_email_draft"]) assert.equal(policy(id), mode === "strict" ? "auto" : "ask", id);
+    assert.equal(policy("crm.delete_record", { operationType: "destructive" }), "ask");
+    assert.equal(policy("crm.list_records", read), "auto");
+  }
 });

@@ -19,7 +19,7 @@ Decline to cancel. Waka asks before:
 - Your [answer](channel-slack.md) to a teammate’s DM question, in their thread or privately.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
-- By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting, overwriting in [SharePoint](sharepoint.md) or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
+- In [Standard mode](approval-modes.md), connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents (NF-e, NFS-e), deleting, overwriting in [SharePoint](sharepoint.md) or changing calendars with guests or notifications. So does changing tool permissions in chat.
 - Renaming, disconnecting or changing access to accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - Custom MCP tools unless marked read-only.
@@ -53,7 +53,7 @@ Only the requester can decide. Any admin can decide on a [submitted skill](skill
 
 ## How to use it
 
-For one action, reply in your own words in the same chat. “Go ahead, send it” can approve that action once. “Yes, but make it 3pm” gets a new card. Questions, hesitation, refusals and topic changes give no approval. Use the controls for browser steps, time limits, automatic approval and new budgets.
+For one action, reply in your own words in the same chat. “Go ahead, send it” can approve that action once. “Yes, but make it 3pm” gets a new card. Questions, hesitation, refusals and topic changes never approve. Use the controls for browser steps, time limits, automatic approval and new budgets.
 
 Say “let me approve first” for a card on direct app actions.
 
@@ -69,9 +69,9 @@ Internal [Teams](channel-teams.md) rooms show cards where you ask, even for [pos
 - In private WhatsApp, iMessage, Telegram and Teams chats, lists too long for a card come first, in up to six messages. Longer ones use web chat.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access ends it. Changes need approval.
 - Review GitHub files by repository. Check paths, branch, message, overwrites and deletions. Contents are hidden. One commit per file.
-- Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.
+- Slack [check-ins and cover answers](proactive-updates.md) need no approval.
 
 ## Common misconceptions
 
-- By default, saving a draft runs directly. Sending it asks first.
+- In Standard, saving a draft runs directly. Sending asks first.
 - **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you confirm each personal account’s first use, even Auto reads unless connected there. All see results. Change personal [permissions](connected-accounts.md) privately.

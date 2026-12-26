@@ -76,6 +76,15 @@ export default defineEval<typeof config>({
       const opened = await review(admin, websites, "Cloud browser", { shows: ["Use websites in a cloud browser", "Off → On"], untouched: async () => !await browser() });
       f.check(opened.status === "completed" && await browser(), "the cloud browser turns on after approval");
 
+      const mode = async () => (await f.sql<{ mode: string | null }>(`SELECT metadata::jsonb->>'approvalMode' AS mode FROM organization WHERE id=$1`, org))[0].mode;
+      const manual = await review(admin, settings({ action: "update_org", approvalMode: "manual" }), "Approval mode", { shows: ["Standard → Manual", "before every change"], untouched: async () => await mode() === null });
+      f.check(manual.status === "completed" && await mode() === "manual", "the approval mode changes after approval");
+      const forbidden = await direct(web, settings({ action: "update_org", approvalMode: "autonomous" }), "Member changes the approval mode");
+      const seen = await direct(web, settings({ action: "get_settings" }), "Member reads the approval mode");
+      f.check(forbidden.status !== "completed" && seen.output.approvalMode === "manual" && await mode() === "manual", "a member sees the approval mode and cannot change it");
+      const standard = await review(admin, settings({ action: "update_org", approvalMode: "standard" }), "Standard mode", { shows: ["Manual → Standard"], untouched: async () => await mode() === "manual" });
+      f.check(standard.status === "completed" && await mode() === null, "Standard clears the choice");
+
       const inbox = f.setup.userCases.email, before = inbox.cursor(), address = id() + "@example.test";
       const invite = await review(admin, settings({ action: "invite_members", emails: [address] }), "Invitation", {
         shows: [address, "Paper Kite", "Member"], untouched: async () => !(await invited()).length && inbox.cursor() === before });

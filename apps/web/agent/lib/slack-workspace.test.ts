@@ -481,7 +481,7 @@ test("Autonomous sends a DM the person asked for and shows a card for anything e
   const f = await setup(t);
   const tool = (await f.tools()).send_slack_dm;
   const { say, model, states, logs } = scriptedDecisions(t, f.userId);
-  say("Tell Alice the report is ready");
+  say("<slack_message>\n<bot>\nid: UBOT\nmentioned: true\n</bot>\n<content>\n<@UBOT|waka> tell <@UTARGET> the report is ready\n</content>\n</slack_message>");
   const sent = () => f.all("chat.postMessage").length;
   for (const mode of ["standard", "strict", "manual"] as const) {
     await chooseMode(f, mode);
@@ -494,7 +494,8 @@ test("Autonomous sends a DM the person asked for and shows a card for anything e
   await chooseMode(f, "autonomous");
   const asked = proposal(tool, f.ctx, "@alex", "The report is ready");
   assert.equal(await asked.request(), "approved");
-  assert.match(states[0], /Action: send_slack_dm\n[^]*Reaches: 1 colleague\nInput: \{"to":\["Alice \(@alex\)"\],"text":"The report is ready"\}/);
+  assert.match(states[0], /\nPerson: @Waka tell <@UTARGET> the report is ready\n/, "the check reads Waka's own mention as Waka");
+  assert.match(states[0], /Action: send_slack_dm\n[^]*Reaches: 1 colleague\nInput: \{"to":\["Alice \(@alex, <@UTARGET>\)"\],"text":"The report is ready"\}/);
   await assert.rejects(asked.execute({ text: "Changed" }, false), /changed/);
   assert.equal(sent(), 0);
   assert.equal((await asked.execute({}, false)).ok, true);

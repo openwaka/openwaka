@@ -13,7 +13,7 @@ import { actionKind, reasonCopy, reviewableConnectorInput, type ReviewReason } f
 import { connectorFingerprint } from "./connector-batch";
 import { ASKED_MIN, PERMANENT_MAX, DESTRUCTIVE_MAX, OUTWARD_MAX, OUTWARD_SURE, connectorDecisionState, connectorQuestions, type DecisionCall, type DecisionMessage } from "./connector-decision";
 import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "./goal-auth";
-import { messageText } from "./message-text";
+import { messageText, nameWaka } from "./message-text";
 import { typedCommand } from "./skill-command";
 import { commentRun, memberScope, record } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
@@ -51,7 +51,7 @@ async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
       const first = parts[0];
       if (first?.kind !== "text" || first.text.startsWith("[Files attached in web chat]")) continue;
       // A Slack delivery may include older messages from other speakers before the current content.
-      const text = typedCommand(messageText([first]));
+      const text = nameWaka(typedCommand(messageText([first])), [first]);
       if (!text || text.includes("<slack_message") || text.includes("They did not write this message and will not see it")) continue;
       turns.set(turnId, [...turns.get(turnId) ?? [], { from: "owner", text }]);
     } else if (event.type === "response.submitted" && people.has(event.data.deliveryId)) {

@@ -152,7 +152,7 @@ test("Autonomous makes a channel change the person asked for and shows a card fo
   await chooseMode(f, "autonomous");
   const create = propose("create_slack_channel", f.ctx, { name: "launch", people: ["alice"], language: "en" });
   assert.equal(await create.request(), "approved");
-  assert.match(states[0], /Action: create_slack_channel\n[^]*Reaches: 1 colleague in an internal Slack channel\nInput: \{"channel":"#launch","private":false,"people":\["Alice \(@alice\)"\]\}/);
+  assert.match(states[0], /Action: create_slack_channel\n[^]*Reaches: 1 colleague in an internal Slack channel\nInput: \{"channel":"#launch","private":false,"people":\["Alice \(@alice, <@UALICE01>\)"\]\}/);
   await assert.rejects(create.execute({ name: "other" }, false), /changed/);
   assert.equal((await create.execute({}, false)).status, "created");
   assert.equal(states.length, 1);
@@ -165,6 +165,7 @@ test("Autonomous makes a channel change the person asked for and shows a card fo
   assert.equal(await archive.request(), "user-approval");
   assert.ok(archive.prompt().endsWith("\n\n" + reasonCopy.permanent.en));
   await assert.rejects(archive.execute({}, false), /approval/);
+  assert.match(states[1], /"channel":"#team \(<#CTEAM001>\)"/);
   model.permanent = 0.1;
   model.error = true;
   assert.equal(await propose("set_slack_channel_topic", f.ctx, { channel: "team", topic: "Launch" }).request(), "user-approval", "without the model, a change waits");

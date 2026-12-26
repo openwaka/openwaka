@@ -10,7 +10,7 @@ import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { slackAttribution, slackLabel, slackOriginLine, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember } from "./slack-auth";
-import { missingScope, requireScopes } from "./slack-channel-manage";
+import { missingScope, requireScopes, slackPerson } from "./slack-channel-manage";
 import { readSlackRoom, slackChannelVisible, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
@@ -159,8 +159,8 @@ export function slackDmCall({ recipients, senderSlackUserId, body }: SlackDm) {
   return {
     action: "send_slack_dm", send: true,
     description: group ? "Opens one Slack group chat with these people and the person, and sends this message there in the person's name." : "Sends a private Slack message in the person's name.",
-    reaches: !others.length ? "only the person themselves" : others.length === 1 ? "1 colleague" : others.length + " colleagues",
-    input: { to: [...others.map(person => withHandle(person.name, person.handle)), ...(group || !others.length ? ["the person themselves"] : [])], text: body },
+    reaches: !others.length ? "only the person who asked" : others.length === 1 ? "1 colleague" : others.length + " colleagues",
+    input: { to: [...others.map(slackPerson), ...(group || !others.length ? ["the person who asked"] : [])], text: body },
   };
 }
 

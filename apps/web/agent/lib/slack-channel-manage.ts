@@ -114,6 +114,9 @@ function person(contact: SlackContact): Person | undefined {
 
 const label = ({ name, handle }: Person) => handle && handle !== name ? `${name} (@${handle})` : name;
 
+/** Someone as the Autonomous check reads them. The ID is how a Slack message names them. */
+export const slackPerson = ({ id, name, handle }: Person) => `${name} (${handle ? `@${handle}, ` : ""}<@${id}>)`;
+
 export function exactSlackMember(users: SlackContact[], value: string) {
   const wanted = value.replace(/^@/, "").toLowerCase();
   const found = users.filter(user =>
@@ -286,12 +289,12 @@ const EFFECT = {
 };
 
 /** The change as Autonomous checks it. Plans hold only channels and full members of this workspace. */
-export function channelPlanCall({ request, people, channelName, isPrivate, joinFirst }: ChannelPlan) {
+export function channelPlanCall({ request, people, channelId, channelName, isPrivate, joinFirst }: ChannelPlan) {
   return {
     action: request.action + "_slack_channel", description: EFFECT[request.action] + (joinFirst && request.action !== "join" ? " Waka joins the channel first." : ""),
     reaches: people.length ? `${people.length === 1 ? "1 colleague" : people.length + " colleagues"} in an internal Slack channel` : "1 internal Slack channel",
     people: people.length,
-    input: { channel: "#" + channelName, private: isPrivate, ...(people.length && { people: people.map(label) }), ...(request.action === "topic" && { topic: request.topic }) },
+    input: { channel: "#" + channelName + (channelId ? ` (<#${channelId}>)` : ""), private: isPrivate, ...(people.length && { people: people.map(slackPerson) }), ...(request.action === "topic" && { topic: request.topic }) },
   };
 }
 

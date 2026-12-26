@@ -2,8 +2,7 @@ import { createEventTrigger, db, eventTriggers, listConnectionAccounts, listGoal
 import { z } from "zod";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { planAppTrigger, saveAppTrigger } from "./app-triggers";
-import { connectorFingerprint } from "./connector-batch";
-import { channelNotice, goalAccounts, goalCardLocale } from "./goals";
+import { ACCOUNT_NEEDS_APPROVAL, approvedForGoal, channelNotice, goalCardLocale, goalMayUse, goalRoom } from "./goals";
 import { readableSlackSource } from "./slack-event-access";
 
 const id = z.string().trim().min(1);
@@ -44,10 +43,9 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
       throw new Error("Match Gmail by threadId only.");
     }
     const [account] = await listConnectionAccounts(actor.organizationId, undefined, actor.userId, target.connectionId);
-    const consent = goalAccounts.get();
-    if (!account || (account.scope === "team" ? actor.personalAccountsOnly : !account.isOwner) || consent.id !== row.id || !consent.grants.includes(connectorFingerprint(null, account))) {
-      throw new Error("Ask the goal creator to approve this account first.");
-    }
+    const allowed = account && (actor.app === "web" ? goalMayUse(row.id, account, !!actor.webAudience || !!goalRoom(row.board?.postTo))
+      : (account.scope === "team" ? !actor.personalAccountsOnly : account.isOwner) && approvedForGoal(row.id, account));
+    if (!allowed) throw new Error(actor.app === "web" && account?.isOwner ? ACCOUNT_NEEDS_APPROVAL : "Ask the goal creator to approve this account first.");
     return { review: null, save: () => saveAppTrigger(owner, options, current => {
       if (current !== pin) throw new Error("The account changed. Request consent again.");
     }) };

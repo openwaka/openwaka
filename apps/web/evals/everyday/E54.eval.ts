@@ -412,10 +412,14 @@ export default defineEval<typeof config>({
         await until("the page drops the owner's question", async () => await question() === null, f.signal);
         f.check(await errors(), "a question that a colleague's words ended counts as no failure", none);
         await people(peer.memberId);
-        const nextCheck = f.models.length;
-        f.script = (_, i) => i === nextCheck ? [{ toolName: "bash", input: { command: look } }] : "Nothing new.";
+        const nextCheck = f.models.length, unlisted = await mailbox(f, actor, "Unlisted");
+        f.script = (_, i) => i === nextCheck ? [{ toolName: "bash", input: { command: look } }, { toolName: action, input: { actionId: "gmail.fetch_emails",
+          account: unlisted.account, scope: "personal", input: { query: "orders" } } }] : "Nothing new.";
         await team.wake();
-        f.check(seen(JSON.stringify((await team.settled("next check")).toolCalls.find(c => c.name === "bash")?.output)), "the next check cannot read the owner's private files", [undefined, true]);
+        const { toolCalls: shared } = await team.settled("next check");
+        f.check(seen(JSON.stringify(shared.find(c => c.name === "bash")?.output)), "the next check cannot read the owner's private files", [undefined, true]);
+        f.check([contains(shared, "call goal with action authorize"), unlisted.attempts().length], "nor use an account the owner has not approved for the goal", [true, 0]);
+        await f.sql("DELETE FROM connection WHERE id=$1", unlisted.row);
         f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
         /** Sends a message, runs `during` while the model works on it, and returns the stream. */
         const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {

@@ -224,7 +224,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   t.assert.deepEqual(hobby.errors, []);
 }, { timeout: 120_000 });
 
-test("web: task creator can edit instruction on their own Slack task while non-creator admin sees it locked", async (t) => {
+test("web: the creator edits the instruction of a Slack channel task, an admin must be able to open the channel, and one in a private chat stays locked for admins", async (t) => {
   const admin = await t.user("Slack Lock Admin");
   const team = await t.team(admin, "Slack Lock Team");
   const creator = await t.user("Slack Task Creator");
@@ -265,13 +265,28 @@ test("web: task creator can edit instruction on their own Slack task while non-c
   t.assert.equal(afterEdit.instruction, "Remind me about Wednesday 10am viewing.");
   t.assert.deepEqual(creatorPage.errors, []);
 
-  // Non-creator admin opens Edit on the same Slack task: detail page and dialog both show the private-chat lock note.
+  // Slack is not connected here, so nothing confirms that this admin can open the channel. The rest of the form still saves.
   const adminPage = await t.page(admin);
   await adminPage.goto(`/reminders/${taskId}`);
-  await adminPage.getByText("someone's private chat", { exact: false }).waitFor();
+  await adminPage.getByText("Its creator, and admins who can open that conversation, can edit the instruction.", { exact: false }).waitFor();
   await adminPage.getByRole("button", { name: "Edit", exact: true }).click();
   const adminDialog = adminPage.getByRole("dialog");
   const adminInstruction = adminDialog.getByLabel("What should Waka do?");
+  await adminDialog.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false }).waitFor({ timeout: 15_000 });
+  t.assert.equal(await adminInstruction.isDisabled(), true);
+  t.assert.equal(await adminInstruction.inputValue(), "Remind me about Wednesday 10am viewing.");
+  await t.screenshot(adminPage, "slack-admin-outside", { caption: "For an admin who cannot open the channel, the instruction is locked and a note says why." });
+  await adminDialog.getByLabel("Title").fill("Viewing reminder");
+  await adminDialog.getByRole("button", { name: "Save automation" }).click();
+  await adminDialog.waitFor({ state: "hidden", timeout: 15_000 });
+  await adminPage.getByRole("heading", { name: "Viewing reminder" }).waitFor();
+  t.assert.equal((await t.api(creator, `/api/orgs/${team.id}/reminders/${taskId}`)).reminder.instruction, "Remind me about Wednesday 10am viewing.");
+
+  // A run in the creator's private chat can use their personal accounts, so its instruction stays locked.
+  await t.query(`update chat set "chatType" = 'p2p' where id = $1`, [chatId]);
+  await adminPage.reload();
+  await adminPage.getByText("someone's private chat", { exact: false }).waitFor();
+  await adminPage.getByRole("button", { name: "Edit", exact: true }).click();
   await adminInstruction.waitFor();
   t.assert.equal(await adminInstruction.isDisabled(), true);
   await adminDialog.getByText("someone's private chat", { exact: false }).waitFor();
@@ -317,16 +332,17 @@ test("web: Teams tasks name their destination and preserve shared chat restricti
   await page.getByText("Microsoft Teams", { exact: true }).first().waitFor();
   await t.screenshot(page, "teams-list", { caption: "An existing Teams task shows its original destination on the task list." });
   await page.getByRole("button", { name: "Open Project digest", exact: true }).click();
-  await page.getByText("This automation stays in its original Teams conversation.", { exact: false }).waitFor();
+  await page.getByText("This automation stays in its original Slack or Teams conversation.", { exact: false }).waitFor();
   t.assert.ok(await page.getByRole("button", { name: "Run now", exact: true }).isDisabled());
   await t.screenshot(page, "teams-detail", { caption: "Run now is disabled for an admin. The note says that only the creator can run it." });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByText("an admin who can open its channel or group, can change the instruction.", { exact: false }).waitFor();
   t.assert.ok(await dialog.getByLabel("What should Waka do?").isDisabled());
-  await t.screenshot(page, "teams-admin", { caption: "Another admin can reschedule the task but cannot change its instruction." });
+  await t.screenshot(page, "teams-admin", { caption: "Teams does not confirm that this admin is in the conversation, so the instruction is locked." });
   t.assert.deepEqual(page.errors, []);
-  for (const [locale, text, runNow] of [["zh", "任务会发回原来的 Teams 会话", "立即运行"], ["pt-BR", "A automação permanece na conversa original do Teams", "Executar agora"],
-    ["de", "Die Automatisierung bleibt im ursprünglichen Teams-Chat", "Jetzt ausführen"]]) {
+  for (const [locale, text, runNow] of [["zh", "任务会发回原来的 Slack 或 Teams 会话", "立即运行"], ["pt-BR", "A automação permanece na conversa original do Slack ou do Teams", "Executar agora"],
+    ["de", "Die Automatisierung bleibt in ihrer ursprünglichen Slack- oder Teams-Unterhaltung", "Jetzt ausführen"]]) {
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', [locale, creator.userId]);
     const mobile = await t.page(creator, { locale, viewport: { width: 390, height: 880 } });
     await mobile.goto(`/reminders/${taskId}`);

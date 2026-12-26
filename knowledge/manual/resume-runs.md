@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-An [automation on a schedule](scheduled-tasks.md) can stop before it is done, for example because a step needs your approval, a file is missing or the run reached its limit. You can then continue that run. Waka knows which steps it finished and does not repeat them.
+An [automation on a schedule](scheduled-tasks.md) can stop before it is done, for example because a step was not approved, a file is missing or the run reached its limit. You can then continue that run. Waka knows which steps it finished and does not repeat them.
 
 ## Availability and prerequisites
 

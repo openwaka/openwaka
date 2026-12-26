@@ -2,7 +2,7 @@
 id: approval-modes
 title: Freigabemodi
 summary: Ein Admin legt fest, wann Waka vor Änderungen in verbundenen Konten fragt: Standard, Autonom, Streng oder Manuell. Was die Modi bedeuten und was immer eine Freigabe braucht.
-source: 2d1fd50490bc
+source: 6ea0a5c7e89f
 ---
 
 ## Überblick
@@ -39,8 +39,8 @@ Der neue Modus gilt ab der nächsten Anfrage.
 
 - Einzeln auf Auto, Fragen oder Aus gesetzte Tools behalten diese Einstellung in jedem Modus. Das gilt auch für Tools, die mit **Dieses Tool immer genehmigen** eingestellt wurden.
 - Im Modus Manuell bieten Freigabekarten **Dieses Tool immer genehmigen** nicht mehr an. Kontoverwalter können ein Tool weiterhin unter **Tools** auf Auto setzen.
-- [Automatisierungen](scheduled-tasks.md) können nicht nachfragen und führen daher nur aus, was keine Freigabe braucht. Im Modus Autonom dürfen sie nicht mehr senden als im Modus Standard. Im Modus Manuell können sie nur mit Tools auf Auto etwas ändern. Im Modus Streng kann eine geplante Automatisierung auch die [auf ihrer Karte freigegebenen Änderungen](automation-approvals.md) ausführen.
-- Im Modus Standard erstellte Automatisierungen haben keine Freigabe für Änderungen, die dort keine brauchten. Nach einem Wechsel zu Streng oder Manuell überspringen sie diese Schritte, bis jemand das Tool auf Auto setzt. Im Modus Streng können Sie eine geplante Automatisierung auch im Chat bearbeiten und die Schritte freigeben.
+- [Automatisierungen](scheduled-tasks.md) führen aus, was keine Freigabe braucht. Eine geplante kann auch [vorab freigegebene Änderungen ausführen oder die Person, die sie erstellt hat, im privaten Chat fragen](automation-approvals.md). Alle anderen überspringen den Rest. Im Modus Manuell lässt sich nichts vorab freigeben, und eine Freigabe auf Nachfrage gilt einmal. Im Modus Autonom senden Automatisierungen von sich aus nicht mehr.
+- Im Modus Standard erstellte Automatisierungen haben keine Freigabe für Änderungen, die dort keine brauchten. Wechselt Ihr Team in einen Modus, der danach fragt, fragen Läufe nach diesen Schritten oder überspringen sie, bis jemand sie freigibt oder das Tool auf Auto setzt.
 - Auch im Modus Autonom brauchen E-Mails, Nachrichten und Einladungen an Externe Ihre Freigabe, selbst wenn Sie darum gebeten haben. Waka prüft Ihren Auftrag oder bei [Zielen](slack-goals.md) den genehmigten Plan und Ihre späteren Nachrichten. Kollegen und Webseiten können ihn nicht erweitern. Fällt die Prüfung aus, können nur gewöhnliche Nachrichten an bestätigte interne Empfänger in Ihrem Chat ohne Rückfrage rausgehen. Zielprüfungen warten auf Sie.
 - Wenn der Grund für die Rückfrage feststeht, steht er auf der Karte. Nur Ihr Auftrag oder Ihre Bestätigung zählt, einschließlich der eindeutig nötigen Schritte. Bei Nachrichten müssen Inhalt und Empfänger dem Auftrag entsprechen.
 - Jede Prüfung im Modus Autonom verbraucht eine kleine Menge [Credits](credits-and-billing.md), auch wenn Waka danach nachfragt.

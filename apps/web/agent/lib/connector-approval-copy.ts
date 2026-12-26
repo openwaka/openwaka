@@ -443,8 +443,11 @@ function channelNotice(service: string, sharedBy: string | null | undefined, loc
   }[locale];
 }
 
-/** `direct`: a private chat, which can get a review that does not fit the card as messages of its own. */
-export function singlePrompt(item: Item & { reason?: ReviewReason; account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean; channelService?: string; direct?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+/**
+ * `direct`: a private chat, which can get a review that does not fit the card as messages of its own.
+ * `frame`: lines around the review of a step that a scheduled task asks about, and `tool`, the app and action it always names.
+ */
+export function singlePrompt(item: Item & { reason?: ReviewReason; account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean; channelService?: string; direct?: boolean; frame?: { top: string; tool: string; bottom: string[] } }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
   const reason = item.reason && reasonCopy[item.reason][locale];
@@ -457,7 +460,7 @@ export function singlePrompt(item: Item & { reason?: ReviewReason; account?: str
   const failure = "The full approval details exceed this chat’s limit.";
   const verb = actions[kind][locale];
   const toolName = displayText(connectorToolName(catalog, typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
-  const tool = (item.canAlwaysApprove || kind === "read" || (item.channelService && kind === "change")) && toolName;
+  const tool = item.frame?.tool ?? ((item.canAlwaysApprove || kind === "read" || (item.channelService && kind === "change")) && toolName);
   function split() {
     const { people, named, rest } = detailLines(item, locale);
     // A long list can also be something else, such as messages to delete in one channel. Then every row counts.
@@ -476,18 +479,19 @@ export function singlePrompt(item: Item & { reason?: ReviewReason; account?: str
     if (channel === "waka-teams") {
       const named = (name: keyof typeof cardFields, value?: string | false) => value && cardFields[name][locale] + ": " + value;
       const prompt = [
-        locale === "zh" ? verb + "？" : verb + "?", reason, named("tool", (catalog || item.canAlwaysApprove) && toolName),
+        item.frame?.top, locale === "zh" ? verb + "？" : verb + "?", reason, named("tool", item.frame?.tool ?? ((catalog || item.canAlwaysApprove) && toolName)),
         named(accountMode === "mail" ? "mail" : "account", displayText(label ?? "", web)), named("to", to),
         // Everything that decides who receives what comes before a message that may be long.
         ...extra, subject && fieldNames.subject[locale] + ": " + subject, named("body", body),
-        item.canAlwaysApprove && alwaysOffer[locale],
+        item.canAlwaysApprove && alwaysOffer[locale], ...item.frame?.bottom ?? [],
       ].filter(Boolean).join("\n");
       return { prompt, displayed: prompt };
     }
+    const bottom = item.frame?.bottom ?? [];
     // A quoted message must never become the offer line of a one-time approval, or claim that a complete card is shortened.
     const quoted = (text: string) => offeredAlwaysApprove(text) || (slack && shownPart(text)) ? `“${text}”` : text;
-    const details = [heading, reason, item.channelService && channelNotice(item.channelService, item.sharedBy, locale, web), tool, !targeted && quoted(to), subject && fieldNames.subject[locale] + ": " + subject,
-      ...(short ? [...extra, quoted(body), ...short.lines, shownPartLine(locale, short.rows)] : [quoted(body), ...extra])];
+    const details = [item.frame?.top, heading, reason, item.channelService && channelNotice(item.channelService, item.sharedBy, locale, web), tool, !targeted && quoted(to), subject && fieldNames.subject[locale] + ": " + subject,
+      ...(short ? [...extra, quoted(body), ...short.lines, ...bottom, shownPartLine(locale, short.rows)] : [quoted(body), ...extra, ...bottom])];
     if (item.canAlwaysApprove) details.push(alwaysOffer[locale]);
     const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");
     const copy = APPROVAL_COPY[locale];

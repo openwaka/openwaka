@@ -401,7 +401,7 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   const approvalMode = (metadata) => t.query("update organization set metadata = $1 where id = $2", [metadata, team.id]);
   await approvalMode('{"approvalMode":"manual"}');
   await page.reload();
-  await boss.getByText("Your team uses Manual approval mode, so runs skip this step.", { exact: false }).waitFor();
+  await boss.getByText("Your team uses Manual approval mode, so runs skip this step or ask each time.", { exact: false }).waitFor();
   t.assert.match(await finance.innerText(), /no longer counts/);
   t.assert.match(await ops.innerText(), /set to Auto, so runs take this step/);
   await t.screenshot(page, "approved-steps-manual", { caption: "On Manual, an approval given earlier is paused. A tool set to Auto still runs." });
@@ -414,7 +414,7 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   const dialog = page.getByRole("alertdialog");
   await dialog.getByText("Revoke this approval?").waitFor();
   t.assert.match(await dialog.innerText(), /To: boss@harbor\.example/, "the dialog names the step");
-  await t.screenshot(page, "revoke-approved-step", { caption: "Revoking says what happens: runs skip the step and the rest of the task goes on." });
+  await t.screenshot(page, "revoke-approved-step", { caption: "Revoking says what happens: runs skip the step or ask first, and the rest of the task goes on." });
   await dialog.getByRole("button", { name: "Cancel" }).click();
   t.assert.equal(await steps.getByRole("listitem").count(), 3);
   await boss.getByRole("button", { name: /^Revoke/ }).click();

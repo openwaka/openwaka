@@ -60,7 +60,7 @@ export function isCreatorOnlyTask(actor: ReminderActor, row: ChatTypeRef & { cre
  * Whether only the creator can change the instruction. Runs in a private chat can use the creator's personal accounts.
  * A team task in a Slack or Teams channel or group uses team accounts only, so an admin can change its instruction.
  */
-export function isCreatorOnlyInstruction(
+function isCreatorOnlyInstruction(
   actor: ReminderActor, row: ChatTypeRef & { createdByUserId: string | null; visibility: string },
 ): boolean {
   return isCreatorOnlyTask(actor, row) && !(row.visibility === "org" && row.chat?.chatType === "group");

@@ -9,12 +9,8 @@ import { isGoalWake } from "../lib/goal-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
 import { keepStoppedRun } from "../lib/stopped-run";
-import { APPROVAL_UNATTENDED, commentRun } from "../lib/tool-support";
+import { commentRun, refusedApproval } from "../lib/tool-support";
 import { currentTurnMark } from "../lib/turn-limits";
-
-// A policy refuses most of these before the tool starts ("rejected"). Some tools check once they run ("failed").
-const refusedApproval = (outcome: string, output: unknown, error: unknown) => (outcome === "rejected" || outcome === "failed") &&
-  JSON.stringify([output, error]).includes(APPROVAL_UNATTENDED);
 
 // Ending silently, reporting a problem and remembering are no work that a result is made of. Memory tools are named after their slot.
 const NOT_WORK = /^(?:no_reply|report_problem)$|^(?:channel|organization|personal|task)__/;

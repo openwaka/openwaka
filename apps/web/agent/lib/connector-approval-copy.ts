@@ -14,7 +14,7 @@ type Item = { actionId: string; input?: Record<string, unknown> };
 type CatalogAction = Record<string, unknown>;
 type Words = Record<Locale, string>;
 
-const actions = {
+export const actions = {
   read: { en: "Run this lookup", zh: "执行这项查询", "pt-BR": "Fazer esta consulta", de: "Diese Abfrage ausführen" },
   draft: { en: "Send this draft", zh: "发送这份草稿", "pt-BR": "Enviar este rascunho", de: "Diesen Entwurf senden" },
   email: { en: "Send an email", zh: "发送邮件", "pt-BR": "Enviar um e-mail", de: "E-Mail senden" },
@@ -57,7 +57,7 @@ function actionKind(id: string, action?: CatalogAction): Kind {
   return "change";
 }
 
-const fieldNames = {
+export const fieldNames = {
   cc: { en: "Cc", zh: "抄送", "pt-BR": "Cc", de: "Cc" },
   bcc: { en: "Bcc", zh: "密送", "pt-BR": "Cco", de: "Bcc" },
   attachments: { en: "Attachments", zh: "附件", "pt-BR": "Anexos", de: "Anhänge" },
@@ -65,14 +65,14 @@ const fieldNames = {
   id: { en: "Item", zh: "项目", "pt-BR": "Item", de: "Element" },
 } satisfies Record<string, Words>;
 /** Teams cards lay out one labelled field per line, so every reviewed value needs a name people recognize. */
-const cardFields = {
+export const cardFields = {
   tool: { en: "Action", zh: "操作", "pt-BR": "Ação", de: "Aktion" },
   mail: { en: "From", zh: "发件邮箱", "pt-BR": "De", de: "Von" },
   account: { en: "Account", zh: "账号", "pt-BR": "Conta", de: "Konto" },
   to: { en: "To", zh: "发送给", "pt-BR": "Para", de: "An" },
   body: { en: "Message", zh: "内容", "pt-BR": "Mensagem", de: "Nachricht" },
 } satisfies Record<string, Words>;
-const eventFields: Record<string, Words> = {
+export const eventFields: Record<string, Words> = {
   summary: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
   title: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
   start: { en: "Start", zh: "开始", "pt-BR": "Início", de: "Beginn" },
@@ -89,7 +89,7 @@ const isoTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?|(:\d{2}))?(Z|
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 const recipient = new RegExp(destination.source + "|^b?cc(?: recipients)?$");
-const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
+export const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
 /** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
 const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
 const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
@@ -395,12 +395,12 @@ function channelText(prompt: string, channel: string) {
   return channel === "waka-slack" ? prompt.replace(/[<>&]/g, "xxxxx") : prompt;
 }
 
-const scopeNames = {
+export const scopeNames = {
   personal: { en: "personal", zh: "个人", "pt-BR": "pessoal", de: "persönlich" },
   team: { en: "team", zh: "团队", "pt-BR": "equipe", de: "Team" },
 };
 /** Names whose account it is, so a teammate never approves an action on it as if it were their own. */
-const sharedByNames: Record<Locale, (name: string) => string> = {
+export const sharedByNames: Record<Locale, (name: string) => string> = {
   en: name => `shared by ${name}`, zh: name => `由 ${name} 共享`, "pt-BR": name => `compartilhada por ${name}`, de: name => `geteilt von ${name}`,
 };
 

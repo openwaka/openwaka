@@ -1,8 +1,8 @@
 ---
 id: approvals
 title: Aprovações
-summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações nunca aprovam sozinhas.
-source: 67aa2e144129
+summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações só fazem o que você aprovou antes.
+source: f3a8df1d2848
 ---
 
 ## O que faz
@@ -28,7 +28,7 @@ Recusar cancela a ação. A Waka pede aprovação para:
 
 No chat, após cerca de 25 minutos, escolha **Aprovar** ou **Parar** no idioma da equipe ou da conta. Limites de gastos opcionais. Confira conta e escopo. Trocar ou reconectar cancela pedidos abertos.
 
-Se a [automação](scheduled-tasks.md) continuar no mesmo chat privado na web, no WhatsApp, Telegram ou Slack, a Waka lê suas mensagens enquanto trabalha. Se a ação exigir aprovação, peça de novo após a execução.
+Se a [automação](scheduled-tasks.md) continuar no mesmo chat privado na web, no WhatsApp, Telegram ou Slack, a Waka lê suas mensagens enquanto trabalha. Se a ação não foi aprovada antes, peça de novo após a execução.
 
 Só quem criou a automação pode escolher **Continuar** por mais um período completo. Com **Parar aqui**, após 24 horas sem resposta ou sem poder perguntar com segurança, a Waka entrega o que fez e diz o que falta. Outra mensagem no mesmo chat com o cartão aberto também encerra a execução e recebe resposta em seguida. Grupos e iMessage não recebem o cartão.
 
@@ -53,7 +53,7 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 
 ## Limites
 
-- Automações param se exigirem login e recusam ações que exigem aprovação. Peça no chat. As de horário podem fazer consultas pagas da AIsa dentro do orçamento aprovado.
+- Automações param se exigirem login e pulam ações que exigem aprovação. Peça no chat. As de horário podem executar [etapas aprovadas antes](automation-approvals.md) e fazer consultas pagas da AIsa dentro do orçamento aprovado.
 - Sem aprovação, a automação pessoal por horário pode se cancelar ou, se avulsa, se adiar até 3 vezes em 7 dias sem orçamento AIsa próprio.
 - Sem mensagens brutas codificadas, cabeçalhos ou credenciais. Informe destinatários e texto. Se faltar texto, use **Ver tudo** no Slack ou peça a íntegra.
 - Em chats privados do WhatsApp, iMessage, Telegram e Teams, detalhes de apps conectados que não cabem no cartão, como muitos destinatários, chegam antes dele em até seis mensagens numeradas. Responda depois do cartão. Listas maiores vão para o chat na web. Um texto de mensagem longo só aparece encurtado.
@@ -66,4 +66,3 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 
 - Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
 - **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou chat privado do Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto, exceto se a conectou ali. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.
-- "Minha automação aguarda aprovação." Peça de novo após a execução.

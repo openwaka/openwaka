@@ -2,7 +2,7 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: b2dc8ff1890f
+source: 83436412885b
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ A Waka mantém dois tipos de espaço separados:
 - Espaço da equipe: arquivos compartilhados, habilidades da equipe, conexões da equipe e memória da equipe, que as conversas de todos os membros podem usar.
 - Seu espaço pessoal guarda arquivos privados, contas e memória. Em conversas internas verificadas do Slack, você pode aprovar o uso da sua conta ou de uma compartilhada com você. Todos ali veem o resultado.
 
-Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), automações, memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, campanhas de anúncios, publicações em redes sociais, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
+Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), automações e [etapas aprovadas com antecedência](automation-approvals.md), memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, campanhas de anúncios, publicações em redes sociais, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
 
 ## Limites
 

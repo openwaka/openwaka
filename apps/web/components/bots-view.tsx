@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { errorCopyKey } from "@/lib/error-copy";
 
 import { ChannelConnectButton, ChannelRow, UnconfiguredChannelCard } from "@/components/channel-card";
+import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ChannelLogo } from "@/components/brand-icons";
 import { TeamsCard, TeamsNotice } from "@/components/teams-card";
 import { parseTeamsConnection, teamsLoginError } from "@/lib/teams-connection-view";
@@ -188,6 +189,7 @@ function SlackCard({ orgId, install, connection: slack, loadError, retry }: {
   orgId: string; install: boolean; connection?: SlackConnection; loadError?: TranslationKey; retry(): void;
 }) {
   const { t, locale } = useLocale();
+  const admin = useTeamAdmin(slack && !slack.connected && !slack.canManage ? orgId : null);
   if (!slack) return <ChannelRow id="slack" state={{ is: "error", error: loadError ?? "errorGeneric", onRetry: retry }} />;
   const { connected, canManage, installUrl, workspaceName, connectedAt, openUrl } = slack;
   // A full-page navigation: the install route redirects to Slack's approval page, which redirects back here.
@@ -206,7 +208,7 @@ function SlackCard({ orgId, install, connection: slack, loadError, retry }: {
       onOpenChat: () => trackProductEvent("waka_channel_opened", { org_id: orgId, channel: "slack", surface: "channels" }),
       manage: canManage ? "/channels/slack" : undefined,
       reconnect: install ? add : null,
-    } : { is: "disconnected", note: add ? undefined : t("slackAskAdmin"), connect: add }} />
+    } : { is: "disconnected", note: add ? undefined : t("slackAskAdmin", { admin }), connect: add ?? <CopyAdminLink orgId={orgId} path="/channels" /> }} />
   );
 }
 

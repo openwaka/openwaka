@@ -1030,7 +1030,13 @@ async function goalPublisher(t: TestContext) {
   };
   const open = (docId: string, userId: string) => readDocHtml({ docId, userId, blobs });
   const report = { title: "Report", markdown: "Orders received" };
-  return { ...f, blobs, tool, ctx, speaker, publish, open, report };
+  const check = async (hours: number) => {
+    const { nextRunAt } = await changeGoal(f.actor, f.row.id, { action: "check", at: new Date(Date.now() + hours * 3600_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, nextRunAt!, { reminderIds: [f.row.id] });
+    return ctx(jobs[0].auth);
+  };
+  return { ...f, blobs, tool, ctx, speaker, check, publish, open, report };
 }
 
 test("web goal Docs use the current people for both speakers and checks, regardless of the proposed readers", async t => {
@@ -1101,13 +1107,7 @@ test("web goal Docs use the current people for both speakers and checks, regardl
 });
 
 test("a check keeps updating its own Doc after its goal opens to the whole team", async t => {
-  const { actor, row, publish, report, open, ctx, userId, third, people, joined } = await goalPublisher(t);
-  const check = async (hours: number) => {
-    const { nextRunAt } = await changeGoal(actor, row.id, { action: "check", at: new Date(Date.now() + hours * 3600_000) });
-    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-    await dispatchDueReminders(async job => { jobs.push(job); }, nextRunAt!, { reminderIds: [row.id] });
-    return ctx(jobs[0].auth);
-  };
+  const { actor, row, publish, report, open, check, userId, third, people, joined } = await goalPublisher(t);
   const listed = async (wake: ToolContext) => {
     const result = await listDocsTool("https://example.test").execute({}, wake);
     assert.ok("items" in result);
@@ -1127,6 +1127,26 @@ test("a check keeps updating its own Doc after its goal opens to the whole team"
     await people(joined);
     assert.deepEqual(await listed(await check(3)), [doc.id]);
   });
+});
+
+test("a check updates a public Doc once its owner approves the card, and a plain automation never asks", async t => {
+  const { orgId, userId, tool, publish, report, check, ctx, speaker } = await goalPublisher(t);
+  const owner = await speaker(userId), { docId } = await publish(owner, report);
+  await updateDoc({ organizationId: orgId, userId }, docId, { visibility: "public" });
+  const wake = await check(1), edit = { docId, expectedVersion: 1, markdown: "Orders sent" };
+  const run = wake.session.auth.current!;
+  const plain = approvalCard(tool, edit, ctx({ ...run, issuer: "scheduled:" + run.attributes.scheduledOccurrenceId, attributes: { ...run.attributes, goalId: "" } }));
+  assert.match(await plain.denial(), /needs approval/);
+  await assert.rejects(plain.execute(), /changed to public/);
+
+  assert.match(await approvalCard(tool, { ...edit, expectedVersion: 2 }, wake).denial(), /newer version/);
+  const card = approvalCard(tool, edit, wake);
+  assert.equal(await card.request(), "user-approval");
+  assert.match(card.prompt(), /Report/);
+  assert.equal((await card.answer()).status, "rejected", "the check cannot answer its own card");
+  assert.equal((await card.answer("approve", owner.session.auth.current!)).status, "allowed");
+  await assert.rejects(card.unapproved(), /changed to public/);
+  assert.equal((await card.execute()).version, 2);
 });
 
 test("a shared goal updates any Doc its speaker could update elsewhere, and later changes of people leave the readers alone", async t => {

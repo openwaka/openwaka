@@ -39,7 +39,7 @@ Tests import connector fakes from `@waka/connector-client/testing` and in-memory
 `test-db.mjs` wraps one command:
 
 1. Loads the root `.env`. Its `DATABASE_URL` supplies the user, password and port; with no `.env` the fallback is `postgresql://waka:waka@localhost:5432/waka`. A host that is not loopback is refused.
-2. Creates `waka_test_<time>_<random>` on that server and runs `pnpm db:migrate` on it.
+2. Creates `waka_test_<time>_<random>` on that server, in UTC, and runs `pnpm db:migrate` on it.
 3. Runs the command with `DATABASE_URL` and `DATABASE_URL_UNPOOLED` both set to that database.
 4. Drops the database (`DROP DATABASE … WITH (FORCE)`) when the command succeeds, fails or is interrupted. After a `kill -9`, drop a leftover `waka_test_*` database by hand.
 
@@ -182,11 +182,11 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 ### Everyday evals
 
-[E55](../apps/web/evals/everyday/E55.eval.ts) creates a page watch with one approval, checks that a moving relative time costs no inference and verifies that a price change after a silent run is delivered once.
+[E01](../apps/web/evals/everyday/E01.eval.ts) signs in from a Slack room twice: a team account that only the requester's link can add, and a personal account whose first read then runs without an approval card, while a change still asks. [E55](../apps/web/evals/everyday/E55.eval.ts) creates a page watch with one approval, checks that a moving relative time costs no inference and verifies that a price change after a silent run is delivered once.
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 55 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,162 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,174 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
@@ -401,7 +401,7 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 
 `pnpm e2e web-ads` drives [AIsa Ads](integrations.md#aisa-ads) in web chat against a fake of the AIsa Ads API inside the spec: another team's ad connection is refused without a card, and a new campaign waits for the requester's approval card, then is created paused with the spend confirmation header.
 
-`pnpm e2e web-social` drives [AIsa Social](integrations.md#aisa-social) in web chat against a fake of the AIsa Social API inside the spec: a post to another team's account is refused without a card, a scheduled post to two accounts waits for the requester's card with the accounts, text, media links, time and time zone, and price, then is sent for the team's profile with that price as its cap, and a connect request returns a private sign-in link for the team's profile.
+`pnpm e2e web-social` drives [AIsa Social](integrations.md#aisa-social) in web chat against a fake of the AIsa Social API inside the spec: a post to another team's account is refused without a card, a scheduled post to two accounts waits for the requester's card with the accounts, text, media links, time and time zone, and price, then is sent for the team's profile with that price as its cap, and a connect request shows a connect button that opens the platform's page under the team's profile, then carries the turn on by itself once the account is approved, even with that tab closed.
 
 ### Fakes
 
@@ -613,6 +613,7 @@ If the same kind of failure comes back in another place, replace the single test
 | A Slack reconnect link could replace the connected workspace and delete its channel settings, and the fix had to be repeated in every link ([#376](https://github.com/openwaka/openwaka/pull/376)) | Put a safety check in the route that every link goes through, not in the links | [`slack-connection.test.ts`](../apps/web/lib/api/slack-connection.test.ts), [`chat-app-connect.test.ts`](../apps/web/agent/lib/chat-app-connect.test.ts) |
 | A second tap on a sign-in button started another sign-in and broke the first one ([#268](https://github.com/openwaka/openwaka/pull/268), [#354](https://github.com/openwaka/openwaka/pull/354)) | Disable a button that starts something once on the first press | E2e specs, daily: `auth-social-tap`, `web-chat-connector-account` |
 | Tests failed on slow machines ([#275](https://github.com/openwaka/openwaka/pull/275), [#312](https://github.com/openwaka/openwaka/pull/312)) | Wait for the state itself, not for a time or an assumed order | Review |
+| Tests passed, but the agent could not be deployed: a tool that Eve bundles as a workflow imported a file that led to the database client | A file that a `"use workflow"` tool imports reaches no Node builtin and no `@waka/db` | [`workflow-bundle.test.mjs`](../scripts/workflow-bundle.test.mjs) |
 | Two e2e specs still expected the old behavior after it changed ([#374](https://github.com/openwaka/openwaka/pull/374)) | Run the specs that cover the changed behavior before merging | The daily e2e run, after the merge. Before it: review |
 
 **Testing credits.** To test a credit limit or alert, use a test deployment and set a test team's balance just above the line, then send one short message. The charge has to cross the line: a balance already below it does not start an automatic top-up. Credits taken back through the platform API restart the 70% and 90% alerts from what is left. Do not spend real credits to get there, and do not run paid checks against production.

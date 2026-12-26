@@ -2,7 +2,7 @@
 id: google-comments
 title: Peça à Waka nos comentários de arquivos do Google
 summary: Escreva @Waka em um comentário do Google Docs, Planilhas ou Apresentações e receba a resposta na mesma conversa. Como ativar, aprovações e arquivos abertos a pessoas de fora.
-source: 9bd9de401577
+source: d4882d7e6f6d
 ---
 
 ## O que faz
@@ -20,7 +20,7 @@ Para alterar um arquivo, a Waka também precisa da conta correspondente, como Go
 1. Abra **Integrações**, escolha o Google Drive e sua conta e abra **Configurações**. Ative **Responder nos comentários dos arquivos**. Você também pode pedir isso à Waka em uma conversa direta. Ela pede sua confirmação.
 2. Abra um arquivo do Google, adicione um comentário e escreva o pedido, como “@Waka este total é igual ao do nosso relatório de dezembro?” Se a equipe deu outro nome à Waka, ele também funciona.
 3. Em um ou dois minutos, a Waka responde “Estou cuidando disso…” e depois troca esse texto pela resposta. Para continuar, responda na mesma conversa e mencione @Waka de novo.
-4. Se a Waka precisar da sua aprovação, por exemplo para alterar o texto do arquivo, o comentário avisa. Abra seu chat na web com a Waka e use os botões do cartão com o nome do arquivo. Uma resposta digitada não vale. A Waka então conclui e atualiza o comentário.
+4. Se a Waka precisar da sua aprovação, por exemplo para alterar o texto do arquivo, o comentário avisa e traz o link do chat na web. Abra-o e use os botões do cartão com o nome do arquivo. Uma resposta digitada não vale. A Waka então conclui e atualiza o comentário.
 
 ## Limites
 

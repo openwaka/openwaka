@@ -34,6 +34,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   setup_required: "errorSetupRequired",
   oauth_incomplete: "connectorOauthIncomplete",
   label_taken: "errorLabelTaken",
+  credential_rejected: "connectorErrorCredentialRejected",
   // Custom MCP
   invalid_name: "mcpErrorName",
   name_taken: "mcpErrorNameTaken",

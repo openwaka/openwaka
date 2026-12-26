@@ -1,4 +1,4 @@
-import { authBaseURL } from "./auth/origin";
+import { appBaseURL, authBaseURL } from "./auth/origin";
 
 /**
  * A console path for a link that leaves the console, in an email or a chat app. It names the team, because whoever opens
@@ -13,6 +13,13 @@ export function withOrg(path: string, organizationId: string): string {
 /** A console path for an answer in a chat, given the chat's authenticator. Web chat has the team open already. */
 export const chatPath = (path: string, organizationId: string, authenticator?: string) =>
   authenticator === "waka-web" ? path : withOrg(path, organizationId);
+
+/** The same page as a link in a chat. Without a public address only the path is known. */
+export function chatLink(path: string, organizationId: string, authenticator?: string, env: Record<string, string | undefined> = process.env): string {
+  const page = chatPath(path, organizationId, authenticator);
+  const base = appBaseURL(env);
+  return base ? new URL(page, base).href : page;
+}
 
 /** The full address of a console page, for a link in a chat app or an email. */
 export const consoleUrl = (path: string, organizationId: string, env = process.env) => new URL(withOrg(path, organizationId), authBaseURL(env)).href;

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "@waka/db";
 
 import { isLocale, type Locale } from "../../lib/locale";
-import { slackConnectionForTeam, slackOpenUrl } from "../../lib/slack-connection";
+import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { AUTOMATION_HEADING } from "@waka/protocol/web-chat";
 import { automatedTurn, liveInternalSlackChat, slackOriginThread } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
@@ -249,11 +249,6 @@ export async function postMemberDm(recipient: Omit<EventRecipient, "title">, not
   const channel = channelId ?? slackUserId;
   if (typeof notice === "string") await postSlackChannelMessage(botToken, channel, notice, AbortSignal.timeout(30_000));
   else if (!(await requestSlack({ botToken }, "chat.postMessage", { channel, ...notice })).ok) throw new Error("slack_send_failed");
-}
-
-/** Send an admin the sign-in link they asked for in an internal room. The room gets only the link that opens their DM. Null when Slack did not confirm it. */
-export async function postSignInDm({ connection, slackUserId }: Chat, text: string, signal: AbortSignal) {
-  return postSlackChannelMessage(connection.botToken, slackUserId, text, signal).then(() => ({ openUrl: slackOpenUrl(connection) }), () => null);
 }
 
 /** The DM an agent handler's session replies in. It stays quiet unless Slack needs a first message to open the DM. */

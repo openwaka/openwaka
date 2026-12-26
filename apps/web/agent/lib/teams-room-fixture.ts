@@ -25,7 +25,7 @@ export async function teamsWorkspace(t: TestContext) {
   await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenant, botId: "bot", serviceUrl });
   await teamsChannelHost({ orgId, connectionId: installation, room: "channel" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId)));
-  const state = { mode: "ok" as "ok" | "guest" | "denied" | "hang", /** The peer went out of the room. */ alone: false, /** The sender did. */ gone: false, lookups: 0, replies: [] as string[], posts: [] as { path: string; text: string }[],
+  const state = { mode: "ok" as "ok" | "guest" | "denied" | "hang" | "down" | "no token", /** The peer went out of the room. */ alone: false, /** The sender did. */ gone: false, lookups: 0, replies: [] as string[], posts: [] as { path: string; text: string }[],
     cards: [] as { path: string; contentType: string; name?: string; content?: unknown }[], /** Teams refuses new cards. */ noCards: false, /** The error for every new message. */ fails: 0,
     /** What replaced a card that was already sent. */ updates: [] as { path: string; content: unknown }[] };
   t.mock.method(teamsMembership, "channelMembers", async () => (state.alone ? [sender] : state.gone ? [peer] : [sender, peer]).map(person => ({
@@ -34,6 +34,7 @@ export async function teamsWorkspace(t: TestContext) {
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname === "login.microsoftonline.com" && state.mode === "no token") return new Response(null, { status: 503 });
     if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     if (url.hostname !== "smba.trafficmanager.net") return fetch(input, init);
     if (url.pathname.includes("/activities")) {
@@ -58,6 +59,7 @@ export async function teamsWorkspace(t: TestContext) {
       return new Promise<Response>((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true }));
     }
     if (state.mode === "denied") return new Response(null, { status: 403 });
+    if (state.mode === "down") return new Response(null, { status: 503 });
     if (url.pathname.endsWith("/v3/conversations")) return Response.json({ id: "personal" });
     if (url.pathname.endsWith("/members/sender")) {
       state.lookups++;

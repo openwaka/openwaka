@@ -5,6 +5,8 @@ import { sql } from "drizzle-orm";
 import { deploymentModels, modelDisplayName } from "../../lib/model-catalog";
 import { parseModelCommand } from "../../lib/model-command";
 import { modelSelection } from "./model-selection";
+import { record, type MemberAuth } from "./tool-support";
+import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const TIMEOUT_MS = 6_000;
 const MAX_LENGTH = 120;
@@ -39,23 +41,26 @@ Answer with the message or the single word NONE, and nothing else.`;
 
 const offerKey = (threadId: string) => `next-step:${threadId}`;
 
+/** The turn that gave a reply. A suggestion for the reply is charged to it. */
+export type RepliedTurn = { sessionId: string; turnId: string };
+
 /** A whole reply was given, so one suggestion may be written for it. A later reply takes the place of an earlier one. */
-export async function offerNextStep(threadId: string, replyId: string) {
+export async function offerNextStep(threadId: string, replyId: string, { sessionId, turnId }: RepliedTurn) {
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    VALUES ('web', ${offerKey(threadId)}, ${JSON.stringify(replyId)}, ${new Date(Date.now() + OFFER_TTL_MS).toISOString()})
+    VALUES ('web', ${offerKey(threadId)}, ${JSON.stringify({ replyId, sessionId, turnId })}, ${new Date(Date.now() + OFFER_TTL_MS).toISOString()})
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
   `);
 }
 
-/** True for the one request that may have a suggestion written for this reply. The team does not pay for it, so there is no second one. */
-export async function claimNextStep(threadId: string, replyId: string) {
-  const rows = await db.execute(sql`
+/** The replied turn, for the one request that may have a suggestion written for this reply. The team pays, so there is no second one. */
+export async function claimNextStep(threadId: string, replyId: string): Promise<RepliedTurn | null> {
+  const [row] = await db.execute<{ session_id: string; turn_id: string }>(sql`
     DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND cache_key = ${offerKey(threadId)}
-      AND value = ${JSON.stringify(replyId)} AND expires_at > now()
-    RETURNING cache_key
+      AND value::jsonb ->> 'replyId' = ${replyId} AND expires_at > now()
+    RETURNING value::jsonb ->> 'sessionId' AS session_id, value::jsonb ->> 'turnId' AS turn_id
   `, "objects");
-  return rows.length > 0;
+  return row ? { sessionId: row.session_id, turnId: row.turn_id } : null;
 }
 
 /** Hidden markers and addresses go: a sign-in link is private, and a suggestion cannot carry a link anyway. */
@@ -84,20 +89,30 @@ export function validNextStep(output: string): string | null {
   return text;
 }
 
-/** Writes the suggestion with the deployment's fast model. Null when there is no clear next step. Throws when the model fails or is slow. */
-export async function writeNextStep(conversation: readonly ChatTurn[]): Promise<string | null> {
+/**
+ * Writes the suggestion with the deployment's fast model and charges its cost to the team as part of the replied turn, also
+ * when nothing can be shown. Null when there is no clear next step. Throws when the model fails or is slow.
+ */
+export async function writeNextStep(conversation: readonly ChatTurn[], auth: MemberAuth, turn: RepliedTurn): Promise<string | null> {
   const turns = conversation.map(({ from, text }) => ({ from, text: excerpt(text) })).filter(turn => turn.text).slice(-MESSAGES);
   const modelId = deploymentModels(process.env).fast;
   const selection = modelSelection(process.env, {
     modelId, displayName: modelDisplayName(modelId), command: null, commandApplied: false, locale: "en", internal: true,
   });
-  const { text, finishReason } = await generateText({
+  const { text, finishReason, usage, providerMetadata } = await generateText({
     model: typeof selection === "string" ? selection : selection.model,
     instructions: INSTRUCTIONS, prompt: JSON.stringify(turns),
     // The default model thinks unless told not to, which would use up this limit and the time.
     reasoning: "none", maxOutputTokens: 200, maxRetries: 0, abortSignal: AbortSignal.timeout(TIMEOUT_MS),
     telemetry: { isEnabled: false, recordInputs: false, recordOutputs: false },
     providerOptions: { gateway: { tags: ["next-step"] } },
+  });
+  await recordTurnCharge({
+    auth, ...turn, chargeId: "next-step", costMicrosUsd: costMicros(Number(record(providerMetadata?.gateway)?.cost ?? 0), 1_000_000),
+    model: {
+      id: modelId, inputTokens: usage.inputTokens ?? 0, outputTokens: usage.outputTokens ?? 0,
+      cachedInputTokens: usage.inputTokenDetails?.cacheReadTokens ?? 0,
+    },
   });
   return finishReason === "stop" ? validNextStep(text) : null;
 }

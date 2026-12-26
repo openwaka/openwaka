@@ -25,7 +25,7 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 Type `!` to see [reply commands](model-selection.md) and their models. Click one or use the arrow keys and Enter or Tab. Escape closes the menu. Waka highlights recognized commands while you type and in your sent message.
 
 - Open Chat and type your request. In a new, empty conversation, Waka briefly introduces itself in your language: a few things it can do with your team's skills and connections, and which chat apps are available. This reply counts as a normal request.
-- After a reply, the empty box may suggest your next message in grey. Press Tab, or tap the arrow, to put it in the box, then edit or send it. Escape or typing dismisses it. Suggestions are free.
+- After a reply, the empty box may suggest your next message in grey. Press Tab, or tap the arrow, to put it in the box, then edit or send it. Escape or typing dismisses it. It uses credits; admins can turn it off in Members → Settings.
 - Until you send your first message, a few playbook cards sit above the message box. Click one to put its request in the box, then edit or send it. Browse all skills opens the Skills page.
 - Type / at the start of the message box to pick a skill by name; the skill name is highlighted in your message. On the Skills page, Try in chat opens Chat with a sample request to send. Use in Slack copies it for your direct message.
 - Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply in your own words to a single action (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Cards for [Google comments](google-comments.md) stay open and need a click. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
@@ -38,14 +38,14 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 - Files Waka sends arrive as a download link that only you can open. Images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) also show in the reply: click an image, or the expand button on a video, to enlarge it. Other files, including SVG, show a type icon before the link, and get a card with the file name and type at the end of the reply; click either to download.
 - A [Doc](online-docs.md) Waka links shows a Doc icon and gets a card at the end of the reply; click either to open it in a new tab.
 - Each file or Doc gets one card, in the order first mentioned, once the reply has finished.
-- Click an email address in a reply to copy it, not to open your mail app.
+- Click an email address in a reply to copy it.
 - Below each finished reply, Copy copies the whole reply as Markdown. Replies that ask for an approval or a sign-in have no Copy button.
 - A note above the message box can point to chat apps you have not linked yet. You can dismiss it.
 
 ## Limits and boundaries
 
 - A message can carry up to 10 files, up to 100 MB each. You can attach voice recordings, but Waka does not transcribe them in web chat. To have a voice note transcribed, send it on WhatsApp, the only chat app where Waka transcribes them.
-- If an upload fails, retry it or remove the file before sending. Remove oversized files. If you select more than 10, check which were skipped before continuing. Waka may shorten long names to fit storage limits. Retry uses the same upload. Removing an unfinished file frees its space. If a saved copy changed, rename the original before attaching it again.
+- If an upload fails, retry it or remove the file before sending. Remove oversized files. If you select more than 10, check which were skipped. Waka may shorten long names to fit storage limits. Retry uses the same upload. Removing an unfinished file frees its space. If a saved copy changed, rename the original before attaching it again.
 - If a send fails while you are writing another message, the earlier text and files stay together above the box. Send or clear the new draft, then choose Restore draft. Leaving the chat clears unsent drafts.
 - Files Waka sends are limited to 25 MB each.
 - Stop targets the message you sent. If you click early, Waka briefly retries cancellation as work starts. A reply near completion can still arrive.

@@ -39,7 +39,7 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
       const said = await answer;
       if (typeof said === "number") return res.writeHead(said, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "Mock model error" } }));
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        content: [{ type: "text", text: said === "NONE" ? said : `Waka, ${said}` }], finishReason: { unified: "stop" }, usage, warnings: [],
+        content: [{ type: "text", text: said === "NONE" ? said : `Waka, ${said}` }], finishReason: { unified: "stop" }, usage, warnings: [], providerMetadata: { gateway: { cost: "0.000070" } },
       }));
     }
     const said = messageText(body.prompt.findLast((message) => message.role === "user") ?? {});
@@ -277,6 +277,24 @@ test("web chat suggests one next message that Tab or a tap puts in the box", asy
     await chinese.suggestion.waitFor({ timeout: 10_000 });
     await t.screenshot(chinese.page, "desktop-zh", { caption: "The same on desktop in Chinese." });
     await chinese.input.press("Tab");
+
+    // The team pays for every answered call, and an admin can stop them.
+    const paid = await t.query(`SELECT "costMicrosUsd" FROM message WHERE "organizationId" = $1 AND "costMicrosUsd" = 70`, [team.id]);
+    t.assert.ok(paid.length >= asked.length - 2, `${paid.length} charges for ${asked.length} calls`); // One was held back and one failed.
+    const settings = await visitorPage(t, owner, { locale: "zh" });
+    await settings.goto(web.url + "/members");
+    await settings.getByRole("tab", { name: "设置", exact: true }).click();
+    const allowed = settings.getByRole("switch", { name: "在网页聊天中推荐下一条消息" });
+    await allowed.waitFor({ timeout: 60_000 });
+    t.assert.equal(await allowed.getAttribute("aria-checked"), "true");
+    await t.screenshot(settings, "setting-zh", { caption: "The team setting is on by default and says that suggestions use credits." });
+    await allowed.click();
+    await waitFor(async () => await allowed.getAttribute("aria-checked") === "false", { message: "the switch to turn off" });
+    const asks = asked.length;
+    await chinese.send("关闭以后还有推荐吗？");
+    await chinese.page.waitForTimeout(1_000);
+    t.assert.equal(await chinese.suggestion.count(), 0);
+    t.assert.equal(asked.length, asks, "nothing is generated while it is off");
 
     // Product events name what happened and never carry the text.
     const events = await waitFor(() => {

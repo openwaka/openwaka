@@ -7,6 +7,7 @@ export const events = {
   waka_composer_action: { action: ["steer", "queue", "flush", "edit", "remove", "send_now", "keep_inline"] },
   waka_next_step: { action: ["shown", "accepted", "dismissed"], method: ["keyboard", "touch"] },
   waka_next_step_generated: { outcome: ["suggested", "none", "failed"] },
+  waka_next_step_toggled: { enabled: "boolean" },
   waka_model_command: { command: ["fast", "deep"], stage: ["selected", "applied", "ignored"] },
   waka_turn_finished: {
     ...dimensions, outcome: ["completed", "failed", "cancelled"], reply_kind: ["text", "file", "result", "empty", "no_reply"],

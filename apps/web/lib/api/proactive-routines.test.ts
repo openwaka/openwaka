@@ -70,11 +70,11 @@ test("members read routines and team settings; only admins change them", async t
   assert.equal((await events.next()).properties.previous, "manual");
 
   const settings = (user: string | null, body?: unknown) => (body === undefined ? readTeam : writeTeam)(request(user, body), { params: Promise.resolve({ orgId }) });
-  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: false, approvalMode: "standard", canManage: false });
+  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: false, approvalMode: "standard", nextStepSuggestions: true, canManage: false });
   assert.deepEqual([(await settings(null)).status, (await settings(outsider)).status, (await settings(member, { coverOutOfOffice: true })).status], [401, 404, 403]);
   for (const body of [{}, { coverOutOfOffice: "yes" }, { coverOutOfOffice: true, name: "Renamed" }]) assert.equal((await settings(admin, body)).status, 400);
   await events.none();
-  assert.deepEqual(await (await settings(admin, { coverOutOfOffice: true })).json(), { coverOutOfOffice: true, approvalMode: "standard", canManage: true });
+  assert.deepEqual(await (await settings(admin, { coverOutOfOffice: true })).json(), { coverOutOfOffice: true, approvalMode: "standard", nextStepSuggestions: true, canManage: true });
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", org_id: orgId, source: "web", enabled: true });
   await settings(admin, { coverOutOfOffice: true });
   await events.none();
@@ -88,9 +88,20 @@ test("members read routines and team settings; only admins change them", async t
   assert.deepEqual(ownProperties(await events.next()), { product: "waka", org_id: orgId, source: "web", mode: "manual" });
   await settings(admin, { approvalMode: "manual" });
   await events.none();
-  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: true, approvalMode: "manual", canManage: false });
+  assert.deepEqual(await (await settings(member)).json(), { coverOutOfOffice: true, approvalMode: "manual", nextStepSuggestions: true, canManage: false });
   assert.deepEqual(JSON.parse((await metadata())!), { kept: 1, approvalMode: "manual" });
   await settings(admin, { approvalMode: "standard" });
+  assert.deepEqual(JSON.parse((await metadata())!), { kept: 1 });
+  assert.equal((await settings(member, { nextStepSuggestions: false })).status, 403);
+  assert.equal((await settings(admin, { nextStepSuggestions: "off" })).status, 400);
+  await events.next();
+  assert.equal((await (await settings(admin, { nextStepSuggestions: false })).json()).nextStepSuggestions, false);
+  assert.deepEqual(ownProperties(await events.next()), { product: "waka", org_id: orgId, source: "web", enabled: false });
+  await settings(admin, { nextStepSuggestions: false });
+  await events.none();
+  assert.equal((await (await settings(member)).json()).nextStepSuggestions, false);
+  assert.deepEqual(JSON.parse((await metadata())!), { kept: 1, nextStepSuggestions: false });
+  await settings(admin, { nextStepSuggestions: true });
   assert.deepEqual(JSON.parse((await metadata())!), { kept: 1 });
   for (const value of [null, "", "not json", "null", JSON.stringify({ approvalMode: "off" })]) {
     await db.update(tables.organization).set({ metadata: value }).where(eq(tables.organization.id, orgId));

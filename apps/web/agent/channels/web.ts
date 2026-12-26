@@ -26,6 +26,7 @@ import { commentRun, type MemberAuth } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
 import { copyToConversation } from "../../lib/api/chat-file";
+import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
 import { chatFileLink } from "../../lib/chat-media";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
@@ -81,7 +82,7 @@ import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
 import { answerScheduledBudget, hasScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
-import { claimNextStep, offerNextStep, writeNextStep, type ChatTurn } from "../lib/next-step";
+import { claimNextStep, offerNextStep, writeNextStep, type ChatTurn, type RepliedTurn } from "../lib/next-step";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
@@ -535,7 +536,7 @@ const bridge = chatSdkChannel({
         // Before the reply is in the history, because a page asks as soon as it reads it there.
         if (data.outcome === "completed" && text && !notice && typeof memberId === "string" && threadId === webThreadId(memberId) &&
             auth.attributes.webIntroduction !== "true" && !usesModelEndpoint(process.env)) {
-          await offerNextStep(threadId, id).catch(() => console.warn("Could not offer a next step"));
+          await offerNextStep(threadId, id, { sessionId: ctx.session.id, turnId: data.turnId }).catch(() => console.warn("Could not offer a next step"));
         }
         if (body) await appendReply(auth.attributes.webThreadId, id, body);
       } finally {
@@ -1476,13 +1477,13 @@ async function nextStep(request: Request) {
   if (!member) return new Response(null, { status: 401 });
   const threadId = webThreadId(member.memberId), messageId = new URL(request.url).searchParams.get("message");
   let suggestion: string | null = null;
-  if (messageId && !usesModelEndpoint(process.env)) {
+  if (messageId && await isNextStepEnabled(member.orgId)) {
     await bridge.bot.initialize();
     const deadline = Date.now() + SAVE_WAIT_MS;
     let running = await runningTurn(threadId);
     for (; running && Date.now() < deadline; running = await runningTurn(threadId)) await new Promise(resolve => setTimeout(resolve, 200));
     const conversation: ChatTurn[] = [];
-    let asked: string | undefined, reply: string | undefined;
+    let asked: string | undefined, reply: string | undefined, turn: RepliedTurn | null = null;
     for await (const message of bridge.bot.history.thread.collect(threadId)) {
       if (!message.author.isMe) asked = message.id;
       reply = message.author.isMe ? message.id : undefined;
@@ -1490,10 +1491,10 @@ async function nextStep(request: Request) {
       conversation.push({ from: message.author.isMe ? "waka" : "member", text: parseClickMessage(message.text)?.label ?? message.text });
     }
     if (!running && reply && asked === messageId &&
-        (!billingEnabled() || (await readAvailableCredits(member.orgId)).available > BigInt(0)) && await claimNextStep(threadId, reply)) {
+        (!billingEnabled() || (await readAvailableCredits(member.orgId)).available > BigInt(0)) && (turn = await claimNextStep(threadId, reply))) {
       let outcome = "failed";
       try {
-        suggestion = await writeNextStep(conversation);
+        suggestion = await writeNextStep(conversation, { current: memberAuth("waka-web", member, { webThreadId: threadId }) }, turn);
         outcome = suggestion ? "suggested" : "none";
       } catch {
         console.warn("Could not write a next step");

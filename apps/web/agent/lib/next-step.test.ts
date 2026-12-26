@@ -7,6 +7,7 @@ import { after, before, beforeEach, test, type TestContext } from "node:test";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
+import { setNextStepSuggestions } from "../../lib/api/team-settings";
 import { WEB_CHAT_INTRO, clickMessage } from "../../lib/web-chat";
 import { claimNextStep, offerNextStep, validNextStep } from "./next-step";
 import { loadWebChannel } from "./web-channel-fixture";
@@ -99,7 +100,7 @@ function gateway(t: TestContext, answer: (signal?: AbortSignal | null) => Respon
   return calls;
 }
 const says = (text: string, finishReason = "stop") => () => Response.json({
-  content: [{ type: "text", text }], finishReason: { unified: finishReason }, warnings: [],
+  content: [{ type: "text", text }], finishReason: { unified: finishReason }, warnings: [], providerMetadata: { gateway: { cost: "0.0001" } },
   usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } },
 });
 const ask = async (message?: string) => {
@@ -236,6 +237,49 @@ test("a team without credits and a custom model endpoint have none", async (t) =
   assert.equal(calls.length, 1);
 });
 
+/** What the team paid for suggestions, by the turn it belongs to. */
+const charges = () => db.query.message.findMany({
+  where: { organizationId: orgId, role: "assistant" }, columns: { turnId: true, costMicrosUsd: true, model: true, inputTokens: true, outputTokens: true, chatId: true },
+});
+
+test("the team pays for each suggestion once, as part of the replied turn, also when nothing can be shown", async (t) => {
+  let answer = says("Waka, Which of them is overdue?");
+  gateway(t, () => answer());
+  await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
+  await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
+  process.env.WAKA_BILLING = "1";
+  t.after(async () => {
+    delete process.env.WAKA_BILLING;
+    await db.delete(tables.creditGrant).where(eq(tables.creditGrant.organizationId, orgId));
+  });
+  const balance = async () => (await db.query.creditGrant.findFirst({ where: { organizationId: orgId } }))!.remainingMicros;
+  const reply = await settle("m1", "Invoices A, B and C are open.");
+  assert.deepEqual(await charges(), [], "a reply alone costs nothing here");
+  await Promise.all([suggestion(reply), suggestion(reply), suggestion(reply)]);
+  const [charge, ...more] = await charges();
+  assert.deepEqual(more, []);
+  assert.deepEqual([charge!.costMicrosUsd, charge!.model, charge!.inputTokens, charge!.outputTokens], [100, "anthropic/claude-haiku-5.5", 10, 5]);
+  assert.equal(await balance(), BigInt(900));
+  const chat = await db.query.chat.findFirst({ where: { id: charge!.chatId } });
+  assert.equal(chat!.channelId, threadId, "it belongs to the member's own chat");
+
+  answer = says("NONE");
+  assert.equal(await suggestion(await settle("m2", "Bye.")), null);
+  assert.equal(await balance(), BigInt(800));
+});
+
+test("an admin's switch stops suggestions and their cost at once", async (t) => {
+  const calls = gateway(t, says("Waka, Anything"));
+  const reply = await settle("m1", "Done.");
+  const admin = { organizationId: orgId, userId, role: "admin" };
+  assert.equal(await setNextStepSuggestions(admin, false), true);
+  assert.equal(await suggestion(reply), null);
+  assert.equal(calls.length, 0);
+  await setNextStepSuggestions(admin, true);
+  assert.equal(await suggestion(reply), "Anything");
+  assert.equal(calls.length, 1);
+});
+
 test("a slow, failing or cut-off model shows nothing and is not asked again", async (t) => {
   let answer: (signal?: AbortSignal | null) => Response | Promise<Response> = says("Waka, Anything", "length");
   const calls = gateway(t, signal => answer(signal));
@@ -254,15 +298,20 @@ test("a slow, failing or cut-off model shows nothing and is not asked again", as
 
   const timeout = AbortSignal.timeout, asked: number[] = [];
   t.mock.method(AbortSignal, "timeout", (ms: number) => { asked.push(ms); return timeout.call(AbortSignal, ms / 100); });
-  answer = signal => new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
+  answer = signal => new Promise((_, reject) => {
+    // The timer of AbortSignal.timeout alone does not keep the process alive.
+    const open = setTimeout(() => {}, 10_000);
+    signal!.addEventListener("abort", () => { clearTimeout(open); reject(signal!.reason); });
+  });
   assert.equal(await suggestion(await settle("slow", "Done.")), null);
   assert.ok(asked.includes(6_000));
   assert.equal(ownProperties(await events.next()).outcome, "failed");
 });
 
 test("a newer reply takes the place of an offer nobody asked for", async () => {
-  await offerNextStep(threadId, "reply:a");
-  await offerNextStep(threadId, "reply:b");
-  assert.equal(await claimNextStep(threadId, "reply:a"), false);
-  assert.deepEqual((await Promise.all([1, 2, 3].map(() => claimNextStep(threadId, "reply:b")))).filter(Boolean), [true]);
+  const turn = { sessionId: "session", turnId: "turn-b" };
+  await offerNextStep(threadId, "reply:a", { sessionId: "session", turnId: "turn-a" });
+  await offerNextStep(threadId, "reply:b", turn);
+  assert.equal(await claimNextStep(threadId, "reply:a"), null);
+  assert.deepEqual((await Promise.all([1, 2, 3].map(() => claimNextStep(threadId, "reply:b")))).filter(Boolean), [turn]);
 });

@@ -622,10 +622,11 @@ test("a member pauses a teammate's job after a question, because only others can
   expect(app.count("text:Turn on again")).toBe(0);
 }, 60_000);
 
-test("deletes a job with its task after asking, and goes back to the home page", async () => {
+test("deletes a job with its task after asking, and offers one that needs no tool when none is left", async () => {
   let mine = [job("stock", "Stock check", { task: task() })];
+  const server = hello();
   const app = await openHome({
-    ...hello().network,
+    ...server.network,
     [`GET ${ORG}/jobs`]: () => jobs(mine),
     [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...job("stock", "Stock check", { task: task() }), results: [] } satisfies JobDetail }),
     [`DELETE ${ORG}/jobs/stock`]: () => { mine = []; return { body: {} }; },
@@ -634,8 +635,12 @@ test("deletes a job with its task after asking, and goes back to the home page",
   await app.press("id:bar");
   answer(app, "Delete job");
   await app.press("text:Delete job");
-  await app.waitFor("text:Give Waka its first job", { timeout: 10_000 });
+  await app.waitFor("text:Compare 2 competitors", { timeout: 10_000 });
   expect(app.count("id:job")).toBe(0);
+  await app.press("text:Compare 2 competitors");
+  await app.waitFor("id:bar >> text:Compare 2 competitors");
+  await app.waitFor("text:ok");
+  expect(server.metadata).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);
 });
 
 const SLACK = `${ORG}/channels/slack`;

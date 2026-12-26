@@ -498,7 +498,7 @@ test("says that there is no internet before anything is read, and goes on when i
   await app.waitFor("text:No internet");
   down = false;
   await app.setNetworkState({ kind: "wifi" });
-  await app.waitFor("text:Give Waka its first job", { timeout: 2000 });
+  await app.waitFor("text:Compare 2 competitors", { timeout: 2000 });
 });
 
 test("offers to restart once a new version is there", async () => {

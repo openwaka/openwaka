@@ -11,7 +11,7 @@ import type { Room } from "./room";
 import { ServiceTile } from "./services";
 import { get, isAdmin, me, myTeam, switchTeam, teamPath } from "./session";
 import { askedAdmin } from "./slack";
-import { android, Blank, Face, FLOATS, Icon, IconButton, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, RIPPLE_ON_BLUE, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
+import { android, Blank, Face, FLOATS, Icon, IconButton, Idea, Mark, menuBox, menuRow, onOpening, Option, Options, Panel, panelHeight, RIPPLE, RIPPLE_ON_BLUE, Tile, topSpace, updateReady, Waiting, wide } from "./ui";
 
 /** Where the home page leads. */
 export type HomePlace = "chat" | "team" | "invite";
@@ -194,7 +194,7 @@ export function Home(props: {
         <Section title={t("home.mine")} count={mine().length} action={<If when={!android()}><IconButton icon="plus" size={24} label={t("job.new")} onPress={props.onNew} /></If>}>
           <If when={jobs.list()} else={<If when={jobs.failed()} else={<Waiting class="px-3 py-3" />}><Blank text={t("common.load_failed")} onRetry={() => void jobs.load()} /></If>}>
             <Each of={mine()} key={(job) => job.id}>{row}</Each>
-            <If when={!mine().length}><Line link tile={<Tile size={TILE} class="bg-pale"><Icon name="plus" size={20} class="tint-link" /></Tile>} title={t("job.first")} about={t("job.first_about")} onPress={props.onNew} /></If>
+            <If when={!mine().length}><View class={`flex-row ${wide() ? "pl-2.5" : "pl-3"}`}><Idea text={t("job.idea")} onPress={() => props.onJob(newJob({ title: t("job.idea"), quiet: true, text: t("job.idea_ask") }))} /></View></If>
           </If>
         </Section>
         <If when={shares()}>

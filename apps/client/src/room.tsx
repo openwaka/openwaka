@@ -15,7 +15,7 @@ import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";
 import { openLink, serverUrl } from "./session";
-import { android, barItem, Card, Cta, divided, Icon, IconButton, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
+import { android, barItem, Card, Cta, divided, Icon, IconButton, Idea, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
 import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
 import { AttachButton, createUploads, Tray } from "./uploads";
 import { createVoice, VoiceBar } from "./voice";
@@ -588,13 +588,7 @@ export function Dock(props: { room: Room; ideas?: string[] }) {
       <If when={trouble()}>{(text) => <Text role="alert" class="px-3 text-sm leading-5 text-destructive">{text()}</Text>}</If>
       <If when={props.ideas?.length}>
         <View class="flex-row flex-wrap gap-2">
-          <Each of={props.ideas}>
-            {(idea) => (
-              <Button onPress={() => send(idea())} android={RIPPLE} class="min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">
-                <Text class="text-[15px] font-semibold text-link">{idea()}</Text>
-              </Button>
-            )}
-          </Each>
+          <Each of={props.ideas}>{(idea) => <Idea text={idea()} onPress={() => send(idea())} />}</Each>
         </View>
       </If>
       <Composer room={props.room} />

@@ -173,6 +173,13 @@ export function TextButton(props: { label: string; about?: string; onPress: () =
   );
 }
 
+/** Something to ask Waka for, which a press begins. */
+export const Idea = (props: { text: string; onPress: () => void }) => (
+  <Button onPress={props.onPress} android={RIPPLE} class={`min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted ${FOCUS}`}>
+    <Text class="text-[15px] font-semibold text-link">{props.text}</Text>
+  </Button>
+);
+
 export function IconButton(props: { icon: IconName; label: string; onPress: () => void; tint?: string; size?: number; class?: string; disabled?: boolean }) {
   return (
     <Button

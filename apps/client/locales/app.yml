@@ -348,17 +348,17 @@ job.give:
   pt-BR: "Dê uma tarefa à Waka"
   de: "Waka einen Auftrag geben"
 
-job.first:
-  en: "Give Waka its first job"
-  zh: "派第一个活"
-  pt-BR: "Dê a primeira tarefa à Waka"
-  de: "Ersten Auftrag geben"
+job.idea:
+  en: "Compare 2 competitors"
+  zh: "对比两家对手"
+  pt-BR: "Comparar 2 concorrentes"
+  de: "2 Konkurrenten vergleichen"
 
-job.first_about:
-  en: "A daily number, an email, a comparison"
-  zh: "每天的数字、一封邮件、一份对比"
-  pt-BR: "Um número diário, um e-mail, uma comparação"
-  de: "Tägliche Zahl, E-Mail, Vergleich"
+job.idea_ask:
+  en: "Compare our prices with those of our two closest competitors on their websites, with shipping included. If you do not know what we sell or who we compete with, ask me that first."
+  zh: "去两家最主要的对手的网站上，把我们的价格和他们的比一比，要算上运费。如果你还不知道我们卖什么、对手是谁，先问我。"
+  pt-BR: "Compare nossos preços com os dos nossos dois concorrentes mais próximos nos sites deles, já com o frete. Se você não souber o que vendemos ou quem são os concorrentes, pergunte primeiro."
+  de: "Vergleiche unsere Preise mit denen unserer zwei engsten Konkurrenten auf deren Websites, einschließlich Versand. Wenn du nicht weißt, was wir verkaufen oder wer unsere Konkurrenz ist, frag mich das zuerst."
 
 job.asks:
   en: "Needs your answer"

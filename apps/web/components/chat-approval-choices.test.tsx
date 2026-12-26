@@ -273,7 +273,7 @@ describe("ChatApprovalCard", () => {
 });
 
 describe("GoalPlanCard", () => {
-  const plan = { title: "Book ten interviews", steps: ["Pick cafés"], doneWhen: "Ten times are confirmed", accounts: [], cap: 3000, shared: false, locale: "en" as const };
+  const plan = { title: "Book ten interviews", steps: ["Pick cafés"], doneWhen: "Ten times are confirmed", accounts: [], cap: 3000, shared: false, locale: "en" as const, notice: "Automatic checks can use your own accounts and team accounts." };
   const card = (resolved: Partial<ResolvedMessagePrompt>, accounts: { provider: string; label: string }[] = []) => renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
       <GoalPlanCard plan={{ ...plan, accounts }} surface="goal" onSelect={() => {}} resolved={{

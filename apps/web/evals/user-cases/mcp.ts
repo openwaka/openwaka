@@ -12,7 +12,9 @@ export async function endpoint(f: Case, actor: Actor, session: Session) {
   const connection = connections?.["team-mcp-" + key];
   if (!connection || Object.keys(connections!).length !== 1) throw new Error("Invalid scoped MCP inventory");
   const { headers, approval } = connection;
-  if (typeof headers !== "function" || typeof approval !== "function") throw new Error("Missing dynamic MCP policy");
+  // In a member's own chat the policy also words the card, so it is an object with the function in it.
+  const policy = typeof approval === "object" ? approval.request : approval;
+  if (typeof headers !== "function" || typeof policy !== "function") throw new Error("Missing dynamic MCP policy");
   const requests: IncomingMessage["headers"][] = [];
   function respond(handler: (res: ServerResponse, body: string) => void) {
     f.setup.userCases.mcp.routes.set(path, (req: IncomingMessage, res: ServerResponse, body: string) => {
@@ -22,7 +24,8 @@ export async function endpoint(f: Case, actor: Actor, session: Session) {
   }
   return { url, token, extra, credentials, respond, requests, connection,
     headers: (principal = session) => headers({ session: principal } as never),
-    policy: (toolAnnotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }) => approval({ session, toolAnnotations } as never),
+    policy: (toolAnnotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }) =>
+      policy({ session, toolAnnotations, callId: id(), toolName: `team-mcp-${key}__save_note`, toolInput: { text: "Hello" } } as never),
     authorized: () => requests.length > 0 && requests.every(h => h.authorization === credentials.authorization &&
       h["x-account-key"] === extra && !("x-waka-mcp-origin" in h)) };
 }

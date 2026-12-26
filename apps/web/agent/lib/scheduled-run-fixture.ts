@@ -17,7 +17,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 export const send = "gmail.send_email", list = "gmail.list_messages", add = "gmail.create_email_draft", trash = "gmail.trash_message", draft = "gmail.send_draft";
-export const append = "googlesheets.spreadsheets_values_append", sheet = "googlesheets.add_sheet";
+export const append = "googlesheets.spreadsheets_values_append";
 const object = (names: string[]) => ({ type: "object", properties: Object.fromEntries(names.map(name => [name, {}])), additionalProperties: false });
 export const catalog = [
   { actionId: send, service: "gmail", operationType: "write", displayName: "Send email", inputSchema: object(["to", "cc", "subject", "body"]) },
@@ -26,7 +26,6 @@ export const catalog = [
   { actionId: add, service: "gmail", operationType: "write", displayName: "Create email draft", inputSchema: object(["to", "body"]) },
   { actionId: trash, service: "gmail", operationType: "destructive", inputSchema: object(["id"]) },
   { actionId: append, service: "googlesheets", operationType: "write", displayName: "Append rows", inputSchema: object(["spreadsheetId", "range", "values"]) },
-  { actionId: sheet, service: "googlesheets", operationType: "write", displayName: "Add sheet", inputSchema: object(["spreadsheetId", "title"]) },
 ];
 export const report = { actionId: send, fixed: { to: "boss@example.test", subject: "Weekly report" }, variable: ["body"] };
 export const call = { actionId: send, input: { to: "boss@example.test", subject: "Weekly report", body: "All good" } };

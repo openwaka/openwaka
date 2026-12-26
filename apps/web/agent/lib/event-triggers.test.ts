@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   changeGoal, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
-  issueWebhookSetup, listGoals, openChannelSecret, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
+  grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { organizationOAuthConfigSlug } from "@waka/connector-client";
@@ -2102,4 +2102,128 @@ test("a 2 MB page tracks the tail and a 5,000-line rewrite sends a bounded diff"
   assert.equal(note, undefined);
   assert.match((await change(body("After"))).note, /left out/);
   assert.ok(Buffer.byteLength(sent[1]) < 64 * 1024);
+});
+
+test("agent event-trigger dry run bills gateway cost once per call, settles on late failure, blocks at zero credits, and leaves script previews free", async t => {
+  const w = await workspace(t);
+  const { handlerId } = await createEventTrigger(w.actor, webhook, instruction);
+  const { handlerId: scriptHandlerId } = await createEventTrigger(w.actor, webhook, {
+    ...instruction, title: "Script orders", handlerType: "script", scriptSource: "print('hi')",
+  });
+
+  const savedEnv = {
+    WAKA_BILLING: process.env.WAKA_BILLING,
+    WAKA_CREDIT_MARKUP: process.env.WAKA_CREDIT_MARKUP,
+    WAKA_MODEL_BASE_URL: process.env.WAKA_MODEL_BASE_URL,
+    WAKA_MODEL: process.env.WAKA_MODEL,
+    WAKA_MODEL_CONTEXT_TOKENS: process.env.WAKA_MODEL_CONTEXT_TOKENS,
+    AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
+    EVE_DOCKER_PATH: process.env.EVE_DOCKER_PATH,
+  };
+  t.after(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, {
+    WAKA_BILLING: "1",
+    WAKA_CREDIT_MARKUP: "1",
+    WAKA_MODEL_BASE_URL: "",
+    WAKA_MODEL: "anthropic/claude-sonnet-5.6",
+    AI_GATEWAY_API_KEY: "test-only",
+    EVE_DOCKER_PATH: "/nonexistent-docker-for-test",
+  });
+  delete process.env.WAKA_MODEL_CONTEXT_TOKENS;
+
+  let gatewayCalls = 0;
+  let nextCost = "0.0024";
+  let onGatewayRespond: (() => Promise<void>) | undefined;
+  const nativeFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "ai-gateway.vercel.sh") return nativeFetch(input, init);
+    gatewayCalls++;
+    await onGatewayRespond?.();
+    return Response.json({
+      content: [{ type: "text", text: "Proposed message" }],
+      finishReason: { unified: "stop", raw: "stop" },
+      warnings: [],
+      usage: { inputTokens: { total: 100, noCache: 80, cacheRead: 20 }, outputTokens: { total: 25, text: 25 } },
+      providerMetadata: { gateway: { cost: nextCost } },
+    });
+  });
+
+  const sessionId = randomUUID();
+  const turnId = randomUUID();
+  const callCtx = (callId: string) => ({
+    session: { ...w.ctx.session, id: sessionId, turn: { id: turnId } },
+    callId,
+  });
+  const tools = await evaluate(callCtx("init"));
+
+  // 1. Zero credits blocks agent dry run before calling the model.
+  await assert.rejects(
+    tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-zero")),
+    /run out of credits/,
+  );
+  assert.equal(gatewayCalls, 0);
+
+  // 2. Script dry run is never blocked by zero credits and never calls the model.
+  const scriptPreview = await tools.test_event_trigger.execute({ handlerId: scriptHandlerId, samplePayload: "{}" }, callCtx("dry-script"));
+  assert.equal(scriptPreview.dryRun, true);
+  assert.equal(scriptPreview.handlerType, "script");
+  assert.equal(gatewayCalls, 0);
+
+  // 3. Credits fully held by an unsettled job also block agent dry run with a clear notice.
+  await grantManualCredits(w.orgId, BigInt(10_000));
+  const holdJobId = "hold-" + randomUUID();
+  await recordAisaAsyncJob({ jobId: holdJobId, organizationId: w.orgId, anchorMessageId: null, heldMicros: BigInt(10_000), readCall: null });
+  await assert.rejects(
+    tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-held")),
+    /held by tasks still in progress/,
+  );
+  assert.equal(gatewayCalls, 0);
+  await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, holdJobId));
+
+  // 4. Normal agent dry run bills exact gateway cost and records model + tokens.
+  const first = await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-1"));
+  assert.deepEqual(first, { dryRun: true, messages: ["Proposed message"] });
+  assert.equal(gatewayCalls, 1);
+  assert.equal(await readCreditBalance(w.orgId), BigInt(7_600));
+  const [firstRow] = await db.query.message.findMany({
+    where: { organizationId: w.orgId, role: "assistant" },
+    columns: { costMicrosUsd: true, model: true, inputTokens: true, cachedInputTokens: true, outputTokens: true },
+  });
+  assert.deepEqual(firstRow, {
+    costMicrosUsd: 2_400, model: "anthropic/claude-sonnet-5.6", inputTokens: 100, cachedInputTokens: 20, outputTokens: 25,
+  });
+
+  // 5. Retrying the same callId does not double-charge; a new callId charges again.
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-1"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(7_600));
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-2"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(5_200));
+
+  // 6. Zero gateway cost records no charge.
+  nextCost = "0";
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-free"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(5_200));
+
+  // 7. Billing off skips credit deduction.
+  process.env.WAKA_BILLING = "0";
+  nextCost = "0.0024";
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-unmetered"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(5_200));
+
+  // 8. If recording the dry run fails after the model already incurred cost, the charge is still recorded.
+  process.env.WAKA_BILLING = "1";
+  onGatewayRespond = async () => {
+    await db.delete(tables.eventHandler).where(eq(tables.eventHandler.id, handlerId));
+  };
+  await assert.rejects(
+    tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-late-fail")),
+  );
+  onGatewayRespond = undefined;
+  assert.equal(await readCreditBalance(w.orgId), BigInt(2_800));
 });

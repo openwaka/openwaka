@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 8d2b55e89b68
+source: 2e5b0c41dd75
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 ## Verwendung
 
 - Wählen Sie unter **Chat-Apps** die Option **Chat öffnen**. Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Sie kann auch kommen, wenn ein Admin Waka für Sie installiert. Ohne Zugriff auf Waka wird keine gesendet.
-- Ist Ihre Organisation noch nicht verbunden, kann Waka mit einem Einrichtungslink für einen Admin antworten, höchstens einmal pro Stunde und Chat.
+- Ist Ihre Organisation noch nicht verbunden, weist Waka nach der Installation und bei jeder Nachricht darauf hin und nennt den Einrichtungslink für einen Admin.
 - In privaten Chats und verifizierten internen Räumen kann Waka Teamdateien, [Docs](online-docs.md), [Skills](skills.md) und [eigene MCP-Server](custom-mcp-servers.md) nutzen und das [Guthaben](credits-and-billing.md) nennen. Ihre privaten Dateien öffnet Waka nur im privaten Chat. Links zu Team-Docs erfordern eine Anmeldung bei Waka im Web. Ohne Webzugang bitten Sie im privaten Chat um ein PDF.
 - Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Sie können Waka bitten, ein verbundenes Teamkonto zu nutzen. Alle im Chat sehen die Antwort.
 - Öffnen Sie nach einer Frage in einer externen Unterhaltung Ihren privaten Teams-Chat. Prüfen Sie mit **Unterhaltung öffnen**, wohin die Antwort geht. Fehlt der Entwurf, schreiben Sie Waka dort eine Nachricht. Sie haben 24 Stunden Zeit, den Text für den ursprünglichen Thread freizugeben. In der externen Unterhaltung steht nur, dass Waka Ihnen privat geantwortet hat. Bei geänderter oder nicht mehr überprüfbarer Teilnehmerliste veröffentlicht Waka den Text nicht.

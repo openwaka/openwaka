@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { ObjectFileSystem, sniffContentType, type BlobStore } from "@waka/db";
+import { billingEnabled, ObjectFileSystem, readAvailableCredits, sniffContentType, type BlobStore } from "@waka/db";
 import { transcribe } from "ai";
 import type { SandboxSession } from "eve/sandbox";
 
 import { reminderChatOf, type SessionIdentity } from "./identity";
+import { record, type MemberAuth } from "./tool-support";
+import { costMicros, recordTurnCharge } from "./turn-credits";
 import { SCRATCH_WORKSPACE, shellQuote } from "./workspace";
+
+const DEFAULT_TRANSCRIBE_MODEL = "openai/gpt-4o-mini-transcribe";
 
 export const CHAT_FILE_LIMIT = 25 * 1024 * 1024;
 export const SLACK_FILE_LIMIT = 100 * 1024 * 1024;
@@ -48,14 +52,25 @@ export function requireWhatsappFileThread(current: Parameters<typeof reminderCha
   return thread;
 }
 
-async function transcribeVoice(audio: Uint8Array, signal?: AbortSignal): Promise<string> {
-  const { text } = await transcribe({
-    model: process.env.WAKA_TRANSCRIBE_MODEL?.trim() || "openai/gpt-4o-mini-transcribe",
+export type VoiceTranscription = {
+  text: string;
+  costMicrosUsd?: number;
+  modelId?: string;
+};
+
+async function transcribeVoice(audio: Uint8Array, signal?: AbortSignal): Promise<VoiceTranscription> {
+  const modelId = process.env.WAKA_TRANSCRIBE_MODEL?.trim() || DEFAULT_TRANSCRIBE_MODEL;
+  const result = await transcribe({
+    model: modelId,
     audio,
     maxRetries: 1,
     abortSignal: AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
   });
-  return text.trim();
+  return {
+    text: result.text.trim(),
+    costMicrosUsd: costMicros(Number(record(result.providerMetadata?.gateway)?.cost ?? 0), 1_000_000),
+    modelId,
+  };
 }
 
 async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal, maxBytes = CHAT_FILE_LIMIT) {
@@ -110,7 +125,8 @@ export async function saveWhatsappAttachment(input: {
   authorize: () => Promise<unknown>;
   blobs: BlobStore;
   signal?: AbortSignal;
-  transcribe?: (audio: Uint8Array, signal?: AbortSignal) => Promise<string>;
+  billing?: { auth: MemberAuth; sessionId: string; turnId: string; callId: string };
+  transcribe?: (audio: Uint8Array, signal?: AbortSignal) => Promise<string | VoiceTranscription>;
 }) {
   const { orgId, userId, memberId } = input.identity;
   if (!userId || !memberId) throw new Error("Saving an attachment requires a personal workspace.");
@@ -140,11 +156,33 @@ export async function saveWhatsappAttachment(input: {
   if (!mediaType?.startsWith("audio/")) return saved;
 
   await authorize();
+  if (billingEnabled()) {
+    const { available } = await readAvailableCredits(orgId);
+    if (available <= BigInt(0)) return { ...saved, transcriptionUnavailable: true };
+  }
+  let transcription: VoiceTranscription;
   try {
-    const transcript = await (input.transcribe ?? transcribeVoice)(bytes, input.signal);
-    if (transcript) return { ...saved, transcript };
+    const result = await (input.transcribe ?? transcribeVoice)(bytes, input.signal);
+    transcription = typeof result === "string" ? { text: result } : result;
   } catch {
     input.signal?.throwIfAborted();
+    return { ...saved, transcriptionUnavailable: true };
   }
+  const costMicrosUsd = transcription.costMicrosUsd ?? 0;
+  if (billingEnabled() && costMicrosUsd > 0 && input.billing) {
+    await recordTurnCharge({
+      auth: input.billing.auth,
+      sessionId: input.billing.sessionId,
+      turnId: input.billing.turnId,
+      chargeId: "model:whatsapp-transcribe:" + input.billing.callId,
+      costMicrosUsd,
+      ...(transcription.modelId && {
+        model: { id: transcription.modelId, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
+      }),
+    });
+  }
+  input.signal?.throwIfAborted();
+  const transcript = transcription.text.trim();
+  if (transcript) return { ...saved, transcript };
   return { ...saved, transcriptionUnavailable: true };
 }

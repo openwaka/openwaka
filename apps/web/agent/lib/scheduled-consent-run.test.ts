@@ -11,6 +11,8 @@ import { getReminderDetailForOrg, updateReminderForOrg } from "../../lib/api/rem
 import { listTaskApprovals, revokeTaskApproval } from "../../lib/api/task-approvals";
 import { cancelTrackedReminder, editTrackedReminder } from "../../lib/reminder-analytics";
 import { reminderTools } from "../tools/reminders";
+import { reasonCopy } from "./connector-approval-copy";
+import { scriptedDecisions } from "./decision-fixture";
 import { approvalCard } from "./approval-fixture";
 import { hasConsentSection } from "./scheduled-consent-copy";
 import { heardState } from "./heard";
@@ -20,6 +22,99 @@ import { add, addOrders, append, call, catalog, ContextContainer, contextStorage
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 after(() => db.$client.end());
+
+test("edits and resumes check the requested change and explain when a card is needed", async t => {
+  const s = await setup(t);
+  const { model, say, states, logs } = scriptedDecisions(t, s.f.userId);
+  const create = await s.create(undefined);
+  assert.equal(await create.request(), "not-applicable");
+  const { id } = (await create.unapproved()).task as { id: string };
+  const row = () => db.query.reminder.findFirst({ where: { id } });
+  const edit = (patch: object) => s.update({ id, ...patch });
+  say("Summarize orders at 10 every Tuesday and turn it back on");
+  for (const patch of [{ instruction: "Summarize orders" }, { schedule: { kind: "weekly", time: "10:00", weekdays: [2] } }, { status: "active" }]) {
+    if ("status" in patch) await (await edit({ status: "paused" })).unapproved();
+    model.asked = 0.2;
+    const declined = await edit(patch);
+    assert.equal(await declined.request(), "user-approval");
+    assert.ok(declined.prompt().endsWith(reasonCopy.unrequested.en));
+    await assert.rejects(declined.unapproved, /approval/);
+    model.asked = 1;
+    const allowed = await edit(patch);
+    assert.equal(await allowed.request(), "approved");
+    assert.equal((await allowed.unapproved()).ok, true);
+  }
+  assert.match(states[1], /Action: update_scheduled_task[^]*Reaches: nobody new[^]*"newInstruction":"Summarize orders"/);
+  assert.match(states[3], /"currentSchedule":"Every Mon 09:00","newSchedule":"Every Tue 10:00 \(UTC\)","currentTime":/);
+  assert.match(states[5], /Action: resume_scheduled_task[^]*"resumed":true/);
+  const intervalStart = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00";
+  const withStart = await edit({ schedule: { kind: "interval", everyMinutes: 120, at: intervalStart } });
+  assert.equal(await withStart.request(), "approved");
+  assert.match(states[6], new RegExp(`"newSchedule":"Every 2h, starting ${intervalStart.replace(" ", "T")} \\(UTC\\)"`));
+  assert.equal((await withStart.unapproved()).ok, true);
+  assert.equal((await row())?.instruction, "Summarize orders");
+  assert.equal((await row())?.status, "active");
+  assert.equal(logs.length, 7, "execution reuses each decision");
+});
+
+test("visibility, paid budgets, approved actions, a second speaker and cancellation never reach the check", async t => {
+  const s = await setup(t);
+  const { say, logs } = scriptedDecisions(t, s.f.userId);
+  say("Run the report now");
+  const tools = await s.tools();
+  const { id } = (await (await s.create(undefined)).unapproved()).task as { id: string };
+  const edit = (patch: object) => s.update({ id, ...patch });
+  for (const patch of [{ visibility: "org" }, { aisaBudgetUsd: 1, instruction: "New" }]) {
+    const card = await edit(patch);
+    assert.equal(await card.request(), "user-approval");
+    await assert.rejects(card.unapproved, /approval/);
+  }
+  assert.equal(await approvalCard(tools.cancel_scheduled_task, { id }, s.chat).request(), "user-approval");
+  await s.account("work@example.test", "personal");
+  const listed = await s.saved([report]);
+  assert.equal(await (await edit({ actions: [report], instruction: "Send orders" })).request(), "user-approval");
+  assert.equal(await (await s.update({ id: listed.id, schedule: { kind: "interval", everyMinutes: 60 } })).request(), "user-approval");
+  assert.equal(await approvalCard(tools.run_scheduled_task!, { id: listed.id }, s.chat).request(), "user-approval");
+  const paid = await s.saved([], { kind: "once", at: new Date(Date.now() + 86400000).toISOString().slice(0, 16).replace("T", " "),
+    time: undefined, weekdays: undefined, aisaBudgetUsd: 1 });
+  assert.equal(await (await s.update({ id: paid.id, aisaBudgetUsd: null })).request(), "user-approval");
+  assert.equal(await approvalCard(tools.run_scheduled_task!, { id: paid.id }, s.chat).request(), "user-approval");
+  const weeklyPaid = await s.saved([], { aisaBudgetUsd: 5 });
+  for (const patch of [
+    { schedule: { kind: "interval", everyMinutes: 60 } },
+    { instruction: "Fetch more paid data" },
+    { aisaBudgetUsd: 1, schedule: { kind: "interval", everyMinutes: 60 } },
+  ]) {
+    const card = await s.update({ id: weeklyPaid.id, ...patch });
+    assert.equal(await card.request(), "user-approval");
+    await assert.rejects(card.unapproved, /approval/);
+  }
+  const pausePaid = await s.update({ id: weeklyPaid.id, status: "paused" });
+  assert.equal(await pausePaid.request(), "not-applicable");
+  assert.equal((await pausePaid.unapproved()).ok, true);
+  const resumePaid = await s.update({ id: weeklyPaid.id, status: "active" });
+  assert.equal(await resumePaid.request(), "user-approval");
+  await assert.rejects(resumePaid.unapproved, /approval/);
+  Object.assign(s.chat.session.auth, { steeredBy: [s.chat.session.auth.current] });
+  assert.equal(await (await edit({ instruction: "Changed" })).request(), "user-approval");
+  assert.equal(await approvalCard(tools.run_scheduled_task!, { id }, s.chat).request(), "user-approval");
+  assert.equal(logs.length, 0);
+});
+
+test("a step approved after the run check requires a new review before dispatch", async t => {
+  const s = await setup(t);
+  const { say } = scriptedDecisions(t, s.f.userId);
+  await s.account("work@example.test", "personal");
+  const { id } = (await (await s.create(undefined)).unapproved()).task as { id: string };
+  say("Run the report now");
+  const run = approvalCard((await s.tools()).run_scheduled_task!, { id }, s.chat);
+  assert.equal(await run.request(), "approved");
+  const change = await s.update({ id, actions: [report] });
+  await change.approve();
+  await change.execute();
+  await assert.rejects(run.unapproved, /fresh approval/);
+  assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, id)), 0);
+});
 
 test("one approval saves the task with exactly the actions its card named", async t => {
   const s = await setup(t);

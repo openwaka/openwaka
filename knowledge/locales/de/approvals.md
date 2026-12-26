@@ -16,6 +16,7 @@ Waka erledigt [worum Sie eindeutig bitten](approval-modes.md) ohne Karte, wenn e
 - Konten umbenennen oder mit bestimmten Kollegen teilen.
 - Änderungen über [eigene APIs](custom-integrations.md) und [MCP-Tools](custom-mcp-servers.md) ohne Schreibschutz.
 - [Automatisierungen bei einem Ereignis](event-triggers.md) ändern oder fortsetzen.
+- [Geplante Automatisierungen](scheduled-tasks.md) ändern, verschieben, fortsetzen, sofort ausführen oder Ergebnisse erneut senden.
 - Ein [Doc](online-docs.md) umbenennen oder ändern, wer im Team es öffnen kann.
 
 Immer eine Freigabe brauchen:
@@ -24,9 +25,8 @@ Immer eine Freigabe brauchen:
 - Tool-Rechte, externe Fragen in Slack, Teamkonten in Slack-Kanälen, Antworten ohne Erwähnung in allen Kanälen, das Trennen oder Verlassen von Konten, das Teilen mit allen und Änderungen an [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams. Externe Fragen nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
 - API-Methoden auf Fragen, alle Schreibzugriffe in externen Slack-Kanälen und MCP-Tools mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und der erste Schritt nach Anmeldung.
-- Neue Automatisierungen, die außerhalb dieses Chats posten, ein AIsa-Budget oder vorab freigegebene Schritte haben, und [einige weitere](scheduled-tasks.md).
-- Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
-- Endgültiger Abbruch oder Sofortstart einer Automatisierung und erneutes Senden eines gespeicherten Ergebnisses.
+- Geplante Automatisierungen endgültig abbrechen, Sichtbarkeit ändern, Schritte vorab freigeben oder Ausgaben erhöhen. Neue mit eigenem Budget brauchen immer eine Freigabe.
+- Ändern, Verschieben, Fortsetzen, Sofortstart oder erneutes Senden bei positivem AIsa-Budget sowie Sofortstart, erneutes Senden oder Beibehalten freigegebener Schritte. Externe Ziele erfordern immer eine Freigabe.
 - Automatisierungen bei einem Ereignis außer [Seitenbeobachtungen](watch-pages.md) erstellen, live testen oder löschen sowie jedes Skript darin.
 - 10 oder mehr Personen oder jemanden außerhalb des Unternehmens einladen und einen [eingereichten Skill](skill-submissions.md) veröffentlichen.
 - Ein öffentliches Doc aktualisieren oder ein Doc öffentlich machen (Link sofort aktuell), eine Version wiederherstellen oder ein Doc löschen.

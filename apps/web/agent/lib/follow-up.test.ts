@@ -9,6 +9,10 @@ import { after, before, test } from "node:test";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { FOLLOW_UP_LIMIT_MESSAGE, reminderTools, scheduledRunTools } from "../tools/reminders";
+import { reasonCopy } from "./connector-approval-copy";
+import { scriptedDecisions } from "./decision-fixture";
+import { approvalCard } from "./approval-fixture";
+import { inEve } from "./scheduled-run-fixture";
 import { dispatchDueReminders } from "./scheduled-run";
 import { slackWorkspace } from "./slack-room-fixture";
 import { teamsWorkspace } from "./teams-room-fixture";
@@ -103,6 +107,35 @@ const recurring = [
   { kind: "monthly" as const, time: "09:00", dayOfMonth: 1, title: "Monthly", instruction: "Report." },
   { kind: "interval" as const, everyMinutes: 60, title: "Hourly", instruction: "Check." },
 ];
+
+test("a later one-off runs only on request and the sixth always waits for a person", async t => {
+  const who = await member();
+  const { tools } = await chatTools(who);
+  t.mock.property(process, "env", { ...process.env });
+  const { model, say, states, logs } = scriptedDecisions(t, who.userId);
+  const ctx = { session: { ...who.session, id: randomUUID(), turn: { id: "turn" } }, abortSignal: new AbortController().signal };
+  const input = once(minute(Date.now() + 8 * DAY));
+  const propose = (extra = {}) => approvalCard(tools.schedule_task, { ...input, ...extra }, ctx);
+  say("Check CI in eight days");
+  const allowed = propose();
+  assert.equal(await allowed.request(), "approved");
+  assert.match(states[0], /Action: schedule_task[^]*one-off[^]*Reaches: this chat[^]*Check CI/);
+  assert.equal((await allowed.unapproved()).ok, true);
+  assert.equal(states.length, 1, "execution reuses the decision");
+  model.asked = 0.2;
+  const declined = propose();
+  assert.equal(await declined.request(), "user-approval");
+  assert.ok(declined.prompt().endsWith(reasonCopy.unrequested.en));
+  await assert.rejects(declined.unapproved, /approval/);
+  assert.equal(await activeOnce(who), 1);
+  model.asked = 1;
+  for (const extra of [{ aisaBudgetUsd: 0 }, { aisaBudgetUsd: 1 }, { visibility: "org" }]) {
+    assert.equal(await propose(extra).request(), "user-approval");
+  }
+  await existingOnce(who, 4);
+  assert.equal(await propose().request(), "user-approval");
+  assert.equal(logs.length, 2);
+});
 
 test("in a direct chat personal recurring tasks save without approval; team tasks, a data budget and actions ask", async () => {
   const who = await member();
@@ -313,8 +346,8 @@ async function roomTool(ctx: { session: unknown }) {
   const approval = tools.schedule_task.approval;
   assert.ok(approval && "request" in approval && typeof approval.request === "function");
   return {
-    request: (toolInput: unknown) => approval.request({ toolInput, session: ctx.session, callId: "call" } as never),
-    save: (input: unknown) => save(tools, input, ctx as unknown as ToolContext),
+    request: (toolInput: unknown) => inEve(async () => approval.request({ ...ctx, toolInput, callId: "call" } as never)),
+    save: (input: unknown) => inEve(() => save(tools, input, ctx as unknown as ToolContext)),
   };
 }
 
@@ -335,7 +368,7 @@ test("an internal Slack channel saves team tasks for its thread without approval
   assert.equal(chat.channelId, "CPUBLIC:123.456");
 
   // slack-post.test.ts covers the card for another channel.
-  await assert.rejects(save({ ...recurring[0], slackChannel: "#partners" }), /requires the user's approval/);
+  await assert.rejects(save({ ...recurring[0], slackChannel: "#partners" }), /new destination approval/);
   const asks: [string, object][] = [
     ["a budget", { ...recurring[0], aisaBudgetUsd: 1 }],
     ["later than 7 days", once(minute(Date.now() + 8 * DAY))],

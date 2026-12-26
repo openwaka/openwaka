@@ -171,6 +171,22 @@ test("a channel change the person asked for runs without a card, and anything el
   assert.equal(f.writes().length, writes);
 });
 
+test("only the channel of the current Slack thread is this channel for the check", async t => {
+  const f = await setup(t, "CTEAM001");
+  const { say, states } = scriptedDecisions(t, f.userId);
+  say("Set the topic here to Q1 launch");
+  const here = propose("set_slack_channel_topic", f.ctx, { channel: "team", topic: "Q1 launch" });
+  assert.equal(await here.request(), "approved");
+  assert.match(states[0], /Reaches: this internal Slack channel\nInput: .*"channel":"this channel \(#team\)"/);
+  assert.equal((await here.execute({}, false)).ok, true);
+  assert.equal(states.length, 1);
+  f.members.set("CSALES01", ["USENDER"]);
+  const other = propose("set_slack_channel_topic", f.ctx, { channel: "sales", topic: "Q1 launch" });
+  assert.equal(await other.request(), "approved");
+  assert.match(states[1], /Reaches: 1 internal Slack channel\nInput: .*"channel":"#sales \(<#CSALES01>\)"/);
+  assert.doesNotMatch(states[1], /this channel/);
+});
+
 test("a card confirms a change that adds or removes 10 or more people", async t => {
   const f = await setup(t);
   const { say, states } = scriptedDecisions(t, f.userId);

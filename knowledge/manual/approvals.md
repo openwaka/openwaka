@@ -22,6 +22,7 @@ Waka does [what you clearly ask for](approval-modes.md) without a card when it s
 - Renaming accounts or sharing them with named teammates.
 - [Custom API](custom-integrations.md) changes and [MCP tools](custom-mcp-servers.md) without a read-only label.
 - Editing or resuming [event automations](event-triggers.md).
+- [Scheduled automations](scheduled-tasks.md), including edits, moves, resumes, running now and resending.
 - Renaming an [online Doc](online-docs.md) or changing who in the team can open it.
 
 It always asks about:
@@ -30,9 +31,8 @@ It always asks about:
 - Tool permissions, Slack outside access, team accounts in Slack channels, replies without mentions in all channels, disconnecting or leaving accounts, sharing them with everyone and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
 - Custom API methods set to Ask, writes in external Slack channels and MCP tools marked destructive.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
-- New automations that post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
-- In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.
-- Cancelling, running now or resending a saved result.
+- Cancelling a scheduled automation, changing visibility, granting steps or increasing spending. New ones with a custom budget always ask.
+- Changing, resuming, running or resending one with a positive AIsa budget, or keeping/running approved steps. External destinations always ask.
 - Creating event automations other than [page watches](watch-pages.md), live-testing or deleting them, and any script in one.
 - Inviting 10 or more people or anyone outside your company, and publishing a [submitted skill](skill-submissions.md).
 - Restoring a Doc version, updating a public Doc or opening one to the public. The link updates immediately.

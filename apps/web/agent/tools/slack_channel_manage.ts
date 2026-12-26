@@ -48,8 +48,8 @@ function channelTool<S extends z.ZodTypeAny>(description: string, inputSchema: S
         const pinned = state.turnId === turnId ? state.calls[callId] : undefined;
         try {
           const input = parseToolInput(inputSchema, toolInput);
-          const { plan } = await prepareChannelPlan(session.auth, toRequest(input), session.id + ":" + callId, pinned);
-          const check = await checkOwnTool({ session, callId, abortSignal }, channelPlanCall(plan));
+          const { plan, currentChannelId } = await prepareChannelPlan(session.auth, toRequest(input), session.id + ":" + callId, pinned);
+          const check = await checkOwnTool({ session, callId, abortSignal }, channelPlanCall(plan, currentChannelId));
           const outcome = check === "approved" ? check : decision;
           if (pinned) return outcome;
           const requested = (input as { language?: unknown }).language;
@@ -73,12 +73,13 @@ function channelTool<S extends z.ZodTypeAny>(description: string, inputSchema: S
       const state = drafts.get();
       const draft = state.calls[ctx.callId];
       if (!draft || state.turnId !== ctx.session.turn.id) throw new Error("Request a new Slack channel approval.");
-      if (!ctx.approval && await checkOwnTool(ctx, channelPlanCall(draft)) !== "approved") throw new Error("Managing Slack channels requires the requester's approval.");
       const { auth, turn } = ctx.session;
+      const currentChannelId = slackDeliveryTarget(auth.current?.attributes, ctx.channel?.metadata ?? {})?.channelId;
+      if (!ctx.approval && await checkOwnTool(ctx, channelPlanCall(draft, currentChannelId)) !== "approved") throw new Error("Managing Slack channels requires the requester's approval.");
       const result = await runChannelPlan(auth, toRequest(parseToolInput(inputSchema, input)), ctx.session.id + ":" + ctx.callId, draft, ctx.abortSignal);
       const { action } = draft.request;
       if (result.ok && (action === "leave" || action === "archive") &&
-          slackDeliveryTarget(auth.current?.attributes, ctx.channel?.metadata ?? {})?.channelId === draft.channelId) closedChatTurn.update(() => turn.id);
+          currentChannelId === draft.channelId) closedChatTurn.update(() => turn.id);
       return result;
     },
   });

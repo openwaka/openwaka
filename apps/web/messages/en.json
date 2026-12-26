@@ -938,7 +938,7 @@
       },
       "approvals": {
         "title": "You approve sensitive actions.",
-        "body": "Waka asks the person who made the request before messaging people outside your company, publishing publicly, spending money, permanently deleting data or scheduling posts to another channel. For internal messages and recoverable changes, it checks that you asked for them first, and an automation can’t approve its own actions."
+        "body": "Waka asks the person who made the request before messaging people outside your company, publishing publicly, spending money or permanently deleting data. For internal messages, automations and recoverable changes, it checks that you asked for them first, and an automation can’t approve its own actions."
       },
       "team": {
         "title": "What’s shared and what stays private?",

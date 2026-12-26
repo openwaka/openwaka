@@ -938,7 +938,7 @@
       },
       "approvals": {
         "title": "Sie geben sensible Aktionen frei.",
-        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er Nachrichten an Externe sendet, etwas öffentlich postet, Geld ausgibt, Daten endgültig löscht oder Beiträge für einen anderen Kanal plant. Bei internen Nachrichten und wiederherstellbaren Änderungen prüft er zuerst, ob Sie darum gebeten haben, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
+        "body": "Waka fragt die Person, die die Anfrage gestellt hat, bevor er Nachrichten an Externe sendet, etwas öffentlich postet, Geld ausgibt oder Daten endgültig löscht. Bei internen Nachrichten, Automatisierungen und wiederherstellbaren Änderungen prüft er zuerst, ob Sie darum gebeten haben, und eine Automatisierung kann ihre eigenen Aktionen nicht freigeben."
       },
       "team": {
         "title": "Was wird geteilt und was bleibt privat?",

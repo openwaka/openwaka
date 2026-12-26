@@ -257,7 +257,7 @@ export async function prepareChannelPlan(auth: MemberAuth, request: ChannelReque
     connectionId, requester: requester.person, request, channelId: channel?.id, isPrivate, joinFirst, people: people.map(({ person }) => person),
     channelName: channel?.name ?? (request.action === "create" ? request.name : ""),
   };
-  return { plan, botToken };
+  return { plan, botToken, currentChannelId: chat.channelId };
 }
 
 export function channelPlanPrompt({ request, requester, people, channelName, isPrivate, joinFirst }: ChannelPlan, locale: Locale) {
@@ -289,12 +289,14 @@ const EFFECT = {
 };
 
 /** The change as the check reads it. Plans hold only channels and full members of this workspace. */
-export function channelPlanCall({ request, people, channelId, channelName, isPrivate, joinFirst }: ChannelPlan) {
+export function channelPlanCall({ request, people, channelId, channelName, isPrivate, joinFirst }: ChannelPlan, currentChannelId?: string) {
+  const here = channelId && channelId === currentChannelId;
+  const channel = "#" + channelName + (channelId ? ` (<#${channelId}>)` : "");
   return {
     action: request.action + "_slack_channel", description: EFFECT[request.action] + (joinFirst && request.action !== "join" ? " Waka joins the channel first." : ""),
-    reaches: people.length ? `${people.length === 1 ? "1 colleague" : people.length + " colleagues"} in an internal Slack channel` : "1 internal Slack channel",
+    reaches: people.length ? `${people.length === 1 ? "1 colleague" : people.length + " colleagues"} in ${here ? "this" : "an"} internal Slack channel` : here ? "this internal Slack channel" : "1 internal Slack channel",
     people: people.length,
-    input: { channel: "#" + channelName + (channelId ? ` (<#${channelId}>)` : ""), private: isPrivate, ...(people.length && { people: people.map(slackPerson) }), ...(request.action === "topic" && { topic: request.topic }) },
+    input: { channel: here ? `this channel (#${channelName})` : channel, private: isPrivate, ...(people.length && { people: people.map(slackPerson) }), ...(request.action === "topic" && { topic: request.topic }) },
   };
 }
 

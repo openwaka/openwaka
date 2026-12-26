@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-The approval mode is one setting for the whole team. It decides when Waka asks before it acts in a connected account, such as an inbox, a calendar or a CRM. It covers every tool that nobody set individually, on accounts you have now and accounts you connect later.
+The approval mode is one setting for the whole team. It decides when Waka asks before it acts in a connected account, such as an inbox, a calendar or a CRM. It covers every tool that nobody set individually, on current and future accounts.
 
 | Mode | Runs directly | Asks first |
 | --- | --- | --- |

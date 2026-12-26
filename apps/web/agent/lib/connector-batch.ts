@@ -16,10 +16,13 @@ export const connectorBatch = z.object({
 
 export type ConnectorBatch = z.infer<typeof connectorBatch>;
 
+/** JSON object keys can be reordered across a durable resume. Array order and full text matter. */
+export function stableJson(input: unknown) {
+  return JSON.stringify(input, (_, value: unknown) => value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, (value as Record<string, unknown>)[key]])) : value);
+}
+
 export function connectorFingerprint(input: unknown, account: ConnectionAccount) {
-  // JSON object keys can be reordered across a durable resume. Array order, full text and account identity matter.
-  const full = JSON.stringify([input, account.id, account.subjectId, account.providerConfigId, account.connectedAccountId],
-    (_, value: unknown) => value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, (value as Record<string, unknown>)[key]])) : value);
+  const full = stableJson([input, account.id, account.subjectId, account.providerConfigId, account.connectedAccountId]);
   return createHash("sha256").update(full).digest("hex");
 }

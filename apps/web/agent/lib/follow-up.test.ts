@@ -218,7 +218,7 @@ test("a task created in chat reports who created it and where, never its text", 
   const sent = await events.next();
   assert.deepEqual([sent.event, sent.distinct_id], ["waka_scheduled_task_created", who.userId]);
   assert.deepEqual(ownProperties(sent), { source: "agent", product: "waka", org_id: orgId, channel: "web",
-    schedule_kind: "once", frequency_band: "once", visibility: "personal", context_mode: "conversation", budget_mode: "default", entry_point: "chat" });
+    schedule_kind: "once", frequency_band: "once", visibility: "personal", context_mode: "conversation", budget_mode: "default", entry_point: "chat", approved_action_count: 0 });
   await events.none();
 });
 

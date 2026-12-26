@@ -156,7 +156,7 @@ export function Tray(props: { uploads: Uploads }) {
   return (
     <>
       <If when={items().length}>
-        <Scroll horizontal class="overflow-hidden rounded-t-[28px]" contentClass="flex-row gap-2 px-2.5 pt-2.5">
+        <Scroll horizontal class="overflow-hidden rounded-t-[28px]" contentClass="flex-row gap-2 px-2.5 pt-2.5" keyboardShouldPersistTaps="handled">
           <Each of={[...items().filter(isWrong), ...items().filter((item) => !isWrong(item))]} key={(item) => item.id}>{(item) => <FileChip item={item()} uploads={props.uploads} />}</Each>
         </Scroll>
       </If>

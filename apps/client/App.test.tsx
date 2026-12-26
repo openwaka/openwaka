@@ -136,10 +136,11 @@ function stored(url: string) {
 /** A phone asks in a menu of its system where a file is. A headless run does not have that menu, so it is a computer here. */
 const openToAttach = (network: object) => openChat(network, "macos").catch(() => openChat(network));
 
-/** Adds the files of `onPick` to the message. */
+/** Adds the files of `onPick` to the message. An iPhone ignores a tap on a menu that is still coming up, and nsh taps only once. */
 async function attach(app: App) {
   if (!app.count("id:attach")) return app.press("role:button[Add photos or files]");
   await app.press("id:attach");
+  await app.wait(1000);
   await app.chooseMenuItem("Files");
 }
 
@@ -194,10 +195,10 @@ test("sends files once the server has all of them, with words or alone", async (
   });
   const said = () => server.history.filter(({ role }) => role === "user").map(({ text, files }) => [text, ...files!.map(({ filename }) => filename)]);
   app.onPick(() => [{ name: "shelf.png", data: DOT }, { name: "order.csv", data: Buffer.from("1,2") }]);
+  await app.type("id:composer", "Report");
   await attach(app);
   await app.waitFor("text:PNG");
   await app.waitFor("text:Your file space is full");
-  await app.type("id:composer", "Check these");
   expect(app.enabled("role:button[Send]")).toBe(false);
   full = false;
   await app.press("role:button[Upload order.csv again]");
@@ -210,7 +211,7 @@ test("sends files once the server has all of them, with words or alone", async (
   await app.press("role:button[Remove shelf.png]");
   await send(app);
   await app.waitUntil(() => said().length === 2);
-  expect(said()).toEqual([["Check these", "shelf.png", "order.csv"], ["", "order.csv"]]);
+  expect(said()).toEqual([["Report", "shelf.png", "order.csv"], ["", "order.csv"]]);
 });
 
 test("says when Stop did not work, for as long as Waka goes on", async () => {

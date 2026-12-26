@@ -231,7 +231,8 @@ One team setting, `approvalMode`, supplies the default for every catalog action 
 | Read | Auto | Auto | Auto | Auto |
 | Save a message draft | Auto | Auto | Auto | Ask |
 | Other write that does not go out | Auto | Auto | Ask | Ask |
-| Outgoing write, refund, payment capture, purchase or destructive change | Ask | Check the request and recoverability | Ask | Ask |
+| Refund, payment capture, purchase or an action [listed by ID](../apps/web/agent/lib/connector-approval.ts) | Ask | Ask | Ask | Ask |
+| Other outgoing write or destructive change | Ask | Check the request and recoverability | Ask | Ask |
 
 - **Always ask in Autonomous.** [Catalog and audience checks](../apps/web/agent/lib/connector-approval.ts) run first. Payments, invoices, refunds, purchases, fiscal documents, contracts, publishing, sharing, access changes, public services, campaigns, mentions of everyone, 10 or more recipients or list entries, and unknown operation types require review. So do hidden audiences such as saved drafts, reply-all, recipient lists, groups and unnamed guests receiving notifications. A plain chat, channel or thread ID counts as one recipient. Execution refuses an unknown operation type even after review.
 - **Whose request counts.** For a member's chat, the [decision](../apps/web/agent/lib/connector-judge.ts) uses the last six turns of their own messages and Waka's final text replies. For an owner's messages and automatic checks of a web, Slack or Teams [goal](scheduled-tasks.md#goals), it keeps the approved title, steps and finish line and adds later owner messages and visible replies. It omits other speakers, tools, attachments and progress notes. The [state builder](../apps/web/agent/lib/connector-decision.ts) keeps the newest text within 4,000 characters. It shortens only long prose fields to fit 1,500 characters of input. Missing evidence or an input that still exceeds the limit requires review.

@@ -18,7 +18,7 @@ import { SessionNotActiveError, type Delivery } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continueRun } from "../lib/continued-run";
-import { isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
+import { COLLEAGUE_FIRST, isGoalWake, MESSAGE_FIRST } from "../lib/goal-auth";
 import { askInTeams, GOAL_DRAFT } from "../lib/goals";
 import { failScheduledRun, finishScheduledRun, type RunLink } from "../lib/scheduled-result";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
@@ -97,7 +97,7 @@ const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** The turn that took in this person's latest message, kept until it settles. `since` is when it took that message in. */
 type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; memberId?: string; messageId?: string; since?: number; shared?: boolean };
 /** What a goal conversation waits on. A check has its own issuer, so Eve holds the owner's messages back while a request of a check is open. */
-type GoalPrompt = { id: string; check?: GoalCheck };
+type GoalPrompt = { id: string; check?: GoalCheck; /** The session in which the owner's own turn asks this question. */ asks?: string };
 /** `shared`: the goal had colleagues when the check started, so it works without the owner's private files. */
 type GoalCheck = { sessionId: string; turnId: string; question: boolean; shared?: boolean; request: PendingApprovalRecord };
 const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
@@ -259,6 +259,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
         sessionId: session.id, turnId: session.turn.id, question: prompt.request.kind === "question", shared: Boolean(attrs.webAudience),
         request: { interactionId: prompt.interactionId, locale, prompt: prompt.request.prompt, options: prompt.request.options?.map(option => ({ ...option })) },
       } }),
+      ...(prompt.request.kind === "question" && !isGoalWake(session.auth.current) && { asks: session.id }),
     } satisfies GoalPrompt, goalId ? undefined : WEB_HISTORY_TTL_MS);
   }
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
@@ -340,7 +341,7 @@ const bridge = chatSdkChannel({
         await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about ?? undefined);
         // The card is durable. Eve keeps the interaction open independently of the scheduler receipt.
         if (goal) await finishScheduledRun(String(attrs.scheduledSegmentId), null);
-        if (goal) await yieldToMessage(attrs.webThreadId);
+        if (!comment) await yieldToMessage(attrs.webThreadId);
         const { interactionId, request } = prompt;
         if ((request.kind === "approval" || request.kind === "question") && (await openPrompt(attrs.webThreadId))?.id === interactionId) {
           const open = await openWebGoal(attrs.webThreadId);
@@ -432,7 +433,7 @@ const bridge = chatSdkChannel({
             AND cache_key = ${"prompt:" + threadId}
             AND CASE WHEN key_prefix = 'web' AND cache_key LIKE 'prompt:%' THEN value::jsonb ->> 'id' END = ${data.interactionId}`);
           const settled = interaction(ctx.view, data.interactionId);
-          await settleTeamsCard(ctx.session.id, data.interactionId, data.response?.text === MESSAGE_FIRST ? "withdrawn" : data.outcome, {
+          await settleTeamsCard(ctx.session.id, data.interactionId, data.response?.text === MESSAGE_FIRST || data.response?.text === COLLEAGUE_FIRST ? "withdrawn" : data.outcome, {
             request: settled?.request, response: { ...data.response, ...(typeof data.response?.text === "string" && { text: answerForPeople(data.response.text) }) },
             always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
           });
@@ -869,22 +870,24 @@ async function reopenPrompt({ view, session }: { view: Parameters<typeof openInt
  * Someone wrote while a check of the goal prepared its request, before there was anything to answer. Eve holds that
  * message until the check ends, so the check does not wait: Waka reads the message first. Runs after the message went to
  * Eve and after a request shows, so whichever comes second sees the other. A colleague's message leaves a card to the
- * owner. It also ends a question from before anyone was added, whose check must not read it.
+ * owner. It also ends a question whose turn must not read it: one from the owner's own turn, or from a check that began
+ * before anyone was added.
  */
 async function yieldToMessage(threadId: string) {
-  const open = (await openPrompt(threadId))?.check;
-  if (!open) return;
-  const owner = await webMemberById(parseWebThreadId(threadId)!.memberId), { interactionId } = open.request;
+  const prompt = await openPrompt(threadId), sessionId = prompt?.check?.sessionId ?? prompt?.asks;
+  if (!prompt || !sessionId) return;
+  const owner = await webMemberById(parseWebThreadId(threadId)!.memberId), { id: interactionId, check } = prompt;
   if (!owner) return;
   const room = await webGoalRoom(owner, threadId);
   // A message to a session that is gone, such as before an upgrade, waits behind nothing.
-  const waits = (memberId: string) => hasUnread(threadId, memberId, open.sessionId + ":");
-  const own = await waits(owner.memberId);
-  if (!own && !(open.question && room && (await Promise.all(room.memberIds.map(waits))).some(Boolean))) return;
+  const waits = (memberId: string) => hasUnread(threadId, memberId, sessionId + ":");
+  // The owner's words join the owner's own turn.
+  const own = !!check && await waits(owner.memberId), colleagues = room?.memberIds.filter(id => id !== owner.memberId) ?? [];
+  if (!own && !((!check || check.question) && (await Promise.all(colleagues.map(waits))).some(Boolean))) return;
   if (!await claimAnswer(threadId, interactionId)) return;
-  await sessions.respond(open.sessionId, [{
-    interactionId, ...(!open.question && { optionId: "deny" }),
-    text: MESSAGE_FIRST,
+  await sessions.respond(sessionId, [{
+    interactionId, ...(check && !check.question && { optionId: "deny" }),
+    text: check ? MESSAGE_FIRST : COLLEAGUE_FIRST,
   }], { auth: memberAuth("waka-web", owner, { webThreadId: threadId, ...(room && { webAudience: room.audience }) }) }).catch(async () => {
     // The message is with Eve and the card still works.
     await state.delete(answeredKey(threadId, interactionId));

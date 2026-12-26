@@ -779,6 +779,23 @@ test("unified Auto requires affirmative evidence and never falls through on a fa
   await policies.save(adminUserId, [{ actionId: "createPost", mode: "auto" }]);
   assert.equal(await ask(tool, session, input, "verified"), "approved");
   assert.equal(states.length, 1);
+  // askFirst overrides Auto and is stripped before strict social schema parsing.
+  assert.equal(await ask(tool, session, { ...input, askFirst: true }, "ask-first"), "user-approval");
+  assert.equal(states.length, 1);
+  // A stored post with a target missing accountId must not auto-approve.
+  const partialPostId = "pst_PART1";
+  posts.set(partialPostId, {
+    id: partialPostId, profileId: teamProfile, content: "Partial", status: "failed",
+    platforms: [{ platform: "linkedin", accountId: "acc_L1" }, { platform: "twitter" }],
+  });
+  t.after(() => { posts.delete(partialPostId); });
+  await policies.save(adminUserId, [{ actionId: "retryPost", mode: "auto" }]);
+  assert.equal(await ask(tool, session, { actionId: "social:retryPost", pathParams: { postId: partialPostId } }, "partial-target"), "user-approval");
+  // An Off policy for an account removed upstream must not block profile-wide reads.
+  const ghostPolicies = toolPolicyStore({ organizationId: orgId, source: "social", targetId: "acc_GONE1" });
+  t.after(() => ghostPolicies.save(adminUserId, "resetAll"));
+  await ghostPolicies.save(adminUserId, [{ actionId: "listPosts", mode: "off" }]);
+  assert.equal(await ask(tool, session, { actionId: "social:listPosts" }, "ghost-off"), "not-applicable");
   model.asked = 0;
   assert.equal(await ask(tool, session, input, "unclear"), "user-approval");
   model.error = true;

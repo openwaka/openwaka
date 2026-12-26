@@ -697,6 +697,9 @@ test("unified Auto requires affirmative evidence and never falls through on a fa
   await policies.save(adminUserId, [{ actionId: "createCampaign", mode: "auto" }]);
   assert.equal(await ask(tool, session, input, "verified"), "approved");
   assert.equal(states.length, 1);
+  // askFirst overrides Auto and is stripped before strict ads schema parsing.
+  assert.equal(await ask(tool, session, { ...input, askFirst: true }, "ask-first"), "user-approval");
+  assert.equal(states.length, 1);
   model.asked = 0;
   assert.equal(await ask(tool, session, input, "unclear"), "user-approval");
   model.error = true;

@@ -1,4 +1,5 @@
 import type { DynamicContext } from "eve/tools";
+import { aisaApiConfigFromEnv } from "../lib/aisa-api";
 import { preferredPlatform } from "../../lib/integration-platforms";
 import { scheduledTurn, unifiedTurn } from "../integrations/flag";
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -1299,7 +1300,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let added = false;
         let signedIn = false;
         if (!account) {
-          if (options?.unified && preferredPlatform(provider).source !== "oomol") {
+          if (options?.unified && aisaApiConfigFromEnv(env) && preferredPlatform(provider).source !== "oomol") {
             throw new Error("Use integration_connect for a new social or advertising account.");
           }
           // No account yet: connect one in this chat, personal unless the user asked for the team's or picks it on the page.

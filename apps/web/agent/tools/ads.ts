@@ -1,6 +1,6 @@
 import { serviceMode } from "../integrations/policy";
 import { scheduledTurn, unifiedTurn } from "../integrations/flag";
-import { db } from "@waka/db";
+import { db, toolPolicyStore } from "@waka/db";
 import { defineDynamic, defineTool, type DynamicContext } from "eve/tools";
 import { z } from "zod";
 
@@ -47,6 +47,9 @@ const executeInput = z.object({
   startDelivery: z.boolean().optional()
     .describe("true only when the member explicitly asked to turn delivery on now. Without it Waka creates and keeps things paused."),
   language,
+}).strict();
+const unifiedExecuteInput = executeInput.extend({
+  askFirst: z.boolean().optional(),
 }).strict();
 // X Ads needs a connected X account on the team's profile, which Waka does not set up.
 const CONNECT_PLATFORMS = ["meta", "instagram", "tiktok", "google", "linkedin", "pinterest", "reddit", "microsoft"] as const;
@@ -101,6 +104,7 @@ function readFailure(error: unknown): never {
 export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean; unified?: boolean }) {
   const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
+  const execSchema = options?.unified ? unifiedExecuteInput : executeInput;
   const output = externalOutput({ session, folder: "ads" });
   async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
@@ -281,7 +285,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         "Waka creates campaigns, ad sets and ads paused: set startDelivery: true only when the member explicitly asked to start delivery now. " +
         "If a result says outcome_unknown, never run it again; check with a read first. If an approval was withdrawn or denied, do not ask again unless the member does. " +
         "Pass language (the language the person is writing in).",
-      inputSchema: executeInput,
+      inputSchema: execSchema,
       toModelOutput: externalOutput<ExecuteResult>({
         session, folder: "ads",
         metadata: (result) => result.ok
@@ -291,12 +295,14 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       }),
       // The card pins the exact request and connection; only the requester's own answer marks it approved.
       approval: { ...reviewedApproval("ads-execute-target", async (toolInput, { session: current, abortSignal }) => {
-        const input = parseToolInput(executeInput, toolInput);
+        const parsed = parseToolInput(execSchema, toolInput);
+        const { askFirst, ...input } = parsed as z.infer<typeof unifiedExecuteInput>;
         const { call, change } = await prepare(input, abortSignal);
         if (!change && !options?.unified) return null;
         const blocked = change && changeBlocked(current.auth);
         if (blocked) throw new Error(blocked);
-        const mode = options?.unified ? await serviceMode((await member(current.auth)).orgId, "ads", input.operationId, [input.connectionId]) : null;
+        const rawMode = options?.unified ? await serviceMode((await member(current.auth)).orgId, "ads", input.operationId, [input.connectionId]) : null;
+        const mode = askFirst ? "ask" : rawMode;
         if (!change && mode !== "ask") return null;
         if (!change && options?.scheduled) throw new Error("Scheduled tasks cannot request ad approval.");
         const owner = await team(current.auth, abortSignal);
@@ -325,7 +331,8 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         };
       }), response: reviewResponse("ads-execute-target") },
       async execute(raw, ctx): Promise<ExecuteResult> {
-        const input = parseToolInput(executeInput, raw);
+        const parsed = parseToolInput(execSchema, raw);
+        const { askFirst, ...input } = parsed as z.infer<typeof unifiedExecuteInput>;
         const { call, change } = await prepare(input, ctx.abortSignal);
         if (change) {
           const blocked = changeBlocked(ctx.session.auth);
@@ -334,7 +341,8 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         const owner = await team(ctx.session.auth, ctx.abortSignal);
         await requireAdmin(call, owner, ctx.session.auth);
         const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
-        const mode = options?.unified ? await serviceMode(owner.orgId, "ads", input.operationId, [connection.id]) : null;
+        const rawMode = options?.unified ? await serviceMode(owner.orgId, "ads", input.operationId, [connection.id]) : null;
+        const mode = askFirst ? "ask" : rawMode;
         if (change || mode === "ask") {
           if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
           const requireSamePlan = await claimReview("ads-execute-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
@@ -462,6 +470,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             if (error instanceof AisaApiError) throw new Error(`AIsa Ads: ${error.message} (${error.code}). Nothing was disconnected.`);
             throw error;
           }
+          await toolPolicyStore({ organizationId: owner.orgId, source: "ads", targetId: connection.id }).save(owner.userId, "resetAll");
           return {
             ok: true, status: "disconnected", connection: connectionView(connection),
             note: "Campaigns keep running on the ad platform. Pause them there, or before disconnecting, if they should stop.",

@@ -55,12 +55,19 @@ export function execution(raw: unknown) {
   return { name: source + "_execute", input: { ...args, operationId: actionId.slice(source.length + 1), ...(source === "ads" && { connectionId: targetId }) } };
 }
 
-export function connection(raw: unknown) {
+export type ConnectionAvailability = { aisaConfigured?: boolean; social?: boolean; ads?: boolean; oomol?: boolean };
+
+export function connection(raw: unknown, available: ConnectionAvailability = { aisaConfigured: true, social: true, ads: true, oomol: true }) {
   const { action, service, platform, targetId, source, reconnectAccountId, ...args } = connectInput.parse(raw);
   const id = platform ?? service ?? "";
   const route = preferredPlatform(id, source);
-  const provider = action === "connect" ? route.source : source ?? route.source;
+  let provider = action === "connect" ? route.source : source ?? route.source;
   if (route.platform === "aisa") throw new Error("Use the built-in AIsa data tools.");
+  if ((provider === "social" || provider === "ads") && !available[provider]) {
+    if (!available.aisaConfigured && source !== "social" && source !== "ads") provider = "oomol";
+    else if (source === "oomol" && available.oomol) provider = "oomol";
+    else throw new Error("Team social and ad accounts cannot be connected or managed from this chat. Ask a team admin to manage them on the Integrations page in the web console, or in web chat or Slack.");
+  }
   const disconnect = action === "disconnect";
   if (provider === "oomol") {
     if (targetId || reconnectAccountId) throw new Error("Pass an account label and scope.");

@@ -34,6 +34,15 @@ test("new sign-ins prefer native services while existing app connections remain 
   assert.equal(underlyingName({ name: "integration_connect", input: { action: "disconnect", source: "social", targetId: "acc_X" } }), "social_disconnect");
   assert.equal(underlyingName({ name: "integration_manage", input: { action: "update_permissions" } }), "connector_update_tool_permissions");
   assert.equal(underlyingName({ name: "integration_manage", input: { action: "update_permissions", source: "ads" } }), "integration_manage");
+  // Without AISA_API_KEY, overlapping platforms stay with the app catalog.
+  const noAisa = { aisaConfigured: false, social: false, ads: false, oomol: true };
+  for (const service of ["linkedin", "youtube", "googleads"]) {
+    assert.deepEqual(connection({ action: "connect", service }, noAisa), { name: "connector_connect", input: { service } });
+  }
+  // With AISA_API_KEY in a chat without social/ads tools (e.g. Teams), explain where to connect.
+  const teamsChat = { aisaConfigured: true, social: false, ads: false, oomol: true };
+  assert.throws(() => connection({ action: "connect", service: "linkedin" }, teamsChat), /Integrations page in the web console/);
+  assert.equal(connection({ action: "reconnect", service: "linkedin", source: "oomol", account: "Mine" }, teamsChat).name, "connector_connect");
 });
 
 test("a turn registers just one surface and omits management for scheduled runs", async t => {

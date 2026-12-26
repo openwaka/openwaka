@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Ask Waka to use an account you can access. In chat, new social and ad sign-ins go through a team admin. Existing accounts still work. Use app connections for Reddit posts and TikTok Shop.
+Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action, checks its inputs, and runs it with an account you can use. In chat, Waka can offer a team admin sign-in for social and ad accounts; existing app accounts still work.
 
 ## Availability and prerequisites
 

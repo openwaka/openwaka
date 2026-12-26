@@ -1,4 +1,5 @@
 import { defineDynamic, defineTool } from "eve/tools";
+import { aisaApiConfigFromEnv } from "../lib/aisa-api";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, type OutputSession } from "../lib/external-output";
 import { discovery } from "../integrations/discovery";
 import { dispatcher } from "../integrations/dispatch";
@@ -62,7 +63,11 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
   if (!Object.keys(entries).length) return null;
   const manageServices = !!(entries.ads_connect || entries.social_connect) && !session?.auth.current?.attributes.webAudience;
   const d = dispatcher({ ...entries, ...(manageServices && { service_permissions: servicePermissions(env) }) });
-  const { search, describe } = discovery(d, scheduled);
+  const aisaConfigured = Boolean(aisaApiConfigFromEnv(env));
+  const { search, describe } = discovery(d, scheduled, aisaConfigured);
+  const connectRoute = (raw: unknown) => connection(raw, {
+    aisaConfigured, social: d.has("social_connect"), ads: d.has("ads_connect"), oomol: d.has("connector_connect"),
+  });
   const output = externalOutput({ session, folder: "connectors" });
   return {
     integration_search: defineTool({ ...definitions.search, execute: search,
@@ -78,7 +83,7 @@ export function integrationTools(env = process.env, session?: OutputSession, opt
       },
     }),
     ...(!scheduled && (manageServices || !!entries.connector_connect) && {
-      integration_connect: defineTool({ ...definitions.connect, execute: d.execute(connection), approval: d.approval(connection), availableInSubagents: false, toModelOutput: output }),
+      integration_connect: defineTool({ ...definitions.connect, execute: d.execute(connectRoute), approval: d.approval(connectRoute), availableInSubagents: false, toModelOutput: output }),
     }),
     ...(!scheduled && (manageServices || !!entries.connector_manage_account) && {
       integration_manage: defineTool({ ...definitions.manage, execute: d.execute(management), approval: d.approval(management), availableInSubagents: false, toModelOutput: output }),

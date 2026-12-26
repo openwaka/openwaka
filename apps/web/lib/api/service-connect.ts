@@ -1,3 +1,4 @@
+import { toolPolicyStore } from "@waka/db";
 import { z } from "zod";
 
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId, type AisaApiConfig } from "../../agent/lib/aisa-api";
@@ -111,6 +112,7 @@ export async function disconnectServiceAccount(request: Request, params: Params 
     const account = (await serviceAccounts(orgId, source, request.signal)).find((item) => item.targetId === params.targetId);
     if (!account) return json({ error: "not_found" }, 404);
     await disconnectAisaAccount(config, { product: source, orgId, id: account.targetId }, request.signal);
+    await toolPolicyStore({ organizationId: orgId, source, targetId: account.targetId }).save(userId, "resetAll");
   } catch (error) {
     if (!(error instanceof AisaApiError)) throw error;
     return json({ error: "connector_failed" }, 502);

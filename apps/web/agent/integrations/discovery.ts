@@ -38,7 +38,7 @@ async function teamAccounts(d: Dispatch, ctx: ToolContext, source: Service, plat
   }));
 }
 
-export function discovery(d: Dispatch, scheduled: boolean) {
+export function discovery(d: Dispatch, scheduled: boolean, aisaConfigured = true) {
   async function search(input: z.infer<typeof searchInput>, ctx: ToolContext) {
     const { query, source, effect, limit = 10 } = input;
     const service = (input.service ?? input.platform)?.toLowerCase().replace(/[ -]+/g, "_");
@@ -49,11 +49,11 @@ export function discovery(d: Dispatch, scheduled: boolean) {
       if (source && provider !== source) return;
       if (provider === "oomol") {
         if (!d.has("connector_search_actions") || service === "aisa") return;
-        const overlap = preferred && preferred.source !== "oomol";
+        const overlap = aisaConfigured && preferred && preferred.source !== "oomol" ? preferred : null;
         const accounts = (await appAccounts(ctx, overlap ? undefined : service)).filter(a => {
           if (!overlap) return true;
           const route = preferredPlatform(a.service);
-          return route.source === preferred.source && route.platform === preferred.platform;
+          return route.source === overlap.source && route.platform === overlap.platform;
         });
         if (overlap && !accounts.length) return;
         const services = overlap ? [...new Set(accounts.map(a => a.service))] : [service];
@@ -62,7 +62,7 @@ export function discovery(d: Dispatch, scheduled: boolean) {
           : service ? d.run("connector_list_actions", { service }, ctx) : { actions: [] }));
         const actions = catalogs.flatMap(result => rows(result.actions)).filter(a => {
           const slug = String(a.service);
-          return slug !== "aisa" && (preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug)) &&
+          return slug !== "aisa" && (!aisaConfigured || preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug)) &&
             (!effect || (a.operationType === "read") === (effect === "read"));
         }).slice(0, limit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
         return { accounts, actions };

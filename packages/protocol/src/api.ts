@@ -70,11 +70,21 @@ export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | 
 };
 /** `GET /api/orgs/{orgId}/jobs/{jobId}` */
 export type JobDetail = Job & {
-  /** What its task lately sent somewhere other than this conversation, oldest first. */
+  /** What its task lately sent somewhere other than this conversation, oldest first. The last run there is also here when it failed or asks its creator whether to go on. */
   results: JobResult[];
 };
-/** `text` is Markdown, and empty when the run sent nothing. */
-export type JobResult = { id: string; at: string; status: string; text: string; files: string[] };
+/** `text` is Markdown, and empty when the run sent nothing. The `status` is `awaiting_continuation` while a run asks whether to go on. */
+export type JobResult = {
+  id: string; at: string; status: string; text: string; files: string[];
+  /** Why the last run failed, as a code or empty, and whether this member can have the result that it kept sent again. */
+  problem?: { code: string; canResend: boolean };
+};
+
+/**
+ * `POST /api/orgs/{orgId}/reminders/{taskId}/runs/{runId}/resend`: what came of sending the result that a run kept once more.
+ * `awaiting_approval` is a draft in Slack, `awaiting_reply` a notice on WhatsApp, and `unknown` may have arrived.
+ */
+export type Resent = { ok: true; status: "delivered" | "awaiting_approval" | "awaiting_reply" | "failed" | "unknown" };
 
 /** `GET /eve/v1/web/requests`: what waits for the member in their private chats with Waka in other apps. */
 export type WaitingRequests = {

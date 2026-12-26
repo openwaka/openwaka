@@ -5,6 +5,7 @@ import type { Job, JobDetail, JobList } from "@waka/protocol/api";
 
 import { readableSlackSource } from "../../agent/lib/slack-event-access";
 import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
+import { reasonParts } from "../channel-view";
 import { conversationPath, conversationState, mayStillWork, readJob, readJobs, type JobRecord } from "../jobs";
 import { listStoppedRequests, removeStoppedRequest } from "../stopped-requests";
 import { clearWaitingApprovals } from "../waiting-approvals";
@@ -81,8 +82,9 @@ async function roomNames({ organizationId }: OrgActor, memberId: string, tasks: 
 
 const endOf = (run: ReminderRunView) => new Date(Date.parse(run.runAt) + (run.durationMs ?? 0)).toISOString();
 
-function runState({ status, runAt }: ReminderRunView): Job["state"] {
-  if (status === "awaiting_continuation") return "asks";
+/** How a run stands for this member. One that stopped to ask waits for the creator of its task, and still runs for everyone else. */
+function runState(actor: OrgActor, task: Task, { status, runAt }: ReminderRunView): Job["state"] {
+  if (status === "awaiting_continuation") return isOwnedBy(actor, task.createdByUserId) ? "asks" : "working";
   // A run is unknown from its start until its end is confirmed.
   if (runInProgress(status) || (status === "unknown" && mayStillWork(runAt))) return "working";
   return runNotSent(status) ? "failed" : "idle";
@@ -93,7 +95,7 @@ function toJob(actor: OrgActor, { id, record, task }: Found, away: ReminderRunVi
   const news: { state: Job["state"]; at: string }[] = [
     ...(task ? [{ state: "idle" as const, at: task.createdAt.toISOString() }] : []),
     ...(record ? [{ state: conversationState(record), at: record.at }] : []),
-    ...(away ? [{ state: runState(away), at: endOf(away) }] : []),
+    ...(task && away ? [{ state: runState(actor, task, away), at: endOf(away) }] : []),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const last = news.at(-1)!;
   const urgent = (["asks", "working", "ready"] as const).find((state) => news.some((item) => item.state === state));
@@ -151,12 +153,16 @@ export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail 
   const { memberId, task } = job;
   const tasks = task ? [task] : [];
   const [runs, names] = await Promise.all([loadReminderRuns(tasks, RUNS_READ, null, actor.userId), roomNames(actor, memberId, tasks)]);
-  const sent = (runs.runs.get(task?.id ?? "") ?? []).filter((run) =>
+  const last = runElsewhere(memberId, job, runs);
+  const state = task && last && runState(actor, task, last);
+  const shown = (runs.runs.get(task?.id ?? "") ?? []).filter((run) => run === last && (state === "failed" || state === "asks") ||
     (run.messages.length || run.files.length) && runs.threads.get(run.id) !== webThreadId(memberId, jobId));
   return {
-    ...toJob(actor, job, runElsewhere(memberId, job, runs), names),
-    results: sent.slice(0, RESULTS_SHOWN).reverse()
-      .map((run) => ({ id: run.id, at: endOf(run), status: run.status, text: run.messages.join("\n\n"), files: run.files })),
+    ...toJob(actor, job, last, names),
+    results: shown.slice(0, RESULTS_SHOWN).reverse().map((run) => ({
+      id: run.id, at: endOf(run), status: run.status, text: run.messages.join("\n\n"), files: run.files,
+      ...(run === last && state === "failed" && { problem: { code: reasonParts(run.reason).code, canResend: Boolean(run.canResend) && canManageReminder(actor, task!) } }),
+    })),
   };
 }
 

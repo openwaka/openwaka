@@ -6,6 +6,7 @@ import { Button, Checkbox, Input, TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
+import type { JobResult } from "../../../packages/protocol/src/api";
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
 import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import { CHAT_UPLOAD_MAX_BYTES } from "../../../packages/protocol/src/chat-upload-limits";
@@ -401,8 +402,8 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   );
 }
 
-/** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. */
-export function Stream(props: { room: Room; foot?: JSX.Element }) {
+/** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. `run` shows a run that brought no result. */
+export function Stream(props: { room: Room; foot?: JSX.Element; run?: (run: () => JobResult) => JSX.Element }) {
   const { chat, card } = props.room;
   /** The request to decide on, under the message that asks. One from another app waits for a running reply, which comes above it. */
   const asked = () => chat.sending() ? null : card();
@@ -430,7 +431,7 @@ export function Stream(props: { room: Room; foot?: JSX.Element }) {
           </If>
         }
       >
-        {(message) => <Message message={message()} room={props.room} foot={<If when={message().id === report()}>{props.foot}</If>} />}
+        {(message) => <Message message={message()} room={props.room} foot={<><If when={message().run}>{(run) => props.run?.(run)}</If><If when={message().id === report()}>{props.foot}</If></>} />}
       </List>
     </If>
   );

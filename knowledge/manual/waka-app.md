@@ -27,7 +27,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 
 1. Open the app and choose how to sign in. Your browser opens. Confirm there that you opened the app yourself, and you are back in it. If nothing happens, type the six digits from the browser into the app.
 2. The home page lists **Ask Waka**, which is your own chat, then **Jobs from me** and **Jobs from my team**. A lock marks a job that only you can see.
-3. Choose **New job** and say what you need. Open a job to read its results, change when it runs, pause it or delete it.
+3. Choose **New job** and say what you need. Open a job to read its results, change when it runs, pause it or delete it. If its last result did not arrive, the page says why, and a saved result can be sent again there.
 4. Answer Waka’s requests on their cards. Your own chat also shows approvals that wait in your private chats with Waka in Telegram, WhatsApp, iMessage, Slack and Teams. Waka then goes on in that app.
 5. Choose the microphone and speak for up to two minutes. Your words land in the message box, so you can check them before you send. The paperclip adds photos and files.
 6. To go on with a chat from another app, say “Continue the quote from Telegram” here or in web chat. Waka reads that chat and answers where you asked.

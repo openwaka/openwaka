@@ -1,8 +1,8 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
-  WaitingRequests,
+  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, Resent, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
+  TemplateList, WaitingRequests,
 } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { chatSignInMarkdown, chatSignInSettledMarkdown, clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
@@ -538,6 +538,37 @@ test("goes on with a job in a conversation of its own, which also holds what its
   // The home page knows at once that the member has read it.
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
   await app.waitFor("id:job-stock >> text:Weekdays at 18:00, #stores", { timeout: 2000 });
+});
+
+test("says why a job brought no result, and sends one that was kept once more", async () => {
+  const stock = job("stock", "Stock check", { state: "failed", task: task({ channel: "slack", room: "stores" }) });
+  const run = { id: "run", at: "2026-12-20T08:00:00Z", status: "failed", text: "", files: [] };
+  const outcomes: Resent["status"][] = [];
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/jobs`]: () => jobs([{ ...stock, state: outcomes.includes("delivered") ? "idle" : "failed" }]),
+    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...stock, results: [
+      outcomes.includes("delivered") ? { ...run, status: "delivered", text: "12 blankets are left." }
+        : { ...run, problem: { code: outcomes.length ? "slack_send_failed" : "slack_task_audience_unavailable", canResend: true } },
+    ] } satisfies JobDetail }),
+    [`POST ${ORG}/reminders/task/runs/run/resend`]: () => {
+      const status = outcomes.length ? "delivered" : "failed";
+      outcomes.push(status);
+      return { body: { ok: true, status } satisfies Resent };
+    },
+  });
+  await app.press("id:job-stock");
+  await app.waitFor("id:run >> text:Waka can't post in that Slack conversation. Check that it isn't archived and that Waka is still in it.");
+  answer(app, "Close");
+  await app.press("role:button[Send again]");
+  await app.waitFor("id:run >> text:The result didn't get to Slack.");
+  await app.waitUntil(() => app.dialogs().length > 0);
+  expect(app.dialogs().map(({ title }) => title)).toEqual(["Not sent"]);
+  await app.wait(4000);
+  await app.press("role:button[Send again]");
+  await app.waitFor("text:12 blankets are left.");
+  expect(app.count("id:run")).toBe(0);
+  expect(outcomes).toEqual(["failed", "delivered"]);
 });
 
 test("makes a job of what the member asks for", async () => {

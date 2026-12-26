@@ -25,7 +25,8 @@ after(async () => {
 });
 
 type Person = { organizationId: string; userId: string; memberId: string };
-type Run = { ago: number; text?: string; files?: string[]; status?: "done" | "failed" | "unknown"; error?: string };
+/** `kept` is a result that its destination refused. */
+type Run = { ago: number; text?: string; files?: string[]; status?: "done" | "failed" | "unknown"; error?: string; kept?: string };
 type TaskInput = Partial<typeof tables.reminder.$inferInsert> & { to?: { platform: "web" | "slack" | "teams" | "telegram"; channelId: string; group?: true }; runs?: Run[] };
 
 const DAY = 86_400_000;
@@ -59,13 +60,15 @@ async function team(t: TestContext) {
       visibility: over.visibility === "org" ? "org" : "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] },
     });
     const [row] = await db.update(tables.reminder).set({ createdAt: new Date(Date.now() - DAY), ...over }).where(eq(tables.reminder.id, created.id)).returning();
-    for (const { ago, text, files = [], status = "done", error } of runs) {
+    for (const { ago, text, files = [], status = "done", error, kept } of runs) {
       const at = new Date(Date.now() - ago * 60_000), turnId = randomUUID(), base = { turnId, organizationId: orgId, chatId: chat.id, createdAt: at };
+      const trigger = { reminderId: row!.id, title: row!.title, instruction: row!.instruction, scheduledAt: at.toISOString(), timeZone: "UTC", visibility: row!.visibility };
       const parts = [
         ...(text === undefined ? [] : [{ type: "tool-post_message" as const, toolCallId: "post", state: "output-available" as const, input: { text }, output: { ok: true } }]),
         ...files.map((filename) => ({ type: "tool-send_file" as const, toolCallId: filename, state: "output-available" as const, input: {}, output: { filename } })),
+        ...(kept === undefined ? [] : [{ type: "data-refused-result" as const, data: { text: kept } }]),
       ];
-      await db.insert(tables.message).values({ ...base, id: turnId, role: "user", parts: [] });
+      await db.insert(tables.message).values({ ...base, id: turnId, role: "user", parts: kept === undefined ? [] : [{ type: "data-scheduled-trigger", data: trigger }] });
       await db.insert(tables.message).values({ ...base, id: randomUUID(), role: "assistant", parts, status, error, finishedAt: status === "unknown" ? null : at });
       await db.insert(tables.reminderOccurrence).values({ reminderId: row!.id, scheduledAt: at, executedAt: at, status: "executed", messageId: turnId });
     }
@@ -225,6 +228,40 @@ test("the results are what a task sent elsewhere, and private text is for its cr
   assert.doesNotMatch(JSON.stringify([seen, await w.list(ben)]), /salary/);
   for (const who of [ana, ben]) assert.deepEqual((await w.console(who, direct.id)).runs.map(({ messages }) => messages), [[]], "the console leaves it out for everyone");
   assert.deepEqual([(await w.console(ana, here.id)).runs[0]?.job, (await w.console(ana, posted.id)).runs[0]?.job], [job, undefined]);
+});
+
+test("the last run says why it failed or that it asks its creator, and only who manages the task can send a kept result again", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin"), lea = await w.join("Lea");
+  const refused: Run = { ago: 2, status: "failed", error: "slack_send_failed http=404", kept: "Salaries are up." };
+  const found = async (who: Person, id: string) => {
+    const { state, results } = (await w.detail(who, id)).body;
+    assert.doesNotMatch(JSON.stringify(results), /Salaries/, "what Slack refused stays private");
+    return [state, results.map(({ status, text, problem }) => [status, text, problem])];
+  };
+  const shared = await w.task(ana, { visibility: "org", to: slack("C1"), runs: [{ ago: 60, text: "Fine." }, refused] });
+  for (const [who, canResend] of [[ana, true], [ben, true], [lea, false]] as const) {
+    const sent = who === ana ? [["delivered", "Fine.", undefined]] : [];
+    assert.deepEqual(await found(who, shared.id), ["failed", [...sent, ["failed", "", { code: "slack_send_failed", canResend }]]]);
+  }
+  const back = await w.task(ana, { visibility: "org", to: slack("C1"), runs: [{ ...refused, ago: 5 }, { ago: 1, text: "Fine again." }] });
+  assert.deepEqual(await found(ana, back.id), ["idle", [["delivered", "Fine again.", undefined]]]);
+  const offline = await w.task(ana, { visibility: "org", to: slack("C1") });
+  await db.insert(tables.reminderOccurrence).values({ reminderId: offline.id, scheduledAt: new Date(), status: "missed" });
+  assert.deepEqual(await found(ana, offline.id), ["failed", [["missed", "", { code: "", canResend: false }]]]);
+
+  // The history of the job's own conversation tells what went wrong there.
+  const job = await w.job(ana, "Digest"), threadId = webThreadId(ana.memberId, job);
+  const here = await w.task(ana, { to: { platform: "web", channelId: threadId }, runs: [{ ago: 1, status: "failed", error: "model_failed" }] });
+  await linkJobTask(threadId, here.id);
+  assert.deepEqual((await found(ana, job))[1], []);
+
+  const long = await w.task(ana, { visibility: "org", to: slack("C1"), runs: [{ ago: 1, status: "unknown" }] });
+  const run = await db.query.reminderOccurrence.findFirst({ where: { reminderId: long.id } });
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "scheduled-budget", cacheKey: run!.id, value: JSON.stringify({ auth: { attributes: { scheduledOccurrenceId: run!.id } } }) });
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, run!.id)));
+  assert.deepEqual(await found(ana, long.id), ["asks", [["awaiting_continuation", "", undefined]]]);
+  assert.deepEqual(await found(ben, long.id), ["working", []], "Ben cannot answer for Ana");
+  assert.deepEqual((await w.list(ben)).team.find(({ id }) => id === long.id)?.state, "working");
 });
 
 test("a task created for a job delivers there and runs it", async (t) => {

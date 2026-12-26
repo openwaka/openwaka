@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobList, MemberContext, SignInMethods } from "../../packages/protocol/src/api";
+import type { ChatHistory, Job, JobDetail, JobList, MemberContext, SignInMethods } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
@@ -280,6 +280,28 @@ test("sets a time on the clock of an Android phone, as the phone counts the hour
     await app.press("role:button[OK]");
     expect(server.saved.map(({ schedule }) => schedule.time)).toEqual([time]);
   }
+});
+
+test("says where a run of a job asks, until the member has answered it there", async () => {
+  let asks = true;
+  const digest = (): Job => ({
+    id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
+    task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
+  });
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
+    [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+    [`GET ${SERVER}/eve/v1/web*`]: hello(),
+    [`GET ${SERVER}/api/orgs/org/jobs`]: () => ({ body: { mine: [digest()], team: [] } satisfies JobList }),
+    [`GET ${SERVER}/api/orgs/org/jobs/digest`]: () => ({ body: {
+      ...digest(), results: asks ? [{ id: "run", at: digest().at, status: "awaiting_continuation", text: "", files: [] }] : [],
+    } satisfies JobDetail }),
+  } });
+  await app.press("id:job-digest");
+  await app.waitFor("id:run >> text:Answer this in Telegram.");
+  // The run goes on. Its time stays the one at which it started.
+  asks = false;
+  await app.wake();
+  await app.waitFor("id:run", { state: "gone" });
 });
 
 /** A Mac or a Windows computer, whose window has room for the home page beside another one. */

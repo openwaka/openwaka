@@ -14,8 +14,8 @@ import { notifies } from "./notify";
 import { api, whileOpen } from "./session";
 import type { Upload } from "./uploads";
 
-/** `files` are the ones the person sent with it. */
-export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; files?: Attachment[] };
+/** `files` are the ones the person sent with it. `run` is the job's last run when it brought no result: it failed, or it asks whether to go on. */
+export type ChatMessage = { id: string; role: "user" | "assistant"; text: string; at?: string; files?: Attachment[]; run?: JobResult };
 
 /** What a press carries: the request and option it answers, and the terms on that card. */
 type Metadata = Pick<ChatPromptOption, "answer"> & Partial<NonNullable<ChatPromptOption["always"]> & NonNullable<ChatPromptOption["budget"]> &
@@ -39,7 +39,7 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
   const place = job?.id ?? "chat";
   const messages = signal<ChatMessage[]>(kept.get(place) ?? []);
   const loaded = signal(kept.has(place));
-  /** What the job's task sent somewhere else, which is part of its story. */
+  /** What the job's task did somewhere else, which is part of its story. */
   const results = signal<JobResult[]>([]);
   /** The conversation is on screen, so Waka may introduce itself. */
   let greets = false;
@@ -264,10 +264,12 @@ export function createChat(job: OpenJob | null, kept: Kept, onChange: () => void
     return promptAt(card)?.selectedLabel ? [] : [{ ...message, text: click.label }];
   }));
 
-  /** What to show: the conversation, and what the job's task sent elsewhere, each at its time. */
+  /** What to show: the conversation, and what the job's task did elsewhere, each at its time. */
   const shown = computed<ChatMessage[]>(() => {
-    const sent = results().filter((result) => result.text || result.files.length)
-      .map(({ id, at, text, files }): ChatMessage => ({ id: `result:${id}`, role: "assistant", at, text: [text, ...files].filter(Boolean).join("\n\n") }));
+    const sent = results().map((result): ChatMessage => ({
+      id: `result:${result.id}`, role: "assistant", at: result.at, text: [result.text, ...result.files].filter(Boolean).join("\n\n"),
+      run: result.problem || result.status === "awaiting_continuation" ? result : undefined,
+    }));
     if (!sent.length) return said();
     const now = "9";
     return [...sent, ...said()].sort((a, b) => (a.at ?? now).localeCompare(b.at ?? now));

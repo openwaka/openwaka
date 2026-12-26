@@ -10,6 +10,7 @@ import {
   issueWebhookSetup, listGoals, openChannelSecret, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { organizationOAuthConfigSlug } from "@waka/connector-client";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
@@ -31,6 +32,7 @@ import triggers from "../tools/event_triggers";
 import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
 import { dispatchDueReminders } from "./scheduled-run";
 import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
+import { teamsDestination } from "./teams-scheduled";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -257,15 +259,13 @@ test("Slack sources including all-channel listeners remain private from admins a
   assert.equal(await db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.handlerId, handlerId)), 0);
 });
 
-test("tool discovery, responder identity and link redaction do not depend on handler state", async t => {
+test("tool discovery and responder identity do not depend on handler state", async t => {
   const { ctx, room, makeContext, peer } = await workspace(t);
   const tools = await evaluate(ctx);
   const tool = tools.create_event_trigger;
   const principal = ctx.session.auth.current;
   assert.equal(tool.approval.response({ request: { principal }, response: { principal } }).status, "allowed");
   assert.equal(tool.approval.response({ request: { principal }, response: { principal: { ...principal, principalId: peer.userId } } }).status, "rejected");
-  const result = await tool.toModelOutput({ sourceId: "example", setupUrl: "https://example.test/webhook-setup/private" });
-  assert.doesNotMatch(JSON.stringify(result), /webhook-setup|private/);
   for (const flag of ["external", "guest", "unavailable"] as const) {
     room[flag] = true;
     assert.equal(await evaluate(makeContext("CPUBLIC")), null);
@@ -496,7 +496,7 @@ async function appWorkspace(t: TestContext, personal = false) {
     eventSchema: { type: "object", properties: Object.fromEntries(Object.entries(gmailEvent)
       .map(([key, value]) => [key, Array.isArray(value) ? { type: "array", items: { type: "string" } } : { type: typeof value }])) },
     configSchema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"], additionalProperties: false } };
-  const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false, pauseUnavailable: false, creations: [] as unknown[], loseResponse: false, keys: new Map<string, string>() };
+  const remote = { onCreate: async () => {}, readError: undefined as string | undefined, configs: [] as object[], denied: false, deleteUnavailable: false, pauseUnavailable: false, creations: [] as unknown[], loseResponse: false, keys: new Map<string, string>() };
   const original = globalThis.fetch;
   const reads: unknown[] = [];
   let subscriptionId = randomUUID();
@@ -510,7 +510,9 @@ async function appWorkspace(t: TestContext, personal = false) {
       const action = { service: "gmail", actionId, operationType: actionId === "gmail.get_message" ? "read" : "write" };
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: { action } } });
     }
+    if (url.pathname.includes("/provider-configs")) return Response.json({ success: true, data: remote.configs });
     if (url.pathname.startsWith("/v1/saas/actions/")) {
+      if (remote.readError) return Response.json({ success: false, errorCode: remote.readError }, { status: 403 });
       reads.push(JSON.parse(String(init?.body)));
       return result({ output: { body: "Content retrieved from Gmail" } });
     }
@@ -988,6 +990,52 @@ test("only a source account can supply private reads to a channel, without perso
   assert.equal(changed?.targetChatId, null);
 });
 
+test("a channel with people from outside hears neither who can fix the source account nor where", async t => {
+  const w = await appWorkspace(t, true);
+  Object.assign(process.env, { FLAGS: "", BETTER_AUTH_URL: "https://waka.test", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: w.orgId });
+  w.room.members.push("USENDER");
+  await db.update(tables.user).set({ name: "Ada Example" }).where(eq(tables.user.id, w.userId));
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, w.memberId));
+  await (await w.review({ ...w.input, ...chatDelivery }))();
+  assert.equal(await w.fire(randomUUID()), 202);
+  const [current] = w.principals;
+  const call = { ...w.makeContext("CPUBLIC"), session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID() };
+  const ownApp = { id: "pc", service: "gmail", authType: "oauth2", slug: organizationOAuthConfigSlug(w.orgId, "gmail"), oauthConfig: { clientConfigSource: "custom" } };
+  const read = async () => {
+    await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, w.connection.id));
+    const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+    const query = { scope: "personal", account: "Support", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
+    return action.execute(query, call).then((result: { guidance?: string }) => String(result.guidance), String) as Promise<string>;
+  };
+  const cases: [string, object[]][] = [["credential_expired", []], ["scope_missing", []], ["scope_missing", [ownApp]]];
+  const external = async (readError: string) => {
+    w.room.external = true;
+    const said = await read();
+    assert.match(said, /Ask a team admin or the member who connected it to reconnect it on the Integrations page/);
+    assert.equal(/It needs that permission/.test(said), readError === "scope_missing");
+    assert.doesNotMatch(said, /Ada|Olivia|Support|\/connector\/|connector_connect|OAuth app/);
+  };
+  for (const [readError, configs] of cases) {
+    Object.assign(w.remote, { readError, configs });
+    w.room.external = false;
+    assert.match(await read(), /https:\/\/waka\.test\/connector\/gmail/, "the team's own channel gets the page");
+    await external(readError);
+  }
+  // The account is a teammate's, shared with whoever set this up.
+  const olivia = await makeTestUser();
+  t.after(() => dropTestUsers([olivia]));
+  await db.update(tables.user).set({ name: "Olivia" }).where(eq(tables.user.id, olivia));
+  await makeTestMember(w.orgId, olivia);
+  await db.update(tables.connection).set({ ownerMemberId: `m-${w.orgId}-${olivia}`, connectedByUserId: olivia }).where(eq(tables.connection.id, w.connection.id));
+  await db.insert(tables.connectionMemberAccess).values({ connectionId: w.connection.id, organizationId: w.orgId, memberId: w.memberId });
+  for (const [readError, configs] of cases) {
+    Object.assign(w.remote, { readError, configs });
+    w.room.external = false;
+    assert.match(await read(), /Only Olivia.* can reconnect/);
+    await external(readError);
+  }
+});
+
 test("a same-channel listener ignores Waka and redelivery, and a changed or deleted destination cannot redirect a run", async t => {
   const w = await workspace(t);
   w.room.members.push("USENDER");
@@ -1165,7 +1213,13 @@ for (const app of ["telegram", "imessage", "whatsapp"] as const) {
     assert.ok(prompt.toLowerCase().includes(app) && !prompt.includes("Everyone"), prompt);
     const response = { principal: current, decision: "approve" };
     assert.equal((await tool.approval.response({ session, request: { ...call, principal: current }, response })).status, "allowed");
-    const { handlerId, sourceId } = await tool.execute(input, { ...call, approval: response });
+    const created = await tool.execute(input, { ...call, approval: response });
+    const { handlerId, sourceId } = created;
+    assert.equal(w.sent.length, 1, "the setup link arrives in the chat that asked");
+    assert.match(decodeURIComponent(w.sent[0]), /webhook-setup/);
+    assert.match(created.setupLink, /in this chat/);
+    assert.doesNotMatch(JSON.stringify(created), /webhook-setup/);
+    w.sent.length = 0;
     const agent = (await eventTriggers(w.actor)).items[0];
     assert.equal(agent.deliveryPlatform, app);
     const send = t.mock.fn();
@@ -1360,6 +1414,59 @@ test("private web chat and a Slack DM default to their original delivery modes",
   }
 });
 
+test("a webhook's setup link goes to the person's Slack DM, and to web chat only when Slack refuses", async t => {
+  const w = await workspace(t);
+  w.room.members.push("USENDER");
+  const dms = captureSlackDms(t);
+  const web = async () => (await db.select({ value: tables.chatStateLists.value }).from(tables.chatStateLists).where(like(tables.chatStateLists.listKey, `%${w.memberId}%`)));
+  const create = async (channel: string) => {
+    const ctx = w.makeContext(channel);
+    const card = approvalCard((await evaluate(ctx)).create_event_trigger, { ...instruction, kind: "webhook" }, ctx);
+    await card.approve();
+    const created = await card.execute();
+    assert.doesNotMatch(JSON.stringify(created), /webhook-setup/, "the model and the room never get the link");
+    return created;
+  };
+  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Waka/, true]] as const) {
+    dms.length = 0;
+    const created = await create(channel);
+    assert.match(String(created.setupLink), said);
+    assert.equal(/^https:\/\/slack\.com\/app_redirect\?/.test(String(created.openUrl)), openUrl);
+    const posts = dms.filter(([operation]) => operation === "post");
+    assert.deepEqual(posts.map(([, to]) => to), ["DCREATOR"], channel);
+    assert.match(posts[0][2], /^Set up webhook .*\n\S*http\S*\/webhook-setup\/\S+$/);
+  }
+  assert.equal((await web()).length, 0);
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).endsWith("/conversations.open") ? Response.json({ ok: false, error: "user_disabled" }) : fetch(input, init));
+  const created = await create("CPUBLIC");
+  assert.match(String(created.setupLink), /main web chat/);
+  assert.equal(new URL(String(created.openUrl)).pathname + new URL(String(created.openUrl)).search, "/chat?org=" + w.orgId);
+  assert.match(JSON.stringify(await web()), /webhook-setup/);
+});
+
+test("a goal's webhook setup link goes to its owner's Slack DM", async t => {
+  const w = await workspace(t);
+  const { goal, ctx } = await createGoal(w);
+  const dms = captureSlackDms(t);
+  const card = approvalCard(goal, { action: "watch", webhook: "Orders", match: { id: [42] } }, ctx);
+  await card.approve();
+  const watched = await card.execute();
+  assert.match(String(watched.setupLink), /in this chat/);
+  assert.doesNotMatch(JSON.stringify(watched), /webhook-setup/);
+  assert.match(dms.find(([operation]) => operation === "post")![2], /webhook-setup/);
+});
+
+test("a channel listener is refused in a room before any card, with the link to the person's own chat", async t => {
+  const w = await workspace(t);
+  w.room.members.push("USENDER");
+  const ctx = w.makeContext("CPUBLIC");
+  const { create_event_trigger: tool } = await evaluate(ctx);
+  assert.match(await approvalCard(tool, { ...instruction, kind: "slack_channel", slackChannel: "CPUBLIC" }, ctx).denial(),
+    /own chat with Waka\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
+});
+
 test("an unlinked private destination is rejected and changing the link invalidates approval", async t => {
   const w = await linkedApps(t);
   const session = { ...w.ctx.session, id: randomUUID() };
@@ -1448,6 +1555,57 @@ test("Gmail filters before admission, reuses a sibling subscription, and wakes t
     assert.deepEqual(calls, ["create"]);
     await changeEventHandler(actor, ordinary.handlerId, "delete", syncSubscription);
     assert.deepEqual(calls, ["create", "delete"]);
+  });
+});
+
+for (const own of [true, false]) test("a web goal can watch " + (own ? "its owner's account, with approval once others read the goal" : "a team account without approval"), async t => {
+  const w = await appWorkspace(t, own), { connection, input, orgId: organizationId, userId, memberId, peer } = w;
+  const actor = { app: "web" as const, organizationId, userId, memberId, threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  const watch = { action: "watch", triggerId, config: input.config, connectionId: connection.id, match: { threadId: [gmailEvent.threadId] } };
+  const check = async (delay: number) => {
+    const due = new Date(row.nextRunAt!.getTime() + delay * 60_000), checks: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await db.update(tables.reminder).set({ localStart: due, nextRunAt: due }).where(eq(tables.reminder.id, row.id));
+    await dispatchDueReminders(async job => { checks.push(job); }, due, { reminderIds: [row.id] });
+    const wake = { session: { ...w.session, auth: { current: checks[0].auth, initiator: checks[0].auth } } };
+    return { wake, goal: (await dynamicEvaluate(goals)(wake)).goal };
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const alone = await check(0);
+    assert.equal(await approvalCard(alone.goal, watch, alone.wake).request(), "not-applicable");
+    const { sourceId } = await alone.goal.execute(watch, alone.wake);
+    await w.fire(randomUUID());
+    assert.deepEqual(w.principals.map(({ attributes }) => [attributes.goalId, attributes.goalReportsPrivately]), [[row.id, "true"]]);
+    await alone.goal.execute({ action: "unwatch", sourceId }, alone.wake);
+
+    // Posting the result in a Teams group chat counts as others reading it.
+    const room = teamsDestination({ teamsConnectionId: "connection", teamsTenantId: "tenant", teamsUserId: "user", teamsAadObjectId: "directory",
+      teamsConversationType: "groupChat", teamsConversationId: "conversation", teamsReplyToId: "root" })!.channelId;
+    await db.update(tables.reminder).set({ board: { ...row.board!, postTo: room } as typeof row.board }).where(eq(tables.reminder.id, row.id));
+    const posting = await check(1), inRoom = approvalCard(posting.goal, watch, posting.wake);
+    if (own) assert.match(await inRoom.denial(), /goal with action authorize/);
+    else assert.equal(await inRoom.request(), "not-applicable");
+    await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
+
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+    const { goal, wake } = await check(2);
+    if (own) {
+      assert.match(await approvalCard(goal, watch, wake).denial(), /goal with action authorize/);
+      const card = approvalCard(goal, { action: "authorize", connectionId: connection.id }, wake);
+      assert.equal(await card.request(), "user-approval");
+      assert.equal((await card.answer("approve", memberAuth("waka-web", w, { webThreadId: actor.threadId }))).status, "allowed");
+      await card.execute();
+    }
+    assert.equal(await approvalCard(goal, watch, wake).request(), "not-applicable");
+    assert.ok((await goal.execute(watch, wake)).handlerId);
+
+    // An account that a teammate shares with the owner stays out of reach, also in a goal only the owner reads.
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "personal" });
+    const peerId = `m-${organizationId}-${peer.userId}`;
+    await db.update(tables.connection).set({ ownerMemberId: peerId }).where(eq(tables.connection.id, connection.id));
+    await db.insert(tables.connectionMemberAccess).values({ connectionId: connection.id, organizationId, memberId });
+    const borrowed = await check(3);
+    assert.match(await approvalCard(borrowed.goal, watch, borrowed.wake).denial(), /approve this account|unavailable/);
   });
 });
 

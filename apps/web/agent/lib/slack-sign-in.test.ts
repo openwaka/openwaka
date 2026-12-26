@@ -173,6 +173,25 @@ describe("Slack sign-in cards and response_url settlement", () => {
       const ended = { locale, scope: "choose" as const, service: "Gmail", ending: "connected" as const, shared: true };
       assert.doesNotMatch(JSON.stringify(slackSignInEndedCard({ ...ended, account: { label: "me@example.com", scope: "personal" } })), /me@example/);
       assert.match(JSON.stringify(slackSignInEndedCard({ ...ended, account: { label: "Shared inbox", scope: "team" } })), /Shared inbox/);
+      // Whatever the link leads to, a room's card never holds one. The button finds it for the person who may press it.
+      for (const ending of ["later", "failed", "expired"] as const) {
+        const card = JSON.stringify(slackSignInEndedCard({ ...ended, ending, url: link.url, interactionId: "int-3" }).blocks);
+        assert.doesNotMatch(card, /https?:/);
+        assert.equal(card.includes(SLACK_SIGN_IN_OPEN_ACTION_ID) && card.includes('"value":"int-3"'), ending === "later");
+      }
+    }
+  });
+
+  it("offers a way on after an unfinished sign-in in a private chat", () => {
+    const elements = (ending: "later" | "failed" | "expired", url: string) =>
+      (slackSignInEndedCard({ locale: "en", scope: "personal", service: "Gmail", ending, url, interactionId: "int-4" }).blocks[1] as { elements: Record<string, unknown>[] }).elements[0]!;
+    assert.deepEqual(elements("later", "https://waka.test/connect/abc"), {
+      type: "button", action_id: SLACK_SIGN_IN_OPEN_ACTION_ID, text: { type: "plain_text", text: "Connect Gmail" }, url: "https://waka.test/connect/abc", value: "int-4",
+    });
+    for (const ending of ["failed", "expired"] as const) {
+      assert.deepEqual(elements(ending, "https://waka.test/connector/gmail?org=o"), {
+        type: "button", action_id: "waka_sign_in:page", text: { type: "plain_text", text: "Open the Gmail page" }, url: "https://waka.test/connector/gmail?org=o",
+      });
     }
   });
 
@@ -539,6 +558,25 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       } } as ToolContext;
       await assert.rejects(async () => tools.connector_connect.execute!({ service: "stripe" }, signIn), /STOP_BEFORE_OAUTH/);
     }
+    // Only a new account that can be the speaker's own tells the page that its results go to the room.
+    process.env.CHANNEL_SECRET_KEY ||= testEnv.CHANNEL_SECRET_KEY;
+    const roomOf = async (input: { service: string; scope?: "personal" | "team"; account?: string }, context: ToolContext) => {
+      let url = "";
+      await assert.rejects(async () => tools.connector_connect.execute!(input, { ...context, async getToken(provider: ReturnType<typeof connectorSignIn>) {
+        const started = await provider.startAuthorization({ principal: { type: "user", id: context.session.auth.current!.principalId, issuer: "waka" }, callbackUrl: "https://waka.example.test/eve/callback" } as never);
+        url = started.challenge.url!;
+        throw new Error("STOP_BEFORE_OAUTH");
+      } } as unknown as ToolContext), /STOP_BEFORE_OAUTH/);
+      return openConnectLink(new URL(url).pathname.split("/").at(-1)!)!.roomSession;
+    };
+    session.auth.current = tom;
+    assert.equal(await roomOf({ service: "stripe" }, ctx), session.id);
+    assert.equal(await roomOf({ service: "stripe", scope: "personal" }, ctx), session.id);
+    assert.equal(await roomOf({ service: "stripe", scope: "team" }, ctx), undefined);
+    assert.equal(await roomOf({ service: "stripe" }, makeSlackCtx("D123:1700.1")), undefined, "a direct message");
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, personalId));
+    assert.equal(await roomOf({ service: "linear", scope: "personal" }, ctx), undefined, "a reconnect");
+    await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, personalId));
     session.auth.current = tom;
     const review = (toolInput: object = query) => {
       const callId = randomUUID();

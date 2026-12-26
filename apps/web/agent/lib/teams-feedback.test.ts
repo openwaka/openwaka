@@ -97,10 +97,10 @@ test("Teams greets only a verified room once and answers exact help without mode
   assert.match(posts[1]!.text, /私聊/);
   assert.match(posts[1]!.path, /room\/activities\/help1$/);
   for (const [locale, expected, warning] of [
-    ["en", /private chat/, /AI.*Check important information.*report/],
-    ["zh", /私聊/, /AI.*核对重要信息.*举报/],
-    ["pt-BR", /conversa privada/, /IA.*Confira.*denunciar/],
-    ["de", /privaten Chat/, /KI.*Prüfe.*melden/],
+    ["en", /approval cards appear in the conversation/, /AI.*Check important information.*report/],
+    ["zh", /审批卡会出现在原会话中/, /AI.*核对重要信息.*举报/],
+    ["pt-BR", /aparecem na própria conversa/, /IA.*Confira.*denunciar/],
+    ["de", /erscheinen Freigabekarten in der Unterhaltung/, /KI.*Prüfe.*melden/],
   ] as const) {
     await db.update(tables.organization).set({ replyLanguage: locale }).where(eq(tables.organization.id, org));
     const before: number = posts.length;
@@ -168,7 +168,7 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   assert.equal(sent, 2);
 });
 
-test("Teams marks the message being answered until the turn ends, and only a direct internal request", async () => {
+test("Teams marks the message being answered until the turn ends, and only a direct request", async () => {
   const calls: string[] = [], statuses: number[] = [];
   const state = {} as TeamsTurnState;
   const teams = { conversationId: "19:room@thread.v2;messageid=1", async request(path: string, _body: unknown, { method }: { method: string }) {
@@ -201,7 +201,14 @@ test("Teams marks the message being answered until the turn ends, and only a dir
     "DELETE/17%2F1/reactions/1f440_eyes", "PUT/18/reactions/1f440_eyes"]);
   await clearWorking(teams, state);
   calls.length = 0;
-  for (const other of ["teamsExternalFingerprint", "scheduledOccurrenceId", "scheduledSegmentId", "teamsFollow"]) {
+  // People in an external room see that Waka noticed the request, although nothing else is posted yet.
+  attributes.teamsExternalFingerprint = "outside";
+  await start();
+  assert.deepEqual(calls.splice(0), ["PUT " + reaction.replace("17%2F1", "18")]);
+  await clearWorking(teams, state);
+  delete attributes.teamsExternalFingerprint;
+  calls.length = 0;
+  for (const other of ["scheduledOccurrenceId", "scheduledSegmentId", "teamsFollow"]) {
     attributes[other] = "true";
     await start();
     delete attributes[other];
@@ -331,22 +338,27 @@ test("Teams emits a single localized progress note for active work and rechecks 
   const { SessionKey } = requireEve("#context/keys.js");
   const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
   const events = captureEvents(t);
-  const answer = (extra = {}) => {
+  const emit = (type: string, data: unknown, extra = {}) => {
     const context = new ContextContainer();
     context.set(SessionKey, { sessionId: randomUUID(), auth: { current: { ...session.auth.current, attributes: { ...attrs, ...extra } } } });
-    return contextStorage.run(context, () => adapter["content.completed"]({ type: "content.completed",
-      data: { kind: "text", phase: "reply", value: "Private answer" } }, { ...adapter.createAdapterContext({ state }), view: emptySessionView() }));
+    return contextStorage.run(context, () => adapter[type]({ type, data }, { ...adapter.createAdapterContext({ state }), view: emptySessionView() }));
   };
+  const answer = (extra = {}) => emit("content.completed", { kind: "text", phase: "reply", value: "Private answer" }, extra);
   limits = 5;
   await answer();
   assert.deepEqual(posts.splice(0).map(post => post.text), ["Teams 暂时没有确认这个会话里有谁，所以我没有发出完整的回答。请过一分钟再问我一次。"]);
   limits = 5;
   await answer({ teamsFollow: "true" });
   limits = 0;
+  assert.equal(posts.length, 0, "stay silent for people who did not ask");
   external = true;
   await answer();
   external = false;
-  assert.equal(posts.length, 0, "stay silent for people who did not ask, and in a room with an outsider");
+  const [direct, room] = posts.splice(0);
+  assert.match(direct!.path, /\/posted\/activities$/);
+  assert.match(direct!.text, /^我无法确认原会话里都有谁[\s\S]*\n\nPrivate answer$/);
+  assert.match(room!.path, /\/room\/activities\/root$/);
+  assert.match(room!.text, /^我私下回复你了。 \[打开私聊\]/);
   assert.deepEqual(events.map(event => event.attributes.reason), ["verification_unavailable", "verification_unavailable", "destination_unverified"]);
   await answer();
   assert.deepEqual(posts.splice(0).map(post => post.text), ["Private answer"]);
@@ -372,6 +384,19 @@ test("Teams emits a single localized progress note for active work and rechecks 
   progress();
   await drain();
   assert.equal(posts.length, 1);
+  // The person took a minute to answer a card. That is not time Waka worked.
+  start();
+  now += 60_000;
+  await emit("interaction.settled", { interactionId: randomUUID(), outcome: "accepted" });
+  progress();
+  now += 29_999;
+  progress();
+  await drain();
+  assert.equal(posts.length, 1);
+  now++;
+  progress();
+  await drain();
+  assert.equal(posts.splice(1).length, 1);
   for (const invalidate of [() => { external = true; }, () => stopTeamsTyping(state)]) {
     external = false;
     start();

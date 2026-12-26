@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
 import { ConnectorAccountTools } from "./connector-account-tools";
 import { ConnectorOAuthSettings } from "@/components/connector-oauth-settings";
@@ -138,9 +139,22 @@ export function ConnectorServiceView({ service }: { service: string }) {
   const { organizationId } = useDemo();
   const { t } = useLocale();
   const { body, error, reload } = useServiceAccounts(service);
+  const needsAdmin = body?.service.modes.includes("setup_required") && body.service.oauthSetup?.configurable && !body.canManage;
+  const admin = useTeamAdmin(needsAdmin ? organizationId : null);
   const [dialog, setDialog] = React.useState<DialogState>(null);
   const [tab, setTab] = React.useState("accounts");
   const [pendingConnect, setPendingConnect] = React.useState(false);
+  // "?add" opens the dialog once, then leaves the address. With an account already there, sharing or reconnecting it may be enough.
+  const router = useRouter();
+  const add = useSearchParams().has("add");
+  const [addRequested, setAddRequested] = React.useState(add);
+  if (addRequested && body) {
+    setAddRequested(false);
+    if (body.accounts.length === 0 && authMarks(body.service).length > 0) setDialog({ mode: "add" });
+  }
+  React.useEffect(() => {
+    if (add) router.replace(`/connector/${encodeURIComponent(service)}`, { scroll: false });
+  }, [add, router, service]);
   /** Null until an account is added on this visit, false once dismissed. */
   const [watchOffer, setWatchOffer] = React.useState<boolean | null>(null);
   const offerWatch = React.useCallback(() => setWatchOffer((current) => current ?? true), []);
@@ -204,8 +218,8 @@ export function ConnectorServiceView({ service }: { service: string }) {
         <TabsContent value="accounts" className="space-y-6">
           {card.modes.includes("setup_required") && card.oauthSetup?.configurable ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border border-border p-4">
-              <p className="text-sm">{t(body.canManage ? "connectorOAuthNeedsSetup" : "connectorOAuthContactAdmin")}</p>
-              {body.canManage ? <Button variant="outline" onClick={() => setTab("settings")}>{t("connectorConfigureOAuth")}</Button> : null}
+              <p className="text-sm">{body.canManage ? t("connectorOAuthNeedsSetup") : t("connectorOAuthContactAdmin", { admin })}</p>
+              {body.canManage ? <Button variant="outline" onClick={() => setTab("settings")}>{t("connectorConfigureOAuth")}</Button> : organizationId ? <CopyAdminLink orgId={organizationId} path={`/connector/${encodeURIComponent(service)}`} /> : null}
             </div>
           ) : null}
           {watchOffer && body.appEventsAvailable ? <WatchSuggestions service={service} name={card.displayName} onDismiss={() => setWatchOffer(false)} /> : null}

@@ -40,7 +40,8 @@ test("skills showcase: browse Playbook Gallery, filter categories, launch into c
   await banner.getByRole("link", { name: "references/practice-tips.md" }).waitFor();
   // No external channels connected yet -> only Web Chat primary CTA shows (no terminal copy button or disconnected channel buttons).
   t.assert.equal(await banner.getByRole("button", { name: "/influencer-outreach" }).count(), 0);
-  t.assert.equal(await banner.getByRole("link", { name: /Use in (WhatsApp|Telegram|Slack)/ }).count(), 0);
+  t.assert.equal(await banner.getByRole("link", { name: /Use in (WhatsApp|Telegram)/ }).count(), 0);
+  t.assert.equal(await banner.getByRole("button", { name: "Use in Slack" }).count(), 0);
   await t.screenshot(page, "03-detail-playbook-en", {
     caption: "技能详情页顶部实战启动栏：主按钮「Try in chat」，未连接外部渠道时不展示多余渠道按钮，下方示例行右侧操作垂直居中对齐。",
   });
@@ -70,7 +71,7 @@ test("skills showcase: browse Playbook Gallery, filter categories, launch into c
   const tgHref = await banner.getByRole("link", { name: "Use in Telegram" }).getAttribute("href");
   t.assert.ok(waHref?.startsWith("https://wa.me/15550001111?text=%2Finfluencer-outreach"), `unexpected WhatsApp href: ${waHref}`);
   t.assert.ok(tgHref?.startsWith("https://t.me/waka_demo_bot?text=%2Finfluencer-outreach"), `unexpected Telegram href: ${tgHref}`);
-  t.assert.equal(await banner.getByRole("link", { name: "Use in Slack" }).count(), 0);
+  t.assert.equal(await banner.getByRole("button", { name: "Use in Slack" }).count(), 0);
   await page.unroute("**/api/orgs/*/channels");
   await page.unroute("**/api/orgs/*/channels/telegram");
 

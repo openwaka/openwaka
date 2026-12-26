@@ -9,13 +9,24 @@ export const goalCardCopy = {
   de: ["Ziel starten?", "Erreicht, wenn", "Plan", "Kreditlimit", "Ich nutze deine eigenen Konten.", "Abrechnung deaktiviert. Es gilt kein Limit.", "Kreditlimit ändern?"],
 } satisfies Record<Locale, string[]>;
 
-/** The line about accounts on a card in web chat, where a check acts only with the accounts listed below it. */
-export const goalAccountsNotice: Record<Locale, string> = {
-  en: "Automatic checks can only use accounts approved for this goal.",
-  zh: "自动检查只能使用为这个目标批准的账号。",
-  "pt-BR": "As verificações automáticas só podem usar contas aprovadas para esta meta.",
-  de: "Automatische Prüfungen können nur die für dieses Ziel freigegebenen Konten nutzen.",
-};
+/**
+ * The line about accounts on a card that starts a web goal, above the accounts listed for it: when only the owner reads the
+ * results, when others read them too, and as cards from before said it, which stay in their conversations.
+ */
+export const goalAccountsNotice = {
+  en: ["Automatic checks can use your own accounts and team accounts.",
+    "Automatic checks can use team accounts, but your own accounts only if they are listed here or you approve them later.",
+    "Automatic checks can only use accounts approved for this goal."],
+  zh: ["自动检查可以使用你自己的账号和团队账号。",
+    "自动检查可以使用团队账号。你自己的账号，只有列在这里或之后经你批准的才会使用。",
+    "自动检查只能使用为这个目标批准的账号。"],
+  "pt-BR": ["As verificações automáticas podem usar suas próprias contas e as contas da equipe.",
+    "As verificações automáticas podem usar as contas da equipe, mas suas próprias contas só se estiverem listadas aqui ou se você as aprovar depois.",
+    "As verificações automáticas só podem usar contas aprovadas para esta meta."],
+  de: ["Automatische Prüfungen können eigene Konten und Teamkonten nutzen.",
+    "Automatische Prüfungen können Teamkonten nutzen, eigene Konten aber nur, wenn sie hier stehen oder später freigegeben werden.",
+    "Automatische Prüfungen können nur die für dieses Ziel freigegebenen Konten nutzen."],
+} satisfies Record<Locale, [string, string, string]>;
 
 /** The card's line for a goal that the whole team can see. */
 export const goalSharedNotice: Record<Locale, string> = {
@@ -34,7 +45,9 @@ export type GoalPlan = {
   cap: number | null;
   /** The whole team can read the goal. */
   shared: boolean;
-  /** What automatic checks may use. Empty when none was chosen yet. */
+  /** Which accounts automatic checks may use, in the words of the card. */
+  notice: string;
+  /** The accounts the card lists. Empty when it names none. */
   accounts: { provider: string; label: string }[];
 };
 
@@ -51,7 +64,7 @@ export function goalPlan(prompt: string): GoalPlan | null {
   const amount = credits?.startsWith(cap + " · ") ? goalCap(credits.slice(cap.length + 3)) : null;
   if (!title || (!amount && credits !== off) || !lines[3]?.startsWith(done + " · ")) return null;
   const first = lines.indexOf(plan, 4) + 1;
-  const last = lines.indexOf(goalAccountsNotice[locale], first);
+  const last = lines.findIndex((line, i) => i >= first && goalAccountsNotice[locale].includes(line));
   if (!first || last <= first) return null;
   const steps = lines.slice(first, last).map((line, i) => line.startsWith(`${i + 1}. `) ? line.slice(`${i + 1}. `.length) : null);
   const rest = lines.slice(last + 1);
@@ -60,7 +73,7 @@ export function goalPlan(prompt: string): GoalPlan | null {
   const accounts = rest.map(line => /^([a-z0-9_-]+) · (.+)$/.exec(line));
   if (steps.includes(null) || accounts.includes(null)) return null;
   return {
-    locale, title, cap: amount, shared, steps: steps as string[],
+    locale, title, cap: amount, shared, notice: lines[last]!, steps: steps as string[],
     doneWhen: lines.slice(3, first - 1).join("\n").slice(done.length + 3),
     accounts: accounts.map(match => ({ provider: match![1]!, label: match![2]! })),
   };

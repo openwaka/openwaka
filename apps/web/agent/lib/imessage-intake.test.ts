@@ -68,15 +68,17 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.equal(store.values.size, 0);
   });
 
-  it("sends a stranger the sign-in link once a day, and nothing without a web address", async () => {
+  it("sends a stranger the sign-in link once an hour, and nothing without a web address", async (t) => {
     const stranger = chat(phone());
+    const notice = t.mock.method(stranger.store, "setIfNotExists");
     assert.deepEqual(await stranger.say("hello"), {
       kind: "reply",
       reason: "not_linked",
       text: "To chat with Waka, sign in or create an account and link iMessage:\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dimessage",
     });
     assert.deepEqual(await stranger.say("hello?"), { kind: "ignore" });
-    // Without a web address there is nothing to send, and the day's notice is not used up.
+    assert.equal(notice.mock.calls[0]!.arguments[2], 60 * 60 * 1000);
+    // Without a web address there is nothing to send, and the hour's notice is not used up.
     const early = chat(phone());
     assert.deepEqual(await early.say("hello", { env: { NODE_ENV: "test" } }), { kind: "ignore" });
     assert.equal((await early.say("hello")).kind, "reply");
@@ -191,7 +193,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
   it("answers a wrong code, and stops answering after too many", async () => {
     const sender = chat(phone());
     for (let attempt = 0; attempt < IMESSAGE_LINK_ATTEMPTS; attempt += 1) {
-      assert.deepEqual(await sender.say("IMSG-2222-2222-2222-2222"), { kind: "reply", reason: "link_invalid", text: "This link code is wrong or expired. Get a new one in Waka." });
+      assert.deepEqual(await sender.say("IMSG-2222-2222-2222-2222"), { kind: "reply", reason: "link_invalid", text: "This link code is wrong or expired. Get a new one in Waka.\nhttps://waka.example/login?next=%2Fchannels%3Fconnect%3Dimessage" });
     }
     const { code } = await startImessageBinding(first.memberId);
     assert.deepEqual(await sender.say(code), { kind: "reply", reason: "link_limited", text: "Too many wrong link codes. Try again in an hour." });

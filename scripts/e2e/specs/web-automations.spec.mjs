@@ -306,6 +306,33 @@ test("a channel that is still loading or gone is never shown by its ID or saved"
   t.assert.ok(await save.isEnabled());
 }, { timeout: 120_000 });
 
+test("results that go to Microsoft Teams are shown, and only Teams can choose it", async t => {
+  const { team, open } = await seed(t);
+  const page = await open();
+  await page.route(`**/api/orgs/${team.id}/event-triggers`, async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const items = body.items.map(item => item.title === "Refund mentions" ? { ...item, isCreator: true, deliveryChannel: "chat", deliveryPlatform: "teams", deliverySlackChannel: null } : item);
+    await route.fulfill({ response, json: { ...body, items } });
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Open Refund mentions", exact: true }).click();
+  await page.getByText("Send results to · Microsoft Teams").waitFor();
+  await shot(t, page, "teams-destination", "The automation says that its results go to Microsoft Teams.");
+  await page.keyboard.press("Escape");
+  await menu(page, "Refund mentions").click();
+  await page.getByRole("menuitem", { name: "Change destination", exact: true }).click();
+  const target = page.getByRole("combobox", { name: "Send results to" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await target.filter({ hasText: "Microsoft Teams" }).waitFor();
+  t.assert.ok(await save.isDisabled());
+  await target.click();
+  await page.getByRole("option", { name: "Slack DM" }).waitFor();
+  t.assert.equal(await page.getByRole("option", { name: "Microsoft Teams" }).count(), 0);
+  await page.getByRole("option", { name: "Web chat" }).click();
+  t.assert.ok(await save.isEnabled());
+}, { timeout: 120_000 });
+
 test("the page title and the buttons beside it never overlap", async t => {
   const { open, owner } = await seed(t);
   for (const locale of ["en", "de"]) {

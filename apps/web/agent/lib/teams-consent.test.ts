@@ -53,12 +53,12 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
   };
   const sent: TeamsAttachment[] = [];
   let guest = false;
-  const notices: string[] = [];
-  const ctx = { teams: { serviceUrl,
+  const notices: string[] = [], spent: string[] = [];
+  const ctx = { teams: { serviceUrl, conversationId: room,
     async request() { return { ok: true, body: guest ? { ...from, userRole: "guest" } : from }; },
     async sendActivity(message: { attachments?: TeamsAttachment[]; text?: string }) {
       if (message.attachments) sent.push(...message.attachments);
-      if (message.text) notices.push(message.text);
+      if (message.text) (/already handled/.test(message.text) ? spent : notices).push(message.text);
     },
   } } as unknown as TeamsContext;
   let uploads = 0, status = 201;
@@ -80,6 +80,8 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
     await duringPut?.();
     return new Response(null, { status });
   });
+  // Every offer has its own card in the chat.
+  let cards = 0;
   async function offer() {
     await requestTeamsConsent({ ...input, post: async card => { sent.push(card); } });
     const card = sent.pop()!;
@@ -88,7 +90,7 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
     const context = card.content?.acceptContext as { fileId: string };
     assert.deepEqual(card.content, { description: file.filename, sizeInBytes: 5, acceptContext: context, declineContext: context });
     keys.push(context.fileId);
-    return { ...activity, value: { action: "accept", context, uploadInfo: info } };
+    return { ...activity, replyToId: "card-" + ++cards, value: { action: "accept", context, uploadInfo: info } };
   }
   for (const field of ["TEAMS_FILE_CERTIFICATE", "TEAMS_FILE_PRIVATE_KEY"]) {
     const original = process.env[field];
@@ -131,14 +133,21 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
     duringPut = undefined;
   }
   assert.equal(uploads, 1);
+  assert.equal(spent.length, 1, "a second click on the same card is answered once");
   assert.deepEqual(sent.splice(0), [{ contentType: "application/vnd.microsoft.teams.card.file.info", contentUrl: info.contentUrl,
     name: file.filename, content: { uniqueId: info.uniqueId, fileType: "txt" } }]);
   const declined = await offer();
   await handleTeamsConsent({ ...declined, value: { action: "decline", context: declined.value.context } }, ctx);
   await handleTeamsConsent(declined, ctx);
+  await handleTeamsConsent(declined, ctx);
+  assert.equal(spent.length, 2);
   const expired = await offer();
+  const row = await db.query.chatStateCache.findFirst({ where: { cacheKey: expired.value.context.fileId }, columns: { expiresAt: true } });
+  assert.ok(+row!.expiresAt! > Date.now() + 23 * 60 * 60_000, "a file waits a day for its owner");
   await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, expired.value.context.fileId));
   await handleTeamsConsent(expired, ctx);
+  assert.equal(spent.length, 3);
+  assert.doesNotMatch(spent.join(), /agenda/, "it does not repeat the card");
   const mutated = await offer();
   await workspaceBlobStore().objects().put(chatFileKey(orgId, userId, sha256Hex(file.data), file.filename), Buffer.from("other"));
   await handleTeamsConsent(mutated, ctx);

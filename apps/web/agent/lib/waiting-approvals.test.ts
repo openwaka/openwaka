@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { sessions } from "eve/server";
 
 import hook from "../hooks/waiting-approvals";
-import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval, SLACK_REVIEW_SESSION } from "../../lib/waiting-approvals";
+import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval, SLACK_REVIEW_SESSION, sweepWaitingApprovals } from "../../lib/waiting-approvals";
 import { slackWorkspace } from "./slack-room-fixture";
 import { approvalTitle, approvalWaits, checkWaitingApprovals, slackCardPlace } from "./waiting-approvals";
 
@@ -16,6 +16,10 @@ const cache = tables.chatStateCache;
 /** A finished turn with its own answered card, as in a conversation that has gone on for a while. */
 const earlier = [{ type: "turn.started" }, { type: "interaction.opened", data: { interactionId: "before" } },
   { type: "interaction.settled", data: { interactionId: "before" } }, { type: "turn.settled" }, { type: "turn.started" }];
+
+/** Puts a card before every new one, so cards other test files left behind cannot fill the batch. */
+const checkFirst = (sessionId: string, interactionId: string) =>
+  db.update(cache).set({ updatedAt: new Date(-86_400_000) }).where(eq(cache.cacheKey, sessionId + "/" + interactionId));
 
 async function fixture(t: TestContext) {
   const f = await slackWorkspace(t);
@@ -39,16 +43,14 @@ async function fixture(t: TestContext) {
 test("a card that can still be answered stays, however old it is", async t => {
   const f = await fixture(t);
   await f.wait("open");
-  // Before every new card, so cards other test files left behind cannot fill the batch.
-  const long = new Date(-86_400_000);
-  await db.update(cache).set({ updatedAt: long }).where(eq(cache.cacheKey, f.ctx.session.id + "/open"));
+  await checkFirst(f.ctx.session.id, "open");
   f.streams.set(f.ctx.session.id, [...earlier, { type: "interaction.opened", data: { interactionId: "open" } }, { type: "interaction.settled", data: { interactionId: "another" } }]);
   await checkWaitingApprovals();
   assert.deepEqual(await f.listed(), ["open"]);
   await checkWaitingApprovals();
   assert.equal(f.read.filter(id => id === f.ctx.session.id).length, 1, "a checked card is left alone for a while");
 
-  await db.update(cache).set({ updatedAt: long }).where(eq(cache.cacheKey, f.ctx.session.id + "/open"));
+  await checkFirst(f.ctx.session.id, "open");
   f.streams.set(f.ctx.session.id, new Error("store unavailable"));
   await checkWaitingApprovals();
   assert.deepEqual(await f.listed(), ["open"], "an unreadable session does not hide a card that may still work");
@@ -68,6 +70,7 @@ test("an answered, withdrawn or expired card is not counted", async t => {
   // The hook missed it: the next check finds the answer in the session.
   for (const ending of [{ type: "interaction.settled", data: { interactionId: "missed" } }, { type: "turn.settled" }, { type: "session.ended" }]) {
     await f.wait("missed");
+    await checkFirst(f.ctx.session.id, "missed");
     f.streams.set(f.ctx.session.id, [...earlier, { type: "interaction.opened", data: { interactionId: "missed" } }, ending]);
     await checkWaitingApprovals();
     assert.deepEqual(await f.listed(), [], ending.type);
@@ -130,8 +133,10 @@ test("the longer a card has waited, the less often its session is read", async t
     await saveWaitingApproval({ orgId: f.orgId, userId: f.userId, sessionId: id, interactionId: "card", channel: "web", title: "Send?",
       at: new Date(Date.now() - daysOld * 86_400_000).toISOString(), direct: true, room: null, url: null });
     await db.update(cache).set({ updatedAt: new Date(Date.now() - minutesSinceCheck * 60_000) }).where(eq(cache.cacheKey, id + "/card"));
-    await checkWaitingApprovals();
-    return f.read.includes(id);
+    // These cards come after new ones, so the batch has room for whatever other test files left behind.
+    const read: string[] = [];
+    await sweepWaitingApprovals(async card => { read.push(card.sessionId); return true; }, undefined, 10_000);
+    return read.includes(id);
   };
   assert.deepEqual([await read(randomUUID(), 0, 11), await read(randomUUID(), 10, 60), await read(randomUUID(), 10, 25 * 60)], [true, false, true]);
 });

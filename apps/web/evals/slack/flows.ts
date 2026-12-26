@@ -30,11 +30,14 @@ export function scriptedTurn(f: Fixture, steps: (string | Tool[])[], options: Op
 }
 
 export async function preview(f: Fixture, text: string, actor: Actor = "alice", steps: (string | Tool[])[] = [text]) {
-  const start = f.accepted.length;
+  const start = f.accepted.length, from = f.calls.length;
   const turn = await scriptedTurn(f, steps, { channel: f.rooms.connect, actor });
   const review = card(f, post, start);
-  f.check(!!review && review.channel === f.dm(f.users[actor]) && !turn.posts.some(p => p.channel === f.rooms.connect),
-    "review held in requester's DM");
+  const [note, ...others] = f.calls.slice(from).filter(c => c.op === "chat.postEphemeral" && c.ok && c.fields.channel === f.rooms.connect).map(c => c.fields);
+  // The room shows nothing. Only the requester reads that a draft waits in their DM, and not what it says.
+  f.check(!!review && review.channel === f.dm(f.users[actor]) && !turn.posts.some(p => p.channel === f.rooms.connect && !f.ephemeral.includes(p)) &&
+    !others.length && note?.user === f.users[actor] && /^I sent a draft to your DM[^<>]*<[^|>]+\/archives\/([^/]+)\/[^|>]+\|Review it>$/.exec(String(note.text))?.[1] === review.channel,
+    "review held in requester's DM, with a link only they can see");
   return { ...turn, review };
 }
 

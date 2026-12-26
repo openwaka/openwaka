@@ -3,6 +3,7 @@ import type { ApprovalResponsePolicy } from "eve/tools/approval";
 
 import { approveConnectorTarget, consumeConnectorTarget, rememberConnectorTarget, type ReviewedChange } from "../../lib/connector-approval-target";
 import { sameMemberResponder } from "./approval-ux";
+import { deniedApproval } from "./review-limit";
 import { needsUserApproval } from "./tool-support";
 
 type ReviewContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
@@ -35,6 +36,22 @@ export function reviewResponse(change: ReviewedChange | "connector-permissions-t
   };
 }
 
+/** For a tool whose call may have nothing to pin. What was pinned is still marked, and the write refuses when a pin is missing. */
+export function optionalReviewResponse(change: ReviewedChange, needsPin: (toolInput: unknown) => boolean): ApprovalResponsePolicy {
+  const pinned = reviewResponse(change);
+  return async ctx => {
+    const member = sameMemberResponder(ctx);
+    if (member.status !== "allowed") return member;
+    const answer = await pinned(ctx);
+    return needsPin(ctx.request.toolInput) ? answer : member;
+  };
+}
+
+/** Pin what a card of a tool with its own approval policy promises. */
+export function pinReview(change: ReviewedChange, { organizationId, userId }: Requester, session: { id: string }, callId: string, pin: string) {
+  return rememberConnectorTarget(change, organizationId, userId, callKey(session, callId), pin);
+}
+
 /** Approval for a change planned by `review`. Null means this call needs none. A plan that throws is denied with its reason. */
 export function reviewedApproval(
   change: ReviewedChange,
@@ -55,7 +72,7 @@ export function reviewedApproval(
         prompts.set(callId, prompt);
         return decision;
       } catch (error) {
-        return { type: "denied" as const, reason: (error as Error).message };
+        return deniedApproval(error, session.auth);
       }
     },
     response: reviewResponse(change, choice),

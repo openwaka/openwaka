@@ -4,7 +4,9 @@ import * as React from "react";
 import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 
 import {
+  docRequestUrl,
   fetchBrowserSignIns,
+  fetchDocRequest,
   fetchEventDestinations,
   fetchEventHandlers,
   fetchOrgActivity,
@@ -15,7 +17,7 @@ import {
   fetchOrgGoals,
   fetchOrgMembers,
   fetchOrgReminder,
-  fetchReminderRoom,
+  fetchReminderRoom, fetchTaskApprovals,
   reminderDetailUrl,
   reminderRoomUrl,
   fetchOrgSetup,
@@ -26,7 +28,9 @@ import {
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
+import type { DocRequestNames, DocRequestState } from "@/lib/doc-access-copy";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
+import type { DocAccessRequest } from "@/lib/web-chat";
 
 /**
  * Client-side SWR cache for workbench pages. Show the last data immediately while refreshing it in the background.
@@ -99,6 +103,8 @@ export const orgResources = {
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   members: (orgId: string) => api(`${base(orgId)}/members`, () => fetchOrgMembers(orgId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
+  /** What a task's runs may do without asking. */
+  taskApprovals: (orgId: string, reminderId: string) => api(`${base(orgId)}/reminders/${reminderId}/approvals`, () => fetchTaskApprovals(orgId, reminderId)),
   reminderRoom: (orgId: string, reminderId: string) => api(reminderRoomUrl(orgId, reminderId), () => fetchReminderRoom(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
@@ -112,6 +118,11 @@ export const orgResources = {
 /** Members combines multiple Better Auth calls under its own key. Include the role because admins also fetch pending invitations. */
 export function membersResource(orgId: string, isAdmin: boolean): OrgResource<MembersData> {
   return { key: `${base(orgId)}/members#${isAdmin ? "admin" : "member"}`, load: () => fetchMembers(orgId, isAdmin) };
+}
+
+/** A teammate's request to open a Doc. It belongs to the Doc's team, whichever team is open. */
+export function docRequestResource(request: DocAccessRequest) {
+  return api(docRequestUrl(request), () => fetchDocRequest(request)) as OrgResource<DocRequestNames & { state: DocRequestState }>;
 }
 
 type Loader = () => Promise<unknown>;

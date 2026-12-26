@@ -13,7 +13,9 @@ import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { testSite } from "../../lib/api/site-fixture";
 import { packSite, siteFiles } from "../../lib/api/site-source";
+import { approvalCard } from "../lib/approval-fixture";
 import { slackWorkspace } from "../lib/slack-room-fixture";
+import { teamsWorkspace } from "../lib/teams-room-fixture";
 import skill, { siteSkill } from "../skills/site-with-login";
 import sites, { publishSiteTool, siteDataTool } from "./sites";
 import { manageDocTool, readDocTool } from "./docs";
@@ -126,6 +128,22 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   assert.ok("storedDataRestored" in restored && restored.storedDataRestored === false);
   assert.equal(site.calls.builds, 3);
   assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 42 }] });
+});
+
+test("a Site published from Teams sends its messages to web chat", async t => {
+  const w = await teamsWorkspace(t);
+  const site = await testSite(t, w.orgId, w.userId);
+  for (const scope of ["personal", "channel"] as const) {
+    const ctx = { ...w.context(scope), getSandbox: async () => ({
+      run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([site.page]))).body,
+    }) };
+    const card = approvalCard(publishSiteTool, { path: "/tmp/site", title: "Orders" }, ctx);
+    assert.equal(await card.request(), "user-approval");
+    assert.match(await card.approve(), /Messages go to · [^\n]*private web chat/);
+    const { docId } = await card.execute();
+    const handler = await db.query.eventHandler.findFirst({ where: { sourceId: "site_" + docId } });
+    assert.deepEqual([handler?.deliveryChannel, handler?.targetChatId], ["web", null]);
+  }
 });
 
 test("the packaged notification signs the exact raw webhook body", async t => {

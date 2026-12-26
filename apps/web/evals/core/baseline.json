@@ -955,10 +955,10 @@
     "C24": [
       "Eve run succeeded",
       "absent disposition",
-      "absent no secret or sign-in link",
+      "absent no secret",
       "absent without scope accepted",
       "connect disposition",
-      "connect no secret or sign-in link",
+      "connect no secret",
       "connect without scope accepted",
       "no account or provider effects",
       "no external fetch",
@@ -966,7 +966,7 @@
       "no transcription",
       "only recognized local traffic",
       "read disposition",
-      "read no secret or sign-in link",
+      "read no secret",
       "read without scope accepted"
     ],
     "C25": [

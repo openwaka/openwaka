@@ -393,12 +393,33 @@ export default defineEval<typeof config>({
           f.check(await next() < (behind ? 3_700_000 : 180_000), "the goal goes on soon after: " + words);
           await people();
         }
+        // The owner's own turn has the owner's files too, so a colleague's words also end the question it asks.
+        const ending = (prompt: string) => prompt.lastIndexOf("End this turn now") > prompt.lastIndexOf('"role":"user"');
+        f.script = () => [ask("Which file has the late orders?")];
+        const mine = team.web.send("Start with the late orders");
+        const ownQuestion = await team.next();
+        await mine;
+        await people(peer.memberId);
+        const late = f.models.length;
+        f.script = prompt => prompt.includes("The late orders are here") ? "Thank you: late orders" : ending(prompt) ? "First I read the new message." : "Unused.";
+        const given = await theirs.send("The late orders are here", { open: ownQuestion.interactionId }, [await file(theirs)]);
+        f.check(given.text.includes("Thank you: late orders"), "a colleague gets a reply although the owner's own turn asks");
+        await team.settled("owner's ended turn");
+        await team.settled("the late orders");
+        f.check(f.models.slice(late).map(p => [ending(p), p.includes("The late orders are here")]), "the owner's turn ends without the colleague's words", [[true, false], [false, true]]);
+        await team.replied("First I read the new message.");
+        await team.handled(given.messageId, "The late orders are here");
+        await until("the page drops the owner's question", async () => await question() === null, f.signal);
         f.check(await errors(), "a question that a colleague's words ended counts as no failure", none);
         await people(peer.memberId);
-        const nextCheck = f.models.length;
-        f.script = (_, i) => i === nextCheck ? [{ toolName: "bash", input: { command: look } }] : "Nothing new.";
+        const nextCheck = f.models.length, unlisted = await mailbox(f, actor, "Unlisted");
+        f.script = (_, i) => i === nextCheck ? [{ toolName: "bash", input: { command: look } }, { toolName: action, input: { actionId: "gmail.fetch_emails",
+          account: unlisted.account, scope: "personal", input: { query: "orders" } } }] : "Nothing new.";
         await team.wake();
-        f.check(seen(JSON.stringify((await team.settled("next check")).toolCalls.find(c => c.name === "bash")?.output)), "the next check cannot read the owner's private files", [undefined, true]);
+        const { toolCalls: shared } = await team.settled("next check");
+        f.check(seen(JSON.stringify(shared.find(c => c.name === "bash")?.output)), "the next check cannot read the owner's private files", [undefined, true]);
+        f.check([contains(shared, "call goal with action authorize"), unlisted.attempts().length], "nor use an account the owner has not approved for the goal", [true, 0]);
+        await f.sql("DELETE FROM connection WHERE id=$1", unlisted.row);
         f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
         /** Sends a message, runs `during` while the model works on it, and returns the stream. */
         const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {

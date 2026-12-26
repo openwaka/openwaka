@@ -8,11 +8,11 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import type { OrgActor } from "../../lib/api/org-context";
 import { chatAudience, requireScheduledSlackAudience, teamAudience } from "./chat-audience";
 import { scheduledAuth } from "./scheduled-run";
-import { markDeliveryUnknown, unfinishedRunLine } from "./scheduled-result";
+import { finishScheduledRun, markDeliveryUnknown, unfinishedRunLine } from "./scheduled-result";
 import { requireSlackDeliveryTarget, slackThreadTarget } from "./slack-auth";
+import { ATTACHMENTS_LOST, reviewSlackPost } from "./slack-external-review";
 import { slackWebhookContext } from "./slack-webhook";
-import { teamsHandle } from "./teams-directory";
-import { deliverTeamsRun, teamsReplyWay, teamsRun } from "./teams-scheduled";
+import { deliverTeamsRun, teamsReplyWay, teamsRunHandle } from "./teams-scheduled";
 
 const unavailable = { ok: false, error: "result_unavailable" } as const;
 
@@ -53,7 +53,7 @@ function channelContext<T>(channel: object, state: object) {
   return adapter.createAdapterContext({ state: { ...structuredClone(adapter.state), ...state } });
 }
 
-async function prepare({ task, audience, segmentId, turnId, text, runId }: Claim) {
+async function prepare({ task, audience, segmentId, turnId, text, runId, failure }: Claim) {
   const resolved = await resolveScheduledTarget(task);
   if (!resolved.ok) return;
   const { target } = resolved;
@@ -73,19 +73,25 @@ async function prepare({ task, audience, segmentId, turnId, text, runId }: Claim
       const channel = channelContext<SlackEventContext>(slack, { teamId, installationTeamId: teamId, channelId, threadTs: threadTs ?? "" });
       const session = { auth: { current: auth } };
       const room = await chatAudience(session.auth);
+      const recipient = await requireScheduledSlackAudience(session.auth, room);
+      if (recipient) return async () => {
+        // The creator reviews the saved text like the draft that did not arrive.
+        const attachmentsLost = !!failure.error?.endsWith(ATTACHMENTS_LOST);
+        const draft = await reviewSlackPost({ ...recipient, orgId: target.organizationId, connectionId: connection.id, teamId, channelId,
+          post: false, attachmentsLost }, connection.botToken, text, threadTs).catch(() => undefined);
+        if (!draft) return void await finishScheduledRun(segmentId, "slack_preview_failed" + (attachmentsLost ? ATTACHMENTS_LOST : ""));
+        await db.update(tables.message).set({ status: "done", parts: [] }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
+        return "awaiting_approval" as const;
+      };
       // External auto-posts require the same recorded audience. Never publish internal work to a newly shared room.
-      if (await requireScheduledSlackAudience(session.auth, room)) return;
       const internal = teamAudience(room.audience);
       if (!internal && (audience?.audience !== "external" || audience.chatId !== target.chatRowId)) return;
       return () => slackWebhookContext.run({ connection }, () => postScheduledSlackResult({ channel, session }, segmentId, text, internal, key));
     }
     case "teams": {
-      const { default: teams } = await import("../channels/teams");
       const { replyParts } = await import("./teams-messaging");
-      const checked = await teamsRun(auth);
-      if (!checked) return;
-      const { scope, serviceUrl, conversationId, tenant, botId, replyToActivityId } = checked;
-      const handle = teamsHandle(teams, { bot: { id: botId }, conversationType: scope, serviceUrl, tenantId: tenant, conversationId, replyToActivityId });
+      const handle = await teamsRunHandle(auth);
+      if (!handle) return;
       return async () => {
         const { line, stopped } = await unfinishedRunLine(segmentId, true, teamsReplyWay(handle));
         await deliverTeamsRun(auth, handle, replyParts(text + line), text, stopped);
@@ -135,8 +141,9 @@ export async function resendResult(actor: OrgActor, reminderId: string, runId: s
       .where(and(eq(m.id, segmentId), eq(m.status, "unknown")));
     return { ok: false as const, error: "channel_not_connected" };
   }
+  let sent: unknown;
   try {
-    await send();
+    sent = await send();
   } catch {
     await markDeliveryUnknown(segmentId, channel);
   }
@@ -146,7 +153,7 @@ export async function resendResult(actor: OrgActor, reminderId: string, runId: s
   // Sending it later does not make the run longer.
   await db.update(m).set({ finishedAt: result.failure.finishedAt, ...(lost && { parts: [{ type: "data-refused-result", data: { text } }] }) })
     .where(and(eq(m.id, segmentId), inArray(m.status, ["done", "failed"])));
-  const status = row?.status === "done" ? "delivered" : row?.error === WHATSAPP_AWAITING_REPLY ? "awaiting_reply"
+  const status = row?.status === "done" ? sent === "awaiting_approval" ? sent : "delivered" : row?.error === WHATSAPP_AWAITING_REPLY ? "awaiting_reply"
     : row?.status === "failed" ? "failed" : "unknown";
   captureProductEvent("waka_scheduled_result_resent", {
     orgId: actor.organizationId, userId: actor.userId, source: actor.source ?? "web", key: crypto.randomUUID(),

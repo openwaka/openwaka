@@ -69,6 +69,8 @@ const SIGN_IN_CODE_TTL_SECONDS = 600;
  * whitespace and storing an empty Waka name as null.
  */
 function teamPatchOrThrow(data: Record<string, unknown>): Record<string, unknown> {
+  // Better Auth would replace the metadata as a whole. It holds the approval mode, which only lib/api/team-settings.ts writes.
+  if (data.metadata !== undefined) throw new APIError("BAD_REQUEST", { code: "METADATA_READ_ONLY", message: "metadata_read_only" });
   const result = normalizeTeamPatch(data);
   if (!result.ok) {
     throw new APIError("BAD_REQUEST", { code: result.error.toUpperCase(), message: result.error });
@@ -551,7 +553,7 @@ function buildAuth(passwordSignIn: boolean) {
                 .findFirst({ where: { id: invitation.inviterId }, columns: { email: true, locale: true } })
                 .then((row) => row ?? null);
               if (inviter && inviter.email.toLowerCase() !== user.email.toLowerCase()) {
-                await sendNotice(inviter, { kind: "invite_accepted", team: organization.name, member: user.name.trim() || user.email });
+                await sendNotice(inviter, { kind: "invite_accepted", organizationId: organization.id, team: organization.name, member: user.name.trim() || user.email });
               }
             }));
           },
@@ -569,7 +571,7 @@ function buildAuth(passwordSignIn: boolean) {
                 userId: member.userId, orgId: organization.id,
               }, { action: "role_change", prior_role: priorRole, next_role: role, account_kind: isPlaceholderEmail(user.email) ? "placeholder" : "account" }));
               await queueAfterTransactionHook(() => bestEffortNotice(() =>
-                sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", team: organization.name, role })));
+                sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", organizationId: organization.id, team: organization.name, role })));
             }
             if (isOrgAdminRole(previousRole) && !isOrgAdminRole(member.role)) {
               await cancelPendingInvitations(currentAuthTransaction(), {

@@ -303,10 +303,11 @@ test("web: Teams tasks name their destination and preserve shared chat restricti
     t.assert.equal(reminder.runs.length, 1);
     t.assert.equal(reminder.runs[0].channel, "teams");
     for (const hidden of [secret, address]) t.assert.ok(!JSON.stringify(reminder).includes(hidden));
-    const run = await t.request(path + "/run", { method: "POST", cookie: viewer.cookie });
-    t.assert.equal(run.status, 400);
-    t.assert.equal(run.json.error, "private_chat_task");
   }
+  // The result would go to someone else's chat, so an admin cannot run it.
+  const run = await t.request(path + "/run", { method: "POST", cookie: admin.cookie });
+  t.assert.equal(run.status, 400);
+  t.assert.equal(run.json.error, "private_chat_task");
   const change = await t.request(path, { method: "PATCH", cookie: creator.cookie, body: { visibility: "personal", instruction: "Keep this private" } });
   t.assert.equal(change.status, 400);
   t.assert.equal(change.json.error, "visibility_invalid");
@@ -318,19 +319,21 @@ test("web: Teams tasks name their destination and preserve shared chat restricti
   await page.getByRole("button", { name: "Open Project digest", exact: true }).click();
   await page.getByText("This automation stays in its original Teams conversation.", { exact: false }).waitFor();
   t.assert.ok(await page.getByRole("button", { name: "Run now", exact: true }).isDisabled());
-  await t.screenshot(page, "teams-detail", { caption: "Run now is disabled. The note explains which changes are available." });
+  await t.screenshot(page, "teams-detail", { caption: "Run now is disabled for an admin. The note says that only the creator can run it." });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const dialog = page.getByRole("dialog");
   t.assert.ok(await dialog.getByLabel("What should Waka do?").isDisabled());
   await t.screenshot(page, "teams-admin", { caption: "Another admin can reschedule the task but cannot change its instruction." });
   t.assert.deepEqual(page.errors, []);
-  for (const [locale, text] of [["zh", "任务会发回原来的 Teams 会话"], ["pt-BR", "A automação permanece na conversa original do Teams"], ["de", "Die Automatisierung bleibt im ursprünglichen Teams-Chat"]]) {
+  for (const [locale, text, runNow] of [["zh", "任务会发回原来的 Teams 会话", "立即运行"], ["pt-BR", "A automação permanece na conversa original do Teams", "Executar agora"],
+    ["de", "Die Automatisierung bleibt im ursprünglichen Teams-Chat", "Jetzt ausführen"]]) {
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', [locale, creator.userId]);
     const mobile = await t.page(creator, { locale, viewport: { width: 390, height: 880 } });
     await mobile.goto(`/reminders/${taskId}`);
     await mobile.getByText(text, { exact: false }).waitFor();
+    t.assert.ok(await mobile.getByRole("button", { name: runNow, exact: true }).isEnabled());
     t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await t.screenshot(mobile, "teams-task-" + locale, { caption: "Original Teams conversation and delivery restrictions on mobile (" + locale + ")." });
+    await t.screenshot(mobile, "teams-task-" + locale, { caption: "The creator can run the task now. The note names the remaining limits (" + locale + ")." });
     t.assert.deepEqual(mobile.errors, []);
   }
 }, { timeout: 150_000 });

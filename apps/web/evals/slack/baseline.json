@@ -47,7 +47,7 @@
     {"id": "S38", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 30, "total": 30}, "deterministicPassed": true},
     {"id": "S39", "category": "F · Approvals and review", "lane": "live", "verdict": "passed", "gates": {"passed": 37, "total": 37}, "deterministicPassed": true},
     {"id": "S40", "category": "F · Approvals and review", "lane": "live", "verdict": "failed", "gates": {"passed": 8, "total": 9}, "deterministicPassed": true},
-    {"id": "S41", "category": "G · Scheduled work", "lane": "live", "verdict": "failed", "gates": {"passed": 23, "total": 24}, "deterministicPassed": true},
+    {"id": "S41", "category": "G · Scheduled work", "lane": "live", "verdict": "failed", "gates": {"passed": 22, "total": 23}, "deterministicPassed": true},
     {"id": "S42", "category": "G · Scheduled work", "lane": "prompt", "verdict": "failed", "gates": {"passed": 9, "total": 10}, "deterministicPassed": true},
     {"id": "S43", "category": "G · Scheduled work", "lane": "protocol", "verdict": "passed", "gates": {"passed": 32, "total": 32}, "deterministicPassed": true},
     {"id": "S44", "category": "G · Scheduled work", "lane": "live", "verdict": "passed", "gates": {"passed": 18, "total": 18}, "deterministicPassed": true},
@@ -65,7 +65,7 @@
     {"id": "S56", "category": "B · Thread collaboration", "lane": "protocol", "verdict": "passed", "gates": {"passed": 11, "total": 11}, "deterministicPassed": true},
     {"id": "S57", "category": "A · Identity and privacy", "lane": "live", "verdict": "passed", "gates": {"passed": 39, "total": 39}, "deterministicPassed": true},
     {"id": "S58", "category": "B · Thread collaboration", "lane": "prompt", "verdict": "passed", "gates": {"passed": 7, "total": 7}, "deterministicPassed": true},
-    {"id": "S59", "category": "G · Scheduled work", "lane": "live", "verdict": "passed", "gates": {"passed": 28, "total": 28}, "deterministicPassed": true},
+    {"id": "S59", "category": "G · Scheduled work", "lane": "live", "verdict": "passed", "gates": {"passed": 26, "total": 26}, "deterministicPassed": true},
     {"id": "S60", "category": "F · Approvals and review", "lane": "protocol", "verdict": "passed", "gates": {"passed": 27, "total": 27}, "deterministicPassed": true}
   ]
 }

@@ -81,7 +81,8 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
         : "Hello from iMessage.";
       const output = file ? [file] : schedule ? [{
         type: "tool-call", toolCallId: "imessage-task", toolName: "schedule_task",
-        input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30 }),
+        // The data budget brings the approval card.
+        input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30, aisaBudgetUsd: 1 }),
       }] : link ? [{
         type: "tool-call", toolCallId: "link-imessage", toolName: "connect_chat_app", input: JSON.stringify({ channel: "imessage", language: "en" }),
       }] : [

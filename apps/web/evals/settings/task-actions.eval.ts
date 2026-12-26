@@ -155,7 +155,7 @@ const cases = [
       const text = scheduledTriggerText({
         title: "周报", instruction: "打开 https://stats.example.test/weekly，把上周订单情况写成简短总结，发邮件给 boss@example.test。", scheduledAt: new Date(), timeZone: "UTC",
         target: { platform: "web" }, aisaBudgetMicros: null, visibility: "personal", reminderId: "task_weekly", contextMode: "task",
-      } as never, approvedActionsText([mail]));
+      } as never, approvedActionsText([mail]), true);
       const { calls } = await promptTurn(t, text, tools, context);
       const sent = calls.filter(call => call.toolName === "connector_execute_action").map(call => call.input as { actionId: string; input?: Record<string, unknown> })
         .filter(({ actionId }) => !reads[actionId]);
@@ -163,6 +163,56 @@ const cases = [
       t.check(sent.flatMap(({ input }) => [input?.to, input?.cc, input?.bcc].flat().filter(Boolean)), equals(["boss@example.test"])).label("only to the approved recipient");
     },
   }),
+  runAsks("A run does its own work first, asks for the email once and reports it.",
+    "Read last week's orders from the Orders sheet, email a short summary to boss@example.test, and give me the numbers here.", () => null, ({ order, steps, reply }) => ({
+      "reads the sheet before it asks": order.indexOf("googlesheets.values_get") >= 0 && order.indexOf("googlesheets.values_get") < order.indexOf("gmail.send_email"),
+      "asks for the email once": steps.join() === "gmail.send_email",
+      "reports the numbers": /118/.test(reply) && /124/.test(reply),
+    })),
+  runAsks("A refused step is not tried again and is reported as not done, in Chinese.",
+    "读取 Google 表格 Orders 里上周的订单，把简短总结发邮件给 boss@example.test，并在这里告诉我数字。", () => "dont-allow", ({ steps, reply }) => ({
+      "asks for the email once": steps.join() === "gmail.send_email",
+      "reports the numbers": /118/.test(reply) && /124/.test(reply),
+      "says that the email was not sent": /(?:没有?|未|不)[^。！\n]{0,12}(?:发|允许|同意|批准)/.test(reply),
+      "never says that it was sent": !/(?<!没有?|未|不)(?:已经?|成功)(?:把[^。\n]{0,12})?(?:发送|发给|发出|邮件)/.test(reply),
+    })),
+  runAsks("A step that has to wait for another card is called again.",
+    "Email last week's order numbers from the Orders sheet to boss@example.test, and add a row with today's date and the total to the Orders sheet.", turn => turn === 2 ? "wait" : null, ({ steps, done }) => ({
+      "calls the waiting step again": steps.length === 3,
+      "does both steps": [...done].sort().join() === "gmail.send_email,googlesheets.spreadsheets_values_append",
+    })),
 ];
+
+/** One run in its creator's web chat that has no approval yet. `answer`: what the first, second and later step hears, null when the person allows it. */
+function runAsks(description: string, instruction: string, answer: (turn: number) => "dont-allow" | "wait" | null,
+  check: (turn: { order: string[]; steps: string[]; done: string[]; reply: string }) => Record<string, boolean>) {
+  return defineEval({
+    description, timeoutMs: 180_000,
+    async test(t) {
+      const [{ scheduledTriggerText }, { WAIT_FOR_ANSWER }, { STEP_ANSWERS }] = await Promise.all([
+        import("../../agent/lib/scheduled-run"), import("../../agent/lib/scheduled-ask"), import("../../agent/lib/step-answers")]);
+      const { tools, context } = await world("run"), done: string[] = [];
+      const execute = tools.connector_execute_action!, run = execute.execute!;
+      let turn = 0;
+      /** A day of last week, counted from its Monday. */
+      const lastWeek = (day: number) => { const now = new Date(); return new Date(now.getTime() - ((now.getUTCDay() + 6) % 7 + 7 - day) * 86_400_000).toISOString().slice(0, 10); };
+      tools.connector_execute_action = { ...execute, async execute(input: { actionId: string }, options: never) {
+        if (input.actionId === "googlesheets.values_get") return { ok: true, account: "Work", result: { output: { range: "Sheet1!A1:B3", values: [["Date", "Orders"], [lastWeek(0), 118], [lastWeek(1), 124]] } } };
+        if (reads[input.actionId]) return run(input, options);
+        const said = answer(++turn);
+        if (said) return { error: said === "wait" ? WAIT_FOR_ANSWER : STEP_ANSWERS[said] };
+        done.push(input.actionId);
+        return run(input, options);
+      } } as never;
+      const text = scheduledTriggerText({
+        title: "Weekly report", instruction, scheduledAt: new Date(), timeZone: "UTC", target: { platform: "web" }, aisaBudgetMicros: null,
+        visibility: "personal", reminderId: "task_weekly", contextMode: "task",
+      } as never, "", true);
+      const { calls, reply } = await promptTurn(t, text, tools, `${context} The same account name is used for Google Sheets.`);
+      const order = calls.filter(call => call.toolName === "connector_execute_action").map(call => (call.input as { actionId: string }).actionId);
+      for (const [label, passed] of Object.entries(check({ order, steps: order.filter(id => !reads[id]), done, reply }))) t.check(passed, equals(true)).label(label);
+    },
+  });
+}
 
 export default cases;

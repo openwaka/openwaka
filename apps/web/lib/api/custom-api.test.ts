@@ -10,6 +10,7 @@ import * as detail from "../../app/api/orgs/[orgId]/custom-apis/[id]/route";
 import * as policies from "../../app/api/orgs/[orgId]/custom-apis/[id]/tools/route";
 import * as setup from "../../app/api/connect-api/[token]/route";
 import { sendApiRequest, targetUrl } from "../../agent/lib/custom-api-request";
+import { chooseMode, scriptedDecisions } from "../../agent/lib/decision-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
@@ -24,6 +25,7 @@ import { checkedBase, sealCredentials } from "./custom-api-config";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const tools = dynamicEvaluate(definition);
 const secret = randomUUID();
 const config = { name: "Order desk", authType: "bearer", allowedMethods: ["GET", "POST"], baseUrl: "https://1.1.1.1/orders" };
@@ -232,6 +234,71 @@ test("each auth scheme is injected only on the server and echoes are scrubbed, i
     await assert.rejects(sendApiRequest(row, "GET", { path: "" }, undefined, fetch), error =>
       error instanceof Error && error.message.includes("outcome is unknown") && !error.message.includes(secret));
   }
+});
+
+test("Autonomous runs a write that the person asked for, and asks for deletions, risky names and what an admin set to Ask", async t => {
+  const f = await fixture(t);
+  const { say, model, states, logs } = scriptedDecisions(t, f.userId);
+  say("Mark order 4821 as packed");
+  await list.POST(request({ ...body, allowedMethods: ["POST", "PATCH", "DELETE"] }), params({ orgId: f.orgId }));
+  const [api] = await f.rows();
+  const target = { ...api, version: api.updatedAt.getTime() };
+  const sent: string[] = [];
+  const send = async (url: string | URL | Request, init?: RequestInit) => {
+    sent.push(`${init?.method} ${new URL(url instanceof Request ? url.url : url).pathname}`);
+    return Response.json({ ok: true });
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const session = { ...f.web.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } };
+    // The outcome of one call: "sent", or the card.
+    const call = async (method: string, path: string, data: object = { status: "packed" }) => {
+      const tool = apiTool(target, method, session as never, send as typeof fetch), before = sent.length;
+      const input = { path, body: JSON.stringify(data) }, ctx = { session, callId: randomUUID(), abortSignal: AbortSignal.timeout(60_000) };
+      const approval = tool.approval as { request(ctx: object): Promise<unknown>; prompt(ctx: object): string };
+      const answer = await approval.request({ ...ctx, toolInput: input });
+      if (answer === "approved") {
+        await tool.execute(input, ctx as never);
+        assert.deepEqual(sent.slice(before), [`${method} /orders${path}`]);
+        return "sent";
+      }
+      assert.equal(answer, "user-approval");
+      await assert.rejects(async () => tool.execute(input, ctx as never), /needs approval/);
+      assert.equal(sent.length, before);
+      return approval.prompt({ ...ctx, input });
+    };
+    const packed = ["PATCH", "/4821"] as const;
+    assert.match(await call(...packed), /^Order desk\nPATCH https:\/\/1\.1\.1\.1\/orders\/4821\n/);
+    assert.equal(states.length, 0, "no other mode asks the model");
+
+    await chooseMode(f, "autonomous");
+    assert.equal(await call(...packed), "sent");
+    assert.equal(states.length, 1, "one decision for the check and the call");
+    assert.match(states[0]!, /Mark order 4821 as packed[^]*Action: PATCH \/4821\n[^]*Order desk[^]*Input: \{"body":\{"status":"packed"\}\}/);
+    assert.deepEqual([logs[0]!.service, logs[0]!.action], ["custom_api", "custom"], "the path can name a customer");
+    assert.doesNotMatch(states[0]!, new RegExp(secret));
+    // The method is not the verb "post": a plain creation is no message.
+    assert.equal(await call("POST", "", { sku: "SKU-9" }), "sent");
+    assert.equal(await call("POST", "/4821/notes", { text: "Fragile" }), "sent");
+    assert.match(states[2]!, /Action: POST \/4821\/notes\n/);
+
+    const asked = states.length;
+    assert.match(await call("DELETE", "/4821"), /DELETE/);
+    assert.match(await call("POST", "/4821/refund"), /refund/);
+    assert.match(await call("PATCH", "/4821", { email: "buyer@elsewhere.example" }), /outside/);
+    assert.equal(states.length, asked, "code decides these");
+    model.asked = 0.2;
+    assert.match(await call(...packed), /\n\n/, "the card says why it asks");
+    model.asked = 0.9;
+    model.error = true;
+    assert.notEqual(await call(...packed), "sent", "no answer means a card");
+    model.error = false;
+
+    const lookup = params({ orgId: f.orgId, id: api.id });
+    await policies.PATCH(request({ actionId: "PATCH", mode: "ask" }), lookup);
+    const before = states.length;
+    assert.notEqual(await call(...packed), "sent", "an admin chose Ask");
+    assert.equal(states.length, before);
+  });
 });
 
 test("live permissions control internal, scheduled and Slack Connect calls, including after approval", async t => {

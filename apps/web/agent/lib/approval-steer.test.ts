@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db } from "@waka/db";
+import { approvalItemId, db, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
 import { sessions } from "eve/server";
 
 import { withDetails } from "../../lib/approval-details";
@@ -210,4 +211,23 @@ for (const reason of ["refused", "failed", "applied but still open", "restart", 
   assert.deepEqual(f.cards, ["b"]);
   assert.equal(f.submitted.length, 1);
   assert.equal(answering(f.ctx.state), undefined);
+});
+
+for (const [outcome, kept] of [["accepted", "approved"], ["withdrawn", "withdrawn"]] as const) test("Activity keeps a card answered in words as " + kept + " once its repeat is " + outcome, async t => {
+  const f = await fixture(t);
+  const [organizationId, userId, id] = [randomUUID(), randomUUID(), approvalItemId(f.ctx.session.id, "a")];
+  await db.insert(tables.organization).values({ id: organizationId, name: "Team", slug: organizationId, createdAt: new Date() });
+  await db.insert(tables.user).values({ id: userId, name: "Ada", email: userId + "@example.test" });
+  await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId, role: "member", createdAt: new Date() });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, organizationId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  // The hook wrote this when the message withdrew the first card.
+  await db.insert(tables.activityItem).values({ id, organizationId, userId, kind: "approval", title: "Send it?", channel: "web", outcome: "withdrawn", at: new Date() });
+  await f.steer();
+  await f.open();
+  Object.assign(f.current, { status: "settled", outcome });
+  await f.commit("interaction.settled", { interactionId: "b" });
+  assert.equal((await db.query.activityItem.findFirst({ where: { id } }))!.outcome, kept);
 });

@@ -20,7 +20,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
+import { SessionStrandedError } from "eve/channels";
 import { sessions } from "eve/server";
+import { SessionNotActiveError } from "eve/sessions";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { turnSentContent } from "../../lib/api/reminders-api";
@@ -29,7 +31,7 @@ import { languageInstruction } from "../instructions/language";
 import { reminderTools } from "../tools/reminders";
 import reportProblem from "../tools/report_problem";
 import { fileSender } from "../tools/send_file";
-import { answerScheduledBudget, closeScheduledBudget, messageScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget, waitForScheduledBudget } from "./scheduled-budget";
+import { answerScheduledBudget, closeScheduledBudget, expireScheduledBudgets, hasScheduledBudget, messageScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget, waitForScheduledBudget } from "./scheduled-budget";
 import { turnMark } from "./turn-limits";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { requireMember } from "./tool-support";
@@ -571,4 +573,19 @@ test("an undeliverable continuation resumes only the final handoff", async t => 
   await showScheduledBudget({ id: sessionId, auth: { current: sent.auth } }, interactionId, async () => { throw Error("Channel unavailable"); });
   await waitForScheduledBudget({ sessionId, interactionId, auth: sent.auth });
   assert.deepEqual(respond.mock.calls[0].arguments, [sessionId, [{ interactionId, optionId: "approve", text: "unavailable" }], { auth: sent.auth }]);
+});
+
+test("a card whose session is gone is closed when it expires, and one that Eve cannot reach now is tried again", async t => {
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 2, progress: "" } }));
+  for (const [error, open] of [[new SessionStrandedError({ kind: "session" } as never), false], [new SessionNotActiveError(), false], [new SessionNotActiveError({ retryable: true }), true], [new Error("offline"), true]] as const) {
+    const { sent } = await dueRun(), interactionId = randomUUID();
+    t.after(() => closeScheduledBudget(interactionId));
+    await showScheduledBudget({ id: randomUUID(), auth: { current: sent.auth } }, interactionId, async () => {});
+    await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, scheduledBudgetId(interactionId)));
+    const respond = t.mock.method(sessions, "respond", async () => { throw error; });
+    await expireScheduledBudgets();
+    assert.equal(await hasScheduledBudget(interactionId), open, error.name);
+    respond.mock.restore();
+    await closeScheduledBudget(interactionId);
+  }
 });

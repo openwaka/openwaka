@@ -1,7 +1,7 @@
 ---
 id: approvals
 title: Approvals
-summary: Approve or decline actions in chat. Automations cannot ask during a run.
+summary: Approve or decline actions in chat. Scheduled automations can ask in your private chat too.
 category: capabilities
 visibility: public
 status: shipped
@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes.md), Slack messages, Slack channel changes, many team settings and some Doc changes you ask for can run without a card.
+Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes.md), Slack messages, Slack channel changes, many team settings, custom API changes and some Doc changes you ask for can run without a card.
 
 - Every built-in Slack DM, including groups and yourself. Check recipients and text.
 - Your [answer](channel-slack.md) to a teammate’s DM question, in their thread or privately.
@@ -24,7 +24,7 @@ Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - By default, [MCP tools](custom-mcp-servers.md) marked destructive or missing a read-only label.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
-- Scheduling automations, except personal one-off follow-ups in this chat due within 7 days without a custom AIsa budget if you have fewer than 5 active one-offs.
+- New automations that start on an event, post outside this chat, have an AIsa budget or run steps approved ahead, and [a few others](scheduled-tasks.md).
 - In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.
 - Cancelling, running now or resending a saved result.
 - Creating, editing, resuming, live-testing or deleting [event automations](event-triggers.md).
@@ -35,7 +35,7 @@ Waka asks about these actions. Decline to cancel. In [Autonomous](approval-modes
 
 After 25 minutes, Waka usually asks to continue in your team’s language or yours. Choose **Approve** or **Stop**.
 
-If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for actions not approved ahead.
+If an [automation](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages. Ask again after the run for more.
 
 Only the creator can **Continue**. Waka sends finished work and lists gaps on **Stop here**, a new message, 24 hours of silence or no safe way to ask. It then answers new messages. Shared rooms and iMessage skip this card.
 
@@ -62,7 +62,7 @@ Internal [Teams](channel-teams.md) cards appear where you ask, even for [other r
 
 ## Limits and boundaries
 
-- Automations stop for sign-in and skip unapproved actions. Schedules can use [preapproved steps](automation-approvals.md) and AIsa budgets.
+- Automations stop for sign-in and skip unapproved actions. Schedules can use [steps you approve ahead or when they ask](automation-approvals.md) and AIsa budgets.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. If shortened, choose **View all** in Slack or ask for all of it.
 - In WhatsApp, iMessage, Telegram and Teams DMs, long lists precede cards in up to six messages. Longer lists use web chat.

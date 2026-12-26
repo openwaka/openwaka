@@ -10,7 +10,7 @@ import { z } from "zod";
 
 import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
-import { splitDetails } from "../../lib/approval-details";
+import { approvalTitle, splitDetails } from "../../lib/approval-details";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
@@ -30,12 +30,10 @@ import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService
 import { externalRoom } from "./teams-external";
 import type { TeamsTurnState } from "./teams-feedback";
 import { conversationLink, notePrivateReply, withPrivateChatLink } from "./teams-private-chat";
-import { answerScheduledBudget, showScheduledBudget } from "./scheduled-budget";
-import { scheduledDecision } from "./turn-limits";
+import { answerScheduledBudget, hasScheduledCard, scheduledOutcome, showScheduledBudget } from "./scheduled-budget";
 import { teamsRun } from "./teams-scheduled";
 import { currentTeamsSender } from "./teams-member";
 import { teamsChannelRooms } from "./teams-rooms";
-import { approvalTitle } from "./waiting-approvals";
 
 const copy = {
   en: {
@@ -305,7 +303,7 @@ async function waitsInTeams({ owner: person, botId, sessionId, interactionId, lo
 }
 
 /** `answer`: the words or the option that answered a question, when they are known. */
-type Settled = { prompt?: string; always?: boolean; question?: boolean; answer?: string };
+type Settled = { outcome?: string; prompt?: string; always?: boolean; question?: boolean; answer?: string };
 
 type Reply = { readonly [key: string]: unknown };
 
@@ -331,10 +329,11 @@ async function retire(target: TeamsHandle | undefined, item: Ticket, status: str
     const answer = Array.from(settled.answer ?? "");
     text = answer.length ? goalCopy[item.locale].given + (answer.length > 200 ? answer.slice(0, 199).join("") + "…" : settled.answer) : goalCopy[item.locale].sent;
   }
+  else if (settled?.outcome) text = settled.outcome;
   else if (!item.login) {
     // Only the requester can answer. Withdrawn and expired requests name nobody.
     const name = await requesterName(item.owner).catch(() => undefined);
-    text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name, item.scheduledCard ? "scheduled" : undefined);
+    text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name);
   }
   // Like Eve's own updates, address the channel without the thread that its conversation ID can carry.
   const room = roomOf(item.dm);
@@ -370,7 +369,7 @@ export const teamsInteractionEvents = {
     const auth = ctx.session.auth.current;
     const identity = owner.safeParse(auth?.attributes);
     const botId = ctx.channel.state.bot?.id;
-    if (auth?.attributes.scheduledOccurrenceId && data.request.kind === "budget" && botId) {
+    if (auth?.attributes.scheduledOccurrenceId && hasScheduledCard(auth, data.request) && botId) {
       return showScheduledBudget(ctx.session, data.interactionId, async (card, id, locale) => {
         const target = await teamsRun(auth);
         if (!target || target.scope !== "personal" || target.serviceUrl !== ctx.channel.teams.serviceUrl ||
@@ -383,7 +382,7 @@ export const teamsInteractionEvents = {
         if (!sent) throw new Error("Missing Teams card receipt");
         await db.insert(cache).values({ keyPrefix: prefix(item.owner.teamsTenantId, item.owner.teamsUserId),
           cacheKey: keyFor(item), value: sealChannelSecret(JSON.stringify(sent)), expiresAt: new Date(Date.now() + 24 * 60 * 60_000) });
-      });
+      }, data);
     }
     if (!auth || auth.authenticator !== "waka-teams" || auth.attributes.scheduledOccurrenceId || !identity.success ||
         identity.data.userId !== auth.principalId || !botId ||
@@ -467,9 +466,11 @@ export const teamsInteractionEvents = {
     // A sign-in link outlives a turn that went on to a newer message, so its card stays.
     if (item && !(item.login && data.outcome === "withdrawn") && await current(item.owner, item.botId)) {
       const settled = ctx.view && interaction(ctx.view, data.interactionId);
-      const decision = item.scheduledCard ? scheduledDecision(data.response?.text) : data.outcome;
-      await retire(ctx.channel.teams, item, decision, {
-        ...(!item.scheduledCard && settledRequest(settled?.request, data.response)),
+      const outcome = item.scheduledCard && await scheduledOutcome(ctx, data.interactionId, data.response?.text, item.locale);
+      await retire(ctx.channel.teams, item, data.outcome, {
+        ...(outcome && { outcome }),
+        // The "continue?" card of a run reviews nothing, so only its outcome stays.
+        ...((!item.scheduledCard || settled?.request.kind === "approval") && settledRequest(settled?.request, data.response)),
         always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
       });
     }

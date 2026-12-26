@@ -165,7 +165,7 @@
           },
           {
             "chat": "product",
-            "label": "Slack channel sample. Leo approves a weekly product brief. Waka posts it in the same thread every Monday at 9 AM.",
+            "label": "Slack channel sample. Leo asks for a weekly product brief. Waka posts it in the same thread every Monday at 9 AM.",
             "messages": [
               {
                 "kind": "person",
@@ -177,16 +177,7 @@
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Every Monday at 9 AM, I’ll post last week’s product brief in this thread: merged pull requests, closed issues and signups. Should I schedule it?",
-                "buttons": [
-                  "Approve",
-                  "Deny"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "16:06",
-                "text": "Saved. I’ll post the first brief here on Monday at 9 AM."
+                "text": "Saved. Every Monday at 9 AM, I’ll post last week’s product brief in this thread: merged pull requests, closed issues and signups. The first one arrives this Monday."
               },
               {
                 "kind": "waka",
@@ -509,7 +500,7 @@
           },
           {
             "chat": "Monday report",
-            "label": "In Telegram, Waka asks for approval to send a weekly store report. On Monday, the summary arrives with a spreadsheet.",
+            "label": "In Telegram, Waka schedules a weekly store report. On Monday, the summary arrives with a spreadsheet.",
             "messages": [
               {
                 "kind": "person",
@@ -520,16 +511,7 @@
               {
                 "kind": "waka",
                 "time": "17:02",
-                "text": "I’ll send last week’s store report here every Monday at 8 AM. Should I schedule it?",
-                "buttons": [
-                  "Approve",
-                  "Deny"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "17:03",
-                "text": "Saved. You’ll get the first report here on Monday at 8 AM."
+                "text": "Saved. I’ll send last week’s store report here every Monday at 8 AM. You’ll get the first one this Monday."
               },
               {
                 "kind": "divider",
@@ -948,12 +930,12 @@
         "points": [
           "Run once, on selected days of the week or on a set date each month",
           "Get the results where you asked",
-          "Approve recurring tasks before Waka saves them"
+          "See the time in Waka’s reply, and change or cancel it in the same chat"
         ]
       },
       "approvals": {
         "title": "You approve sensitive actions.",
-        "body": "Waka asks the person who made the request before sending an email, deleting data, requesting payment or setting up a recurring task. A chat instruction can’t override those rules, and an automation can’t approve its own actions."
+        "body": "Waka asks the person who made the request before sending an email, deleting data, requesting payment or scheduling posts to another channel. A chat instruction can’t override those rules, and an automation can’t approve its own actions."
       },
       "team": {
         "title": "What’s shared and what stays private?",
@@ -1263,7 +1245,7 @@
           },
           {
             "q": "Can I get the brief every morning?",
-            "a": "Yes. Ask for it every weekday at 8 AM, for example. Once you approve, Waka posts it in the same conversation each time. WhatsApp only allows replies within 24 hours of your last message."
+            "a": "Yes. Ask for it every weekday at 8 AM, for example. Waka then posts it in the same conversation each time. WhatsApp only allows replies within 24 hours of your last message."
           }
         ]
       },
@@ -1684,8 +1666,8 @@
       }
     ],
     "permissions": {
-      "title": "What the room owner approves",
-      "body": "When the app is installed or upgraded, the team or group chat owner grants access to all new messages in that scope, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
+      "title": "What you agree to on installation",
+      "body": "When someone installs or upgrades the app in a team or group chat, Teams asks for consent to all new messages there, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
     }
   },
   "Slack": {

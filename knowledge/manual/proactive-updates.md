@@ -33,7 +33,7 @@ Waka reads scheduled team automations, team Docs and the public channels it has 
 
 1. See the routines: open **Automations** and filter by **System routines**. Each row shows the next check, or why the routine is not running.
 2. Admins can turn on, pause or resume a routine on its row. Pausing stops further messages even during a check. Only an admin can lift a manual pause.
-3. Accept an offer: reply in the same thread or DM, for example “Yes, please set that up.” Waka asks about anything unclear, such as the time or the channel, and shows you the automation to approve. Nothing is set up before that. See [Automations](scheduled-tasks.md).
+3. Accept an offer: reply in the same thread or DM, for example “Yes, please set that up.” Waka asks about anything unclear, such as the time or the channel, and then sets it up. Nothing is set up before you say yes. An automation that posts somewhere else also needs [your approval](approvals.md). See [Automations](scheduled-tasks.md).
 4. Turn on cover (admins): in **Settings → Members**, open the **Settings** tab and switch on **Cover for out-of-office teammates**. Admins can also change both settings [in chat](change-settings-in-chat.md).
 5. Be covered: set a Slack status that shows you are away, such as “Vacation”, “Out of office” or 🌴. When a colleague mentions you in a channel, Waka can answer in the thread. The reply names you, links its source and says that Waka cannot approve or decide anything for you.
 6. Come back: clear the status. After your next message in a channel Waka has joined, Waka sends you one DM with links to up to five threads it answered in the last 30 days.

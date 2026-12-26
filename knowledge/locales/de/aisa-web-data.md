@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe
 summary: Waka sucht selbst im Web und nutzt kostenpflichtige AIsa-Aufrufe für Live-Daten zu Unternehmen, Preisen, Social Media und Finanzen und zum Erstellen von Bildern und Videos, mit Preis vorab.
-source: f5291e12fef6
+source: 9c0abc6699a7
 ---
 
 ## Überblick
@@ -33,7 +33,7 @@ Das Budget gilt sieben Tage lang nur für Sie in dieser Unterhaltung oder diesem
 - Ein Stapel enthält höchstens 20 Aufrufe.
 - Videoerstellung und andere lang laufende Aufträge werden erst fertig, nachdem Waka geantwortet hat, und werden abgebucht, wenn sie fertig sind, nicht beim Start. Waka reserviert beim Start den veranschlagten Betrag; er zählt einmal zu Ihrem Budget, und den Fortschritt abzufragen ist kostenlos. Dem Team werden die endgültigen Kosten berechnet; sie können niedriger oder höher sein als der reservierte Betrag. Ein fehlgeschlagener oder abgebrochener Auftrag wird nicht berechnet. Reserviertes Guthaben lässt sich nicht ausgeben und löst kein automatisches Aufladen aus. Deckt es das gesamte restliche Guthaben, pausieren neue Anfragen, bis die Aufträge fertig sind oder Guthaben aufgeladen wird. Die Abrechnung zeigt das Guthaben vor Abzug der reservierten Beträge.
 - Gibt es für eine Abfrage keine Preisobergrenze, warnt die Freigabekarte vor möglichen Mehrkosten, auch bei einer Schätzung von null.
-- Automatisierungen können Freigaben nicht sofort beantworten. Standardmäßig wird eine Abfrage, die den Lauf über 0,30 US-Dollar bringen würde, bei einer Automatisierung nach Zeitplan abgelehnt, es sei denn, Sie geben beim Erstellen oder Bearbeiten der Automatisierung vorab ein AIsa-Datenbudget pro Lauf frei. Ein Budget von 0 für die Automatisierung blockiert kostenpflichtige oder unbegrenzte Abfragen. Durch ein Ereignis gestartete Automatisierungen können keine kostenpflichtigen Abfragen ausführen.
+- Automatisierungen können Sie nicht um die Freigabe einer bezahlten Abfrage bitten. Standardmäßig wird eine Abfrage, die den Lauf über 0,30 US-Dollar bringen würde, bei einer Automatisierung nach Zeitplan abgelehnt, es sei denn, Sie geben beim Erstellen oder Bearbeiten der Automatisierung vorab ein AIsa-Datenbudget pro Lauf frei. Ein Budget von 0 für die Automatisierung blockiert kostenpflichtige oder unbegrenzte Abfragen. Durch ein Ereignis gestartete Automatisierungen können keine kostenpflichtigen Abfragen ausführen.
 - Ist die Abrechnung aktiv, lehnt Waka eine Abfrage ab, deren Kostenschätzung höher ist als das verbleibende Guthaben des Teams, und sagt Ihnen, dass das Team nicht genug Guthaben hat. Erreicht das Guthaben null, kann Waka keine Anfragen mehr annehmen, bis Guthaben aufgeladen wird. Admins erhalten einen Link zur Seite Abrechnung, andere Mitglieder werden gebeten, sich an einen Admin zu wenden.
 - Läuft ein kostenpflichtiger Aufruf in ein Zeitlimit, kann er trotzdem gelaufen und abgebucht worden sein. Im Chat und in automatischen Läufen mit Budget blockiert Waka eine Wiederholung desselben Aufrufs mit Zeitüberschreitung und pausiert weitere kostenpflichtige Aufrufe nach zwei unbegrenzten Stapeln mit Zeitüberschreitung im selben Lauf.
 - Wenn Sie Waka stoppen, während eine kostenpflichtige Abfrage läuft, kann die Abfrage trotzdem fertig werden und wird zu den tatsächlichen Kosten abgebucht. Waka blockiert dieselbe Abfrage, bis die erste beendet ist, höchstens etwa vier Minuten lang. Wird sie danach erneut ausgeführt, wird sie erneut abgebucht.

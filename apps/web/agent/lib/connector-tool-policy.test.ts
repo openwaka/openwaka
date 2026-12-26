@@ -32,6 +32,7 @@ import scheduledHook from "../hooks/scheduled";
 import { isGoalWake } from "./goal-auth";
 import { slackSessionAddress } from "./slack-auth";
 import { needsUserApproval } from "./tool-support";
+import { releaseStep } from "./scheduled-budget";
 import { scheduledAuth, scheduledSessionAddress, dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -106,6 +107,13 @@ async function setup(t: TestContext, personal = false) {
     set: (actionId: string, mode: ToolPolicyMode | null) => setConnectionToolPolicy({ connectionId, actionId, mode, updatedByUserId: userId }) };
 }
 
+/** Runs a scheduled run's policy in Eve and gives back the one card its task may have open. */
+const inRun = (run: ToolContext, decide: () => Promise<unknown>) => contextStorage.run(new ContextContainer(), async () => {
+  const decision = await decide();
+  await releaseStep({ sessionId: run.session.id });
+  return decision;
+});
+
 test("live overrides gate reads, writes, aliases and verified scheduled executions", async t => {
   const { action, ctx, calls, f, review, set, connectionId } = await setup(t);
   const scheduled = (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext;
@@ -117,7 +125,7 @@ test("live overrides gate reads, writes, aliases and verified scheduled executio
   assert.equal(offeredAlwaysApprove(card.prompt()), null);
   assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
   assert.equal((await card.respond()).status, "allowed");
-  assert.match(JSON.stringify(await review(action, query, scheduled).request()), /needs approval/);
+  assert.equal(await inRun(scheduled, () => review(action, query, scheduled).request()), "user-approval", "it asks its creator");
   await assert.rejects(async () => action.execute(query, scheduled), /needs approval/);
   await set(read, "off");
   await assert.rejects(async () => action.execute(query, card.approved), /turned off/);
@@ -169,7 +177,7 @@ test("askFirst shows a card for an action that would run directly", async t => {
     assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
     await assert.rejects(async () => action.execute(asked, ctx), /requires approval/);
     await assert.rejects(async () => action.execute(asked, card.approved), /fresh approval/, "no answer yet");
-    assert.match(JSON.stringify(await review(action, asked, scheduled).request()), /needs approval/);
+    assert.equal(await inRun(scheduled, () => review(action, asked, scheduled).request()), "user-approval");
     await assert.rejects(async () => action.execute(asked, scheduled), /needs approval/);
 
     const declined = review(action, asked);
@@ -317,7 +325,7 @@ test("askFirst asks in every approval mode and never loosens one", async t => {
       assert.equal(!!offeredAlwaysApprove(card.prompt()), own && team !== "manual", label);
       if (!own || team === "manual") assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected", label);
       await assert.rejects(async () => action.execute(asked, ctx), /requires approval/, label);
-      assert.match(JSON.stringify(await review(action, asked, scheduled).request()), /needs approval/, label);
+      assert.equal(await inRun(scheduled, () => review(action, asked, scheduled).request()), "user-approval", label);
       await assert.rejects(async () => action.execute(asked, scheduled), /needs approval/, label);
     }
     // The tool's own setting wins over the mode. Auto still asks when the person wants to see it first, and Off stays off.
@@ -426,7 +434,7 @@ test("Standard decides as before there were modes: in chat, in a run, in a check
   await dispatchDueReminders(async ({ auth }) => { checks.push(auth); }, goal.nextRunAt!, { reminderIds: [goal.id] });
   const people = { orgId: f.orgId, userId, memberId }, room = await webGoalRoom(people, threadId);
   const contexts = {
-    chat: ctx, run: (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext, check: as(checks[0]),
+    chat: ctx, run: (await scheduledToolsContext(f, "CPUBLIC")).ctx as unknown as ToolContext, check: as(checks[0]),
     colleague: as(memberAuth("waka-web", people, { webThreadId: threadId, webAudience: room!.audience, webParticipant: "true" })),
   };
   await contextStorage.run(new ContextContainer(), async () => {
@@ -1218,6 +1226,77 @@ test("only the last six attributed chat turns count, including the owner's own a
   });
 });
 
+test("Eve reads the end of a conversation from before 1.24 without starting over", async () => {
+  // Our patch of Eve. Its own reader converts old lines, for which it reads the whole session again.
+  const eve = (path: string) => import(new URL("../../node_modules/eve/dist/src/execution/" + path, import.meta.url).href);
+  const [{ registerSessionLineStore }, { streamSessionEvents }] = await Promise.all([eve("hosts.js"), eve("session-event-stream.js")]);
+  const at = "2026-12-22T00:00:00.000Z", id = randomUUID(), starts: number[] = [];
+  const lines = [
+    { type: "session.started", data: {}, meta: { at } },
+    ...["0", "1"].flatMap(turnId => [
+      { type: "turn.started", data: { turnId }, meta: { at } },
+      { type: "message.received", data: { turnId, message: "Before" }, meta: { at } },
+    ]),
+    { at, facts: [{ type: "delivery.admitted", data: { deliveryId: "after" } }] },
+  ];
+  const remove = registerSessionLineStore(id, {
+    tail: async () => lines.length - 1,
+    readable: (_: string, start: number) => { starts.push(start); return new Blob([lines.slice(start).map(line => JSON.stringify(line) + "\n").join("")]).stream(); },
+  });
+  const read = async (startIndex: number) => {
+    const found: [number, string][] = [];
+    for await (const event of streamSessionEvents(id, { startIndex, follow: false })) found.push([event.meta.position.line, event.type]);
+    return found;
+  };
+  try {
+    assert.deepEqual([await read(-3), starts], [[[5, "delivery.admitted"]], [3]]);
+    assert.equal((await read(0))[0][1], "session.started");
+  } finally { remove(); }
+});
+
+test("a long conversation is read from its end, as far back as the person's own turns or the goal need", async t => {
+  const { f, ctx, action } = await setup(t);
+  await chooseMode(f, "autonomous");
+  const { say, fact, states, reads, old } = scriptedDecisions(t, f.userId);
+  const goal = (await goalWake(f, false)).current;
+  let turns = 0;
+  const talk = (count: number, words: number, speaker = f.userId) => {
+    const texts: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const id = String(turns++);
+      fact("turn.started", { turnId: id, follows: "before", cause: {} }, id);
+      say("Turn " + id, speaker, id);
+      for (let n = 0; n < words; n++) fact("content.delta", { partId: "p", delta: "word" }, id);
+      texts.push("Turn " + id);
+    }
+    return texts;
+  };
+  /** What the model sees of the person's messages, and where each read started. */
+  const seen = async (current = ctx.session.auth.current!) => {
+    reads.length = 0;
+    const session = { ...ctx.session, turn: { id: randomUUID(), sequence: 0 }, auth: { current, initiator: current } };
+    assert.equal(await approvalCard(action, message, { ...ctx, session }).request(), "approved");
+    return [states.pop()!.split("\n").flatMap(line => /^(?:Person|Owner): (.*)/.exec(line)?.[1] ?? []), [...reads]];
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    // The first read starts in the middle of streamed text, which then has no known time.
+    const all = talk(30, 40);
+    assert.deepEqual(await seen(goal), [all, [-500, -2000]], "a goal needs everything since its approval");
+    assert.deepEqual(await seen(), [all.slice(-6), [-500]]);
+    const long = talk(8, 200);
+    assert.deepEqual(await seen(), [long.slice(-6), [-500, -2000]]);
+    // In a shared thread only the person's own turns count.
+    talk(40, 40, randomUUID());
+    const last = talk(1, 0);
+    assert.deepEqual(await seen(), [[...long.slice(-5), ...last], [-500, -2000, -8000]]);
+    // It stops once going further back finds nothing earlier: 45 turns here are from after Eve 1.24.
+    old.lines = 2100;
+    const recent = await seen(goal);
+    assert.deepEqual(recent, [[...long.slice(-4), ...last], [-500, -2000, -8000, -32000]]);
+    assert.deepEqual(await seen(), recent);
+  });
+});
+
 for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomous judges the approved scope once in " + origin, async t => {
   const { f, ctx, action, set, calls, connectionId } = await setup(t);
   const remove = "shop.delete_order";
@@ -1268,7 +1347,7 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
       'Input: {"to":"buyer@example.test","text":"Order received"}'].join("\n")]);
     assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
     assert.deepEqual(logs, [{ event: "connector.decision", service: "shop", action: send, asked: 0.65, permanent: 0.5, outward: 0.5, reach: "inside", decidedBy: "model",
-      outcome: "approved", reason: null, ms: logs[0]?.ms, source: check ? "goal" : "chat" }]);
+      outcome: "approved", reason: null, ms: logs[0]?.ms, readMs: logs[0]?.readMs, failed: null, source: check ? "goal" : "chat" }]);
     // Restore only the checkpoint, with a new tool instance and no in-memory decision.
     const resumed = new ContextContainer();
     for (const [key, value] of context.entries()) resumed.set(key, JSON.parse(JSON.stringify(value)));

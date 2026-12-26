@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: 7928737d3575
+source: 50c4bf2407fa
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ Admins desconectam em **Apps de mensagens → Slack → Gerenciar → Conexão**
 ## Limites
 
 - @Nome único pode notificar no canal interno. Em DMs, prévias e Slack Connect fica em texto.
-- DMs usam recursos pessoais e da equipe. Salas internas verificadas usam arquivos, automações, Docs, MCP e habilidades da equipe. A Waka prefere contas da equipe. Confirme o primeiro uso de [cada conta pessoal ou compartilhada](connected-accounts.md) por conversa, até para ler. Todos veem o resultado. Sem **Contas da equipe nos canais do Slack** (em Apps de mensagens ou no chat), só suas contas privadas, sem contas da equipe externas.
+- DMs usam recursos pessoais e da equipe. Salas internas verificadas usam arquivos, automações, Docs, MCP e habilidades da equipe. A Waka prefere contas da equipe. Confirme o primeiro uso de [cada conta pessoal ou compartilhada](connected-accounts.md) por conversa, até para ler. Conectá-la ali já libera a leitura. Todos veem o resultado. Sem **Contas da equipe nos canais do Slack** (em Apps de mensagens ou no chat), só suas contas privadas, sem contas da equipe externas.
 - Slack Connect, salas com convidados ou sem verificação usam arquivos temporários por padrão. Revise texto, arquivos e novos Docs por DM em 24 horas. Publicar abre os novos Docs a quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e Docs novos intactos.
 - Desconecte a equipe anterior antes. Tente de novo ou use o chat web.
 - Só membros plenos da equipe podem responder sem menção em conversas acompanhadas. A Waka ignora bots. A [cobertura de ausências](proactive-updates.md) tem prioridade.

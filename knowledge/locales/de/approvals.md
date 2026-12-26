@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
-source: b3430f9230b1
+source: 79988e672387
 ---
 
 ## Überblick
@@ -64,5 +64,5 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 ## Häufige Irrtümer
 
 - Standardmäßig fragt Waka erst beim Versand von Entwürfen.
-- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und privaten Teams-Chat. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
+- **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und privaten Teams-Chat. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.
 - „Meine Automatisierung wartet auf Freigabe.“ Fragen Sie nach dem Lauf erneut.

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { Locale } from "../../lib/locale";
-import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName, adsSignInDm } from "../lib/ads-approval-copy";
+import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName } from "../lib/ads-approval-copy";
 import { adsCallFingerprint, adsCardFacts, adsOperationDetail, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
 import {
   adsRequest,
@@ -16,10 +16,10 @@ import {
   type AdsConnection,
 } from "../lib/ads-client";
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
+import { aisaAuthKey, aisaSignIn, finishedAisaSignIn, parseAisaSession } from "../lib/aisa-sign-in";
 import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/chat-audience";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
-import { postSignInDm } from "../lib/slack-dm";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import {
   CALL_FAILED,
@@ -49,9 +49,7 @@ const executeInput = z.object({
 // X Ads needs a connected X account on the team's profile, which Waka does not set up.
 const CONNECT_PLATFORMS = ["meta", "instagram", "tiktok", "google", "linkedin", "pinterest", "reddit", "microsoft"] as const;
 const connectInput = z.object({
-  platform: z.enum(CONNECT_PLATFORMS).optional().describe("instagram signs in with Instagram and makes a meta connection."),
-  sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional()
-    .describe("The sessionId of a sign-in this tool started, to check whether the admin finished it."),
+  platform: z.enum(CONNECT_PLATFORMS).describe("instagram signs in with Instagram and makes a meta connection."),
   adAccountIds: z.array(z.string().trim().regex(/^[A-Za-z0-9_-]{1,64}$/)).min(1).max(50).optional()
     .describe("Limit the connection to these platform ad account IDs."),
   force: z.boolean().optional().describe("Start a new sign-in even when the platform is already connected."),
@@ -362,45 +360,30 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     ...(!options?.scheduled ? {
       ads_connect: defineTool({
         description: "Connect an ad platform account (Meta, Google, TikTok, LinkedIn, Pinterest, Reddit or Microsoft) for the team. " +
-          "Team admins only. In a direct chat it returns a private sign-in link for the admin. In an internal Slack channel it sends the link to the admin's own Slack DM instead. " +
-          "After they say they finished, call again with the sessionId to confirm the connection. Pass language (the language the person is writing in).",
+          "Team admins only. Shows the admin a private connect button in this chat and waits until they finished. Pass language (the language the person is writing in).",
         inputSchema: connectInput,
         toModelOutput: output,
         async execute(input, ctx) {
           const auth = ctx.session.auth;
           const scope = await requireMember(auth);
-          if (auth.current?.principalType !== "user" || !scope.userId) throw new Error("Connecting an ad account needs a team admin's own chat.");
+          const { userId, memberId } = scope;
+          if (auth.current?.principalType !== "user" || !userId || !memberId) throw new Error("Connecting an ad account needs a team admin's own chat.");
           if (!await isTeamAdmin(scope)) {
             return { ok: false, status: "admin_required", error: "Only a team admin can connect the team's ad accounts. Ask a team admin to do it." };
           }
-          // Only the admin who asked gets the link, in their own DM, never the room.
-          const direct = (await chatAudience(auth)).audience === "direct";
-          const slack = direct ? null : await liveInternalSlackChat(auth).catch(() => null);
-          if (!direct && !slack) {
+          // An internal Slack room shows only the button. Its link opens for the admin who asked.
+          if ((await chatAudience(auth)).audience !== "direct" && !await liveInternalSlackChat(auth).catch(() => null)) {
             return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the ad account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
+          const target = {
+            product: "ads" as const, platform: input.platform, orgId: owner.orgId, userId, memberId,
+            locale: await approvalLocale(input.language, auth), callId: ctx.callId, session: ctx.session,
+          };
+          const connected = async (id: string) => ({ ok: true, status: "connected", connection: connectionView(await teamConnection(owner, id, ctx.abortSignal)) });
+          const finished = await finishedAisaSignIn(ctx.getToken.bind(ctx), target);
+          if (finished) return connected(finished);
           try {
-            if (input.sessionId) {
-              const { body } = await adsRequest(config, { method: "GET", path: `/apis/v1/ads/connect/sessions/${input.sessionId}`, orgId: owner.orgId, signal: ctx.abortSignal });
-              const state = typeof record(body)?.state === "string" ? String(record(body)!.state) : "unknown";
-              const made = record(body)?.connectionId;
-              if (state === "completed" && typeof made === "string") {
-                const connection = await ownedConnection(config, owner.orgId, owner.profileId, made, ctx.abortSignal);
-                if (!connection) return { ok: false, status: "not_found", error: "This sign-in did not connect an account for this team." };
-                return { ok: true, status: "connected", connection: connectionView(connection) };
-              }
-              if (["failed", "expired", "cancelled", "canceled", "error"].includes(state)) {
-                const problem = record(record(body)?.error);
-                return {
-                  ok: false, status: state,
-                  error: typeof problem?.message === "string" ? problem.message.slice(0, 300) : "The sign-in did not finish.",
-                  ...(typeof problem?.isUserFixable === "boolean" && { userFixable: problem.isUserFixable }),
-                };
-              }
-              return { ok: true, status: "pending", sessionId: input.sessionId, hint: "The admin has not finished signing in yet. Check again after they say they are done." };
-            }
-            if (!input.platform) throw new Error("Pass platform, or sessionId to check a sign-in already started.");
             const query = new URLSearchParams({ profileId: owner.profileId });
             if (input.adAccountIds) query.set("adAccountIds", input.adAccountIds.join(","));
             if (input.force) query.set("force", "true");
@@ -411,25 +394,10 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
               if (connection?.profileId !== owner.profileId) throw new Error(`AIsa Ads returned an unexpected connection. ${CALL_FAILED}`);
               return { ok: true, status: "already_connected", connection: connectionView(connection) };
             }
-            if (typeof result?.authUrl !== "string" || !result.authUrl.startsWith("https://") || typeof result.connectSessionId !== "string") {
-              throw new Error(`AIsa Ads did not return a sign-in link. ${CALL_FAILED}`);
-            }
-            const started = { platform: input.platform, platformName: adsPlatformName(input.platform), sessionId: result.connectSessionId,
-              ...(typeof result.expiresAt === "string" && { expiresAt: result.expiresAt }) };
-            if (slack) {
-              const sent = await postSignInDm(slack, adsSignInDm(input.platform, result.authUrl, await approvalLocale(input.language, auth)), ctx.abortSignal);
-              if (!sent) {
-                return { ok: false, status: "dm_failed", error: "The private message with the sign-in link could not be confirmed. Ask the admin to check their DM with Waka, or to message Waka directly to connect the ad account." };
-              }
-              return {
-                ok: true, status: "link_sent_privately", ...started, ...sent,
-                hint: "The sign-in link is in the admin's own Slack DM with Waka. Say so here and give them openUrl to open that DM. When they say they finished, call ads_connect with sessionId to confirm.",
-              };
-            }
-            return {
-              ok: true, status: "sign_in_required", ...started, signInUrl: result.authUrl,
-              hint: "Send this link only to the admin in this direct chat. When they say they finished, call ads_connect with sessionId to confirm.",
-            };
+            const started = parseAisaSession(result, owner.profileId);
+            if (!started) throw new Error(`AIsa Ads did not return a sign-in link. ${CALL_FAILED}`);
+            const { token } = await ctx.getToken(aisaSignIn(target, started, env), { authKey: aisaAuthKey(target), displayName: adsPlatformName(input.platform) });
+            return connected(token);
           } catch (error) {
             readFailure(error);
           }

@@ -109,6 +109,7 @@ async function createFromChat(t, admin, team, page, other) {
     const conversation = JSON.stringify(prompt);
     const config = { name: "Warehouse", baseUrl: "https://example.com/warehouse", allowedMethods: ["GET", "PUT"], authType: "basic" };
     const update = conversation.includes("#e2e review rest");
+    const resumed = conversation.includes("the setup of Warehouse is finished");
     const id = update ? "review-method" : "new-api-draft";
     const call = (update || conversation.includes("#e2e add rest")) && !conversation.includes(id);
     res.setHeader("content-type", "text/event-stream");
@@ -120,7 +121,7 @@ async function createFromChat(t, admin, team, page, other) {
     } else {
       const link = conversation.match(/https?:\/\/[^"\\\s]+\/connect-api\/[\w-]+/)?.[0];
       send({ type: "text-start", id: "answer" });
-      send({ type: "text-delta", id: "answer", delta: update ? "Update stopped." : link ? "[Connect Warehouse](" + link + ")" : "Ready to help." });
+      send({ type: "text-delta", id: "answer", delta: update ? "Update stopped." : resumed ? "Warehouse is connected. Going on with your stock check." : link ? "[Connect Warehouse](" + link + ")" : "Ready to help." });
       send({ type: "text-end", id: "answer" });
     }
     send({ type: "finish", finishReason: { unified: call ? "tool-calls" : "stop" },
@@ -158,6 +159,13 @@ async function createFromChat(t, admin, team, page, other) {
     await page.getByLabel("Password").fill(randomUUID());
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Connected: Credentials saved for Warehouse").waitFor();
+    await page.getByText("I'm going on with your request in the chat.").waitFor();
+    await t.screenshot(page, "goes-on", { caption: "The page says that the chat goes on by itself." });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await t.screenshot(page, "goes-on-mobile", { caption: "The same page on a phone." });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await chat.getByText("Warehouse is connected. Going on with your stock check.").waitFor({ timeout: 40000 });
+    await t.screenshot(chat, "chat-goes-on", { caption: "Nobody wrote anything: the chat went on once the credentials were saved." });
     await page.reload();
     await page.getByText(/expired or has already been used/).waitFor();
     await t.screenshot(page, "consumed", { caption: "A second visit cannot replace the saved credentials." });

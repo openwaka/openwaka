@@ -337,6 +337,24 @@ test("credits that run out again end the continuation with the old notice", asyn
   assert.equal((await phone.row())?.state, "waiting", "the others keep waiting");
 });
 
+test("a message that joined a continuation does not promise to continue without the older request", async (t) => {
+  const f = await fixture(t);
+  for (const auth of [f.auth.web(), f.auth.phone(), f.auth.slack()]) {
+    const chat = f.chat(auth);
+    await f.stop(chat);
+    await f.fund(FUNDED);
+    await f.sweep();
+    await chat.line();
+    const work = await chat.work();
+    await chat.join(work, "Also add a chart");
+    await chat.runDry(work);
+    assert.notEqual((await chat.row())?.state, "waiting", auth.authenticator);
+    await chat.settle(work, "cancelled");
+    assert.equal(await chat.row(), null, auth.authenticator);
+    assert.match((await chat.notice(work))!, /After a top-up, ask me to continue\./, auth.authenticator);
+  }
+});
+
 test("each saved request is counted once, as started or dropped, without its text", async (t) => {
   const f = await fixture(t);
   const events = captureProductEvents(t);

@@ -141,14 +141,16 @@ const ONE_TIME = /^(?:batch.+|budget(?:Interaction|Session|Micros)|always(?:Appr
 
 /**
  * Whether Waka can safely pick the turn up later: a member's own message to Waka that stopped with every step's result known.
- * A step that was cancelled looks the same whether it had started or not. A continuation is never continued again.
+ * A step that was cancelled looks the same whether it had started or not. A continuation is never continued again, not even
+ * when a message joined it: that message then carries the turn's identity, but the older request would be lost.
  */
 function continuable({ session, view }: Pick<HookContext, "session" | "view">, turnId: string) {
   const person = personOf({ session });
   const attrs = person?.auth.attributes;
   if (!person || !attrs || isFollowUp(attrs) || [CONTINUED_RUN, "continuesRun", CONTINUED_REQUEST].some((name) => attrs[name] !== undefined)) return null;
   if (calls(view, { turnId }).some(({ state }) => state === "running" || state === "blocked" || state === "cancelled") ||
-      tasks(view, { status: "working" }).length || browserStopped(view, turnId)) return null;
+      tasks(view, { status: "working" }).length || browserStopped(view, turnId) ||
+      deliveries(view, { turnId }).some(({ source }) => source && "channel" in source && source.hook)) return null;
   const requests = requestsOf(view, turnId, person.userId);
   return requests.length ? { ...person, requests } : null;
 }

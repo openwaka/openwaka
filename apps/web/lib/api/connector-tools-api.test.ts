@@ -29,12 +29,11 @@ test("tool policies are visible in scope and writable by the owner or team admin
   let user: string | null = null;
   setSessionResolverForTests(async () => user);
   const read = "store.list", write = "store.delete";
-  const actions = [{ actionId: read, service, operationType: "read" }, { actionId: write, service, operationType: "destructive" }];
+  const actions: { id: string; service: string; operationType?: string }[] = [{ id: read, service, operationType: "read" }, { id: write, service, operationType: "destructive" }];
   t.mock.property(process, "env", { ...process.env, OOMOL_PERSONAL_API_KEY: "fixture" });
-  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
-    const rpc = JSON.parse(String(options.body));
-    assert.equal(rpc.params.name, "connector_list_actions");
-    return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: { actions } } });
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.match(url, /\/v1\/actions\?service=store$/);
+    return Response.json({ data: actions });
   });
   const events = captureProductEvents(t);
   const request = (id: string, body?: unknown) => {
@@ -79,4 +78,9 @@ test("tool policies are visible in scope and writable by the owner or team admin
   assert.deepEqual(await (await request(team.id, { resetAll: true })).json(), { ok: true, overrides: {} });
   assert.equal((await events.next()).properties.entry_point, "tools");
   assert.equal((await listConnectionToolPolicies(personal.id)).size, 1);
+  // A tool whose type is unknown must not show up as Auto.
+  delete actions[1].operationType;
+  const untyped = await request(team.id);
+  assert.notEqual(untyped.status, 200);
+  assert.equal((await untyped.json()).tools, undefined);
 });

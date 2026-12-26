@@ -82,9 +82,9 @@ const TEAM = {
  * writes dates the German way, because the app's sentences must not mix the two. The platforms' test hosts follow the
  * machine's language and clock otherwise.
  */
-async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }, platform?: "macos") {
+async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }) {
   const app = await open("./App.tsx", {
-    platform, storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
+    storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
     // The first route that matches answers, so a test's own come before the team's.
     network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
   });
@@ -93,8 +93,8 @@ async function openHome(network: object, storage: Record<string, string> = { "we
 }
 
 /** Opens the member's own conversation. A wide window shows it beside the home page. */
-async function openChat(network: object, platform?: "macos") {
-  const app = await openHome(network, undefined, platform);
+async function openChat(network: object) {
+  const app = await openHome(network);
   if (!app.count("id:composer")) await app.press("id:ask");
   await app.waitFor("id:composer");
   return app;
@@ -138,18 +138,11 @@ function stored(url: string) {
   return { url: `/api/orgs/org/uploads/${"b".repeat(24)}/${name}`, filename: name, mediaType: "application/octet-stream", size: 3 } satisfies ChatUpload;
 }
 
-/** A phone asks in a menu of its system where a file is. A headless run does not have that menu, so it is a computer here. */
-const openToAttach = (network: object) => openChat(network, "macos").catch(() => openChat(network));
-
-/**
- * Adds the files of `onPick` to the message. An iPhone ignores a tap on a menu that is still coming up, and nsh taps only once. On a slow
- * machine the first menu takes over a second.
- */
+/** Adds the files of `onPick` to the message. A phone first asks whether they are photos. */
 async function attach(app: App) {
   if (!app.count("id:attach")) return app.press("role:button[Add photos or files]");
   await app.press("id:attach");
-  await app.wait(3000);
-  await app.chooseMenuItem("Files");
+  await app.press("role:menuitem[Files]");
 }
 
 /**
@@ -184,7 +177,7 @@ test("does not send again when the connection drops", async () => {
 });
 
 test("gives the words and the files back when the server did not take them", async () => {
-  const app = await openToAttach({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
+  const app = await openChat({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
   app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
   await attach(app);
   await app.waitFor("text:CSV");
@@ -198,7 +191,7 @@ test("gives the words and the files back when the server did not take them", asy
 test("sends files once the server has all of them, with words or alone", async () => {
   const server = hello();
   let full = true;
-  const app = await openToAttach({
+  const app = await openChat({
     ...server.network,
     [`POST ${ORG}/uploads*`]: ({ url }: Request) => full && url.includes("order.csv") ? { status: 507 } : { body: stored(url) },
   });

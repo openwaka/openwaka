@@ -349,6 +349,9 @@ describe("packages/db deletion primitives", () => {
       ]).returning();
       // Each person shares an account with the other.
       const [memberAccount, , adminAccount] = connections;
+      await db.insert(tables.serviceToolPolicy).values({
+        organizationId: orgId, source: "ads", targetId: "example", actionId: "report", mode: "ask", updatedByUserId: memberUser,
+      });
       await db.insert(tables.connectionMemberAccess).values([
         { connectionId: memberAccount!.id, organizationId: orgId, memberId: adminMemberId, grantedByUserId: memberUser },
         { connectionId: adminAccount!.id, organizationId: orgId, memberId: regularMemberId, grantedByUserId: adminUser },
@@ -442,6 +445,9 @@ describe("packages/db deletion primitives", () => {
       const teamConn = await db.query.connection.findFirst({ where: { connectedAccountId: "ca_team_shared" } });
       assert.ok(teamConn);
       assert.equal(teamConn.connectedByUserId, null);
+      const policy = await db.query.serviceToolPolicy.findFirst({ where: { organizationId: orgId } });
+      assert.equal(policy?.updatedByUserId, null);
+      assert.equal(policy?.mode, "ask");
       const retained = await db.query.connectionToolPolicy.findMany({ where: { connectionId: { in: connections.map(row => row.id) } } });
       assert.deepEqual(retained.map(row => [row.connectionId, row.updatedByUserId]), [[teamConn.id, null]]);
 

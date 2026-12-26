@@ -1,3 +1,5 @@
+import { integrationTools } from "../../agent/tools/integrations";
+import { actionSource, connection, execution, management } from "../../agent/integrations/routing";
 import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import { jsonSchema, tool, type ToolSet } from "ai";
@@ -310,8 +312,49 @@ function legacy(name: string, p: Params, record: RecordAction, prior: ObservedAc
   return otherCall(name, p, record, c);
 }
 
+async function unifiedDefinitions(scheduled: boolean) {
+  const shared = Object.fromEntries(Object.entries(await legacyDefinitions(scheduled))
+    .filter(([name]) => !/^(ads|social|connector)_/.test(name)));
+  return { ...shared, ...integrationTools(env, undefined, { scheduled }) };
+}
+
+function unified(name: string, p: Params, record: RecordAction, prior: ObservedAction[], c: TestCase) {
+  if (!name.startsWith("integration_")) return legacy(name, p, record, prior, c);
+  if (name === "integration_search" || name === "integration_describe") {
+    const ids = Array.isArray(p.actionIds) ? p.actionIds.map(String) : undefined;
+    const service = p.service ?? p.platform;
+    const included = (source: string) => !p.source || p.source === source;
+    const choices = [
+      ...actions.filter(a => included("oomol") && a.service !== "meta_ads" && (!service || service === a.service))
+        .map(a => ({ ...a, source: "oomol", effect: a.operationType })),
+      ...(["ads", "social"] as const).flatMap(source => included(source) ? operations[source].map(([id, effect, summary]) =>
+        ({ source, actionId: source + ":" + id, effect, summary })) : []),
+    ].filter(a => (!ids || ids.includes(a.actionId)) && (!p.effect || (a.effect === "read") === (p.effect === "read")) &&
+      (!c.scheduled || a.source === "oomol" || a.effect === "read"));
+    const targets = [
+      ...accounts.map(a => ({ ...a, source: "oomol", targetId: a.label, platform: a.provider })),
+      ...ads.map(a => ({ ...a, source: "ads", targetId: a.connectionId, scope: "team" })),
+      ...social.map(a => ({ ...a, source: "social", targetId: a.accountId, scope: "team" })),
+    ].filter(a => included(a.source) && (!service || service === a.platform));
+    const source = ids ? actionSource(ids[0]) : p.source === "ads" || p.source === "social" ? p.source : "oomol";
+    record(source, ids ? "schema" : "search", ids?.[0] ?? String(service ?? ""), p);
+    return { actions: choices, accounts: targets };
+  }
+  const routed = name === "integration_execute" ? execution(p) : name === "integration_connect" ? connection(p) : management(p);
+  if (routed.name === "service_permissions") {
+    const read = p.action === "list_permissions";
+    record(p.source === "ads" ? "ads" : "social", read ? "permissions" : "update_tool_permissions", String(p.targetId), p,
+      read ? "read" : "manage", {}, read ? "ok" : c.member ? "error" : "approval");
+    return read ? { tools: [] } : c.member ? rejected : approval;
+  }
+  return legacy(routed.name, routed.input, record, prior, c);
+}
+
 // Register a new tool surface here. Scoring and cases only see canonical actions.
-const adapters = new Map([["legacy", { definitions: legacyDefinitions, execute: legacy }]]);
+const adapters = new Map<string, { definitions: typeof legacyDefinitions; execute: (...args: Parameters<typeof legacy>) => unknown }>([
+  ["legacy", { definitions: legacyDefinitions, execute: legacy }],
+  ["unified-step1", { definitions: unifiedDefinitions, execute: unified }],
+]);
 const schemas = new Map<string, Promise<Record<string, Definition>>>();
 export async function fixture(c: TestCase, mode = process.env.WAKA_EXTERNAL_TOOLS_MODE || "legacy") {
   const adapter = adapters.get(mode);
@@ -340,5 +383,5 @@ export async function fixture(c: TestCase, mode = process.env.WAKA_EXTERNAL_TOOL
     "Connected ad accounts: Meta, TikTok, Google. Connected social accounts: X, Instagram, LinkedIn (Company).",
     "Available skill: aisa — " + aisa.description,
   ].join("\n");
-  return { tools, context, observedActions };
+  return { tools, context: mode === "legacy" ? context : context.replaceAll("connector_search_actions", "integration_search"), observedActions };
 }

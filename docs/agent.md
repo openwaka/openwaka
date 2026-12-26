@@ -95,6 +95,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `aisa_quote` | Quotes exact calls, free. Running a call requires a successful quote for its exact inputs in this turn, including long inputs. A failed re-quote invalidates the prior price for each call in that batch. | Same. |
 | `aisa_run` | Runs up to 20 quoted calls. Without an approved budget, a turn may spend up to [`WAKA_AISA_TURN_USD_LIMIT`](deploy/env.md#model-and-agent) (default $0.30) automatically; no single-call limit applies. An approved conversation budget replaces this limit. A model usage approval never covers a lookup. | Same. |
 | `aisa_set_budget` | Requests approval for an explicit conversation budget up to US$100. Setting a new cap preserves prior spend. | Interactive chats with `AISA_API_KEY` set. |
+| [`integration_search`, `integration_describe`, `integration_execute`, `integration_connect`, `integration_manage`](integrations.md#unified-integrations) | Replace the following connector, Social and Ads tools for enabled teams. | Same account and room restrictions as each source. No connection or management actions in scheduled runs. |
 | `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use, with the owner of those a teammate shares. | When the OOMOL connector is configured. |
 | `connector_list_actions` | Lists a service's actions. | Same. |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write`, `destructive`). | Same. |
@@ -206,6 +207,8 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `report_problem` | — | — | Yes | Yes |
 | `aisa_search`, `aisa_get_schema`, `aisa_quote`, `aisa_run` | Yes | Yes | Within run budget | Within run budget |
 | `aisa_set_budget` | With approval | Member approval | — | — |
+| `integration_search`, `integration_describe`, `integration_execute` | Eligible accounts | External-enabled apps only | Permitted actions | Team accounts only |
+| `integration_connect`, `integration_manage` | Interactive chats, subject to source rules | No | No | No |
 | `connector_search_actions`, `connector_list_actions`, `connector_get_action`, `connector_execute_action` | Eligible accounts | External-enabled team accounts | Permitted actions | Team accounts only |
 | `connector_execute_batch` | With approval | With approval | — | — |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Visible accounts, changes require manager approval | — | — | — |

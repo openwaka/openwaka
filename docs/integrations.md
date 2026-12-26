@@ -10,6 +10,20 @@ OpenWaka reaches outside services in three ways, all managed on the console's **
 
 The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which team admins connect from chat rather than on the Integrations page.
 
+## Unified integrations
+
+The server flag `unified-integrations` is [off by default](deploy/env.md). When enabled for a team, the [unified tools](../apps/web/agent/tools/integrations.ts) replace the connector, Social and Ads names below. Custom MCP, REST and AIsa data tools keep their own interfaces. Turning the flag off restores the original registrations and defaults. Saved Social and Ads overrides remain stored but do not apply while off.
+
+- `integration_search` lists visible accounts and finds actions. `integration_describe` returns inputs, rules and permissions for up to 20 action IDs. Apps retain their service IDs. Social and Ads use `social:<operationId>` and `ads:<operationId>`.
+- `integration_execute` sends the original inputs through the existing action or batch approval and execution handlers. Scheduled tasks keep the underlying app action IDs and consents. Social and Ads writes stay unavailable to them.
+- `integration_connect` prefers the dedicated [social and advertising providers](../apps/web/agent/integrations/routing.ts) for new sign-ins. TikTok Shop and Reddit posts use the app catalog. Existing accounts keep their provider. The app catalog's AIsa entry is hidden.
+- `integration_manage` delegates app account changes and permissions to the original handlers. Social and ad accounts retain provider names and team access. Members can inspect their tool settings. An admin can change them after reviewing the exact account and changes. The same [service](../apps/web/lib/api/service-tools.ts) validates console edits.
+- For Social and Ads, the approval rules below are defaults. Off on any affected account blocks execution. Ask requires a card even for reads. Explicit Auto on every affected account allows a change only after an affirmative check that the member requested it or a card approval. Admin-only changes still require a card in a direct chat. Execution checks permissions again. A profile-wide read respects all overrides for that operation.
+
+[GET /api/orgs/{orgId}/integrations](../apps/web/app/api/orgs/[orgId]/integrations/route.ts) lists accounts and any unavailable sources. [GET and PATCH /api/orgs/{orgId}/integrations/{source}/{targetId}/tools](../apps/web/app/api/orgs/[orgId]/integrations/[source]/[targetId]/tools/route.ts) use the connector tools format below with unprefixed operation IDs. Only a team admin can write. These routes return 404 when the flag is off.
+
+The [policy store](../packages/db/src/service-tool-policy.ts) keeps overrides for upstream accounts by team, source, account and operation. Team deletion removes them. A separate server and tool key follows MCP server deletion. MCP execution does not consult these overrides.
+
 ## Connectors
 
 A connector is an authorized account at a service such as a shop platform, an ad network or a SaaS app. The service catalog, the sign-in flows and the action execution all run on OOMOL's hosted [OpenConnector](https://github.com/oomol-lab/open-connector) service (`https://connector.oomol.com`). OpenWaka keeps the list of accounts per team, decides who may use each one, and calls OOMOL when the agent runs an action.

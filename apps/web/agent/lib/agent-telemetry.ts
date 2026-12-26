@@ -13,6 +13,7 @@ const publicNames = new Set([
   "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas", "search_slack",
   "create_slack_list", "read_slack_list", "edit_slack_list",
   "publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "aisa_search", "aisa_get_schema", "aisa_quote", "aisa_run", "aisa_set_budget",
+  "integration_search", "integration_describe", "integration_execute", "integration_connect", "integration_manage",
   "connector_search_actions", "connector_list_actions", "connector_get_action", "connector_execute_action", "connector_execute_batch", "connector_manage_account",
   "eve__tool", "eve__search", "eve__skill", "eve:load-skill", "eve__task_wait", "eve__task_cancel",
   "aisa", "skill-creator", "amazon-category-report", "docx", "pdf", "pptx", "xlsx",

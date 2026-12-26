@@ -1,3 +1,6 @@
+import type { DynamicContext } from "eve/tools";
+import { preferredPlatform } from "../integrations/routing";
+import { scheduledTurn, unifiedTurn } from "../integrations/flag";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
 import { chatAudience, connectorRoom, interactiveSlackRoom, sharedTeamsChat, teamAudience, teamRefusal, verifiedInteractiveChat } from "../lib/chat-audience";
@@ -270,7 +273,7 @@ async function eventSourceAccount(auth: MemberAuth, provider: string) {
   throw new Error("The event source account is unavailable.");
 }
 
-async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
+export async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
   const room = await connectorRoom(auth);
   const { audience, teamAllowed, personalAccountsOnly } = room;
   if (!teamAllowed) throw new Error(teamRefusal(room));
@@ -340,11 +343,26 @@ export function taskActionReview(session: OutputSession, env: NodeJS.ProcessEnv 
   return connectorKit(env, session)?.taskActions ?? null;
 }
 
+export async function visibleConnectorAccounts(auth: MemberAuth, provider?: string, scope?: "personal" | "team") {
+  const audience = await connectorAudience(auth, scope);
+  const { orgId, userId } = await requireMember(auth);
+  if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
+  const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
+  if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
+  // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
+  // owner may share the goal meanwhile, so one that began alone looks again.
+  const { goalId, webAudience, goalReportsPrivately, webThreadId } = auth.current!.attributes;
+  const othersRead = auth.current!.authenticator === "waka-web"
+    ? !!webAudience || !goalReportsPrivately || !!await webGoalRoom(await requireMember(auth), String(webThreadId))
+    : audience !== "direct";
+  return visible.filter(account => goalMayUse(goalId, account, othersRead));
+}
+
 export function connectorTools(...args: Parameters<typeof connectorKit>) {
   return connectorKit(...args)?.tools ?? null;
 }
 
-function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
+function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean; unified?: boolean }) {
   const config = oomolTeamConfigFromEnv(env);
   if (!config) return null;
   const projectOutput = externalOutput({ session, folder: "connectors" });
@@ -380,6 +398,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (typeof action?.service !== "string" || !service.safeParse(action.service).success) {
       throw new Error(`Connector action is unavailable. ${CALL_FAILED}`);
     }
+    if (options?.unified && action.service === "aisa") throw new Error("Use aisa_search for AIsa data.");
     return { action, provider: action.service };
   }
 
@@ -391,20 +410,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     });
   }
 
-  async function accounts(auth: MemberAuth, provider?: string, scope?: "personal" | "team") {
-    const audience = await connectorAudience(auth, scope);
-    const { orgId, userId } = await requireMember(auth);
-    if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
-    const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
-    if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
-    // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
-    // owner may share the goal meanwhile, so one that began alone looks again.
-    const { goalId, webAudience, goalReportsPrivately, webThreadId } = auth.current!.attributes;
-    const othersRead = auth.current!.authenticator === "waka-web"
-      ? !!webAudience || !goalReportsPrivately || !!await webGoalRoom(await requireMember(auth), String(webThreadId))
-      : audience !== "direct";
-    return visible.filter(account => goalMayUse(goalId, account, othersRead));
-  }
+  const accounts = visibleConnectorAccounts;
 
   /** The owner's own accounts that a check of a web goal cannot use before they approve them. The model must not call these unconnected. */
   async function unapprovedAccounts(auth: MemberAuth, usable: ConnectionAccount[], provider?: string) {
@@ -1293,6 +1299,9 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         let added = false;
         let signedIn = false;
         if (!account) {
+          if (options?.unified && preferredPlatform(provider).source !== "oomol") {
+            throw new Error("Use integration_connect for a new social or advertising account.");
+          }
           // No account yet: connect one in this chat, personal unless the user asked for the team's or picks it on the page.
           const defaults = await connectDefaults(ctx.session.auth, audience, input.scope);
           account = await connectFromChat(ctx, { service: provider, ...defaults }, input.language);
@@ -1791,7 +1800,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   return { tools, taskActions: { review: reviewTaskActions, kept: keptTaskActions } };
 }
 
-export default defineDynamic(async (ctx) => {
+export async function connectorsForTurn(ctx: DynamicContext, unified = false) {
   const scope = memberScope(ctx.session.auth);
   if (!scope) return null;
   const room = await connectorRoom(ctx.session.auth, ctx);
@@ -1805,8 +1814,8 @@ export default defineDynamic(async (ctx) => {
     });
     if (!hasExternal && !channelEvent(ctx.session.auth)) return null;
   }
-  const scheduled = Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId);
-  const tools = connectorTools(process.env, ctx.session, { scheduled });
+  const scheduled = scheduledTurn(ctx);
+  const tools = connectorTools(process.env, ctx.session, { scheduled, unified });
   const teamsRoom = !external && sharedTeamsChat(ctx.session.auth);
   if (!tools || (!external && !teamsRoom && !ctx.session.auth.current?.attributes.webAudience)) return tools;
   return {
@@ -1817,4 +1826,6 @@ export default defineDynamic(async (ctx) => {
     connector_execute_batch: tools.connector_execute_batch,
     ...(teamsRoom && !scheduled && { connector_connect: tools.connector_connect }),
   };
-});
+}
+
+export default defineDynamic(async ctx => await unifiedTurn(ctx) ? null : connectorsForTurn(ctx));

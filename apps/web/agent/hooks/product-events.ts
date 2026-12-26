@@ -1,3 +1,4 @@
+import { underlyingName } from "../integrations/routing";
 import { call, calls, deliveries, delivery, interaction, reply, turn } from "eve/events";
 import { defineHook } from "eve/hooks";
 
@@ -109,7 +110,7 @@ export default defineHook({
       captureProductEvent("waka_policy_blocked", agentActor(caller, ctx.session.id + ":" + data.callId, ctx.now), {
         ...agentDimensions(caller),
         ...(refusedApproval(data.outcome, data.output, data.error)
-          ? { rule_class: "needs_approval", connector_action: call(ctx.view, data.callId)?.name === "connector_execute_action" } : { rule_class: "tool_policy" }),
+          ? { rule_class: "needs_approval", connector_action: underlyingName(call(ctx.view, data.callId)) === "connector_execute_action" } : { rule_class: "tool_policy" }),
       });
     },
     "delivery.settled"({ data }, ctx) {

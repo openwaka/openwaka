@@ -1,0 +1,133 @@
+import { db, readConnectionToolPolicy, toolPolicyStore } from "@waka/db";
+import type { ToolContext } from "eve/tools";
+import type { z } from "zod";
+import { defaultConnectorToolPolicy } from "../lib/connector-approval";
+import { requireMember } from "../lib/tool-support";
+import { connectorAudience, visibleConnectorAccounts } from "../tools/connectors";
+import type { Dispatch } from "./dispatch";
+import { actionSource, preferredPlatform, type describeInput, type searchInput } from "./routing";
+
+type Service = "social" | "ads";
+type Row = Record<string, unknown>;
+const rows = (value: unknown) => value as Row[];
+
+async function appAccounts(ctx: ToolContext, service?: string) {
+  const auth = ctx.session.auth;
+  const audience = await connectorAudience(auth);
+  const accounts = (await visibleConnectorAccounts(auth, service)).filter(a => a.provider !== "aisa" &&
+    (audience !== "external-team" || a.status === "active"));
+  const ids = accounts.flatMap(a => a.connectedByUserId ? [a.connectedByUserId] : []);
+  const names = new Map(audience === "direct" && ids.length ? (await db.query.user.findMany({
+    where: { id: { in: ids } }, columns: { id: true, name: true },
+  })).map(u => [u.id, u.name]) : []);
+  return accounts.map(a => {
+    const visible = a.scope === "team" || audience === "direct";
+    return { source: "oomol", service: a.provider, targetId: visible ? a.id : null,
+      label: visible ? a.label : null, scope: a.scope, status: a.status, sharedBy: a.sharedBy,
+      connectedBy: names.get(a.connectedByUserId ?? "") ?? null };
+  });
+}
+
+async function teamAccounts(d: Dispatch, ctx: ToolContext, source: Service, platform?: string) {
+  const ads = source === "ads";
+  const result = await d.run(ads ? "ads_list_connections" : "social_list_accounts", { platform }, ctx);
+  return rows(ads ? result.connections : result.accounts).map(a => ({
+    source, platform: a.platform, targetId: String(ads ? a.connectionId : a.accountId),
+    label: a.name, status: a.status, scope: "team", connectedBy: null,
+  }));
+}
+
+export function discovery(d: Dispatch, scheduled: boolean) {
+  async function search(input: z.infer<typeof searchInput>, ctx: ToolContext) {
+    const { query, source, effect, limit = 10 } = input;
+    const service = (input.service ?? input.platform)?.toLowerCase().replace(/[ -]+/g, "_");
+    const preferred = service && preferredPlatform(service, source);
+    const readOnly = scheduled || effect === "read";
+    const providers = ["social", "ads", "oomol"] as const;
+    const settled = await Promise.allSettled(providers.map(async provider => {
+      if (source && provider !== source) return;
+      if (provider === "oomol") {
+        if (!d.has("connector_search_actions") || service === "aisa") return;
+        const overlap = preferred && preferred.source !== "oomol";
+        const accounts = (await appAccounts(ctx, overlap ? undefined : service)).filter(a => {
+          if (!overlap) return true;
+          const route = preferredPlatform(a.service);
+          return route.source === preferred.source && route.platform === preferred.platform;
+        });
+        if (overlap && !accounts.length) return;
+        const services = overlap ? [...new Set(accounts.map(a => a.service))] : [service];
+        const catalogs = await Promise.all(services.map(service => query
+          ? d.run("connector_search_actions", { q: query, service, limit }, ctx)
+          : service ? d.run("connector_list_actions", { service }, ctx) : { actions: [] }));
+        const actions = catalogs.flatMap(result => rows(result.actions)).filter(a => {
+          const slug = String(a.service);
+          return slug !== "aisa" && (preferredPlatform(slug).source === "oomol" || accounts.some(t => t.service === slug)) &&
+            (!effect || (a.operationType === "read") === (effect === "read"));
+        }).slice(0, limit).map(a => ({ ...a, source: provider, actionId: a.actionId ?? a.id }));
+        return { accounts, actions };
+      }
+      if (!d.has(provider + "_search_operations")) return;
+      const route = service && preferredPlatform(service, provider);
+      if (route && route.source !== provider) return;
+      const platform = route ? route.platform : undefined;
+      const accounts = await teamAccounts(d, ctx, provider, platform);
+      const result = query ? await d.run(provider + "_search_operations", {
+        q: query, platform, limit, effect: readOnly ? "read" : provider === "social" ? effect : undefined,
+      }, ctx) : { operations: [] };
+      const actions = rows(result.operations).filter(a => !effect || (a.effect === "read") === (effect === "read"))
+        .map(a => ({ ...a, source: provider, actionId: provider + ":" + a.operationId }));
+      return { accounts, actions };
+    }));
+    const results = settled.flatMap(r => r.status === "fulfilled" && r.value ? [r.value] : []);
+    const failure = settled.find(r => r.status === "rejected");
+    if (failure && (!results.length || ctx.abortSignal.aborted)) throw failure.reason;
+    return {
+      accounts: results.flatMap<Row>(r => r.accounts), actions: results.flatMap<Row>(r => r.actions),
+      unavailable: providers.filter((_, i) => settled[i].status === "rejected"),
+    };
+  }
+
+  async function describe(input: z.infer<typeof describeInput>, ctx: ToolContext) {
+    const { orgId } = await requireMember(ctx.session.auth);
+    async function policies(source: Service) {
+      const accounts = await teamAccounts(d, ctx, source);
+      return Promise.all(accounts.filter(a => !input.targetId || input.targetId === a.targetId).map(async ({ targetId }) => ({
+        targetId, overrides: await toolPolicyStore({ organizationId: orgId, source, targetId }).list(),
+      })));
+    }
+    const available = new Map<Service, ReturnType<typeof policies>>();
+    const actions = await Promise.all(input.actionIds.map(async actionId => {
+      const source = actionSource(actionId);
+      if (source === "oomol") {
+        const { action } = await d.run("connector_get_action", { actionId }, ctx) as { action: Row };
+        const service = String(action.service);
+        if (service === "aisa") throw new Error("Use aisa_search.");
+        const accounts = await visibleConnectorAccounts(ctx.session.auth, service, input.scope);
+        const fallback = defaultConnectorToolPolicy(action, actionId);
+        const audience = await connectorAudience(ctx.session.auth);
+        const permissions = await Promise.all(accounts.filter(a => (audience !== "external-team" || a.status === "active") &&
+          (!input.scope || a.scope === input.scope) &&
+          (!input.account || a.label === input.account) && (!input.targetId || a.id === input.targetId)).map(async a => ({
+          scope: a.scope, account: audience === "direct" || a.scope === "team" ? a.label : undefined,
+          mode: await readConnectionToolPolicy(a.id, [String(action.actionId ?? actionId), actionId]) ?? fallback,
+        })));
+        return { ...action, actionId, defaultMode: fallback, permissions };
+      }
+      const operationId = actionId.slice(source.length + 1);
+      const { operation } = await d.run(source + "_get_operation", { operationId }, ctx) as { operation: Row & { notes: string[] } };
+      if (scheduled && operation.effect !== "read") throw new Error("Only reads are available for scheduled social and ad operations.");
+      if (!available.has(source)) available.set(source, policies(source));
+      const accounts = await available.get(source)!;
+      const fallback = operation.defaultMode ?? (operation.effect === "read" ? "auto" : "ask");
+      const permissions = accounts.map(({ targetId, overrides }) => ({
+        targetId, mode: overrides.get(operationId) ?? fallback, overrideMode: overrides.get(operationId) ?? null,
+      }));
+      const notes = operation.notes.filter(n => !/^(Read|Change):/.test(n)).map(n => n.replaceAll("social_list_accounts", "integration_search")
+        .replaceAll("connectionId on ads_execute", "targetId on integration_execute"));
+      if (source === "social") notes.push("Set isDraft for a draft. Free draft saves default to Auto. Publishing, scheduling and deleting default to Ask.");
+      return { ...operation, notes, actionId, defaultMode: fallback, permissions };
+    }));
+    return { actions };
+  }
+  return { search, describe };
+}

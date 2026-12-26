@@ -1,3 +1,4 @@
+import { underlyingName } from "../integrations/routing";
 import { call } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { consumeConnectorTarget, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
@@ -16,7 +17,7 @@ export default defineHook({
   events: {
     async "call.settled"({ data }, ctx) {
       if (data.outcome === "completed") return;
-      const prefix = pins.get(call(ctx.view, data.callId)?.name ?? "");
+      const prefix = pins.get(underlyingName(call(ctx.view, data.callId)) ?? "");
       if (!prefix) return;
       const member = memberScope(ctx.session.auth);
       if (member && (member.userId || isExternalSlackSender(ctx.session.auth))) {

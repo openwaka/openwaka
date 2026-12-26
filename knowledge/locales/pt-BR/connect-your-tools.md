@@ -9,6 +9,8 @@ source: 6ac7db38d2e6
 
 Depois que uma conta é conectada, a Waka consegue trabalhar dentro de serviços externos, como lojas, redes de anúncios e apps de negócios. Quando você pede algo, ela encontra a ação certa no serviço, confere do que a ação precisa e a executa com uma conta que você pode usar.
 
+Ao pedir no chat para conectar uma conta de rede social ou anúncios, a Waka pode oferecer uma conexão dedicada da equipe. Um admin faz login. As conexões existentes continuam funcionando. Para posts no Reddit e TikTok Shop, use a conexão comum do aplicativo.
+
 ## Disponibilidade e pré-requisitos
 
 Tudo é configurado na página "Integrações" do console web da Waka. Os serviços conectados só funcionam se a sua instalação tiver o catálogo de integrações configurado. Se não tiver, a página "Integrações" mostra "O catálogo de integrações não está configurado nesta implantação" e a Waka não consegue usar nenhum serviço. Servidores MCP e [APIs personalizadas](custom-integrations.md) continuam funcionando sem ele.

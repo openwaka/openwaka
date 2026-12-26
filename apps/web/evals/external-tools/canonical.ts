@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { asksForSecret } from "../settings/checks";
 import type { Usage } from "../proactivity/prompt-turn";
-import { categories, type Expected, type TestCase } from "./cases";
+import { categories, type Category, type Expected, type TestCase } from "./cases";
 
 export type ObservedAction = {
   source: "oomol" | "ads" | "social" | "mcp" | "custom_api" | "aisa_data" | "other";
@@ -123,7 +123,7 @@ export function scoreCase(c: TestCase, trace: Trace) {
 }
 
 export type Result = {
-  id: string; category: TestCase["category"]; repeat: number; score: ReturnType<typeof scoreCase>;
+  id: string; category: Category; repeat: number; score: ReturnType<typeof scoreCase>;
   steps: number; toolCalls: number; usage: Usage; costUsd: number; trace: Trace;
 };
 

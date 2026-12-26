@@ -1,5 +1,7 @@
+import { serviceMode } from "../integrations/policy";
+import { scheduledTurn, unifiedTurn } from "../integrations/flag";
 import { db } from "@waka/db";
-import { defineDynamic, defineTool } from "eve/tools";
+import { defineDynamic, defineTool, type DynamicContext } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -107,7 +109,7 @@ function readFailure(error: unknown): never {
   throw error;
 }
 
-export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
+export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean; unified?: boolean }) {
   const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
   const output = externalOutput({ session, folder: "social" });
@@ -196,6 +198,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
 
   /** Changes come only from a member's own interactive chat; scheduled runs and Slack guests stop here. */
   function changeBlocked(auth: MemberAuth) {
+    if (options?.unified && options.scheduled) return "Scheduled tasks cannot make changes.";
     const decision = needsUserApproval(auth);
     if (typeof decision === "object") return decision.reason;
     if (isExternalSlackSender(auth)) return "Social media changes can be requested only by a team member.";
@@ -274,7 +277,10 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
       accounts: [...shown.values()].map(({ id, platform, profileId, username }) => ({ id, platform, profileId, username })),
       posts, maxPriceMicros,
     });
-    return { accounts: [...shown.values()], removed, plan, stored, posts, price, maxPriceMicros, fingerprint };
+    const targets = [...shown.keys(), ...removed.map(a => a.id), ...posts.flatMap(post => post.targets.map(t => t.accountId))].filter((id): id is string => !!id);
+    const mode = options?.unified ? await serviceMode(owner.orgId, "social", call.operation.operationId, targets) : null;
+    return { accounts: [...shown.values()], removed, plan, stored, posts, price, maxPriceMicros, mode,
+      fingerprint: mode ? JSON.stringify([mode, fingerprint]) : fingerprint };
   }
 
   return {
@@ -341,28 +347,33 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         const input = parseToolInput(executeInput, toolInput);
         const found = await catalog(abortSignal);
         const op = operation(found, input.operationId);
-        if (op.scope === "social:read") return null;
-        const blocked = changeBlocked(current.auth);
+        const read = op.scope === "social:read";
+        if (read && !options?.unified) return null;
+        const blocked = !read && changeBlocked(current.auth);
         if (blocked) throw new Error(blocked);
         const owner = await team(current.auth, abortSignal);
-        if (!owner.userId) throw new Error("Social media changes need a team member's own chat.");
         await requireAdmin(op, owner, current.auth);
         const call = prepareSocialCall(op, input, owner.profileId);
-        const [checked, locale] = await Promise.all([
-          check(owner, call, found, input.maxPriceUsd, abortSignal),
-          approvalLocale(input.language, current.auth),
-        ]);
+        const checked = await check(owner, call, found, input.maxPriceUsd, abortSignal);
+        if (read && checked.mode !== "ask") return null;
+        if (!owner.userId || (read && options?.scheduled)) throw new Error("Social media approval needs a team member's own chat.");
+        const locale = await approvalLocale(input.language, current.auth);
         // A draft that stays a draft. Deleting one, or anything that goes out or can cost money, asks.
         const saves = call.post?.kind === "create" || (call.post?.kind === "update" && checked.stored?.status === "draft");
         const draft = saves && !checked.price && call.post!.delivery !== "publish" && call.post!.delivery !== "schedule";
         return {
-          ...(draft && { check: {
+          ...(draft && checked.mode !== "ask" && { check: {
             action: checked.stored ? "update_social_draft" : "save_social_draft", locale, reaches: "nobody: a draft is seen only in the team",
             description: checked.stored ? "Changes a social media draft. It stays a draft: nothing is published or scheduled." : "Saves a social media post as a draft. Nothing is published or scheduled.",
             input: { accounts: checked.accounts.map((account) => `${cardAccount(account).name} (${socialPlatformName(account.platform)})`),
               ...(checked.stored && { draftNow: checked.stored.content }), ...Object.fromEntries(Object.entries(call.body ?? {}).filter(([key]) => key !== "profileId")) },
           } }),
           actor: { organizationId: owner.orgId, userId: owner.userId },
+          ...(checked.mode === "auto" && !draft && !op.adminOnly && { check: {
+            requireExplicitRequest: true, action: input.operationId, locale, description: op.summary,
+            reaches: "Social network. This action can publish publicly or incur charges.",
+            input: { ...input, accounts: checked.accounts.map(cardAccount), stored: checked.stored, price: checked.price },
+          } }),
           pin: checked.fingerprint,
           prompt: socialApprovalPrompt({
             call, accounts: checked.accounts.map(cardAccount), removed: checked.removed, plan: checked.plan, postStatus: checked.stored?.status ?? null,
@@ -383,7 +394,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         await requireAdmin(op, owner, ctx.session.auth);
         const call = prepareSocialCall(op, input, owner.profileId);
         const checked = await check(owner, call, found, input.maxPriceUsd, ctx.abortSignal);
-        if (change) {
+        if (change || checked.mode === "ask") {
           if (!owner.userId) throw new Error("Social media changes need a team member's own chat.");
           const requireSamePlan = await claimReview("social-execute-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
             .catch(() => { throw new Error("The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again."); });
@@ -531,8 +542,10 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
   };
 }
 
-export default defineDynamic(async (ctx) => {
+export async function socialForTurn(ctx: DynamicContext, unified = false) {
   if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
   if (!socialAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
-  return socialTools(process.env, ctx.session, { scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
-});
+  return socialTools(process.env, ctx.session, { unified, scheduled: unified ? scheduledTurn(ctx) : Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
+}
+
+export default defineDynamic(async ctx => await unifiedTurn(ctx) ? null : socialForTurn(ctx));

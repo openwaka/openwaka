@@ -1,3 +1,4 @@
+import { underlyingName } from "../integrations/routing";
 import { call } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { consumeConnectorTarget } from "../../lib/connector-approval-target";
@@ -10,7 +11,7 @@ export default defineHook({
   events: {
     async "call.settled"({ data }, ctx) {
       if (data.outcome === "completed") return;
-      const name = call(ctx.view, data.callId)?.name;
+      const name = underlyingName(call(ctx.view, data.callId));
       if (name !== "social_execute" && name !== "social_disconnect") return;
       const member = memberScope(ctx.session.auth);
       if (member?.userId) {

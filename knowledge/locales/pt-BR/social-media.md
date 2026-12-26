@@ -1,7 +1,7 @@
 ---
 id: social-media
 title: Publicações em redes sociais
-summary: Admins da equipe conectam X, Instagram, LinkedIn, TikTok e outras pelo chat; membros veem resultados e criam, agendam ou publicam posts, com aprovação antes de qualquer envio.
+summary: Admins da equipe conectam X, Instagram, LinkedIn, TikTok e outras pelo chat; membros veem resultados e criam, agendam ou publicam posts.
 source: db65269d36a0
 ---
 
@@ -9,7 +9,9 @@ source: db65269d36a0
 
 A Waka pode trabalhar com as contas de redes sociais da sua equipe pelo AIsa Social: X, Instagram, Facebook, Threads, LinkedIn, TikTok, YouTube, Pinterest e Perfil da Empresa no Google. Ela lê seus posts, comentários, mensagens e métricas, e cria rascunhos, agenda ou publica posts quando você pede, por exemplo "agende um post no X e no LinkedIn para sexta às 9h sobre a nossa liquidação de inverno".
 
-Nada é enviado sem a sua aprovação. Antes de publicar, agendar, editar, excluir ou responder, a Waka mostra o que será postado, em quais contas e quando.
+Por padrão, a Waka pede aprovação antes de publicar, agendar, editar, excluir ou responder.
+
+Se a equipe tiver permissões para anúncios e redes sociais, peça à Waka para mostrar as configurações de uma conta. Um admin pode alterá-las ou restaurar os padrões no chat após conferir o cartão. Desativado bloqueia a ação. Perguntar exige aprovação até para ler. Em Auto, a Waka pede aprovação se não puder confirmar que você solicitou a mudança. Alterações exclusivas de admins sempre exigem aprovação em conversa privada. Automações só podem ler.
 
 ## Disponibilidade e pré-requisitos
 
@@ -21,17 +23,17 @@ Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka (cha
 
 - Conectar: como admin da equipe, peça "conecte nossa conta do Instagram". A Waka mostra um botão para conectar que só funciona para você, também em um canal do Slack. Primeiro confira em qual conta seu navegador está conectado nessa plataforma, porque é ela que será conectada. Autorize o acesso e pode fechar a página: normalmente em até um minuto, a Waka diz qual conta foi conectada e continua seu pedido. Se uma conta parar de funcionar, peça à Waka para reconectá-la.
 - Ver o que está conectado: "quais contas de redes sociais temos conectadas?"
-- Ler: "como foram nossos posts no LinkedIn este mês?" ou "mostre os últimos comentários do nosso último post no Instagram". Leituras rodam na hora.
-- Postar: descreva o post em palavras simples, com o texto, imagens ou vídeos como links, as contas e o horário. A Waka mostra uma aprovação com as contas, o texto, um link para cada imagem ou vídeo, o primeiro comentário e as opções da plataforma, se houver, quando ele sai com o fuso horário e o máximo que a AIsa cobra para publicá-lo. Aprove para executar, ou recuse.
+- Ler: "como foram nossos posts no LinkedIn este mês?" ou "mostre os últimos comentários do nosso último post no Instagram". Leituras rodam na hora por padrão.
+- Postar: descreva o post em palavras simples, com o texto, imagens ou vídeos como links, as contas e o horário. Por padrão, a Waka mostra uma aprovação com as contas, o texto, um link para cada imagem ou vídeo, o primeiro comentário e as opções da plataforma, se houver, quando ele sai com o fuso horário e o máximo que a AIsa cobra para publicá-lo. Aprove para executar, ou recuse.
 - Publicar agora, agendar ou salvar rascunho: a Waka só publica na hora quando você pede, por exemplo "poste agora". Caso contrário, ela agenda o post para o horário que você deu ou salva um rascunho.
-- Editar, excluir ou responder: peça em palavras simples, por exemplo "mude o post de sexta para as 10h" ou "responda agradecendo àquele comentário". Cada um pede aprovação. Se uma edição tira o post de algumas contas, a aprovação mostra quais.
+- Editar, excluir ou responder: peça em palavras simples, por exemplo "mude o post de sexta para as 10h" ou "responda agradecendo àquele comentário". Por padrão, cada ação pede aprovação. Se uma edição tira o post de algumas contas, a aprovação mostra quais.
 - Desconectar: como admin da equipe, peça "desconecte nossa conta do TikTok". A Waka pede sua confirmação antes.
 
 ## Limites
 
-- Todo post, edição, exclusão, resposta ou outra mudança pede aprovação a quem fez o pedido, e só essa pessoa pode aprovar. Só um rascunho gratuito que você pede é salvo [sem cartão](approval-modes.md).
+- Por padrão, todo post, edição, exclusão, resposta ou outra mudança pede aprovação a quem fez o pedido, e só essa pessoa pode aprovar. Só um rascunho gratuito que você pede é salvo [sem cartão](approval-modes.md).
 - Informe o horário agendado com o fuso horário, senão a Waka pergunta. A aprovação mostra os dois; confira se são o que você queria.
-- Publicar custa um valor pequeno por plataforma, cobrado pela AIsa da sua instalação quando o post sai. Um post no X com link custa mais. A aprovação mostra o máximo que pode custar, e rascunhos são gratuitos. Algumas leituras de métricas custam uma fração de centavo cada e rodam sem aprovação.
+- Publicar custa um valor pequeno por plataforma, cobrado pela AIsa da sua instalação quando o post sai. Um post no X com link custa mais. A aprovação mostra o máximo que pode custar, e rascunhos são gratuitos. Algumas leituras de métricas custam uma fração de centavo cada e rodam sem aprovação por padrão.
 - Automações podem ler posts e métricas e enviar relatórios, mas não podem postar nem mudar nada. As que usam um [script](event-triggers.md) não leem esse conteúdo. Peça as mudanças no chat.
 - Só admins da equipe conectam ou desconectam contas. O link de login vai só para o admin que pediu. Desconectar só funciona em um chat direto.
 - Mudar a Página do Facebook, a organização do LinkedIn ou o local do Perfil da Empresa no Google com que uma conta conectada publica, ou o board do Pinterest, o subreddit ou a playlist do YouTube padrão dela, afeta todos os posts seguintes; por isso, só um admin da equipe pode fazer isso, em um chat direto.
@@ -44,7 +46,7 @@ Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka (cha
 
 ## Equívocos comuns
 
-- "A Waka posta assim que eu falo do assunto." Nada sai até você aprovar, e a Waka só publica na hora quando você pediu isso.
+- "A Waka publica assim que falo do assunto." A Waka só publica na hora quando você pede isso.
 - "Eu passo para a Waka a senha da rede social." Você entra na plataforma por um link privado; a Waka nunca vê a senha.
 - "Qualquer membro pode conectar uma conta." Só admins da equipe podem; os membros usam as contas que a equipe conectou.
 - "Um colega pode aprovar meu post." Só quem fez o pedido pode aprovar.

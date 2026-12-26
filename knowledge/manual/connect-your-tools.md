@@ -5,7 +5,7 @@ summary: Connect accounts at outside services on the Integrations page so Waka c
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_search_actions, connector_list_actions, connector_get_action, connector_connect, connector_disconnect]
+coversTools: [integration_search, integration_describe, integration_connect, connector_search_actions, connector_list_actions, connector_get_action, connector_connect, connector_disconnect]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-Once an account is connected, Waka can work inside outside services such as shops, ad networks and business apps. When you ask for something, it finds the right action in the service, checks what the action needs, and runs it with an account you can use.
+Ask Waka to use an account you can access. In chat, new social and ad sign-ins go through a team admin. Existing accounts still work. Use app connections for Reddit posts and TikTok Shop.
 
 ## Availability and prerequisites
 
@@ -23,7 +23,7 @@ Any member can connect a private account or one for the whole team, and can shar
 
 ## How to use it
 
-You can also start from Integrations on the website. Choosing a service opens a draft request in web chat after sign-in. Edit or discard it. Waka can use your account only after you authorize access.
+Choosing a service on the website opens an editable chat draft after sign-in. Access requires authorization.
 
 1. In Integrations, search for the service or pick a category, such as E-commerce or Finance. Sort by popularity or name. Services you already use appear under Connected.
 2. Open the service and choose Add account. Pick who can use it (only you, or the whole team) and give the account a name.

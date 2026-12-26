@@ -1,3 +1,4 @@
+import { integrationTools } from "../tools/integrations";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -103,9 +104,10 @@ export async function setup(t: TestContext) {
     return { ctx: { ...ctx, getToken: async () => ({}) } as unknown as ToolContext, task };
   }
   const connectors = connectorTools(process.env)!;
-  const action = connectors.connector_execute_action;
+  const unified = integrationTools(process.env, undefined, { scheduled: true })!.integration_execute;
   /** Ask for the call as Eve does, then run it. */
-  async function attempt(ctx: ToolContext, input: Record<string, unknown> = call) {
+  async function attempt(ctx: ToolContext, input: Record<string, unknown> = call, useUnified = false) {
+    const action = useUnified ? unified : connectors.connector_execute_action;
     const decision = await inEve(() => approvalCard(action, input, ctx).request()).catch((error: Error) => ({ type: "denied", reason: error.message }));
     // A run in its creator's private chat asks instead, and has one card at a time.
     if (decision === "user-approval") await releaseStep({ sessionId: ctx.session.id });

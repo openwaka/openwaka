@@ -107,6 +107,8 @@ function action(view: NonNullable<Context["view"]>, card: InteractionOpenedData)
   const call = view.calls[subject.callId];
   if (!call || !("runId" in call.owner) || !call.owner.runId || call.capability.kind !== "tool" || !call.capability.name ||
       ["connector_execute_batch", "connector_update_tool_permissions", "aisa_set_budget"].includes(call.capability.name) ||
+      (call.capability.name === "integration_execute" && !!call.input && typeof call.input === "object" && "items" in call.input) ||
+      (call.capability.name === "integration_manage" && !!call.input && typeof call.input === "object" && "action" in call.input && call.input.action === "update_permissions") ||
       !call.input || typeof call.input !== "object" || "aisaBudgetUsd" in call.input || call.inputRef || call.inputError) return;
   return digest([call.capability.name, call.input, request, card.audience]);
 }

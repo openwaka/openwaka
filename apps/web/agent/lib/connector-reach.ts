@@ -9,7 +9,8 @@ import { slackAudience } from "./slack-channel-meta";
 import { slackProfile } from "./slack-member";
 import { record } from "./tool-support";
 
-const publicMail = new Set(freeEmailDomains);
+// The last four are missing from the list.
+const publicMail = new Set([...freeEmailDomains, "hey.com", "mailbox.org", "vip.163.com", "privaterelay.appleid.com"]);
 
 export async function teamEmails(organizationId: string, userId: string) {
   const members = await db.query.member.findMany({ where: { organizationId }, columns: { userId: true },
@@ -32,7 +33,7 @@ export function recipients(input: Record<string, unknown>, reply = false) {
       for (const [key, child] of Object.entries(value)) {
         const field = words(key.replace(/^(B?CC)(?=[A-Z])/, "$1 "));
         if (/^(?:from|sender|reply to|organizer)$/.test(field)) continue;
-        const person = recipient.test(field) || target.test(field) || (addressed && /^(?:address|id|value|identifier value)$/.test(field));
+        const person = recipient.test(field) || target.test(field) || /\brecipients?$/.test(field) || (addressed && /^(?:address|id|value|identifier value)$/.test(field));
         visit(child, person, copy || /^b?cc\b/.test(field));
       }
       if (addressed && result.length === before) result.push("");
@@ -46,6 +47,22 @@ export function recipients(input: Record<string, unknown>, reply = false) {
   // A CC does not identify the person whose message is being answered.
   if (reply && !primary && result.length) result.push("");
   return result;
+}
+
+/** Addresses in fields that do not look like recipients. A custom tool can name its fields freely. Prose is not an address. */
+function strayAddresses(input: Record<string, unknown>, known: string[]) {
+  const found: string[] = [];
+  function visit(value: unknown) {
+    if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === "object") {
+      for (const [key, child] of Object.entries(value)) if (!/^(?:from|sender|reply to|organizer|calendar id)$/.test(words(key))) visit(child);
+    } else if (typeof value === "string") {
+      const parts = addresses(value);
+      if (parts.length && parts.every(part => /^(?:[^@<>]*<[^\s@<>]+@[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+)$/.test(part.trim()))) found.push(...parts);
+    }
+  }
+  visit(input);
+  return found.filter(address => !known.includes(address));
 }
 
 export type SlackLookup = { account: ConnectionAccount; project: Pick<OomolProjectClient, "execute">; signal: AbortSignal };
@@ -77,8 +94,9 @@ async function slackReach(id: string, orgId: string, { account, project, signal 
 export async function connectorReach(action: Record<string, unknown>, id: string, input: Record<string, unknown>,
   orgId: string, userId: string, lookup?: SlackLookup) {
   const kind = deliveryKind(action, id, input);
-  const targets = recipients(input, kind === "reply");
   const slack = action.service === "slack" || action.service === "slackbot";
+  const named = recipients(input, kind === "reply");
+  const targets = slack || kind === "none" ? named : [...named, ...strayAddresses(input, named)];
   const mail = !slack && targets.some(value => value.includes("@")) ? await teamEmails(orgId, userId) : null;
   const count = { inside: 0, outside: 0, unknown: 0 };
   for (const value of targets) {

@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, not, notInArray, or,
 import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
+import { GOAL_PLAN_PREFIX as planPrefix } from "./deletion";
 import { chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
@@ -299,7 +300,6 @@ async function leaveGoal(tx: Database, id: string, webThread?: string) {
 }
 
 // The board is rewritten by the agent. Only the steps accepted at start or handover describe the owner's request.
-const planPrefix = "openwaka:approved-goal-plan";
 
 async function saveApprovedPlan(tx: Database, id: string, steps: string[]) {
   await tx.insert(chatStateCache).values({ keyPrefix: planPrefix, cacheKey: id, value: JSON.stringify(steps) });

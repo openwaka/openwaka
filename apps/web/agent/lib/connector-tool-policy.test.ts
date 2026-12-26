@@ -1402,7 +1402,17 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     for (const input of [{ threadId: "1" }, { cc: "cc@example.test" }, { from: { email: "me@example.test" } }]) {
       assert.equal(await write("reply_to_email", input).request(), "user-approval");
     }
+    // An outsider next to a colleague, in a field of any name, is never sent to without a card, also when no model answers.
+    for (const error of [false, true]) {
+      model.error = error;
+      for (const extra of [{ extraRecipients: ["x@outside.test"] }, { additional_recipients: "x@outside.test" }, { route: { via: "X <x@outside.test>" } }, { to: "a@example.test", copyTo: ["x@hey.com"] }]) {
+        assert.equal(await write("send_email", { recipientEmail: "a@example.test", text: "Hi", ...extra }).request(), "user-approval", JSON.stringify(extra));
+      }
+    }
+    model.error = false;
     assert.equal(states.length, before);
+    assert.equal(await write("send_email", { recipientEmail: "a@example.test", extraRecipients: ["b@example.test"], text: "Ask x@outside.test about it" }).request(), "approved");
+    assert.match(states.at(-1)!, /Reaches: 2 colleagues/);
     assert.equal(await write("create_event", { event: { attendees: guests } }).request(), "approved");
     assert.match(states.at(-1)!, /Reaches: 2 colleagues/);
     model.asked = 0.1;

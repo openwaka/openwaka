@@ -304,9 +304,10 @@ export const updateReady = signal(false);
 
 /**
  * How far a page's first line keeps from the top of the window. Pages measure from the window's own safe area: while iOS
- * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end.
+ * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end. On Windows the
+ * window's own buttons stand over the top right corner, also in a wide window.
  */
-export const topSpace = () => wide() ? 24 : updateReady() ? 8 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
+export const topSpace = () => updateReady() ? wide() ? 24 : 8 : wide() && !titleBar().right ? 24 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
 
 /** Where a page came from, and the way there. */
 export type Back = { label: string; onPress: () => void };

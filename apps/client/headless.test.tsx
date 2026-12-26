@@ -340,59 +340,107 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
   expect(sent).toEqual(["nsh.json", "nsh.json"]);
 });
 
-test("tells the person on a computer what waits for them, but only while they look elsewhere", async () => {
+/** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
+async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
   const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null };
-  let mine: Job[] | null = null;
-  let reply = "Hi, I'm Waka.";
-  let permission = "default";
-  const shown: unknown[] = [];
-  const closed: string[] = [];
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka." };
+  const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
-    ...COMPUTER, storage: { token: TOKEN }, clock: {},
+    ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
     network: {
       [CONTEXT]: context({ id: "org", name: "Green Foods" }),
-      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: reply, role: "assistant", parts: [{ type: "text", text: reply }] }] } satisfies ChatHistory }),
-      [`GET ${SERVER}/api/orgs/org/jobs`]: () => mine ? { body: { mine, team: [] } satisfies JobList } : { status: 503 },
+      [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory }),
+      [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
     },
     modules: { nsh: {
       "Notifications.permission": () => permission,
       "Notifications.requestPermission": () => permission = "granted",
-      "Notifications.show": (options: unknown) => { shown.push(options); return true; },
-      "Notifications.close": (id: string) => { closed.push(id); },
+      "Notifications.show": (options: unknown) => { told.shown.push(options); return true; },
+      "Notifications.close": (id: string) => { told.closed.push(id); },
       "Notifications.closeAll": () => null,
+      "Notifications.setBadge": (count: number) => { told.badges.push(count); },
     } },
   });
-  const read = () => app.clock!.runFor(60_000);
+  return { app, server, stock, ...told, read: () => app.clock!.runFor(60_000) };
+}
+
+test("tells the person on a computer what waits for them, but only while they look elsewhere", async () => {
+  const { app, server, stock, shown, closed, badges, read } = await watched("macos", "default");
   await app.press("role:button[Turn on notifications]");
   await app.waitFor("text:Know when Waka needs you", { state: "gone" });
 
   // The app may open behind other windows when the computer starts. What it finds then is not new.
   await app.setLifecycle("background");
-  mine = [{ ...stock, state: "failed" }];
+  server.mine = [{ ...stock, state: "failed" }];
   await read();
   await app.setLifecycle("active");
-  mine = [{ ...stock, state: "asks", at: "2026-12-20T08:01:00Z" }];
+  server.mine = [{ ...stock, state: "asks", at: "2026-12-20T08:01:00Z" }];
   await read();
   await app.waitFor("id:job-stock >> text:Needs your answer");
   await app.setLifecycle("background");
   await read();
   expect(shown).toEqual([]);
 
-  mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
-  reply = "Ben answered your email.";
+  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
+  server.reply = "Ben answered your email.";
   await read();
   expect(shown.length).toBe(2);
   expect(shown).toContainEqual({ id: "stock", title: "Stock check", body: "Ready for you to check" });
   expect(shown).toContainEqual({ id: "chat", title: "Waka", body: "Ready for you to check" });
   // Read on the phone meanwhile.
-  mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
+  server.mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
   await read();
   await read();
   expect([shown.length, closed]).toEqual([2, ["stock"]]);
 
-  reply = `${docAccessMarker({ docId: "plan", memberId: "ben" })}\n\nBen wants to see your document “Q3 plan”`;
+  server.reply = `${docAccessMarker({ docId: "plan", memberId: "ben" })}\n\nBen wants to see your document “Q3 plan”`;
   await read();
   expect(shown.at(-1)).toEqual({ id: "chat", title: "Waka", body: "1 thing needs your OK" });
+  expect(badges).toEqual([]);
+});
+
+test("tells the person on Windows without asking first, and counts on the taskbar what they have not come back for", async () => {
+  const { app, server, stock, shown, badges, read } = await watched("windows", "granted");
+  server.mine = [stock];
+  await read();
+  await app.waitFor("id:job-stock");
+  expect(app.count("text:Know when Waka needs you")).toBe(0);
+  await app.setLifecycle("background");
+  server.mine = [{ ...stock, state: "asks" }];
+  server.reply = "Ben answered your email.";
+  await read();
+  // Windows writes the app's name over each of them.
+  expect(shown).toContainEqual({ id: "chat", title: "Ready for you to check", body: "" });
+  expect(badges.at(-1)).toBe(2);
+  // The same job again is one thing to look at, and one that was answered on the phone is none.
+  server.mine = [{ ...stock, state: "ready", at: "2026-12-20T08:02:00Z" }];
+  await read();
+  expect([shown.length, badges.at(-1)]).toEqual([3, 2]);
+  server.mine = [{ ...stock, state: "idle", at: "2026-12-20T08:02:00Z" }];
+  await read();
+  expect(badges.at(-1)).toBe(1);
+  await app.setLifecycle("active");
+  expect(badges.at(-1)).toBe(0);
+});
+
+test("keeps what a page has at its top right clear of the window's buttons on Windows", async () => {
+  const buttons = { height: 44, left: 0, right: 138 };
+  const app = await open("./App.tsx", {
+    ...COMPUTER, platform: "windows", width: 1000, storage: { token: TOKEN },
+    network: {
+      [CONTEXT]: context({ id: "org", name: "Green Foods" }), [`GET ${SERVER}/eve/v1/web`]: hello(),
+      [`GET ${SERVER}/api/orgs/org/docs*`]: { body: { items: [{ id: "plan", title: "Q3 plan", creatorName: null, kind: "doc", version: { createdAt: "2026-12-20T08:00:00Z" } }] } },
+    },
+    modules: { "nsh/desktop": { titleBar: buttons } },
+  });
+  const top = (control: string) => app.layout(`role:button[${control}]`)!.y;
+  await app.waitFor("text:Hi, I'm Waka.");
+  expect(top("Tools")).toBeGreaterThanOrEqual(buttons.height);
+  await app.press("role:button[Your account]");
+  await app.press("text:Docs");
+  await app.press("text:Q3 plan");
+  await app.waitFor("role:button[Ask about this doc]");
+  expect(top("Ask about this doc")).toBeGreaterThanOrEqual(buttons.height);
 });
 
 test("does not ask again about notifications after a no, and says where they can be turned on", async () => {

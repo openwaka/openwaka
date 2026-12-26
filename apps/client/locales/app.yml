@@ -2298,6 +2298,12 @@ computer.login:
   pt-BR: "Abrir ao ligar o computador"
   de: "Beim Start des Computers öffnen"
 
+computer.login_windows:
+  en: "Open when Windows starts"
+  zh: "Windows 启动时打开"
+  pt-BR: "Abrir quando o Windows iniciar"
+  de: "Beim Start von Windows öffnen"
+
 computer.login_about:
   en: "So you don't miss anything"
   zh: "这样什么都不会错过"
@@ -2315,6 +2321,12 @@ computer.stays_about:
   zh: "照样能收到通知"
   pt-BR: "As notificações continuam chegando"
   de: "Mitteilungen kommen weiterhin an"
+
+computer.stays_about_windows:
+  en: "Waka stays in the corner of the taskbar, and notifications still arrive"
+  zh: "Waka 会留在任务栏角落，照样能收到通知"
+  pt-BR: "A Waka fica no canto da barra de tarefas, e as notificações continuam chegando"
+  de: "Waka bleibt in der Ecke der Taskleiste, und Mitteilungen kommen weiterhin an"
 
 computer.ask:
   en: "Know when Waka needs you"

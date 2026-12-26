@@ -10,6 +10,7 @@ import { Card, Cta, divided, Mark, Page, Trouble, updateReady, type Back } from 
 
 const STAYS = "stays";
 const UPDATE_MS = 6 * 60 * 60_000;
+const WINDOWS = platform.os === "windows";
 
 /** Closing the window only hides it, so that Waka can still tell the person what waits for them. */
 export const stays = signal(true);
@@ -114,8 +115,8 @@ export function ComputerPage(props: { back: Back | null }) {
     <Page testID="computer" back={props.back} title={t("computer.title")}>
       <Card class="mt-5">
         <Setting title={t("computer.notify")} about={t(permission() === "denied" ? "computer.notify_denied" : "computer.notify_about")} on={notifies()} disabled={permission() === "unavailable"} onChange={(on) => void setNotifies(on)} />
-        <Setting class={divided(1)} title={t("computer.login")} about={t("computer.login_about")} on={atLogin()} onChange={(on) => void openAtLogin(on)} />
-        <Setting class={divided(1)} title={t("computer.stays")} about={t("computer.stays_about")} on={stays()} onChange={keep} />
+        <Setting class={divided(1)} title={t(WINDOWS ? "computer.login_windows" : "computer.login")} about={t("computer.login_about")} on={atLogin()} onChange={(on) => void openAtLogin(on)} />
+        <Setting class={divided(1)} title={t("computer.stays")} about={t(WINDOWS ? "computer.stays_about_windows" : "computer.stays_about")} on={stays()} onChange={keep} />
       </Card>
       <Trouble class="pt-3" text={failed() && t("common.save_failed")} />
     </Page>

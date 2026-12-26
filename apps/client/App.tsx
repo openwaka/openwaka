@@ -1,6 +1,6 @@
 import { cleanup, colorScheme, effect, mount, Notifications, platform, signal, Storage, untracked, View, type JSX } from "nsh";
 import { createNavStack, NavPage, NavStack } from "nsh/base";
-import { Window } from "nsh/desktop";
+import { titleBar, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
 import { docAccessMessage } from "../../packages/protocol/src/web-chat";
@@ -21,7 +21,7 @@ import { isAdmin, me, moves, online, restoreSession, saveTimeZone, token } from 
 import { NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { ToolsPage } from "./src/tools";
-import { Cta, Mark, NoInternet, updateReady, wide, type Back } from "./src/ui";
+import { Cta, Mark, NoInternet, topSpace, updateReady, wide, type Back } from "./src/ui";
 import { PickPage, UpdatePage, type FirstUpdate } from "./src/updates";
 
 type Route =
@@ -100,7 +100,9 @@ function Shell() {
     if (chat.sending() || last?.role !== "assistant") return [];
     const asks = chat.waiting().find(({ id }) => id === last.id);
     const needs = asks || docAccessMessage(last.text)?.request;
-    return [{ id: "chat", title: "Waka", body: t(!needs ? "job.ready" : asks?.prompt.kind === "choice" ? "face.question" : "face.asks"), mark: last.id }];
+    const says = t(!needs ? "job.ready" : asks?.prompt.kind === "choice" ? "face.question" : "face.asks");
+    // Windows itself writes the app's name over a notification.
+    return [{ id: "chat", ...(platform.os === "windows" ? { title: says, body: "" } : { title: "Waka", body: says }), mark: last.id }];
   });
   /** What the member's press on a notification leads to, once the app knows it. */
   const called = signal<string | null>(null);
@@ -225,6 +227,8 @@ function App() {
         </NavStack>
       </If>
       <If when={inside()}><Each of={[moves()]}>{() => <Shell />}</Each></If>
+      {/* The window has no title bar. What is above the first line of every page moves it. */}
+      <If when={titleBar().height && !updateReady()}><View desktop={{ windowDrag: true }} class="absolute inset-x-0 top-0" style={{ height: Math.min(titleBar().height, topSpace()) }} /></If>
     </View>
   );
 }

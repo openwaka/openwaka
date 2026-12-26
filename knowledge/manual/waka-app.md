@@ -31,7 +31,7 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 4. Answer Waka’s requests on their cards. Your own chat also shows approvals that wait in your private chats with Waka in Telegram, WhatsApp, iMessage, Slack and Teams. Waka then goes on in that app.
 5. Choose the microphone and speak for up to two minutes. Your words land in the message box, so you can check them before you send. The paperclip adds photos and files.
 6. To go on with a chat from another app, say “Continue the quote from Telegram” here or in web chat. Waka reads that chat and answers where you asked.
-7. On a computer, turn on notifications to hear when Waka needs your yes or has something ready. Under **This computer** in your account you turn them off again, and choose whether Waka opens when the computer starts.
+7. On a computer, notifications tell you when Waka needs your yes or has something ready. Under **This computer** in your account you turn them on or off, and choose whether Waka opens when the computer starts.
 
 ## Limits and boundaries
 

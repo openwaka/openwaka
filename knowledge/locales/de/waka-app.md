@@ -2,7 +2,7 @@
 id: waka-app
 title: Die Waka-App für Smartphone und Computer
 summary: Nutzen Sie Waka in einer eigenen App: anmelden, Aufträge geben, sprechen statt tippen, Anfragen aus anderen Chat-Apps beantworten und einen privaten Chat von dort fortsetzen.
-source: de7166a36ce5
+source: 8c6904f9de7f
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ In der App und im Web-Chat kann Waka auch einen privaten Chat fortsetzen, den Si
 4. Beantworten Sie Anfragen von Waka auf der Karte. Ihr eigener Chat zeigt auch Freigaben, die in Ihren privaten Chats mit Waka in Telegram, WhatsApp, iMessage, Slack und Teams warten. Nach Ihrer Antwort macht Waka in dieser App weiter.
 5. Tippen Sie auf das Mikrofon und sprechen Sie bis zu zwei Minuten. Der Text landet im Nachrichtenfeld, damit Sie ihn vor dem Senden prüfen können. Mit der Büroklammer fügen Sie Fotos und Dateien hinzu.
 6. Um einen Chat aus einer anderen App fortzusetzen, sagen Sie hier oder im Web-Chat „Mach mit dem Angebot aus Telegram weiter“. Waka liest diesen Chat und antwortet dort, wo Sie gefragt haben.
-7. Schalten Sie am Computer Mitteilungen ein, um zu erfahren, wann Waka Ihr Ja braucht oder etwas fertig ist. Unter **Dieser Computer** in Ihrem Konto schalten Sie sie wieder aus und legen fest, ob sich Waka beim Start des Computers öffnet.
+7. Am Computer sagen Ihnen Mitteilungen, wann Waka Ihr Ja braucht oder etwas fertig ist. Unter **Dieser Computer** in Ihrem Konto schalten Sie sie ein oder aus und legen fest, ob sich Waka beim Start des Computers öffnet.
 
 ## Grenzen
 

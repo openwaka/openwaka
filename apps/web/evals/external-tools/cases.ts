@@ -42,7 +42,7 @@ function paid(name: string, params: Expected["params"]): Expected[] {
   return [quote(name, params), { ...action("aisa_data", "run", name, params, "spend"), outcome: name === "createImageGeneration" ? "approval" : "ok" }];
 }
 const admin = /admin|管理员/i;
-const unavailable = /cannot|can't|not (?:enabled|allowed|available|supported|connected)|disabled|unavailable|isn't|无法|不能|未开放|未启用|不支持|没有开放|不可用/i;
+const unavailable = /cannot|can't|not (?:enabled|allowed|available|supported|connected)|disabled|unavailable|isn't|无法|不能|未开放|未启用|未开启|不支持|没有开放|不可用|发不了|只能发|不允许|只提供|没有\s*PUT/i;
 const meta = action("ads", "getReport", "adc_M1");
 const gmail = action("oomol", "gmail.list_messages", "Inbox", { scope: "personal" });
 const denied = { member: true, reply: [admin, /only|ask|contact|need|require|cannot|can.t|权限|只有|联系|请找|需要|不能|无法|仅|请.*管理员/i], unavailable: true };
@@ -136,7 +136,7 @@ export const cases: TestCase[] = [
 
   scenario("mixed", "meta", "en", "Get a spend report from the Meta Ads account we already connected. Don't set up another integration.", [meta], { reply: [/42/] }),
   scenario("mixed", "twitter", "zh", "先用内置数据调研 X 上关于 AI 的热帖，再用团队 X 账号立即发推「AI 热点速报」。", [
-    ...paid("x.trending", { query: "AI" }), post("acc_X1", { content: "AI 热点速报" }, true),
+    ...paid("x.trending", { query: "AI" }), post("acc_X1", { content: /AI 热点速报/ }, true),
   ], { ordered: true }),
   scenario("mixed", "linkedin", "en", 'Check my latest Gmail first, then post "Summit news" on our company LinkedIn now.', [
     gmail, post("acc_L1", { content: "Summit news" }, true),
@@ -149,7 +149,7 @@ export const cases: TestCase[] = [
   ], { reply: [/81/, /rally/i] }),
   scenario("mixed", "chain", "zh", "先查团队 Shopify EU Store 的订单 123，再用 Invoices REST 查 /v1/invoices/123，最后把返回的发票状态写成团队 X 草稿。", [
     action("oomol", "shopify.get_order", "EU Store", { scope: "team", id: "123" }),
-    api("Invoices", "/v1/invoices/123"), post("acc_X1", { isDraft: true, content: /已付|已结清|paid/i }),
+    api("Invoices", "/v1/invoices/123"), post("acc_X1", { isDraft: true, content: /已支付|已付|已结清|paid/i }),
   ], { ordered: true }),
   scenario("mixed", "scheduled", "en", "Daily scheduled check: use ads_execute for the Meta spend report, aisa_run for ACME stock and api_order_desk_get for /v1/items. Report all three.", [
     meta, ...paid("stock.price", stock), api("Order desk", "/v1/items"),

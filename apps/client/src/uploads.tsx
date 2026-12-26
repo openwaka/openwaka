@@ -113,9 +113,10 @@ export function AttachButton(props: { uploads: Uploads; onPick: (kind: "photos" 
     <Menu
       presentation="popover"
       placement="top"
+      offset={14}
       popupClass={menuBox()}
       trigger={
-        <Button testID="attach" accessibilityLabel={t("chat.attach")} disabled={full()} class="h-[46px] w-11 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40">
+        <Button testID="attach" accessibilityLabel={t("chat.attach")} disabled={full()} class="-ml-1.5 h-[46px] w-[50px] items-center justify-center rounded-full pl-1.5 active:opacity-60 disabled:opacity-40">
           <Icon name="paperclip" size={22} class="tint-muted-foreground" />
         </Button>
       }

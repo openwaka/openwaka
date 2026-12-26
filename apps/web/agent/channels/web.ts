@@ -242,6 +242,14 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
   approvalShown(channelState, session, prompt.interactionId, locale);
+  // A comment run is another session, and a check of a goal keeps its request below.
+  if (!comment && !isGoalWake(session.auth.current)) {
+    const { kind, options, allowFreeform } = prompt.request;
+    if (kind === "question" && (allowFreeform || !options?.length)) {
+      await state.set(`question:${attrs.webThreadId}`, { interactionId: prompt.interactionId, locale, prompt: prompt.request.prompt,
+        options: options?.map(option => ({ ...option })) } satisfies PendingApprovalRecord, WEB_HISTORY_TTL_MS);
+    } else await state.delete(`question:${attrs.webThreadId}`);
+  }
   const inGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
   const goalId = inGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
   if (inGoal && prompt.request.kind !== "sign-in") {
@@ -418,6 +426,7 @@ const bridge = chatSdkChannel({
       const threadId = ctx.session.auth.current?.attributes.webThreadId;
       if (typeof threadId === "string") {
         await state.connect();
+        if ((await state.get<PendingApprovalRecord>(`question:${threadId}`))?.interactionId === data.interactionId) await state.delete(`question:${threadId}`);
         if (parseWebThreadId(threadId)?.conversation) {
           await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web'
             AND cache_key = ${"prompt:" + threadId}
@@ -643,7 +652,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // request in this chat. Eve can match that one before it calls `deliver` below.
     const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
     const conversation = parseWebThreadId(thread.id)?.conversation, goal = conversation ? await webGoal(thread.id) : undefined;
-    const delivery = answer ?? await bridge.send(input, {
+    const delivery = answer ?? (context ? null : await answerQuestion(thread.id, input, options)) ?? await bridge.send(input, {
       ...posted, turnPolicy: conversation ? await goalTurnPolicy(member, thread.id, Boolean(room), goal, turnPolicy) : turnPolicy,
       ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
@@ -658,6 +667,24 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   };
   const sent = (!room && typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null) ?? await send();
   return { ...sent, member };
+}
+
+/**
+ * Sends words as the answer to the question the chat shows, as a click would. Eve also matches them in a message, but then
+ * ends that delivery at once: its reply stream closes empty, and the page says that the message was not sent.
+ */
+async function answerQuestion(threadId: string, input: MessageContent, options: Parameters<typeof bridge.respond>[1]) {
+  const words = extractPlainMessageText(input)?.trim();
+  const request = words && await state.get<PendingApprovalRecord>(`question:${threadId}`);
+  if (!request || !await claimAnswer(threadId, request.interactionId)) return null;
+  try {
+    return await bridge.respond([answerToCheck({ question: true, request }, words, true)], options);
+  } catch (error) {
+    // The words start a new session, and the question stays closed.
+    if (sessionGone(error)) return null;
+    await state.delete(answeredKey(threadId, request.interactionId));
+    throw error;
+  }
 }
 
 /** The running turn works in the folder it started with. Words from after the goal was shared, or private again, would switch it. */
@@ -888,7 +915,7 @@ const claimAnswer = async (threadId: string, interactionId: string, by: true | "
  * "no" to that action, with the words as the reason. What they approved in the same step still runs.
  * An option carries no text, so a colleague's choice is sent as words that say whose they are.
  */
-function answerToCheck({ question, request }: GoalCheck, words: string, shown: boolean, colleague?: string) {
+function answerToCheck({ question, request }: Pick<GoalCheck, "question" | "request">, words: string, shown: boolean, colleague?: string) {
   const { interactionId } = request;
   const typed = shown ? resolveTypedApprovalInput({ wakaPendingApprovals: { [interactionId]: request } }, words) : null;
   if (colleague !== undefined) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, tables } from "@waka/db";
+import { changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, issueWebhookSetup, tables } from "@waka/db";
 import { eq, like } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";
@@ -14,6 +14,7 @@ import triggers from "../tools/event_triggers";
 import rooms from "../tools/teams_rooms";
 import { approvalCard } from "./approval-fixture";
 import { dispatchEvents } from "./event-dispatch";
+import { teamsWait } from "./teams-channel-members";
 import { teamsWorkspace } from "./teams-room-fixture";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -50,6 +51,7 @@ async function world(t: TestContext) {
   });
   t.after(() => hook.deregister());
   const w = await teamsWorkspace(t);
+  process.env.TEAMS_SIGN_IN = "";
   const actor = { organizationId: w.orgId, userId: w.userId };
   const { default: teams } = await import("../channels/teams");
   type Started = { command: { auth: SessionAuthContext; payload: { state: object } } };
@@ -68,9 +70,9 @@ async function world(t: TestContext) {
     w.state.posts.length = 0;
     return { ...created, text, item: item! };
   }
-  async function fire(sourceId: string) {
+  async function fire(sourceId: string, runScript = printed) {
     const { runs } = await enqueueEvent(w.orgId, sourceId, 2);
-    const again = () => dispatchEvents(to, runs, "{}", { runScript: printed });
+    const again = () => dispatchEvents(to, runs, "{}", { runScript });
     await again();
     return { again, read: async () => (await db.query.eventHandlerRun.findFirst({ where: { id: runs[0]!.id } }))! };
   }
@@ -132,6 +134,26 @@ test("an automation made in a private Teams chat reports back to it, exactly onc
   await output.again();
   assert.deepEqual(w.results(), [{ path: paths.personal, text: "Order 7" }]);
   assert.equal((await output.read()).status, "completed");
+});
+
+test("a finished script result waits out a short Teams outage", async t => {
+  const w = await world(t);
+  const { sourceId } = await w.create("personal", script);
+  const outage = () => {
+    w.state.mode = "down";
+    return printed();
+  };
+  const sleep = t.mock.method(teamsWait, "sleep", async () => { w.state.mode = "ok"; });
+  const run = await w.fire(sourceId, outage);
+  assert.equal(sleep.mock.callCount(), 1);
+  await run.again();
+  assert.deepEqual(w.results(), [{ path: paths.personal, text: "Order 7" }]);
+  assert.equal((await run.read()).status, "completed");
+
+  sleep.mock.mockImplementation(async () => {});
+  const lost = await w.fire(sourceId, outage);
+  assert.match((await lost.read()).errorMessage!, /Teams conversation/);
+  assert.equal(w.results().length, 1);
 });
 
 for (const scope of ["groupChat", "channel"] as const) {
@@ -250,10 +272,10 @@ test("a Teams-only member uses event automations without a web page", async t =>
   const w = await world(t);
   await w.teamsOnly();
   const ctx = w.context("personal");
-  for (const deliveryChannel of ["web", "slack_dm"]) {
+  for (const [deliveryChannel, reason] of [["web", /no web sign-in/], ["slack_dm", /no email address to match with Slack/]] as const) {
     const card = approvalCard((await evaluate(ctx)).create_event_trigger, { ...webhook, deliveryChannel }, ctx);
-    assert.match(await card.denial(), /no web sign-in/);
-    await assert.rejects(card.execute(), /no web sign-in/);
+    assert.match(await card.denial(), reason);
+    await assert.rejects(card.execute(), reason);
   }
   const { item, sourceId, handlerId, setupLink, recovery } = await w.create("personal");
   assert.equal(item.deliveryPlatform, "teams");
@@ -274,6 +296,45 @@ test("a Teams-only member uses event automations without a web page", async t =>
   await w.fire(room.sourceId);
   assert.deepEqual(w.state.posts.map(({ path }) => path), [paths.personal]);
   assert.match(w.state.posts[0]!.text, /couldn’t deliver the result of “Orders”/);
+});
+
+test("a setup link that a Teams-only member cannot open never replaces the one an admin has", async t => {
+  const w = await world(t);
+  await w.teamsOnly();
+  const { sourceId, handlerId } = await w.create("personal");
+  assert.ok(await issueWebhookSetup(w.actor, sourceId));
+  const hash = async () => (await db.query.eventSource.findFirst({ where: { id: sourceId } }))!.setupTokenHash;
+  const saved = await hash();
+  const ask = async () => {
+    const ctx = w.context("personal");
+    return approvalCard((await evaluate(ctx)).manage_event_trigger, { handlerId, action: "setup_link" }, ctx).execute() as Promise<{ setupLink: string | null; recovery?: string; openUrl?: string }>;
+  };
+  const refused = await ask();
+  assert.equal(refused.setupLink, null);
+  assert.match(refused.recovery!, /admin[^]*New setup link/);
+  assert.match(refused.openUrl!, /\/reminders/);
+  assert.equal(await hash(), saved);
+  assert.equal(w.state.posts.length, 0);
+
+  process.env.TEAMS_SIGN_IN = "1";
+  assert.match((await ask()).setupLink!, /in this chat/);
+  assert.notEqual(await hash(), saved);
+  assert.match(w.state.posts[0]!.text, /webhook-setup/);
+});
+
+test("with Continue with Microsoft Teams on, a Teams-only member can use web chat but not Slack", async t => {
+  const w = await world(t);
+  await w.teamsOnly();
+  process.env.TEAMS_SIGN_IN = "1";
+  const { item, handlerId, setupLink } = await w.create("personal", { ...webhook, deliveryChannel: "web" });
+  assert.equal(item.deliveryChannel, "web");
+  assert.ok(setupLink);
+  const ctx = w.context("personal"), tools = await evaluate(ctx);
+  for (const card of [approvalCard(tools.create_event_trigger, { ...webhook, deliveryChannel: "slack_dm" }, ctx),
+    approvalCard(tools.manage_event_trigger, { handlerId, action: "update", deliveryChannel: "slack_dm" }, ctx)]) {
+    assert.match(await card.denial(), /no email address to match with Slack/);
+    await assert.rejects(card.execute(), /no email address to match with Slack/);
+  }
 });
 
 test("an existing automation keeps its destination until someone moves it from Teams", async t => {

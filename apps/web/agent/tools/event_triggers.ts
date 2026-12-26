@@ -13,6 +13,7 @@ import { listAppTriggers, planAppTrigger, saveAppTrigger, subscriptionHealth } f
 import { claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { teamsSignInSettings } from "../../lib/auth/teams-sign-in";
 import { EVENT_APPROVAL_COPY, ReviewTooLong } from "../../lib/approval-copy";
 import { intervalText } from "../../lib/locale";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
@@ -66,11 +67,14 @@ async function actorFor(auth: MemberAuth, audience = () => chatAudience(auth)) {
   if (!await requireMember(auth).catch(() => null)) return null;
   const room = await audience();
   if (!room.teamAllowed || !teamAudience(room.audience)) return null;
-  const chat = reminderChatOf(auth.current);
-  const user = chat?.platform === "teams" && await db.query.user.findFirst({ where: { id: scope.userId }, columns: { email: true } });
-  return { organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, privateChat: room.audience === "direct", chat,
-    /** They have no web sign-in, so web chat, setup links and Slack never reach them. */
-    teamsOnly: !!user && isTeamsPlaceholderEmail(user.email), app: auth.current?.authenticator.replace("waka-", "") };
+  const user = await db.query.user.findFirst({ where: { id: scope.userId }, columns: { email: true } });
+  const fromTeams = isTeamsPlaceholderEmail(user?.email);
+  return { organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, privateChat: room.audience === "direct",
+    chat: reminderChatOf(auth.current), app: auth.current?.authenticator.replace("waka-", ""),
+    /** Slack finds people by email. An account that Teams created has none. */
+    noSlack: fromTeams,
+    /** They cannot open web chat or a setup link. */
+    noWebSignIn: fromTeams && !teamsSignInSettings() };
 }
 
 async function requireActor(auth: MemberAuth) {
@@ -82,9 +86,9 @@ async function requireActor(auth: MemberAuth) {
 type Actor = Awaited<ReturnType<typeof requireActor>>;
 
 /** Why this person could never read results sent there. */
-function unreadable({ teamsOnly }: Actor, channel?: string) {
-  return teamsOnly && channel !== undefined && channel !== "chat"
-    ? "This person has no web sign-in and uses Waka only in Teams. Send the results to this Teams conversation instead. Nothing changed." : undefined;
+function unreadable({ noSlack, noWebSignIn }: Actor, channel?: string) {
+  if (channel === "web" && noWebSignIn) return "This person has no web sign-in and uses Waka only in Teams. Send the results to this Teams conversation instead. Nothing changed.";
+  if (channel === "slack_dm" && noSlack) return "This person's account comes from Teams and has no email address to match with Slack. Send the results to this chat instead. Nothing changed.";
 }
 
 async function visible(actor: Actor) {
@@ -104,11 +108,16 @@ async function manageable(actor: Actor, id: string) {
 
 const SETUP_APPS = { slack: "Slack", teams: "Microsoft Teams", whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage" };
 
+/** For someone who cannot open the setup page. */
+const adminSetup = (organizationId: string, sourceId: string) => ({
+  inboundUrl: inboundUrl(sourceId), setupLink: null, openUrl: consoleUrl("/reminders", organizationId),
+  recovery: "The setup link opens a page that needs a web sign-in, which this person does not have. Ask them to give openUrl to a team admin, who opens this automation there and chooses New setup link.",
+});
+
 /** The link goes to the person's own chat in the app they asked in, or else to their web chat. It never enters the result, which the model and a shared room can read. */
-export async function sendSetup(actor: Omit<Actor, "app" | "chat" | "teamsOnly"> & Partial<Pick<Actor, "app" | "teamsOnly">>, sourceId: string, token: string) {
+export async function sendSetup(actor: Pick<Actor, "organizationId" | "userId" | "memberId" | "privateChat"> & Partial<Pick<Actor, "app" | "noWebSignIn">>, sourceId: string, token: string) {
+  if (actor.noWebSignIn) return adminSetup(actor.organizationId, sourceId);
   const result = { inboundUrl: inboundUrl(sourceId) };
-  if (actor.teamsOnly) return { ...result, setupLink: null, openUrl: consoleUrl("/reminders", actor.organizationId),
-    recovery: "The setup link opens a page that needs a web sign-in, which this person does not have. Ask them to give openUrl to a team admin, who opens this automation there and chooses New setup link." };
   const { link } = copy[await memberLocale(actor.userId)];
   const url = setupUrl(token);
   const app = (Object.keys(SETUP_APPS) as (keyof typeof SETUP_APPS)[]).find(item => item === actor.app);
@@ -499,6 +508,8 @@ export default defineDynamic(async ctx => {
         const refusal = unreadable(actor, deliveryChannel);
         if (refusal) throw new Error(refusal);
         if (action === "setup_link") {
+          // A new link would replace one that an admin has not opened yet.
+          if (actor.noWebSignIn && item.source.kind === "webhook") return adminSetup(actor.organizationId, item.sourceId);
           const token = await issueWebhookSetup(actor, item.sourceId);
           if (!token) throw new Error("Webhook unavailable.");
           trackHandler(actor, "agent", item, "setup");

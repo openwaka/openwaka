@@ -19,6 +19,7 @@ import { runEventScript } from "./event-script";
 import { openEventDm, postEventDm } from "./slack-dm";
 import { readableSlackSource, slackEventMessage } from "./slack-event-access";
 import { record } from "./tool-support";
+import { patientTeamsCheck } from "./teams-channel-members";
 import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
 import { deliverTeamsRun, teamsRunHandle } from "./teams-scheduled";
 import { memberAuth } from "./whatsapp-auth";
@@ -162,7 +163,8 @@ async function sendPrivateScript(id: string, job: Job, text: string) {
       (value, authorize) => deliverWhatsapp(target.threadId, { markdown: value }, authorize), bridge.scheduledDelivery);
   } else if (target.platform === "teams") {
     const { replyParts } = await import("./teams-messaging");
-    const handle = await teamsRunHandle(auth);
+    // The script has finished, so a brief Teams outage must not lose its result.
+    const { value: handle } = await patientTeamsCheck(() => teamsRunHandle(auth).catch(() => undefined));
     if (!handle) throw new Error("teams_recipient_unavailable");
     await deliverTeamsRun(auth, handle, replyParts(text), text);
   } else if (target.platform === "imessage") {

@@ -82,7 +82,8 @@ const asksById = new Set([
   "bilibili.submit_article", "bilibili.upload_video",
   "didi.taxi_create_order",
   "gift_up.top_up_gift_card",
-  "happy_scribe.confirm_order",
+  // The two that create an order can also confirm it at once.
+  "happy_scribe.confirm_order", "happy_scribe.create_transcription_order", "happy_scribe.create_translation_order",
   "kuaidi100.create_order",
   "planly.create_schedules",
   "postonce.retry_post_target",
@@ -141,7 +142,7 @@ function eventGuests(input: Record<string, unknown>) {
  * internal writes (including drafts) use the normal path. */
 export function connectorNeedsApproval(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   return action.operationType === "destructive" ||
-    action.operationType === "write" && asksById.has(actionId) ||
+    action.operationType === "write" && [actionId, action.actionId].some(id => asksById.has(String(id))) ||
     action.operationType === "write" && overwritesContent.test(words(action.description)) ||
     action.operationType === "write" && operationLabels({ ...action, description: "" }, actionId).some(label => movesMoney.some(pattern => pattern.test(label))) ||
     outgoingConnectorAction(action, actionId, input);

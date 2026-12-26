@@ -76,17 +76,19 @@ test("actions whose names hide a purchase or a public post ask by ID; similar re
     ["sf_express.create_order", "Create a real SF Express shipment order (下订单) and allocate waybill numbers; charges may apply."],
     ["didi.taxi_create_order", "Create a real ride order using an unexpired taxi_estimate traceId."],
     ["tremendous.create_order", "Create a Tremendous reward order with an optional external ID for idempotent retries."],
+    ["happy_scribe.create_translation_order", "Submit a translation order for an existing Happy Scribe transcription."],
     ["apollo.activate_sequence", "Activate an Apollo sequence and resume scheduled outreach."],
     ["tinyfish.top_up_wallet", "Request a wallet top-up or submit caller-supplied MPP payment authorization."],
   ]) assert.equal(asks(id, description), true, id);
   for (const [id, description] of [
     ["bling.create_sales_order", "Create a sales order with its customer, items, and payment terms."],
     ["woocommerce.create_order", "Create a WooCommerce order with customer, address, line item, and coupon fields."],
-    ["happy_scribe.create_translation_order", "Submit a translation order for an existing Happy Scribe transcription."],
     ["sf_express.freight_forward_start_pay", "Get the payment QR code for an unpaid SF Freight forwarding waybill."],
     ["canny.update_post", "Update mutable fields on an existing Canny post."],
   ]) assert.equal(asks(id, description), false, id);
   assert.equal(asks("sf_express.create_order", "Read an order.", "read"), false);
+  // The model can call an action by another name. The catalog's own ID still counts.
+  assert.equal(connectorNeedsApproval({ operationType: "write", actionId: "sf_express.create_order", service: "sf_express" }, "sf_express.new_parcel"), true);
 });
 
 test("SharePoint reads and additions run directly; sharing and overwriting ask", () => {

@@ -36,6 +36,7 @@ import { requireMember } from "./tool-support";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
 import { goalMayRun, notifyWebGoal } from "./goals";
+import { COLLEAGUE_FIRST } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
 import credits from "../hooks/credits";
@@ -609,6 +610,23 @@ test("a question from before anyone was added takes the owner's answer, while a 
   await f.post("Six");
   assert.deepEqual(last(), ["Six", undefined, 1]);
   assert.deepEqual(f.cancelled, []);
+});
+
+test("a colleague's words end a question of the owner's own turn, and leave its card to the owner", async t => {
+  const f = await sharing(t), yields = t.mock.method(sessions, "respond", async () => {});
+  await f.people(f.joined);
+  // The owner's own words answer it, so nothing ends early.
+  await f.save("prompt:", { id: "first", asks: f.sessionId });
+  await f.post("Zero");
+  f.as(f.guest);
+  await f.save("prompt:", { id: "own-card" });
+  await f.post("One");
+  assert.equal(yields.mock.callCount(), 0);
+  await f.save("prompt:", { id: "own", asks: f.sessionId });
+  await f.post("Two");
+  assert.deepEqual([f.inbox.at(-1)!.message, f.inbox.at(-1)!.answers, yields.mock.callCount()], ["Two", undefined, 1]);
+  const [sessionId, [answer], { auth }] = yields.mock.calls[0].arguments as unknown as [string, { interactionId: string; text: string }[], { auth: { principalId: string } }];
+  assert.deepEqual([sessionId, answer, auth.principalId], [f.sessionId, { interactionId: "own", text: COLLEAGUE_FIRST }, f.userId]);
 });
 
 test("another channel can send a message into a goal conversation only as its owner", async t => {

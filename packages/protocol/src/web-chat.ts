@@ -482,9 +482,8 @@ export function promptInteraction({ body, options }: ChatPromptParts) {
   return options[0]?.answer?.interactionId ?? batch?.slice(batch.indexOf(".") + 1);
 }
 
-/** Anyone in a goal's conversation may answer what one of its checks asks. Approvals, and what Waka asks its owner in their own turn, are the owner's. */
-export const asksEveryone = ({ id, text }: { id: string; text: string }) =>
-  id.startsWith(webReplyPrefix("")) && parseChatPromptOptions(text)?.kind === "choice";
+/** Waka reads anyone in a goal's conversation at once while a question is open there. Approvals are the owner's. */
+export const asksEveryone = ({ text }: { text: string }) => parseChatPromptOptions(text)?.kind === "choice";
 
 /** `aside`: written by a colleague who cannot answer what is open, so it leaves that as it is. */
 type PromptMessage = { role: string; text: string; aside?: boolean };

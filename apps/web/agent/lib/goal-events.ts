@@ -4,6 +4,7 @@ import { syncSubscription } from "../../lib/app-subscriptions";
 import { planAppTrigger, saveAppTrigger } from "./app-triggers";
 import { ACCOUNT_NEEDS_APPROVAL, approvedForGoal, channelNotice, goalCardLocale, goalMayUse, goalRoom } from "./goals";
 import { readableSlackSource } from "./slack-event-access";
+import { webGoalRoom } from "./web-conversation";
 
 const id = z.string().trim().min(1);
 export const watchInput = z.object({
@@ -43,7 +44,7 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
       throw new Error("Match Gmail by threadId only.");
     }
     const [account] = await listConnectionAccounts(actor.organizationId, undefined, actor.userId, target.connectionId);
-    const allowed = account && (actor.app === "web" ? goalMayUse(row.id, account, !!actor.webAudience || !!goalRoom(row.board?.postTo))
+    const allowed = account && (actor.app === "web" ? goalMayUse(row.id, account, !!goalRoom(row.board?.postTo) || !!await webGoalRoom({ ...actor, orgId: actor.organizationId }, actor.threadId))
       : (account.scope === "team" ? !actor.personalAccountsOnly : account.isOwner) && approvedForGoal(row.id, account));
     if (!allowed) throw new Error(actor.app === "web" && account?.isOwner ? ACCOUNT_NEEDS_APPROVAL : "Ask the goal creator to approve this account first.");
     return { review: null, save: () => saveAppTrigger(owner, options, current => {

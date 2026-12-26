@@ -44,6 +44,7 @@ import { formatProviderName } from "../lib/connected-summary";
 import { adminNames, namesOf } from "../lib/runtime-capabilities";
 import { ACCOUNT_NEEDS_APPROVAL, goalMayUse } from "../lib/goals";
 import { isGoalWake } from "../lib/goal-auth";
+import { webGoalRoom } from "../lib/web-conversation";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
@@ -376,9 +377,12 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
     const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
     if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
-    // The conversation's personal-account consent never grants a goal access. A check keeps the readers it was dispatched with.
-    const { goalId, webAudience, goalReportsPrivately } = auth.current!.attributes;
-    const othersRead = auth.current!.authenticator === "waka-web" ? !!webAudience || !goalReportsPrivately : audience !== "direct";
+    // The conversation's personal-account consent never grants a goal access. A check can wait days for an answer, and the
+    // owner may share the goal meanwhile, so one that began alone looks again.
+    const { goalId, webAudience, goalReportsPrivately, webThreadId } = auth.current!.attributes;
+    const othersRead = auth.current!.authenticator === "waka-web"
+      ? !!webAudience || !goalReportsPrivately || !!await webGoalRoom(await requireMember(auth), String(webThreadId))
+      : audience !== "direct";
     return visible.filter(account => goalMayUse(goalId, account, othersRead));
   }
 

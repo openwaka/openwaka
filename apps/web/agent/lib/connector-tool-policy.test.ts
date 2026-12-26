@@ -977,13 +977,13 @@ for (const readers of ["owner", "people", "team", "Teams room", "Teams chat"] as
   });
 });
 
-test("a check keeps the rule it was dispatched with, and one approval lasts while the goal is shared", async t => {
+test("sharing a goal also counts for a check that began alone, and one approval lasts while the goal is shared", async t => {
   const { actor, row, peerId, check, uses, authorize } = await webGoal(t);
   const alone = await check();
   await setGoalPeople(actor, row.id, [peerId]);
   const shared = await check();
   await contextStorage.run(new ContextContainer(), async () => {
-    assert.equal((await uses(alone)).Store, "used");
+    assert.equal((await uses(alone)).Store, "authorize");
     assert.equal((await uses(shared)).Store, "authorize");
     // A check from before an upgrade does not say who gets the result.
     const { goalReportsPrivately, ...attributes } = alone.session.auth.current!.attributes;
@@ -992,6 +992,7 @@ test("a check keeps the rule it was dispatched with, and one approval lasts whil
     assert.equal((await uses({ ...alone, session: { ...alone.session, auth: { current, initiator: current } } } as ToolContext)).Store, "authorize");
 
     await setGoalPeople(actor, row.id, []);
+    assert.equal((await uses(alone)).Store, "used");
     assert.equal((await uses(shared)).Store, "authorize");
     await authorize(shared);
     await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });

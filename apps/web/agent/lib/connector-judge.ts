@@ -19,6 +19,8 @@ import { commentRun, memberScope, record } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const MODEL = "typesafe-ai/jev";
+/** How many of the person's own last turns the model sees in an ordinary chat. */
+const TURNS = 6;
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
 type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
@@ -29,12 +31,18 @@ type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | n
 const decisions = defineState("waka.connector.decisions", () => ({ turn: "", calls: {} as Record<string, Verdict> }));
 
 /** The live view discards prior turns. Read only attributed deliveries, answers and final text replies
- * from Eve's recorded conversation. A schedule's own delivery is the wake instruction, never the owner. */
-async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
+ * from Eve's recorded conversation. A schedule's own delivery is the wake instruction, never the owner.
+ *
+ * Reading a long conversation in full takes longer than a decision may. Start at its last lines and go further back only while
+ * the person's own last turns, or the goal's start, are missing. */
+async function transcript(ctx: DecisionContext, userId: string, since?: Date, lines = 500): Promise<DecisionMessage[]> {
   const people = new Set<string>(), checks = new Set<string>(), responses = new Set<string>();
   const turns = new Map<string, DecisionMessage[]>(), replies = new Map<string, string>();
-  const stream = sessions.attach(ctx.session.id).stream({ follow: false, signal: ctx.abortSignal });
-  for await (const event of stream) {
+  let firstLine: number | undefined, firstTime = 0;
+  for await (const event of sessions.attach(ctx.session.id).stream({ startIndex: -lines, follow: false, signal: ctx.abortSignal })) {
+    firstLine ??= event.meta.position.line;
+    // Streamed text has no time of its own. Eve gives it the time of the line before, or 1970 when the read starts there.
+    firstTime ||= Date.parse(event.meta.at);
     if (since && !(Date.parse(event.meta.at) > since.getTime())) continue;
     if (event.type === "delivery.admitted") {
       const { principal, source, deliveryId, reply } = event.data;
@@ -76,7 +84,11 @@ async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
       replies.clear();
     }
   }
-  return [...turns.values()].slice(since ? 0 : -6).flat();
+  ctx.abortSignal.throwIfAborted();
+  // One turn more than needed, because a message can arrive before the turn that takes it up.
+  const complete = since ? firstTime > 0 && firstTime <= since.getTime() : turns.size > TURNS;
+  if (firstLine && !complete) return transcript(ctx, userId, since, lines * 4);
+  return [...turns.values()].slice(since ? 0 : -TURNS).flat();
 }
 
 async function stateFor(ctx: DecisionContext, call: DecisionCall) {
@@ -98,7 +110,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
   const own = "reaches" in target ? target : undefined;
   const ordinary = "account" in target && defaultConnectorToolPolicy(catalog, rawId, call.input) === "auto";
   let verdict: Verdict = ordinary ? "fallback_auto" : "fallback_ask";
-  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null;
+  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null, readMs: number | null = null, failed: string | null = null;
   try {
     if (!ordinary && !own && needsHumanReview(catalog, rawId, call.input)) {
       reach = "unknown";
@@ -124,13 +136,14 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
       }
     }
     if (!ctx.session.turn) return verdict;
-    const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text });
+    const reading = performance.now();
+    const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }).finally(() => { readMs = Math.round(performance.now() - reading); });
     if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
     if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
-    // Eve's own decide leaves out the cost, which the team pays.
+    // Eve's own decide leaves out the cost, which the team pays. It would also keep a private conversation out of the gateway's transcripts.
     const { answers, usage, providerMetadata } = await decide({
       model: MODEL, questions: ordinary ? { outward: connectorQuestions.outward } : connectorQuestions, state, maxRetries: 0,
-      abortSignal: signal, telemetry: { isEnabled: false }, providerOptions: { gateway: { tags: ["connector-approval"] } },
+      abortSignal: signal, telemetry: { isEnabled: false }, providerOptions: { gateway: { tags: ["connector-approval"], transcripts: false } },
     });
     if (billingEnabled()) await recordTurnCharge({
       auth: ctx.session.auth, sessionId: ctx.session.id, turnId: ctx.session.turn.id, chargeId: "connector-decision:" + key,
@@ -146,13 +159,14 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     if (outward > OUTWARD_MAX) return verdict = { reason: "outward" };
     if (permanent > max) return verdict = { reason: "permanent" };
     return verdict = asked >= ASKED_MIN ? "approved" : { reason: "unrequested" };
-  } catch {
+  } catch (error) {
+    failed = error instanceof Error ? error.name : "unknown";
     return verdict;
   } finally {
-    console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints ? "custom" : call.action,
+    console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints || call.service === "custom_api" ? "custom" : call.action,
       asked, permanent, outward, reach, decidedBy: outward === null ? "code" : "model",
       outcome: typeof verdict === "object" ? "ask" : verdict, reason: typeof verdict === "object" ? verdict.reason : null,
-      ms: Math.round(performance.now() - start), source: goal ? "goal" : "chat" }));
+      ms: Math.round(performance.now() - start), readMs, failed, source: goal ? "goal" : "chat" }));
   }
 }
 

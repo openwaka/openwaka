@@ -7,7 +7,7 @@ source: da29df7f0603
 
 ## O que faz
 
-Recusar cancela a ação. No modo [Autônomo](approval-modes.md), mensagens no Slack, alterações em canais, muitas configurações da equipe e algumas mudanças em Docs que você pede podem ser feitas sem cartão. A Waka pede aprovação para:
+Recusar cancela a ação. No modo [Autônomo](approval-modes.md), mensagens no Slack, alterações em canais, muitas configurações da equipe, alterações por APIs personalizadas e algumas mudanças em Docs que você pede podem ser feitas sem cartão. A Waka pede aprovação para:
 
 - Toda DM no Slack que você pedir, inclusive em grupo ou para você. Confira todos os destinatários e a prévia.
 - Sua [resposta](channel-slack.md) à pergunta que um colega enviou por DM, na conversa dele ou em particular.

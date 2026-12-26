@@ -17,7 +17,7 @@ Give Waka a result to work toward over several days. Each goal from the web or T
 
 ## Availability and prerequisites
 
-On the web, you need no chat app. In Teams, start in your private chat with Waka, or in a group chat or channel without guests. You need a web login. If Slack goals are enabled, use a linked account in a direct message or an internal channel with Waka, not in group messages or channels shared with other companies.
+The web needs no chat app. In Teams, start in your private chat with Waka, or in a group chat or channel without guests. You need a web login. If Slack goals are enabled, use a linked account in a direct message or an internal channel with Waka, not in group messages or channels shared with other companies.
 
 ## How to use it
 
@@ -34,8 +34,8 @@ On the web, you need no chat app. In Teams, start in your private chat with Waka
 - Whoever can open a Slack channel finds its goals under **Goals**, with plan, progress and result. Under **Team**, admins see what waits longest, and of other goals only numbers per person: open goals, credits used and how many wait over a day.
 - While a goal is active, people you chose can write, answer Waka’s questions, attach files and ask for an earlier check. **Change** removes someone, **Only me** everyone. Work underway goes on, except what a removed person just asked for.
 - With **Only me**, a new [Doc](online-docs.md) is for you and team admins unless you say who can open it. A Doc linked in a Teams room’s result is open to the team. With **People I choose**, it is for them, you and team admins. With **Whole team**, it is for the team. It belongs to whoever asked for it, or to the goal owner for automatic checks. If people change later, change the Doc’s access too. Only its creator or a team admin can have Waka update it here.
-- Once others can read the conversation, Waka leaves personal files and private notes alone and asks before using your personal account for the group. Teammates can use team accounts. Automatic checks keep using the accounts you approved.
-- If you leave, admins can read your unfinished web goals with the conversation and choose **Take over**. After that or a handover, the new owner approves, and Waka asks for their accounts. It does not remember the old conversation, so attach files again. Whoever was in it can open it (**Earlier conversation** on the new page). A Teams room gets the result only if the new owner is in it.
+- Once others can read the conversation, Waka leaves personal files and private notes alone and asks before using your account for the group. Teammates and automatic checks can use team accounts. Checks also use yours, but ask once for each if others can read the goal or result.
+- If you leave, admins can read your unfinished web goals with the conversation and choose **Take over**. After that or a handover, the new owner approves, and Waka uses their accounts. It does not remember the old conversation, so attach files again. Whoever was in it can open it (**Earlier conversation** on the new page). A Teams room gets the result only if the new owner is in it.
 - Only the creator can approve, pause, resume, hand over or stop. In Slack channels, Waka can use permitted team accounts and personal ones the creator approved. A Slack thread can have one unfinished goal, even paused.
 - Each email needs its own approval, unless sending is automatic for that account. If the creator leaves or loses channel access, Waka pauses. Others in the channel can ask for the goal again in a new thread. Slack goals have no handover.
 - A goal you have not approved stays in your browser. Its waiting plan opens from [Activity](activity.md) on any device. **Start over** can be undone. Web goals keep the last 500 messages. Once a goal ends, they expire after 90 days without a new one.

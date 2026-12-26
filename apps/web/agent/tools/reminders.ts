@@ -54,7 +54,7 @@ import { reviewLimit } from "../lib/connector-approval-copy";
 import { stableJson } from "../lib/connector-batch";
 import { endsConsents, MAX_TASK_ACTIONS } from "../lib/scheduled-consent";
 import { consentSection } from "../lib/scheduled-consent-copy";
-import { approvedActionsOf } from "../lib/scheduled-consent-run";
+import { approvedActionsOf, countsAheadOfTime } from "../lib/scheduled-consent-run";
 import { clearTaskConsents, keepTaskConsents, readTaskConsents, replaceTaskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
 import { taskAction, taskActionReview, type ReviewedTaskAction } from "./connectors";
 import { connectorGrant } from "../../lib/connector-approval-target";
@@ -668,7 +668,7 @@ export function listScheduledTasksTool(offerTeam: boolean) {
       const paces = await quietPaces(rows);
       // What runs may do names people and accounts, so it stays where the instruction does, and out of external rooms.
       const hidden = allTeam && actor.teamOnly;
-      const approved = hidden || !await verifiedChat(ctx.session.auth) ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
+      const approved = hidden || !await verifiedChat(ctx.session.auth) ? new Map<string, unknown[]>() : await approvedActionsOf(actor.organizationId, rows.map(row => row.id));
       const tasks = rows.map(row => ({ ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
@@ -1249,7 +1249,7 @@ export async function reminderTools(ctx: DynamicContext) {
         const switched = update.patch.visibility === "org" && row.visibility !== "org" && effectiveContextMode(row) !== "task";
         const note = [moved, switched && "A team task runs separately each time, so its contextMode is now task.",
           next?.ended && !next.shown && "This change ended approvals its runs had, so those steps are skipped now. Tell the person that they can approve them again in an internal chat. Do not name the steps here.",
-          next?.ended && next.shown && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. To approve them again, call update_scheduled_task with actions.`,
+          next?.ended && next.shown && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. ${await countsAheadOfTime(row.organizationId) ? "To approve them again, call update_scheduled_task with actions." : "Nothing can be approved ahead of time while the team's approval mode is Manual."}`,
         ].filter(Boolean).join(" ");
         return { ok: true, task, ...(note && { note }) };
       },

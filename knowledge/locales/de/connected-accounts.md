@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 37e643538d60
+source: 93ed4fa4eaf3
 ---
 
 ## Überblick
@@ -44,7 +44,7 @@ Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben od
 - Persönliche Automatisierungen prüfen Ihre eigenen und geteilten Konten bei jedem Lauf. Team-Automatisierungen haben darauf keinen Zugriff. Durch ein Ereignis gestartete Automatisierungen, die in einen Kanal posten, lesen von Ihren eigenen und geteilten Konten nur das, aus dem das Ereignis stammt.
 - In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie Teamkonten verbinden und nutzen. Automatisierungen dort können sie auch nutzen. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
-- Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
+- Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Tools ohne eigene Einstellung folgen dem [Freigabemodus](approval-modes.md) des Teams. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
 - **Aus** sperrt das Tool, **Fragen** verlangt immer Zustimmung, außer bei [vorab freigegebenen Schritten](automation-approvals.md). **Auto** erlaubt Einzelaktionen, auch geplante. Mehrfachversand, noch nicht bestätigte persönliche Konten im Slack-Thread und Aktionen, die Sie [erst freigeben](approvals.md) möchten, brauchen Freigabe.
 - Bitten Sie Waka im internen Chat (Teams nur privat), Erstattungen im Teamshop zu sperren. Nur Kontoverwalter können Änderungen bestätigen.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.

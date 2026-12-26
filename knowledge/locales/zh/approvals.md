@@ -2,7 +2,7 @@
 id: approvals
 title: 审批
 summary: 有些操作要等你审批后 Waka 才会执行；你在聊天里批准或拒绝，自动任务只执行你提前批准的步骤。
-source: 6eebd0c7eef3
+source: aa6bfc9db977
 ---
 
 ## 功能说明
@@ -15,7 +15,7 @@ source: 6eebd0c7eef3
 - 同事通过 Waka 私信问你时，你的[回答](channel-slack.md)要先由你确认，再发到对方的话题里或私下发给对方。
 - [创建、加入、退出或归档 Slack 频道，修改频道主题，邀请或移除成员](slack-channel-management.md)。
 - 管理员在聊天中修改团队的[沟通风格、工作区指令](personalization-and-brand-kit.md)或[其他设置](change-settings-in-chat.md)，或者邀请成员。需要提出更改的管理员本人批准。开放 Slack 外部提问也需审批，外部人员的提问会使用团队积分和已开放的工具，回复直接公开。
-- 默认情况下，已连接应用在发送、转发、发布、广播、邀请、共享、请求付款、开具 NF-e 或 NFS-e 等税务票据、执行破坏性操作（例如在 [SharePoint](sharepoint.md) 中覆盖内容）或修改有参会人或通知的日程前会询问。在聊天里改工具权限也需要审批。
+- 在[标准模式](approval-modes.md)下，已连接应用在发送、转发、发布、广播、邀请、共享、请求付款、开具 NF-e 或 NFS-e 等税务票据、执行破坏性操作（例如在 [SharePoint](sharepoint.md) 中覆盖内容）或修改有参会人或通知的日程前会询问。在聊天里改工具权限也需要审批。
 - 在聊天里给账号改名、改变谁能使用、断开连接，或改动团队的[广告账户](ad-campaigns.md)或[社交媒体账号](social-media.md)。
 - [自定义 API](custom-integrations.md) 中设为询问的方法。获准的外部 Slack 频道中，写入操作始终需要批准。
 - 在自定义 MCP 服务上，服务没有标记为只读的任何工具。
@@ -72,5 +72,5 @@ source: 6eebd0c7eef3
 
 ## 常见误解
 
-- 默认情况下，保存草稿可直接执行，发送前会先询问。
+- 在标准模式下，保存草稿可直接执行，发送前会先询问。
 - **始终允许此工具**会执行这次操作，并将此账号的工具设为自动。账号管理者可以在网页、Slack、Telegram、WhatsApp 或 Teams 私聊的单次操作中选择。在 Slack 内部话题里，即使设置为自动，首次用某个个人账号读取也要你本人确认，在这个话题里刚连接的账号除外。频道所有人都能看到结果。请在私聊或[工具](connected-accounts.md)中修改个人账号权限。

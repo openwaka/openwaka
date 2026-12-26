@@ -16,7 +16,7 @@ Richten Sie sie im Chat ein. Der öffentliche Link muss ohne Anmeldung und JavaS
 ## Verwendung
 
 1. Schreiben Sie „Beobachte diese Preisseite und melde Preisänderungen“ oder senden Sie einen RSS- oder Atom-Feed, um von neuen Beiträgen zu erfahren.
-2. Bestätigen Sie Adresse, Intervall und Ziel einmal. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage.
+2. Bestätigen Sie Adresse, Intervall und Ziel einmal. Im Modus [Autonom](approval-modes.md) startet eine gewünschte Beobachtung ohne Freigabe. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage.
 3. Fehlt der gewünschte Teil im gelesenen Text, sagt Waka Ihnen das sofort.
 4. Sie finden die Überwachung unter **Automatisierungen**. Die Zeile zeigt Website, Intervall, letzte Prüfung und Fehler. Im Menü können Sie sie pausieren, fortsetzen oder löschen.
 

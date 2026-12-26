@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SlackApiOptions } from "@chat-adapter/slack/api";
-import { applyDocReview, db, deletePrefixObjects, DocError } from "@waka/db";
+import { applyDocReview, db, deletePrefixObjects, DocError, settleWaitingApproval, type ApprovalOutcome } from "@waka/db";
 import { sql, type SQL } from "drizzle-orm";
 import type { ChannelEventContext } from "eve/channels";
 import type { SlackEventContext } from "eve/channels/slack";
@@ -347,6 +347,10 @@ async function cleanup(review: Review, api?: SlackApi, approved = false, outcome
   }
 }
 
+/** The preview has no session request whose end a hook could see, so each way it can end says so here. */
+const previewEnded = (id: string, outcome: ApprovalOutcome) => settleWaitingApproval(SLACK_REVIEW_SESSION, id, outcome)
+  .catch(() => console.warn("A waiting approval could not be settled"));
+
 async function discardReview(review: Review, expired = false) {
   const connection = await slackConnectionForTeam(review.teamId).catch(() => null);
   if (!connection || connection.id !== review.connectionId) return cleanup(review);
@@ -367,7 +371,10 @@ async function discardRow(row: StateRow, expired: boolean) {
     return removeDocs(orgId, docs[0].userId, docs);
   }
   const review: Review = JSON.parse(row.value);
-  if (expired) captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
+  if (expired) {
+    captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
+    await previewEnded(row.cache_key, "expired");
+  }
   await discardReview(review, expired);
 }
 
@@ -780,6 +787,7 @@ export async function discardSlackTurn(ctx: Context, turnId: string, reviewId?: 
   if (row) {
     const review: Review = JSON.parse(row.value);
     captureProductEvent("waka_approval_resolved", reviewActor(review, reviewId), { channel: "slack", decision: "withdrawn" });
+    await previewEnded(reviewId, "withdrawn");
     await discardReview(review);
   }
 }
@@ -895,6 +903,7 @@ export async function handleSlackReviewAction(id: string, action: string, reques
       }
       if (stale) {
         captureProductEvent("waka_approval_resolved", reviewActor(review, id), { channel: "slack", decision: "accepted" });
+        await previewEnded(id, "approved");
         captureProductEvent("waka_reply_delivery_finished", reviewActor(review, id), { channel: "slack", outcome: "failed", part_count: sentParts });
         await cleanup(review, api, true);
         await postSlackMessage({ ...api, channel: review.dmChannelId, text: labels.stale });
@@ -908,6 +917,7 @@ export async function handleSlackReviewAction(id: string, action: string, reques
     }
   }
   captureProductEvent("waka_approval_resolved", reviewActor(review, id), { channel: "slack", decision: posting ? "accepted" : "declined" });
+  await previewEnded(id, posting ? "approved" : "denied");
   if (posting) captureProductEvent("waka_reply_delivery_finished", reviewActor(review, id), {
     channel: "slack", outcome: posted ? "sent" : "partial", part_count: sentParts,
   });

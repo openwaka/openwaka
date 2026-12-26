@@ -72,6 +72,11 @@ test("the system reminder block is byte-identical a minute later; the local time
   assert.equal((await run(localTime, "turn-2", t1))?.content, "The user's current local time is 2026-12-10T09:03 in Asia/Shanghai.");
 });
 
+test("web chat keeps its budget example in US$ when billing is on", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1" });
+  assert.match((await session()(reminders, "turn-1", t0))!.content, /'this run cost about \$0\.42, so I suggest a \$0\.50 per-run budget'/);
+});
+
 test("a scheduled run gets neither the reminder block nor the local time", async () => {
   const run = session({ scheduledOccurrenceId: "occ-1" });
   assert.equal(await run(reminders, "turn-1", t0), null);

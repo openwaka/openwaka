@@ -29,7 +29,7 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 - If you ask something before linking, Waka keeps the text of your last question for one hour. After you link, it shows the question and asks before doing it. Files and long messages are not kept.
 - Once linked, Chat apps shows Open chat, which opens the conversation with the business number.
 - Messages run in the team of the member that requested the link code.
-- Files you send: photos, documents and voice notes. Waka can keep a copy in your private files and transcribes voice notes; if it cannot, it asks you to type.
+- Files you send: photos, documents and voice notes. Waka can keep a copy in your private files and transcribes voice notes (which uses team credits); if it cannot, it asks you to type.
 - Files Waka sends arrive as attachments.
 - Tap an approval button or type its number or label. For one action, you can also reply in your own words.
 - If the recipients or other details of an approval for a connected app do not fit on one card, Waka first sends everything in up to six numbered messages. Then a short card asks. Check the messages, then answer the card. An answer sent before the card does not count. If a message cannot be sent, Waka cancels the request and gives you a link to web chat. Longer lists also go to web chat.

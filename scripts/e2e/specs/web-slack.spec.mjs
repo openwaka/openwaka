@@ -67,7 +67,7 @@ test("Slack gives installation links only to admins on a configured deployment",
     await web?.stop();
     await fake.close();
   }
-});
+}, { timeout: 180_000 });
 
 test("Slack authorizes signed mentions, bills the team, admits workspace senders, and delivers an approved reminder in the same thread", async (t) => {
   const admin = await t.user("Slack runtime admin");

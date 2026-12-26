@@ -57,6 +57,7 @@ async function setup(t: TestContext) {
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     if (!String(url).includes("connector.example.test") && !String(url).endsWith("/mcp")) return fetch(url, options);
+    if (String(url).includes("/v1/actions?")) return Response.json({ data: catalog.map(({ actionId: id, ...action }) => ({ id, ...action })) });
     if (String(url).endsWith("/mcp")) {
       const rpc = JSON.parse(String(options.body)), id = rpc.params.arguments.actionId;
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: id ? { action: catalog.find(item => item.actionId === id) } : { actions: catalog } } });
@@ -828,7 +829,14 @@ test("Autonomous sends an ordinary message in chat, still lists it on a task's c
   const s = await setup(t);
   const id = await s.account("work@example.test", "personal");
   await s.mode("autonomous");
-  assert.equal(await approvalCard(s.connectors.connector_execute_action, call, s.chat).request(), "not-applicable", "nothing to approve in this chat");
+  const decisions: string[] = [];
+  t.mock.method(console, "info", (line: string) => {
+    if (line.startsWith('{"event":"connector.decision"')) decisions.push(JSON.parse(line).outcome);
+  });
+  process.env.WAKA_MODEL_BASE_URL = "https://local.example.test";
+  const chat = approvalCard(s.connectors.connector_execute_action, call, s.chat);
+  assert.equal(await contextStorage.run(new ContextContainer(), chat.request), "not-applicable", "nothing to approve in this chat");
+  delete process.env.WAKA_MODEL_BASE_URL;
   const { text, trigger, ctx } = await s.fromCard([report]);
   assert.match(text, heading);
   assert.match(text, /To: boss@example\.test/);
@@ -836,6 +844,7 @@ test("Autonomous sends an ordinary message in chat, still lists it on a task's c
   await s.covered(ctx, "the approved message");
   await s.refused(ctx, "another recipient", { ...call, input: { ...call.input, to: "someone@example.test" } });
   await s.refused((await s.run([], id)).ctx, "a task without the approval");
+  assert.deepEqual(decisions, ["fallback_auto"], "neither the task card nor its run requested another decision");
 });
 
 test("Strict lists a change that sends nothing on a task's card, and the run makes it", async t => {

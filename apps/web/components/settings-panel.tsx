@@ -61,7 +61,7 @@ export function SettingRow({
         )}
         {hint ? <div id={hintId} className="text-[13px] text-muted-foreground">{hint}</div> : null}
       </div>
-      <div className={control === "field" ? "w-full min-w-0 sm:w-[300px] sm:shrink-0" : "shrink-0"}>{children}</div>
+      <div className={control === "field" ? "w-full min-w-0 sm:w-[300px] sm:shrink-0 md:max-lg:w-[240px]" : "shrink-0"}>{children}</div>
     </div>
   );
 }

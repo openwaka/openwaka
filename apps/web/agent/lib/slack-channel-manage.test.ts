@@ -12,6 +12,8 @@ import { invalidateSlackConnections } from "../../lib/slack-connection";
 import manageTools, { slackChannelManageTools } from "../tools/slack_channel_manage";
 import { closedChatTurn } from "./slack-channel-manage";
 import { slackWorkspace } from "./slack-room-fixture";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
@@ -110,7 +112,7 @@ function propose(name: keyof typeof slackChannelManageTools, ctx: Awaited<Return
   const callId = randomUUID();
   return {
     tool, run,
-    request: () => run(() => tool.approval.request({ session: ctx.session, callId, toolInput: input })),
+    request: () => run(() => tool.approval.request({ ...ctx, callId, toolInput: input })),
     prompt: () => run(() => tool.approval.prompt({ callId })),
     execute: (extra = {}, approved = true) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
   };
@@ -141,6 +143,52 @@ test("creating a channel waits for approval, then adds the requester and named p
   const { action, visibility, outcome, people_band } = event.properties as Record<string, unknown>;
   assert.deepEqual([action, visibility, outcome, people_band], ["create", "public", "success", "two_to_five"]);
   assert.doesNotMatch(JSON.stringify(event), /launch-plan|CNEW|Alice|UALICE/i);
+});
+
+test("Autonomous makes a channel change the person asked for and shows a card for anything else", async t => {
+  const f = await setup(t);
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Create #launch with Alice");
+  await chooseMode(f, "autonomous");
+  const create = propose("create_slack_channel", f.ctx, { name: "launch", people: ["alice"], language: "en" });
+  assert.equal(await create.request(), "approved");
+  assert.match(states[0], /Action: create_slack_channel\n[^]*Reaches: 1 colleague in an internal Slack channel\nInput: \{"channel":"#launch","private":false,"people":\["Alice \(@alice, <@UALICE01>\)"\]\}/);
+  await assert.rejects(create.execute({ name: "other" }, false), /changed/);
+  assert.equal((await create.execute({}, false)).status, "created");
+  assert.equal(states.length, 1);
+
+  const writes = f.writes().length;
+  const shared = await propose("set_slack_channel_topic", f.ctx, { channel: "partners", topic: "Hi" }).request() as { type: string };
+  assert.equal(shared.type, "denied", "a shared channel is refused before any decision");
+  model.permanent = 0.51;
+  const archive = propose("archive_slack_channel", f.ctx, { channel: "team", language: "en" });
+  assert.equal(await archive.request(), "user-approval");
+  assert.ok(archive.prompt().endsWith("\n\n" + reasonCopy.permanent.en));
+  await assert.rejects(archive.execute({}, false), /approval/);
+  assert.match(states[1], /"channel":"#team \(<#CTEAM001>\)"/);
+  model.permanent = 0.1;
+  model.error = true;
+  assert.equal(await propose("set_slack_channel_topic", f.ctx, { channel: "team", topic: "Launch" }).request(), "user-approval", "without the model, a change waits");
+  assert.equal(f.writes().length, writes);
+});
+
+test("Autonomous asks before a change that adds or removes 10 or more people", async t => {
+  const f = await setup(t);
+  const { say, states } = scriptedDecisions(t, f.userId);
+  await chooseMode(f, "autonomous");
+  const ids = Array.from({ length: 10 }, (_, i) => `UMANY00${i}`);
+  for (const id of ids) f.users.set(id, { ...f.users.get("UALICE01"), id, name: id.toLowerCase() });
+  say("Add everyone to #team, then remove them again");
+  const invite = (people: string[]) => propose("invite_to_slack_channel", f.ctx, { channel: "team", people, language: "en" });
+  const ten = invite(ids);
+  assert.equal(await ten.request(), "user-approval");
+  assert.ok(ten.prompt().endsWith("\n\n" + reasonCopy.bulk.en));
+  await assert.rejects(ten.execute({}, false), /approval/);
+  assert.equal(states.length, 0, "the limit needs no decision");
+  assert.equal(f.writes().length, 0);
+  assert.equal(await invite(ids.slice(1)).request(), "approved");
+  f.members.set("CTEAM001", ["UBOT", "USENDER", ...ids]);
+  assert.equal(await propose("remove_from_slack_channel", f.ctx, { channel: "team", people: ids, language: "en" }).request(), "user-approval");
 });
 
 test("a private channel is created privately and only the requester can answer", async t => {
@@ -320,7 +368,7 @@ test("refusals, partial invitations and lost responses are reported as they are"
     const result = await run({ name: "launch" });
     assert.deepEqual([result.ok, result.error], [false, code]);
     assert.match(String(result.message), message);
-    assert.match(String(result.message), /^The requester approved this on the card, but Slack refused it\./);
+    assert.match(String(result.message), /^This was approved, but Slack refused it\./);
   }
   f.state.refuse = {};
   f.state.offline.add("conversations.create");
@@ -331,7 +379,7 @@ test("refusals, partial invitations and lost responses are reported as they are"
   f.state.inviteErrors.UBOB0001 = "user_is_restricted";
   const partial = await run({ name: "launch", people: ["alice", "bob"] });
   assert.deepEqual([partial.ok, partial.members, partial.notAdded], [true, ["Tom (@sender)", "Alice (@alice)"], ["Bob (@bob)"]]);
-  assert.match(String(partial.message), /^The requester approved this on the card, but Slack did not add everyone\./);
+  assert.match(String(partial.message), /^This was approved, but Slack did not add everyone\./);
   f.state.inviteErrors = {};
 
   // Alice is already there, so Slack's reason for her must not be given for Bob.

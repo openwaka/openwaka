@@ -13,6 +13,7 @@ import { GET as callback } from "../app/api/slack/oauth/callback/route";
 import { setSessionResolverForTests } from "./auth/session-user";
 import { invalidateSlackConnections, removeRevokedSlackConnection, slackConnectionForTeam } from "./slack-connection";
 import { addBusinessDaysUtc, purgeDueSlackData, scheduleSlackDataPurge, SLACK_PURGE_BUSINESS_DAYS } from "./slack-purge";
+import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval } from "./waiting-approvals";
 
 const base = "https://app.example.test";
 const orgs: string[] = [];
@@ -148,6 +149,9 @@ for (const [name, disconnect] of [
     assert.equal((await inviter())?.value, "UINVITER");
     const reviews = `openwaka:slack-review-turn:${orgId}`;
     await db.insert(tables.chatStateCache).values({ keyPrefix: reviews, cacheKey: "turn", value: JSON.stringify({ userId: admin }), expiresAt: new Date(Date.now() + 60_000) });
+    t.after(() => clearWaitingApprovals({ orgId }));
+    for (const channel of ["slack", "web"] as const) await saveWaitingApproval({ orgId, userId: admin, sessionId: randomUUID(), interactionId: "card",
+      channel, title: "Send?", at: new Date().toISOString(), direct: true, room: null, url: null });
 
     const from = new Date();
     await disconnect(connection, admin);
@@ -156,6 +160,7 @@ for (const [name, disconnect] of [
     assert.equal(await db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId)), 0);
     assert.equal(await readSlackThreadCache(connection.id, "CTHREAD", ts), null);
     assert.equal(await inviter(), undefined);
+    assert.deepEqual((await listWaitingApprovals(orgId, admin)).map(card => card.channel), ["web"], "only Slack cards go");
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, reviews)), 0);
     const pending = requireRow(await marker(orgId, team));
     assert.ok(SLACK_PURGE_BUSINESS_DAYS <= 14);
@@ -203,6 +208,9 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   const kept = [eveMemoryObjectKey("organization", [orgId]), eveMemoryObjectKey("personal", [orgId, adminMember]), `${orgId}/member/${admin}/notes.md`, `${orgId}/team/report.md`];
   for (const key of [outside, ...kept]) await blobs.objects().put(key, Buffer.from("note"));
   await db.insert(tables.chatStateCache).values({ keyPrefix: SLACK_REFUSAL_PREFIX + orgId, cacheKey: randomUUID(), value: "1", expiresAt: null });
+  await db.insert(tables.activityItem).values((["slack", "web"] as const).map(channel => ({
+    id: randomUUID(), organizationId: orgId, userId: admin, kind: "approval" as const, title: "Post to #sales?", channel, outcome: "approved" as const, at: past,
+  })));
   const [memoryTask] = await db.insert(tables.reminder).values({
     organizationId: orgId, chatId: seeded.consoleChat.id, title: "Memory", instruction: "Remember", kind: "interval", localStart: new Date("2030-01-01T10:00:00Z"), everyMinutes: 60,
     timeZone: "UTC", visibility: "org", executionMode: "memory",
@@ -241,6 +249,7 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   assert.equal(await db.$count(tables.slackAutoJoinBlock, eq(tables.slackAutoJoinBlock.organizationId, orgId)), 0);
   assert.equal(await db.$count(tables.chatStateCache, like(tables.chatStateCache.cacheKey, `${orgId}:%`)), 0, "trigger access and the marker");
   assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, SLACK_REFUSAL_PREFIX + orgId)), 0);
+  assert.deepEqual((await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, orgId))).map(item => item.channel), ["web"], "answered Slack cards");
   assert.equal(await db.$count(tables.connection, and(eq(tables.connection.organizationId, orgId), eq(tables.connection.provider, "linear"))), 0, "personal connections go with their member");
   const [revocation] = await db.delete(tables.connectorRevocation).where(eq(tables.connectorRevocation.connectedAccountId, "account-" + seeded.userId)).returning();
   assert.ok(revocation, "the provider is told to revoke the member's personal connection");

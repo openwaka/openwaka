@@ -136,7 +136,7 @@ const cancelQuestion = {
   de: (title: string) => `„${title}“ endgültig abbrechen?`,
 };
 
-const quotePromptLine = {
+export const quotePromptLine = {
   en: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
       ? `Latest AIsa quote: ~${formatAisaUsd(quote.totalMicros)} (actual cost may be higher)`
@@ -155,7 +155,7 @@ const quotePromptLine = {
       : `Aktuelle AIsa-Kostenschätzung: ${formatAisaUsd(quote.totalMicros)}`,
 };
 
-const budgetPromptLine = {
+export const budgetPromptLine = {
   en: (micros: number) =>
     micros === 0
       ? "AIsa data budget: US$0.00 per run (paid calls blocked)"
@@ -174,7 +174,7 @@ const budgetPromptLine = {
       : `AIsa-Datenbudget: bis zu ${formatAisaUsd(micros)} pro Ausführung`,
 };
 
-const defaultBudgetPromptLine = {
+export const defaultBudgetPromptLine = {
   en: (limit: string) => `AIsa data budget: default automatic limit (up to ${limit}/run)`,
   zh: (limit: string) => `AIsa 数据预算：默认自动上限（每次运行最多 ${limit}）`,
   "pt-BR": (limit: string) => `Orçamento de dados AIsa: limite automático padrão (até ${limit}/execução)`,
@@ -591,7 +591,7 @@ async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
   if (!resendRunId && isCreatorOnlyTask(member, row)) throw new Error(RUN_NOW_FAILURES.private_chat_task);
   if (!canManageReminder(member, row)) throw new Error(RUN_NOW_FAILURES.forbidden);
   if (resendRunId) {
-    const { runs } = await loadReminderRuns([row], 0, resendRunId);
+    const { runs } = await loadReminderRuns([row], 0, [resendRunId]);
     const run = runs.get(id)?.find(item => item.id === resendRunId && item.canResend);
     if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
     return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };

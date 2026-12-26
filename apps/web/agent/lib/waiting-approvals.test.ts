@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { db, GOOGLE_COMMENT_HOLD_MS, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { sessions } from "eve/server";
 
+import type { ActivityChannel } from "../../lib/activity";
 import hook from "../hooks/waiting-approvals";
-import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval, SLACK_REVIEW_SESSION } from "../../lib/waiting-approvals";
+import { clearWaitingApprovals, listWaitingApprovals, saveWaitingApproval, SLACK_REVIEW_SESSION, sweepWaitingApprovals } from "../../lib/waiting-approvals";
 import { slackWorkspace } from "./slack-room-fixture";
 import { approvalTitle, approvalWaits, checkWaitingApprovals, slackCardPlace } from "./waiting-approvals";
+
+const eve = createRequire(createRequire(import.meta.url).resolve("eve"));
+const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
+const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
 
 after(() => db.$client.end());
 
@@ -16,6 +22,10 @@ const cache = tables.chatStateCache;
 /** A finished turn with its own answered card, as in a conversation that has gone on for a while. */
 const earlier = [{ type: "turn.started" }, { type: "interaction.opened", data: { interactionId: "before" } },
   { type: "interaction.settled", data: { interactionId: "before" } }, { type: "turn.settled" }, { type: "turn.started" }];
+
+/** Puts a card before every new one, so cards other test files left behind cannot fill the batch. */
+const checkFirst = (sessionId: string, interactionId: string) =>
+  db.update(cache).set({ updatedAt: new Date(-86_400_000) }).where(eq(cache.cacheKey, sessionId + "/" + interactionId));
 
 async function fixture(t: TestContext) {
   const f = await slackWorkspace(t);
@@ -33,22 +43,23 @@ async function fixture(t: TestContext) {
     if (events instanceof Error) throw events;
     yield* events;
   } }) as never);
-  return { ...f, ctx, wait, listed, streams, read };
+  /** How each card ended, by the first line it showed. */
+  const ended = async () => Object.fromEntries((await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, f.orgId)))
+    .map(row => [row.title, row.outcome]));
+  return { ...f, ctx, wait, listed, streams, read, ended };
 }
 
 test("a card that can still be answered stays, however old it is", async t => {
   const f = await fixture(t);
   await f.wait("open");
-  // Before every new card, so cards other test files left behind cannot fill the batch.
-  const long = new Date(-86_400_000);
-  await db.update(cache).set({ updatedAt: long }).where(eq(cache.cacheKey, f.ctx.session.id + "/open"));
+  await checkFirst(f.ctx.session.id, "open");
   f.streams.set(f.ctx.session.id, [...earlier, { type: "interaction.opened", data: { interactionId: "open" } }, { type: "interaction.settled", data: { interactionId: "another" } }]);
   await checkWaitingApprovals();
   assert.deepEqual(await f.listed(), ["open"]);
   await checkWaitingApprovals();
   assert.equal(f.read.filter(id => id === f.ctx.session.id).length, 1, "a checked card is left alone for a while");
 
-  await db.update(cache).set({ updatedAt: long }).where(eq(cache.cacheKey, f.ctx.session.id + "/open"));
+  await checkFirst(f.ctx.session.id, "open");
   f.streams.set(f.ctx.session.id, new Error("store unavailable"));
   await checkWaitingApprovals();
   assert.deepEqual(await f.listed(), ["open"], "an unreadable session does not hide a card that may still work");
@@ -68,6 +79,7 @@ test("an answered, withdrawn or expired card is not counted", async t => {
   // The hook missed it: the next check finds the answer in the session.
   for (const ending of [{ type: "interaction.settled", data: { interactionId: "missed" } }, { type: "turn.settled" }, { type: "session.ended" }]) {
     await f.wait("missed");
+    await checkFirst(f.ctx.session.id, "missed");
     f.streams.set(f.ctx.session.id, [...earlier, { type: "interaction.opened", data: { interactionId: "missed" } }, ending]);
     await checkWaitingApprovals();
     assert.deepEqual(await f.listed(), [], ending.type);
@@ -79,6 +91,60 @@ test("an answered, withdrawn or expired card is not counted", async t => {
   assert.deepEqual(await f.listed(), ["valid"], "hidden before any cleanup runs");
   await checkWaitingApprovals();
   assert.equal(await db.$count(cache, eq(cache.cacheKey, card.sessionId + "/expired")), 0);
+});
+
+for (const channel of ["web", "slack", "teams", "telegram", "whatsapp", "imessage"] satisfies ActivityChannel[]) test("the history says how each card in " + channel + " ended", async t => {
+  const f = await fixture(t);
+  const settle = async (title: string, data: { outcome: string; response?: object }, kind = "approval") => {
+    const interactionId = randomUUID();
+    await approvalWaits(f.ctx.session, { interactionId, channel, title });
+    const view = emptySessionView(), scope = { turnId: "turn" };
+    const opened = { type: "interaction.opened", scope, data: { interactionId, subject: { callId: "call" }, request: { kind, prompt: title } } };
+    const settled = { type: "interaction.settled", scope, data: { interactionId, ...data } };
+    for (const fact of [{ type: "turn.started", scope, data: { ...scope, cause: { deliveryId: "d1" } } }, opened, settled]) {
+      foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+    }
+    await (hook.events["interaction.settled"] as (event: object, ctx: object) => Promise<void>)(settled, { ...f.ctx, view: snapshotOf(view) });
+  };
+  await settle("Approved", { outcome: "accepted", response: { optionId: "approve" } });
+  await settle("Denied", { outcome: "declined", response: { optionId: "deny" } });
+  await settle("Expired", { outcome: "expired" });
+  await settle("Replaced", { outcome: "withdrawn" });
+  // Eve accepts both answers of the card at a usage limit.
+  await settle("Continue", { outcome: "accepted", response: { text: "continue" } }, "budget");
+  await settle("Stop", { outcome: "accepted", response: { text: "stop" } }, "budget");
+  await settle("Out of time", { outcome: "accepted", response: { text: "expired" } }, "budget");
+  await settle("Unreadable", { outcome: "invalid" });
+  assert.deepEqual(await f.listed(), []);
+  assert.deepEqual(await f.ended(), { Approved: "approved", Denied: "denied", Expired: "expired", Replaced: "withdrawn", Continue: "approved", Stop: "denied", "Out of time": "expired" },
+    "an end nobody can read leaves no entry");
+  const rows = await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, f.orgId));
+  assert.ok(rows.every(row => row.channel === channel && row.userId === f.userId));
+});
+
+test("the check finds out how a card ended when the hook missed it", async t => {
+  const f = await fixture(t);
+  const end = (type: string, outcome?: string) => ({ type, data: { interactionId: "missed", outcome } });
+  for (const [ending, outcome] of [[end("interaction.settled", "accepted"), "approved"], [end("interaction.settled", "declined"), "denied"], [end("session.ended"), "withdrawn"]] as const) {
+    // A new session each time, since the ID of an item comes from both.
+    const session = { ...f.ctx.session, id: randomUUID() };
+    await approvalWaits(session, { interactionId: "missed", channel: "teams", title: ending.type + outcome });
+    f.streams.set(session.id, [...earlier, { type: "interaction.opened", data: { interactionId: "missed", request: { kind: "approval" } } }, ending]);
+    await checkWaitingApprovals();
+    assert.equal((await f.ended())[ending.type + outcome], outcome);
+  }
+  const at = new Date(Date.now() - 60_000);
+  await saveWaitingApproval({ orgId: f.orgId, userId: f.userId, sessionId: randomUUID(), interactionId: "late", channel: "web", title: "Late", at: at.toISOString(), direct: true, room: null, url: null }, at);
+  await checkWaitingApprovals();
+  const [late] = await db.select().from(tables.activityItem).where(eq(tables.activityItem.title, "Late"));
+  assert.deepEqual([late.outcome, late.at], ["expired", at], "it expired then, not when the check ran");
+});
+
+test("clearing the cards of a team writes no history", async t => {
+  const f = await fixture(t);
+  await f.wait("open");
+  await clearWaitingApprovals({ orgId: f.orgId });
+  assert.deepEqual(await f.ended(), {});
 });
 
 test("the preview for an external channel waits exactly as long as its draft", async t => {
@@ -107,6 +173,9 @@ test("only the person who asked sees a card, and a scheduled run's card is left 
   const [card, ...rest] = await listWaitingApprovals(f.orgId, f.userId);
   assert.deepEqual(rest, []);
   assert.equal(card.title, "Send this email?", "recipients and message text stay on the card");
+  await clearWaitingApprovals({ orgId: "" });
+  await clearWaitingApprovals({ orgId: f.orgId, userId: "" });
+  assert.deepEqual(await f.listed(), ["mine"], "an empty ID matches nobody");
   await clearWaitingApprovals({ userId: f.userId });
   assert.deepEqual(await f.listed(), []);
 });
@@ -127,8 +196,10 @@ test("the longer a card has waited, the less often its session is read", async t
     await saveWaitingApproval({ orgId: f.orgId, userId: f.userId, sessionId: id, interactionId: "card", channel: "web", title: "Send?",
       at: new Date(Date.now() - daysOld * 86_400_000).toISOString(), direct: true, room: null, url: null });
     await db.update(cache).set({ updatedAt: new Date(Date.now() - minutesSinceCheck * 60_000) }).where(eq(cache.cacheKey, id + "/card"));
-    await checkWaitingApprovals();
-    return f.read.includes(id);
+    // These cards come after new ones, so the batch has room for whatever other test files left behind.
+    const read: string[] = [];
+    await sweepWaitingApprovals(async card => { read.push(card.sessionId); return undefined; }, undefined, 10_000);
+    return read.includes(id);
   };
   assert.deepEqual([await read(randomUUID(), 0, 11), await read(randomUUID(), 10, 60), await read(randomUUID(), 10, 25 * 60)], [true, false, true]);
 });

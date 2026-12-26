@@ -3,6 +3,7 @@
  * Auth is the Better Auth session cookie (same-origin); no user id is sent by the client.
  */
 import type { CustomOAuthClient } from "@waka/connector-client";
+import type { ActivityChange, ActivitySource } from "../activity";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { DocAccessRequest } from "../web-chat";
@@ -102,9 +103,14 @@ export function fetchOrgActivity(orgId: string) {
   return getJson(`/api/orgs/${orgId}/activity`);
 }
 
-/** Hide a run of the member's own task from Activity, or show it again. */
-export function dismissActivityRun(orgId: string, runId: string, dismissed: boolean) {
-  return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { runId, dismissed });
+/** Handled items from before `before`, newest first. */
+export function fetchActivityHistory(orgId: string, source: ActivitySource | null, before: string | null) {
+  const query = new URLSearchParams({ ...(source ? { source } : {}), ...(before ? { before } : {}) });
+  return getJson(`/api/orgs/${orgId}/activity/history${query.size ? `?${query}` : ""}`);
+}
+
+export function changeActivity(orgId: string, id: string, change: ActivityChange) {
+  return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { id, change });
 }
 
 export type OrgGoalChange = { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }

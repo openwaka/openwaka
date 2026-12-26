@@ -21,12 +21,12 @@ OpenWaka is a coworker, not a tool.
 
 ## Navigation Modules
 
-The console opens on Chat (`/chat`). The sidebar has the main modules; Settings swaps the sidebar for the settings list, with "Back to Waka" on top.
+The console opens on Chat (`/chat`). A narrow sidebar has the main modules and stays the same on every page. Settings and Skills add a second column beside it. On a phone the sidebar is a drawer, where the settings list takes its place with "Back to Waka" on top.
 
 Main modules:
 
 1. **Chat** (`/chat`): web chat for the current team, with `!fast` and `!deep` for one reply.
-2. **Activity** (`/activity`): what waits for the member, with a count in the menu: approval cards, goal questions and their own scheduled runs that failed, were missed or are blocked. Each item links to where it is handled; only a run can be dismissed. Shown while the `activity` flag is on.
+2. **Activity** (`/activity`): what waits for the member, with a count of the unopened items in the menu: approval cards, goal questions and their own scheduled runs that failed, were missed or are blocked. Below it are 12 months of handled items and results, by day. Each item links to where it is handled. A waiting item can be dismissed, a handled one removed, and both undone. Filters by app, goals and automations. Shown while the `activity` flag is on.
 3. **Goals** (`/goals`, `/goals/[goalId]`): the member’s own goals, with what Waka waits for, the plan, history, result and credits. Pause, resume, stop (final) or change the credit cap. An admin switches to the team’s goals, where private ones are only counted per person. When someone leaves the team, an admin can read and take over their unfinished web goals. Shown when the team can start goals or the member can see one. A goal starts here, in web chat, Slack or Microsoft Teams. Slack goals are answered in their thread, all others on their page.
 4. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack and Microsoft Teams, which an admin connects here and manages on a page per app (connection, access, channels and their models). Every app has the same row, and everything beyond its status sits behind Manage. Unconfigured apps show an admin setup hint.
 5. **Automations** (`/reminders`, `/reminders/[reminderId]`): work Waka starts on its own, on a schedule or when something happens, in one list. Scheduled ones also have a calendar, run now and run history. Create, edit, pause, resume, cancel or delete (final).

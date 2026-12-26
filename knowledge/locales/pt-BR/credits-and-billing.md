@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: ea1cc9b06989
+source: 03fdd2962970
 ---
 
 ## O que faz
@@ -11,12 +11,13 @@ Quando a cobrança está ativada, cada equipe gasta de um único saldo compartil
 
 Consomem créditos:
 
-- O trabalho do modelo de IA em cada pedido: cada resposta, incluindo os passos que a Waka dá com as ferramentas no caminho.
+- O trabalho do modelo de IA em cada pedido: cada resposta, os passos com ferramentas no caminho e a transcrição de áudios no WhatsApp.
+- As sugestões de próxima mensagem no [chat da web](web-chat.md), uma pequena quantidade cada.
 - Chamadas pagas da AIsa (dados, imagens, vídeo), pelo custo real.
-- As execuções de automações, pessoais e da equipe, do mesmo jeito que um pedido no chat.
+- As execuções e [prévias de automações do tipo Agente](event-triggers.md), pessoais e da equipe, do mesmo jeito que um pedido no chat.
 - As [verificações e respostas de cobertura](proactive-updates.md) da própria Waka no Slack, mesmo quando ela não envia nada.
 
-Automações que usam um [script](event-triggers.md) não consomem créditos.
+Automações e prévias que usam um [script](event-triggers.md) não consomem créditos.
 
 Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em quatro etapas, por padrão até US$ 25 no total:
 
@@ -57,7 +58,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 ## Limites
 
-- Com zero créditos, a Waka pausa para a equipe toda. Pedidos novos recebem um aviso curto em vez de resposta: admins recebem um link para "Cobrança", e membros são orientados a falar com um admin, citado pelo nome na maioria dos apps de mensagens. Um pedido que já está em andamento para no próximo passo, com um aviso no chat. Quando os créditos chegam, um pedido no chat [continua automaticamente](top-ups.md) se o aviso no chat disser isso. **Solicitações interrompidas**, em "Cobrança", lista os seus e mostra só a quantidade dos colegas.
+- Com zero créditos, a Waka pausa para a equipe toda. Pedidos novos recebem um aviso curto em vez de resposta: admins recebem um link para "Cobrança", e membros são orientados a falar com um admin, citado pelo nome na maioria dos apps de mensagens. Um pedido que já está em andamento para no próximo passo, com um aviso no chat. Quando os créditos chegam, um pedido no chat [continua automaticamente](top-ups.md) se o aviso no chat disser isso. **Solicitações interrompidas**, em "Cobrança", lista os seus e mostra só a quantidade dos colegas. No Teams, o aviso não traz link: admins abrem "Cobrança" no console web.
 - Quando o saldo da equipe está igual ou abaixo de US$ 0,50 e a recarga automática no cartão está desativada, apenas um pedido roda por vez nessa equipe. Um pedido paralelo orienta a tentar novamente quando o anterior terminar ou adicionar créditos.
 - Automações por horário que vencem enquanto a equipe está sem créditos são puladas, não executadas depois. Quem criou a automação recebe uma mensagem dizendo que ela não pôde rodar.
 - A Waka volta a funcionar assim que créditos são adicionados. Retome as automações por evento que foram pausadas.

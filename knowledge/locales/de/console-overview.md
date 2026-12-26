@@ -2,12 +2,12 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: a467c64d83ae
+source: b3cf2ec10ce4
 ---
 
 ## Überblick
 
-Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neben Ihrem Namen zu Einstellungen. Zurück zu Waka öffnet wieder die Konsole.
+Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, Optionen ganz unten zu den Einstellungen. In der schmalen Leiste am Computer heißen Automatisierungen Abläufe und Integrationen Tools. Am Handy öffnet das Zahnrad neben Ihrem Namen die Einstellungen.
 
 - Chat: Ihr privater Webchat im aktuellen Team.
 - [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Automatisierungen.
@@ -25,18 +25,18 @@ Einstellungen:
 - Abrechnung: falls aktiv, Guthaben, Tarif und [unterbrochene Anfragen](top-ups.md).
 - Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Verbinden des in Teams genutzten Microsoft-Kontos (sofern verfügbar), Entfernen von [Websites](use-websites.md), auf denen Sie angemeldet bleiben, Austritt, Kontolöschung und Abmeldung.
 
-Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Die Karte in der Seitenleiste zeigt Fortschritt und mögliches Guthaben und öffnet die Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
+Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Automatisierungen, Docs und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Einrichten unten in der Seitenleiste zeigt den Fortschritt. Ein Klick zeigt mögliches Guthaben und führt zurück zur Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
 Alle mit Konsolenzugang sehen alle Seiten. Bei reinem Teams-Zugang „Mit Microsoft Teams fortfahren“ wählen, sofern verfügbar. Bei reinem Slack-Zugang per Slack anmelden oder per Einladung oder Link beitreten. Chat-Apps und Abrechnung erfordern Einrichtung. Eigene APIs und MCP funktionieren ohne Katalog.
 
-Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im Kontomenü ggf. Guthaben, Profil, Sprache und Abmeldung.
+Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Ihr Bild unten öffnet das Kontomenü mit ggf. Guthaben, Profil, Sprache und Abmeldung.
 
 ## Verwendung
 
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
-- Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Besitzer bestätigen Nachrichtenzugriff bei Installation oder Update. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
+- Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Installation oder Update fragt nach der Zustimmung zum Nachrichtenzugriff. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
 - Eigene Automatisierungen verwalten und geplante Team-Automatisierungen pausieren. Andere Änderungen an Team-Automatisierungen nur durch Ersteller oder Admins.
 - Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen. Nur Admins verwalten eigene APIs, MCP-Server und sämtliche Teamkonten.
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.

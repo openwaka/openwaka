@@ -3,8 +3,10 @@
 import * as React from "react";
 import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 
+import type { ActivitySource } from "@/lib/activity";
 import {
   docRequestUrl,
+  fetchActivityHistory,
   fetchBrowserSignIns,
   fetchDocRequest,
   fetchEventDestinations,
@@ -88,7 +90,16 @@ export const orgResources = {
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
-  activity: (orgId: string) => api(`${base(orgId)}/activity`, () => fetchOrgActivity(orgId)),
+  activity: (orgId: string) => api(`${base(orgId)}/activity`, async () => {
+    const reply = await fetchOrgActivity(orgId);
+    // Counted in the menu of every page, like the goals below.
+    return reply.status === 200 && !reply.body.waiting ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }),
+  activityHistory: (orgId: string, source: ActivitySource | null, before: string | null) =>
+    api(`${base(orgId)}/activity/history?source=${source ?? ""}&before=${before ?? ""}`, async () => {
+      const reply = await fetchActivityHistory(orgId, source, before);
+      return reply.status === 200 && !reply.body.items ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+    }),
   eventHandlers: (orgId: string) => api(`${base(orgId)}/event-triggers`, () => fetchEventHandlers(orgId)),
   eventDestinations: (orgId: string) => api(`${base(orgId)}/event-triggers?view=destinations`, () => fetchEventDestinations(orgId)),
   goals: (orgId: string) => api(`${base(orgId)}/goals`, async () => {
@@ -179,7 +190,13 @@ export function useOrgResource<T>(resource: OrgResource<T> | null, options?: SWR
     bumpInvalidations();
     return mutate();
   }, [key, mutate]);
-  return { data: swr.data, error: swr.error, reload };
+  /** Change the cached answer at once. A read that began before is dropped. */
+  const update = React.useCallback((next: (data: T | undefined) => T | undefined) => {
+    if (key) inflight.delete(key);
+    bumpInvalidations();
+    return mutate(next, { revalidate: false });
+  }, [key, mutate]);
+  return { data: swr.data, error: swr.error, reload, update };
 }
 
 /** Refetch only the exact key. */

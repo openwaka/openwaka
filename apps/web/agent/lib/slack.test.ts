@@ -1,5 +1,5 @@
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { db, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
+import { db, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, settleWaitingApproval, startGoal, tables, whereSql } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -34,7 +34,7 @@ import {
   type SlackAgentSessionState,
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
-import { removeWaitingApproval, saveWaitingApproval } from "../../lib/waiting-approvals";
+import { saveWaitingApproval } from "../../lib/waiting-approvals";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { adminNames } from "./runtime-capabilities";
 import { checkSlackScheduledMember, slackSessionAddress } from "./slack-auth";
@@ -1680,7 +1680,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
       title: "Pay the invoice", at: new Date().toISOString(), direct: false, room: null, url });
     await deliver("yes", true, colleague);
     assert.equal(notices.at(-1)!.text, waiting(shown ? ` <${url}|See it>` : ""));
-    await removeWaitingApproval("waiting-session", "early");
+    await settleWaitingApproval("waiting-session", "early", null);
   }
   const click = new URLSearchParams({ payload: JSON.stringify({
     type: "block_actions", api_app_id: appId, team: { id: teamId }, user: { id: colleague }, channel: { id: channel },

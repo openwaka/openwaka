@@ -2,7 +2,7 @@
 id: teams-other-rooms
 title: Usar outros canais, grupos e falar com colegas no Teams
 summary: Peça à Waka no Microsoft Teams para ler mensagens antigas, publicar em outro canal ou grupo, escrever a um colega em particular ou agendar publicações.
-source: 510258784f34
+source: dac64acfba8c
 ---
 
 ## O que faz
@@ -26,7 +26,7 @@ Um canal ou grupo aparece depois que a Waka é adicionada ou usada lá pela prim
 - “Quais canais você alcança?” mostra a lista. Os grupos aparecem com o nome das pessoas, porque o Teams não informa o nome do grupo aos aplicativos.
 - “Resuma esta semana em Sales › deals.” A Waka lê as publicações e as respostas. Peça mensagens mais antigas para voltar mais no tempo.
 - “O que decidimos ontem nesta discussão?” funciona no canal ou grupo atual.
-- “Publique este resumo em Marketing › General.” Um cartão mostra o lugar e o texto na conversa em que você pediu. Em um grupo ou canal interno, todos podem ler o cartão, mas só você aprova. Se o texto for muito longo, o cartão mostra o início e avisa. Nada é publicado até você aprovar. A mensagem leva seu nome.
+- “Publique este resumo em Marketing › General.” Um cartão mostra o lugar e o texto na conversa em que você pediu. Em um grupo ou canal interno, todos podem ler o cartão, mas só você aprova. Se o texto for muito longo, o cartão mostra o início e avisa. Nada é publicado até você aprovar. No modo [Autônomo](approval-modes.md), uma mensagem que você pediu pode ser enviada sem cartão. A mensagem leva seu nome.
 - “Avise a Ana Lima que o relatório está pronto.” O cartão mostra a pessoa e a mensagem.
 - “Toda segunda às 9h, publique os negócios em aberto em Sales › deals.” Cada execução publica uma mensagem nova. Sem um lugar definido, a [automação](scheduled-tasks.md) por horário responde onde foi criada. Quem criou uma automação da equipe pode mudá-la depois.
 - Se vários canais ou pessoas corresponderem, a Waka pergunta qual é. Se dois grupos tiverem as mesmas pessoas, peça a publicação dentro do grupo desejado.

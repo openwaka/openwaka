@@ -73,7 +73,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await page.waitForURL(web.url + "/channels/teams");
     await connection.getByText(tenant, { exact: false }).waitFor();
     await connection.getByText(/· by Morgan Lee$/).waitFor();
-    await connection.getByText(/each team or group chat owner approves access to new messages/).waitFor();
+    await connection.getByText(/Teams asks for consent to new messages there/).waitFor();
     await connection.getByRole("link", { name: "Download package (ZIP)" }).waitFor();
     t.assert.ok(await page.getByText(/AI.*Check important information.*report.*@/).isVisible());
     const zip = await page.request.get(web.url + path + "/manifest");

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { settleWaitingApproval } from "@waka/db";
 import type { CommittedLine } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";
 import type { CallRequestedData, DeliveryAdmittedData, InteractionOpened, InteractionOpenedData } from "eve/events";
@@ -19,7 +20,7 @@ type State = ApprovalUxState & {
   wakaReply?: Shown;
   /** What the latest request pinned beyond its card, such as the instruction of the task it would run. */
   wakaPinned?: { interactionId: string; digest: string };
-  wakaAnswer?: { interactionId: string; deliveryId: string; turnId: string; opened?: boolean; paused?: boolean; responseId?: string };
+  wakaAnswer?: { interactionId: string; /** The card the person answered, which this request repeats. */ repeats: string; deliveryId: string; turnId: string; opened?: boolean; paused?: boolean; responseId?: string };
 };
 type Session = { id: string; auth: { current?: SessionAuthContext | null } };
 type Chat = { post(text: string): Promise<{ id?: string } | undefined> };
@@ -153,7 +154,7 @@ async function answerRepeat({ data, scope }: InteractionOpened, { view, session,
   const receipt = await sessions.respond(session.id, [{ interactionId: data.interactionId, optionId: "approve" }], { auth });
   // Enqueue before suppressing anything. A handler interrupted before this point leaves the normal card path intact.
   if (receipt.sessionId === session.id && receipt.deliveryId) {
-    state.wakaAnswer = { interactionId: data.interactionId, deliveryId: receipt.deliveryId, turnId: scope.turnId };
+    state.wakaAnswer = { interactionId: data.interactionId, repeats: shown.interactionId, deliveryId: receipt.deliveryId, turnId: scope.turnId };
     return true;
   }
 }
@@ -226,6 +227,8 @@ export function installApprovalSteering(target: object) {
         }
         await open({ type: "interaction.opened", data: card, scope: { turnId: waiting.turnId } }, ctx);
       }
+      // Activity listed the card the person answered as withdrawn when their message arrived.
+      if (card?.outcome === "accepted") await settleWaitingApproval(ctx.session.id, waiting.repeats, "approved").catch(() => console.warn("A waiting approval could not be settled"));
       if (card) delete state.wakaAnswer;
     }
     if (line.facts.some(f => f.type === "interaction.settled" && f.data.interactionId === state.wakaShown?.interactionId)) delete state.wakaShown;

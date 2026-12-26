@@ -848,6 +848,8 @@ for (const end of ["Stop", "a handover"]) test("a card that a check left open ta
   assert.equal((await changeGoalForMember(end === "Stop" ? f.actor : { ...f.actor, userId: guest }, f.row.id, change)).ok, true);
   // The owner's own request in the same conversation still works, so its card stays.
   assert.deepEqual((await listWaitingApprovals(orgId, userId)).map(item => item.interactionId), ["own"]);
+  assert.deepEqual((await db.select().from(tables.activityItem).where(eq(tables.activityItem.organizationId, orgId))).map(row => [row.kind, row.title, row.outcome]),
+    [["approval", card.title, "withdrawn"]]);
   f.as(userId);
   const answer = { interactionId, optionId: "approve" };
   assert.equal((await f.post(clickMessage(interactionId, "Approve"), { answer })).status, 409);
@@ -1201,10 +1203,7 @@ test("a shared goal updates any Doc its speaker could update elsewhere, and late
 test("whoever joins while a check runs opens the files that check sent, however it ends", async t => {
   const f = await sharing(t), { orgId, userId, guest, joined } = f, run = checks(f, f.row.id);
   const warn = t.mock.method(console, "warn", () => {});
-  const open = (url: string) => {
-    const [hash, filename] = new URL(url).pathname.split("/").slice(-2);
-    return download(new Request(url + "?chat=" + f.row.chatId), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
-  };
+  const open = (url: string) => openFile(orgId)(url + "?chat=" + f.row.chatId);
   const share = (name: string) => shareChatFile(orgId, userId, { filename: name, data: Buffer.from(name) });
   const lost = { filename: "lost.txt", url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/lost.txt` };
   const stored = await share("the list (1).txt"), unsent = await share("unsent.txt");
@@ -1233,10 +1232,11 @@ test("whoever joins while a check runs opens the files that check sent, however 
   assert.equal(warn.mock.calls.filter(call => String(call.arguments[0]).startsWith("Could not copy")).length, 2);
 });
 
-/** Opens a link of the conversation as whoever is signed in. */
-const openFile = (orgId: string) => (link: string, headers?: Record<string, string>) => {
+/** Opens a link of the conversation as whoever is signed in. Reads all of it: an unread local file stays open and fails the run later. */
+const openFile = (orgId: string) => async (link: string, headers?: Record<string, string>) => {
   const url = new URL(link, "https://waka.example.test"), [kind, hash, filename] = url.pathname.split("/").slice(-3);
-  return (kind === "uploads" ? downloadUpload : download)(new Request(url, { headers }), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  const response = await (kind === "uploads" ? downloadUpload : download)(new Request(url, { headers }), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  return response.body ? new Response(await response.arrayBuffer(), response) : response;
 };
 
 for (const shared of [false, true]) test(`an admin reads the ${shared ? "shared" : "private"} conversation of someone who left the team with its files, before and after taking over, and writes nothing`, async t => {

@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: ea1cc9b06989
+source: 03fdd2962970
 ---
 
 ## Überblick
@@ -11,12 +11,13 @@ Ist die Abrechnung aktiviert, zahlt jedes Team aus einem gemeinsamen, vorausbeza
 
 Verbraucht wird das Guthaben durch:
 
-- Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, einschließlich der Schritte, die Waka dabei mit seinen Tools ausführt.
+- Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, die Schritte mit Tools auf dem Weg sowie die Transkription von Sprachnachrichten in WhatsApp.
+- Vorschläge für die nächste Nachricht im [Webchat](web-chat.md), jeweils eine kleine Menge.
 - Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos), zu den tatsächlichen Kosten.
-- Läufe von Automatisierungen, persönlich und im Team, genauso wie eine Anfrage im Chat.
+- Läufe und [Vorschauen von Agent-Automatisierungen](event-triggers.md), persönlich und im Team, genauso wie eine Anfrage im Chat.
 - Wakas eigene [Prüfungen und Vertretungsantworten](proactive-updates.md) in Slack, auch wenn Waka nichts sendet.
 
-Automatisierungen mit einem [Skript](event-triggers.md) verbrauchen kein Guthaben.
+Automatisierungen und Vorschauen mit einem [Skript](event-triggers.md) verbrauchen kein Guthaben.
 
 Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterhaltungen, großen Dateien oder vielen Schritten. Nur das erste Team, das Sie erstellen, hat Anspruch auf ein Start-Guthaben. Es läuft nie ab und wird in vier Schritten freigeschaltet, standardmäßig insgesamt bis zu 25 US-Dollar:
 
@@ -57,7 +58,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 ## Grenzen
 
-- Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen, in den meisten Chat-Apps mit Namen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt mit einem Hinweis im Chat. Sobald Guthaben da ist, geht eine Anfrage aus dem Chat [von selbst weiter](top-ups.md), wenn der Hinweis im Chat das sagt. **Unterbrochene Anfragen** in der Abrechnung listet Ihre auf und nennt bei anderen nur die Anzahl.
+- Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen, in den meisten Chat-Apps mit Namen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt mit einem Hinweis im Chat. Sobald Guthaben da ist, geht eine Anfrage aus dem Chat [von selbst weiter](top-ups.md), wenn der Hinweis im Chat das sagt. **Unterbrochene Anfragen** in der Abrechnung listet Ihre auf und nennt bei anderen nur die Anzahl. In Teams enthält der Hinweis keinen Link. Admins öffnen dort die Abrechnung in der Webkonsole.
 - Liegt das Guthaben eines Teams bei 0,50 US-Dollar oder darunter und ist das automatische Aufladen per Karte aus, läuft für dieses Team nur eine Anfrage gleichzeitig. Eine zweite Anfrage, die gleichzeitig gestartet wird, bittet Sie, es erneut zu versuchen, sobald die laufende Anfrage beendet ist, oder Guthaben aufzuladen.
 - Geplante Automatisierungen, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Automatisierung erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
 - Waka arbeitet wieder, sobald Guthaben aufgeladen wird. Setzen Sie pausierte ereignisgesteuerte Automatisierungen fort.

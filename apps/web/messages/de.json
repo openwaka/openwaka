@@ -1685,7 +1685,7 @@
     ],
     "permissions": {
       "title": "Welche Nachrichten Waka lesen darf",
-      "body": "Bei der Installation oder Aktualisierung gibt der Besitzer des Teams oder Gruppenchats alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat frei, auch solche ohne Erwähnung. So kann Waka Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
+      "body": "Wird die App in einem Team oder Gruppenchat installiert oder aktualisiert, fragt Teams nach der Zustimmung zum Zugriff auf alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat, auch auf solche ohne Erwähnung. So kann Waka Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
     }
   },
   "Slack": {

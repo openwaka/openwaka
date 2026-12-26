@@ -10,7 +10,7 @@ import { splitDetails } from "../../lib/approval-details";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { LOCALES } from "../../lib/locale";
 import { shownPart, shownPartLine } from "../../lib/shown-part";
-import { batchPrompt, reviewText, singlePrompt } from "./connector-approval-copy";
+import { batchPrompt, reasonCopy, reviewText, singlePrompt } from "./connector-approval-copy";
 import { reviewModal } from "./slack-review-modal";
 
 const email = { actionId: "gmail.users.messages.send", input: { to: "reader@example.test", body: "Meeting notes" } };
@@ -488,4 +488,16 @@ test("shared fields move above non-message rows only", () => {
   assert.deepEqual(card.rows, ["Share access — file: A", "Share access — file: B"]);
   assert.equal(batchPrompt({ ...site, service: "gmail", items: [email, email] }),
     "Send 2 emails from the acme mailbox?\n• reader@example.test — Meeting notes\n• reader@example.test — Meeting notes");
+});
+
+test("Slack and Teams show the localized reason before the contents and keep the approval offer last", () => {
+  for (const language of LOCALES) for (const channel of ["waka-slack", "waka-teams"]) {
+    const prompt = singlePrompt({ ...email, language, reason: "outside", canAlwaysApprove: true }, channel);
+    assert.equal(prompt.split("\n")[1], reasonCopy.outside[language]);
+    assert.equal(offeredAlwaysApprove(prompt)?.locale, language);
+    if (channel === "waka-teams") {
+      const card = approvalCard({ prompt, options: [{ id: "approve", label: "Approve" }] }, {}, language);
+      assert.ok(JSON.stringify(card?.body).includes(reasonCopy.outside[language]));
+    }
+  }
 });

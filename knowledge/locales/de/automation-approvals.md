@@ -2,7 +2,7 @@
 id: automation-approvals
 title: Schritte einer Automatisierung vorab freigeben
 summary: Einmal freigeben, dann sendet, teilt oder aktualisiert eine geplante Automatisierung bei jedem Lauf. Was vorab möglich ist, was nicht und was die Freigabe beendet.
-source: dc46ffb83dfa
+source: fd100b768c91
 ---
 
 ## Überblick
@@ -42,7 +42,7 @@ Die Freigabe gilt nur für diese Automatisierung und dieses Konto. Im Chat fragt
 - Ein Schritt, der nicht auf der Liste steht oder davon abweicht, wird weiterhin übersprungen. Waka nennt ihn im Ergebnis, und Sie können ihn im Chat anfordern.
 - Diese Änderungen beenden eine Freigabe: eine neue Anweisung oder Sichtbarkeit, ein neuer Zeitplan oder ein neues Ziel durch eine andere Person und das Abbrechen. Ändern Sie die Anweisung im Chat, kann Waka die Schritte auf der neuen Karte wieder aufführen. Eine Kopie beginnt ohne Freigaben.
 - Sie gilt auch nicht mehr, wenn das Konto getrennt oder neu verbunden wird, das Tool auf **Aus** steht oder die freigebende Person das Team verlässt oder den Zugriff auf das Konto verliert. Dasselbe gilt, wenn das Tool auf **Fragen** steht und diese Person das Konto nicht verwaltet.
-- Pausieren, Umbenennen, sofortiges Ausführen oder ein Zeitplan, den Sie selbst ändern, lassen sie bestehen.
+- Pausieren, Umbenennen, sofortiges Ausführen oder ein Zeitplan, den Sie selbst ändern, lassen sie bestehen. Im Freigabemodus Manuell beendet eine Änderung des Zeitplans im Chat die Freigabe.
 - Steht das Tool auf **Auto**, führen Läufe den Schritt auch nach dem Widerruf aus. Um das zu stoppen, stellen Sie das Tool in den [Tool-Berechtigungen des Kontos](connected-accounts.md) auf **Fragen** oder **Aus**.
 - WhatsApp zeigt nur kurze Karten. Passt Ihre nicht, wird nichts gespeichert. Fragen Sie im Web-Chat oder speichern Sie die Automatisierung ohne diese Schritte.
 - Nicht für [durch ein Ereignis gestartete Automatisierungen](event-triggers.md), Ziele, Anfragen in Google-Kommentaren oder Chats mit Personen außerhalb Ihres Teams.

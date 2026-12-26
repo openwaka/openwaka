@@ -45,7 +45,7 @@ source: 2d1fd50490bc
 - 能确定原因时，审批卡会说明为什么要问你。只有你提出或确认的要求才算授权，范围限于实现目标必需的步骤。发消息时，内容和收件人都要符合你的要求。
 - 自主模式下，每次判断会消耗少量[积分](credits-and-billing.md)，判断后仍要问你时也一样。
 - 自主模式和标准模式一样，标为只读的[自定义 MCP 工具](custom-mcp-servers.md)会直接运行，除非它同时标为有破坏性。自主模式会检查其他工具。
-- 你让 Waka 以自己的身份做的这些事，自主模式也会检查：在 Slack 和 [Teams](teams-other-rooms.md) 里给同事发消息、[更改 Slack 频道](slack-channel-management.md)、修改[团队设置和团队指令](change-settings-in-chat.md)、邀请同事、重命名文档，调整团队里谁能打开文档，保存[社交媒体草稿](social-media.md)，新增还没有广告在用的[广告](ad-campaigns.md)素材，[监控网页](watch-pages.md)，以及恢复或修改[由事件触发的自动任务](event-triggers.md)。被替换的指令原文会写在聊天里。
+- 你让 Waka 以自己的身份做的这些事，自主模式也会检查：在 Slack 和 [Teams](teams-other-rooms.md) 里给同事发消息、[更改 Slack 频道](slack-channel-management.md)、修改[团队设置和团队指令](change-settings-in-chat.md)、邀请同事、重命名文档，调整团队里谁能打开文档，保存[社交媒体草稿](social-media.md)，新增还没有广告在用的[广告](ad-campaigns.md)素材，[监控网页](watch-pages.md)，以及恢复或修改[由事件触发的自动任务](event-triggers.md)。脚本仍需审批。被替换的指令原文会写在聊天里。
 - 以下操作仍会先问：一次在频道里添加或移除至少 10 人、一次邀请至少 10 人或邀请公司外的人、允许在外部频道使用集成、更改 API 权限或审批模式、发布同事提交的技能、恢复文档的旧版本、改动已公开的文档，以及让更多人看到文档里的实时数据。发布文档、站点、其他广告和社交媒体改动、[自定义 API](custom-integrations.md)和付费数据仍按[各自的审批规则](approvals.md)处理。
 - 一张卡片上的多项操作、外部频道，以及在 Slack 话题里首次使用个人账号，即使在自主模式下也会询问。
 - Waka 通过团队成员的邮箱和你已验证的公司邮箱域名识别同事。使用同一家公共邮箱服务不算同事。Waka 会检查 Slack 频道是否对外共享，一个频道算一个接收方。它看不到所有访客，也无法知道群组邮箱背后的每个人。

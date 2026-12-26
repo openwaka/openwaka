@@ -34,26 +34,42 @@ const REPLY: Record<Locale, (name: string) => string> = {
   de: (name) => `✅ ${name} ist verbunden. Antworten Sie „weiter“, dann mache ich mit Ihrer früheren Anfrage weiter.`,
 };
 
-async function turnRunning(session: Pick<Session, "stream">) {
+/**
+ * Whether a turn is busy with something else. A turn that only waits for a sign-in to this same service is not: that
+ * sign-in is no longer needed, and a message takes its place.
+ */
+async function busy(session: Pick<Session, "stream">, service: string) {
   let running = false;
-  for await (const { type } of session.stream({ follow: false, signal: AbortSignal.timeout(10_000) })) {
+  const open = new Map<string, boolean>();
+  for await (const { type, data } of session.stream({ follow: false, signal: AbortSignal.timeout(10_000) })) {
     if (type === "turn.started") running = true;
-    else if (type === "turn.settled" || type === "session.ended") running = false;
+    else if (type === "turn.settled" || type === "session.ended") {
+      running = false;
+      open.clear();
+    } else if (type === "interaction.opened") open.set(data.interactionId, data.request.kind === "sign-in" && data.request.signIn?.displayName === service);
+    else if (type === "interaction.settled") open.delete(data.interactionId);
   }
-  return running;
+  return running && !(open.size && [...open.values()].every(Boolean));
 }
 
-/** Tell the chat that asked. False when it is gone, or no longer private to the team. */
-export async function followUpConnection(origin: ConnectOrigin, attachSession: (id: string) => Session): Promise<boolean> {
+/** Tell the chat that asked. False when it is gone, or no longer private to the team. Throws when that could not be found out. */
+export async function followUpConnection(origin: ConnectOrigin, attachSession: (id: string) => Session, idempotencyKey: string): Promise<boolean> {
   const attributes = Object.fromEntries(Object.entries(origin.auth.attributes).filter(([key]) => !oneMessage(key)));
   const auth: SessionAuthContext = { ...origin.auth, attributes };
   const member = { current: auth };
-  if (!await verifiedInteractiveChat({ id: origin.sessionId, auth: member }, undefined, () => chatAudience(member))) return false;
+  let unanswered = false;
+  const chat = await verifiedInteractiveChat({ id: origin.sessionId, auth: member }, undefined, async () => {
+    const room = await chatAudience(member);
+    unanswered = !!room.unanswered;
+    return room;
+  });
+  if (unanswered) throw new Error("Nobody could check who is in this chat");
+  if (!chat) return false;
   const session = attachSession(origin.sessionId);
   try {
     // Even a queued message from this person withdraws an approval that the running turn waits on. A reply waits its turn.
-    if (await turnRunning(session)) await session.reply(REPLY[origin.locale](origin.name), { auth });
-    else await session.send(notice(origin), { auth, turnPolicy: "queue" });
+    if (await busy(session, origin.name)) await session.reply(REPLY[origin.locale](origin.name), { auth, idempotencyKey });
+    else await session.send(notice(origin), { auth, turnPolicy: "queue", idempotencyKey });
     return true;
   } catch (error) {
     if (SessionNotActiveError.is(error) || SessionStrandedError.is(error)) return false;

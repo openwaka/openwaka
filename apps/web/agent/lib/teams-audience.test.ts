@@ -236,7 +236,20 @@ test("a Teams directory that never answers closes the turn at the deadline", asy
   // The deadline alone does not keep the process running.
   const alive = setInterval(() => {}, 1000);
   t.after(() => clearInterval(alive));
-  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), unknown);
+  assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), { ...unknown, unanswered: "Teams" });
+});
+
+test("a Teams outage is told apart from a refusal", async t => {
+  const f = await teamsWorkspace(t);
+  for (const scope of scopes) {
+    f.state.mode = "down";
+    const { auth } = f.context(scope).session;
+    assert.deepEqual(await chatAudience(auth), { ...unknown, unanswered: "Teams" });
+    await assert.rejects(requireTeamAudience(auth), /^Error: Teams did not answer the check.*Access has not changed/);
+    f.state.mode = "denied";
+    assert.deepEqual(await chatAudience(auth), unknown);
+    await assert.rejects(requireTeamAudience(auth), /Team resources are unavailable in this chat/);
+  }
 });
 
 test("removed members, disabled Teams and disconnected installations stay closed", async t => {

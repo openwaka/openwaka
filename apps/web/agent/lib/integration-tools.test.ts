@@ -869,9 +869,13 @@ test("connector calls see team and own accounts and only send server-selected se
     const denied = await run({ project_id: 1, query: "SELECT 2" });
     assert.equal(record(denied)?.error, "scope_missing");
     assert.match(String(record(denied)?.guidance), /reports.read.*connector_connect.*scope "personal", account "Mine" and missingPermission true/);
+    // Another sign-in is worth one try. After that the app itself is what lacks the permission.
+    assert.match(String(record(denied)?.guidance), /approve every permission there, or, if the page asks for a key, to enter one that has this permission/);
+    assert.match(String(record(denied)?.guidance), /still fails with scope_missing, do not ask them to sign in once more.*team's own OAuth app with it at \S*\/connector\/github, or whoever runs this deployment/);
     await event("failed");
     const deniedTeam = await execute.execute({ ...query, scope: "team", input: { query: "SELECT 2" } }, ctx);
     assert.match(String(record(deniedTeam)?.guidance), /Only a team admin or the member who connected it can reconnect.*\/connector\/github/);
+    assert.doesNotMatch(String(record(deniedTeam)?.guidance), /connector_connect|OAuth app/);
     await event("failed");
     failureResponse = { status: 408, body: { errorCode: "timeout" } };
     await assert.rejects(async () => run({ query: "SELECT 3" }), /timeout/);

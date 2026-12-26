@@ -10,6 +10,7 @@ import {
   issueWebhookSetup, listGoals, openChannelSecret, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { organizationOAuthConfigSlug } from "@waka/connector-client";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
@@ -494,7 +495,7 @@ async function appWorkspace(t: TestContext, personal = false) {
     eventSchema: { type: "object", properties: Object.fromEntries(Object.entries(gmailEvent)
       .map(([key, value]) => [key, Array.isArray(value) ? { type: "array", items: { type: "string" } } : { type: typeof value }])) },
     configSchema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"], additionalProperties: false } };
-  const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false, pauseUnavailable: false, creations: [] as unknown[], loseResponse: false, keys: new Map<string, string>() };
+  const remote = { onCreate: async () => {}, readError: undefined as string | undefined, configs: [] as object[], denied: false, deleteUnavailable: false, pauseUnavailable: false, creations: [] as unknown[], loseResponse: false, keys: new Map<string, string>() };
   const original = globalThis.fetch;
   const reads: unknown[] = [];
   let subscriptionId = randomUUID();
@@ -508,7 +509,9 @@ async function appWorkspace(t: TestContext, personal = false) {
       const action = { service: "gmail", actionId, operationType: actionId === "gmail.get_message" ? "read" : "write" };
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: { action } } });
     }
+    if (url.pathname.includes("/provider-configs")) return Response.json({ success: true, data: remote.configs });
     if (url.pathname.startsWith("/v1/saas/actions/")) {
+      if (remote.readError) return Response.json({ success: false, errorCode: remote.readError }, { status: 403 });
       reads.push(JSON.parse(String(init?.body)));
       return result({ output: { body: "Content retrieved from Gmail" } });
     }
@@ -984,6 +987,35 @@ test("only a source account can supply private reads to a channel, without perso
   assert.equal(w.reads.length, 1);
   const changed = await changeEventHandler(w.actor, handlerId, { deliveryChannel: "web" });
   assert.equal(changed?.targetChatId, null);
+});
+
+test("a channel with people from outside hears neither who can fix the source account nor where", async t => {
+  const w = await appWorkspace(t, true);
+  Object.assign(process.env, { FLAGS: "", BETTER_AUTH_URL: "https://waka.test", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: w.orgId });
+  w.room.members.push("USENDER");
+  await db.update(tables.user).set({ name: "Ada Example" }).where(eq(tables.user.id, w.userId));
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, w.memberId));
+  await (await w.review({ ...w.input, ...chatDelivery }))();
+  assert.equal(await w.fire(randomUUID()), 202);
+  const [current] = w.principals;
+  const call = { ...w.makeContext("CPUBLIC"), session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID() };
+  const ownApp = { id: "pc", service: "gmail", authType: "oauth2", slug: organizationOAuthConfigSlug(w.orgId, "gmail"), oauthConfig: { clientConfigSource: "custom" } };
+  const read = async () => {
+    await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, w.connection.id));
+    const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+    const query = { scope: "personal", account: "Support", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
+    return action.execute(query, call).then((result: { guidance?: string }) => String(result.guidance), String) as Promise<string>;
+  };
+  const cases: [string, object[]][] = [["credential_expired", []], ["scope_missing", []], ["scope_missing", [ownApp]]];
+  for (const [readError, configs] of cases) {
+    Object.assign(w.remote, { readError, configs });
+    w.room.external = false;
+    assert.match(await read(), /https:\/\/waka\.test\/connector\/gmail/, "the team's own channel gets the page");
+    w.room.external = true;
+    const said = await read();
+    assert.match(said, /Ask a team admin or the member who connected it to reconnect it on the Integrations page/);
+    assert.doesNotMatch(said, /Ada|\/connector\/|connector_connect|OAuth app/);
+  }
 });
 
 test("a same-channel listener ignores Waka and redelivery, and a changed or deleted destination cannot redirect a run", async t => {

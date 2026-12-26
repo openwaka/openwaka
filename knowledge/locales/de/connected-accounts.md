@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: f3ea071a9a14
+source: 8adfc1a9ae17
 ---
 
 ## Überblick
@@ -34,7 +34,7 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 
 Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Waka die zuständige Person und den Link zur Seite. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen. Brauchen nur einige Punkte einer Anfrage ein nicht verbundenes Konto, liefert Waka zuerst die übrigen und bietet dann die Verbindung an.
 
-Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlt eine Berechtigung, schickt Waka einen Link, um sich damit erneut anzumelden, oder nennt die zuständige Person. Bei eigener Anmelde-App aktiviert zuerst ein Admin die Berechtigung beim Dienst unter Integrationen.
+Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlt eine Berechtigung, schickt Waka einen Link, um sich damit erneut anzumelden, oder nennt die zuständige Person. Fehlt sie danach noch, aktiviert ein Admin sie für die Anmelde-App des Teams beim Dienst unter Integrationen.
 
 Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben oder ein von dir verwaltetes Teamkonto übernehmen. Admins können auch die externe Nutzung im Chat erlauben. Prüfe vorher, wer Zugriff bekommt. Diese Personen sehen, was du siehst, zum Beispiel in [SharePoint](sharepoint.md).
 

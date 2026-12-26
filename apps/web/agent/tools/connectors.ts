@@ -531,7 +531,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function expiredAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
     const { auth } = ctx.session;
     if (isBorrowed(account)) return ownerOnly(account, "reconnect", hideLabel);
-    if (await connectorAudience(auth, account.scope) === "external-team") return EXTERNAL_RECONNECT;
+    if (!teamAudience((await connectorRoom(auth)).audience)) return EXTERNAL_RECONNECT;
     if (!await managesAccount(auth, account)) return reconnectElsewhere(auth, account);
     return chatConnectBlocked(ctx, account.provider, true) ?? "Retry once to send the user a link to reconnect it.";
   }
@@ -540,17 +540,21 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function missingAccessAdvice(ctx: ToolContext, account: ConnectionAccount, hideLabel: boolean) {
     const { auth } = ctx.session;
     if (isBorrowed(account)) return `${ownerOnly(account, "reconnect", hideLabel)} Tell the person to ask them to reconnect it with that permission.`;
-    if (await connectorAudience(auth, account.scope) === "external-team") return `${EXTERNAL_RECONNECT} They must approve that permission.`;
+    if (!teamAudience((await connectorRoom(auth)).audience)) return `${EXTERNAL_RECONNECT} They must approve that permission.`;
     const { orgId } = await requireMember(auth);
+    const page = servicePage(account.provider, auth);
+    const elsewhere = !await managesAccount(auth, account) ? await reconnectElsewhere(auth, account)
+      : chatConnectBlocked(ctx, account.provider) ? `Tell the person to reconnect it at ${page}, approve that permission and then try again.` : null;
+    const again = elsewhere ?? `Call connector_connect now with service "${account.provider}", scope "${account.scope}"${hideLabel ? "" : `, account "${account.label}"`} and missingPermission true. ` +
+      "It sends the person a link to connect it again. Tell them to approve every permission there, or, if the page asks for a key, to enter one that has this permission. Then run the action again.";
     const configs = await project?.listProviderConfigs({ signal: ctx.abortSignal }).catch(() => []) ?? [];
     if (account.providerConfigId && findOrganizationOAuthConfig(configs, orgId, account.provider)?.id === account.providerConfigId) {
-      return `This team signs in to ${formatProviderName(account.provider)} with its own OAuth app, so reconnecting alone does not help. ` +
-        `First ${await isTeamAdmin(auth) ? "this person, a team admin," : await adminNames(orgId) || "a team admin"} must enable that permission in the service's connection settings at ${servicePage(account.provider, auth)}. Reconnect the account after that.`;
+      return `This team signs in to ${formatProviderName(account.provider)} with its own OAuth app. If a permission may have been left unticked, signing in again once can fix it. ${again} ` +
+        `If it still fails with scope_missing after a new sign-in, the app does not request that permission: ${await isTeamAdmin(auth) ? "this person, a team admin," : await adminNames(orgId) || "a team admin"} ` +
+        `must enable it at ${page}, which signs out every account on that app, and then reconnect.`;
     }
-    if (!await managesAccount(auth, account)) return reconnectElsewhere(auth, account);
-    if (chatConnectBlocked(ctx, account.provider)) return `Tell the person to reconnect it at ${servicePage(account.provider, auth)}, approve that permission and then try again.`;
-    return `Call connector_connect now with service "${account.provider}", scope "${account.scope}"${hideLabel ? "" : `, account "${account.label}"`} and missingPermission true. ` +
-      "It sends the person a link to sign in again. Tell them to approve every permission on that page. Then run the action again.";
+    return elsewhere ?? `${again} If they signed in again and the action still fails with scope_missing, do not ask them to sign in once more: the app used for this sign-in does not request that permission. ` +
+      `Tell them so, and that a team admin can register the team's own OAuth app with it at ${page}, or whoever runs this deployment can add it.`;
   }
 
   /**

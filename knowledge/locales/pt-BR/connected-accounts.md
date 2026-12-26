@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: f3ea071a9a14
+source: 8adfc1a9ae17
 ---
 
 ## O que faz
@@ -34,7 +34,7 @@ Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas espec
 
 Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no chat. Para outras, a Waka diz quem pode e dá o link da página. Uma única conta expirada mantém nome e acesso, salvo pedido de outra. Se várias expiraram, escolha uma. Conclua o login em uma hora. Se só alguns itens do pedido precisam de uma conta não conectada, a Waka entrega os outros primeiro e depois oferece a conexão.
 
-A Waka pode pedir dados ausentes, como o ID do projeto. Se faltar uma permissão, a Waka envia um link para você entrar de novo com ela ou diz quem pode. Com app de login próprio, um admin deve antes habilitar a permissão nas configurações do serviço.
+A Waka pode pedir dados ausentes, como o ID do projeto. Se faltar uma permissão, a Waka envia um link para você entrar de novo com ela ou diz quem pode. Se ainda faltar, um admin deve habilitá-la no app de login da equipe, nas configurações do serviço.
 
 Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a equipe ou tornar pessoal uma conta de equipe que você gerencia. Administradores podem liberar o uso externo no chat. Confira antes quem terá acesso. Essas pessoas veem o que você vê, por exemplo no [SharePoint](sharepoint.md).
 

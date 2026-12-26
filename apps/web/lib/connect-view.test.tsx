@@ -29,6 +29,17 @@ test("a link from a Slack channel says above its sign-in button that everyone th
   }
 });
 
+test("an account that lacks a permission says what to do on the page: approve everything, or enter a key that has it", () => {
+  const credentials: ConnectRequest["credentials"] = { methods: ["api_key"], apiKeyLabel: null, apiKeyDescription: null, apiKeyFields: [], customFields: [] };
+  for (const locale of LOCALES) {
+    const text = (key: "connectScopeMissingAccess" | "connectScopeMissingKeyAccess") => DICTIONARY[locale][key].replace("{label}", "Work");
+    const signIn = render(locale, { account: "Work", missingAccess: true });
+    assert.ok(signIn.includes(text("connectScopeMissingAccess")) && !signIn.includes(text("connectScopeMissingKeyAccess")), locale);
+    const key = render(locale, { account: "Work", missingAccess: true, mode: "credentials", credentials });
+    assert.ok(key.includes(text("connectScopeMissingKeyAccess")) && !key.includes(text("connectScopeMissingAccess")), locale);
+  }
+});
+
 test("a service without a sign-in page takes its key on the link's own page", () => {
   const field = { key: "region", label: "Region", required: true, secret: false };
   const credentials: ConnectRequest["credentials"] = {

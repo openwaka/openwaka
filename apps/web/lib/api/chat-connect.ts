@@ -214,12 +214,13 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
 /**
  * The link's page can skip itself: the browser is signed in as the person the link is for, and there is nothing to
  * choose (a chat app, or a reconnect of one named account). A new account always stops at the page, where the person
- * names it: a service the browser is already signed in to can approve without showing anything. Link previews and a
- * forwarded link have no such session, so they still get the read-only page and the link stays unused.
+ * names it: a service the browser is already signed in to can approve without showing anything. So does an account that
+ * works but lacks a permission: a new sign-in replaces the current one, and the page says what to approve. Link previews
+ * and a forwarded link have no such session, so they still get the read-only page and the link stays unused.
  */
 export function connectsDirectly(read: ChatConnectRead, sessionUserId: string | null): boolean {
   const nothingToChoose = read.link.kind === "channel" || isAisaProduct(read.link.kind) || Boolean(read.link.connectionId);
-  return nothingToChoose && sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0;
+  return nothingToChoose && sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0 && !read.link.missingAccess;
 }
 
 /**

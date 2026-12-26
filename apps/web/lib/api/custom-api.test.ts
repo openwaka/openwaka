@@ -177,7 +177,7 @@ test("the chat that asked goes on by itself once the credentials are saved, and 
   const told: { url: string; origin: ConnectOrigin | null }[] = [];
   t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     assert.ok(!String(init.body).includes(secret));
-    const origin = await takeConnectOrigin(String(init.body));
+    const origin = (await takeConnectOrigin(String(init.body)))?.origin ?? null;
     told.push({ url: url.pathname, origin });
     return new Response(null, { status: origin ? 202 : 404 });
   });

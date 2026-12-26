@@ -23,7 +23,7 @@ export async function deliverChatConnectCallback(callbackUrl: string, params: Re
   const left = connected && await leftConnectOrigin(callbackUrl).catch(() => false);
   const delivery = left ? "ended" : await (deliverOverride ?? deliverConnectCallback)(callbackUrl, params);
   if (!connected) return delivery;
-  if (delivery === "ended") return await tellConnectOrigin(callbackUrl, callbackUrl) ? "asked" : "ended";
+  if (delivery === "ended") return tellConnectOrigin(callbackUrl, callbackUrl);
   if (delivery === "delivered") await forgetConnectOrigin(callbackUrl).catch(() => console.warn("Could not drop a finished connect origin"));
   return delivery;
 }

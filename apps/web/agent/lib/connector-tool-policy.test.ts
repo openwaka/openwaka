@@ -30,7 +30,7 @@ import { slackWorkspace } from "./slack-room-fixture";
 import { teamsChannelHost } from "./teams-history";
 import { teamsMembership } from "./teams-member";
 import { teamsDestination } from "./teams-scheduled";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const send = "shop.send_email", read = "shop.list_orders", add = "shop.add_rows", alias = "shop.send";
 const account = { service: "shop", account: "Store", scope: "team" as const };
@@ -323,6 +323,26 @@ test("connecting an account from a Slack thread covers its reads there, and noth
   await db.insert(tables.connectionMemberAccess).values({ organizationId: f.orgId, connectionId, memberId: f.memberId });
   await agree(room.session.id);
   assert.equal(await asks(query), "user-approval", "a shared account");
+});
+
+test("a WhatsApp approval with too many recipients moves to web chat, with the whole request written out", async t => {
+  const { f, tools, review, calls } = await setup(t);
+  Object.assign(process.env, { BETTER_AUTH_URL: "https://waka.test", WHATSAPP_PHONE_NUMBER_ID: "100", WHATSAPP_DISPLAY_NUMBER: "100",
+    WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test" });
+  const waUserId = "DE." + randomUUID().replaceAll("-", "");
+  await db.insert(tables.whatsappBinding).values({ memberId: f.memberId, waUserId, boundAt: new Date(), teamNumber: "100" });
+  const current = whatsappAuth(f, { waUserId });
+  const phone = { ...f.makeContext("CPUBLIC"), session: { id: randomUUID(), auth: { current, initiator: current } } } as unknown as ToolContext;
+  const mail = (count: number) => ({ actionId: send, input: { ...message.input, to: Array.from({ length: count }, (_, i) => `customer-${i}@example.test`) } });
+  for (const [tool, input] of [
+    [tools.connector_execute_action, mail], [tools.connector_execute_batch, (count: number) => ({ ...account, items: [mail(count), message] })],
+  ] as const) {
+    assert.equal(await review(tool, input(2), phone).request(), "user-approval");
+    const denied = await review(tool, input(200), phone).request() as { type: string; reason: string };
+    assert.equal(denied.type, "denied");
+    assert.match(denied.reason, /Nothing changed.*https:\/\/waka\.test\/chat.*write out the complete request/);
+  }
+  assert.deepEqual(calls, []);
 });
 
 test("batch checks all items before asking and before dispatch", async t => {

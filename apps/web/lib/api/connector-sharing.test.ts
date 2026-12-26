@@ -201,10 +201,14 @@ test("an account that stopped working says who can fix it and where", async (t) 
   assert.match(await act(task, "personal"), new RegExp(`reconnect it at ${page}`));
   await connect(null, "Company", admin.userId);
   assert.match(await act(chat(mate), "team"), /ask Admin to reconnect it/);
-  // Signing in again to the team's own app gives nothing the app itself does not ask for.
+  // The team's own app may not ask for the permission at all, and only an admin can change that. A new sign-in comes first.
   remote.configs = [{ id: "config", service, authType: "oauth2", slug: organizationOAuthConfigSlug(orgId, service), oauthConfig: { clientConfigSource: "custom" } }];
-  assert.match(await act(chat(mate), "team"), new RegExp(`own OAuth app.*First Admin must enable that permission.*${page}`));
-  assert.match(await act(chat(admin), "team"), /First this person, a team admin, must enable/);
+  const enable = `If it still fails with scope_missing after a new sign-in, .*must enable it at ${page}, which signs out every account on that app`;
+  assert.match(await act(chat(mate), "team"), new RegExp(`own OAuth app.*unticked.*ask Admin to reconnect it.*${enable}`));
+  assert.match(await act(chat(admin), "team"), new RegExp(`own OAuth app.*unticked.*connector_connect now.*missingPermission true.*approve every permission.*${enable}`));
+  assert.match(await act(chat(admin), "team"), /: this person, a team admin, must enable it/);
+  assert.match(await act(chat(mate), "personal"), /connector_connect now.*: Admin must enable it/);
+  assert.match(await act(task, "personal"), new RegExp(`own OAuth app.*Tell the person to reconnect it at ${page}.*${enable}`));
 });
 
 test("an account that lacks a permission can be signed in to again without its name", async (t) => {

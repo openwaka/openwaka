@@ -2,12 +2,13 @@ import { db, tables } from "@waka/db";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { openConnectFollowUp, sealConnectFollowUp } from "./connect-link";
 import type { Locale } from "./locale";
 
-/** Whose turn it is, and in which session. */
-export type AskingSession = { id: string; auth: { current?: SessionAuthContext | null } };
+/** Whose turn it is, and in which session. `parent` is set in the session of a delegated task. */
+export type AskingSession = { id: string; auth: { current?: SessionAuthContext | null }; parent?: { rootSessionId: string } };
 
 /**
  * The chat that asked for a connection, kept beside its link. A turn stops waiting when the person writes something else,
@@ -15,6 +16,7 @@ export type AskingSession = { id: string; auth: { current?: SessionAuthContext |
  * resume, and this row is how that chat hears about it (agent/channels/connect-follow-up.ts).
  */
 export type ConnectOrigin = {
+  /** The chat itself. A delegated task's own session ends with the task, and nobody reads it. */
   sessionId: string;
   /** Who asked, as the turn had them. Checked again before anything is posted. */
   auth: SessionAuthContext;
@@ -42,7 +44,7 @@ export async function rememberConnectOrigin(
 ): Promise<void> {
   const auth = session.auth.current;
   if (!auth) return;
-  const value: ConnectOrigin = { ...origin, sessionId: session.id, auth };
+  const value: ConnectOrigin = { ...origin, sessionId: session.parent?.rootSessionId ?? session.id, auth };
   const set = { value: JSON.stringify(value), expiresAt };
   try {
     await db.delete(cache).where(and(eq(cache.keyPrefix, PREFIX), lte(cache.expiresAt, new Date())));
@@ -69,26 +71,48 @@ export async function forgetConnectOrigin(secret: string): Promise<void> {
   await db.delete(cache).where(row(keyOf(secret)));
 }
 
-/** Only our own servers can write what `sealed` opens to, and each origin is told once. */
-export async function takeConnectOrigin(sealed: string): Promise<ConnectOrigin | null> {
+/**
+ * Only our own servers can write what `sealed` opens to, and each origin is told once. When the chat could not be told,
+ * `restore` keeps it for another try. `idempotencyKey` stays the same then, so the chat gets one message at most.
+ */
+export async function takeConnectOrigin(sealed: string): Promise<{ origin: ConnectOrigin; idempotencyKey: string; restore(): Promise<void> } | null> {
   const key = openConnectFollowUp(sealed);
   if (!key) return null;
-  const [taken] = await db.delete(cache).where(and(row(key), gt(cache.expiresAt, new Date()))).returning({ value: cache.value });
-  return taken ? JSON.parse(taken.value) as ConnectOrigin : null;
+  const [taken] = await db.delete(cache).where(and(row(key), gt(cache.expiresAt, new Date()))).returning();
+  return taken ? {
+    origin: JSON.parse(taken.value) as ConnectOrigin,
+    idempotencyKey: `${PREFIX}:${key}`,
+    restore: async () => { await db.insert(cache).values(taken).onConflictDoNothing(); },
+  } : null;
 }
 
-/** Tell the chat that its connection is ready. False when no chat waits for it or the chat is gone. */
-export async function tellConnectOrigin(secret: string, base: string, send: typeof fetch = fetch): Promise<boolean> {
+/**
+ * Tell the chat that its connection is ready. "ended": no chat waits for it, or the chat is gone. "failed": nobody could
+ * be asked, so the chat may still wait.
+ */
+export async function tellConnectOrigin(
+  secret: string, base: string, { send = fetch, retryAfterMs = [1000, 2000] }: { send?: typeof fetch; retryAfterMs?: number[] } = {},
+): Promise<"asked" | "ended" | "failed"> {
   const key = keyOf(secret);
+  // The page that finished the connection waits for this.
+  const signal = AbortSignal.timeout(20_000);
+  let unheard = false;
   try {
-    if (!await db.query.chatStateCache.findFirst({ where: { keyPrefix: PREFIX, cacheKey: key }, columns: { cacheKey: true } })) return false;
-    const response = await send(new URL(CONNECT_FOLLOW_UP_PATH, base), {
-      method: "POST", headers: { "content-type": "text/plain" }, body: sealConnectFollowUp(key), redirect: "error", signal: AbortSignal.timeout(20_000),
-    });
-    await response.body?.cancel().catch(() => undefined);
-    return response.ok;
+    if (!await db.query.chatStateCache.findFirst({ where: { keyPrefix: PREFIX, cacheKey: key }, columns: { cacheKey: true } })) return "ended";
+    for (const wait of [0, ...retryAfterMs]) {
+      if (wait) await sleep(wait, undefined, { signal });
+      const response = await send(new URL(CONNECT_FOLLOW_UP_PATH, base), {
+        method: "POST", headers: { "content-type": "text/plain" }, body: sealConnectFollowUp(key), redirect: "error", signal,
+      }).catch(() => null);
+      await response?.body?.cancel().catch(() => undefined);
+      if (response?.ok) return "asked";
+      // After a try without an answer, 404 may mean that the same try took the origin and is still at work.
+      if (response && response.status < 500 && !(unheard && response.status === 404)) return "ended";
+      unheard ||= !response;
+    }
   } catch {
-    console.warn("Could not tell a chat about its connection");
-    return false;
+    // The database did not answer, or time ran out.
   }
+  console.warn("Could not tell a chat about its connection");
+  return "failed";
 }

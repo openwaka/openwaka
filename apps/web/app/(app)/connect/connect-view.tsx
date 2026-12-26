@@ -416,7 +416,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
         ? t("connectTeamTitle", { service })
         : t("connectPersonalTitle", { service });
   const scope = request.account
-    ? t(request.missingAccess ? "connectScopeMissingAccess" : "connectScopeReconnect", { label: request.account })
+    ? t(!request.missingAccess ? "connectScopeReconnect" : request.credentials ? "connectScopeMissingKeyAccess" : "connectScopeMissingAccess", { label: request.account })
     : request.scope === "team"
       ? t("connectScopeTeam", { org: request.orgName })
       : t("connectScopePersonal", { name: request.memberName });

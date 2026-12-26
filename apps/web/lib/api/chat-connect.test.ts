@@ -676,15 +676,22 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     const id = randomUUID();
     await db.insert(tables.connection).values({ id, organizationId: orgId, provider: "github", accountLabel: "Work", status: "active", ownerMemberId: memberMember,
       connectedByUserId: memberUser, remoteUserId: memberMember, connectedAccountId: "ca_work", providerConfigId: "pc_work", remoteProjectId: "project" });
-    const read = async (fields: Partial<ConnectLink>) => {
-      const result = await readChatConnect(sealConnectLink(link({ connectionId: id, ...fields })), memberUser);
+    const lacking = sealConnectLink(link({ connectionId: id, missingAccess: true }));
+    const read = async (token: string) => {
+      const result = await readChatConnect(token, memberUser);
       assert.ok(result.ok);
       return result;
     };
-    assert.deepEqual((await read({})).summary.usable.map((account) => account.id), [id]);
-    const again = await read({ missingAccess: true });
+    assert.deepEqual((await read(sealConnectLink(link({ connectionId: id })))).summary.usable.map((account) => account.id), [id]);
+    const again = await read(lacking);
     assert.deepEqual(again.summary.usable, []);
-    assert.equal(connectsDirectly(again, memberUser), true);
+    // It still works, and starting a sign-in signs it out. So the person sees the page and decides there.
+    assert.equal(connectsDirectly(again, memberUser), false);
+    setSessionResolverForTests(async () => memberUser);
+    const opened = await startChatConnectDirect(new Request(`http://localhost:3000${directStartPath(lacking)}`));
+    assert.equal(opened.headers.get("location"), `/connect/${lacking}?stay=1`);
+    const row = await db.query.connection.findFirst({ where: { id } }).then(requireRow);
+    assert.deepEqual([row.status, row.connectedAccountId], ["active", "ca_work"]);
   });
 
   it("distinguishes services an admin must set up from unsupported services on the connect page and start route", async () => {

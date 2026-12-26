@@ -40,7 +40,7 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 
 Check the service name in Integrations. Reconnect accounts you manage there or in chat. For other accounts, Waka names who can and links to the page. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour. If only some items of a request need an account that isn't connected, Waka delivers the others first and then offers to connect it.
 
-Waka may request missing details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. For a custom sign-in app, an admin must enable the permission in the service settings first.
+Waka may request missing details, such as a project ID. If a permission is missing, Waka sends you a link to sign in again with it, or names who can. If it is still missing, an admin must enable it for the team's sign-in app in service settings.
 
 In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. First check who would get access. They can see what you can, for example in [SharePoint](sharepoint.md).
 

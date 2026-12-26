@@ -27,7 +27,7 @@ Admins decide on the card Waka sends them, in a direct chat with Waka, or on the
 2. Check the card: the name, the purpose, the files, the admins who will receive it, and any email address or phone number Waka found in the text. Then approve. Nothing is sent before that.
 3. Every admin gets a card in web chat, and in Slack or Teams where Waka can reach them. An admin Waka cannot reach there gets an email.
 4. An admin reads the skill exactly as Waka will read it, including the settings at the top of the file, and chooses **Publish** or **Return**. A return needs a reason. If the team already has a skill with that name, the admin sees what would change and can replace it.
-5. Waka tells you the result privately, in the app you asked from. After a return, say what to change and submit it again.
+5. Waka tells you the result privately, in the app you asked from. If you asked in a Slack channel, the thread also gets a short note that the skill was published or returned, without the reason. After a return, say what to change and submit it again.
 
 ## Limits and boundaries
 

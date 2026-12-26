@@ -15,7 +15,7 @@ Read [features/README.md](features/README.md) for baseline conventions and the f
   - **Local disposable stack (default):** Use **headless Playwright** via Playwright's cached `chromium-headless-shell` (`pnpm exec playwright-core install chromium-headless-shell`) or Firefox (`WAKA_E2E_BROWSER=firefox`). Do **not** launch Google Chrome or pass `--headed`.
   - **Authenticated staging / production / real-account verification:** Use **`ego-browser` (Ego Lite)** inside a fresh isolated Task Space (`createTaskSpace("verify-openwaka-<runId>")`). Run `ego-browser skill` first for the installed CLI syntax.
 - **Isolation:** One local verification stack per Git worktree (each worktree shares `apps/web/.next-e2e`). Run concurrent verifications in separate worktrees; each gets its own free loopback port and `waka_e2e_verify_<runId>` database. Never point verification scripts at a non-loopback database or production secrets.
-- **Safety:** Never touch WeChat. Never bypass CAPTCHAs or anti-bot gates (hand off to a human if encountered). Never print, commit, or hardcode real credentials.
+- **Safety:** Never bypass CAPTCHAs or anti-bot gates (hand off to a human if encountered). Never print, commit, or hardcode real credentials.
 
 ---
 
@@ -109,7 +109,7 @@ When verifying staging or production with a real test account:
 1. Run `ego-browser skill` to load the current CLI guide.
 2. Create a dedicated Task Space (`createTaskSpace("verify-openwaka-<runId>")`).
 3. Navigate, take accessibility snapshots (`page.snapshot()`) and screenshots (`page.screenshot({ path })`), and assert observable states.
-4. Always close the Task Space during cleanup (`await task.finish({ keep: false })`).
+4. Always close the Task Space during cleanup (`await task.finish({ keep: [] })`).
 
 ---
 
@@ -141,7 +141,7 @@ node .agents/skills/verify-openwaka/scripts/verify.mjs stop --state .e2e/verify-
 - Scratch `.e2e/verify-<runId>/blobs/` removed and `.e2e/verify-active.json` cleared.
 - `artifactsPreserved: true` with `artifactCount` and `artifactFiles` listing every saved proof file.
 
-If an `ego-browser` Task Space was opened for the run, finish it with `await task.finish({ keep: false })` and confirm via `listTaskSpaces()` that it is gone.
+If an `ego-browser` Task Space was opened for the run, finish it with `await task.finish({ keep: [] })` and confirm via `listTaskSpaces()` that it is gone.
 
 If a run crashed with `kill -9` and left a `waka_e2e_verify_*` database behind, drop only that specific database (`DROP DATABASE IF EXISTS "waka_e2e_verify_<id>" WITH (FORCE)`) and remove `.e2e/verify-active.json`.
 

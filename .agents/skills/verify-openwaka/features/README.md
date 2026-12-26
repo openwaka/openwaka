@@ -14,7 +14,7 @@ This directory is the maintained source for verifying the core user-facing behav
 - Prefer ARIA roles, accessible names, and explicit route paths over CSS classes or pixel coordinates.
 - Use headless Playwright (`chromium-headless-shell` or `WAKA_E2E_BROWSER=firefox`) against the local disposable stack, or `ego-browser` (isolated Task Space) for authenticated remote/staging flows. Never launch Google Chrome.
 - Wait on observable UI text, ARIA states (`aria-pressed`, `aria-busy="false"`), URL changes, or network responses — never arbitrary fixed sleeps.
-- Always run `verify.mjs stop` (and `task.finish({ keep: false })` if using `ego-browser`) at the end of a run, whether it passed or failed. Cleanup removes scratch state, never proof artifacts.
+- Always run `verify.mjs stop` (and `task.finish({ keep: [] })` if using `ego-browser`) at the end of a run, whether it passed or failed. Cleanup removes scratch state, never proof artifacts.
 
 ## Proof and skip reporting
 

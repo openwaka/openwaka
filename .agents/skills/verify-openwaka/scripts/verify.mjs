@@ -24,7 +24,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -32,7 +32,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { startStack } from "../../../../scripts/e2e/stack.mjs";
-import { dropDatabase, LOCAL_HOSTS, withAdmin } from "../../../../scripts/local-db.mjs";
+import { dropDatabase, LOCAL_HOSTS, localDatabaseUrl, withAdmin } from "../../../../scripts/local-db.mjs";
+import { envPath, loadRootEnv } from "../../../../scripts/root-env.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../../../..");
@@ -239,24 +240,50 @@ async function cmdServe(flags) {
   writeFileSync(ACTIVE_LOCK, JSON.stringify({ runId, pid: process.pid, statePath, webUrl: stack.webUrl }, null, 2));
 }
 
+function acquireLock(runId, statePath) {
+  const payload = JSON.stringify({ runId, pid: process.pid, statePath, webUrl: null, starting: true }, null, 2);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      writeFileSync(ACTIVE_LOCK, payload, { flag: "wx" });
+      return;
+    } catch (error) {
+      if (error?.code !== "EEXIST") throw error;
+      let existing = null;
+      try {
+        existing = JSON.parse(readFileSync(ACTIVE_LOCK, "utf8"));
+      } catch {}
+      if (existing && isPidAlive(existing.pid)) {
+        const status = existing.webUrl ? `webUrl=${existing.webUrl}` : "starting";
+        console.error(
+          `Refusing launch: an active verification stack is already running in this worktree (runId=${existing.runId}, pid=${existing.pid}, ${status}).\n` +
+            `Use a separate Git worktree for parallel runs, or stop this stack first:\n` +
+            `  node ${relative(ROOT, fileURLToPath(import.meta.url))} stop --state ${existing.statePath}`,
+        );
+        process.exit(1);
+      }
+      rmSync(ACTIVE_LOCK, { force: true });
+    }
+  }
+  console.error(`Refusing launch: lock ${ACTIVE_LOCK} is contended by another launch in this worktree.`);
+  process.exit(1);
+}
+
+function releaseLockIfOwner(runId) {
+  try {
+    if (existsSync(ACTIVE_LOCK)) {
+      const active = JSON.parse(readFileSync(ACTIVE_LOCK, "utf8"));
+      if (active.runId === runId) rmSync(ACTIVE_LOCK, { force: true });
+    }
+  } catch {}
+}
+
 async function cmdLaunch(flags) {
   mkdirSync(E2E_DIR, { recursive: true });
-  if (existsSync(ACTIVE_LOCK)) {
-    const existing = JSON.parse(readFileSync(ACTIVE_LOCK, "utf8"));
-    if (isPidAlive(existing.pid)) {
-      console.error(
-        `Refusing launch: an active verification stack is already running in this worktree (runId=${existing.runId}, pid=${existing.pid}, webUrl=${existing.webUrl}).\n` +
-          `Use a separate Git worktree for parallel runs, or stop this stack first:\n` +
-          `  node ${relative(ROOT, fileURLToPath(import.meta.url))} stop --state ${existing.statePath}`,
-      );
-      process.exit(1);
-    }
-    rmSync(ACTIVE_LOCK, { force: true });
-  }
-
   const runId = sanitizeRunId(flags["run-id"]);
   const outDir = join(E2E_DIR, `verify-${runId}`);
   const statePath = join(outDir, "state.json");
+  acquireLock(runId, statePath);
+
   const daemonLog = join(outDir, "logs", "daemon.log");
   mkdirSync(join(outDir, "logs"), { recursive: true });
 
@@ -265,13 +292,52 @@ async function cmdLaunch(flags) {
   if (flags.stripe) serveArgs.push("--stripe");
   if (flags["one-time-top-ups"]) serveArgs.push("--one-time-top-ups");
 
-  const logFd = (await import("node:fs")).openSync(daemonLog, "a");
-  const child = spawn(process.execPath, serveArgs, {
-    cwd: ROOT,
-    detached: true,
-    stdio: ["ignore", logFd, logFd],
-  });
-  child.unref();
+  const logFd = openSync(daemonLog, "a");
+  let child;
+  try {
+    child = spawn(process.execPath, serveArgs, {
+      cwd: ROOT,
+      detached: true,
+      stdio: ["ignore", logFd, logFd],
+    });
+    child.unref();
+    writeFileSync(ACTIVE_LOCK, JSON.stringify({ runId, pid: child.pid, statePath, webUrl: null, starting: true }, null, 2));
+  } catch (error) {
+    releaseLockIfOwner(runId);
+    throw error;
+  } finally {
+    closeSync(logFd);
+  }
+
+  const cleanupFailedLaunch = async () => {
+    if (isPidAlive(child.pid)) {
+      try {
+        process.kill(-child.pid, "SIGTERM");
+      } catch {
+        try {
+          process.kill(child.pid, "SIGTERM");
+        } catch {}
+      }
+      const killDeadline = Date.now() + 5_000;
+      while (Date.now() < killDeadline && isPidAlive(child.pid)) await sleep(200);
+      if (isPidAlive(child.pid)) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          try {
+            process.kill(child.pid, "SIGKILL");
+          } catch {}
+        }
+      }
+    }
+    try {
+      const dev = {};
+      loadRootEnv(dev, envPath);
+      const dbUrl = localDatabaseUrl(process.env.WAKA_E2E_DATABASE_URL || dev.DATABASE_URL, `waka_e2e_verify_${runId}`);
+      await dropDatabase(dbUrl);
+    } catch {}
+    releaseLockIfOwner(runId);
+  };
 
   const deadline = Date.now() + 240_000;
   while (Date.now() < deadline) {
@@ -285,11 +351,13 @@ async function cmdLaunch(flags) {
     }
     if (!isPidAlive(child.pid)) {
       const tail = existsSync(daemonLog) ? readFileSync(daemonLog, "utf8").split("\n").slice(-30).join("\n") : "";
+      await cleanupFailedLaunch();
       console.error(`Verification stack daemon exited before becoming ready.\n${tail}`);
       process.exit(1);
     }
     await sleep(500);
   }
+  await cleanupFailedLaunch();
   console.error(`Timed out waiting for verification stack to become ready. See ${daemonLog}`);
   process.exit(1);
 }
@@ -401,12 +469,28 @@ async function cmdStop(flags) {
   if (state.webPid && isPidAlive(state.webPid)) {
     try {
       process.kill(-state.webPid, "SIGTERM");
-    } catch {}
-    await sleep(500);
+    } catch {
+      try {
+        process.kill(state.webPid, "SIGTERM");
+      } catch {}
+    }
+    const webDeadline = Date.now() + 2_000;
+    while (Date.now() < webDeadline && isPidAlive(state.webPid)) await sleep(100);
+    if (isPidAlive(state.webPid)) {
+      try {
+        process.kill(-state.webPid, "SIGKILL");
+      } catch {
+        try {
+          process.kill(state.webPid, "SIGKILL");
+        } catch {}
+      }
+      await sleep(300);
+    }
   }
 
   // Ensure the disposable database is dropped even if the daemon was force-killed.
   let dbExists = false;
+  let databaseCheckError = null;
   try {
     dbExists = await withAdmin(state.databaseUrl, async (admin) => {
       const r = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [state.database]);
@@ -416,15 +500,12 @@ async function cmdStop(flags) {
       await dropDatabase(state.databaseUrl);
       dbExists = false;
     }
-  } catch {}
+  } catch (error) {
+    databaseCheckError = error instanceof Error ? error.message : String(error);
+  }
 
   rmSync(join(state.outDir, "blobs"), { recursive: true, force: true });
-  try {
-    if (existsSync(ACTIVE_LOCK)) {
-      const active = JSON.parse(readFileSync(ACTIVE_LOCK, "utf8"));
-      if (active.runId === state.runId) rmSync(ACTIVE_LOCK, { force: true });
-    }
-  } catch {}
+  releaseLockIfOwner(state.runId);
 
   const artifactsExist = existsSync(state.artifactsDir);
   const artifactFiles = [];
@@ -441,14 +522,17 @@ async function cmdStop(flags) {
   const webStillUp = await fetch(`${state.webUrl}/login`, { signal: AbortSignal.timeout(1_500) })
     .then(() => true)
     .catch(() => false);
+  const webPidAlive = Boolean(state.webPid && isPidAlive(state.webPid));
 
-  const ok = !isPidAlive(state.pid) && !webStillUp && !dbExists && artifactsExist;
+  const ok = !isPidAlive(state.pid) && !webPidAlive && !webStillUp && !dbExists && !databaseCheckError && artifactsExist;
   console.log(JSON.stringify({
     ok,
     runId: state.runId,
     pidAlive: isPidAlive(state.pid),
+    webPidAlive,
     webStillUp,
     databaseStillExists: dbExists,
+    ...(databaseCheckError ? { databaseCheckError } : {}),
     artifactsDir: state.artifactsDir,
     artifactsPreserved: artifactsExist,
     artifactCount: artifactFiles.length,

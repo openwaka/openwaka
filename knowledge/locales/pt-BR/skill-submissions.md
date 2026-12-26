@@ -2,7 +2,7 @@
 id: skill-submissions
 title: Enviar uma habilidade para toda a equipe
 summary: Quem não é admin pode transformar seu trabalho em habilidade e enviá-la. Qualquer admin pode publicar ou devolver com um motivo. O que os admins veem e como você recebe o resultado.
-source: fe60d00f3388
+source: 1d43d931da61
 ---
 
 ## O que faz
@@ -18,7 +18,7 @@ Os admins decidem no cartão que a Waka envia, em um chat direto com a Waka ou n
 ## Como usar
 
 1. Peça à Waka, por exemplo: “Transforme este relatório de reembolsos em uma habilidade e envie para a equipe.” Ou diga como todos devem fazer a partir de agora, por exemplo: “Deixe sempre os impostos fora do relatório de vendas. Salve isso para a equipe.” Se a equipe já tem uma habilidade para esse trabalho, a Waka envia uma nova versão dela.
-2. Confira o cartão: o nome, a finalidade, os arquivos, os admins que vão receber e os e-mails ou telefones que a Waka encontrou no texto. Depois, aprove. Nada é enviado antes disso.
+2. Confira o cartão: o nome, a finalidade, os arquivos, os admins que vão receber e os e-mails ou telefones que a Waka encontrou no texto. Depois, aprove. Nada é enviado antes disso. No modo [Autônomo](approval-modes.md), uma habilidade que você pede para enviar pode seguir sem este cartão. Ao publicar, o admin sempre vê um cartão.
 3. Cada admin recebe um cartão no chat na web e também no Slack ou no Teams, onde a Waka conseguir falar com ele. Quem a Waka não consegue contatar por lá recebe um e-mail.
 4. Um admin lê a habilidade exatamente como a Waka vai lê-la, incluindo as configurações no início do arquivo, e escolhe **Publicar** ou **Devolver**. Para devolver, é preciso dar um motivo. Se a equipe já tem uma habilidade com esse nome, o admin vê o que mudaria e pode substituí-la.
 5. A Waka informa o resultado em particular, no app em que você fez o pedido. Se você pediu em um canal do Slack, a conversa original também recebe um aviso curto de que a habilidade foi publicada ou devolvida, sem o motivo. Se for devolvida, diga o que mudar e envie de novo.

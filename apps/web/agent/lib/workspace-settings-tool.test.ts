@@ -20,12 +20,15 @@ import connectorBatch from "../hooks/connector-batch";
 import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const evaluate = dynamicEvaluate(workspaceSettings);
 after(() => db.$client.end());
 
@@ -86,6 +89,43 @@ function captureEmails(t: TestContext) {
   });
   return sent;
 }
+
+test("Autonomous changes a setting an admin asked for, and asks before Waka or outsiders can do more", async t => {
+  const { f, peerCtx, card, org, actor } = await setup(t);
+  assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://orders.example.test/mcp", auth: { type: "none" } })).ok);
+  await addApi(f.orgId, "Billing");
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Rename the team to Acme Labs");
+  await chooseMode(f, "autonomous");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const rename = card({ action: "update_org", name: "Acme Labs" });
+    assert.equal(await rename.request(), "approved");
+    assert.match(states[0]!, /Action: workspace_settings\.update_org\n[^]*"change":"Change settings for the whole team\?"[^]*"to":"Acme Labs"/);
+    assert.equal((await rename.unapproved()).ok, true);
+    assert.equal((await org()).name, "Acme Labs");
+    const off = card({ action: "manage_mcp_server", server: "Orders", enabled: false });
+    assert.equal(await off.request(), "approved");
+    assert.equal((await off.unapproved()).ok, true);
+    const asked = states.length;
+    for (const input of [
+      { action: "update_org", name: "Acme", approvalMode: "standard" }, { action: "manage_mcp_server", server: "Orders", enabled: true },
+      { action: "manage_custom_api", api: "Billing", permission: { actionId: "GET", mode: "ask" } }, { action: "invite_members", emails: ["new@example.test"] },
+    ]) {
+      const wide = card({ ...input, language: "en" });
+      assert.equal(await wide.request(), "user-approval", input.action);
+      await assert.rejects(wide.unapproved, /fresh approval/);
+    }
+    assert.equal(states.length, asked, "these never reach the model");
+    assert.equal((await card({ action: "update_org", name: "Mine" }, peerCtx).request() as unknown as { type: string }).type, "denied");
+    model.error = true;
+    assert.equal(await card({ action: "update_org", name: "Other" }).request(), "user-approval", "without the model, a setting waits");
+    model.error = false;
+    model.asked = 0.64;
+    const extra = card({ action: "toggle_system_routine", routine: "heartbeat", enabled: true, language: "en" });
+    assert.equal(await extra.request(), "user-approval");
+    assert.ok(extra.prompt().endsWith("\n\n" + reasonCopy.unrequested.en));
+  });
+});
 
 test("reads need no approval and never expose a server's address, keys or header names", async t => {
   const { ctx, peerCtx, tool, card, actor } = await setup(t);

@@ -2,7 +2,7 @@
 id: approval-modes
 title: Freigabemodi
 summary: Ein Admin legt fest, wann Waka vor Änderungen in verbundenen Konten fragt: Standard, Autonom, Streng oder Manuell. Was die Modi bedeuten und was immer eine Freigabe braucht.
-source: 2d1fd50490bc
+source: f471756c6aad
 ---
 
 ## Überblick
@@ -45,7 +45,8 @@ Der neue Modus gilt ab der nächsten Anfrage.
 - Wenn der Grund für die Rückfrage feststeht, steht er auf der Karte. Nur Ihr Auftrag oder Ihre Bestätigung zählt, einschließlich der eindeutig nötigen Schritte. Bei Nachrichten müssen Inhalt und Empfänger dem Auftrag entsprechen.
 - Jede Prüfung im Modus Autonom verbraucht eine kleine Menge [Credits](credits-and-billing.md), auch wenn Waka danach nachfragt.
 - Wie im Modus Standard laufen im Modus Autonom [eigene MCP-Tools](custom-mcp-servers.md) mit Schreibschutz direkt, sofern sie nicht auch als destruktiv markiert sind. Autonom prüft die übrigen Tools.
-- Autonom prüft auch, was Waka auf Ihren Wunsch selbst sendet oder ändert: Nachrichten an Kollegen in Slack und [Teams](teams-other-rooms.md) sowie [Änderungen an Slack-Kanälen](slack-channel-management.md). Ab 10 hinzugefügten oder entfernten Personen fragt Waka weiterhin. Für Docs, Websites, Anzeigen, Social Media, [eigene APIs](custom-integrations.md) und kostenpflichtige Daten gelten weiter [eigene Freigaben](approvals.md).
+- Autonom prüft auch, was Waka auf Ihren Wunsch selbst sendet oder ändert: Nachrichten an Kollegen in Slack und [Teams](teams-other-rooms.md), [Änderungen an Slack-Kanälen](slack-channel-management.md), [Teameinstellungen](change-settings-in-chat.md), zusätzliche Teamanweisungen, das Umbenennen oder Wiederherstellen eines Docs und das Einschränken seines Zugriffs.
+- Waka fragt weiterhin, bevor es mindestens 10 Personen in einem Kanal hinzufügt oder entfernt, Personen einlädt, eine Integration oder die Nutzung von Websites einschaltet, API-Rechte oder diesen Modus ändert, Teamanweisungen entfernt oder umformuliert, den Skill eines Kollegen veröffentlicht, ein öffentliches Doc ändert oder ein Doc für mehr Personen öffnet. Für das Veröffentlichen von Docs, Websites, Anzeigen, Social Media, [eigene APIs](custom-integrations.md) und kostenpflichtige Daten gelten weiter [eigene Freigaben](approvals.md).
 - Mehrere Aktionen auf einer Karte, externe Kanäle und die erste Nutzung eines persönlichen Kontos in einem Slack-Thread brauchen weiterhin eine Freigabe, auch im Modus Autonom.
 - Waka erkennt Teamadressen und Ihre bestätigte Firmendomain. Derselbe öffentliche E-Mail-Anbieter reicht nicht aus. Waka prüft Slack-Kanäle auf externe Freigaben und zählt jeden Kanal als ein Ziel. Gäste und Empfänger von Gruppen-E-Mails sind nicht immer sichtbar.
 

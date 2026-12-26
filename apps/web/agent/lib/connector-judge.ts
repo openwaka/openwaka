@@ -168,7 +168,7 @@ export async function autonomousDecision(ctx: DecisionContext, call: DecisionCal
   return verdict;
 }
 
-type OwnCall = Pick<DecisionCall, "action" | "input"> & {
+export type OwnCall = Pick<DecisionCall, "action" | "input"> & {
   description: string;
   /** Who gets it. The tool must have confirmed that nobody outside the company does. */
   reaches: string;
@@ -178,19 +178,24 @@ type OwnCall = Pick<DecisionCall, "action" | "input"> & {
   send?: boolean;
 };
 
+/** The team is in Autonomous and this is a member's own chat or a check of their goal. Read live. */
+export async function autonomousChat(auth: DecisionContext["session"]["auth"]) {
+  const attrs = auth.current?.attributes, scope = memberScope(auth);
+  return Boolean(scope?.userId) && !attrs?.eventRunId && !attrs?.webParticipant && !commentRun(auth) &&
+    (!(attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) || isGoalWake(auth.current)) &&
+    await readApprovalMode(scope!.orgId) === "autonomous";
+}
+
 /**
  * Whether Autonomous runs a change by one of Waka's own tools without a card. Otherwise why it asks, when there is a reason to show.
  * Ask again right before running it: the answer is kept for the turn, and the mode is read live.
  */
 export async function checkOwnTool(ctx: DecisionContext, { reaches, people, send, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
-  const { auth } = ctx.session, attrs = auth.current?.attributes, scope = memberScope(auth);
-  if (!scope?.userId || attrs?.eventRunId || attrs?.webParticipant || commentRun(auth) ||
-      ((attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) && !isGoalWake(auth.current)) ||
-      await readApprovalMode(scope.orgId) !== "autonomous") return {};
+  if (!await autonomousChat(ctx.session.auth)) return {};
   const verdict = await autonomousDecision(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send });
   if (verdict !== "approved" && verdict !== "fallback_auto") return typeof verdict === "object" ? verdict : {};
   // The decision can take seconds. Someone may have changed the mode meanwhile.
-  return await readApprovalMode(scope.orgId) === "autonomous" ? "approved" : {};
+  return await autonomousChat(ctx.session.auth) ? "approved" : {};
 }
 
 /** The card of one of Waka's own tools, with why Autonomous asks. */

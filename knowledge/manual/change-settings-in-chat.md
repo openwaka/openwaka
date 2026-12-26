@@ -38,7 +38,7 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”
-- “Rename our team to North Wind and answer in Portuguese.” Waka shows the current and new values. Nothing changes until you approve. For a new default model, the request also says how many members it affects.
+- “Rename our team to North Wind and answer in Portuguese.” Waka shows both values and waits for approval, except in [Autonomous](approval-modes.md). For a new default model, the card counts the members affected.
 - “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
 - “Turn off the Ad library skill for the team.”
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” These belong to [System routines and cover](proactive-updates.md).

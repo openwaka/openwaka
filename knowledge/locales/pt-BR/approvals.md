@@ -2,12 +2,12 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações só fazem o que você aprovou antes.
-source: d3e7ac7593b0
+source: 16a67edea902
 ---
 
 ## O que faz
 
-Recusar cancela a ação. No modo [Autônomo](approval-modes.md), DMs no Slack e alterações em canais que você pede podem ser feitas sem cartão. A Waka pede aprovação para:
+Recusar cancela a ação. No modo [Autônomo](approval-modes.md), mensagens no Slack, alterações em canais, muitas configurações da equipe e algumas mudanças em Docs que você pede podem ser feitas sem cartão. A Waka pede aprovação para:
 
 - Toda DM no Slack que você pedir, inclusive em grupo ou para você. Confira todos os destinatários e a prévia.
 - Sua [resposta](channel-slack.md) à pergunta que um colega enviou por DM, na conversa dele ou em particular.

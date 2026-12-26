@@ -104,7 +104,7 @@ export function workspaceInstructionTools() {
     }),
     update_workspace_instructions: defineTool({
       availableInSubagents: false,
-      description: "Only on a team admin's explicit request in this chat, change the team's communication style or replace its standing workspace instructions. Preserve unrelated instructions. The admin must approve.",
+      description: "Only on a team admin's explicit request in this chat, change the team's communication style or replace its standing workspace instructions. Preserve unrelated instructions. When it needs approval, the admin sees a card by itself.",
       inputSchema: updateInput,
       approval: reviewedApproval("workspace-instructions-target", async (input, { session }) => {
         const current = await settings(session.auth);
@@ -112,10 +112,18 @@ export function workspaceInstructionTools() {
         const next = change(input);
         const delta = hasEffectiveChange(current, next);
         if (!delta.styleChanged && !delta.instructionsChanged) throw new Error("No changes requested.");
+        const locale = next.language ?? await memberLocale(current.userId);
+        const after = new Set(next.workspaceInstructions?.split("\n"));
+        const keepsAll = !delta.instructionsChanged || (current.workspaceInstructions ?? "").split("\n").every(line => !line.trim() || after.has(line));
         return {
           actor: { organizationId: current.orgId, userId: current.userId },
           pin: pin(current, next),
-          prompt: prompt(current, next, next.language ?? await memberLocale(current.userId)),
+          prompt: prompt(current, next, locale),
+          // No copy of the old text is kept, so removing or rewording any of it asks. So does a change too long for the check to read in full.
+          autonomous: keepsAll ? {
+            action: "update_workspace_instructions", locale, reaches: "only how Waka works for this team", input: { changes: prompt(current, next, "en").split("\n").slice(1) },
+            description: "Changes the team's communication style or adds to the standing instructions Waka follows for everyone in the team. All existing instructions stay, and an admin can take the change back.",
+          } : undefined,
         };
       }),
       async execute(input, ctx) {

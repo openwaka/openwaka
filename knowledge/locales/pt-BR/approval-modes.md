@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 2d1fd50490bc
+source: f471756c6aad
 ---
 
 ## O que faz
@@ -45,7 +45,8 @@ O novo modo vale a partir do próximo pedido.
 - Quando a Waka sabe por que precisa de aprovação, o cartão mostra o motivo. Só vale o que você pediu ou confirmou, incluindo os passos claramente necessários. A mensagem e os destinatários devem corresponder ao pedido.
 - Cada verificação no modo Autônomo consome uma pequena quantidade de [créditos](credits-and-billing.md), mesmo quando a Waka pergunta depois.
 - Assim como no modo Padrão, no Autônomo as [ferramentas MCP personalizadas](custom-mcp-servers.md) marcadas como somente leitura são executadas diretamente, exceto se também forem marcadas como destrutivas. O modo Autônomo verifica as demais.
-- O modo Autônomo também verifica o que a Waka envia ou altera em nome próprio a seu pedido: mensagens a colegas no Slack e no [Teams](teams-other-rooms.md) e [alterações em canais do Slack](slack-channel-management.md). Adicionar ou remover 10 pessoas ou mais ainda exige aprovação. Docs, sites, anúncios, redes sociais, [APIs personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
+- O modo Autônomo também verifica o que a Waka envia ou altera em nome próprio a seu pedido: mensagens a colegas no Slack e no [Teams](teams-other-rooms.md), [alterações em canais do Slack](slack-channel-management.md), [configurações da equipe](change-settings-in-chat.md), novas instruções da equipe, renomear ou restaurar um Doc e restringir quem pode abri-lo.
+- A Waka ainda pergunta antes de adicionar ou remover 10 pessoas ou mais em um canal, convidar pessoas, ativar uma integração ou o uso de sites, mudar permissões de API ou este modo, remover ou reescrever instruções da equipe, publicar a habilidade de um colega, mudar um Doc público ou abrir um Doc a mais pessoas. Publicar Docs, sites, anúncios, redes sociais, [APIs personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack continuam exigindo aprovação, também no Autônomo.
 - A Waka reconhece e-mails da equipe e do domínio verificado da sua empresa. Usar o mesmo provedor público não basta. Cada canal do Slack conta como um destino. A Waka verifica se o canal é compartilhado com outras empresas, mas nem sempre vê convidados ou quem recebe e-mails de grupo.
 

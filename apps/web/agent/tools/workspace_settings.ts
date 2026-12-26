@@ -33,7 +33,7 @@ import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { movedToPrivate } from "../lib/private-chat";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
-import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
+import { SETTINGS_LABELS, settingsPrompt, settingsTitle } from "../lib/settings-approval-copy";
 import { parseToolInput } from "../lib/tool-support";
 import { settingsActor, verifiedChat } from "../lib/verified-chat";
 import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
@@ -51,6 +51,10 @@ const FIELDS = {
 } as const;
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
+
+/** Changes that Autonomous can run when an admin asks for them. Inviting people, access lists, API permissions and credits always ask. */
+const REVERSIBLE = new Set<Action>(["update_org", "toggle_managed_skill", "toggle_team_skill", "toggle_system_routine", "manage_mcp_server", "manage_custom_api",
+  "revoke_invitations", "turn_off_invite_link", "set_teams_channel_model", "submit_team_skill", "review_skill_submission"]);
 
 const inputSchema = z.object({
   action: z.enum(Object.keys(FIELDS) as [Action, ...Action[]]),
@@ -178,6 +182,8 @@ export type Change = {
   lines: (labels: Labels, locale: Locale, channel: string) => Parameters<typeof settingsPrompt>[1];
   /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
   pin: unknown[];
+  /** It lets Waka or people outside do more than before, or gives the team something the admin has to read first. It asks in every mode. */
+  widens?: boolean;
   apply: () => Promise<Record<string, unknown>>;
 };
 
@@ -261,6 +267,7 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
       ...(browser !== undefined ? [{ label: labels.cloudBrowser, from: browser ? labels.off : labels.on, to: browser ? labels.on : labels.off }] : []),
     ],
     pin: [current, { ...patch, ...(patch.logo && { logo: logoDigest }) }, model, cover, mode, browser],
+    widens: !!mode || browser === true,
     async apply() {
       if (browser !== undefined && !await setCloudBrowserEnabled(actor, browser)) throw new Error(NO_BROWSER);
       if (changesProfile) {
@@ -356,6 +363,7 @@ async function changeIntegration(
       ...(external && (changed || enabled && !item.enabled) ? [labels.externalWarning] : []),
     ],
     pin: [item.id, item.name, item.enabled, item.allowExternalChannels, name, enabled, external, revision],
+    widens: enabled && !item.enabled || external && changed,
     async apply() {
       const error = await save({ ...(name !== item.name && { name }), ...(enabled !== item.enabled && { enabled }), ...(changed && { allowExternalChannels: external }) });
       if (error) throw new Error(`${heading === "mcp" ? "The MCP server" : "The custom API"} was not changed (${error}).`);
@@ -403,7 +411,7 @@ async function changeApi(actor: Actor, input: Input, ctx: PlanContext): Promise<
         return [{ label: labels.name, to: name }, { label: actionId, from: show(from), to: show(mode) },
           ...(api.allowExternalChannels && (mode ?? defaultApiMode(actionId)) !== "off" ? [labels.externalWarning] : [])];
       },
-      pin: [api.id, revision, name, actionId, from, mode],
+      pin: [api.id, revision, name, actionId, from, mode], widens: true,
       async apply() {
         const result = await changeMethods(actor, api.id, { actionId, mode }, agentDimensions(ctx.session.auth.current), { revision, from });
         if (!result.ok) throw new Error("The API changed. Request fresh approval.");
@@ -548,7 +556,7 @@ export const workspaceSettings = defineTool({
     "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
     "get_teams_settings, set_teams_channel_model, set_teams_access, review_skill_submission (publish or return a member's draft). " +
-    "Change something only when explicitly asked; the requester confirms every change. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
+    "Change something only when explicitly asked. When a change needs approval, the requester sees a card by itself. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
   approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx) => {
@@ -560,7 +568,14 @@ export const workspaceSettings = defineTool({
     const change = await plan(actor, input, ctx);
     const locale = input.language ?? await memberLocale(actor.userId);
     const channel = session.auth.current!.authenticator;
-    return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };
+    const autonomous = REVERSIBLE.has(input.action) && !change.widens ? {
+      action: "workspace_settings." + input.action, locale, reaches: "only the team's own settings in Waka",
+      description: input.action === "submit_team_skill" ? "Sends a skill this person has in the chat to the team's admins, who decide whether to publish it."
+        : input.action === "review_skill_submission" ? "Returns a submitted skill to the colleague who wrote it, with the reason. They can submit it again."
+        : "Changes the team's settings in Waka. An admin can change them back.",
+      input: { change: settingsTitle(change.heading, "en"), details: change.lines(SETTINGS_LABELS.en, "en", channel) },
+    } : undefined;
+    return { actor, pin: pinned(input, change), autonomous, prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale, channel), locale, channel) };
   }),
   async execute(value, ctx) {
     if (ctx.session.schedule) throw new Error("Settings can only be used in a verified internal chat.");

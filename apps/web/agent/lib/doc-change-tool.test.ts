@@ -11,6 +11,8 @@ import { inferApprovalLocale } from "../../lib/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import { manageDocTool } from "../tools/docs";
 import { approvalCard } from "./approval-fixture";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { markExternalSlackTurn } from "./slack-external-review";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -56,6 +58,49 @@ test("manage_doc renames a Doc after a card with both titles", async t => {
     assert.deepEqual([renamed.ok, renamed.docId, renamed.previousTitle], [true, doc.id, "Launch notes"]);
     assert.equal((await read()).doc.title, renamed.title);
     await assert.rejects(async () => review.execute(), /fresh approval/);
+  });
+});
+
+test("Autonomous renames or restores a Doc the person asked for, and asks before more people can open it", async t => {
+  const { f, actor, card, read, doc, peer } = await setup(t);
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Rename the launch notes to Launch plan");
+  await chooseMode(f, "autonomous");
+  await inTurn(async () => {
+    const rename = card({ action: "rename", title: "Launch plan" });
+    await assert.rejects(rename.unapproved, /fresh approval/, "nothing runs before it was reviewed");
+    assert.equal(await rename.request(), "approved");
+    assert.match(states[0]!, /Action: manage_doc\.rename\n[^]*Input: \{"from":"Launch notes","to":"Launch plan"\}/);
+    await updateDoc(actor, doc.id, { title: "Renamed meanwhile" });
+    await assert.rejects(rename.unapproved, /changed in the meantime/);
+    const again = card({ action: "rename", title: "Launch plan" });
+    assert.equal(await again.request(), "approved");
+    assert.equal((await again.unapproved()).ok, true);
+    assert.equal((await read()).doc.title, "Launch plan");
+    await assert.rejects(again.unapproved, /fresh approval/, "a decision is used once");
+
+    const late = card({ action: "restore", version: 1 });
+    assert.equal(await late.request(), "approved");
+    await chooseMode(f, "standard");
+    await assert.rejects(late.unapproved, /requires approval/);
+    await chooseMode(f, "autonomous");
+    assert.equal((await late.unapproved()).ok, true);
+
+    model.asked = 0.64;
+    const extra = card({ action: "make_private", language: "en" });
+    assert.equal(await extra.request(), "user-approval");
+    assert.ok(extra.prompt().endsWith("\n\n" + reasonCopy.unrequested.en));
+    await assert.rejects(extra.unapproved, /fresh approval/);
+    model.asked = 1;
+    assert.equal(await card({ action: "make_private" }).request(), "approved");
+    assert.match(states.at(-1)!, /Action: manage_doc\.make_private\n[^]*Input: \{"doc":"Launch plan","openToNow":"Everyone in the team"\}/);
+    const asked = states.length;
+    await updateDoc(actor, doc.id, { visibility: "specific" });
+    for (const action of ["share_team", "make_public"]) assert.equal(await card({ action }).request(), "user-approval", action);
+    await updateDoc(actor, doc.id, { visibility: "public" });
+    assert.equal(await card({ action: "rename", title: "Seen by readers outside" }).request(), "user-approval");
+    assert.equal(states.length, asked, "code decides these without the model");
+    assert.equal((await card({ action: "rename", title: "Mine" }, peer).request() as unknown as { type: string }).type, "denied");
   });
 });
 

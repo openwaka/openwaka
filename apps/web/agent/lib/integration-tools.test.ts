@@ -2365,7 +2365,7 @@ test("every tool that checks ctx.approval defines an approval.response policy", 
       const chunk = source.slice(toolStarts[i], toolStarts[i + 1] ?? source.length);
       if (!/\bctx\.approval\b/.test(chunk)) continue;
       assert.match(chunk, /\bapproval\s*:/, `${name} reads ctx.approval without an approval block`);
-      assert.match(chunk, /\bresponse\s*(?::|\()/, `${name} reads ctx.approval without approval.response (Eve omits ctx.approval on resume)`);
+      assert.match(chunk, /\bresponse\s*(?::|\()|\breviewedApproval\(/, `${name} reads ctx.approval without approval.response (Eve omits ctx.approval on resume)`);
     }
   }
 });

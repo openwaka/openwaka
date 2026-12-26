@@ -102,7 +102,7 @@ The checks above apply to every pull request. On top of them, what a change must
 | Permissions, approvals, privacy, billing, team data | An agreed issue and a security review by a maintainer. Describe who can see or do what before and after, including people outside the team |
 | New channel or large feature | All of the above, and the feature lands behind a [feature flag](docs/observability.md#feature-flags) that defaults to off. Maintainers turn it on after testing it in production |
 
-Stacked pull requests that depend on an unmerged one are reviewed after the base merges.
+Stacked pull requests that depend on an unmerged one are reviewed after the base merges. Then run `node scripts/merge-main.mjs` in the dependent branch: it merges `main` without repeating the conflicts of the work both contain.
 
 ## Database schema changes
 

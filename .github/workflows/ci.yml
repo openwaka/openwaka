@@ -60,13 +60,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The translation check compares the merged tree with its base, the first parent.
+          fetch-depth: 2
       - uses: pnpm/action-setup@v4
         if: needs.changes.outputs.docs_only != 'true'
       - uses: actions/setup-node@v4
         with:
           node-version: 26
           cache: ${{ needs.changes.outputs.docs_only != 'true' && 'pnpm' || '' }}
-      - run: node --test scripts/check-migrations.test.mjs scripts/next-release-tag.test.mjs
+      - run: node --test scripts/check-migrations.test.mjs scripts/check-translations.test.mjs scripts/next-release-tag.test.mjs
+      - if: github.event_name == 'pull_request'
+        run: node scripts/check-translations.mjs HEAD^1
       - if: needs.changes.outputs.docs_only != 'true'
         run: |
           pnpm install --frozen-lockfile

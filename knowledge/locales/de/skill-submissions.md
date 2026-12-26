@@ -18,7 +18,7 @@ Admins entscheiden auf der Karte, die Waka ihnen sendet, in einem direkten Chat 
 ## Verwendung
 
 1. Bitten Sie Waka zum Beispiel: „Mach aus diesem Erstattungsbericht einen Skill und reiche ihn für das Team ein.“ Oder sagen Sie, wie es ab jetzt alle machen sollen, etwa: „Lass die Steuer im Verkaufsbericht immer weg. Speichere das für das Team.“ Hat das Team schon einen Skill für diese Arbeit, reicht Waka eine neue Version davon ein.
-2. Prüfen Sie die Karte: Name, Zweck, Dateien, die empfangenden Admins und E-Mail-Adressen oder Telefonnummern, die Waka im Text gefunden hat. Geben Sie dann frei. Vorher wird nichts gesendet.
+2. Prüfen Sie die Karte: Name, Zweck, Dateien, die empfangenden Admins und E-Mail-Adressen oder Telefonnummern, die Waka im Text gefunden hat. Geben Sie dann frei. Vorher wird nichts gesendet. Im Modus [Autonom](approval-modes.md) kann ein Skill, den Sie einreichen möchten, ohne diese Karte rausgehen. Vor dem Veröffentlichen sieht der Admin immer eine Karte.
 3. Jeder Admin erhält eine Karte im Web-Chat und zusätzlich in Slack oder Teams, sofern Waka ihn dort erreicht. Wen Waka dort nicht erreicht, der bekommt eine E-Mail.
 4. Ein Admin liest den Skill genau so, wie Waka ihn liest, auch die Einstellungen am Anfang der Datei, und wählt **Veröffentlichen** oder **Zurückgeben**. Für die Rückgabe ist ein Grund nötig. Hat das Team schon einen Skill mit diesem Namen, sieht der Admin die Änderungen und kann ihn ersetzen.
 5. Waka teilt Ihnen das Ergebnis privat in der App mit, in der Sie gefragt haben. Haben Sie in einem Slack-Kanal gefragt, steht auch im Thread kurz, dass der Skill veröffentlicht oder zurückgegeben wurde, aber ohne den Grund. Nach einer Rückgabe sagen Sie, was sich ändern soll, und reichen den Skill erneut ein.

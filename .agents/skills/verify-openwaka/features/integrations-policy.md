@@ -28,7 +28,7 @@ Preconditions:
 - **Save Whole team access.** Check `"Whole team"` and click `"Share with whole team"`. Reload the page and expect `"Whole team"` to remain checked and `"Save"` disabled.
 - **Configure per-tool policy.** Click tab `"Tools"`. Expect searchbox (`role="searchbox"`) and tool rows (`role="group"`). Locate a destructive/write tool group (e.g., `"Delete store"` on `e2e_shop`, or `"Delete issue"` on seeded `linear`), click `"Off"`, and wait for `PATCH .../tools` to return `200` and `section[aria-busy="false"]`.
 - **Confirm persistence and reset.** Reload the page (`?tab=tools`). Expect `"Off"` (`aria-pressed="true"`) on that tool and `"Customized"` indicator visible. Click `"Reset to defaults"`, reload again, and expect defaults restored with `"Customized"` gone.
-- **Automated full coverage (optional).** Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-integrations web-connector-tools --report` to also cover member read-only views, 503 retry handling, and Chinese 375px mobile layout.
+- **Automated full coverage (optional).** Stop the local verification stack first (`verify.mjs stop`) or use a separate worktree, then run `WAKA_E2E_BROWSER=firefox pnpm e2e web-integrations web-connector-tools --report` to also cover member read-only views, 503 retry handling, and Chinese 375px mobile layout.
 - **Proof.** Save screenshots (`service-empty.png`, `account-added.png`, `access-team-saved.png`, `tools-off-persisted.png`, `tools-reset.png`) plus ARIA/DOM snapshot and `pageErrors: []` under `.e2e/verify-<runId>/artifacts/integrations-policy/`.
 
 ## Gotchas

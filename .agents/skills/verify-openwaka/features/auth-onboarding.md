@@ -29,7 +29,7 @@ Preconditions:
 - **Complete sign-in.** Fill `"Code from your email"` with `latestOtp` (auto-submits on 6 digits). Expect redirect to `/onboarding/org`.
 - **Create first team.** Fill textbox labeled `"Team name"` with `"Acme Verify"` and click `"Create and continue"`. Expect redirect to `/setup`, heading `"Get Waka working for your team"`, and team name `"Acme Verify"` visible in the workspace shell.
 - **Confirm persistence.** Reload `/setup` and navigate to `/chat` (or verify `GET /api/auth/get-session` returns the signed-in user with `emailVerified: true` and active team `"Acme Verify"`). Expect the session and team name to persist with zero console or 5xx errors.
-- **Automated full coverage (optional).** Run `pnpm e2e auth-email-code team-onboarding --report` to also cover cooldown persistence across email changes, invalidation after resend, `/invite/<id>`, and `/join/<token>`.
+- **Automated full coverage (optional).** Stop the local verification stack first (`verify.mjs stop`) or use a separate worktree, then run `pnpm e2e auth-email-code team-onboarding --report` to also cover cooldown persistence across email changes, invalidation after resend, `/invite/<id>`, and `/join/<token>`.
 - **Proof.** Save screenshots (`login-code-sent.png`, `login-wrong-code.png`, `onboarding-team.png`, `setup-landed.png`, `chat-persisted.png`) plus `summary.json` (recording URLs, ARIA landmarks, DB/session persistence, and `pageErrors: []`) under `.e2e/verify-<runId>/artifacts/auth-onboarding/`.
 
 ## Gotchas

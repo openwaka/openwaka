@@ -4,8 +4,9 @@ This directory is the maintained source for verifying the core user-facing behav
 
 ## Baseline preconditions
 
-- Launch an isolated local stack in your Git worktree with `node .agents/skills/verify-openwaka/scripts/verify.mjs launch` (creates a disposable `waka_e2e_verify_<runId>` database, local blob store, in-process fake services, and a loopback `next dev` server).
+- Launch an isolated local stack in your Git worktree with `node .agents/skills/verify-openwaka/scripts/verify.mjs launch` (creates a disposable `waka_e2e_verify_<id>_<rand>` database, local blob store, in-process fake services, and a loopback `next dev` server).
 - Run `node .agents/skills/verify-openwaka/scripts/verify.mjs doctor` and confirm `ok: true` (matching Git commit, loopback URL, `/login` and `/api/auth/get-session` healthy, migrated DB, and non-Chrome browser driver available).
+- Before running any `pnpm e2e <spec>` command in the same worktree, run `node .agents/skills/verify-openwaka/scripts/verify.mjs stop` first (or use a separate Git worktree); both share `apps/web/.next-e2e` and the local Eve dev server.
 - Never drive a developer's `pnpm dev:all` database, live production user account, or shared browser profile.
 
 ## Driving conventions

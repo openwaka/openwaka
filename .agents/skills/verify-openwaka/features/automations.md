@@ -29,7 +29,7 @@ Preconditions:
 - **Filter and search.** Use combobox `"Filter by trigger"` to select `"On an event"` (expect only `"Large order alert"`), then `"On a schedule"` (expect only `"Pipeline review"`), then `"All triggers"`. Type `"Pipeline"` into `"Search automations"` and confirm filtering, then clear it.
 - **Pause, resume, and confirm persistence.** Open `"More actions"` on `"Large order alert"` → click `"Pause"` (expect toast `"Paused “Large order alert”"` and reload persistence), then `"More actions"` → `"Resume"` (expect `"Resumed “Large order alert”"`).
 - **Delete with confirmation.** Open `"More actions"` on `"Large order alert"` → `"Delete"` → inside `alertdialog`, click `"Delete"`. Expect dialog to close and `"Open Large order alert"` to detach from the list; reload to confirm deletion persisted.
-- **Automated full coverage (optional).** Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-automations --report` to also cover partial-list 500 resilience, destination changes, deleted Slack channel handling, and mobile/Chinese/German responsive checks.
+- **Automated full coverage (optional).** Stop the local verification stack first (`verify.mjs stop`) or use a separate worktree, then run `WAKA_E2E_BROWSER=firefox pnpm e2e web-automations --report` to also cover partial-list 500 resilience, destination changes, deleted Slack channel handling, and mobile/Chinese/German responsive checks.
 - **Proof.** Save screenshots (`automations-created.png`, `automations-filtered.png`, `automations-paused.png`, `automations-deleted.png`) plus ARIA/DOM snapshot and `pageErrors: []` under `.e2e/verify-<runId>/artifacts/automations/`.
 
 ## Gotchas

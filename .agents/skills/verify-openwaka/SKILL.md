@@ -14,7 +14,7 @@ Read [features/README.md](features/README.md) for baseline conventions and the f
 - **Browser priority:**
   - **Local disposable stack (default):** Use **headless Playwright** via Playwright's cached `chromium-headless-shell` (`pnpm exec playwright-core install chromium-headless-shell`) or Firefox (`WAKA_E2E_BROWSER=firefox`). Do **not** launch Google Chrome or pass `--headed`.
   - **Authenticated staging / production / real-account verification:** Use **`ego-browser` (Ego Lite)** inside a fresh isolated Task Space (`createTaskSpace("verify-openwaka-<runId>")`). Run `ego-browser skill` first for the installed CLI syntax.
-- **Isolation:** One local verification stack per Git worktree (each worktree shares `apps/web/.next-e2e`). Run concurrent verifications in separate worktrees; each gets its own free loopback port and `waka_e2e_verify_<runId>` database. Never point verification scripts at a non-loopback database or production secrets.
+- **Isolation:** One local verification stack per Git worktree (each worktree shares `apps/web/.next-e2e` and the project's Eve dev server). Run concurrent verifications in separate worktrees; each gets its own free loopback port and `waka_e2e_verify_<id>_<rand>` database (a random suffix is always appended even when `--run-id` is passed). **Always run `verify.mjs stop` before running `pnpm e2e` in the same worktree** (or run `pnpm e2e` in a separate worktree). Never point verification scripts at a non-loopback database or production secrets.
 - **Safety:** Never bypass CAPTCHAs or anti-bot gates (hand off to a human if encountered). Never print, commit, or hardcode real credentials.
 
 ---
@@ -44,9 +44,10 @@ What `launch` does:
 
 ### Pre-built end-to-end specs (alternative for full-journey regression)
 
-When a feature already has a scripted Playwright spec under `scripts/e2e/specs/` (including fake AI Gateway / Eve chat turns), run it directly with:
+When a feature already has a scripted Playwright spec under `scripts/e2e/specs/` (including fake AI Gateway / Eve chat turns), **stop any running `verify.mjs` stack in this worktree first** (`verify.mjs stop`), or use a separate worktree — both share `apps/web/.next-e2e` and the local Eve dev server, so running `pnpm e2e` while `verify.mjs` is up will fail with `Another next dev server is already running`. Then run:
 
 ```bash
+node .agents/skills/verify-openwaka/scripts/verify.mjs stop   # if a local verify stack is running here
 pnpm e2e <spec-name> --report
 # Or with Firefox:
 WAKA_E2E_BROWSER=firefox pnpm e2e <spec-name> --report

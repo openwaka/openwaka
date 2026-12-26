@@ -24,7 +24,7 @@ Preconditions:
 - User is signed in and belongs to an active team.
 
 - **Open chat composer.** Navigate to `<webUrl>/chat`. Expect heading `"Chat"`, textbox `"Message Waka"`, and button `"Send"`.
-- **Streamed turn and approval card (scripted gateway).** Run `pnpm e2e web-connector-tools --grep "approving a tool permanently" --report` or `pnpm e2e web-chat --grep "approves a scheduled task" --report`.
+- **Streamed turn and approval card (scripted gateway).** Stop any running `verify.mjs` stack in this worktree first (`verify.mjs stop`) or use a separate worktree, then run `pnpm e2e web-connector-tools --grep "approving a tool permanently" --report` or `pnpm e2e web-chat --grep "approves a scheduled task" --report`.
 - **Deny path.** In chat, submit a request that triggers a permanent action (e.g., `"Delete the store."`). Expect the approval card with reason `"This may not be possible to undo."` to appear and survive `page.reload()`. Click `"Deny"`. Expect zero executions in the fake connector and Waka's confirmation that nothing changed.
 - **Approve / Always approve path.** Submit a request triggering the action, wait for `"Always approve this tool"`, click it, and expect the action to execute exactly once, the reply to finish, and `"Always approve enabled"` to remain visible after `page.reload()`.
 - **Second call after Auto.** Submit a second explicit request for the same tool. Expect execution count to increment to `2` with no new approval card.

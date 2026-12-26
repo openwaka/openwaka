@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, tables, type Database } from "@waka/db";
 
+import { MAX_TASK_ACTIONS } from "./scheduled-consent";
+
 const table = tables.reminderToolConsent;
 
 /** One action a person approved for every run of a task. */
@@ -22,6 +24,15 @@ export async function listTaskConsents(reminderIds: string[]) {
   const rows = await db.select({ reminderId: table.reminderId, ...columns }).from(table).where(inArray(table.reminderId, reminderIds)).orderBy(asc(table.id));
   for (const { reminderId, ...consent } of rows) byTask.set(reminderId, [...byTask.get(reminderId) ?? [], consent]);
   return byTask;
+}
+
+/** Adds one approval to a task, inside a transaction that holds the task's row. False when the task has as many as it may. */
+export async function addTaskConsent(task: { id: string; organizationId: string }, consent: TaskConsent, tx: Database) {
+  const held = await readTaskConsents(task.id, tx);
+  if (held.some(other => isDeepStrictEqual(other, consent))) return true;
+  if (held.length >= MAX_TASK_ACTIONS) return false;
+  await tx.insert(table).values({ ...consent, organizationId: task.organizationId, reminderId: task.id });
+  return true;
 }
 
 /** Removes one approval of a task. False when it is already gone. */

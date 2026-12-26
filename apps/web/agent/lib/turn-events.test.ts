@@ -6,8 +6,8 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import productHook from "../hooks/product-events";
 import { setEventSink, type EventSink } from "../../lib/event-log";
 import { consentSection } from "./scheduled-consent-copy";
-import { APPROVAL_UNATTENDED } from "./tool-support";
 import { turnSettled, turnStarted } from "./turn-events";
+import { APPROVAL_UNATTENDED, STEP_ANSWERS } from "./step-answers";
 
 let records: Parameters<EventSink["emit"]>[0][];
 const saved = { ...process.env };
@@ -228,6 +228,30 @@ test("scheduled budget analytics distinguish continuing, stopping, timeout and u
     assert.equal(resolved.properties.decision, expected);
     assert.equal(resolved.properties.trigger, "scheduled");
     assert.doesNotMatch(JSON.stringify(resolved), /Private progress|private-run/);
+  }
+  await events.none();
+});
+
+test("a step that a run asks about is its own kind, and Always for this task is counted apart from once", async t => {
+  const events = captureProductEvents(t);
+  const current = { ...caller, attributes: { ...caller.attributes, scheduledOccurrenceId: "private-run", scheduledSegmentId: "private-segment" } };
+  for (const [text, decision, everyRun] of [["once", "accepted", false], ["always", "accepted", true], [STEP_ANSWERS["dont-allow"], "declined", undefined], [STEP_ANSWERS.message, "declined", undefined],
+    [STEP_ANSWERS.expired, "expired", undefined], [STEP_ANSWERS.unavailable, "failed", undefined]] as const) {
+    const accepted = decision === "accepted";
+    const facts = [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "call.requested", data: { callId: "call", owner: { turnId: "turn" }, capability: { kind: "tool", name: "connector_execute_action" } } },
+      { type: "interaction.opened", data: { interactionId: "ask", subject: { callId: "call" }, request: { kind: "approval", prompt: "private@example.test" } } },
+      { type: "interaction.settled", data: { interactionId: "ask", outcome: accepted ? "accepted" : "declined", response: { optionId: accepted ? "approve" : "deny", text } } },
+    ] as const;
+    const view = foldEvents(emptySessionView(), facts.map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never);
+    const ctx = { session: { id: "session", auth: { current } }, now: new Date(3000), view } as never;
+    await productHook.events["interaction.opened"]!(facts[2] as never, ctx);
+    assert.equal((await events.next()).properties.approval_kind, "task_step");
+    await productHook.events["interaction.settled"]!(facts[3] as never, ctx);
+    const { properties } = await events.next();
+    assert.deepEqual([properties.approval_kind, properties.decision, properties.for_every_run], ["task_step", decision, everyRun]);
+    assert.doesNotMatch(JSON.stringify(properties), /private|needs approval/i);
   }
   await events.none();
 });

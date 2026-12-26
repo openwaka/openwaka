@@ -34,6 +34,7 @@ import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGran
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE, type ChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, repositoryBatch, sharePrompt, singlePrompt, type ReviewReason } from "../lib/connector-approval-copy";
+import { ReviewTooLong } from "../../lib/approval-copy";
 import { stableJson, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
@@ -52,6 +53,8 @@ import { autonomousDecision, type DecisionContext } from "../lib/connector-judge
 import { defaultConnectorToolPolicy, outgoingConnectorAction, teamConnectorToolPolicy } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime, notInManualMode } from "../lib/scheduled-consent";
 import { approvedForTask, approverMayUse, countsAheadOfTime } from "../lib/scheduled-consent-run";
+import { approveForTask, askable, scheduledAnswer, WAIT_FOR_ANSWER } from "../lib/scheduled-ask";
+import { askCard } from "../lib/scheduled-ask-copy";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
@@ -156,6 +159,8 @@ function canonicalId(action: Record<string, unknown>, raw: string) {
 function requireEnabled(mode: ToolPolicyMode | null | undefined, account: ConnectionAccount, id: string, hideLabel = false) {
   if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account${hideLabel ? "" : ` "${account.label}"`}. An account manager must enable it in Integrations or in chat before it can run.`);
 }
+
+const OPERATION_TYPES = new Set<unknown>(["read", "write", "destructive"]);
 
 /** "requested" means only askFirst asks. "approved" is Eve's policy clearance, never a human's card. */
 async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>,
@@ -800,6 +805,34 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     return approvedForTask(auth, { action, actionId: canonicalId(action, input.actionId), rawId: input.actionId, input: input.input ?? {}, account });
   }
 
+  /** Asks the creator of a scheduled task about this one call, in their private chat. Null when this run may not ask. */
+  async function askCreator(session: { id: string; parent?: unknown; auth: MemberAuth }, { callId, action, input, account, audience, required }: {
+    callId: string; action: Record<string, unknown>; input: z.infer<typeof execution>; account: ConnectionAccount | null; audience: ConnectorAudience; required: "rule" | "requested" | { reason: ReviewReason };
+  }) {
+    if (account?.status !== "active" || !account.connectedAccountId || (audience !== "direct" && audience !== "team")) return null;
+    // It never runs without a known type, so an approval would only be followed by an error.
+    if (!OPERATION_TYPES.has(action.operationType)) return null;
+    const id = canonicalId(action, input.actionId), values = input.input ?? {};
+    const ask = await askable(session, { callId, action, actionId: id, rawId: input.actionId, input: values, account }, required !== "requested");
+    if (!ask) return null;
+    // The run can correct this and call again, so it costs no card.
+    const problem = connectorInputProblem(action, values);
+    if (problem) return { type: "denied" as const, reason: problem };
+    const language = input.language ?? ask.locale, channel = session.auth.current!.authenticator;
+    const { prompt, ...card } = askCard({ ...input, input: values, account: account.label, scope: account.scope, sharedBy: account.sharedBy, language }, channel, action, id, account, ask);
+    const claim = await ask.claim();
+    if (claim !== "held") return claim ? { type: "denied" as const, reason: WAIT_FOR_ANSWER } : null;
+    const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id, actionId: id, rawId: input.actionId, canAlwaysApprove: false, asked: ask.pin(language, card) };
+    try {
+      await rememberConnectorTarget("connector-action-target", memberScope(session.auth)!.orgId, session.auth.current!.principalId, JSON.stringify([session.id, callId]), JSON.stringify(target));
+    } catch (error) {
+      await ask.release();
+      throw error;
+    }
+    approvalPrompts.set(callId, prompt);
+    return "user-approval" as const;
+  }
+
   /**
    * Check the actions proposed for a scheduled task. Returns the ones its card has to name. One that runs without asking
    * anyway is left out, and one that cannot be approved ahead of time refuses the whole call with the reason.
@@ -1153,7 +1186,14 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             if (required === "approved") return "approved";
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval" && await coveredByTask(session.auth, action, input, account, audience)) return "not-applicable";
-            if (required && decision !== "user-approval") return decision;
+            if (required && decision !== "user-approval") {
+              const asked = await askCreator(session, { callId, action, input, account, audience, required }).catch(error => {
+                // A step that cannot be shown safely, or a failure of ours, is skipped as in a run that cannot ask.
+                if (!(error instanceof ReviewTooLong)) console.warn("Could not ask the creator of a scheduled task about a step");
+                return null;
+              });
+              return asked ?? decision;
+            }
             // A new grant needs its own review. Validate the preview before deferring repairable schema errors to execute.
             if (!required || !account || account.status === "expired") return "not-applicable";
             if (account.status !== "active") throw new Error("Finish the sign-in already in progress.");
@@ -1176,7 +1216,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           }
         },
         async response(ctx) {
-          const member = sameMemberConnectorResponder(ctx);
+          const choice = scheduledAnswer(ctx);
+          const member = choice ? { status: "allowed" as const } : sameMemberConnectorResponder(ctx);
           if (member.status !== "allowed") return member;
           const principal = ctx.request.principal!;
           const orgId = principal.attributes.orgId;
@@ -1184,6 +1225,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           const key = JSON.stringify([ctx.session.id, ctx.request.callId]);
           if (ctx.response.decision === "deny") {
             await consumeConnectorTarget("connector-action-target", orgId, principal.principalId, key);
+          } else if (choice === "always" && await approveForTask({ current: principal }, key)) {
+            return member;
           } else if (ctx.response.principal.attributes.alwaysApprove !== undefined) {
             const responder = ctx.response.principal;
             const actor = await verifiedPolicyMember({ current: responder }).catch(() => null);
@@ -1232,7 +1275,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         const approval = needsUserApproval(ctx.session.auth);
         const approvedByTask = Boolean(asks) && typeof approval === "object" && await coveredByTask(ctx.session.auth, action, input, account, audience);
         const required = approvedByTask ? false : asks;
-        if (required && typeof approval === "object") throw new Error(approval.reason);
+        // A run reaches this with an approval only after its creator answered the card for this very call.
+        if (required && typeof approval === "object" && !ctx.approval) throw new Error(approval.reason);
         const problem = connectorInputProblem(action, input.input);
         if (problem) return { ok: false, status: "action_failed", service: provider, ...(account && !consent && { account: account.label }),
           error: "invalid_input", detail: problem };

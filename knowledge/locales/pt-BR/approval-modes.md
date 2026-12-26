@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 2d1fd50490bc
+source: 6ea0a5c7e89f
 ---
 
 ## O que faz
@@ -39,8 +39,8 @@ O novo modo vale a partir do próximo pedido.
 
 - Ferramentas definidas individualmente como Auto, Perguntar ou Desativar mantêm essa configuração em todos os modos. Isso inclui as definidas com **Sempre aprovar esta ferramenta**.
 - No modo Manual, os cartões de aprovação não oferecem mais **Sempre aprovar esta ferramenta**. Quem gerencia a conta ainda pode definir uma ferramenta como Auto em **Ferramentas**.
-- [Automações](scheduled-tasks.md) não podem perguntar, então só fazem o que não exige aprovação. O modo Autônomo não permite que elas enviem mais do que no Padrão. No Manual, elas só podem fazer alterações com ferramentas em Auto. No Rigoroso, uma automação por horário também pode fazer as alterações [aprovadas no cartão dela](automation-approvals.md).
-- Automações criadas no Padrão não têm aprovação para alterações que não perguntavam naquele modo. Depois de mudar para Rigoroso ou Manual, elas pulam essas etapas até alguém definir a ferramenta como Auto. No Rigoroso, você também pode editar no chat uma automação por horário e aprovar as etapas.
+- [Automações](scheduled-tasks.md) fazem o que não exige aprovação. Uma por horário também pode fazer alterações [aprovadas com antecedência ou perguntar a quem a criou, no chat particular](automation-approvals.md). As demais pulam o resto. No Manual, nada pode ser aprovado com antecedência, e a aprovação de cada pergunta vale uma vez. O modo Autônomo não permite que automações enviem mais por conta própria.
+- Automações criadas no Padrão não têm aprovação para alterações que não perguntavam naquele modo. Se a equipe passar para um modo que pergunta por elas, as execuções perguntam ou pulam essas etapas até alguém aprová-las ou definir a ferramenta como Auto.
 - No modo Autônomo, até um e-mail, mensagem ou convite que você pediu exige aprovação se sair da empresa. A Waka confere o pedido ou, nas [metas](slack-goals.md), o plano aprovado e suas mensagens posteriores. Colegas e páginas não podem autorizar mais. Se a verificação falhar, só mensagens comuns a destinatários internos confirmados podem pular a aprovação no seu chat. As metas esperam por você.
 - Quando a Waka sabe por que precisa de aprovação, o cartão mostra o motivo. Só vale o que você pediu ou confirmou, incluindo os passos claramente necessários. A mensagem e os destinatários devem corresponder ao pedido.
 - Cada verificação no modo Autônomo consome uma pequena quantidade de [créditos](credits-and-billing.md), mesmo quando a Waka pergunta depois.

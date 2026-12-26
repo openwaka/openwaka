@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Automatisierungen nach Zeitplan und Nachfassen
 summary: Automatisierungen startet Waka von selbst. Erinnerungen oder regelmäßige Berichte planen, das Ziel der Ergebnisse wählen und Automatisierungen pausieren, fortsetzen oder abbrechen.
-source: 33d290c67d20
+source: b1071b49c5e7
 ---
 
 ## Überblick
@@ -50,7 +50,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Titel bis zu 60 Zeichen, Anweisungen bis zu 2.000.
 - Ein Nachfassen wird nur dann ohne Freigabe gespeichert, wenn es persönlich und einmalig ist, für diesen Chat gilt, innerhalb von 7 Tagen fällig ist, kein eigenes AIsa-Datenbudget hat und Sie weniger als 5 aktive einmalige persönliche Automatisierungen haben.
 - Eine Automatisierung kann ein vorab freigegebenes AIsa-Datenbudget pro Lauf haben, das mit Ihrer Freigabe im Chat oder auf der Seite Automatisierungen festgelegt wird. Kostenpflichtige AIsa-Abfragen innerhalb dieses Budgets laufen bei jedem Lauf automatisch. Das Erhöhen oder Aktivieren des Budgets, das Ändern der Anweisung, des Zeitplans oder der Sichtbarkeit einer Automatisierung oder das Fortsetzen im Chat erfordert Ihre Freigabe. Wird eine Team-Automatisierung wieder auf persönlich gestellt, müssen Sie außerdem die vollständige Anweisung angeben, damit Sie prüfen können, was in Ihrem Namen läuft.
-- Eine Automatisierung kann keine Automatisierungen erstellen. Nur automatisch erlaubte Werkzeuge und [vorab freigegebene Schritte](automation-approvals.md) können laufen. Eine nach Zeitplan kann sich selbst abbrechen, wenn sie persönlich ist, oder als einmalige Automatisierung nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Automatisierung kein ausdrückliches positives AIsa-Datenbudget hat).
+- Eine Automatisierung kann keine Automatisierungen erstellen. Nur automatisch erlaubte Werkzeuge und [von Ihnen freigegebene Schritte](automation-approvals.md) können laufen. Eine nach Zeitplan kann sich selbst abbrechen, wenn sie persönlich ist, oder als einmalige Automatisierung nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Automatisierung kein ausdrückliches positives AIsa-Datenbudget hat).
 - In Chats mit Kontozugriff dürfen Tools mit **Auto** laufen. Tools mit **Fragen** laufen nur in vorab freigegebenen Schritten, Tools mit **Aus** nie.
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Automatisierung. Jedes Mitglied kann eine geplante Team-Automatisierung pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Nur wer eine Automatisierung in WhatsApp, Telegram, iMessage, Slack oder Teams erstellt hat, kann sie jetzt ausführen oder ihre Anweisung ändern. Ausnahme: Bei Team-Automatisierungen in Kanälen und Gruppen in Slack oder Teams können auch Admins die Anweisung ändern, wenn sie den Kanal oder die Gruppe öffnen können. In der Web-App lässt sie sich nicht verschieben. In Slack können Sie eigene Slack-Team-Automatisierungen auf neue Beiträge in diesem oder einem anderen Kanal mit Waka umstellen. Für Direktnachrichten oder eine andere App erstellen Sie dort eine neue Automatisierung und brechen die alte gesondert ab.

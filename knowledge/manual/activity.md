@@ -38,7 +38,7 @@ Every member has the page. If you do not see it, your installation has not turne
 
 - You cannot approve on this page. Use the buttons on the card or answer in that chat. See [Approvals](approvals.md).
 - Only you see your page. Admins cannot open it.
-- An approval waits until it is answered, withdrawn or no longer valid. A Teams card and a preview for an external Slack channel expire after 24 hours.
+- An approval waits until it is answered, withdrawn or no longer valid. A Teams card, a [step of a scheduled automation](automation-approvals.md) and a preview for an external Slack channel expire after 24 hours.
 - A run waits for 7 days, or until the automation runs again. Then it is under **Handled**. A run that finished only part of the work goes there at once.
 - **Handled** goes back 12 months. Approvals and questions from before the page kept them are missing.
 - Of an approval, the page keeps the first line of the card and where it was. It never shows the text of a result.

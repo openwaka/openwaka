@@ -14,7 +14,7 @@ export async function countsAheadOfTime(organizationId: string) {
 }
 
 /** The live task behind an ordinary scheduled run. Goals, event handlers and requests in Google comments have none. */
-async function consentingTask(auth: MemberAuth) {
+export async function consentingTask(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
   if (!attrs?.scheduledOccurrenceId || attrs.goalId || attrs.eventRunId) return null;
   const task = await liveScheduledTask(auth);
@@ -70,7 +70,7 @@ export async function consentState(consent: TaskConsent, task: ConsentingTask, a
   // As on the card, an input that a run fills in counts as given.
   const input = { ...fixed, ...Object.fromEntries(variable.map(name => [name, "all"])) };
   const team = await readApprovalMode(task.organizationId);
-  const mode = await readConnectionToolPolicy(account.id, actionId) ?? (action ? teamConnectorToolPolicy(team, false, action, actionId, input) : "ask");
+  const mode = await readConnectionToolPolicy(account.id, actionId) ?? (action && typeof action.operationType === "string" ? teamConnectorToolPolicy(team, false, action, actionId, input) : "ask");
   if (mode !== "ask") return mode === "auto" ? "automatic" : "ended";
   if (!consentRule(actionId) || !await approverMayUse(consent, task, account, [actionId])) return "ended";
   return team === "manual" ? "manual" : "approved";

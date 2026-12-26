@@ -32,7 +32,7 @@ Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Inst
 
 - Auf dieser Seite können Sie nichts freigeben. Nutzen Sie die Schaltflächen der Karte oder antworten Sie im jeweiligen Chat. Siehe [Freigaben](approvals.md).
 - Nur Sie sehen Ihre Seite. Auch Admins können sie nicht öffnen.
-- Eine Freigabe wartet, bis sie beantwortet, zurückgezogen oder ungültig ist. Eine Teams-Karte und die Vorschau für einen externen Slack-Kanal laufen nach 24 Stunden ab.
+- Eine Freigabe wartet, bis sie beantwortet, zurückgezogen oder ungültig ist. Eine Teams-Karte, ein [Schritt einer geplanten Automatisierung](automation-approvals.md) und die Vorschau für einen externen Slack-Kanal laufen nach 24 Stunden ab.
 - Ein Durchlauf wartet 7 Tage oder bis die Automatisierung erneut läuft. Danach steht er unter **Erledigt**. Ein Durchlauf, der nur einen Teil erledigt hat, steht sofort dort.
 - **Erledigt** reicht 12 Monate zurück. Freigaben und Fragen aus der Zeit, bevor die Seite sie behielt, fehlen.
 - Von einer Freigabe behält die Seite die erste Zeile der Karte und ihren Ort. Den Text eines Ergebnisses zeigt sie nie.

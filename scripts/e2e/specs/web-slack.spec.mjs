@@ -1016,10 +1016,12 @@ test("Slack channel history, internal teammate lookup, a weekly task without a c
     if (req.url.endsWith("/language-model")) {
       prompts.push(input.prompt);
       const last = input.prompt.at(-1);
-      const lookup = last.role === "user" && JSON.stringify(last.content).includes("#e2e channel history");
-      const directory = last.role === "user" && JSON.stringify(last.content).includes("#e2e find colleague");
-      const schedule = last.role === "user" && JSON.stringify(last.content).includes("#e2e schedule");
-      const weekly = last.role === "user" && JSON.stringify(last.content).includes("#e2e weekly");
+      // Earlier thread messages come along. Only the current one counts.
+      const request = last.role === "user" ? JSON.stringify(last.content).split("<slack_message>").at(-1) : "";
+      const lookup = request.includes("#e2e channel history");
+      const directory = request.includes("#e2e find colleague");
+      const schedule = request.includes("#e2e schedule");
+      const weekly = request.includes("#e2e weekly");
       if (directory || schedule) directoryOffered.push(input.tools.some(tool => tool.name === "list_team_members"));
       const fileId = last.role === "user" && JSON.stringify(last.content).includes("#e2e earlier image") &&
         JSON.stringify(input.prompt).match(/chart\.png \(id=(\w+), image\/png\)/)?.[1];

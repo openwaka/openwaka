@@ -34,7 +34,7 @@ A team admin connects each ad account once, from a direct chat with Waka (web ch
 
 ## Limits and boundaries
 
-- Every change asks the person who requested it, and only that person can approve. Changes that can spend money, such as a new campaign, a higher budget or turning delivery on, always ask, however small.
+- Every change asks the person who requested it, and only that person can approve. Changes that can spend money, such as a new campaign, a higher budget or turning delivery on, always ask, however small. In [Autonomous](approval-modes.md), a new creative, image, video, label or list of excluded keywords you ask for is added without an approval, because no ad uses it yet.
 - Budgets are in whole units of the ad account's currency: 50 means 50.00 in that currency, not cents. Dates without a time zone are read in the ad account's time zone.
 - Automations can read ad data and send reports, but they cannot make changes. Ask for changes in chat. Those that run a [script](event-triggers.md) cannot read ad data.
 - Only team admins connect or disconnect ad accounts. The sign-in link goes only to the admin who asked. Disconnecting works only in a direct chat. The same goes for changing who can use or manage an ad account or Page, such as inviting a person or linking a Google manager account, and for creating an ad account or changing its settings, spend cap, billing or default conversion goals. Members can still change campaigns, ad sets, ads, creatives and audiences, with their own approval.

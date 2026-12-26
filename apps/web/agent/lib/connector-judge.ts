@@ -2,7 +2,6 @@ import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount 
 import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
 import { sessions } from "eve/server";
-import type { SessionStreamEvent } from "eve/client";
 import type { ToolContext } from "eve/tools";
 
 import { readApprovalMode } from "../../lib/api/team-settings";
@@ -20,7 +19,7 @@ import { commentRun, memberScope, record } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const MODEL = "typesafe-ai/jev";
-/** How many of the last turns the model sees in an ordinary chat. */
+/** How many of the person's own last turns the model sees in an ordinary chat. */
 const TURNS = 6;
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
@@ -31,25 +30,19 @@ type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | n
 // Keep only this turn's digests and verdicts in Eve's checkpoint, including a failed lookup.
 const decisions = defineState("waka.connector.decisions", () => ({ turn: "", calls: {} as Record<string, Verdict> }));
 
-/** Reads a conversation from its end, further back only while the turns or the goal's start are missing. Reading a long one in full takes
- * longer than a decision may. One turn more than needed, because a message can arrive during the turn before the one that takes it up. */
-async function recentEvents(ctx: DecisionContext, since?: Date) {
-  for (let lines = 500; ; lines *= 4) {
-    const events: SessionStreamEvent[] = [];
-    for await (const event of sessions.attach(ctx.session.id).stream({ startIndex: -lines, follow: false, signal: ctx.abortSignal })) events.push(event);
-    ctx.abortSignal.throwIfAborted();
-    const first = events[0];
-    if (!first || first.meta.position.line === 0) return events;
-    if (since ? Date.parse(first.meta.at) <= since.getTime() : events.filter(event => event.type === "turn.started").length > TURNS + 1) return events;
-  }
-}
-
 /** The live view discards prior turns. Read only attributed deliveries, answers and final text replies
- * from Eve's recorded conversation. A schedule's own delivery is the wake instruction, never the owner. */
-async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
+ * from Eve's recorded conversation. A schedule's own delivery is the wake instruction, never the owner.
+ *
+ * Reading a long conversation in full takes longer than a decision may. Start at its last lines and go further back only while
+ * the person's own last turns, or the goal's start, are missing. */
+async function transcript(ctx: DecisionContext, userId: string, since?: Date, lines = 500): Promise<DecisionMessage[]> {
   const people = new Set<string>(), checks = new Set<string>(), responses = new Set<string>();
   const turns = new Map<string, DecisionMessage[]>(), replies = new Map<string, string>();
-  for (const event of await recentEvents(ctx, since)) {
+  let firstLine: number | undefined, firstTime = 0;
+  for await (const event of sessions.attach(ctx.session.id).stream({ startIndex: -lines, follow: false, signal: ctx.abortSignal })) {
+    firstLine ??= event.meta.position.line;
+    // Streamed text has no time of its own. Eve gives it the time of the line before, or 1970 when the read starts there.
+    firstTime ||= Date.parse(event.meta.at);
     if (since && !(Date.parse(event.meta.at) > since.getTime())) continue;
     if (event.type === "delivery.admitted") {
       const { principal, source, deliveryId, reply } = event.data;
@@ -91,6 +84,10 @@ async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
       replies.clear();
     }
   }
+  ctx.abortSignal.throwIfAborted();
+  // One turn more than needed, because a message can arrive before the turn that takes it up.
+  const complete = since ? firstTime > 0 && firstTime <= since.getTime() : turns.size > TURNS;
+  if (firstLine && !complete) return transcript(ctx, userId, since, lines * 4);
   return [...turns.values()].slice(since ? 0 : -TURNS).flat();
 }
 

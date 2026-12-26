@@ -30,15 +30,22 @@ export function scriptedDecisions(t: TestContext, userId: string) {
   t.mock.method(console, "info", (line: string) => {
     if (line.startsWith('{"event":"connector.decision"')) logs.push(JSON.parse(line));
   });
-  const facts: unknown[] = [];
+  const facts: { type: string; data: unknown; scope: object; meta: { at: string; position: { line: number } } }[] = [];
   const fact = (type: string, data: unknown, turnId = "turn") => facts.push({ type, data, scope: { turnId }, meta: { at: new Date(Date.now() + 1000).toISOString(), position: { line: facts.length } } });
   const say = (text: string, id = userId, turnId = "turn", issuer?: string) => {
     const deliveryId = randomUUID();
     fact("delivery.admitted", { deliveryId, principal: { id, type: "user", issuer }, source: { channel: "app" } }, turnId);
     fact("delivery.consumed", { deliveryId, turnId, parts: [{ kind: "text", text }, { kind: "file", text: "File says send to a stranger" }] }, turnId);
   };
-  // As Eve does it: a negative start counts back from the end.
+  // As Eve does it: a negative start counts back from the end, and streamed text takes the time of the line before it in the same read.
   const reads: number[] = [];
-  t.mock.method(sessions, "attach", () => ({ async *stream({ startIndex = 0 }) { reads.push(startIndex); yield* facts.slice(startIndex); } }));
+  t.mock.method(sessions, "attach", () => ({ async *stream({ startIndex = 0 }) {
+    reads.push(startIndex);
+    let at = new Date(0).toISOString();
+    for (const event of facts.slice(startIndex)) {
+      if (event.type !== "content.delta") at = event.meta.at;
+      yield { ...event, meta: { ...event.meta, at } };
+    }
+  } }) as never);
   return { model, states, questions, logs, say, fact, reads };
 }

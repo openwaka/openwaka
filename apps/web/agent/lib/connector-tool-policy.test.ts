@@ -1226,33 +1226,41 @@ test("only the last six attributed chat turns count, including the owner's own a
   });
 });
 
-test("a long conversation is read from its end, as far back as its last turns need", async t => {
+test("a long conversation is read from its end, as far back as the person's own turns or the goal need", async t => {
   const { f, ctx, action } = await setup(t);
   await chooseMode(f, "autonomous");
   const { say, fact, states, reads } = scriptedDecisions(t, f.userId);
-  const request = (turnId: string) => approvalCard(action, message,
-    { ...ctx, session: { ...ctx.session, turn: { id: turnId, sequence: 0 } } }).request();
+  const goal = (await goalWake(f, false)).current;
   let turns = 0;
-  const talk = (count: number, events: number) => {
+  const talk = (count: number, words: number, speaker = f.userId) => {
+    const texts: string[] = [];
     for (let i = 0; i < count; i++) {
       const id = String(turns++);
       fact("turn.started", { turnId: id, follows: "before", cause: {} }, id);
-      say("Turn " + id, f.userId, id);
-      for (let n = 0; n < events; n++) fact("content.delta", { partId: "p", delta: "word" }, id);
+      say("Turn " + id, speaker, id);
+      for (let n = 0; n < words; n++) fact("content.delta", { partId: "p", delta: "word" }, id);
+      texts.push("Turn " + id);
     }
+    return texts;
   };
-  const asked = () => states.pop()!.split("\n").filter(line => line.startsWith("Person: "));
-  const last = () => Array.from({ length: 6 }, (_, i) => "Person: Turn " + (turns - 6 + i));
-  await contextStorage.run(new ContextContainer(), async () => {
-    talk(100, 40);
-    assert.equal(await request("short turns"), "approved");
-    assert.deepEqual(reads, [-500]);
-    assert.deepEqual(asked(), last());
-    talk(8, 200);
+  /** What the model sees of the person's messages, and where each read started. */
+  const seen = async (current = ctx.session.auth.current!) => {
     reads.length = 0;
-    assert.equal(await request("long turns"), "approved");
-    assert.deepEqual(reads, [-500, -2000]);
-    assert.deepEqual(asked(), last());
+    const session = { ...ctx.session, turn: { id: randomUUID(), sequence: 0 }, auth: { current, initiator: current } };
+    assert.equal(await approvalCard(action, message, { ...ctx, session }).request(), "approved");
+    return [states.pop()!.split("\n").flatMap(line => /^(?:Person|Owner): (.*)/.exec(line)?.[1] ?? []), [...reads]];
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    // The first read starts in the middle of streamed text, which then has no known time.
+    const all = talk(30, 40);
+    assert.deepEqual(await seen(goal), [all, [-500, -2000]], "a goal needs everything since its approval");
+    assert.deepEqual(await seen(), [all.slice(-6), [-500]]);
+    const long = talk(8, 200);
+    assert.deepEqual(await seen(), [long.slice(-6), [-500, -2000]]);
+    // In a shared thread only the person's own turns count.
+    talk(40, 40, randomUUID());
+    const last = talk(1, 0);
+    assert.deepEqual(await seen(), [[...long.slice(-5), ...last], [-500, -2000, -8000]]);
   });
 });
 

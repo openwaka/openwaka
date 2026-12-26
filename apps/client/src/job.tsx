@@ -8,6 +8,7 @@ import type { Doc } from "./docs";
 import { FilesPanel, readReply, type Attachment } from "./files";
 import { isPrivate, placeText, runText, scheduleText, taskText, type Jobs, type OpenJob } from "./jobs";
 import { Bar, Conversation, createRoom, Dock, Stream, type Room } from "./room";
+import type { Requests } from "./requests";
 import { asSchedule, asWhen, WhenPanel, WherePanel } from "./schedule";
 import { Logos, ServiceTile } from "./services";
 import { myTeam } from "./session";
@@ -31,8 +32,10 @@ export function AskPage(props: { room: Room; greets: boolean; tools: string[]; o
   );
 }
 
+const asks = ({ status }: JobResult) => status === "awaiting_continuation";
+
 /** The job's last run when it brought no result: why, or where it asks, and the way to send what it kept. */
-function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boolean; onResend: () => void }) {
+function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boolean; onResend: () => void; onAsk: () => void }) {
   return (
     <Card testID="run" class="px-4 py-3">
       <Text class="text-base font-semibold leading-[22px] text-foreground">{t(props.run.problem ? "job.failed" : "job.asks")}</Text>
@@ -41,15 +44,18 @@ function LastRun(props: { run: JobResult; channel: JobTask["channel"]; busy: boo
         <Text class="text-sm leading-5 text-muted-foreground">{t("run.saved")}</Text>
         <Cta small class="mt-2.5 self-start" label={t("run.resend")} disabled={props.busy} onPress={props.onResend} />
       </If>
+      <If when={asks(props.run) && props.channel === "web"}><Cta small class="mt-2.5 self-start" label={t("home.ask")} onPress={props.onAsk} /></If>
     </Card>
   );
 }
 
 /** One job: what Waka did for it, when it runs, and what the member and Waka said about it. Its results can go to Slack once the team has it, and `canPost` allows channels. */
-export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; inSlack: boolean; canPost: boolean; onBack?: () => void; onDoc: (doc: Doc) => void; onGone: () => void }) {
-  const { job, jobs } = props;
+export function JobPage(props: { job: OpenJob; jobs: Jobs; requests: Requests; kept: Kept; inSlack: boolean; canPost: boolean; onBack?: () => void; onAsk: () => void; onDoc: (doc: Doc) => void; onGone: () => void }) {
+  const { job, jobs, requests } = props;
   const chat = createChat(job, props.kept, () => void jobs.load());
-  const room = createRoom(chat);
+  /** What a run of its task asks in another app, where the member can answer it here too. */
+  const asked = () => requests.items().filter(({ run }) => chat.results().some((result) => result.id === run && asks(result)));
+  const room = createRoom(chat, { ...requests, items: asked });
   room.bindReader(props.onDoc);
   const live = () => jobs.find(job.id);
   const task = () => live()?.task ?? null;
@@ -59,7 +65,12 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; inSlack: 
 
   // What its task did elsewhere belongs to its story. It is read again whenever something happened.
   let known: string | null = null;
-  const read = async () => { const detail = await jobs.read(job.id); if (detail) chat.results.set(detail.results); };
+  const read = async () => {
+    const detail = await jobs.read(job.id);
+    // What the run asks comes together with the run.
+    if (detail?.results.some(asks)) await requests.refresh();
+    if (detail) chat.results.set(detail.results);
+  };
   effect(() => {
     const now = live();
     if (!now?.task || now.at + now.state === known) return;
@@ -111,7 +122,7 @@ export function JobPage(props: { job: OpenJob; jobs: Jobs; kept: Kept; inSlack: 
     <Conversation room={room} testID="job">
       <Stream
         room={room}
-        run={(run) => <LastRun run={run()} channel={task()?.channel ?? "web"} busy={busy()} onResend={() => void resend(run().id)} />}
+        run={(run) => <If when={!asks(run()) || !asked().length}><LastRun run={run()} channel={task()?.channel ?? "web"} busy={busy()} onResend={() => void resend(run().id)} onAsk={props.onAsk} /></If>}
         foot={
           <If when={task()}>
             {(now) => (

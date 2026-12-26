@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobDetail, JobList, MemberContext, SignInMethods } from "../../packages/protocol/src/api";
+import type { ChatHistory, Job, JobDetail, JobList, MemberContext, SignInMethods, WaitingRequests } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
@@ -302,6 +302,50 @@ test("says where a run of a job asks, until the member has answered it there", a
   asks = false;
   await app.wake();
   await app.waitFor("id:run", { state: "gone" });
+});
+
+test("answers on a job's page what its run asks in another app", async () => {
+  const at = "2026-12-20T08:00:00Z";
+  const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
+    id, title, service: null, state: "asks", at, from: null,
+    task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
+  });
+  const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
+  let waits = true, reads = 0;
+  const answers: unknown[] = [];
+  const detail = (job: Job) => () => ({ body: { ...job, results: [{ id: `run-of-${job.id}`, at, status: "awaiting_continuation", text: "", files: [] }] } satisfies JobDetail });
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
+    [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+    [`GET ${SERVER}/api/orgs/org/jobs`]: () => ({ body: { mine: [{ ...numbers, state: waits ? "asks" : "working" }, stock], team: [] } satisfies JobList }),
+    [`GET ${SERVER}/api/orgs/org/jobs/numbers`]: detail(numbers),
+    [`GET ${SERVER}/api/orgs/org/jobs/stock`]: detail(stock),
+    // The run began to ask after the app was opened.
+    [`GET ${SERVER}/eve/v1/web/requests`]: () => ({ body: { items: reads++ && waits ? [{
+      key: "step", run: "run-of-numbers", platform: "slack", text: "“Weekly numbers” has a step that needs your approval\nPost a comment?",
+      options: [{ id: "once", label: "Only this time" }, { id: "always", label: "Always for this task" }, { id: "dont-allow", label: "Don't allow" }],
+    }] : [] } satisfies WaitingRequests }),
+    [`GET ${SERVER}/eve/v1/web*`]: hello(),
+    [`POST ${SERVER}/eve/v1/web/requests`]: (request: { body?: string | null }) => { answers.push(JSON.parse(request.body!)); waits = false; return { status: 202, body: "" }; },
+  } });
+  // The run of another job asks in the member's own chat, and its page leads there.
+  await app.press("id:job-stock");
+  await app.waitFor("id:run >> text:Answer it in your chat with Waka.");
+  expect(app.count("role:button[Always for this task]")).toBe(0);
+  await app.press("id:run >> role:button[Ask Waka]");
+  await app.waitFor("id:chat");
+  await app.press("role:button[Back]");
+  await app.press("role:button[Back]");
+
+  await app.press("id:job-numbers");
+  await app.waitFor("id:approval >> text:Post a comment?");
+  expect(app.count("id:run")).toBe(0);
+  await app.waitUntil(() => app.enabled("role:button[Always for this task]"));
+  await app.press("role:button[Always for this task]");
+  await app.waitFor("id:approval", { state: "gone" });
+  expect(answers).toEqual([{ key: "step", optionId: "always" }]);
+  // The home page knows at once.
+  await app.press("role:button[Back]");
+  await app.waitFor("id:job-numbers >> text:Needs your answer", { state: "gone", timeout: 3000 });
 });
 
 /** A Mac or a Windows computer, whose window has room for the home page beside another one. */

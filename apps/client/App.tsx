@@ -47,7 +47,8 @@ function Shell() {
   const connectors = createConnectors();
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
-  const room = createRoom(createChat(null, kept, () => void jobs.load()), createRequests());
+  const requests = createRequests(() => void jobs.load());
+  const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | null>(null);
   void apps.load();
@@ -136,7 +137,7 @@ function Shell() {
         />
       );
       case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} onBack={pop()} onTools={() => nav.push({ name: "tools" })} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onDoc={(doc) => nav.push({ name: "doc", doc })} onGone={home} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} />;

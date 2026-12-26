@@ -1626,13 +1626,13 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
 async function requests(request: Request) {
   const member = await webMemberOf(request);
   if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  const items = await Promise.all((await openRequestsOf(member)).map(async ({ key, platform, request: { kind, title, prompt, options }, auth, onCard }) => {
+  const items = await Promise.all((await openRequestsOf(member)).map(async ({ key, platform, run, request: { kind, title, prompt, options }, auth, onCard }) => {
     const locale = await interactionLocale({ kind, prompt }, auth.attributes);
     const { card } = splitDetails(prompt);
     // The last line can offer a third choice, which only the request's own card has.
     const plain = offeredAlwaysApprove(card) || offeredBudget(card) ? card.slice(0, card.lastIndexOf("\n")).trimEnd() : card;
     return {
-      key, platform,
+      key, platform, run,
       text: kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : [title, plain].filter(Boolean).join("\n"),
       options: onCard ? [] : (options ?? []).map((option) => ({ id: option.id, label: localizeApprovalOptionLabel(option, locale, kind) })),
     };

@@ -90,6 +90,8 @@ export type Resent = { ok: true; status: "delivered" | "awaiting_approval" | "aw
 export type WaitingRequests = {
   items: {
     key: string;
+    /** The run of a scheduled task that asks. It is the last one in its job's results. */
+    run?: string;
     platform: "telegram" | "whatsapp" | "imessage" | "slack" | "teams";
     text: string;
     /** Empty when only the request's own card can answer it. */

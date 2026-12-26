@@ -122,6 +122,12 @@ export class OomolTeamClient {
     return parseServiceDetail(payload.data);
   }
 
+  /** Every action of a service with its operation type. The MCP list returns pages of 20 without types. */
+  async listActions(service: string, options?: TeamCallOptions): Promise<unknown> {
+    const payload = await this.send(`/v1/actions?${new URLSearchParams({ service })}`, { method: "GET" }, options);
+    return payload.data;
+  }
+
   /**
    * Use JSON-RPC POST /v1/mcp only for search and action metadata. Reject connector_execute_action before sending.
    * Tool failures (isError) throw OomolConnectorError without exposing the key in its message.

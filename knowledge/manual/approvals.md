@@ -19,7 +19,7 @@ Decline to cancel. Waka asks before:
 - Your [answer](channel-slack.md) to a teammate’s DM question, in their thread or privately.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
-- In [Standard mode](approval-modes.md), connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents (NF-e, NFS-e), deleting, overwriting in [SharePoint](sharepoint.md) or changing calendars with guests or notifications. So does changing tool permissions in chat.
+- In [Standard mode](approval-modes.md), apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, payments, refunds, purchases, issuing fiscal documents (NF-e, NFS-e), deleting, overwriting in [SharePoint](sharepoint.md) or changing calendars with guests or notifications. So does changing tool permissions in chat.
 - Renaming, disconnecting or changing access to accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - Custom MCP tools unless marked read-only.

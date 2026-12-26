@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { generateText } from "ai";
 import {
-  changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, issueWebhookSetup, MAX_SCRIPT_SOURCE, PAGE_CHANGED, tables,
+  billingEnabled, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, issueWebhookSetup, MAX_SCRIPT_SOURCE, PAGE_CHANGED, readAvailableCredits, tables,
 } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
@@ -34,7 +34,8 @@ import { readableSlackSource } from "../lib/slack-event-access";
 import { findTeamsEventChannel } from "../lib/teams-event-access";
 import { TeamsReachError } from "../lib/teams-reach";
 import { deniedApproval } from "../lib/review-limit";
-import { memberScope, requireMember, type MemberAuth } from "../lib/tool-support";
+import { memberScope, record as recordObject, requireMember, type MemberAuth } from "../lib/tool-support";
+import { costMicros, recordTurnCharge } from "../lib/turn-credits";
 import { sameMemberConnectorResponder } from "./connectors";
 
 const copy = {
@@ -465,16 +466,43 @@ export default defineDynamic(async ctx => {
           await record(startedAt, ok ? output?.slice(0, 500) ?? "No output." : null, error);
           return { dryRun: true, handlerType: item.handlerType, ok, timedOut, exitCode, output, error: error ?? null, wouldNotify: Boolean(output) };
         }
-        const model = modelSelection(process.env);
+        if (billingEnabled()) {
+          const credits = await readAvailableCredits(actor.organizationId);
+          if (credits.available <= BigInt(0)) {
+            throw new Error(credits.balance > BigInt(0)
+              ? "The team's remaining credits are held by tasks still in progress."
+              : "The team has run out of credits.");
+          }
+        }
+        const selection = modelSelection(process.env);
         const startedAt = new Date();
         // Generate only text. No connected tools, files, sandbox, prior conversation or delivery channel.
-        const { text } = await generateText({
-          model: typeof model === "string" ? model : model.model, maxRetries: 0, abortSignal: call.abortSignal,
+        const generated = await generateText({
+          model: typeof selection === "string" ? selection : selection.model, maxRetries: 0, abortSignal: call.abortSignal,
           system: "Simulate the event handler. Return only the proposed chat reply or NO_REPLY. Never claim that an external action took place.",
           prompt: eventPrompt(item, samplePayload),
         });
-        await record(startedAt, text.trim() === "NO_REPLY" ? "No reply" : "Reply proposed");
-        return { dryRun: true, messages: text.trim() === "NO_REPLY" ? [] : [text] };
+        const costMicrosUsd = costMicros(Number(recordObject(generated.providerMetadata?.gateway)?.cost ?? 0), 1_000_000);
+        if (billingEnabled() && costMicrosUsd) {
+          const modelId = typeof selection === "string" ? selection : typeof selection.model === "string" ? selection.model : undefined;
+          await recordTurnCharge({
+            auth: call.session.auth,
+            sessionId: call.session.id,
+            turnId: call.session.turn.id,
+            chargeId: "model:event-trigger-dry-run:" + call.callId,
+            costMicrosUsd,
+            ...(modelId && {
+              model: {
+                id: modelId,
+                inputTokens: generated.usage.inputTokens ?? 0,
+                cachedInputTokens: generated.usage.inputTokenDetails?.cacheReadTokens ?? 0,
+                outputTokens: generated.usage.outputTokens ?? 0,
+              },
+            }),
+          });
+        }
+        await record(startedAt, generated.text.trim() === "NO_REPLY" ? "No reply" : "Reply proposed");
+        return { dryRun: true, messages: generated.text.trim() === "NO_REPLY" ? [] : [generated.text] };
       },
     }),
     manage_event_trigger: defineTool({

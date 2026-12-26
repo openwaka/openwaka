@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { and, eq } from "drizzle-orm";
+import * as eveEvents from "eve/events";
 import type { ToolContext } from "eve/tools";
 import { changeGoal, claimGoalGrants, setGoalPeople, listGoals, webConversationThreadId, webThreadId, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createMcpServer, createReminder, db, ensureChat, listConnectionAccounts, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
@@ -26,8 +27,10 @@ import { dispatchEvents } from "./event-dispatch";
 import { approvalCard } from "./approval-fixture";
 import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { goalActor, goalMayRun } from "./goals";
+import { heardState, replay } from "./heard";
 import slack from "../channels/slack";
 import goalsHook from "../hooks/goals";
+import heardHook from "../hooks/heard";
 import scheduledHook from "../hooks/scheduled";
 import { isGoalWake } from "./goal-auth";
 import { slackSessionAddress } from "./slack-auth";
@@ -1216,8 +1219,8 @@ test("only the last six attributed chat turns count, including the owner's own a
     for (let i = 0; i < 7; i++) say("Turn " + i, f.userId, String(i));
     for (const id of [f.userId, "other"]) {
       fact("delivery.admitted", { deliveryId: id, principal: { id, type: "user" }, source: { channel: "web" } });
-      fact("response.submitted", { responseId: id, deliveryId: id });
-      fact("interaction.settled", { cause: { responseId: id }, response: { text: id === f.userId ? "Yes" : "Other words" } }, "6");
+      fact("response.submitted", { responseId: id, deliveryId: id, interactionId: "question" });
+      fact("interaction.settled", { interactionId: "question", outcome: "answered", cause: { responseId: id }, response: { text: id === f.userId ? "Yes" : "Other words" } }, "6");
     }
     assert.equal(await request(), "approved");
     assert.deepEqual(states[0].split("\n").slice(1, -8), [
@@ -1226,74 +1229,41 @@ test("only the last six attributed chat turns count, including the owner's own a
   });
 });
 
-test("Eve reads the end of a conversation from before 1.24 without starting over", async () => {
-  // Our patch of Eve. Its own reader converts old lines, for which it reads the whole session again.
-  const eve = (path: string) => import(new URL("../../node_modules/eve/dist/src/execution/" + path, import.meta.url).href);
-  const [{ registerSessionLineStore }, { streamSessionEvents }] = await Promise.all([eve("hosts.js"), eve("session-event-stream.js")]);
-  const at = "2026-12-22T00:00:00.000Z", id = randomUUID(), starts: number[] = [];
-  const lines = [
-    { type: "session.started", data: {}, meta: { at } },
-    ...["0", "1"].flatMap(turnId => [
-      { type: "turn.started", data: { turnId }, meta: { at } },
-      { type: "message.received", data: { turnId, message: "Before" }, meta: { at } },
-    ]),
-    { at, facts: [{ type: "delivery.admitted", data: { deliveryId: "after" } }] },
-  ];
-  const remove = registerSessionLineStore(id, {
-    tail: async () => lines.length - 1,
-    readable: (_: string, start: number) => { starts.push(start); return new Blob([lines.slice(start).map(line => JSON.stringify(line) + "\n").join("")]).stream(); },
-  });
-  const read = async (startIndex: number) => {
-    const found: [number, string][] = [];
-    for await (const event of streamSessionEvents(id, { startIndex, follow: false })) found.push([event.meta.position.line, event.type]);
-    return found;
-  };
-  try {
-    assert.deepEqual([await read(-3), starts], [[[5, "delivery.admitted"]], [3]]);
-    assert.equal((await read(0))[0][1], "session.started");
-  } finally { remove(); }
-});
-
-test("a long conversation is read from its end, as far back as the person's own turns or the goal need", async t => {
+test("the check keeps what a person wrote in Eve's state, as the recorded session has it", async t => {
   const { f, ctx, action } = await setup(t);
   await chooseMode(f, "autonomous");
-  const { say, fact, states, reads, old } = scriptedDecisions(t, f.userId);
+  const kept = heardState.get.bind(heardState);
+  const { say, fact, facts, states, began, logs } = scriptedDecisions(t, f.userId);
   const goal = (await goalWake(f, false)).current;
-  let turns = 0;
-  const talk = (count: number, words: number, speaker = f.userId) => {
-    const texts: string[] = [];
-    for (let i = 0; i < count; i++) {
-      const id = String(turns++);
-      fact("turn.started", { turnId: id, follows: "before", cause: {} }, id);
-      say("Turn " + id, speaker, id);
-      for (let n = 0; n < words; n++) fact("content.delta", { partId: "p", delta: "word" }, id);
-      texts.push("Turn " + id);
-    }
-    return texts;
-  };
-  /** What the model sees of the person's messages, and where each read started. */
+  /** What the model sees of the person's messages. */
   const seen = async (current = ctx.session.auth.current!) => {
-    reads.length = 0;
     const session = { ...ctx.session, turn: { id: randomUUID(), sequence: 0 }, auth: { current, initiator: current } };
-    assert.equal(await approvalCard(action, message, { ...ctx, session }).request(), "approved");
-    return [states.pop()!.split("\n").flatMap(line => /^(?:Person|Owner): (.*)/.exec(line)?.[1] ?? []), [...reads]];
+    const before = states.length, card = await approvalCard(action, message, { ...ctx, session }).request();
+    return states.length === before ? card : states.at(-1)!.split("\n").flatMap(line => /^(?:Person|Owner): (.*)/.exec(line)?.[1] ?? []);
   };
   await contextStorage.run(new ContextContainer(), async () => {
-    // The first read starts in the middle of streamed text, which then has no known time.
-    const all = talk(30, 40);
-    assert.deepEqual(await seen(goal), [all, [-500, -2000]], "a goal needs everything since its approval");
-    assert.deepEqual(await seen(), [all.slice(-6), [-500]]);
-    const long = talk(8, 200);
-    assert.deepEqual(await seen(), [long.slice(-6), [-500, -2000]]);
-    // In a shared thread only the person's own turns count.
-    talk(40, 40, randomUUID());
-    const last = talk(1, 0);
-    assert.deepEqual(await seen(), [[...long.slice(-5), ...last], [-500, -2000, -8000]]);
-    // It stops once going further back finds nothing earlier: 45 turns here are from after Eve 1.24.
-    old.lines = 2100;
-    const recent = await seen(goal);
-    assert.deepEqual(recent, [[...long.slice(-4), ...last], [-500, -2000, -8000, -32000]]);
-    assert.deepEqual(await seen(), recent);
+    const turn = (id: string, speaker = f.userId, text = "Turn " + id) => { say(text, speaker, id); return text; };
+    const own = Array.from({ length: 8 }, (_, i) => turn(String(i)));
+    for (let i = 0; i < 40; i++) turn("other" + i, randomUUID());
+    const last = turn("last");
+    assert.deepEqual(await seen(), [...own.slice(-5), last], "in a shared thread only the person's own turns count");
+    assert.deepEqual(await seen(goal), [...own, last], "a goal needs everything since its approval");
+    // Eve's hook builds the same record event by event.
+    const view = eveEvents.foldEvents(eveEvents.emptySessionView(), facts);
+    await contextStorage.run(new ContextContainer(), async () => {
+      for (const event of facts) await Reflect.get(heardHook.events!, event.type)?.(event, { view, now: new Date(event.meta.at) });
+      assert.deepEqual(kept(), replay(facts));
+    });
+    // A session older than this record cannot show that nothing was said since the goal was approved.
+    began.from = undefined;
+    assert.deepEqual([await seen(goal), logs.at(-1)!.outcome], ["user-approval", "ask"]);
+    assert.deepEqual(await seen(), [...own.slice(-5), last]);
+    // The model reads 4,000 characters, so no more are kept.
+    turn("long", f.userId, "x".repeat(9000));
+    assert.equal(JSON.stringify(replay(facts).people[f.userId]).length < 4200, true);
+    fact("turn.started", { turnId: "new", follows: null, cause: { deliveryId: "none" } }, "new");
+    turn("new");
+    assert.deepEqual(await seen(), ["Turn new"], "a cleared conversation starts over");
   });
 });
 
@@ -1347,7 +1317,7 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
       'Input: {"to":"buyer@example.test","text":"Order received"}'].join("\n")]);
     assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
     assert.deepEqual(logs, [{ event: "connector.decision", service: "shop", action: send, asked: 0.65, permanent: 0.5, outward: 0.5, reach: "inside", decidedBy: "model",
-      outcome: "approved", reason: null, ms: logs[0]?.ms, readMs: logs[0]?.readMs, failed: null, source: check ? "goal" : "chat" }]);
+      outcome: "approved", reason: null, ms: logs[0]?.ms, failed: null, source: check ? "goal" : "chat" }]);
     // Restore only the checkpoint, with a new tool instance and no in-memory decision.
     const resumed = new ContextContainer();
     for (const [key, value] of context.entries()) resumed.set(key, JSON.parse(JSON.stringify(value)));

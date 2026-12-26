@@ -32,7 +32,7 @@ It always asks about:
 - Custom API methods set to Ask, writes in external Slack channels and MCP tools marked destructive.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
 - Cancelling a scheduled automation, changing visibility, granting steps or increasing spending. New ones with a custom budget always ask.
-- Editing, moving, resuming, running or resending one with a positive AIsa budget or approved steps. External destinations always ask.
+- Changing, resuming, running or resending one with a positive AIsa budget, or keeping/running approved steps. External destinations always ask.
 - Creating event automations other than [page watches](watch-pages.md), live-testing or deleting them, and any script in one.
 - Inviting 10 or more people or anyone outside your company, and publishing a [submitted skill](skill-submissions.md).
 - Restoring a Doc version, updating a public Doc or opening one to the public. The link updates immediately.

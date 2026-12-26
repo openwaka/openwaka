@@ -764,7 +764,7 @@ async function scheduleReview(auth: ToolContext["session"]["auth"], input: NewTa
   };
 }
 
-async function updateCheck(auth: ToolContext["session"]["auth"], row: Task, patch: TaskPatch, post?: PostDestination): Promise<OwnCall | undefined> {
+async function updateCheck(auth: ToolContext["session"]["auth"], row: Task, patch: TaskPatch, now: Date, post?: PostDestination, startAt?: string): Promise<OwnCall | undefined> {
   const effectiveBudget = patch.aisaBudgetMicros === undefined ? row.aisaBudgetMicros : patch.aisaBudgetMicros;
   if (auth.steeredBy?.length || post?.external || (effectiveBudget !== null && effectiveBudget > 0)) return;
   const destination = post ? postReach(post) : await internalResults(auth, row);
@@ -772,6 +772,11 @@ async function updateCheck(auth: ToolContext["session"]["auth"], row: Task, patc
   const resumed = row.status === "paused" ? patch.status === "active" : row.status === "completed" && !!patch.schedule && patch.status !== "paused";
   const onlyResume = resumed && !post && !patch.schedule && !patch.instruction && !patch.title && !patch.contextMode && patch.aisaBudgetMicros === undefined;
   const currentSchedule = scheduleFromColumns(row);
+  const nextSchedule = patch.schedule
+    ? patch.schedule.kind === "interval"
+      ? `${formatScheduleSummary(patch.schedule, "en")}, ${startAt ? `starting ${patch.schedule.start}` : `starting in ${patch.schedule.everyMinutes} minutes`} (${row.timeZone})`
+      : `${formatScheduleSummary(patch.schedule, "en")} (${row.timeZone})`
+    : undefined;
   return {
     action: onlyResume ? "resume_scheduled_task" : "update_scheduled_task",
     description: onlyResume ? "Turns a scheduled task back on. It can be paused again."
@@ -780,9 +785,10 @@ async function updateCheck(auth: ToolContext["session"]["auth"], row: Task, patc
     input: {
       task: row.title,
       ...(patch.instruction !== undefined && { currentInstruction: row.instruction, newInstruction: patch.instruction }),
-      ...(patch.schedule && {
+      ...(nextSchedule && {
         ...(currentSchedule && { currentSchedule: formatScheduleSummary(currentSchedule, "en") }),
-        newSchedule: `${formatScheduleSummary(patch.schedule, "en")} (${row.timeZone})`,
+        newSchedule: nextSchedule,
+        currentTime: describeInstant(now, row.timeZone),
       }),
       ...(post && { newDestination: destination }),
       ...(resumed && { resumed }),
@@ -1212,7 +1218,7 @@ export async function reminderTools(ctx: DynamicContext) {
               requireWholeCard(updatePrompt(parseToolInput(updateTask, toolInput), callId), session.auth.current!.authenticator);
               await pinReview("task-actions-target", await settingsActor(session.auth), session, callId, pin);
             } else if (policy === "check" && shown) {
-              return await decide({ session, callId, abortSignal }, await updateCheck(session.auth, row, update.patch, post));
+              return await decide({ session, callId, abortSignal }, await updateCheck(session.auth, row, update.patch, reviewedAt, post, rest.schedule?.at));
             }
             return "user-approval";
           } catch (error) {
@@ -1253,7 +1259,7 @@ export async function reminderTools(ctx: DynamicContext) {
         if (!ctx.approval && next) {
           const post = requested !== undefined ? postDestinations.get().calls[ctx.callId] : undefined;
           if (!next.shown || next.reviewed.length || (requested !== undefined && post?.taskId !== id)) throw new Error(UPDATE_APPROVAL_REQUIRED);
-          const check = await updateCheck(ctx.session.auth, row, update.patch, post);
+          const check = await updateCheck(ctx.session.auth, row, update.patch, now, post, rest.schedule?.at);
           if (!check || await checkOwnTool(ctx, check) !== "approved") throw new Error(UPDATE_APPROVAL_REQUIRED);
         }
         if (next && (next.reviewed.length || actions?.length)) {

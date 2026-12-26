@@ -45,11 +45,16 @@ test("edits and resumes check the requested change and explain when a card is ne
     assert.equal((await allowed.unapproved()).ok, true);
   }
   assert.match(states[1], /Action: update_scheduled_task[^]*Reaches: nobody new[^]*"newInstruction":"Summarize orders"/);
-  assert.match(states[3], /"currentSchedule":"Every Mon 09:00","newSchedule":"Every Tue 10:00 \(UTC\)"/);
+  assert.match(states[3], /"currentSchedule":"Every Mon 09:00","newSchedule":"Every Tue 10:00 \(UTC\)","currentTime":/);
   assert.match(states[5], /Action: resume_scheduled_task[^]*"resumed":true/);
+  const intervalStart = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00";
+  const withStart = await edit({ schedule: { kind: "interval", everyMinutes: 120, at: intervalStart } });
+  assert.equal(await withStart.request(), "approved");
+  assert.match(states[6], new RegExp(`"newSchedule":"Every 2h, starting ${intervalStart.replace(" ", "T")} \\(UTC\\)"`));
+  assert.equal((await withStart.unapproved()).ok, true);
   assert.equal((await row())?.instruction, "Summarize orders");
   assert.equal((await row())?.status, "active");
-  assert.equal(logs.length, 6, "execution reuses each decision");
+  assert.equal(logs.length, 7, "execution reuses each decision");
 });
 
 test("visibility, paid budgets, approved actions, a second speaker and cancellation never reach the check", async t => {

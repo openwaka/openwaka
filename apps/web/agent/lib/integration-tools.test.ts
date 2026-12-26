@@ -57,11 +57,12 @@ function resultWorkspace() {
   return { ctx, files };
 }
 
-function assertSavedRows(summary: unknown, files: Map<string, string>, folder: string, raw: unknown, rows: unknown[]) {
+function assertSavedRows(summary: unknown, files: Map<string, string>, folder: string, raw: unknown, rows: unknown[], dataPath: string) {
   const view = record(summary)!;
   assert.equal(view.untrusted, true);
   assert.ok(String(view.path).startsWith(`/workspace/drafts/${folder}/`));
   assert.equal(files.get(String(view.path)), JSON.stringify(raw));
+  assert.equal(view.dataPath, dataPath);
   assert.equal(view.count, rows.length);
   assert.deepEqual(view.fields, ["id", "name"]);
   assert.deepEqual(view.samples, rows.slice(0, 3));
@@ -724,11 +725,7 @@ test("connector calls see team and own accounts and only send server-selected se
     const raw = await execute.execute(input, context(me));
     assert.ok("result" in raw);
     assert.deepEqual(raw.result.output, providerOutput);
-    const view = (await execute.toModelOutput!(raw, ctx)).value;
-    assertSavedRows(view, files, "connectors", raw, rows);
-    // The model writes its jq filter from the summary, so dataPath must lead to what the summary describes.
-    const saved = JSON.parse(files.get(String(record(view)!.path))!);
-    assert.deepEqual(String(record(view)!.dataPath).split(".").slice(1).reduce((value, key) => value[key], saved), providerOutput);
+    assertSavedRows((await execute.toModelOutput!(raw, ctx)).value, files, "connectors", raw, rows, ".result.output.items");
   });
   await t.test("connector_connect resumed after its own sign-in reports the account it just connected", async () => {
     const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
@@ -982,7 +979,7 @@ test("Eve MCP resolves only enabled servers from the session's team", async (t) 
   assert.equal(files.size, 0);
   const rows = Array.from({ length: 400 }, (_, id) => ({ id, name: "MCP item " + id }));
   const raw = { data: { rows } };
-  assertSavedRows((await project(raw, ctx)).value, files, "mcp", raw, rows);
+  assertSavedRows((await project(raw, ctx)).value, files, "mcp", raw, rows, ".data.rows");
 
   const approval = connection.approval;
   assert.equal(typeof approval, "function");
@@ -1589,7 +1586,7 @@ test("aisa_run keeps small results inline and saves complete large batches in th
   assert.deepEqual(search.samples.slice(0, 2), items.slice(0, 2));
   assert.match(String(search.samples[2]), /^\{"id":3.*…$/);
   assert.ok(String(search.samples[2]).length <= 240);
-  assert.deepEqual(tags, { tool: "tags", ok: true, count: 4, fields: [], samples: ["a", "b", "c"] });
+  assert.deepEqual(tags, { tool: "tags", ok: true, dataPath: ".calls[1].data", count: 4, fields: [], samples: ["a", "b", "c"] });
   assert.deepEqual(failure, failed);
   assert.equal(profile.count, undefined);
   assert.deepEqual(profile.fields, ["handle", "tags"]);
@@ -1622,7 +1619,7 @@ test("aisa_run measures the whole Google Local response and previews its local_r
   rows.push({ position: 14, title: "店".repeat(1_000) });
   const view = record((await project(raw, ctx)).value)!;
   assert.equal(files.get(String(view.path)), JSON.stringify(raw));
-  assert.deepEqual(view.calls, [{ tool: "serpapi.google-local", ok: true, count: rows.length,
+  assert.deepEqual(view.calls, [{ tool: "serpapi.google-local", ok: true, dataPath: ".calls[0].data.local_results", count: rows.length,
     fields: ["position", "title"], samples: rows.slice(0, 3) }]);
 });
 

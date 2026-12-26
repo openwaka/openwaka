@@ -226,7 +226,19 @@ test("web: social posts stay inside the team's accounts and wait for the request
     t.assert.equal(posts[0].headers["idempotency-key"], undefined);
 
     // 3. A team admin connects an account under the team's profile. The page they approve it on never comes back to Waka.
-    await page.context().route("https://connect.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Allow access to X?</h1>" }));
+    // The link redirects there, and Playwright does not route redirect hops. So the first request follows Waka's own hops itself.
+    let approvePage = "";
+    await page.context().route("**/connect/*", async (route) => {
+      let hop = route.request().url();
+      if (hop.endsWith("/icon") || hop.includes("/done")) return route.continue();
+      while (hop.startsWith(web.url)) {
+        const res = await page.request.get(hop, { maxRedirects: 0, headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } });
+        t.assert.ok(res.headers().location, `expected a redirect from ${new URL(hop).pathname.split("/").slice(0, 3).join("/")}, got ${res.status()}`);
+        hop = new URL(res.headers().location, hop).href;
+      }
+      approvePage = hop;
+      await route.fulfill({ contentType: "text/html", body: "<h1>Allow access to X?</h1>" });
+    });
     await input.fill("#e2e social connect: connect our X account and draft a first post for it");
     await input.press("Enter");
     const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
@@ -243,7 +255,8 @@ test("web: social posts stay inside the team's accounts and wait for the request
     const opened = page.context().waitForEvent("page");
     await card.getByRole("link").click();
     const platform = await opened;
-    await platform.waitForURL(SIGN_IN, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    await platform.getByRole("heading", { name: "Allow access to X?" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(approvePage, SIGN_IN);
     await platform.close();
     accounts.push({ id: "acc_NEWX1", platform: "twitter", profileId: "prf_team", displayName: "Acme News", username: "acme_news", status: "active" });
     signIn = { id: "cs_e2e", state: "completed", accountId: "acc_NEWX1", profileId: "prf_team" };

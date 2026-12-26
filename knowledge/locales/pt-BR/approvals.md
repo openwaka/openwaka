@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e automações só fazem o que você aprovou antes.
-source: 24df563d8cbe
+source: 2a3ce672f1b6
 ---
 
 ## O que faz
@@ -64,4 +64,4 @@ No [piloto do Teams](channel-teams.md), aprovações, até para [outros chats](t
 ## Equívocos comuns
 
 - Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
-- **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou chat privado do Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.
+- **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou chat privado do Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto, exceto se a conectou ali. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.

@@ -142,7 +142,7 @@ test("Telegram shows a connector sign-in as Waka's card and edits it when the ac
   await adapter["interaction.opened"]({ data: { interactionId: "i2", subject: {}, request: { kind: "sign-in", prompt: "", signIn: whatsapp } } }, context);
   assert.equal((posts.at(-1) as { text: string }).text, `🔗 <b>连接 WhatsApp</b>\n\n${instructions}`);
   await adapter["interaction.settled"]({ data: { interactionId: "i2", outcome: "failed" } }, context);
-  assert.equal(requests.at(-1)![1].text, "⚠️ <b>没能连上 WhatsApp</b>\n跟我说「再连一次」，我就发新链接。");
+  assert.equal(requests.at(-1)![1].text, "⚠️ <b>没能连上 WhatsApp</b>\n跟我说「再试一次」，我就发新链接。");
 });
 
 async function whatsappForTest(t: TestContext, phoneNumberId: string) {
@@ -211,7 +211,7 @@ test("WhatsApp asks for a sign-in and says how it ended in the chat's language, 
   await run(() => adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId: "i1", outcome: "expired" } }, context));
   assert.deepEqual(post.mock.calls.map((call) => (call.arguments as unknown[])[1]), [
     `${instructions}\n\n${url}`,
-    "⌛️ Der Link für Telegram ist abgelaufen\nFordern Sie einen neuen Link an, wenn Sie so weit sind.",
+    "⌛️ Der Link für Telegram ist abgelaufen\nSchreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen einen neuen Link.",
   ]);
 });
 

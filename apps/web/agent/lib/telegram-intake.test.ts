@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { db, startTelegramBinding, tables, telegramMemberOf } from "@waka/db";
 import { eq } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { storeTelegramConnectCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
+import { storeAppLinkCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
 import type { TelegramMessage } from "eve/channels/telegram";
 
 import { LOCALES } from "../../lib/locale";
@@ -90,7 +90,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
   const deliveries: unknown[] = [];
   setConnectCallbackDeliveryForTests(async (_url, params) => { deliveries.push(params); return "delivered"; });
   t.after(() => setConnectCallbackDeliveryForTests(null));
-  await storeTelegramConnectCallback(code, "https://callback.example.test", second, expiresAt);
+  await storeAppLinkCallback("telegram", createHash("sha256").update(code).digest("hex"), { callbackUrl: "https://callback.example.test", memberId: second }, expiresAt);
   const prompt = await send("/start " + code);
   assert.ok(prompt && "reply" in prompt);
   for (const part of ["Source", "Destination", second + "@example.com", "/confirm_move"]) assert.ok(prompt.reply.includes(part));

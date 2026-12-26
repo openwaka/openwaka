@@ -1,5 +1,5 @@
 const channel = ["whatsapp", "telegram", "imessage", "slack"] as const;
-const provider = [...channel, "catalog", "custom_mcp", "custom_api"] as const;
+const provider = [...channel, "catalog", "custom_mcp", "custom_api", "ads", "social"] as const;
 const kind = ["channel", "connector"] as const;
 export const searchCategories = [
   "cross_border_ecommerce", "marketing", "social", "finance", "data", "productivity", "communication", "documents", "ai",

@@ -1,4 +1,4 @@
-import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { APPROVAL_COPY, numberedApprovalText, ReviewTooLong, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { connectorToolName, sendsDraft } from "./connector-approval";
 import { ROW_BREAK, whatsappBatchText } from "../../lib/batch-selection";
@@ -261,7 +261,7 @@ export function reviewText(call: unknown) {
 /** Never offer "View all" when Slack cannot show all of it. */
 function requireFullReview(prompt: string, call: unknown, failure: string) {
   const part = shownPart(prompt);
-  if (part && !reviewModal(reviewText(call), part.locale)) throw new Error(failure);
+  if (part && !reviewModal(reviewText(call), part.locale)) throw new ReviewTooLong(failure);
   return prompt;
 }
 
@@ -304,7 +304,7 @@ function fitPreview(limit: number, render: (excerpt: number) => { prompt: string
       low = length + 1;
     } else high = length - 1;
   }
-  if (!best) throw new Error(failure);
+  if (!best) throw new ReviewTooLong(failure);
   return best;
 }
 
@@ -341,7 +341,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
   const access = item.sharedBy ? sharedByNames[locale](item.sharedBy) : item.scope && scopeNames[item.scope][locale];
   const label = item.channelService ? undefined : item.account && access ? `${item.account} (${access})` : item.account;
   const source = fromAccount(displayText(label ?? "", web), accountMode, locale);
-  const failure = "The full approval details exceed this chat’s limit. Ask the member to review in web chat.";
+  const failure = "The full approval details exceed this chat’s limit.";
   const prompt = fitPreview(limits[channel] ?? 1024, excerpt => {
     const short = slack && excerpt !== Infinity ? shorten(item, kind, excerpt) : null;
     const { to, subject, body, extra } = fields(short ? { ...item, input: short.input } : item, locale, short ? Infinity : excerpt, web, channel === "waka-teams");
@@ -438,7 +438,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
   const numbered = channel === "waka-whatsapp" || channel === "waka-imessage";
   const slack = channel === "waka-slack";
-  const failure = "The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.";
+  const failure = "The full target list exceeds this chat's approval card limit. A smaller list may fit.";
   const title = withAccount(files?.heading ?? heading[locale], source, locale);
   const notice = input.channelService && channelNotice(input.channelService, input.sharedBy, locale, web);
   const values: Record<string, unknown>[] = files?.rows ?? input.items.map(item => item.input);

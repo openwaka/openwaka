@@ -2,6 +2,7 @@ import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
 import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
+import { SERVICE_ID_RE } from "./connector-connect-mode";
 import { goalPlan, type GoalPlan } from "./goal-plan";
 import type { Locale } from "./locale";
 
@@ -632,6 +633,8 @@ export type ChatSignInSettled = {
   ending: ChatSignInEnding;
   account?: string;
   scope?: "personal" | "team";
+  /** The connector to try again, for a sign-in that ended without an account. */
+  service?: string;
 };
 
 function parseChatSignInSettled(raw: string): ChatSignInSettled | null {
@@ -641,7 +644,8 @@ function parseChatSignInSettled(raw: string): ChatSignInSettled | null {
     if (ending !== "connected" && ending !== "cancelled" && ending !== "expired" && ending !== "failed") return null;
     const account = typeof parsed.account === "string" && parsed.account.trim() ? parsed.account.trim() : undefined;
     const scope = parsed.scope === "personal" || parsed.scope === "team" ? parsed.scope : undefined;
-    return { ending, ...(account ? { account } : {}), ...(scope ? { scope } : {}) };
+    const service = typeof parsed.service === "string" && SERVICE_ID_RE.test(parsed.service) ? parsed.service : undefined;
+    return { ending, ...(account ? { account } : {}), ...(scope ? { scope } : {}), ...(service ? { service } : {}) };
   } catch {
     return null;
   }

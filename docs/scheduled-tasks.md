@@ -179,7 +179,7 @@ Times are wall-clock times in the task's own IANA time zone, which is the creato
 
 ## How runs are triggered
 
-A single Eve schedule, [`agent/schedules/reminders.ts`](../apps/web/agent/schedules/reminders.ts), wakes the app, finds due tasks in Postgres and starts one run per due task. It also runs in deployments with only web chat. After the due tasks, the same run deletes [expired Slack review drafts and due Slack data](channels.md#slack) and starts [chat requests that waited for credits](billing.md#requests-that-continue-after-a-top-up).
+A single Eve schedule, [`agent/schedules/reminders.ts`](../apps/web/agent/schedules/reminders.ts), wakes the app, finds due tasks in Postgres and starts one run per due task. It also runs in deployments with only web chat. After the due tasks, the same run checks open [ad and social sign-ins](integrations.md#connecting-and-disconnecting), deletes [expired Slack review drafts and due Slack data](channels.md#slack) and starts [chat requests that waited for credits](billing.md#requests-that-continue-after-a-top-up).
 
 The cadence and minimum interval come from [`packages/db/src/reminder-cadence.ts`](../packages/db/src/reminder-cadence.ts) (re-exported by [`agent/lib/reminder-cron.ts`](../apps/web/agent/lib/reminder-cron.ts)):
 
@@ -462,7 +462,7 @@ Three failures in a row pause the handler, as for agent handlers. The [web chann
 
 The request that received the event stays open while its script runs. On Vercel, the [pinned Eve patch](../patches/eve@1.24.0.patch) gives the webhook and Slack routes the plan's maximum duration, like web chat. Hobby ends requests at 300 seconds, so a longer script is cut off there and marked failed by the 30-minute check. Each event uses one sandbox, so a burst can reach the plan's concurrent sandbox limit. Those runs fail with "The script sandbox is unavailable."
 
-Creating a script or changing it in chat shows its full source in the approval. Web chat, Slack and Teams keep the indentation. Where the source does not fit (about 3,900 characters in Telegram and Teams, 3,000 in iMessage and 1,024 in WhatsApp, including the other details), the tool refuses and points to web chat.
+Creating a script or changing it in chat shows its full source in the approval. Web chat, Slack and Teams keep the indentation. Where the source does not fit (about 3,900 characters in Telegram and Teams, 3,000 in iMessage and 1,024 in WhatsApp, including the other details), the tool refuses and gives the link of web chat.
 
 ## System routines
 

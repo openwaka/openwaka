@@ -38,7 +38,7 @@ import { approvalTitle } from "./waiting-approvals";
 const copy = {
   en: {
     pending: "Open a private chat with Waka and send a message to receive your pending card.",
-    connect: "Connect account", connected: "Account connected", ended: "Sign-in ended",
+    connect: "Connect account", connected: "Account connected", ended: "Sign-in ended. Say “try again” and I'll send a new link.",
     approval: "I need your approval. Please answer the card in our private chat.",
     signIn: "You need to sign in to an account first. Please use the card in our private chat.",
     card: "I sent a card to your private chat with me. Please answer it there.",
@@ -46,7 +46,7 @@ const copy = {
   },
   zh: {
     pending: "请打开和 Waka 的私聊，发一条消息接收待处理的卡片。",
-    connect: "连接账号", connected: "账号已连接", ended: "登录已结束",
+    connect: "连接账号", connected: "账号已连接", ended: "登录已结束。跟我说「再试一次」，我就发新链接。",
     approval: "有一项操作需要你批准，请在和我的私聊里处理卡片。",
     signIn: "需要你先登录账号，请在和我的私聊里打开登录卡片。",
     card: "我把一张卡片发到了和你的私聊里，请在那里处理。",
@@ -54,7 +54,7 @@ const copy = {
   },
   "pt-BR": {
     pending: "Abra uma conversa privada com a Waka e envie uma mensagem para receber o cartão pendente.",
-    connect: "Conectar conta", connected: "Conta conectada", ended: "Login encerrado",
+    connect: "Conectar conta", connected: "Conta conectada", ended: "Login encerrado. Diga “tentar de novo” e eu envio um novo link.",
     approval: "Preciso da sua aprovação. Responda ao cartão na nossa conversa privada.",
     signIn: "Você precisa entrar em uma conta primeiro. Use o cartão na nossa conversa privada.",
     card: "Enviei um cartão para a sua conversa privada comigo. Responda por lá.",
@@ -62,7 +62,7 @@ const copy = {
   },
   de: {
     pending: "Öffnen Sie den privaten Chat mit Waka und senden Sie eine Nachricht, um die ausstehende Karte zu erhalten.",
-    connect: "Konto verbinden", connected: "Konto verbunden", ended: "Anmeldung beendet",
+    connect: "Konto verbinden", connected: "Konto verbunden", ended: "Anmeldung beendet. Schreiben Sie „noch einmal versuchen“, dann schicke ich Ihnen einen neuen Link.",
     approval: "Ich brauche Ihre Freigabe. Bitte beantworten Sie die Karte in unserem privaten Chat.",
     signIn: "Sie müssen sich zuerst bei einem Konto anmelden. Bitte nutzen Sie die Karte in unserem privaten Chat.",
     card: "Ich habe Ihnen eine Karte in unseren privaten Chat geschickt. Bitte antworten Sie dort.",
@@ -446,7 +446,8 @@ export const teamsInteractionEvents = {
     trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);
     const [row] = await db.delete(cache).where(cardRecord(digest(ctx.session.id, data.interactionId))).returning({ value: cache.value });
     const item = row && decode(row.value);
-    if (item && await current(item.owner, item.botId)) {
+    // A sign-in link outlives a turn that went on to a newer message, so its card stays.
+    if (item && !(item.login && data.outcome === "withdrawn") && await current(item.owner, item.botId)) {
       const settled = ctx.view && interaction(ctx.view, data.interactionId);
       const decision = item.scheduledCard ? scheduledDecision(data.response?.text) : data.outcome;
       await retire(ctx.channel.teams, item, decision, {

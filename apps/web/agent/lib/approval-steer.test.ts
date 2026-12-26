@@ -13,8 +13,9 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/cha
 const { registerInProcessRuntime } = requireEve("#execution/hosts.js");
 after(() => db.$client.end());
 
-test("the installed Eve patch exposes fixed-session answers", () => {
+test("the installed Eve patch exposes fixed-session answers and replies", () => {
   assert.equal(typeof sessions.respond, "function", "Restore sessions.respond when upgrading Eve");
+  assert.equal(typeof sessions.reply, "function", "Restore sessions.reply when upgrading Eve");
 });
 
 // Raw channel view at interaction.opened, including the order in which Eve consumes a steer.

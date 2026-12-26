@@ -105,6 +105,8 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
   let result = await attempt();
   // An event or scheduled result may already have reached the chat when the response is lost. Only a 429 is a clear rejection.
   if (delivery.retry === "transient" ? transient(delivery.failure) : delivery.failure === 429) {
+    // A caller that stops waiting now must not take this for a refusal: the second attempt can still arrive.
+    if (delivery.retry === "scheduled") delivery.failure = undefined;
     await setTimeout(await retryDelay(result.response, delivery.channel));
     delivery.retries++;
     result = await attempt();

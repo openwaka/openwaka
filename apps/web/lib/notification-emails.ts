@@ -36,6 +36,7 @@ export type Notice =
   | InTeam & { kind: "connector_expired"; provider: string; service: string; account: string; team: string }
   | InTeam & { kind: "doc_requested"; team: string; member: string; title: string; /** The reader created the Doc. An admin is asked when nobody in the team did. */ created: boolean }
   | { kind: "doc_shared"; title: string; path: string }
+  | InTeam & { kind: "mcp_sign_in_lost"; server: string; team: string; path: string }
   | InTeam & { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
   | InTeam & { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
@@ -181,6 +182,11 @@ function en(notice: Notice): Content {
       action: { label: "Reconnect", path: servicePath(notice.provider) },
       reason: "You received this because you manage this connection.",
     };
+    case "mcp_sign_in_lost": return {
+      subject: `Sign in to ${notice.server} again in Waka`, title: ["Sign in to ", { accent: notice.server }, " again"],
+      paragraphs: [`The sign-in to the MCP server ${notice.server} in ${notice.team} stopped working. Waka cannot use its tools until an admin signs in again, and automations that need them will fail until then.`],
+      action: { label: "Sign in again", path: notice.path }, reason: admin(notice.team),
+    };
   }
 }
 
@@ -299,6 +305,11 @@ function zh(notice: Notice): Content {
       paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。由它的事件触发的任务会一直暂停，直到有人手动恢复。`],
       action: { label: "重新连接", path: servicePath(notice.provider) },
       reason: "你收到这封邮件，是因为你管理这个连接。",
+    };
+    case "mcp_sign_in_lost": return {
+      subject: `请在 Waka 中重新登录 ${notice.server}`, title: ["请重新登录 ", { accent: notice.server }],
+      paragraphs: [`「${notice.team}」的 MCP 服务器 ${notice.server} 登录已失效。管理员重新登录前，Waka 无法使用它的工具，依赖它的自动任务也会失败。`],
+      action: { label: "重新登录", path: notice.path }, reason: admin(notice.team),
     };
   }
 }
@@ -419,6 +430,11 @@ function pt(notice: Notice): Content {
       action: { label: "Reconectar", path: servicePath(notice.provider) },
       reason: "Você recebeu este e-mail porque gerencia esta conexão.",
     };
+    case "mcp_sign_in_lost": return {
+      subject: `Entre de novo em ${notice.server} na Waka`, title: ["Entre de novo em ", { accent: notice.server }],
+      paragraphs: [`O acesso ao servidor MCP ${notice.server} em ${notice.team} deixou de funcionar. A Waka não pode usar as ferramentas dele até que um administrador entre de novo, e as automações que dependem delas vão falhar até lá.`],
+      action: { label: "Entrar de novo", path: notice.path }, reason: admin(notice.team),
+    };
   }
 }
 
@@ -537,6 +553,11 @@ function de(notice: Notice): Content {
       paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl. Durch Ereignisse dieses Kontos gestartete bleiben pausiert, bis jemand sie fortsetzt.`],
       action: { label: "Erneut verbinden", path: servicePath(notice.provider) },
       reason: "Sie erhalten diese E-Mail, weil Sie diese Verbindung verwalten.",
+    };
+    case "mcp_sign_in_lost": return {
+      subject: `Bei ${notice.server} in Waka erneut anmelden`, title: ["Bei ", { accent: notice.server }, " erneut anmelden"],
+      paragraphs: [`Die Anmeldung beim MCP-Server ${notice.server} in ${notice.team} funktioniert nicht mehr. Waka kann seine Tools erst wieder nutzen, wenn sich ein Admin erneut anmeldet. Automatisierungen, die sie brauchen, schlagen bis dahin fehl.`],
+      action: { label: "Erneut anmelden", path: notice.path }, reason: admin(notice.team),
     };
   }
 }
@@ -673,4 +694,12 @@ export async function notifyConnectorExpired(connectionId: string) {
   } catch {
     console.warn("[email] Could not notify about an expired connection");
   }
+}
+
+/** The sign-in to a team MCP server is gone. Only an admin can sign in again. */
+export async function notifyMcpSignInLost(organizationId: string, id: string, path: string) {
+  await bestEffortNotice(async () => {
+    const server = await db.query.mcpServer.findFirst({ where: { id, organizationId }, columns: { name: true } });
+    if (server) await notifyTeamAdmins(organizationId, team => ({ kind: "mcp_sign_in_lost", organizationId, team, server: server.name, path }));
+  });
 }

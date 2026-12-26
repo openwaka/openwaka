@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { FAKE_MCP_TOKEN } from "../fake-mcp.mjs";
 import { seedDocPdf, test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 test("the WhatsApp link dialog shows the supported regions only while the restriction is enabled", async (t) => {
   const user = await t.user("WhatsApp regions off");
@@ -94,7 +95,8 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
       modelRequests.push(input);
       const title = titles.find((title) => prompt.includes(title));
       const silent = title === "Silent check";
-      const mcpAction = title === "Stock reminder" && (
+      const continues = prompt.includes(CONTINUES);
+      const mcpAction = !continues && title === "Stock reminder" && (
         !prompt.includes("stock-search") ? ["stock-search", "eve__search", { query: mcpConnection + "__" }]
           : !prompt.includes("stock-read") ? ["stock-read", "eve__tool", { name: mcpConnection + "__lookup_order", input: { id: "stock-17" } }]
           : !prompt.includes("stock-write") ? ["stock-write", "eve__tool", { name: mcpConnection + "__cancel_order", input: { id: "stock-17" } }]
@@ -105,16 +107,16 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
         type: "tool-call", toolCallId: "whatsapp-pdf-call", toolName: "export_doc_pdf", input: JSON.stringify({ doc: doc.id }),
       }] : mcpAction ? [
         { type: "tool-call", toolCallId: mcpAction[0], toolName: mcpAction[1], input: JSON.stringify(mcpAction[2]) },
-      ] : silent ? [
+      ] : silent && !continues ? [
         { type: "tool-call", toolCallId: "scheduled-silence", toolName: "no_reply", input: "{}" },
       ] : [
         { type: "text-start", id: "reply" },
-        { type: "text-delta", id: "reply", delta: title ?? "Unexpected reply" },
+        { type: "text-delta", id: "reply", delta: continues ? "Pronto, terminei." : title ?? "Unexpected reply" },
         { type: "text-end", id: "reply" },
       ];
       parts.push({
         type: "finish",
-        finishReason: { unified: silent || mcpAction || exportPdf ? "tool-calls" : "stop" },
+        finishReason: { unified: silent && !continues || mcpAction || exportPdf ? "tool-calls" : "stop" },
         providerMetadata: { gateway: { cost: "0.000080" } },
         usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
       });
@@ -306,6 +308,13 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.deepEqual(await runs(), expected);
     t.assert.match(notices()[0].text.body, /Faturamento.*\/billing/);
     t.assert.equal(modelRequests.length, 7);
+    // The next message would continue the reminder that stopped here for credits. Such a reply never starts by itself later.
+    await t.query("DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:stopped-notice'");
+    await continuesAfterTopUp(t, {
+      team, origin: web.url, ask: async () => t.assert.equal((await inbound("wamid.CREDITS3")).status, 200),
+      posts: () => outbound.filter((message) => message.to === sender && message.text).map((message) => message.text.body),
+      notice: "Se os créditos chegarem em até 22 horas, vou começar automaticamente.", line: "Os créditos chegaram. Vou continuar “Olá”.", answer: "Pronto, terminei.",
+    });
 
     await t.query('UPDATE credit_grant SET "remainingMicros" = 10000 WHERE "organizationId" = $1', [team.id]);
     t.assert.equal((await inbound("wamid.PDF1", "#e2e export PDF")).status, 200);

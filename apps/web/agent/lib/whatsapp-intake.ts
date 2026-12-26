@@ -15,7 +15,7 @@ import {
 
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
-import { consumeWhatsappConnectCallback, deliverChatConnectCallback } from "../../lib/chat-connect-callback";
+import { resumeAppLink } from "../../lib/chat-connect-callback";
 import type { Locale } from "../../lib/locale";
 import { withOrg } from "../../lib/org-link";
 import { linkedReply, withdrawFirstQuestionOffer, type FirstQuestionOffer } from "./first-question";
@@ -87,10 +87,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
     }
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "whatsapp", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
-      const pending = await consumeWhatsappConnectCallback(outcome.memberId).catch(() => null);
-      if (pending) {
-        await deliverChatConnectCallback(pending.callbackUrl, { outcome: "connected", connection: pending.memberId }).catch(() => undefined);
-      }
+      await resumeAppLink("whatsapp", outcome.memberId);
     }
     const reason = outcome.status === "linked" ? "linked" : "link_invalid";
     const canChat = outcome.status === "linked" ? allowed(outcome.organizationId) : await linkedSenderAllowed();

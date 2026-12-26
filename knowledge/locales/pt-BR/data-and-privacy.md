@@ -2,17 +2,18 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: c3837183f425
+source: 98de6cfe280a
 ---
 
 ## O que faz
 
-Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham histórico da conversa e resultados por padrão. Cartões são visíveis, mas só quem pediu aprova. Posts em outro lugar incluem seu nome se conhecido. Silenciar mantém histórico. Repassar DMs exige aprovação.
+Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham histórico da conversa e resultados por padrão. Cartões são visíveis, mas só quem pediu aprova. Posts em outro lugar incluem seu nome se conhecido. Silenciar mantém histórico. Se você pedir, em uma conversa de canal, que a Waka pergunte algo a um colega por DM, ela guarda a pergunta, os dois nomes e o local da conversa por até 30 dias ou até a resposta. O colega aprova a resposta antes do envio.
 
 Privados até para admins:
 
 - Conversas individuais, gatilhos pessoais do Slack, automações, arquivos e memória pessoais. Só conversas individuais usam memória pessoal.
 - Contas que você não [compartilhou](connected-accounts.md).
+- Pedidos que [esperam créditos](top-ups.md), guardados por até 24 horas. As outras pessoas veem só a quantidade.
 
 Compartilhados na equipe:
 

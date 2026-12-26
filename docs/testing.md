@@ -39,7 +39,7 @@ Tests import connector fakes from `@waka/connector-client/testing` and in-memory
 `test-db.mjs` wraps one command:
 
 1. Loads the root `.env`. Its `DATABASE_URL` supplies the user, password and port; with no `.env` the fallback is `postgresql://waka:waka@localhost:5432/waka`. A host that is not loopback is refused.
-2. Creates `waka_test_<time>_<random>` on that server and runs `pnpm db:migrate` on it.
+2. Creates `waka_test_<time>_<random>` on that server, in UTC, and runs `pnpm db:migrate` on it.
 3. Runs the command with `DATABASE_URL` and `DATABASE_URL_UNPOOLED` both set to that database.
 4. Drops the database (`DROP DATABASE … WITH (FORCE)`) when the command succeeds, fails or is interrupted. After a `kill -9`, drop a leftover `waka_test_*` database by hand.
 
@@ -127,7 +127,7 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 136 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 137 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |
@@ -141,9 +141,9 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 ### Slack evals
 
-The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S59. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
+The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S60. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
 
-- `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 27 cases must pass with no errors or skips. The 26 protocol cases must pass at least 1,080 hard gates and the billing case at least 43 (1,123 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
+- `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 28 cases must pass with no errors or skips. The 27 protocol cases must pass at least 1,107 hard gates and the billing case at least 43 (1,150 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
 - `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls. A second exchange verifies that a sign-in card in the thread opens only for its requester, separate first-use confirmations for two speakers in one thread, repeat reads and the default team account.
@@ -152,7 +152,7 @@ The live baseline combines a full run with targeted rechecks for S18, S38 and S4
 
 The `pnpm test` shards include [assertion tests](../apps/web/evals/slack/assertions.test.ts) and a [drift test](../apps/web/evals/slack/baseline.test.ts) for case files, primary lane tags and counts. When changing coverage, review the new per-case results and update the manifest and lane floors in the same change. The runner never rewrites the baseline.
 
-[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 26 protocol cases, one billing case and 29 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The three prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
+[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 27 protocol cases, one billing case and 29 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The three prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
 
 ```bash
 pnpm --filter @waka/web exec tsx --test evals/slack/assertions.test.ts evals/slack/baseline.test.ts
@@ -162,7 +162,7 @@ WAKA_SLACK_EVALS=1 WAKA_SLACK_EVAL_MODE=prompt pnpm --filter @waka/web evals sla
 WAKA_MEMBER_EVALS=1 WAKA_SLACK_EVALS=1 WAKA_SLACK_EVAL_MODE=live pnpm --filter @waka/web evals slack --tag slack-live --max-concurrency 2
 ```
 
-Use a single ID such as `slack/S37` in place of the folder and tag for a targeted run. S38 runs the web sign-in handlers locally with a synthetic session and provider. S44 creates a fresh tool definition against a parked interaction. S48 evicts one receiver event ID and retries against the same session store. Neither test restarts the server process. [S49](../apps/web/evals/slack/S49.eval.ts) checks thread controls at zero balance. [S51](../apps/web/evals/slack/S51.eval.ts) checks an attributed channel post, a DM request to reply in the linked thread, duplicate and rejected chart calls and scheduled channel delivery. [S52](../apps/web/evals/slack/S52.eval.ts) covers channel discovery, private-channel denial, a cross-channel read, approved DM delivery and isolation in Slack Connect. [S53](../apps/web/evals/slack/S53.eval.ts) uses signed webhooks to mute a thread, resume it with cached context, stop a running turn and approve a team task move before dispatching a top-level channel post. [S55](../apps/web/evals/slack/S55.eval.ts) enables replies without an @mention by approved DM, for one channel and then for all internal channels, and checks the threaded answers and that an external channel stays silent. [S59](../apps/web/evals/slack/S59.eval.ts) asks in English and Chinese for a sample of an existing and of a new task, and checks that nothing is run, saved, posted or written to a connected app before approval. [S56](../apps/web/evals/slack/S56.eval.ts) checks silent chatter and an unfollowed thread. Inspect each case's logs and assertions in `apps/web/.eve/evals/`. Count a judge batch once. An interrupted stream can lack final usage, so a partial sum is a lower bound. The unlisted Slack history limit has a separate [process-isolated regression](../apps/web/agent/lib/slack-unlisted.test.ts).
+Use a single ID such as `slack/S37` in place of the folder and tag for a targeted run. S38 runs the web sign-in handlers locally with a synthetic session and provider. S44 creates a fresh tool definition against a parked interaction. S48 evicts one receiver event ID and retries against the same session store. Neither test restarts the server process. [S49](../apps/web/evals/slack/S49.eval.ts) checks thread controls at zero balance. [S51](../apps/web/evals/slack/S51.eval.ts) checks an attributed channel post, a DM request to reply in the linked thread, duplicate and rejected chart calls and scheduled channel delivery. [S52](../apps/web/evals/slack/S52.eval.ts) covers channel discovery, private-channel denial, a cross-channel read, approved DM delivery and isolation in Slack Connect. [S53](../apps/web/evals/slack/S53.eval.ts) uses signed webhooks to mute a thread, resume it with cached context, stop a running turn and approve a team task move before dispatching a top-level channel post. [S55](../apps/web/evals/slack/S55.eval.ts) enables replies without an @mention by approved DM, for one channel and then for all internal channels, and checks the threaded answers and that an external channel stays silent. [S59](../apps/web/evals/slack/S59.eval.ts) asks in English and Chinese for a sample of an existing and of a new task, and checks that nothing is run, saved, posted or written to a connected app before approval. [S56](../apps/web/evals/slack/S56.eval.ts) checks silent chatter and an unfollowed thread. [S60](../apps/web/evals/slack/S60.eval.ts) sends a teammate's DM answer back to the thread that asked and to the asker's DM, with nothing shared before the press and the channel hidden from a teammate who is not in it. Inspect each case's logs and assertions in `apps/web/.eve/evals/`. Count a judge batch once. An interrupted stream can lack final usage, so a partial sum is a lower bound. The unlisted Slack history limit has a separate [process-isolated regression](../apps/web/agent/lib/slack-unlisted.test.ts).
 
 ### User case evals
 
@@ -174,11 +174,11 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 ### Everyday evals
 
-[E55](../apps/web/evals/everyday/E55.eval.ts) creates a page watch with one approval, checks that a moving relative time costs no inference and verifies that a price change after a silent run is delivered once.
+[E01](../apps/web/evals/everyday/E01.eval.ts) signs in from a Slack room twice: a team account that only the requester's link can add, and a personal account whose first read then runs without an approval card, while a change still asks. [E55](../apps/web/evals/everyday/E55.eval.ts) creates a page watch with one approval, checks that a moving relative time costs no inference and verifies that a price change after a silent run is delivered once.
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 55 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,162 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 28 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 31 cases and at least 1,174 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
@@ -226,7 +226,7 @@ The [core manifest](../apps/web/evals/core/baseline.json) lists 50 cases and eve
 One command runs the Slack, user case, everyday, workflow and core suites and prints one scorecard: a total score, a score per suite and the result of each case. The [command](../scripts/run-eval-scorecard.mjs) starts each suite's own runner and [scores](../scripts/eval-scorecard.mjs) the results that Eve saves.
 
 ```bash
-pnpm evals:scorecard --offline                  # 136 scripted cases, free
+pnpm evals:scorecard --offline                  # 137 scripted cases, free
 pnpm evals:scorecard --offline core/C01         # one case
 WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live           # 136 real-model cases, costs money
 WAKA_MODEL=anthropic/claude-sonnet-5.5 pnpm evals:scorecard --live --runs 3  # the same three times, then the range
@@ -369,6 +369,8 @@ Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-live-docs --report` for [Docs with li
 
 For headless Firefox, install it with `pnpm exec playwright-core install firefox` and run `WAKA_E2E_BROWSER=firefox pnpm e2e web-billing-usage --report`. The spec covers Usage on Billing and Profile and also copies its screenshots to `/tmp/usage-parity-shots/`.
 
+Run `pnpm e2e web-chat web-billing-usage web-stripe-pix web-slack-replies teams-messaging web-telegram web-whatsapp web-imessage --report` after a change to [requests that continue after a top-up](billing.md#requests-that-continue-after-a-top-up). Web chat pays a top-up through the fake Stripe and checks that an email sent before the stop goes out once. The chat apps share [`top-up.mjs`](../scripts/e2e/top-up.mjs), which empties the team's balance, asks, adds credits and runs the schedule. [Rule tests](../apps/web/agent/lib/stopped-requests.test.ts) and [sweep tests](../apps/web/agent/lib/continue-stopped-requests.test.ts) cover what is never saved or continued.
+
 Chrome is found in this order: `CHROME_PATH`, Playwright's cached `chrome-headless-shell`, then system Chrome ([`browser.mjs`](../scripts/e2e/browser.mjs)). Install the headless shell with `pnpm exec playwright-core install chromium-headless-shell`. The exit code is 1 when any test fails.
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-doc-domains --report` for the [Share walkthrough](../scripts/e2e/specs/web-doc-domains.spec.mjs). It exercises the disabled state, DNS record copying, certificate issuance, a live address and confirmed removal in English on desktop and Chinese at 375 px. The browser opens `status.example.test` through the local Next server with a signed-in cookie and verifies anonymous access, suspension and recovery. The real management routes use a [test preload](../scripts/e2e/fetch-redirect.mjs) that directs Vercel requests and the test TXT lookup to a loopback fixture. [Database tests](../apps/web/lib/api/doc-domains.test.ts) cover roles, uniqueness, concurrent quota checks, claim expiry and cleanup after parent deletion. The [provider tests](../apps/web/lib/api/doc-vercel.test.ts) exercise a local HTTP server and an injected TXT lookup. No real project credentials or domain are needed.
@@ -391,7 +393,7 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 
 `pnpm e2e web-ads` drives [AIsa Ads](integrations.md#aisa-ads) in web chat against a fake of the AIsa Ads API inside the spec: another team's ad connection is refused without a card, and a new campaign waits for the requester's approval card, then is created paused with the spend confirmation header.
 
-`pnpm e2e web-social` drives [AIsa Social](integrations.md#aisa-social) in web chat against a fake of the AIsa Social API inside the spec: a post to another team's account is refused without a card, a scheduled post to two accounts waits for the requester's card with the accounts, text, media links, time and time zone, and price, then is sent for the team's profile with that price as its cap, and a connect request returns a private sign-in link for the team's profile.
+`pnpm e2e web-social` drives [AIsa Social](integrations.md#aisa-social) in web chat against a fake of the AIsa Social API inside the spec: a post to another team's account is refused without a card, a scheduled post to two accounts waits for the requester's card with the accounts, text, media links, time and time zone, and price, then is sent for the team's profile with that price as its cap, and a connect request shows a connect button that opens the platform's page under the team's profile, then carries the turn on by itself once the account is approved, even with that tab closed.
 
 ### Fakes
 
@@ -604,6 +606,7 @@ If the same kind of failure comes back in another place, replace the single test
 | A Slack reconnect link could replace the connected workspace and delete its channel settings, and the fix had to be repeated in every link ([#376](https://github.com/openwaka/openwaka/pull/376)) | Put a safety check in the route that every link goes through, not in the links | [`slack-connection.test.ts`](../apps/web/lib/api/slack-connection.test.ts), [`chat-app-connect.test.ts`](../apps/web/agent/lib/chat-app-connect.test.ts) |
 | A second tap on a sign-in button started another sign-in and broke the first one ([#268](https://github.com/openwaka/openwaka/pull/268), [#354](https://github.com/openwaka/openwaka/pull/354)) | Disable a button that starts something once on the first press | E2e specs, daily: `auth-social-tap`, `web-chat-connector-account` |
 | Tests failed on slow machines ([#275](https://github.com/openwaka/openwaka/pull/275), [#312](https://github.com/openwaka/openwaka/pull/312)) | Wait for the state itself, not for a time or an assumed order | Review |
+| Tests passed, but the agent could not be deployed: a tool that Eve bundles as a workflow imported a file that led to the database client | A file that a `"use workflow"` tool imports reaches no Node builtin and no `@waka/db` | [`workflow-bundle.test.mjs`](../scripts/workflow-bundle.test.mjs) |
 | Two e2e specs still expected the old behavior after it changed ([#374](https://github.com/openwaka/openwaka/pull/374)) | Run the specs that cover the changed behavior before merging | The daily e2e run, after the merge. Before it: review |
 
 **Testing credits.** To test a credit limit or alert, use a test deployment and set a test team's balance just above the line, then send one short message. The charge has to cross the line: a balance already below it does not start an automatic top-up. Credits taken back through the platform API restart the 70% and 90% alerts from what is left. Do not spend real credits to get there, and do not run paid checks against production.

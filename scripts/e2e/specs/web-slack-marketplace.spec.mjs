@@ -186,7 +186,7 @@ test("Slack Marketplace continues through sign-in, team selection and Slack cons
     const member = await t.member(admin, team);
     const visitor = await t.page(member);
     await visitor.goto(web.url + login);
-    await visitor.getByText("Ask a team admin to add Waka to Slack.", { exact: true }).waitFor();
+    await visitor.getByText("Ask a team admin (Workspace admin) to add Waka to Slack.", { exact: true }).waitFor();
     t.assert.equal(await visitor.getByRole("link", add).count(), 0);
     await t.team(admin, "Product team");
     const picker = await t.page(admin);

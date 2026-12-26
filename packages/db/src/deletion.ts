@@ -603,6 +603,11 @@ async function deleteMemberOrgDatabaseRecords(
     DELETE FROM chat_state_cache
     WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${input.organizationId}:%:${input.memberId}:%`}
   `);
+  // Questions this member asked teammates by Slack DM. PostgreSQL may test the value of any row first, and not all hold JSON.
+  await tx.execute(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-relay'
+      AND CASE WHEN key_prefix = 'openwaka:slack-relay' THEN value::jsonb -> 'asker' ->> 'memberId' END = ${input.memberId}
+  `);
 }
 
 /** Chats of the web goals this user started in teams they have since left, each with the member ID it still carries. */

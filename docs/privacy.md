@@ -36,6 +36,10 @@ While the conversation is shared, [uploads and sent files](../apps/web/lib/api/c
 
 When someone writes to Waka in a one-to-one Telegram, WhatsApp or iMessage chat they have not linked, Waka [keeps the text of their last question](channels.md#a-question-asked-before-linking) to offer it once they link. It is encrypted, cannot be read after one hour and is deleted by the next reminder run. Files, voice notes and messages over 500 characters are not kept. A question the person chooses to run becomes part of the normal conversation. The offer that quotes it also stays in their own chat app.
 
+## Requests that wait for credits
+
+When the team's credits run out, Waka keeps an interrupted chat request for up to 24 hours so that it can [continue after a top-up](billing.md#requests-that-continue-after-a-top-up). The record holds up to 2,000 characters of each message, the person's identity in that conversation and a link to it, encrypted in Postgres. Only internal IDs, times and the chat app's name are readable. It is removed when the work ends, when the person calls it off, and with the account or the team. Only the person sees its title. Everyone else in the team sees how many requests wait.
+
 ## Server logs (on by default, stay on your host)
 
 Eve writes one JSON line per agent turn, tool call and model call to the server console: event name, session and turn IDs, outcome, duration, known tool names, finish reason and token counts. It makes no network request; the lines go wherever your host keeps server logs (on Vercel, the project's runtime logs). They never contain conversation text, prompts, tool arguments or results. Set `WAKA_AGENT_TELEMETRY=0` or `false` to turn them off. See [Agent lifecycle logs](observability.md#agent-lifecycle-logs).

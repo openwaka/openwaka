@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 7fb9e3ff2dc0
+source: dfc9c4b1989e
 ---
 
 ## O que faz
@@ -35,7 +35,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 - Imagens em PNG, JPEG, GIF ou WebP aparecem na conversa. As grandes aparecem como uma prévia menor, seguida de um cartão com o arquivo original.
 - Faça sua pergunta em particular ou selecione **@Waka** no menu de menções para falar diretamente com ela em um grupo ou canal interno.
 - Depois que a Waka responde ou publica um resultado agendado em uma conversa interna, quem já faz parte da equipe da Waka pode continuar sem mencioná-la na mesma discussão do canal ou no mesmo chat em grupo. O prazo de sete dias começa na última publicação desse tipo feita pela Waka. Ela pode ficar em silêncio. Mencione-a para fazer uma pergunta diretamente ou edite uma mensagem enviada nas últimas 24 horas para incluir **@Waka**. Cada mensagem é atendida uma única vez. Um administrador da equipe Waka pode enviar `@Waka follow-ups off` em um canal interno para exigir menção em todas as discussões desse canal. Envie `@Waka follow-ups on` para voltar a permitir respostas sem menção.
-- Para interromper seu pedido em andamento, envie apenas `!stop` na mesma conversa privada, no mesmo chat em grupo interno ou na mesma conversa do canal interno. Você pode mencionar @Waka. Envie a mensagem sem anexos. Se não houver um pedido seu em andamento ali, Waka fica em silêncio. As ações já concluídas e as próximas execuções por horário não são afetadas.
+- Para interromper seu pedido em andamento, envie apenas `!stop` na mesma conversa privada, no mesmo chat em grupo interno ou na mesma conversa do canal interno. Você pode mencionar @Waka. Envie a mensagem sem anexos. Isso também cancela um pedido seu que [espera créditos](top-ups.md) ali. Se não houver nenhum, Waka fica em silêncio. As ações já concluídas e as próximas execuções por horário não são afetadas.
 - Um 👀 na sua mensagem mostra que a Waka está trabalhando nela. Ele some quando a resposta chega ou quando o pedido é interrompido ou falha.
 - Se você fizer um pedido diretamente à Waka e o trabalho continuar após 30 segundos, poderá receber um único aviso breve, sem detalhes sobre a tarefa.
 - Se a resposta da Waka para você terminar com uma pergunta, reaja com 👍 ou ✅ para dizer sim. Reações não aprovam ações. Use o cartão ou, para uma ação, responda diretamente à Waka na conversa original.

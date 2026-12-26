@@ -3,7 +3,7 @@ import { consumeTelegramCode, resolveTelegramMove, telegramMemberOf } from "@wak
 import type { TelegramMessage } from "eve/channels/telegram";
 
 import { captureConversion } from "../../lib/analytics/server";
-import { consumeTelegramConnectCallback, deliverChatConnectCallback } from "../../lib/chat-connect-callback";
+import { resumeAppLink } from "../../lib/chat-connect-callback";
 import { telegramBotUsername } from "../../lib/telegram-bot";
 import { appBaseURL } from "../../lib/auth/origin";
 import { acceptLanguageLocale, type Locale } from "../../lib/locale";
@@ -119,10 +119,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     if (outcome?.status === "email_verification_required") return { reply: say.verifyEmail };
     if (outcome?.status !== "linked") return { reply: say.invalid + linkUrl };
     captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "telegram", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
-    const pending = await consumeTelegramConnectCallback(outcome.codeHash).catch(() => null);
-    if (pending) {
-      await deliverChatConnectCallback(pending.callbackUrl, { outcome: "connected", connection: pending.memberId }).catch(() => undefined);
-    }
+    await resumeAppLink("telegram", outcome.codeHash);
     const { text: reply, ...linked } = await linkedReply("telegram", userId, outcome, senderLocale, env);
     return { reply, ...linked };
   }

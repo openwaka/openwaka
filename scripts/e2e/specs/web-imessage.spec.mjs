@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 const model = "anthropic/claude-sonnet-5.5";
 const line = "+14155550100";
@@ -69,8 +70,11 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       if (said.includes("Book the meeting room") && !said.includes("for Friday at 10")) await firstReply.promise;
       const file = workspaceFileCall(prompt);
       const schedule = said.includes("Schedule iMessage test") && !prompt.includes("imessage-task");
-      const reply = said.includes("[Scheduled task") ? "Scheduled iMessage reply."
+      const link = said.includes("Connect my iMessage") && !prompt.includes("link-imessage");
+      const reply = prompt.includes(CONTINUES) ? "The menu is ready."
+        : said.includes("[Scheduled task") ? "Scheduled iMessage reply."
         : said.includes("Schedule iMessage test") ? "iMessage task saved."
+        : said.includes("Connect my iMessage") ? "iMessage is linked. I'll text you there."
         : said.includes("#e2e workspace file") ? "Workspace file delivered."
         : said.includes("What is on this receipt?") ? "One coffee, 12 reais."
         : said.includes("for Friday at 10") && prompt.includes("Book the meeting room") ? "Room booked for Friday at 10."
@@ -78,13 +82,15 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       const output = file ? [file] : schedule ? [{
         type: "tool-call", toolCallId: "imessage-task", toolName: "schedule_task",
         input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30 }),
+      }] : link ? [{
+        type: "tool-call", toolCallId: "link-imessage", toolName: "connect_chat_app", input: JSON.stringify({ channel: "imessage", language: "en" }),
       }] : [
         { type: "text-start", id: "reply" },
         { type: "text-delta", id: "reply", delta: reply },
         { type: "text-end", id: "reply" },
       ];
       output.push({
-        type: "finish", finishReason: { unified: file || schedule ? "tool-calls" : "stop" },
+        type: "finish", finishReason: { unified: file || schedule || link ? "tool-calls" : "stop" },
         providerMetadata: { gateway: { cost: "0.000080" } },
         usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } },
       });
@@ -122,6 +128,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       LINQ_API_BASE_URL: fakeOrigin,
       WAKA_E2E_GATEWAY_ORIGIN: fakeOrigin,
       WAKA_MODEL: model,
+      WAKA_BILLING: "1",
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
       AISA_API_KEY: "",
@@ -155,15 +162,24 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       { timeout: 60_000, message: `iMessage reply containing "${snippet}"` });
     }
 
-    const page = await t.page(member);
-    await page.goto(web.url + "/channels");
+    // The member asks in web chat, and the card there opens the dialog.
+    const chat = await t.page(member);
+    await chat.goto(web.url + "/chat");
+    await chat.getByText("Hello from iMessage.").waitFor({ timeout: 60_000 });
+    await chat.getByRole("textbox", { name: "Message Waka" }).fill("Connect my iMessage");
+    await chat.getByRole("textbox", { name: "Message Waka" }).press("Enter");
+    const connectCard = (state) => chat.locator(`[data-slot="chat-sign-in-card"][data-state="${state}"]`);
+    await connectCard("open").waitFor({ timeout: 60_000 });
+    await t.screenshot(chat, "chat-link-card", { caption: "Asked to connect iMessage, Waka shows a button in the chat and waits." });
+    const opened = chat.context().waitForEvent("page");
+    await connectCard("open").getByRole("link").click();
+    const page = await opened;
     // Once set up, iMessage is a personal chat app: each member connects their own number.
     const card = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" });
-    // The first visit compiles the page and its API routes.
-    await card.getByRole("button", { name: "Connect", exact: true }).click({ timeout: 60_000 });
     const dialog = page.getByRole("dialog", { name: "iMessage" });
     const open = dialog.getByRole("link", { name: "Open Messages" });
-    await open.waitFor();
+    // The first visit compiles the page and its API routes.
+    await open.waitFor({ timeout: 60_000 });
     const code = await dialog.locator("code").textContent();
     t.assert.match(code, /^IMSG(?:-[0-9A-Z]{4}){4}$/);
     t.assert.equal(await open.getAttribute("href"), `sms:${line}?&body=${code}`);
@@ -186,6 +202,11 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.deepEqual(await t.query('SELECT handle, "threadId" FROM imessage_binding WHERE "memberId" = $1', [memberId]),
       [{ handle: sender, threadId: `linq:${chatId}` }]);
     await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();
+    // The chat that asked goes on by itself.
+    await chat.getByText("iMessage is linked. I'll text you there.").waitFor({ timeout: 60_000 });
+    await connectCard("connected").waitFor();
+    await t.screenshot(chat, "chat-linked", { caption: "Once the code is confirmed in Messages, the chat goes on by itself." });
+    await chat.close();
     await page.keyboard.press("Escape");
     await card.getByText(sender).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).getAttribute("href"), `sms:${line}`);
@@ -234,6 +255,12 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.equal(tick.status, 200, await tick.text());
     await findReply("Scheduled iMessage reply.");
 
+    await continuesAfterTopUp(t, {
+      team, origin: web.url, ask: async () => t.assert.equal((await webhook(text("Prepare the lunch menu"))).status, 200),
+      posts: () => sent.filter((message) => message.chatId === chatId).flatMap(({ parts }) => parts.filter((part) => part.type === "text").map((part) => part.value)),
+      notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “Prepare the lunch menu”.", answer: "The menu is ready.",
+    });
+
     await manage.click();
     await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Disconnect iMessage?" });
@@ -272,7 +299,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     await nextReply("Hello from iMessage.");
     t.assert.equal(modelCalls.length, before.model + 1);
     t.assert.ok(JSON.stringify(modelCalls.at(-1).prompt).includes("Are you still there?"));
-    t.assert.deepEqual(page.errors, []);
+    t.assert.deepEqual(chat.errors, []);
   } finally {
     firstReply.resolve();
     await web?.stop();

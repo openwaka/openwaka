@@ -8,6 +8,8 @@ import teams from "../channels/teams";
 import telegram from "../channels/telegram";
 import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
+import { checkAisaSignIns } from "../lib/aisa-sign-in";
+import { continueStoppedRequests } from "../lib/continue-stopped-requests";
 import { expireFirstQuestions } from "../lib/first-question";
 import { checkPages } from "../lib/page-check";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
@@ -32,12 +34,14 @@ export default defineSchedule({
       try {
         await dispatchDueReminders(reminderSender(to));
       } finally {
-        // These call Slack and storage. They run last so a long cleanup cannot delay a due task.
+        // These call other services. They run last so a slow one cannot delay a due task.
+        await checkAisaSignIns().catch(() => console.warn("Ad and social sign-in check unavailable"));
         await checkPages(to).catch(() => console.warn("Page check unavailable"));
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
         await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));
         await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
+        await continueStoppedRequests().catch(() => console.warn("Stopped requests could not be continued"));
       }
     });
   },

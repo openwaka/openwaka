@@ -2,7 +2,7 @@
 id: link-imessage
 title: Vincular o iMessage
 summary: Vincule seu número em "Apps de mensagens" para conversar com a Waka no privado pelo Mensagens, responder aprovações digitando e receber arquivos.
-source: 785cd0a6aa8e
+source: db18169948a7
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ Vincular o iMessage dá a você um chat privado e individual com a Waka da sua e
 - Peça para a Waka agendar uma automação nesta conversa, e os resultados voltam para cá.
 - Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de iMessage, depois "Desconectar", e confirme. Isso apaga o histórico desta conversa com a Waka.
 
-Peça à Waka no chat na web ou em um chat privado no Slack, WhatsApp ou Telegram para iniciar a conexão. Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
+Peça à Waka no chat na web ou em um chat privado no Slack, WhatsApp ou Telegram para iniciar a conexão. Ela mostra um botão para conectar e continua assim que o iMessage estiver vinculado. Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
 
 ## Limites
 

@@ -2,7 +2,7 @@
 id: link-imessage
 title: 关联 iMessage
 summary: 在「聊天应用」页面关联你的手机号，就能在「信息」里和 Waka 私聊，打字回应审批，并接收文件。
-source: 785cd0a6aa8e
+source: db18169948a7
 ---
 
 ## 功能说明
@@ -31,7 +31,7 @@ source: 785cd0a6aa8e
 - 在这个对话里让 Waka 创建自动任务，结果会发回这里。
 - 断开连接：在「聊天应用」页面点击 iMessage 旁的「管理」，再点击「断开连接」并确认。这会删除这个对话里你和 Waka 的聊天记录。
 
-可在网页聊天，或 Slack、WhatsApp、Telegram 私聊中请 Waka 帮你开始连接。也可以在私聊中请 Waka 断开自己的账号。确认后，Waka 就不再通过该账号为本团队回复。
+可在网页聊天，或 Slack、WhatsApp、Telegram 私聊中请 Waka 帮你开始连接。它会给你一个连接按钮，关联好后接着做。也可以在私聊中请 Waka 断开自己的账号。确认后，Waka 就不再通过该账号为本团队回复。
 
 ## 限制和边界
 

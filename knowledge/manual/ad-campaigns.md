@@ -25,7 +25,7 @@ A team admin connects each ad account once, from a direct chat with Waka (web ch
 
 ## How to use it
 
-- Connect: as a team admin, ask "connect our Meta ad account". Waka sends you a private sign-in link; if you ask in a Slack channel, it comes to your own DM. Sign in at the ad platform and approve access, then tell Waka you are done so it can confirm the connection.
+- Connect: as a team admin, ask "connect our Meta ad account". Waka shows a connect button that works only for you, also in a Slack channel. First check which account your browser is signed in to at the ad platform, because that is the one that gets connected. Approve access and you can close the page: usually within a minute, Waka confirms the connection and goes on with your request.
 - See what is connected: "which ad accounts do we have connected?"
 - Report: "how did our Google campaigns do last week?" Reports and lookups run right away.
 - Build or change: describe what you want in plain words, with the budget, dates and goal. Waka prepares the change and shows an approval with the platform, the ad account, the action, the budget and currency, the schedule, the status, whether delivery starts and every other setting it changes. Approve to run it, or deny.
@@ -39,7 +39,7 @@ A team admin connects each ad account once, from a direct chat with Waka (web ch
 - Automations can read ad data and send reports, but they cannot make changes. Ask for changes in chat. Those that run a [script](event-triggers.md) cannot read ad data.
 - Only team admins connect or disconnect ad accounts. The sign-in link goes only to the admin who asked. Disconnecting works only in a direct chat. The same goes for changing who can use or manage an ad account or Page, such as inviting a person or linking a Google manager account, and for creating an ad account or changing its settings, spend cap, billing or default conversion goals. Members can still change campaigns, ad sets, ads, creatives and audiences, with their own approval.
 - Waka does not work with ads in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel. Ads are not available in Microsoft Teams.
-- An approval must fit in one chat message. Waka never leaves details out: if a change has too many for the chat app, it asks you to review it in web chat.
+- An approval must fit in one chat message. Waka never leaves details out: if a change has too many for the chat app, it gives you the link to web chat to do it there.
 - Disconnecting removes Waka's access only. Campaigns keep running on the ad platform; pause them first if they should stop.
 - If a change times out or the ad platform does not confirm it, Waka cannot tell whether it happened. It checks the current state before trying again and never repeats the change on its own.
 - Waka can do only what AIsa Ads offers for each platform, and some actions exist on some platforms only.

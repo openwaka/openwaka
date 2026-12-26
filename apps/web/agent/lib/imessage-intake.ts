@@ -12,6 +12,7 @@ import type { Lock } from "chat";
 
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
+import { resumeAppLink } from "../../lib/chat-connect-callback";
 import type { Locale } from "../../lib/locale";
 import { teamName } from "./chat-link-copy";
 import { keepFirstQuestion, linkedReply, withdrawFirstQuestionOffer, type FirstQuestionOffer } from "./first-question";
@@ -126,6 +127,7 @@ export async function imessageIntake(input: {
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
+      await resumeAppLink("imessage", outcome.memberId);
       return { kind: "reply", reason: "linked", ...await linkedReply("imessage", handle, outcome, imessageSenderLocale(handle), input.env) };
     }
     if (outcome.status === "needs_confirmation") {

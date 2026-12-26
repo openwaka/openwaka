@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 
 const model = "anthropic/claude-sonnet-5.5";
 const serviceUrl = "https://smba.trafficmanager.net/emea/";
@@ -54,9 +55,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const groupNote = "Shelf D moved to the north room.";
   const recap = "Tidy up the above";
   const recapAnswer = "Shelf D is in the north room. Should I add the date?";
+  const shelfCount = "Shelf F holds 12 boxes.";
   const lateMention = "Late mention ", lateAnswer = "Shelf E is free.";
   const typedRequest = "Remind this group to lock up", typedYes = "Sounds good to me", typedSaved = "Lock-up reminder saved";
   const goalRequest = "Keep counting until every shelf is done", goalResult = "All 37 shelves are counted.";
+  const goalQuestion = "Does the back room count too?", goalAnswer = "Yes, count both rooms";
   const heldTurns = [
     { question: "Prepare the first count.", answer: "Obsolete count completed." },
     { question: "Prepare the replacement count.", answer: "Replacement count completed." },
@@ -218,6 +221,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         const frames = [
           goalStart ? { type: "tool-call", toolCallId: "start-goal", toolName: "goal", input: JSON.stringify({ action: "start",
             title: "Shelf count", doneWhen: "Every shelf is counted", plan: ["Count the shelves"], capCredits: 1000 }) } :
+          goalCheck && !fullPrompt.includes("ask-goal") ? { type: "tool-call", toolCallId: "ask-goal", toolName: "ask_question", input: JSON.stringify({ question: goalQuestion }) } :
           goalCheck ? { type: "tool-call", toolCallId: "finish-goal", toolName: "goal", input: JSON.stringify({ action: "finish", result: goalResult }) } :
           rename ? { type: "tool-call", toolCallId: "rename-" + teamName, toolName: "workspace_settings", input: JSON.stringify({ action: "update_org", name: teamName, language: "en" }) } :
           publish ? { type: "tool-call", toolCallId: "publish-plan", toolName: "publish_doc", input: '{"title":"Stock plan","markdown":"Count shelf C first."}' } :
@@ -240,7 +244,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
       const goalLink = fullPrompt.match(/https:\/\/localhost\/goals\/[\w-]+\?org=[\w-]+/)?.[0];
-      const delta = input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = fullPrompt.includes(CONTINUES) ? shelfCount : input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         typed ? typedSaved : fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -289,7 +293,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       ...local, ...await fileCredentials("TEAMS_FILE"), ...await fileCredentials("TEAMS_GRAPH"), TEAMS_GRAPH_APP_ID: graphAppId, BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
       WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: team.id, WAKA_FLAG_WEB_GOALS: team.id,
       WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
-      WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
+      WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "", WAKA_BILLING: "1",
     }, { cleanEnv: true });
     const route = web.url + "/eve/v1/teams";
     const send = async (text, fields = {}, audience = appId) => {
@@ -480,7 +484,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(typedCards().length, 1, "the typed yes is enough: no second card");
 
     // A goal starts in a channel thread once its card there is approved, runs as a web goal and brings its result back there.
-    const goalPath = "/emea/v3/conversations/room%3Bmessageid%3Dgoal/activities/goal";
+    const goalPath = "/emea/v3/conversations/room%3Bmessageid%3Dgoal/activities/goal", directPath = "/emea/v3/conversations/direct/activities";
     const goalRows = () => t.query(`SELECT r.id, r.status, r."nextRunAt" IS NOT NULL AS scheduled, c.platform, c."channelId", c."threadRootId"
       FROM reminder r JOIN chat c ON c.id = r."chatId" WHERE r."organizationId" = $1 AND r."capMicros" IS NOT NULL`, [team.id]);
     const beforeGoal = posts.length;
@@ -500,16 +504,25 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const due = new Date((Math.floor(Date.now() / 60_000) - 1) * 60_000).toISOString();
     await t.query('UPDATE reminder SET "nextRunAt" = $1, "localStart" = $1 WHERE id = $2', [due, goalRow.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+    // The check asks first. The owner answers in the private chat, and the room learns only whom the goal waits for.
+    const isQuestion = p => p.path === directPath && JSON.stringify(p.attachments ?? []).includes(goalQuestion);
+    const questionCard = await waitFor(() => posts.find(isQuestion), { message: "the goal's question in the private chat", timeout: 60_000 });
+    t.assert.equal((await posted("The goal **Shelf count** is waiting for Pilot admin.")).path, goalPath);
+    const sendAnswer = questionCard.attachments[0].content.actions.find(action => action.title === "Send answer");
+    t.assert.equal(await send("", { value: { ...sendAnswer.data, answer: goalAnswer }, replyToId: questionCard.id }), 200);
     const goalPost = await waitFor(() => posts.find(p => p.text?.includes(goalResult)), { message: "the result in the thread where the goal started", timeout: 60_000 });
     t.assert.equal(goalPost.path, goalPath);
     t.assert.equal(goalPost.text, "The goal **Shelf count** is done.\n\n" + goalResult + "\n\n[Open goal](https://localhost/goals/" + goalRow.id + "?org=" + team.id + ")");
     t.assert.equal((await goalRows())[0].status, "completed");
+    t.assert.ok(prompts.some(call => call.fullPrompt.includes(goalAnswer)), "the check reads the answer");
+    const answeredCard = await waitFor(() => posts.find(p => p.path === directPath + "/" + questionCard.id), { message: "the answered question" });
+    t.assert.equal(cardLines(answeredCard).at(-1), "Answer: " + goalAnswer);
+    t.assert.equal(posts.filter(p => p.path.includes("/room") && JSON.stringify(p).includes(goalQuestion)).length, 0, "the room never sees the question");
     const goalDecisions = () => t.posthog.events.filter(e => e.event === "waka_approval_resolved" && e.properties.approval_kind === "goal");
     await waitFor(() => goalDecisions().length, { message: "the goal start to be counted" });
     t.assert.deepEqual(goalDecisions().map(e => [e.properties.channel, e.properties.chat_type, e.properties.decision]), [["teams", "group", "accepted"]]);
     t.assert.doesNotMatch(JSON.stringify(goalDecisions()), /Shelf count|shelves/);
     t.assert.deepEqual(fileRequests, [], "shared conversations and wrong audiences never download files");
-    const directPath = "/emea/v3/conversations/direct/activities";
     t.assert.equal(await send("", { attachments: [image] }), 200);
     t.assert.equal((await posted("Image received")).path, directPath);
     t.assert.deepEqual(fileRequests, ["image"]);
@@ -576,6 +589,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.ok(prompts.at(-1).fullPrompt.includes("Only a team admin"), "the model is told why");
     t.assert.equal(await teamName(), "Lantern");
     await t.query("UPDATE organization SET name = $1 WHERE id = $2", [originalName, team.id]);
+
+    // Without credits a request in a channel waits, and after a top-up Waka goes on in the same thread.
+    await continuesAfterTopUp(t, {
+      team, origin: web.url,
+      ask: () => send("<at>Waka</at> count shelf F", { id: "credits", conversation: { ...room, id: "room;messageid=credits" }, entities }),
+      posts: () => posts.filter(p => p.path === "/emea/v3/conversations/room%3Bmessageid%3Dcredits/activities/credits" && p.text).map(p => p.text),
+      notice: "I will start on my own if credits arrive within 24 hours.", line: "Credits arrived, I am continuing “count shelf F”.", answer: shelfCount,
+    });
 
     const expired = { ...document, content: { ...document.content, downloadUrl: sharepoint + expiredPath } };
     t.assert.equal(await send("", { attachments: [expired] }), 200);

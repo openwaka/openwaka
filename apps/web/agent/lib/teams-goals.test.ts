@@ -378,7 +378,7 @@ for (const scope of scopes) test("a goal from a Teams " + scope + " chat asks it
   assert.deepEqual(said(), line);
   await db.update(tables.reminder).set({ capMicros: BigInt(1000) }).where(eq(tables.reminder.id, id));
   for (const [reason, words] of [["cap", "reached its credit cap and is paused. You can raise the cap on its page."],
-    ["credits", "is paused because your team is out of credits. After an admin adds credits, resume it on its page."]] as const) {
+    ["credits", "is paused because your team is out of credits. Once it has credits, resume it on its page."]] as const) {
     await pauseGoalWithNotice(f.orgId, id, reason);
     assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** ${words}\n\n[Open goal](${link(f, id)})` }]);
     await pauseGoalWithNotice(f.orgId, id, reason);
@@ -573,7 +573,7 @@ test("approve, deny, a batch, a budget and always approve reach the check that a
     { prompt: "Send the email?", press: "Deny", shows: "Deny", terms: {} },
     { prompt: batch, press: "Send selected", inputs: { selection: "2" }, shows: "Send items 2", terms: { batchSelection: "2" } },
     { prompt: batch, press: "Deny all", inputs: { selection: "1,2" }, shows: "Deny all", terms: {} },
-    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000), press: /Approve .*3/, shows: /Approve .*3/, terms: { budgetMicros: "3000000" } },
+    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000), press: /^Approve up to 1,200 credits$/, shows: /^Approve up to US\$3$/, terms: { budgetMicros: "3000000" } },
     { prompt: "Send the email?\n" + alwaysOffer.en, press: /[Aa]lways/, shows: /[Aa]lways/, terms: {} },
   ];
   for (const { prompt, press, inputs, shows, terms } of cases) {

@@ -1,6 +1,5 @@
 import type { TeamsOutboundActivity } from "eve/channels/teams";
 
-import { offeredBudget } from "../../lib/aisa-choices";
 import { localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { splitDetails } from "../../lib/approval-details";
 import { batchCopy, batchRows, ROW_BREAK } from "../../lib/batch-selection";
@@ -9,6 +8,7 @@ import type { Locale } from "../../lib/locale";
 import { SCRIPT_PROMPT_LIMITS, splitScript } from "../../lib/script-approval";
 import { browserLink } from "./browser-link";
 import { recipientLabels } from "./connector-approval-copy";
+import { teamsBudgetOffer, teamsPrompt } from "./teams-credits";
 
 type Element = Record<string, unknown>;
 type Style = { weight?: "Bolder"; size?: "Medium" | "Small"; isSubtle?: boolean; fontType?: "Monospace" };
@@ -158,9 +158,10 @@ type Options = readonly { id: string; label: string }[];
 
 /** The reviewed content and its choices. `data` identifies the card in every submission. `web`: the prompt was written for web chat. */
 export function approvalCard(request: { prompt: string; options?: Options }, data: Record<string, string>, locale: Locale, web = false) {
-  const { card } = splitDetails(request.prompt);
+  const { card: original } = splitDetails(request.prompt);
+  const budget = teamsBudgetOffer(original);
+  const card = teamsPrompt(original);
   const batch = batchRows(card);
-  const budget = offeredBudget(card);
   const always = offeredAlwaysApprove(card);
   const page = browserLink(card);
   const prompt = shown(page ? card.replace(page.markdown, page.label) : card, web);
@@ -214,7 +215,7 @@ export function goalCard(goal: { title: string; url: string }, request: { kind?:
 
 /** Keep what was reviewed readable after the decision. A batch omits its rows because some may be unselected. */
 export function settledCard(full: string, outcome: string, locale: Locale, web = false) {
-  const { card: prompt } = splitDetails(full);
+  const prompt = teamsPrompt(splitDetails(full).card);
   const batch = batchRows(prompt);
   const lines = prompt.split("\n");
   const page = browserLink(prompt);

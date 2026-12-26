@@ -22,7 +22,7 @@ export function stableJson(input: unknown) {
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, (value as Record<string, unknown>)[key]])) : value);
 }
 
-export function connectorFingerprint(input: unknown, account: ConnectionAccount) {
-  const full = stableJson([input, account.id, account.subjectId, account.providerConfigId, account.connectedAccountId]);
+export function connectorFingerprint(input: unknown, account: ConnectionAccount | string) {
+  const full = stableJson(typeof account === "string" ? [input, account] : [input, account.id, account.subjectId, account.providerConfigId, account.connectedAccountId]);
   return createHash("sha256").update(full).digest("hex");
 }

@@ -61,7 +61,7 @@ const inputSchema = z.object({
   timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
   defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
-  approvalMode: z.enum(APPROVAL_MODES).optional().describe("update_org: when connected-account actions nobody set individually ask first. standard: before outgoing and destructive ones. autonomous: ordinary messages also run directly. strict: before every change except message drafts. manual: before every change."),
+  approvalMode: z.enum(APPROVAL_MODES).optional().describe("update_org: when connected-account actions nobody set individually ask first. standard: before outgoing and destructive ones. autonomous: requested internal sends and recoverable deletions can run directly in chat and goal checks. External or unknown recipients, 10 or more recipients, payments, refunds, purchases, publishing, sharing, permanent loss and uncertainty still ask. strict: before every change except message drafts. manual: before every change."),
   cloudBrowserEnabled: z.boolean().optional().describe("update_org: whether Waka may use websites in a cloud browser, which takes more credits. Only when get_settings shows it."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),

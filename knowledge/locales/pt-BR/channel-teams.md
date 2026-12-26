@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 8d2b55e89b68
+source: 2e5b0c41dd75
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 ## Como usar
 
 - Em **Apps de mensagens**, escolha **Abrir conversa**. Adicione a Waka à sua conversa privada para receber uma única mensagem de boas-vindas com três ideias para experimentar. Você também pode recebê-la quando um administrador instala a Waka para você. Pessoas sem acesso não recebem a mensagem.
-- Se sua organização ainda não estiver conectada, a Waka pode responder com um link de configuração para um administrador, no máximo uma vez por hora em cada conversa.
+- Se sua organização ainda não estiver conectada, a Waka avisa após a instalação e a cada mensagem, com um link de configuração para um administrador.
 - Chats privados e conversas internas verificadas podem usar arquivos da equipe, [Docs](online-docs.md), [habilidades](skills.md), [servidores MCP personalizados](custom-mcp-servers.md) e consultar o [saldo de créditos](credits-and-billing.md). Seus arquivos privados só abrem no chat privado. Links de Docs da equipe exigem login na Waka pela web. Sem esse acesso, peça um PDF no chat privado.
 - Em um grupo ou canal interno verificado, pergunte “Quem aqui se chama Alex?” para [encontrar participantes](team-members-and-roles.md). Pergunte “O que a Waka pode fazer aqui?” para conferir as opções. Ela pode responder diretamente na conversa e enviar publicações agendadas. Você pode pedir que a Waka use uma conta já conectada pela equipe. Todos na conversa podem ver a resposta.
 - Depois de perguntar em uma conversa externa, confira o rascunho no seu chat privado do Teams. Selecione **Ver conversa** para conferir o destino. Se ele não chegar, envie uma mensagem privada à Waka. Você tem 24 horas para aprovar o envio do texto à discussão original. Na conversa externa aparece apenas que a Waka respondeu a você em particular. Se a lista de participantes mudar ou não puder ser verificada, a Waka não publica o texto.

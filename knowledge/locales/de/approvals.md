@@ -2,12 +2,12 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen tun nur, was Sie vorab freigegeben haben.
-source: 6c03a4e3812f
+source: d3e7ac7593b0
 ---
 
 ## Überblick
 
-Bei Ablehnung entfällt die Aktion. Waka fragt vor:
+Bei Ablehnung entfällt die Aktion. Im Modus [Autonom](approval-modes.md) können gewünschte Slack-DMs und Kanaländerungen ohne Karte laufen. Waka fragt vor:
 
 - jeder Slack-DM, um die Sie bitten, auch an Gruppen und an Sie selbst. Vorschau und alle Empfänger prüfen.
 - Ihrer [Antwort](channel-slack.md) auf eine DM-Frage aus dem Team, ob im Thread oder privat.
@@ -15,7 +15,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen. Externe Fragen in Slack nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
 - Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungen, Erstattungen, Käufen, Steuerbelegen (NF-e, NFS-e), Löschen, Überschreiben in [SharePoint](sharepoint.md) und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps ([Modus Standard](approval-modes.md)).
 - Änderungen an Tool-Rechten im Chat, Kontonamen, Zugriff und [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams sowie dem Trennen von Konten.
-- [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
+- [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. Standardmäßig bei [MCP-Tools](custom-mcp-servers.md) ohne Schreibschutz oder mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
 - Neuen Automatisierungen, die auf ein Ereignis reagieren, außerhalb dieses Chats posten, ein AIsa-Budget oder vorab freigegebene Schritte haben, und [einigen weiteren](scheduled-tasks.md).
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.

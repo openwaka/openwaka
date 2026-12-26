@@ -1,4 +1,4 @@
-import { db, deleteOrganizationDatabaseRecords, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, grantManualCredits, readCreditBalance, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -446,4 +446,60 @@ test("a held scheduled result is sent once when two messages arrive together, an
   const texts = posted.filter((body) => body.to === member.waUserId && body.type === "text").map((body) => body.text?.body);
   assert.deepEqual(texts, [`${title}\n\n${result}`]);
   assert.deepEqual(turnsOf(member), ids(...together));
+});
+
+test("save_attachment tool wires session billing into voice transcription", async (t) => {
+  const member = await linkedMember();
+  await grantManualCredits(organizationId, BigInt(5_000));
+  const before = await readCreditBalance(organizationId);
+  const dir = await mkdtemp(join(tmpdir(), "save-attachment-billing-"));
+  const savedEnv = {
+    WAKA_BILLING: process.env.WAKA_BILLING,
+    WAKA_CREDIT_MARKUP: process.env.WAKA_CREDIT_MARKUP,
+    AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
+    WAKA_LOCAL_BLOB_DIR: process.env.WAKA_LOCAL_BLOB_DIR,
+  };
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, {
+    WAKA_BILLING: "1",
+    WAKA_CREDIT_MARKUP: "1",
+    AI_GATEWAY_API_KEY: "test-only",
+    WAKA_LOCAL_BLOB_DIR: dir,
+  });
+
+  const nativeFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "ai-gateway.vercel.sh" || !url.pathname.endsWith("/transcription-model")) {
+      return nativeFetch(input, init);
+    }
+    return Response.json({
+      text: "Tool wired",
+      segments: [],
+      language: "en",
+      durationInSeconds: 2,
+      warnings: [],
+      providerMetadata: { gateway: { cost: "0.001" } },
+    });
+  });
+
+  const current = whatsappAuth({ orgId: organizationId, ...member }, { waUserId: member.waUserId, threadId: member.threadId });
+  const { default: save } = await import("../tools/save_attachment");
+  const out = await save.execute(
+    { path: "/workspace/.eve/attachments/hash/note.ogg", mediaType: "audio/ogg" },
+    {
+      channel: { metadata: { threadId: member.threadId } },
+      session: { id: randomUUID(), turn: { id: randomUUID() }, auth: { current } },
+      callId: "tool-call-" + randomUUID(),
+      getSandbox: async () => ({ readFile: async () => new Response(Buffer.from("OggS data")).body }),
+    } as never,
+  );
+  assert.equal("transcript" in out && out.transcript, "Tool wired");
+  assert.equal(await readCreditBalance(organizationId), before - BigInt(1_000));
 });

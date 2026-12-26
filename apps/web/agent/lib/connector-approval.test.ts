@@ -65,6 +65,30 @@ test("moving money and posting in public ask; records and uploads that publish n
   for (const id of ["browser.capture_screenshot", "store.update_refund_policy", "store.create_refund_reason", "feed.create_text_post_draft", "store.purchase_order_create"]) assert.equal(asks(id), false, id);
 });
 
+test("actions whose names hide a purchase or a public post ask by ID; similar records do not", () => {
+  // Descriptions come from the connector catalog.
+  const asks = (actionId: string, description: string, operationType = "write") =>
+    connectorNeedsApproval({ operationType, actionId, service: actionId.split(".")[0], name: actionId.split(".")[1], description }, actionId);
+  for (const [id, description] of [
+    ["bilibili.upload_video", "Upload a video file to Bilibili and submit it as a new archive."],
+    ["planly.create_schedules", "Create scheduled or immediate social posts in Planly."],
+    ["publora.update_post", "Change a Publora draft or scheduled post: its text, accounts, media, settings, comments or time, move it between draft and scheduled, or publish it now."],
+    ["sf_express.create_order", "Create a real SF Express shipment order (下订单) and allocate waybill numbers; charges may apply."],
+    ["didi.taxi_create_order", "Create a real ride order using an unexpired taxi_estimate traceId."],
+    ["tremendous.create_order", "Create a Tremendous reward order with an optional external ID for idempotent retries."],
+    ["apollo.activate_sequence", "Activate an Apollo sequence and resume scheduled outreach."],
+    ["tinyfish.top_up_wallet", "Request a wallet top-up or submit caller-supplied MPP payment authorization."],
+  ]) assert.equal(asks(id, description), true, id);
+  for (const [id, description] of [
+    ["bling.create_sales_order", "Create a sales order with its customer, items, and payment terms."],
+    ["woocommerce.create_order", "Create a WooCommerce order with customer, address, line item, and coupon fields."],
+    ["happy_scribe.create_translation_order", "Submit a translation order for an existing Happy Scribe transcription."],
+    ["sf_express.freight_forward_start_pay", "Get the payment QR code for an unpaid SF Freight forwarding waybill."],
+    ["canny.update_post", "Update mutable fields on an existing Canny post."],
+  ]) assert.equal(asks(id, description), false, id);
+  assert.equal(asks("sf_express.create_order", "Read an order.", "read"), false);
+});
+
 test("SharePoint reads and additions run directly; sharing and overwriting ask", () => {
   // Action names, operation types and the start of each write's description come from OpenConnector's sharepoint provider.
   const asks = (name: string, operationType: string, description?: string) =>

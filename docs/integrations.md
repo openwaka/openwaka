@@ -232,7 +232,7 @@ One team setting, `approvalMode`, supplies the default for every catalog action 
 | Save a message draft | Auto | Auto | Auto | Ask |
 | Other write that does not go out | Auto | Auto | Ask | Ask |
 | Ordinary message, reply, work comment or calendar invitation | Ask | Auto with a person, otherwise Ask | Ask | Ask |
-| Any other outgoing write, a refund, a payment capture or a purchase | Ask | Ask | Ask | Ask |
+| Any other outgoing write, a refund, a payment capture a purchase, or an action [listed by ID](../apps/web/agent/lib/connector-approval.ts) because its name hides one of these | Ask | Ask | Ask | Ask |
 | Destructive | Ask | Ask | Ask | Ask |
 
 - **Ordinary** is an allowlist. The ID or title must match a known message, comment or event pattern, and the catalog text must not mention payments, invoices, fiscal documents, contracts, publishing, campaigns or mass sending. Social networks and publishing services never qualify, and comments qualify in known work tools only. Inputs with 10 or more recipients or list entries, or a mention of a whole channel, still ask. Unrecognized actions keep asking.

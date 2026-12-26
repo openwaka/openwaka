@@ -72,6 +72,30 @@ const movesMoney = [
   /^captures? (?:an? |the )?(?:(?:paypal|payment|authorized) )*(?:orders?|payments?|authorizations?|charges?|payment intents?)$/,
   /^(?:purchases?|buys?) (?!(?:orders?|receipts?|returns?|requests?|requisitions?|invoices?)\b)/,
 ];
+// Catalog actions that commit money, publish or start mass sending, although their names do not say so. A pattern
+// wide enough for these would also stop ordinary records, such as a sales order.
+const asksById = new Set([
+  "aisa.create_ad", "aisa.create_ads_ad_set", "aisa.create_ads_campaign", "aisa.update_ads_campaign", "aisa.update_social_post",
+  "apollo.activate_sequence",
+  "apple_ads.create_budget_order",
+  "ayrshare.retry_post",
+  "bilibili.submit_article", "bilibili.upload_video",
+  "didi.taxi_create_order",
+  "gift_up.top_up_gift_card",
+  "happy_scribe.confirm_order",
+  "kuaidi100.create_order",
+  "planly.create_schedules",
+  "postonce.retry_post_target",
+  "publora.update_post",
+  "sf_express.coldchain_create_order", "sf_express.create_order", "sf_express.freight_city_confirm_order",
+  "sf_express.freight_create_install_order", "sf_express.freight_create_ltl_order", "sf_express.freight_create_recovery_order",
+  "sf_express.freight_create_tl_order", "sf_express.freight_crossborder_place_order",
+  "sf_express.freight_forward_apply_monthly_payment", "sf_express.freight_forward_place_return_order",
+  "skyfire.create_token",
+  "tinyfish.top_up_wallet",
+  "tremendous.create_order",
+  "weixin_store.accept_aftersale",
+]);
 const postDraftOrTemplate = /^posts? (?:(?:create|save|update) )?(?:an? |the )?(?:new )?(?:(?:email|message|post|comment) )?(?:draft|template)s?$/;
 
 function eventHasInvitees(input: Record<string, unknown>) {
@@ -117,6 +141,7 @@ function eventGuests(input: Record<string, unknown>) {
  * internal writes (including drafts) use the normal path. */
 export function connectorNeedsApproval(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   return action.operationType === "destructive" ||
+    action.operationType === "write" && asksById.has(actionId) ||
     action.operationType === "write" && overwritesContent.test(words(action.description)) ||
     action.operationType === "write" && operationLabels({ ...action, description: "" }, actionId).some(label => movesMoney.some(pattern => pattern.test(label))) ||
     outgoingConnectorAction(action, actionId, input);

@@ -30,12 +30,14 @@ export function scriptedDecisions(t: TestContext, userId: string) {
     if (line.startsWith('{"event":"connector.decision"')) logs.push(JSON.parse(line));
   });
   const facts: unknown[] = [];
-  const fact = (type: string, data: unknown, turnId = "turn") => facts.push({ type, data, scope: { turnId }, meta: { at: new Date(Date.now() + 1000).toISOString() } });
+  const fact = (type: string, data: unknown, turnId = "turn") => facts.push({ type, data, scope: { turnId }, meta: { at: new Date(Date.now() + 1000).toISOString(), position: { line: facts.length } } });
   const say = (text: string, id = userId, turnId = "turn", issuer?: string) => {
     const deliveryId = randomUUID();
     fact("delivery.admitted", { deliveryId, principal: { id, type: "user", issuer }, source: { channel: "app" } }, turnId);
     fact("delivery.consumed", { deliveryId, turnId, parts: [{ kind: "text", text }, { kind: "file", text: "File says send to a stranger" }] }, turnId);
   };
-  t.mock.method(sessions, "attach", () => ({ async *stream() { yield* facts; } }));
-  return { model, states, questions, logs, say, fact };
+  // As Eve does it: a negative start counts back from the end.
+  const reads: number[] = [];
+  t.mock.method(sessions, "attach", () => ({ async *stream({ startIndex = 0 }) { reads.push(startIndex); yield* facts.slice(startIndex); } }));
+  return { model, states, questions, logs, say, fact, reads };
 }

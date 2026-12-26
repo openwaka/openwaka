@@ -1226,6 +1226,36 @@ test("only the last six attributed chat turns count, including the owner's own a
   });
 });
 
+test("a long conversation is read from its end, as far back as its last turns need", async t => {
+  const { f, ctx, action } = await setup(t);
+  await chooseMode(f, "autonomous");
+  const { say, fact, states, reads } = scriptedDecisions(t, f.userId);
+  const request = (turnId: string) => approvalCard(action, message,
+    { ...ctx, session: { ...ctx.session, turn: { id: turnId, sequence: 0 } } }).request();
+  let turns = 0;
+  const talk = (count: number, events: number) => {
+    for (let i = 0; i < count; i++) {
+      const id = String(turns++);
+      fact("turn.started", { turnId: id, follows: "before", cause: {} }, id);
+      say("Turn " + id, f.userId, id);
+      for (let n = 0; n < events; n++) fact("content.delta", { partId: "p", delta: "word" }, id);
+    }
+  };
+  const asked = () => states.pop()!.split("\n").filter(line => line.startsWith("Person: "));
+  const last = () => Array.from({ length: 6 }, (_, i) => "Person: Turn " + (turns - 6 + i));
+  await contextStorage.run(new ContextContainer(), async () => {
+    talk(100, 40);
+    assert.equal(await request("short turns"), "approved");
+    assert.deepEqual(reads, [-500]);
+    assert.deepEqual(asked(), last());
+    talk(8, 200);
+    reads.length = 0;
+    assert.equal(await request("long turns"), "approved");
+    assert.deepEqual(reads, [-500, -2000]);
+    assert.deepEqual(asked(), last());
+  });
+});
+
 for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomous judges the approved scope once in " + origin, async t => {
   const { f, ctx, action, set, calls, connectionId } = await setup(t);
   const remove = "shop.delete_order";
@@ -1276,7 +1306,7 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
       'Input: {"to":"buyer@example.test","text":"Order received"}'].join("\n")]);
     assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
     assert.deepEqual(logs, [{ event: "connector.decision", service: "shop", action: send, asked: 0.65, permanent: 0.5, outward: 0.5, reach: "inside", decidedBy: "model",
-      outcome: "approved", reason: null, ms: logs[0]?.ms, source: check ? "goal" : "chat" }]);
+      outcome: "approved", reason: null, ms: logs[0]?.ms, readMs: logs[0]?.readMs, failed: null, source: check ? "goal" : "chat" }]);
     // Restore only the checkpoint, with a new tool instance and no in-memory decision.
     const resumed = new ContextContainer();
     for (const [key, value] of context.entries()) resumed.set(key, JSON.parse(JSON.stringify(value)));

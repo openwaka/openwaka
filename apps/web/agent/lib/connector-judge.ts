@@ -2,6 +2,7 @@ import { approvedGoal, billingEnabled, parseWebThreadId, type ConnectionAccount 
 import { experimental_decide as decide } from "ai";
 import { defineState } from "eve/context";
 import { sessions } from "eve/server";
+import type { SessionStreamEvent } from "eve/client";
 import type { ToolContext } from "eve/tools";
 
 import { readApprovalMode } from "../../lib/api/team-settings";
@@ -19,6 +20,8 @@ import { commentRun, memberScope, record } from "./tool-support";
 import { costMicros, recordTurnCharge } from "./turn-credits";
 
 const MODEL = "typesafe-ai/jev";
+/** How many of the last turns the model sees in an ordinary chat. */
+const TURNS = 6;
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
 type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
@@ -28,13 +31,25 @@ type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | n
 // Keep only this turn's digests and verdicts in Eve's checkpoint, including a failed lookup.
 const decisions = defineState("waka.connector.decisions", () => ({ turn: "", calls: {} as Record<string, Verdict> }));
 
+/** Reads a conversation from its end, further back only while the turns or the goal's start are missing. Reading a long one in full takes
+ * longer than a decision may. One turn more than needed, because a message can arrive during the turn before the one that takes it up. */
+async function recentEvents(ctx: DecisionContext, since?: Date) {
+  for (let lines = 500; ; lines *= 4) {
+    const events: SessionStreamEvent[] = [];
+    for await (const event of sessions.attach(ctx.session.id).stream({ startIndex: -lines, follow: false, signal: ctx.abortSignal })) events.push(event);
+    ctx.abortSignal.throwIfAborted();
+    const first = events[0];
+    if (!first || first.meta.position.line === 0) return events;
+    if (since ? Date.parse(first.meta.at) <= since.getTime() : events.filter(event => event.type === "turn.started").length > TURNS + 1) return events;
+  }
+}
+
 /** The live view discards prior turns. Read only attributed deliveries, answers and final text replies
  * from Eve's recorded conversation. A schedule's own delivery is the wake instruction, never the owner. */
 async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
   const people = new Set<string>(), checks = new Set<string>(), responses = new Set<string>();
   const turns = new Map<string, DecisionMessage[]>(), replies = new Map<string, string>();
-  const stream = sessions.attach(ctx.session.id).stream({ follow: false, signal: ctx.abortSignal });
-  for await (const event of stream) {
+  for (const event of await recentEvents(ctx, since)) {
     if (since && !(Date.parse(event.meta.at) > since.getTime())) continue;
     if (event.type === "delivery.admitted") {
       const { principal, source, deliveryId, reply } = event.data;
@@ -76,7 +91,7 @@ async function transcript(ctx: DecisionContext, userId: string, since?: Date) {
       replies.clear();
     }
   }
-  return [...turns.values()].slice(since ? 0 : -6).flat();
+  return [...turns.values()].slice(since ? 0 : -TURNS).flat();
 }
 
 async function stateFor(ctx: DecisionContext, call: DecisionCall) {
@@ -98,7 +113,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
   const own = "reaches" in target ? target : undefined;
   const ordinary = "account" in target && defaultConnectorToolPolicy(catalog, rawId, call.input) === "auto";
   let verdict: Verdict = ordinary ? "fallback_auto" : "fallback_ask";
-  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null;
+  let reach = "none", asked: number | null = null, permanent: number | null = null, outward: number | null = null, readMs: number | null = null, failed: string | null = null;
   try {
     if (!ordinary && !own && needsHumanReview(catalog, rawId, call.input)) {
       reach = "unknown";
@@ -124,7 +139,8 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
       }
     }
     if (!ctx.session.turn) return verdict;
-    const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text });
+    const reading = performance.now();
+    const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text }).finally(() => { readMs = Math.round(performance.now() - reading); });
     if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
     if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
     // Eve's own decide leaves out the cost, which the team pays.
@@ -146,13 +162,14 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     if (outward > OUTWARD_MAX) return verdict = { reason: "outward" };
     if (permanent > max) return verdict = { reason: "permanent" };
     return verdict = asked >= ASKED_MIN ? "approved" : { reason: "unrequested" };
-  } catch {
+  } catch (error) {
+    failed = error instanceof Error ? error.name : "unknown";
     return verdict;
   } finally {
     console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints ? "custom" : call.action,
       asked, permanent, outward, reach, decidedBy: outward === null ? "code" : "model",
       outcome: typeof verdict === "object" ? "ask" : verdict, reason: typeof verdict === "object" ? verdict.reason : null,
-      ms: Math.round(performance.now() - start), source: goal ? "goal" : "chat" }));
+      ms: Math.round(performance.now() - start), readMs, failed, source: goal ? "goal" : "chat" }));
   }
 }
 

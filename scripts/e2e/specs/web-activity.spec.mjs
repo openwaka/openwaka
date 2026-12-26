@@ -288,13 +288,18 @@ test("activity: what waits links to where it is handled and stays in the history
       await page.mouse.wheel(0, 5000);
       return await page.getByText("No older activity").isVisible();
     }, { timeout: 60_000, message: "the end of the history" });
-    const filter = (name) => page.getByRole("group", { name: "Filter by type" }).getByRole("button", { name });
-    await filter(/^Automations/).click();
+    // The list of the filter before shows its own end until the page has changed.
+    const choose = async (name) => {
+      const filters = page.getByRole("group", { name: "Filter by type" });
+      await filters.getByRole("button", { name }).click();
+      await filters.getByRole("button", { name, pressed: true }).waitFor();
+    };
+    await choose(/^Automations/);
     await toEnd();
     await handled(page, "Backup check").last().hover();
     await handled(page, "Backup check").last().getByRole("button", { name: /^Remove/ }).click();
     await waitFor(async () => (await handled(page, "Backup check").count()) === 64, { message: "the removed run to leave" });
-    await filter(/^All/).click();
+    await choose(/^All/);
     await toEnd();
     t.assert.equal(await handled(page, "Backup check").count(), 64);
     let release;

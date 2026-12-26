@@ -73,9 +73,10 @@ type Payload = { message?: unknown; answers?: readonly unknown[]; auth?: Session
 /**
  * Channel state for a message that arrived at `received`. Eve holds a message until the step that posts a long approval is
  * over, so without the time, a reply to the first part would answer the card. `sentAt` is the platform's own time, for a
- * message it delivers late. Some platforms cut that to the second.
+ * message it delivers late. Some platforms cut that to the second, so a time without milliseconds may be up to 999 later.
  */
-export const messageTime = (received: number, sentAt?: number) => ({ wakaSentAt: Math.min(received, (sentAt || Infinity) + 999) });
+export const messageTime = (received: number, sentAt?: number) =>
+  ({ wakaSentAt: Math.min(received, sentAt ? sentAt + (sentAt % 1000 ? 0 : 999) : Infinity) });
 
 /** Whether a message was sent before the card of a long approval was in the chat. */
 const early = (card: PendingApprovalRecord | undefined, payload: Payload) =>

@@ -497,6 +497,12 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     // The app delivered this one late.
     assert.equal(await take(await say(ana, "approve", { at: Date.now() - 5_000 }), "approve"), undefined);
     assert.equal(last(), hint);
+    // Teams and iMessage say when to the millisecond, so an answer from just before the card does not count either.
+    if (name === "teams" || name === "imessage") {
+      const at = Reflect.get(state, "wakaPendingApprovals")[interactionId].shownAt - 300;
+      assert.equal(await take(await say(ana, "approve", { at: at % 1000 ? at : at - 1 }), "approve"), undefined);
+      assert.equal(last(), hint);
+    }
     const count = posts.length;
     for (const [sent, counts] of [[early[words]!, false], [await say(ana, words), true]] as const) {
       const held = structuredClone(state);

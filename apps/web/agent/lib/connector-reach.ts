@@ -5,8 +5,6 @@ import freeEmailDomains from "free-email-domains";
 
 import { deliveryKind, words } from "./connector-approval";
 import { addresses, recipient } from "./connector-approval-copy";
-import { slackAudience } from "./slack-channel-meta";
-import { slackProfile } from "./slack-member";
 import { record } from "./tool-support";
 
 // The last four are missing from the list.
@@ -70,28 +68,27 @@ function strayAddresses(input: Record<string, unknown>, known: string[]) {
 
 export type SlackLookup = { account: ConnectionAccount; project: Pick<OomolProjectClient, "execute">; signal: AbortSignal };
 
-async function slackReach(id: string, orgId: string, { account, project, signal }: SlackLookup) {
-  const { provider, connectedAccountId, providerConfigId, subjectId } = account;
+// The connector returns its own camelCase fields, not Slack's raw ones.
+async function slackReach(id: string, orgId: string, lookup: SlackLookup): Promise<"inside" | "outside" | "unknown"> {
+  const { account: { id: accountId, provider, connectedAccountId, providerConfigId, subjectId }, project, signal } = lookup;
   if (!connectedAccountId || !providerConfigId || !/^[CDGUW][A-Z0-9]+$/.test(id)) return "unknown";
   const user = /^[UW]/.test(id);
   const actionId = provider + (user ? ".get_user" : ".get_conversation");
-  const policy = await readConnectionToolPolicy(account.id, actionId);
+  const policy = await readConnectionToolPolicy(accountId, actionId);
   if (policy && policy !== "auto") return "unknown";
   const result = record(await project.execute({ actionId, connectedAccountId, providerConfigId, userId: subjectId,
     input: user ? { userId: id } : { channelId: id } }, { signal }));
-  if (!result || result.ok === false) return "unknown";
-  const info = record(result[user ? "user" : "channel"]) ?? record(result.conversation) ?? result;
-  if (info.id !== id) return "unknown";
-  if (!user) {
-    const audience = slackAudience(info, id);
-    if (audience === "external") return "outside";
-    return audience === "public" || audience === "private" ? "inside" : "unknown";
-  }
-  if (info.is_restricted || info.is_ultra_restricted || info.is_stranger || info.is_external) return "outside";
+  const info = record(user ? result?.user : result?.conversation);
+  if (!info || info[user ? "userId" : "channelId"] !== id) return "unknown";
+  if (!user && info.type === "im") return typeof info.userId === "string" && /^[UW]/.test(info.userId) ? slackReach(info.userId, orgId, lookup) : "unknown";
+  if (user ? info.isRestricted || info.isUltraRestricted : info.isShared || info.isExtShared) return "outside";
   const workspace = await db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { slackTeamId: true } });
-  if (!workspace || !info.team_id) return "unknown";
-  if (info.team_id !== workspace.slackTeamId) return "outside";
-  return slackProfile(info, id, workspace.slackTeamId)?.internalMember ? "inside" : "unknown";
+  const home = user ? info.teamId : info.contextTeamId;
+  if (!workspace || !home) return "unknown";
+  if (home !== workspace.slackTeamId) return "outside";
+  const known = user ? info.isRestricted === false && !info.isDeleted && !info.isBot && !info.isAppUser
+    : info.isShared === false && info.isExtShared === false && (info.type === "public_channel" || info.type === "private_channel");
+  return known ? "inside" : "unknown";
 }
 
 export async function connectorReach(action: Record<string, unknown>, id: string, input: Record<string, unknown>,

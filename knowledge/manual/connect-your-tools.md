@@ -50,7 +50,7 @@ In [Teams](channel-teams.md), you can connect and use team accounts in verified 
 ## Limits and boundaries
 
 - If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. If the page says you are signed in to another account, switch there. Automations never send sign-in links, but link to the service’s page.
-- Only actions offered by the service are available. Outgoing and destructive actions ask by default. Check each [account’s tool permissions](connected-accounts.md).
+- Only actions the service offers are available. Waka [asks before risky steps](approval-modes.md). Check each [account’s tool permissions](connected-accounts.md).
 - If a change times out, Waka cannot tell whether it happened. It checks the result before trying again.
 - For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.
 

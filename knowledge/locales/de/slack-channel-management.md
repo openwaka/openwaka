@@ -7,7 +7,7 @@ source: 80b3a5cf2dad
 
 ## Überblick
 
-Waka bittet vor jeder Kanaländerung um Ihre Freigabe. Im Modus [Autonom](approval-modes.md) führt Waka gewünschte Änderungen direkt aus, außer wenn sie mindestens 10 Personen hinzufügen oder entfernen, über Ihren Auftrag hinausgehen oder sich möglicherweise nicht rückgängig machen lassen. Die Verfügbarkeit von Kollegen können Sie ohne Freigabe prüfen.
+Gewünschte Kanaländerungen führt Waka direkt aus. Es [fragt zuerst](approval-modes.md), wenn sie mindestens 10 Personen hinzufügen oder entfernen, über Ihren Auftrag hinausgehen oder sich möglicherweise nicht rückgängig machen lassen. Die Verfügbarkeit von Kollegen können Sie ohne Freigabe prüfen.
 
 Beim Erstellen fügt Waka Sie und alle genannten Personen hinzu. Der Kanal ist öffentlich, sofern Sie keinen privaten verlangen.
 

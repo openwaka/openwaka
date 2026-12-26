@@ -1125,7 +1125,7 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   };
 }
 
-/** What Autonomous reads about a change of who in the team can open a Doc. */
+/** What the check reads about a change of who in the team can open a Doc. */
 const TEAM_READERS: Partial<Record<z.infer<typeof manageInputSchema>["action"], string>> = {
   make_private: "Makes a Doc private: from now on only its creator and the team's admins can open it. It can be shared again.",
   share_only_with: "Limits who can open a Doc to these people, next to its creator and the team's admins, who always can. It can be shared again.",
@@ -1179,12 +1179,12 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       const input = parseToolInput(manageInputSchema, toolInput);
       const planned = await plan(input, session).catch(error => { throw failure(error) ?? error; });
       const { actor, pin } = planned, locale = input.language ?? await memberLocale(actor.userId), channel = session.auth.current!.authenticator;
-      const autonomous = (description: string, change: Record<string, unknown>) => ({
+      const check = (description: string, change: Record<string, unknown>) => ({
         action: "manage_doc." + input.action, description, locale, reaches: "only colleagues in the team", input: change,
       });
       if ("apply" in planned) return {
         actor, pin, prompt: settingsPrompt("shareDoc", await planned.lines(locale), locale, channel),
-        ...(!planned.asks && TEAM_READERS[input.action] && { autonomous: autonomous(TEAM_READERS[input.action]!, planned.change) }),
+        ...(!planned.asks && TEAM_READERS[input.action] && { check: check(TEAM_READERS[input.action]!, planned.change) }),
       };
       const { doc, currentVersion, live } = planned, labels = SETTINGS_LABELS[locale];
       const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
@@ -1201,7 +1201,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
         actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
           [...lines, ...(doc.visibility === "public" ? [labels.publicDoc] : [])], locale, channel),
         // Readers outside see a public Doc change, and the console confirms a restore.
-        ...(input.action === "rename" && doc.visibility !== "public" && { autonomous: autonomous("Renames a Doc.", { from: doc.title, to: input.title }) }),
+        ...(input.action === "rename" && doc.visibility !== "public" && { check: check("Renames a Doc.", { from: doc.title, to: input.title }) }),
       };
     }),
     async execute(raw, ctx) {

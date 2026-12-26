@@ -43,7 +43,7 @@ No [Teams](channel-teams.md), você pode conectar e usar contas da equipe em can
 ## Limites
 
 - Se a Waka não reconhecer o serviço, confira o nome em Integrações. Peça outro link se o seu expirou ou já foi usado. Se a página disser que você entrou em outra conta, troque ali mesmo. Automações nunca enviam links de login. O resultado delas traz o link da página do serviço.
-- A Waka só usa ações oferecidas pelo serviço. Envios e ações destrutivas pedem aprovação por padrão. Veja as [permissões por conta](connected-accounts.md).
+- A Waka só usa ações oferecidas pelo serviço. A Waka [pergunta antes de etapas arriscadas](approval-modes.md). Veja as [permissões por conta](connected-accounts.md).
 - Se uma alteração passar do tempo limite, a Waka não tem como saber se ela foi feita. Ela confere o resultado antes de tentar de novo.
 - No catálogo, chaves de API e credenciais vão para o provedor de integração que cuida do login e das ações. A Waka não as guarda.
 

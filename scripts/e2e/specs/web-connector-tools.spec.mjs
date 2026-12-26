@@ -14,6 +14,8 @@ test("web: account tool permissions persist for admins and remain read-only for 
      VALUES ($1, $2, 'linear', 'Product team', 'active', $3, 'ca_issues', 'proj-e2e', 'pc_linear', $2, now())`,
     [id, team.id, admin.userId],
   );
+  t.connector.addActions([{ actionId: "linear.invite_member", service: "linear", operationType: "write", description: "Invite a person to the workspace.",
+    inputSchema: { type: "object", properties: {} } }]);
   const url = "/connector/linear/" + id;
   const page = await t.page(admin, { viewport: { width: 1280, height: 860 } });
   await page.goto(url);
@@ -28,9 +30,14 @@ test("web: account tool permissions persist for admins and remain read-only for 
     t.assert.equal((await saved).status(), 200);
     await page.locator('section[aria-busy="false"]').first().waitFor();
   };
-  await selected("List issues", "Auto");
-  await selected("Delete issue", "Ask");
-  await t.screenshot(page, "defaults", { caption: "Each tool starts with its own default for this account." });
+  const defaults = async () => {
+    await selected("List issues", "Auto");
+    await selected("Delete issue", "Auto");
+    await selected("Invite member", "Ask");
+  };
+  await page.getByText("Auto: does what you asked for and asks first when unsure. Tools nobody set still ask before reaching people outside your company", { exact: false }).waitFor();
+  await defaults();
+  await t.screenshot(page, "defaults", { caption: "Each tool shows what it really does by default: a chat can delete an issue once the person asked for it, and an invitation always shows a card." });
   for (const term of ["delete_issue", "Delete issue", "Delete a Linear issue"]) {
     await search.fill(term);
     await row("List issues").waitFor({ state: "hidden" });
@@ -54,21 +61,21 @@ test("web: account tool permissions persist for admins and remain read-only for 
   }
   await click(page.getByRole("button", { name: "Reset to defaults" }));
   await page.reload();
-  await selected("List issues", "Auto");
-  await selected("Delete issue", "Ask");
+  await defaults();
   t.assert.equal(await page.getByText("Customized").count(), 0);
   await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", admin.userId]);
   const mobile = await t.page(admin, { locale: "zh", viewport: { width: 375, height: 812 } });
   await mobile.goto(url + "?tab=tools");
   await mobile.getByRole("button", { name: "全部自动" }).waitFor();
-  await row("Delete issue", mobile).getByRole("button", { name: "询问", pressed: true }).waitFor();
+  await row("Delete issue", mobile).getByRole("button", { name: "自动", pressed: true }).waitFor();
+  await row("Invite member", mobile).getByRole("button", { name: "询问", pressed: true }).waitFor();
   t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth &&
     [...document.querySelectorAll('[role="group"]')].every(el => el.getBoundingClientRect().right <= window.innerWidth)));
   await t.screenshot(mobile, "mobile-zh", { caption: "Chinese tool controls fit a 375-pixel screen." });
   for (const screen of [page, self, mobile]) t.assert.deepEqual(screen.errors, []);
 }, { timeout: 150_000 });
 
-test("web: approving a tool permanently runs the pending action once and lets the next one run", async t => {
+test("web: approving a tool permanently runs the pending action once, and the next one runs because the person asked for it", async t => {
   const admin = await t.user("Taylor Bell");
   const team = await t.team(admin, "Store operations");
   const { connectionId } = await t.api(admin, `/api/orgs/${team.id}/connectors/e2e_shop/api-key`, {
@@ -76,7 +83,7 @@ test("web: approving a tool permanently runs the pending action once and lets th
   });
   const model = "anthropic/claude-sonnet-5.5";
   const actionId = "e2e_shop.delete_store";
-  let decisions = 0;
+  const decisions = [];
   const gateway = createServer(async (req, res) => {
     if (req.url === "/v1/models/catalog") {
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
@@ -85,10 +92,12 @@ test("web: approving a tool permanently runs the pending action once and lets th
       }));
     }
     if (req.url.endsWith("/decision-model")) {
-      decisions++;
-      const answers = { asked: 1, permanent: 1, outward: 0 };
+      const body = [];
+      for await (const chunk of req) body.push(chunk);
+      const asked = Object.keys(JSON.parse(Buffer.concat(body).toString()).questions), probability = { asked: 1, permanent: 1, outward: 0 };
+      decisions.push(asked);
       return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
-        answers: Object.fromEntries(Object.entries(answers).map(([key, probability]) => [key, { type: "boolean", probability }])),
+        answers: Object.fromEntries(asked.map(key => [key, { type: "boolean", probability: probability[key] }])),
       }));
     }
     if (!req.url.endsWith("/language-model")) return res.writeHead(404).end();
@@ -132,7 +141,6 @@ test("web: approving a tool permanently runs the pending action once and lets th
       await input.press("Enter");
     };
     const executions = () => t.connector.executions.filter(e => e.actionId === actionId && e.userId === team.id);
-    await t.query(`UPDATE organization SET metadata='{"approvalMode":"autonomous"}' WHERE id=$1`, [team.id]);
     const input = page.getByRole("textbox", { name: "Message Waka" });
     await input.fill("Delete the store.");
     await input.press("Enter");
@@ -140,13 +148,12 @@ test("web: approving a tool permanently runs the pending action once and lets th
     await reason.waitFor({ timeout: 40_000 });
     await page.reload();
     await reason.waitFor();
-    t.assert.equal(decisions, 1);
+    t.assert.deepEqual(decisions, [["asked", "permanent", "outward"]]);
     t.assert.equal(executions().length, 0);
-    await t.screenshot(page, "autonomous-reason", { caption: "A permanent deletion waits for approval and keeps its reason after reload." });
+    await t.screenshot(page, "reason", { caption: "A permanent deletion waits for approval and keeps its reason after reload." });
     await page.getByRole("button", { name: "Deny", exact: true }).click();
     await page.getByText("The store is unchanged.").waitFor({ timeout: 40_000 });
     t.assert.equal(executions().length, 0);
-    await t.query(`UPDATE organization SET metadata='{}' WHERE id=$1`, [team.id]);
     await ask("first");
     const always = page.getByRole("button", { name: "Always approve this tool" });
     await always.waitFor({ timeout: 40_000 });
@@ -164,7 +171,7 @@ test("web: approving a tool permanently runs the pending action once and lets th
     await page.getByText("Finished second request.").waitFor({ timeout: 40_000 });
     t.assert.equal(executions().length, 2);
     t.assert.equal(await always.count(), 0);
-    t.assert.equal(decisions, 1);
+    t.assert.deepEqual(decisions.slice(1), [["asked", "permanent", "outward"], ["asked"]], "a tool set to Auto is checked only for whether the person asked for it");
     t.assert.deepEqual(page.errors, []);
   } finally {
     await web?.stop();

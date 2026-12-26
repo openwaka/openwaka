@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka asks for your approval before each channel change. In [Autonomous](approval-modes.md), a change you ask for runs directly, unless it adds or removes 10 or more people, goes beyond your request or may be impossible to undo. Checking a teammate’s availability needs no approval.
+A channel change you ask for runs directly. Waka [asks first](approval-modes.md) when it adds or removes 10 or more people, goes beyond your request or may be impossible to undo. Checking a teammate’s availability needs no approval.
 
 When Waka creates a channel, it adds you and anyone you name. Channels are public unless you ask for a private one.
 

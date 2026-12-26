@@ -10,7 +10,8 @@ import * as detail from "../../app/api/orgs/[orgId]/custom-apis/[id]/route";
 import * as policies from "../../app/api/orgs/[orgId]/custom-apis/[id]/tools/route";
 import * as setup from "../../app/api/connect-api/[token]/route";
 import { sendApiRequest, targetUrl } from "../../agent/lib/custom-api-request";
-import { chooseMode, scriptedDecisions } from "../../agent/lib/decision-fixture";
+import { connectorQuestions } from "../../agent/lib/connector-decision";
+import { scriptedDecisions } from "../../agent/lib/decision-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
@@ -114,7 +115,11 @@ test("team scope, write-only credentials, permission resets, metadata-only analy
   assert.equal((await policy(write)).status, 200);
   await patch({ allowedMethods: ["GET"] });
   await patch({ allowedMethods: ["GET", "POST"] });
-  assert.equal((await (await policies.GET(request(), lookup)).json()).tools[1].effectiveMode, "ask");
+  const settings = async () => (await (await policies.GET(request(), lookup)).json()).tools.map((tool: { effectiveMode: string; overrideMode: string | null }) => [tool.effectiveMode, tool.overrideMode]);
+  assert.deepEqual(await settings(), [["auto", null], ["auto", null]], "a removed method loses its setting");
+  await patch({ allowedMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"] });
+  assert.deepEqual((await settings()).map(([mode]: string[]) => mode), ["auto", "auto", "auto", "auto", "ask"], "only a deletion always shows a card");
+  await patch({ allowedMethods: ["GET", "POST"] });
   assert.equal((await policy(write)).status, 200);
   await capture.none();
   const overrides = () => db.query.customApiToolPolicy.findMany({ where: { customApiId: id } });
@@ -236,9 +241,9 @@ test("each auth scheme is injected only on the server and echoes are scrubbed, i
   }
 });
 
-test("Autonomous runs a write that the person asked for, and asks for deletions, risky names and what an admin set to Ask", async t => {
+test("a write that the person asked for runs, and deletions, risky names and what an admin set to Ask show a card", async t => {
   const f = await fixture(t);
-  const { say, model, states, logs } = scriptedDecisions(t, f.userId);
+  const { say, model, states, questions, logs } = scriptedDecisions(t, f.userId);
   say("Mark order 4821 as packed");
   await list.POST(request({ ...body, allowedMethods: ["POST", "PATCH", "DELETE"] }), params({ orgId: f.orgId }));
   const [api] = await f.rows();
@@ -267,10 +272,6 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
       return approval.prompt({ ...ctx, input });
     };
     const packed = ["PATCH", "/4821"] as const;
-    assert.match(await call(...packed), /^Order desk\nPATCH https:\/\/1\.1\.1\.1\/orders\/4821\n/);
-    assert.equal(states.length, 0, "no other mode asks the model");
-
-    await chooseMode(f, "autonomous");
     assert.equal(await call(...packed), "sent");
     assert.equal(states.length, 1, "one decision for the check and the call");
     assert.match(states[0]!, /Mark order 4821 as packed[^]*Action: PATCH \/4821\n[^]*Order desk[^]*Input: \{"body":\{"status":"packed"\}\}/);
@@ -287,7 +288,7 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
     assert.match(await call("PATCH", "/4821", { email: "buyer@elsewhere.example" }), /outside/);
     assert.equal(states.length, asked, "code decides these");
     model.asked = 0.2;
-    assert.match(await call(...packed), /\n\n/, "the card says why it asks");
+    assert.match(await call(...packed), /^Order desk\nPATCH https:\/\/1\.1\.1\.1\/orders\/4821\n[^]*\n\n/, "the card says why it asks");
     model.asked = 0.9;
     model.error = true;
     assert.notEqual(await call(...packed), "sent", "no answer means a card");
@@ -298,6 +299,19 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
     const before = states.length;
     assert.notEqual(await call(...packed), "sent", "an admin chose Ask");
     assert.equal(states.length, before);
+
+    // Set to Auto, only whether the person asked for it is left to check, also for a deletion or a payment.
+    for (const method of ["POST", "PATCH", "DELETE"]) await policies.PATCH(request({ actionId: method, mode: "auto" }), lookup);
+    questions.length = 0;
+    Object.assign(model, { outward: 1, permanent: 1 });
+    for (const [method, path] of [packed, ["DELETE", "/4821"], ["POST", "/4821/refund"]] as const) assert.equal(await call(method, path), "sent", method);
+    assert.deepEqual(questions, Array(3).fill(["typesafe-ai/jev", { asked: connectorQuestions.asked }]));
+    model.asked = 0.2;
+    assert.notEqual(await call("DELETE", "/4821"), "sent", "nobody asked for it");
+    model.error = true;
+    assert.notEqual(await call(...packed), "sent", "no answer means a card");
+    delete process.env.AI_GATEWAY_API_KEY;
+    assert.equal(await call(...packed), "sent", "an installation without the check follows Auto");
   });
 });
 
@@ -317,11 +331,11 @@ test("live permissions control internal, scheduled and Slack Connect calls, incl
   const action = (method: string) => apiTool(target, method, f.web.session as never, send);
   const input = { path: "/orders" };
   const execute = async (method: string, ctx = f.web, approved = false) =>
-    action(method).execute(input, { ...ctx, ...(approved && { approval: {} }) } as never);
+    contextStorage.run(new ContextContainer(), async () => action(method).execute(input, { ...ctx, ...(approved && { approval: {} }) } as never));
   async function review(method: string, ctx = f.web) {
     const approval = action(method).approval;
     assert.ok(approval && typeof approval === "object" && typeof approval.request === "function");
-    return approval.request({ session: ctx.session, toolInput: input } as never);
+    return contextStorage.run(new ContextContainer(), () => approval.request({ session: ctx.session, toolInput: input } as never));
   }
   const { ctx: scheduled } = await scheduledToolsContext(f, "web");
   assert.ok(!(await tools(scheduled)).create_custom_api);

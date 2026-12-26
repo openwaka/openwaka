@@ -514,7 +514,7 @@ test("the switch changes in a direct chat after a card in every language", async
   await db.update(tables.connection).set({ connectedAccountId: "other-sign-in" }).where(eq(tables.connection.id, connectionId));
   await assert.rejects(async () => stale.execute(), /changed in the meantime/);
   const card = manage();
-  await assert.rejects(card.unapproved, /requires approval/);
+  await assert.rejects(card.unapproved, /fresh approval/);
   assert.match(await card.approve(), /^Change answers in file comments\?\n[\s\S]*Work Drive[\s\S]*Off → On/);
   assert.equal(await on(), false);
   assert.equal((await card.execute()).commentRequests, true);

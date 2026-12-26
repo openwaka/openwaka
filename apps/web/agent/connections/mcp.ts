@@ -8,12 +8,10 @@ import { toolOutput } from "eve/tools";
 import type { ApprovalPolicy } from "eve/tools/approval";
 
 import { externalOutput } from "../lib/external-output";
-import { readApprovalMode } from "../../lib/api/team-settings";
 import { cardText, reasonCopy } from "../lib/connector-approval-copy";
-import { autonomousDecision } from "../lib/connector-judge";
+import { judgeCall, ownChat } from "../lib/connector-judge";
 import { memberLocale } from "../lib/connector-sign-in";
-import { isGoalWake } from "../lib/goal-auth";
-import { commentRun, memberScope, needsUserApproval, requireMember } from "../lib/tool-support";
+import { memberScope, needsUserApproval, requireMember } from "../lib/tool-support";
 
 const guardHeader = "x-waka-mcp-origin";
 type JsonValue = Parameters<typeof toolOutput.json>[0];
@@ -130,30 +128,27 @@ export async function teamMcpConnections(ctx: McpContext) {
     installMcpFetch();
     fetchInstalled = true;
   }
-  const attrs = auth.current?.attributes;
-  const autonomous = !externalOnly && scope.userId && needsUserApproval(auth) === "user-approval" && !commentRun(auth) &&
-    !attrs?.webParticipant && !attrs?.eventRunId && (!attrs?.scheduledSegmentId || isGoalWake(auth.current)) &&
-    await readApprovalMode(scope.orgId) === "autonomous";
+  const judged = !externalOnly && ownChat(auth);
   return Object.fromEntries(servers.map(({ id, name, url, usesOAuth }) => {
     let accessToken: string | undefined;
     let rejected: string | undefined;
-    const standard: ApprovalPolicy = ({ session, toolAnnotations }) =>
+    const unlessReadOnly: ApprovalPolicy = ({ session, toolAnnotations }) =>
       toolAnnotations?.readOnlyHint === true && toolAnnotations.destructiveHint !== true
         ? "not-applicable" : needsUserApproval(session.auth);
     const prompts = new Map<string, string>();
     const request: ApprovalPolicy = async context => {
       const { session, toolName, toolInput, toolAnnotations, callId } = context;
-      const baseline = await standard(context);
-      if (await readApprovalMode(scope.orgId) !== "autonomous") return baseline;
       if (toolInput?.askFirst === true) return needsUserApproval(session.auth);
+      const baseline = await unlessReadOnly(context);
       if (baseline !== "user-approval" || !toolInput || !toolName) return baseline;
       const action = toolName.replace(`team-mcp-${id}__`, "");
       const { readOnlyHint, destructiveHint, idempotentHint, openWorldHint } = toolAnnotations ?? {};
       const hints = { readOnlyHint, destructiveHint, idempotentHint, openWorldHint };
-      const verdict = await autonomousDecision(context, { service: "mcp", action, kind: "write", input: toolInput, hints },
+      // Nothing tells whether what a server marks as destructive can be undone, so it always asks.
+      const verdict = destructiveHint === true ? { reason: "permanent" as const } : await judgeCall(context, { service: "mcp", action, kind: "write", input: toolInput, hints },
         { service: "mcp", operationType: "write", name: action }, action, { server: JSON.stringify([id, url]) });
-      // Eve passes this clearance straight to execution. Recheck the live mode after waiting for the decision.
-      if (verdict === "approved" && await readApprovalMode(scope.orgId) === "autonomous") return "approved";
+      // Eve passes this clearance straight to execution.
+      if (verdict === "approved") return "approved";
       const locale = await memberLocale(scope.userId!);
       const title = cardText(name + " · " + action, session.auth.current!.authenticator);
       const reason = typeof verdict === "object" && reasonCopy[verdict.reason][locale];
@@ -201,7 +196,7 @@ export async function teamMcpConnections(ctx: McpContext) {
           const headerNames = usesOAuth ? ["authorization"] : Object.keys(headers);
           return { ...headers, [guardHeader]: [new URL(url).origin, ...headerNames].join(" ") };
         },
-        approval: autonomous ? { request, prompt: ({ callId }) => prompts.get(callId) ?? name } : standard,
+        approval: judged ? { request, prompt: ({ callId }) => prompts.get(callId) ?? name } : unlessReadOnly,
         toolCall: {
           toModelOutput: externalOutput({
             session: ctx.session, folder: "mcp",

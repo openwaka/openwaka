@@ -13,7 +13,7 @@ import manageTools, { slackChannelManageTools } from "../tools/slack_channel_man
 import { closedChatTurn } from "./slack-channel-manage";
 import { slackWorkspace } from "./slack-room-fixture";
 import { reasonCopy } from "./connector-approval-copy";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
@@ -145,11 +145,10 @@ test("creating a channel waits for approval, then adds the requester and named p
   assert.doesNotMatch(JSON.stringify(event), /launch-plan|CNEW|Alice|UALICE/i);
 });
 
-test("Autonomous makes a channel change the person asked for and shows a card for anything else", async t => {
+test("a channel change the person asked for runs without a card, and anything else shows one", async t => {
   const f = await setup(t);
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Create #launch with Alice");
-  await chooseMode(f, "autonomous");
   const create = propose("create_slack_channel", f.ctx, { name: "launch", people: ["alice"], language: "en" });
   assert.equal(await create.request(), "approved");
   assert.match(states[0], /Action: create_slack_channel\n[^]*Reaches: 1 colleague in an internal Slack channel\nInput: \{"channel":"#launch","private":false,"people":\["Alice \(@alice, <@UALICE01>\)"\]\}/);
@@ -172,10 +171,9 @@ test("Autonomous makes a channel change the person asked for and shows a card fo
   assert.equal(f.writes().length, writes);
 });
 
-test("Autonomous asks before a change that adds or removes 10 or more people", async t => {
+test("a card confirms a change that adds or removes 10 or more people", async t => {
   const f = await setup(t);
   const { say, states } = scriptedDecisions(t, f.userId);
-  await chooseMode(f, "autonomous");
   const ids = Array.from({ length: 10 }, (_, i) => `UMANY00${i}`);
   for (const id of ids) f.users.set(id, { ...f.users.get("UALICE01"), id, name: id.toLowerCase() });
   say("Add everyone to #team, then remove them again");

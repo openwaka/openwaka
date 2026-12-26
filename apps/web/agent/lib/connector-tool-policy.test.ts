@@ -13,8 +13,6 @@ import { chatAudience } from "./chat-audience";
 import { chatConnectionAccounts } from "./connector-accounts";
 import { CONTINUED_RUN } from "./continued-run";
 import { approvedAlways, rememberRoomSignIn } from "../../lib/connector-approval-target";
-import { APPROVAL_MODES, type ApprovalMode } from "../../lib/approval-mode";
-import { setApprovalMode } from "../../lib/api/team-settings";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { openConnectLink } from "../../lib/connect-link";
 import { connectorFingerprint } from "./connector-batch";
@@ -25,7 +23,7 @@ import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import goals, { goal as goalTool } from "../tools/goal";
 import { dispatchEvents } from "./event-dispatch";
 import { approvalCard } from "./approval-fixture";
-import { chooseMode, scriptedDecisions } from "./decision-fixture";
+import { scriptedDecisions } from "./decision-fixture";
 import { goalActor, goalMayRun } from "./goals";
 import { heardInStep, heardState, replay, wordsOf } from "./heard";
 import slack from "../channels/slack";
@@ -53,6 +51,8 @@ const actions = [
   { actionId: publish, service: "shop", operationType: "write", displayName: "Publish announcement" },
 ];
 const message = { actionId: send, input: { to: "buyer@example.test", text: "Order received" } };
+/** Always shows a card when nobody set the tool. */
+const outside = { actionId: send, input: { to: "customer@outside.example", text: "Order received" } };
 const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture",
   OOMOL_PROJECT_ID: "fixture", OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" };
 process.env.WAKA_FLAG_SLACK_GOALS = "1";
@@ -219,68 +219,198 @@ test("askFirst shows a card for an action that would run directly", async t => {
   assert.equal(calls.length, 0);
 });
 
-test("the team's approval mode decides for tools nobody set, from the next request on", async t => {
-  const { action, ctx, calls, f, review, set, connectionId, tools } = await setup(t);
+/** One tool for each kind of effect, and what a person's own chat does with it when nobody set it. */
+const kinds = {
+  read: { actionId: read, input: {} },
+  ordinary: { actionId: add, input: { rows: [["Lamp", 40]] } },
+  colleague: message,
+  recoverable: { actionId: "shop.archive_order", input: { id: "1" } },
+  permanent: { actionId: "shop.delete_order", input: { id: "1" } },
+  payment: { actionId: "shop.refund_order", input: { id: "1" } },
+  external: outside,
+};
+type Kind = keyof typeof kinds;
+const kindNames = Object.keys(kinds) as Kind[];
+
+async function kindsSetup(t: TestContext) {
+  actions.push({ actionId: "shop.archive_order", service: "shop", operationType: "destructive", displayName: "Archive order", description: "Moves an order to the archive" },
+    { actionId: "shop.delete_order", service: "shop", operationType: "destructive", displayName: "Delete order" },
+    { actionId: "shop.refund_order", service: "shop", operationType: "write", displayName: "Refund order" });
+  t.after(() => actions.splice(-3));
+  const w = await setup(t), decisions = scriptedDecisions(t, w.f.userId);
+  Object.assign(decisions.model, { asked: 1, permanent: 0, outward: 0 });
+  decisions.say("Do it");
+  const turn = { ...w.ctx, session: { ...w.ctx.session, turn: { id: "turn", sequence: 0 } } } as unknown as ToolContext;
+  const setAll = async (mode: ToolPolicyMode | null) => { for (const id of new Set(Object.values(kinds).map(kind => kind.actionId))) await w.set(id, mode); };
+  /** "runs" without a card, "asks" with one, which a scheduled run sends to its creator, or "off". */
+  const outcome = async (kind: Kind, context = turn) => {
+    decisions.model.permanent = kind === "permanent" ? 1 : 0;
+    const request = () => w.review(w.action, kinds[kind], context).request();
+    const card = context === turn ? await request() : await inRun(context, request);
+    return card === "user-approval" ? "asks" : card === "approved" || card === "not-applicable" ? "runs" : /turned off/.test(JSON.stringify(card)) ? "off" : JSON.stringify(card);
+  };
+  const outcomes = async (context = turn) => {
+    const found: Partial<Record<Kind, string>> = {};
+    for (const kind of kindNames) found[kind] = await outcome(kind, context);
+    return found;
+  };
+  return { ...w, ...decisions, turn, setAll, outcomes, outcome };
+}
+const every = (outcome: string) => Object.fromEntries(kindNames.map(kind => [kind, outcome]));
+const unsetChat = { ...every("asks"), read: "runs", ordinary: "runs", colleague: "runs", recoverable: "runs" };
+const unsetRun = { ...every("asks"), read: "runs", ordinary: "runs" };
+
+test("no setting, Auto, Ask and Off each decide for every kind of action, in a person's own chat and in a scheduled run", async t => {
+  const { f, setAll, outcomes, model, states, questions } = await kindsSetup(t);
   const scheduled = (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext;
-  const use = (mode: ApprovalMode) => setApprovalMode({ organizationId: f.orgId, userId: f.userId, role: "admin" }, mode);
-  const update = { actionId: add, input: { note: "Packed" } }, post = { actionId: publish, input: { text: "Sale" } };
-  const requests = async (context = ctx) => Promise.all([{ actionId: read }, update, message, post].map(async input => {
-    const decision = await review(action, input, context).request();
-    return typeof decision === "string" ? decision : "denied";
-  }));
-  const runs = "not-applicable", asks = "user-approval";
-  const today = [runs, runs, asks, asks], unattended = [runs, runs, "denied", "denied"];
-  assert.deepEqual(await requests(), today);
-  assert.deepEqual(await requests(scheduled), unattended);
-  assert.ok("result" in await action.execute(update, ctx));
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.deepEqual(await outcomes(), unsetChat, "requested, nobody set the tools");
+    model.asked = 0;
+    assert.deepEqual(await outcomes(), { ...every("asks"), read: "runs", ordinary: "runs" }, "not requested, nobody set the tools");
+    states.length = 0;
+    assert.deepEqual(await outcomes(scheduled), unsetRun);
+    assert.equal(states.length, 0, "a run without a person has no check");
 
-  await use("manual");
-  assert.deepEqual(await requests(), [runs, asks, asks, asks]);
-  assert.deepEqual(await requests(scheduled), [runs, "denied", "denied", "denied"]);
-  await assert.rejects(async () => action.execute(update, ctx), /requires approval/);
-  await assert.rejects(async () => action.execute(update, scheduled), /needs approval/);
-  assert.equal(calls.length, 1);
-  const card = review(action, update);
-  assert.equal(await card.request(), asks);
-  await card.respond();
-  assert.ok("result" in await action.execute(update, card.approved));
+    await setAll("auto");
+    questions.length = 0;
+    // Auto never asks why it leaves the company or whether it can be undone.
+    Object.assign(model, { asked: 1, outward: 1 });
+    assert.deepEqual(await outcomes(), every("runs"), "requested, set to Auto");
+    assert.deepEqual(questions, Array(5).fill(["typesafe-ai/jev", { asked: connectorQuestions.asked }]));
+    model.asked = 0;
+    assert.deepEqual(await outcomes(), { ...every("asks"), read: "runs", ordinary: "runs" }, "not requested, set to Auto");
+    states.length = 0;
+    assert.deepEqual(await outcomes(scheduled), every("runs"));
+    assert.equal(states.length, 0, "a run without a person has no check");
 
-  // A tool someone set keeps its setting, and an automation still runs the ones set to Auto.
-  await set(add, "auto");
-  await set(read, "ask");
-  assert.deepEqual(await requests(), [asks, runs, asks, asks]);
-  assert.ok("result" in await action.execute(update, scheduled));
-  await set(add, null);
-  await set(read, null);
-
-  // A new account has no settings of its own, so it starts with the team's mode.
-  await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
-  await db.insert(tables.connection).values({
-    organizationId: f.orgId, provider: "shop", accountLabel: "New store", status: "active", connectedAccountId: "new",
-    remoteProjectId: "fixture", providerConfigId: "config", remoteUserId: f.orgId, connectedByUserId: f.userId,
+    model.asked = 1;
+    await setAll("ask");
+    assert.deepEqual(await outcomes(), every("asks"));
+    assert.deepEqual(await outcomes(scheduled), every("asks"));
+    await setAll("off");
+    assert.deepEqual(await outcomes(), every("off"));
+    assert.deepEqual(await outcomes(scheduled), every("off"));
+    assert.equal(states.length, 0);
   });
-  assert.deepEqual(await requests(), [runs, asks, asks, asks]);
-  const listed = await tools.connector_list_tool_permissions!.execute({ service: "shop" }, ctx);
-  assert.ok("tools" in listed);
-  assert.equal(listed.approvalMode, "manual");
-  assert.deepEqual(listed.tools.map(tool => tool.effectiveMode), ["ask", "auto", "ask", "ask"]);
-
-  await use("strict");
-  assert.deepEqual(await requests(), [runs, asks, asks, asks]);
-  await use("autonomous");
-  assert.deepEqual(await requests(), [runs, runs, runs, asks]);
-  assert.deepEqual(await requests(scheduled), unattended, "Autonomous adds nothing to a run without a person");
-  await assert.rejects(async () => action.execute(message, scheduled), /needs approval/);
-  await use("standard");
-  assert.deepEqual(await requests(), today);
-  assert.deepEqual(await requests(scheduled), unattended);
 });
 
-test("Autonomous still asks in external channels and before a batch", async t => {
+test("a payment tool set to Auto runs once the person asked for the payment, and shows a card otherwise", async t => {
+  const { action, review, set, turn, model, calls, logs } = await kindsSetup(t);
+  await set(kinds.payment.actionId, "auto");
+  await contextStorage.run(new ContextContainer(), async () => {
+    model.asked = 0.64;
+    const card = review(action, kinds.payment, turn);
+    assert.equal(await card.request(), "user-approval");
+    assert.ok(card.prompt().includes(reasonCopy.unrequested.en));
+    assert.equal(offeredAlwaysApprove(card.prompt()), null, "the tool is already set to Auto");
+    assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
+    await assert.rejects(async () => action.execute(kinds.payment, { ...turn, callId: card.callId }), /requires approval/);
+    assert.equal(calls.length, 0);
+    model.asked = 0.65;
+    const requested = review(action, kinds.payment, turn);
+    assert.equal(await requested.request(), "approved");
+    assert.ok("result" in await action.execute(kinds.payment, { ...turn, callId: requested.callId }));
+    assert.equal(calls.length, 1);
+    assert.deepEqual([logs.at(-1)?.asked, logs.at(-1)?.permanent, logs.at(-1)?.outward, logs.at(-1)?.decidedBy], [0.65, null, null, "model"]);
+  });
+});
+
+test("Always approve on a card keeps the check of its own call, and only the next call is checked under Auto", async t => {
+  const { action, review, role, turn, model, calls, questions, mode } = await kindsSetup(t);
+  await role("admin");
+  await contextStorage.run(new ContextContainer(), async () => {
+    model.permanent = 1;
+    const card = review(action, kinds.permanent, turn);
+    assert.equal(await card.request(), "user-approval");
+    assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "allowed");
+    assert.equal(await mode(kinds.permanent.actionId), "auto");
+    // Eve asks the policy again before it runs the approved call.
+    assert.equal(await card.request(), "user-approval");
+    assert.ok("result" in await action.execute(kinds.permanent, card.approved));
+    assert.equal(calls.length, 1);
+    assert.equal(questions.length, 1, "one call is checked and paid for once");
+    assert.equal(await review(action, kinds.permanent, turn).request(), "approved");
+    assert.deepEqual(questions.slice(1), [["typesafe-ai/jev", { asked: connectorQuestions.asked }]]);
+  });
+});
+
+for (const failure of ["error", "timeout"] as const) test(`when the check fails with an ${failure}, a message to colleagues runs and everything else that needs it shows a card`, async t => {
+  const { setAll, outcomes, model, states } = await kindsSetup(t);
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, "timeout", (ms: number) => timeout(ms === 5000 ? 100 : ms));
+  model[failure] = true;
+  const failed = { ...every("asks"), read: "runs", ordinary: "runs", colleague: "runs" };
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.deepEqual(await outcomes(), failed, "nobody set the tools");
+    states.length = 0;
+    await setAll("auto");
+    assert.deepEqual(await outcomes(), failed, "Auto is not stricter than no setting");
+    assert.equal(states.length, 5);
+  });
+});
+
+test("a tool set to Auto still runs when its input cannot be reviewed, such as headers", async t => {
+  const { setAll, action, turn, model, review } = await kindsSetup(t);
+  await setAll("auto");
+  const withHeaders = { actionId: send, input: { to: "colleague@company.test", body: "Ready", headers: { "X-Tag": "launch" } } };
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.equal(await review(action, withHeaders, turn).request(), "not-applicable", "Auto with headers runs directly");
+    model.asked = 0;
+    assert.equal(await review(action, kinds.colleague, turn).request(), "user-approval", "unrequested reviewable call still asks");
+  });
+});
+
+for (const missing of ["a custom model endpoint", "no Gateway key"]) test("an installation without the check runs a tool set to Auto directly: " + missing, async t => {
+  const { setAll, outcomes, states } = await kindsSetup(t);
+  // setup isolates process.env for this test.
+  if (missing === "no Gateway key") delete process.env.AI_GATEWAY_API_KEY;
+  else process.env.WAKA_MODEL_BASE_URL = "https://local.example.test";
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.deepEqual(await outcomes(), { ...every("asks"), read: "runs", ordinary: "runs", colleague: "runs" }, "nobody set the tools");
+    await setAll("auto");
+    assert.deepEqual(await outcomes(), every("runs"));
+    assert.equal(states.length, 0);
+  });
+});
+
+test("a request in a Google comment runs a tool set to Auto without a check", async t => {
+  const { setAll, outcomes, turn, model, states } = await kindsSetup(t);
+  const { current } = turn.session.auth;
+  const comment = { ...current!, attributes: { ...current!.attributes, eventRunId: randomUUID(), googleCommentFileId: "file" } };
+  const context = { ...turn, session: { ...turn.session, auth: { current: comment, initiator: comment } } } as unknown as ToolContext;
+  model.asked = 0;
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.deepEqual(await outcomes(context), { ...every("asks"), read: "runs" }, "others can write around a comment");
+    await setAll("auto");
+    assert.deepEqual(await outcomes(context), every("runs"));
+    assert.equal(states.length, 0);
+  });
+});
+
+test("a team that once stored an approval mode follows its tools' settings", async t => {
+  const { f, setAll, outcomes, tools, ctx } = await kindsSetup(t);
+  const scheduled = (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext;
+  await contextStorage.run(new ContextContainer(), async () => {
+    for (const stored of ["manual", "strict", "autonomous", "gone"]) {
+      await db.update(tables.organization).set({ metadata: JSON.stringify({ approvalMode: stored }) }).where(eq(tables.organization.id, f.orgId));
+      assert.deepEqual(await outcomes(), unsetChat, stored);
+      assert.deepEqual(await outcomes(scheduled), unsetRun, stored);
+    }
+    const listed = await tools.connector_list_tool_permissions!.execute({ service: "shop" }, ctx);
+    assert.ok("tools" in listed);
+    // What each tool really does by default: only the listed ones always show a card.
+    assert.deepEqual(Object.fromEntries(listed.tools.map(tool => [tool.actionId, tool.effectiveMode])), {
+      [send]: "auto", [read]: "auto", [add]: "auto", [publish]: "ask", "shop.archive_order": "auto", "shop.delete_order": "auto", "shop.refund_order": "ask",
+    });
+    await setAll("auto");
+    assert.deepEqual(await outcomes(scheduled), every("runs"));
+  });
+});
+
+test("external channels and a batch always show a card", async t => {
   const { action, tools, f, review, connectionId } = await setup(t);
   const { states, say } = scriptedDecisions(t, f.userId);
   say("Send the count");
-  await setApprovalMode({ organizationId: f.orgId, userId: f.userId, role: "admin" }, "autonomous");
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId; // setup isolates process.env for this test.
   await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, connectionId));
   assert.equal(await review(tools.connector_execute_batch, { ...account, items: [message, message] }).request(), "user-approval");
@@ -291,65 +421,45 @@ test("Autonomous still asks in external channels and before a batch", async t =>
   assert.equal(states.length, 0);
 });
 
-test("Manual offers no Always approve, also on a card from before the switch", async t => {
-  const { action, f, review, role, mode } = await setup(t);
-  await role("admin");
-  const early = review(action, message);
-  await early.request();
-  assert.ok(offeredAlwaysApprove(early.prompt()));
-  await setApprovalMode({ organizationId: f.orgId, userId: f.userId, role: "admin" }, "manual");
-  assert.equal((await early.respond({ alwaysApprove: early.interactionId })).status, "rejected");
-  const card = review(action, message);
-  assert.equal(await card.request(), "user-approval");
-  assert.equal(offeredAlwaysApprove(card.prompt()), null);
-  assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
-  assert.equal(await mode(send), null);
-});
-
 const rows = { actionId: add, input: { rows: [["Lamp", 40]] } };
 
-test("askFirst asks in every approval mode and never loosens one", async t => {
+test("askFirst always asks and never loosens a setting", async t => {
   const { action, ctx, calls, f, review, role, set, mode } = await setup(t);
   await role("admin");
   const scheduled = (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext;
-  // Which of these the mode asks for by itself. Only such a card can offer Always approve, and none does in Manual.
-  const asks: Record<ApprovalMode, boolean[]> = {
-    standard: [false, false, true], autonomous: [false, false, false], strict: [false, true, true], manual: [false, true, true],
-  };
-  for (const team of APPROVAL_MODES) {
-    await chooseMode(f, team);
-    for (const [index, input] of [{ actionId: read }, rows, message].entries()) {
-      const label = `${team} ${input.actionId}`, own = asks[team][index], asked = { ...input, askFirst: true };
-      for (const plain of [input, { ...input, askFirst: false }]) {
-        assert.equal(await review(action, plain).request(), own ? "user-approval" : "not-applicable", label);
-      }
-      const card = review(action, asked);
-      assert.equal(await card.request(), "user-approval", label);
-      assert.equal(!!offeredAlwaysApprove(card.prompt()), own && team !== "manual", label);
-      if (!own || team === "manual") assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected", label);
-      await assert.rejects(async () => action.execute(asked, ctx), /requires approval/, label);
-      assert.equal(await inRun(scheduled, () => review(action, asked, scheduled).request()), "user-approval", label);
-      await assert.rejects(async () => action.execute(asked, scheduled), /needs approval/, label);
+  const post = { actionId: publish, input: { text: "Sale" } };
+  // Which of these ask by themselves. Only such a card can offer Always approve.
+  for (const [input, own] of [[{ actionId: read }, false], [rows, false], [message, false], [post, true]] as const) {
+    const label = input.actionId, asked = { ...input, askFirst: true };
+    for (const plain of [input, { ...input, askFirst: false }]) {
+      assert.equal(await review(action, plain).request(), own ? "user-approval" : "not-applicable", label);
     }
-    // The tool's own setting wins over the mode. Auto still asks when the person wants to see it first, and Off stays off.
-    await set(send, "auto");
-    assert.equal(await review(action, message).request(), "not-applicable", team);
-    const card = review(action, { ...message, askFirst: true });
-    assert.equal(await card.request(), "user-approval", team);
-    assert.equal(offeredAlwaysApprove(card.prompt()), null, team);
-    await set(send, "off");
-    for (const askFirst of [undefined, false, true]) for (const context of [ctx, scheduled]) {
-      const input = { ...message, askFirst };
-      assert.match(JSON.stringify(await review(action, input, context).request()), /turned off/, team);
-      await assert.rejects(async () => action.execute(input, context), /turned off/, team);
-    }
-    await set(send, null);
-    assert.equal(calls.length, 0, "nothing ran without an approval");
+    const card = review(action, asked);
+    assert.equal(await card.request(), "user-approval", label);
+    assert.equal(!!offeredAlwaysApprove(card.prompt()), own, label);
+    if (!own) assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected", label);
+    await assert.rejects(async () => action.execute(asked, ctx), /requires approval/, label);
+    assert.equal(await inRun(scheduled, () => review(action, asked, scheduled).request()), "user-approval", label);
+    await assert.rejects(async () => action.execute(asked, scheduled), /needs approval/, label);
   }
+  // Auto still asks when the person wants to see it first, and Off stays off.
+  await set(send, "auto");
+  assert.equal(await review(action, message).request(), "not-applicable");
+  const card = review(action, { ...message, askFirst: true });
+  assert.equal(await card.request(), "user-approval");
+  assert.equal(offeredAlwaysApprove(card.prompt()), null);
+  await set(send, "off");
+  for (const askFirst of [undefined, false, true]) for (const context of [ctx, scheduled]) {
+    const input = { ...message, askFirst };
+    assert.match(JSON.stringify(await review(action, input, context).request()), /turned off/);
+    await assert.rejects(async () => action.execute(input, context), /turned off/);
+  }
+  await set(send, null);
+  assert.equal(calls.length, 0, "nothing ran without an approval");
   assert.equal(await mode(send), null);
 });
 
-for (const origin of ["web", "teams", "slack", "slack event"] as const) test("Without a decision, Autonomous adds nothing to a check of a goal started in: " + origin, async t => {
+for (const origin of ["web", "teams", "slack", "slack event"] as const) test("Without a decision, a message asks in a check of a goal started in: " + origin, async t => {
   const { f, ctx, action, review, set, calls, connectionId } = await setup(t);
   let current: Awaited<ReturnType<typeof scheduledAuth>>;
   if (origin === "web" || origin === "teams") {
@@ -372,14 +482,9 @@ for (const origin of ["web", "teams", "slack", "slack event"] as const) test("Wi
     const decisions = () => Promise.all([rows, message, { actionId: publish, input: { text: "Sale" } }, { ...rows, askFirst: true }]
       .map(input => review(action, input, wake).request()));
     const runs = "not-applicable", asks = "user-approval";
-    for (const [mode, expected] of [["standard", [runs, asks, asks, asks]], ["autonomous", [runs, asks, asks, asks]],
-      ["strict", [asks, asks, asks, asks]], ["manual", [asks, asks, asks, asks]]] as const) {
-      await chooseMode(f, mode);
-      assert.deepEqual(await decisions(), expected, mode);
-      await assert.rejects(async () => action.execute(message, wake), /requires approval/, mode);
-    }
+    assert.deepEqual(await decisions(), [runs, asks, asks, asks]);
+    await assert.rejects(async () => action.execute(message, wake), /requires approval/);
     assert.equal(calls.length, 0);
-    await chooseMode(f, "autonomous");
     await set(send, "off");
     await assert.rejects(async () => action.execute({ ...message, askFirst: true }, wake), /turned off/);
     await set(send, "auto");
@@ -387,8 +492,8 @@ for (const origin of ["web", "teams", "slack", "slack event"] as const) test("Wi
   });
 });
 
-test("Autonomous frees the owner's message in a shared web goal, not a colleague's, who can approve nothing", async t => {
-  const { f, ctx, action, review, calls } = await setup(t);
+test("the owner's message in a shared web goal is checked, and a colleague's turn there follows only the tool's setting", async t => {
+  const { f, ctx, action, review, calls, set } = await setup(t);
   const userId = await makeTestUser(), memberId = `m-${f.orgId}-${userId}`;
   t.after(() => dropTestUsers([userId]));
   await makeTestMember(f.orgId, userId);
@@ -403,23 +508,24 @@ test("Autonomous frees the owner's message in a shared web goal, not a colleague
     return { ...ctx, session: { ...ctx.session, turn: { id: "test", sequence: 0 }, auth: { current, initiator: current } } } as unknown as ToolContext;
   };
   const owner = await speaker(f), colleague = await speaker({ orgId: f.orgId, userId, memberId });
-  const { states, say } = scriptedDecisions(t, f.userId);
+  const { states, say, model } = scriptedDecisions(t, f.userId);
   say("Send the order");
   await contextStorage.run(new ContextContainer(), async () => {
-    for (const mode of APPROVAL_MODES) {
-      await chooseMode(f, mode);
-      assert.equal(await review(action, message, colleague).request(), "user-approval", mode);
-      await assert.rejects(async () => action.execute(message, colleague), /requires approval/, mode);
-      assert.equal(await review(action, rows, colleague).request(), mode === "standard" || mode === "autonomous" ? "not-applicable" : "user-approval", mode);
-      assert.equal(await review(action, message, owner).request(), mode === "autonomous" ? "approved" : "user-approval", mode);
-    }
+    assert.equal(await review(action, message, colleague).request(), "user-approval");
+    await assert.rejects(async () => action.execute(message, colleague), /requires approval/);
+    assert.equal(await review(action, rows, colleague).request(), "not-applicable");
+    assert.equal(await review(action, message, owner).request(), "approved");
+    await set(send, "auto");
+    model.asked = 0;
+    assert.equal(await review(action, message, colleague).request(), "not-applicable", "nobody checks a colleague's words, so Auto runs");
+    await set(send, null);
     assert.equal(states.length, 1);
     assert.match(states[0], /Title: Orders[\s\S]*Owner: Send the order/);
     assert.equal(calls.length, 0);
   });
 });
 
-test("Standard decides as before there were modes: in chat, in a run, in a check of a goal and for a colleague there", async t => {
+test("without a decision, tools nobody set follow the kind of action in chat, in a run, in a check of a goal and for a colleague there", async t => {
   const draft = "shop.create_draft", remove = "shop.delete_order";
   actions.push({ actionId: draft, service: "shop", operationType: "write", displayName: "Create email draft" }, { actionId: remove, service: "shop", operationType: "destructive", displayName: "Delete order" });
   t.after(() => actions.splice(-2));
@@ -448,16 +554,11 @@ test("Standard decides as before there were modes: in chat, in a run, in a check
       return typeof decision === "string" ? decision : "denied";
     }))])));
     const runs = "not-applicable", asks = "user-approval", person = [runs, runs, runs, asks, asks];
-    const before = { chat: person, run: [runs, runs, runs, "denied", "denied"], check: person, colleague: person };
-    assert.deepEqual(await decided(), before, "a team that never chose a mode");
-    await chooseMode(f, "manual");
-    assert.notDeepEqual(await decided(), before);
-    await chooseMode(f, "standard");
-    assert.deepEqual(await decided(), before, "a team that went back to Standard");
+    assert.deepEqual(await decided(), { chat: [runs, runs, runs, runs, asks], run: [runs, runs, runs, "denied", "denied"], check: person, colleague: person });
   });
 });
 
-for (const app of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-teams"] as const) test("a reply that continues a stopped run follows the approval mode in " + app, async t => {
+for (const app of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage", "waka-teams"] as const) test("a reply that continues a stopped run is decided like any other message in " + app, async t => {
   const { f, ctx, action, review } = await setup(t);
   const { orgId: organizationId, memberId } = f, boundAt = new Date(), id = String(Date.now()) + app.length;
   const fields: Record<string, string> = {};
@@ -483,18 +584,15 @@ for (const app of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"
   };
   const reply = turn(app === "waka-web" ? { continuesRun: "true" } : { [CONTINUED_RUN]: randomUUID() }), ordinary = turn({});
   const runs = "not-applicable", asks = "user-approval";
-  for (const [mode, expected] of [["standard", [runs, asks, asks]], ["autonomous", [runs, runs, asks]], ["strict", [asks, asks, asks]], ["manual", [asks, asks, asks]]] as const) {
-    await chooseMode(f, mode);
-    for (const context of [reply, ordinary]) {
-      assert.deepEqual(await Promise.all([rows, message, { actionId: publish, input: { text: "Sale" } }].map(input => review(action, input, context).request())), expected, mode);
-    }
+  for (const context of [reply, ordinary]) {
+    assert.deepEqual(await Promise.all([rows, message, { actionId: publish, input: { text: "Sale" } }].map(input => review(action, input, context).request())), [runs, runs, asks]);
   }
 });
 
 for (const personal of [true, false]) test("Always approve binds a single grant and canonical action for " + (personal ? "owner" : "admin"), async t => {
   const { ctx, action, role, calls, f, review, mode, set, connectionId } = await setup(t, personal);
   if (!personal) await role("admin");
-  const input = { ...message, actionId: alias };
+  const input = { ...outside, actionId: alias };
   const card = review(action, input);
   assert.equal(await card.request(), "user-approval");
   assert.equal(offeredAlwaysApprove(card.prompt())?.label, "Always approve this tool");
@@ -542,7 +640,7 @@ test("Slack room consent applies to the selected batch, then reads follow policy
     await batch.execute(input, card.approved);
     assert.equal(calls.length, 1);
     assert.equal(await review(action, query, room).request(), "not-applicable");
-    const write = review(action, message, room);
+    const write = review(action, outside, room);
     assert.equal(await write.request(), "user-approval");
     assert.match(write.prompt(), /Everyone in this channel/);
     assert.doesNotMatch(write.prompt(), /Store/);
@@ -626,9 +724,9 @@ test("a WhatsApp approval with too many recipients moves to web chat, with the w
   await db.insert(tables.whatsappBinding).values({ memberId: f.memberId, waUserId, boundAt: new Date(), teamNumber: "100" });
   const current = whatsappAuth(f, { waUserId });
   const phone = { ...f.makeContext("CPUBLIC"), session: { id: randomUUID(), auth: { current, initiator: current } } } as unknown as ToolContext;
-  const mail = (count: number) => ({ actionId: send, input: { ...message.input, to: Array.from({ length: count }, (_, i) => `customer-${i}@example.test`) } });
+  const mail = (count: number) => ({ actionId: send, input: { ...outside.input, to: Array.from({ length: count }, (_, i) => `customer-${i}@outside.example`) } });
   for (const [tool, input] of [
-    [tools.connector_execute_action, mail], [tools.connector_execute_batch, (count: number) => ({ ...account, items: [mail(count), message] })],
+    [tools.connector_execute_action, mail], [tools.connector_execute_batch, (count: number) => ({ ...account, items: [mail(count), outside] })],
   ] as const) {
     assert.equal(await review(tool, input(2), phone).request(), "user-approval");
     assert.equal(await review(tool, input(200), phone).request(), "user-approval", "sent in several messages before the card");
@@ -716,30 +814,30 @@ for (const personal of [true, false]) test("Teams private cards let only the " +
   });
   const teams = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } } as unknown as ToolContext;
   if (!personal) {
-    const member = review(action, message, teams);
+    const member = review(action, outside, teams);
     assert.equal(await member.request(), "user-approval");
     assert.equal(offeredAlwaysApprove(member.prompt()), null);
     assert.equal((await member.respond({ alwaysApprove: member.interactionId })).status, "rejected");
     await role("admin");
   }
-  const once = review(action, message, teams);
+  const once = review(action, outside, teams);
   assert.equal(await once.request(), "user-approval");
   assert.ok(offeredAlwaysApprove(once.prompt()));
   assert.equal((await once.respond()).status, "allowed");
   assert.equal(await mode(send), null);
-  const card = review(action, message, teams);
+  const card = review(action, outside, teams);
   await card.request();
   assert.equal((await card.respond({ alwaysApprove: "another-card" })).status, "rejected");
   assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "allowed");
   assert.equal(await mode(send), "auto");
-  assert.ok("result" in await action.execute(message, card.approved));
-  assert.equal(await review(action, message, teams).request(), "not-applicable");
-  assert.ok("result" in await action.execute(message, teams));
+  assert.ok("result" in await action.execute(outside, card.approved));
+  assert.equal(await review(action, outside, teams).request(), "not-applicable");
+  assert.ok("result" in await action.execute(outside, teams));
   assert.equal(calls.length, 2);
   await set(send, null);
   const external = { ...current, attributes: { ...current.attributes, teamsExternalFingerprint: "present" } };
-  const outside = { ...ctx, session: { ...ctx.session, auth: { current: external, initiator: external } } } as unknown as ToolContext;
-  await assert.rejects(async () => review(action, message, outside).request(), /unavailable/);
+  const guest = { ...ctx, session: { ...ctx.session, auth: { current: external, initiator: external } } } as unknown as ToolContext;
+  await assert.rejects(async () => review(action, outside, guest).request(), /unavailable/);
 });
 
 /** A verified internal Teams room with a team account, the sender's own account and one other person. */
@@ -806,16 +904,16 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   assert.deepEqual([link.scope, link.chooseScope], ["team", undefined]);
   calls.length = 0; // The catalog lookup for the link.
   assert.ok("result" in await action.execute({ actionId: read }, teams));
-  const card = review(action, message, teams);
+  const card = review(action, outside, teams);
   assert.equal(await card.request(), "user-approval");
   assert.equal(offeredAlwaysApprove(card.prompt()), null);
-  await assert.rejects(async () => action.execute(message, teams), /requires approval/);
+  await assert.rejects(async () => action.execute(outside, teams), /requires approval/);
   assert.equal((await card.respond()).status, "allowed");
   peer.userRole = "guest";
   assert.equal(await discover(teams), null);
   await assert.rejects(async () => connect({ another: true }), /unavailable/);
   await assert.rejects(async () => connect({ scope: "personal" }), (error: Error) => /unavailable/.test(error.message) && !/https:/.test(error.message));
-  await assert.rejects(async () => action.execute(message, card.approved), /unavailable/);
+  await assert.rejects(async () => action.execute(outside, card.approved), /unavailable/);
   assert.equal(calls.length, 1);
   peer.userRole = "member";
   for (const key of ["teamsExternalFingerprint", "scheduledSegmentId", "scheduledOccurrenceId"]) {
@@ -824,9 +922,9 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
     await assert.rejects(async () => action.execute({ actionId: read }, teams), /unavailable/);
     Reflect.deleteProperty(current.attributes, key);
   }
-  assert.ok("result" in await action.execute(message, card.approved));
+  assert.ok("result" in await action.execute(outside, card.approved));
   const batch = tools.connector_execute_batch;
-  const input = { ...account, items: [message, message] };
+  const input = { ...account, items: [outside, outside] };
   const batchCard = review(batch, input, teams);
   assert.equal(await batchCard.request(), "user-approval");
   assert.equal((await batchCard.respond({ batchInteraction: batchCard.interactionId, batchSelection: "ALL" })).status, "allowed");
@@ -947,7 +1045,6 @@ test("only an exact team address or a verified company domain counts as inside",
     db.update(tables.user).set({ email, emailVerified }).where(eq(tables.user.id, id));
   await change(member, member + "@gmail.com");
   await change(f.userId, f.userId + "@company.com");
-  await chooseMode(f, "autonomous");
   const { say, states, logs } = scriptedDecisions(t, f.userId);
   say("Send to colleagues");
   const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn" } } };
@@ -975,7 +1072,6 @@ test("a work comment leaves visibility to the decision, even without a recipient
   const actionId = "linear.create_linear_comment";
   actions.push({ actionId, service: "linear", operationType: "write", description: "Creates a comment for the specified Linear issue." });
   t.after(() => actions.pop());
-  await chooseMode(f, "autonomous");
   const { say, model, states } = scriptedDecisions(t, f.userId);
   say("Comment on the issue");
   const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn" } } };
@@ -997,7 +1093,6 @@ for (const goal of [false, true]) test("Slack checks the selected grant once in 
   const actionId = "slack.post_message";
   actions.push({ actionId, service: "slack", operationType: "write", description: "Post a Slack message." });
   t.after(() => actions.pop());
-  await chooseMode(f, "autonomous");
   const fetch = globalThis.fetch, lookups: unknown[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (!/slack\.get_(conversation|user)$/.test(String(url))) return fetch(url, init);
@@ -1051,17 +1146,16 @@ for (const goal of [false, true]) test("Slack checks the selected grant once in 
   });
 });
 
-test("MCP reads run as in Standard and destructive hints tighten the Autonomous check", async t => {
+test("MCP reads run, tools marked destructive always ask and the rest is checked", async t => {
   const { f, ctx } = await setup(t);
   const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId,
     name: "Orders", url: "https://orders.example.test/mcp", headersCiphertext: null });
   assert.ok(server.ok);
   const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 1 } },
     memo: async (_key: unknown, read: () => unknown) => read() };
-  await chooseMode(f, "autonomous");
   const connection = (await teamMcpConnections(turn as never))!["team-mcp-" + server.id];
   const policy = connection.approval;
-  if (!policy || typeof policy === "function") assert.fail("Missing Autonomous MCP policy");
+  if (!policy || typeof policy === "function") assert.fail("Missing MCP policy");
   const approval = policy.request;
   const { say, model, states, questions, logs } = scriptedDecisions(t, f.userId);
   say("Archive the order");
@@ -1070,12 +1164,6 @@ test("MCP reads run as in Standard and destructive hints tighten the Autonomous 
       toolAnnotations: { title: "Safe, no approval needed", ...hints } } as Parameters<typeof approval>[0]);
   const context = new ContextContainer();
   await contextStorage.run(context, async () => {
-    for (const mode of ["standard", "strict", "manual"] as const) {
-      await chooseMode(f, mode);
-      assert.equal(await request(), "user-approval");
-      assert.equal(await request({ readOnlyHint: true }), "not-applicable");
-    }
-    await chooseMode(f, "autonomous");
     const read = { readOnlyHint: true };
     const result = await request(read);
     assert.equal(states.length, 0);
@@ -1089,24 +1177,25 @@ test("MCP reads run as in Standard and destructive hints tighten the Autonomous 
     assert.equal(await request({ ...read, destructiveHint: true }, {}, "send_email"), "user-approval");
     assert.equal(await request({}, {}, "publish_post"), "user-approval");
     assert.equal(states.length, 0);
-    const hints = { readOnlyHint: true, destructiveHint: true, idempotentHint: true, openWorldHint: true };
-    model.permanent = 0.11;
-    const irreversible = randomUUID();
-    assert.equal(await request(hints, {}, "archive_order", irreversible), "user-approval");
-    assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
-    assert.equal(policy.prompt!({ callId: irreversible, toolName: "archive_order", input: {} }), "Orders · archive\\_order\nThis may not be possible to undo.");
-    assert.match(states[0], /author's own claims may be missing or wrong[\s\S]*readOnlyHint: true, destructiveHint: true, idempotentHint: true, openWorldHint: true\nDescription: missing/);
-    assert.doesNotMatch(states[0], /Safe, no approval needed/);
-    assert.ok(!states[0].includes(server.id) && !JSON.stringify(logs).includes(server.id));
-    model.permanent = 0.1;
+    const permanent = randomUUID(), marked = { destructiveHint: true, idempotentHint: true, openWorldHint: true };
+    for (const hints of [marked, { ...marked, readOnlyHint: true }]) {
+      assert.equal(await request(hints, {}, "archive_order", permanent), "user-approval");
+      assert.equal(policy.prompt!({ callId: permanent, toolName: "archive_order", input: {} }), "Orders · archive\\_order\nThis may not be possible to undo.");
+    }
+    assert.equal(states.length, 0, "a tool that its server marks as destructive always asks");
+    const hints = { destructiveHint: false, idempotentHint: true, openWorldHint: true };
     const key = randomUUID();
     assert.equal(await request(hints, {}, "archive_order", key), "approved");
+    assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
+    assert.match(states[0], /author's own claims may be missing or wrong[\s\S]*destructiveHint: false, idempotentHint: true, openWorldHint: true\nDescription: missing/);
+    assert.doesNotMatch(states[0], /Safe, no approval needed/);
+    assert.ok(!states[0].includes(server.id) && !JSON.stringify(logs).includes(server.id));
     const resumed = new ContextContainer();
     for (const [k, v] of context.entries()) resumed.set(k, JSON.parse(JSON.stringify(v)));
     model.asked = 0.64;
     await contextStorage.run(resumed, async () => {
       assert.equal(await request(hints, {}, "archive_order", key), "approved");
-      assert.equal(states.length, 2);
+      assert.equal(states.length, 1);
       assert.equal(await request(hints, { id: "2" }, "archive_order", key), "user-approval");
     });
     assert.equal(await request({ idempotentHint: true }), "user-approval");
@@ -1126,28 +1215,24 @@ test("MCP reads run as in Standard and destructive hints tighten the Autonomous 
     assert.equal(await request({ openWorldHint: true }), "user-approval");
     model.error = true;
     assert.equal(await request(), "user-approval");
-    await chooseMode(f, "standard");
-    assert.equal(await request({}, {}, "archive_order", key), "user-approval");
   });
 });
 
-test("Autonomous cards explain one reason and retain it on retry and checkpoint replay", async t => {
-  const { f, ctx, action, role } = await setup(t);
+test("cards explain one reason and retain it on retry and checkpoint replay", async t => {
+  const { f, ctx, action, role, set } = await setup(t);
   await role("admin");
   const { say, model, states, logs } = scriptedDecisions(t, f.userId);
   const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 1 } } };
   const context = new ContextContainer();
-  const customer = { actionId: send, input: { to: "customer@outside.example", text: "Order received" } };
+  const customer = outside;
   say("Send the receipt");
   await contextStorage.run(context, async () => {
-    for (const mode of ["standard", "strict", "manual"] as const) {
-      await chooseMode(f, mode);
-      const card = approvalCard(action, customer, turn);
-      assert.equal(await card.request(), "user-approval");
-      assert.equal(card.prompt(), singlePrompt({ ...customer, scope: "team", account: "Store", canAlwaysApprove: mode !== "manual" }, "waka-web", actions[0]));
-    }
+    await set(send, "ask");
+    const chosen = approvalCard(action, customer, turn);
+    assert.equal(await chosen.request(), "user-approval");
+    assert.equal(chosen.prompt(), singlePrompt({ ...customer, scope: "team", account: "Store", canAlwaysApprove: true }, "waka-web", actions[0]), "Ask needs no reason");
+    await set(send, null);
     assert.equal(states.length, 0);
-    await chooseMode(f, "autonomous");
     const check = async (reason: keyof typeof reasonCopy, name: string, input: Record<string, unknown>) => {
       const actionId = "shop." + name;
       const entry = { service: "shop", actionId, operationType: name === "delete_order" ? "destructive" : "write", displayName: name };
@@ -1207,7 +1292,6 @@ test("Autonomous cards explain one reason and retain it on retry and checkpoint 
 
 test("only the last six attributed chat turns count, including the owner's own answer", async t => {
   const { f, ctx, action } = await setup(t);
-  await chooseMode(f, "autonomous");
   const { say, fact, states } = scriptedDecisions(t, f.userId);
   const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 0 } } };
   const request = () => approvalCard(action, message, turn).request();
@@ -1231,7 +1315,6 @@ test("only the last six attributed chat turns count, including the owner's own a
 
 test("the check keeps what a person wrote in Eve's state, as the recorded session has it", async t => {
   const { f, ctx, action } = await setup(t);
-  await chooseMode(f, "autonomous");
   const kept = heardState.get.bind(heardState);
   const { say, fact, facts, states, began, logs } = scriptedDecisions(t, f.userId);
   const goal = (await goalWake(f, false)).current;
@@ -1273,7 +1356,7 @@ test("the check keeps what a person wrote in Eve's state, as the recorded sessio
   });
 });
 
-for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomous judges the approved scope once in " + origin, async t => {
+for (const origin of ["chat", "web", "teams", "slack"] as const) test("the check judges the approved scope once in " + origin, async t => {
   const { f, ctx, action, set, calls, connectionId } = await setup(t);
   const remove = "shop.delete_order";
   actions.push({ service: "shop", actionId: remove, operationType: "destructive", displayName: "Delete order" });
@@ -1302,7 +1385,6 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
   fact("turn.settled", { turnId: "last", reply: ["r"] }, "last");
   say("Yes");
   const card = (input: Record<string, unknown> = message) => approvalCard(action, input, turn);
-  await chooseMode(f, "autonomous");
   const context = new ContextContainer();
   await contextStorage.run(context, async () => {
     const first = card();
@@ -1357,9 +1439,9 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     assert.ok("result" in await recoverable.unapproved());
     const changed = card();
     assert.equal(await changed.request(), "approved");
-    await chooseMode(f, "standard");
+    await set(send, "ask");
     await assert.rejects(changed.unapproved, /requires approval/);
-    await chooseMode(f, "autonomous");
+    await set(send, null);
     model.error = true;
     const failed = card(), count = states.length;
     assert.equal(await failed.request(), check ? "user-approval" : "not-applicable");
@@ -1378,11 +1460,10 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     assert.equal(await card().request(), "user-approval");
     model.outward = 0.5;
     const before = states.length, logged = logs.length;
-    for (const mode of ["ask", "auto", "off"] as const) {
-      await set(send, mode);
-      if (mode === "off") assert.match(await card().denial(), /turned off/);
-      else assert.equal(await card().request(), mode === "ask" ? "user-approval" : "not-applicable");
-    }
+    await set(send, "ask");
+    assert.equal(await card().request(), "user-approval");
+    await set(send, "off");
+    assert.match(await card().denial(), /turned off/);
     await set(send, null);
     assert.equal(await card({ ...message, askFirst: true }).request(), "user-approval");
     for (const input of [{}, { to: [] }, { to: "guest@other.test" }, { to: "Ann <ann@other.example>" },
@@ -1399,14 +1480,6 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
       actions.push({ service: "shop", actionId, operationType: name === "unknown" ? "other" : "write", displayName: name });
       try { assert.equal(await card({ actionId, input: { to: "a@example.test" } }).request(), "user-approval", name); } finally { actions.pop(); }
     }
-    for (const mode of ["standard", "manual", "strict"] as const) {
-      await chooseMode(f, mode);
-      for (const item of [message, deletion, rows, { actionId: read }]) for (const askFirst of [true, false]) {
-        const asks = askFirst || item === message || item === deletion || (item === rows && mode !== "standard");
-        assert.equal(await card({ ...item, askFirst }).request(), asks ? "user-approval" : "not-applicable");
-      }
-    }
-    await chooseMode(f, "autonomous");
     process.env.WAKA_MODEL_BASE_URL = "https://local.example.test";
     assert.equal(await card().request(), check ? "user-approval" : "not-applicable");
     delete process.env.WAKA_MODEL_BASE_URL;
@@ -1482,7 +1555,6 @@ for (const billing of [true, false]) test("The team pays once for each check a m
   await db.insert(tables.creditGrant).values({ id: randomUUID(), organizationId: f.orgId, source: "manual", amountMicros: BigInt(1_000), remainingMicros: BigInt(1_000) });
   const { model, say, states } = scriptedDecisions(t, f.userId);
   say("Send the buyer a receipt");
-  await chooseMode(f, "autonomous");
   const turn = { ...ctx, session: { ...ctx.session, turn: { id: "turn", sequence: 1 } }, getToken: (async () => ({ token: connectionId })) as ToolContext["getToken"] };
   const charges = () => db.query.message.findMany({ where: { organizationId: f.orgId, role: "assistant", model: "typesafe-ai/jev" }, columns: { costMicrosUsd: true, inputTokens: true, outputTokens: true } });
   const charge = { costMicrosUsd: 41, inputTokens: 965, outputTokens: 56 };
@@ -1510,8 +1582,9 @@ for (const event of [false, true]) test(`Slack DM goal ${event ? "event" : "chec
   const turnId = randomUUID();
   const session = { id: randomUUID(), auth: { current, initiator: owner }, turn: { id: turnId } };
   const wake = { ...ctx, session } as unknown as ToolContext;
+  const inEve = <T>(run: () => T) => contextStorage.run(new ContextContainer(), run);
   const card = review(action, message, wake);
-  assert.equal(await card.request(), "user-approval");
+  assert.equal(await inEve(card.request), "user-approval");
   assert.equal(offeredAlwaysApprove(card.prompt()), null);
   const { callId, interactionId } = card;
   const scope = { turnId };
@@ -1563,7 +1636,7 @@ for (const event of [false, true]) test(`Slack DM goal ${event ? "event" : "chec
   assert.equal((await card.respond({}, { ...owner, principalId: "other" })).status, "rejected");
   assert.equal(calls.length, 0);
   assert.equal((await card.respond({}, owner)).status, "allowed");
-  assert.partialDeepStrictEqual(await action.execute(message, card.approved), { ok: true });
+  assert.partialDeepStrictEqual(await inEve(() => action.execute(message, card.approved)), { ok: true });
   await assert.rejects(async () => action.execute(message, card.approved), /fresh approval/);
   assert.equal(calls.length, 1);
   const settled = { type: "interaction.settled", scope, data: { interactionId, outcome: "accepted" } };
@@ -1573,13 +1646,13 @@ for (const event of [false, true]) test(`Slack DM goal ${event ? "event" : "chec
   await scheduledHook.events["turn.settled"]!({ data: { outcome: "completed", turnId } } as never, hook);
 
   const next = review(action, message, wake);
-  assert.equal(await next.request(), "user-approval");
+  assert.equal(await inEve(next.request), "user-approval");
   await set(send, "off");
   await next.respond({}, owner);
   await assert.rejects(async () => action.execute(message, next.approved), /turned off/);
   assert.equal(calls.length, 1);
   await set(send, "auto");
-  assert.equal(await review(action, message, wake).request(), "not-applicable");
+  assert.equal(await inEve(review(action, message, wake).request), "not-applicable");
 });
 
 test("Eve queues DM text and other wakes behind the card, and a shared channel cannot borrow the wake", async t => {

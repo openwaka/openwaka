@@ -47,7 +47,7 @@ Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
 
-„Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat zustimmen. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
+„Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat darum bitten. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
 
 ## Grenzen
 

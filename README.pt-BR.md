@@ -25,7 +25,7 @@ Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/openwaka/openwa
 
 - **Uma funcionária de IA por equipe, não um bot por pessoa.** Habilidades, documentos, arquivos e apps conectados são configurados uma vez, e todas as conversas da equipe usam esses recursos.
 - **Conversas privadas e threads compartilhadas.** As conversas individuais são privadas. Por padrão, colegas podem complementar pedidos na mesma thread do Slack. Só quem fez o pedido pode aprovar a ação.
-- **Pede aprovação antes do que é difícil desfazer.** Envios, publicações, exclusões e pagamentos esperam a aprovação de alguém da equipe no chat ([o que precisa de aprovação](docs/security.md#actions-that-need-a-members-approval)).
+- **Pede aprovação antes do que é difícil desfazer.** Por padrão, mensagens para fora da empresa, publicações, pagamentos e exclusões definitivas esperam a aprovação de alguém da equipe no chat ([o que precisa de aprovação](docs/security.md#actions-that-need-a-members-approval)).
 
 Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao console da equipe. Dá para adaptar a Waka à rotina da sua empresa e [hospedar sua própria versão](#como-publicar-na-vercel) na Vercel.
 
@@ -112,7 +112,7 @@ Quem administra a equipe pode [criar habilidades pelo chat](docs/skills.md#creat
 
 ### Recursos para a equipe
 
-- **[Aprovações](docs/security.md#actions-that-need-a-members-approval)** — Ações de conectores que enviam algo para fora ou são destrutivas, ferramentas MCP que não são somente leitura, consultas pagas acima do orçamento, novas automações que publicam fora do próprio chat ou agem em contas e o limite de gasto da sessão esperam a aprovação de alguém da equipe. Uma execução agendada não pode aprovar nada, então essas ações são recusadas nela.
+- **[Aprovações](docs/security.md#actions-that-need-a-members-approval)** — Por padrão, ações de conectores e chamadas MCP que chegam a alguém de fora da empresa ou não podem ser desfeitas, consultas pagas acima do orçamento, novas automações que publicam fora do próprio chat ou agem em contas e o limite de gasto da sessão esperam a aprovação de alguém da equipe. Uma execução agendada não pode aprovar nada, então essas ações são recusadas nela.
 - **[Habilidades incluídas](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint e PDF, além de pesquisas sobre bibliotecas de anúncios, categorias da Amazon, leads B2B, contato com influenciadores, sites da concorrência, palavras-chave, tendências nas redes, sinais de demanda, avaliações de clientes, acompanhamento de contas, conteúdo em redes sociais chinesas e visibilidade em buscas com IA.
 - **[Memória](docs/agent.md#conversation-memory)** — Memória da equipe, pessoal e de canal: o que uma pessoa ensina à Waka ajuda a equipe toda, sem expor informações privadas.
 - **[Modelos](docs/deploy/env.md)** — Qualquer modelo do Vercel AI Gateway, definido em `WAKA_MODEL`. O padrão é o Claude Sonnet 5.6.

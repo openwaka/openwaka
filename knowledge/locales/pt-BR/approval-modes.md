@@ -1,57 +1,64 @@
 ---
 id: approval-modes
-title: Modos de aprovação
-summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
+title: Quando a Waka pergunta antes
+summary: O que a Waka faz assim que você pede, o que espera sua aprovação e o que muda com Auto, Perguntar e Desativar em cada ferramenta de uma conta conectada.
 source: 6ea0a5c7e89f
 ---
 
 ## O que faz
 
-O modo de aprovação é uma configuração única para toda a equipe. Ele define quando a Waka pergunta antes de agir em uma conta conectada, como um e-mail, uma agenda ou um CRM. Vale para todas as ferramentas que ninguém configurou individualmente, nas contas atuais e nas que você conectar depois.
+Nos apps conectados, a Waka faz o trabalho do dia a dia assim que você pede e mostra um cartão antes de etapas arriscadas. Funciona igual para todas as equipes.
 
-| Modo | Faz diretamente | Pergunta antes |
-| --- | --- | --- |
-| **Padrão** | Alterações como atualizar um registro ou salvar um rascunho | Enviar, convidar, compartilhar, publicar e excluir |
-| **Autônomo** | Alterações comuns e, a seu pedido, mensagens a colegas ou canais internos e exclusões recuperáveis | Destinatários externos ou desconhecidos, exclusões definitivas, ações que excedem o pedido ou geram dúvidas e as listadas abaixo |
-| **Rigoroso** | Salvar um rascunho de mensagem | Todas as outras alterações |
-| **Manual** | Nada | Todas as alterações, incluindo rascunhos |
+| O que você pede | O que a Waka faz |
+| --- | --- |
+| Ler | Faz |
+| Alterações comuns, como atualizar um registro ou salvar um rascunho | Faz, a menos que possa alcançar pessoas de fora da empresa, movimentar dinheiro ou publicar algo |
+| Mensagens a colegas e exclusões que podem ser desfeitas | Faz se você pediu exatamente isso |
+| Mensagens a pessoas de fora da empresa ou a alguém que a Waka não identifica | Pergunta antes |
+| Pagamentos, compras, reembolsos, faturas, documentos fiscais e contratos | Pergunta antes |
+| Publicar, enviar campanhas, compartilhar ou mudar acessos | Pergunta antes |
+| Excluir de vez | Pergunta antes |
+| Mencionar todos ou alcançar 10 pessoas ou mais | Pergunta antes |
 
-A leitura funciona igual em todos os modos. Uma equipe que nunca escolheu um modo usa o Padrão.
+Você pode mudar isso em cada ferramenta de uma conta conectada:
 
-**O que sempre pergunta.** A menos que a ferramenta esteja em Auto, a Waka pergunta antes de solicitar ou capturar pagamentos, fazer compras, reembolsos, faturas, documentos fiscais, contratos, publicações, compartilhamentos ou mudanças de acesso. Também pergunta antes de enviar campanhas, mencionar todos ou enviar para 10 pessoas ou mais. Se não souber o que a ferramenta faz ou quem recebe a mensagem, ela pergunta. Isso inclui enviar um rascunho salvo, responder a todos, escrever para uma lista ou grupo e avisar convidados não identificados sobre a alteração de um evento.
+- **Auto**: a Waka usa a ferramenta quando você pede, inclusive para um pagamento ou uma mensagem a um cliente. Se não tiver certeza de que você pediu exatamente isso, mostra um cartão.
+- **Perguntar**: a Waka pergunta sempre, até para ler.
+- **Desativar**: ninguém pode usar a ferramenta.
 
 ## Disponibilidade e pré-requisitos
 
-Todos os membros podem ver o modo atual. Só admins podem mudá-lo.
+Quem pode usar uma conta vê as configurações das ferramentas dela. Só quem [gerencia a conta](connected-accounts.md) pode mudá-las.
 
 ## Como usar
 
-- Abra **Membros**, depois **Configurações**, e escolha um **Modo de aprovação**.
-- Ou peça no chat: “Mude nossa equipe para aprovação manual.” A Waka mostra o modo atual e o novo e faz a mudança depois da sua aprovação.
-- Qualquer membro pode perguntar: “Qual modo de aprovação usamos?”
-- Para abrir uma exceção, abra uma conta em Integrações e defina uma ferramenta como Auto, Perguntar ou Desativar em **Ferramentas**. Veja [contas conectadas](connected-accounts.md).
-- Para conferir uma ação antes, diga “deixe eu aprovar primeiro”. A Waka pergunta em todos os modos, mesmo para uma ferramenta em Auto.
-- Para voltar a como a Waka funcionava antes, escolha **Padrão**.
-
-O novo modo vale a partir do próximo pedido.
+- Abra **Integrações**, escolha uma conta e abra **Ferramentas**. Escolha **Auto**, **Perguntar** ou **Desativar**. **Restaurar padrões** volta ao que está na tabela acima.
+- Ou escolha **Sempre aprovar esta ferramenta** em um cartão. Isso define a ferramenta como Auto naquela conta.
+- Ou peça no chat: “Desative os reembolsos na conta da nossa loja.” A Waka mostra a mudança e a faz depois da sua aprovação.
+- Para conferir uma ação antes, diga “deixe eu aprovar primeiro”. A Waka pergunta, mesmo para uma ferramenta em Auto.
 
 ## Limites
 
-- Ferramentas definidas individualmente como Auto, Perguntar ou Desativar mantêm essa configuração em todos os modos. Isso inclui as definidas com **Sempre aprovar esta ferramenta**.
-- No modo Manual, os cartões de aprovação não oferecem mais **Sempre aprovar esta ferramenta**. Quem gerencia a conta ainda pode definir uma ferramenta como Auto em **Ferramentas**.
-- [Automações](scheduled-tasks.md) fazem o que não exige aprovação. Uma por horário também pode fazer alterações [aprovadas com antecedência ou perguntar a quem a criou, no chat particular](automation-approvals.md). As demais pulam o resto. No Manual, nada pode ser aprovado com antecedência, e a aprovação de cada pergunta vale uma vez. O modo Autônomo não permite que automações enviem mais por conta própria.
-- Automações criadas no Padrão não têm aprovação para alterações que não perguntavam naquele modo. Se a equipe passar para um modo que pergunta por elas, as execuções perguntam ou pulam essas etapas até alguém aprová-las ou definir a ferramenta como Auto.
-- No modo Autônomo, até um e-mail, mensagem ou convite que você pediu exige aprovação se sair da empresa. A Waka confere o pedido ou, nas [metas](slack-goals.md), o plano aprovado e suas mensagens posteriores. Colegas e páginas não podem autorizar mais. Se a verificação falhar, só mensagens comuns a destinatários internos confirmados podem pular a aprovação no seu chat. As metas esperam por você.
-- Quando a Waka sabe por que precisa de aprovação, o cartão mostra o motivo. Só vale o que você pediu ou confirmou, incluindo os passos claramente necessários. A mensagem e os destinatários devem corresponder ao pedido.
-- Cada verificação no modo Autônomo consome uma pequena quantidade de [créditos](credits-and-billing.md), mesmo quando a Waka pergunta depois.
-- Assim como no modo Padrão, no Autônomo as [ferramentas MCP personalizadas](custom-mcp-servers.md) marcadas como somente leitura são executadas diretamente, exceto se também forem marcadas como destrutivas. O modo Autônomo verifica as demais.
-- O modo Autônomo também verifica o que a Waka envia ou altera em nome próprio a seu pedido: mensagens e respostas a colegas no Slack e no [Teams](teams-other-rooms.md), [alterações em canais do Slack](slack-channel-management.md) e nas [configurações](channel-slack.md), [configurações e instruções da equipe](change-settings-in-chat.md), convites a colegas, renomear [contas conectadas](connected-accounts.md) e compartilhá-las com colegas específicos, renomear um Doc e quem na equipe pode abri-lo, [rascunhos para redes sociais](social-media.md), novo material de [anúncios](ad-campaigns.md) que nenhum anúncio usa ainda, [acompanhar páginas](watch-pages.md), alterações por [APIs personalizadas](custom-integrations.md) e retomar ou alterar [automações por evento](event-triggers.md). Scripts ainda pedem aprovação. As instruções substituídas são citadas no chat.
-- A Waka ainda pergunta antes de adicionar ou remover 10 pessoas ou mais em um canal, convidar esse número de pessoas ou alguém de fora, compartilhar uma conta com toda a equipe ou sair de uma conta compartilhada, liberar uma integração ou a Waka em canais externos, ativar contas da equipe nos canais do Slack, responder em todos os canais sem ser mencionada, mudar permissões de API ou este modo, publicar a habilidade de um colega, restaurar uma versão de um Doc, mudar um Doc público ou mostrar dados em tempo real a mais pessoas. Publicar Docs, sites, outras alterações em anúncios e redes sociais e dados pagos mantêm [suas próprias aprovações](approvals.md).
-- Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack continuam exigindo aprovação, também no Autônomo.
-- A Waka reconhece e-mails da equipe e do domínio verificado da sua empresa. Usar o mesmo provedor público não basta. Cada canal do Slack conta como um destino. A Waka verifica se o canal é compartilhado com outras empresas, mas nem sempre vê convidados ou quem recebe e-mails de grupo.
+- Só valem suas próprias palavras ou sua confirmação ou, em uma [meta](slack-goals.md), o plano aprovado e suas mensagens posteriores. Um colega, uma página ou um arquivo não pode aprovar por você. Pedir um resultado inclui os passos claramente necessários. Em uma mensagem, o conteúdo e os destinatários devem corresponder ao pedido.
+- Quando a Waka sabe por que pergunta, o cartão mostra o motivo.
+- A Waka reconhece e-mails da equipe e do domínio verificado da sua empresa. Usar o mesmo provedor público não torna ninguém um colega. Ela não vê quem recebe um e-mail de grupo e, por isso, pergunta. O mesmo vale para rascunhos salvos, responder a todos, listas e alterações na agenda que avisam convidados que ela não consegue identificar.
+- [Automações](scheduled-tasks.md) leem, fazem alterações comuns sem perguntar e usam ferramentas em Auto. Para o resto, uma automação por horário precisa de uma etapa que você [aprovou antes ou pergunta a quem a criou](automation-approvals.md). As demais pulam a etapa.
+- Se a Waka não conseguir conferir seu pedido naquele momento, alterações comuns e mensagens a colegas ainda são feitas no seu chat. Todo o resto mostra um cartão. Algumas instalações próprias não têm essa verificação. Nelas, ferramentas em Auto são sempre usadas diretamente.
+- Cada verificação consome uma pequena quantidade de [créditos](credits-and-billing.md), mesmo quando a Waka pergunta depois.
+- Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack sempre pedem aprovação.
+- [Ferramentas MCP personalizadas](custom-mcp-servers.md) não têm essas configurações. [APIs personalizadas](custom-integrations.md) têm uma para cada método.
+
+**O que a Waka faz em nome próprio.** Quando você pede, dispensam cartão: mensagens a colegas no Slack e no [Teams](teams-other-rooms.md), [alterações em canais do Slack](slack-channel-management.md), [configurações e instruções da equipe](change-settings-in-chat.md), nomes de contas e de Docs, [rascunhos para redes sociais](social-media.md) e [acompanhamento de páginas](watch-pages.md). Estas sempre perguntam:
+
+- gastar dinheiro, como em anúncios ou dados pagos acima do limite
+- permitir que pessoas de fora da empresa vejam ou usem algo, como um Doc público ou uma integração em um canal externo
+- mudar o que uma ferramenta pode fazer
+- adicionar ou remover 10 pessoas ou mais em um canal, compartilhar uma conta com toda a equipe ou restaurar uma versão de um Doc
+
+Veja em [aprovações](approvals.md) a lista completa e como responder a um cartão.
 
 ## Equívocos comuns
 
-- "No Autônomo, a Waka nunca pergunta." Ela ainda pergunta antes das ações listadas acima.
-- "O Manual substitui as ferramentas que defini como Auto." As configurações individuais continuam. Restaure o padrão da ferramenta para que ela siga o modo.
-- "Cada membro pode escolher seu modo." Há um só modo para a equipe, e só admins o mudam.
+- "Em Auto, a Waka nunca pergunta." Ela ainda pergunta quando você não pediu exatamente aquela ação.
+- "Um admin define isso para toda a equipe." Não há uma configuração única. Quem gerencia a conta escolhe para cada ferramenta.
+- "Com Auto, a Waka age por conta própria." No chat, ela só usa a ferramenta quando você pede. Automações a usam apenas para o que está nas instruções.

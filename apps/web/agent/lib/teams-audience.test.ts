@@ -384,8 +384,8 @@ test("an admin changes settings, Docs and tasks from every internal Teams chat, 
 
     const before = await team(), name = "Paper Kite " + scope;
     const rename = approvalCard(tools.workspace_settings, { action: "update_org", name, language: "en" }, ctx);
+    await assert.rejects(rename.unapproved(), /fresh approval/);
     assert.ok((await rename.approve()).includes(before + " → " + name));
-    await assert.rejects(rename.unapproved());
     assert.equal(await team(), before);
     await rename.execute();
     assert.equal(await team(), name);

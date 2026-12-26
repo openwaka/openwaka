@@ -48,11 +48,10 @@ import { isGoalWake } from "../lib/goal-auth";
 import { webGoalRoom } from "../lib/web-conversation";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
-import { readApprovalMode } from "../../lib/api/team-settings";
-import { autonomousDecision, type DecisionContext } from "../lib/connector-judge";
-import { defaultConnectorToolPolicy, outgoingConnectorAction, teamConnectorToolPolicy } from "../lib/connector-approval";
-import { type ConsentFields, consentProblem, consentRule, notAheadOfTime, notInManualMode } from "../lib/scheduled-consent";
-import { approvedForTask, approverMayUse, countsAheadOfTime } from "../lib/scheduled-consent-run";
+import { judgeCall, ownChat, type DecisionContext } from "../lib/connector-judge";
+import { connectorNeedsApproval, defaultConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
+import { type ConsentFields, consentProblem, consentRule, notAheadOfTime } from "../lib/scheduled-consent";
+import { approvedForTask, approverMayUse } from "../lib/scheduled-consent-run";
 import { approveForTask, askable, scheduledAnswer, WAIT_FOR_ANSWER } from "../lib/scheduled-ask";
 import { askCard } from "../lib/scheduled-ask-copy";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
@@ -177,21 +176,19 @@ async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount 
   // Others can write in the file around a comment, so a change made from one is shown first unless the person set the tool to Auto.
   const kind = action.operationType;
   if (!unattended && commentRun(auth) && !override && kind !== "read") return "rule";
-  if (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask") return "rule";
+  const asks = connectorNeedsApproval(action, input.actionId, input.input);
+  if (external && asks) return "rule";
+  if (override === "ask") return "rule";
   const requested = input.askFirst ? "requested" : false;
-  if (override || kind === "read") return override === "ask" ? "rule" : requested;
-
-  const attrs = auth.current?.attributes;
-  const attended = !unattended && !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId && !attrs?.eventRunId && !attrs?.webParticipant;
-  const mode = await readApprovalMode((await requireMember(auth)).orgId);
-  if (mode !== "autonomous" || !ctx || external || input.askFirst || unattended || attrs?.webParticipant || attrs?.eventRunId ||
-      (!attended && !isGoalWake(auth.current))) {
-    return teamConnectorToolPolicy(mode, attended, action, input.actionId, input.input) === "ask" ? "rule" : requested;
-  }
+  // Auto adds no question to what runs without one anyway.
+  if (kind === "read" || (override && !asks)) return requested;
+  // Elsewhere nobody's own words can be checked: Auto runs, and without a setting only what asks by default stops.
+  if (!ctx || unattended || external || !ownChat(auth)) return asks && !override ? "rule" : requested;
+  if (input.askFirst) return !override && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask" ? "rule" : requested;
   if (kind !== "write" && kind !== "destructive") return "rule";
-  if (account?.status !== "active") return defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask" ? "rule" : false;
-  const verdict = await autonomousDecision(ctx, { service: account.provider, action: id, kind, input: input.input ?? {},
-    description: typeof action.description === "string" ? action.description : undefined }, action, input.actionId, { account, project });
+  if (account?.status !== "active") return asks ? "rule" : false;
+  const verdict = await judgeCall(ctx, { service: account.provider, action: id, kind, input: input.input ?? {},
+    description: typeof action.description === "string" ? action.description : undefined }, action, input.actionId, { account, project }, { allowed: override === "auto" });
   return verdict === "approved" || typeof verdict === "object" ? verdict : verdict === "fallback_auto" ? false : "rule";
 }
 
@@ -838,7 +835,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
    * anyway is left out, and one that cannot be approved ahead of time refuses the whole call with the reason.
    */
   async function reviewTaskActions(auth: MemberAuth, proposals: z.infer<typeof taskAction>[], visibility: "org" | "personal", signal: AbortSignal): Promise<ReviewedTaskAction[]> {
-    const { orgId, userId } = await requireMember(auth);
+    const { userId } = await requireMember(auth);
     if (!userId) throw new Error("Only a team member can approve actions for a task.");
     const reviewed = new Map<string, ReviewedTaskAction>();
     for (const proposal of proposals) {
@@ -856,7 +853,6 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const id = canonicalId(action, actionId);
       // Review the scheduled action under its run policy, without an interactive decision.
       if (!await needsActionApproval(auth, account, action, probe, { unattended: true })) continue;
-      if (!await countsAheadOfTime(orgId)) throw new Error(notInManualMode(actionId));
       const rule = consentRule(id);
       if (!rule) throw new Error(notAheadOfTime(actionId));
       const problem = connectorInputProblem(action, probe.input) ?? consentProblem(rule, fields);
@@ -874,7 +870,6 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   /** The approvals a task keeps through this edit, as its card shows them again. One that no longer counts is dropped. */
   async function keptTaskActions(auth: MemberAuth, consents: TaskConsent[], visibility: "org" | "personal", signal: AbortSignal): Promise<ReviewedTaskAction[]> {
     const { orgId } = await requireMember(auth);
-    if (!await countsAheadOfTime(orgId)) return [];
     const kept: ReviewedTaskAction[] = [];
     for (const consent of consents) {
       const row = await db.query.connection.findFirst({ where: { id: consent.connectionId, organizationId: orgId }, columns: { provider: true } });
@@ -1164,7 +1159,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. In a shared Teams chat, use a team account. With no connected account, this call waits for sign-in. If other items of the request do not need that account, deliver those and offer to connect it instead of calling. Otherwise call it without scope unless the person said personal or team: in a direct chat the person picks that on the sign-in page. Account tool permissions determine approval, then the team’s approval mode for actions nobody set. By default outgoing and destructive actions ask. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. In a shared Teams chat, use a team account. With no connected account, this call waits for sign-in. If other items of the request do not need that account, deliver those and offer to connect it instead of calling. Otherwise call it without scope unless the person said personal or team: in a direct chat the person picks that on the sign-in page. When an action needs approval, the person sees a card by itself. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
       toModelOutput: externalOutput<ActionResult | ActionFailedResult>({
         session, folder: "connectors",
@@ -1201,7 +1196,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             const reason = typeof required === "object" ? required.reason : undefined;
             const canAlwaysApprove = required !== "requested" && !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
-              && await managesAccount(session.auth, account) && await readApprovalMode(memberScope(session.auth)!.orgId) !== "manual";
+              // A tool already set to Auto has nothing left to allow.
+              && await managesAccount(session.auth, account) && await readConnectionToolPolicy(account.id, [canonicalId(action, input.actionId), input.actionId]) !== "auto";
             const prompt = singlePrompt({ ...input, reason, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove, direct: audience === "direct" && !session.parent }, session.auth.current?.authenticator, action);
             if (connectorInputProblem(action, input.input)) return "not-applicable";
             const { orgId } = memberScope(session.auth)!;
@@ -1233,7 +1229,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
             const scope = actor && actor.organizationId === orgId && responder.attributes.alwaysApprove === ctx.request.interactionId
               && await db.transaction(async tx => {
                 const pin = await pendingActionPin(tx, orgId, actor.userId, key);
-                if (pin?.canAlwaysApprove !== true || await readApprovalMode(orgId, tx) === "manual") return null;
+                if (pin?.canAlwaysApprove !== true) return null;
                 const row = await lockManagedAccount(tx, actor, pin.connectionId);
                 if (!row || !row.accountLabel || row.status !== "active" || !row.remoteProjectId) return null;
                 const scope = row.ownerMemberId ? "personal" : "team";
@@ -1521,7 +1517,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
     }),
     ...(!options?.scheduled ? {
       connector_list_tool_permissions: defineTool({
-        description: "Check tool permissions on one connected account. Specify name and scope when ambiguous. Filter by name, ID or description.",
+        description: "Check tool permissions on one connected account. Specify name and scope when ambiguous. Filter by name, ID or description. overrideMode is what someone set and effectiveMode is what applies. An effectiveMode of auto without an overrideMode is only the default: such a tool still asks before it reaches outside the company or does something that cannot be undone, and scheduled runs need approval for those steps.",
         inputSchema: permissionQuery,
         toModelOutput: projectOutput,
         async execute(raw, ctx) {
@@ -1529,15 +1525,14 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           const { account, canManage } = await permissionAccount(ctx.session.auth, input);
           const catalog = await connectorToolCatalog(input.service, ctx.abortSignal, env)
             .catch(() => { throw new Error("Cannot verify the connector catalog."); });
-          const approvalMode = await readApprovalMode((await requireMember(ctx.session.auth)).orgId);
-          const tools = await accountTools(account.id, catalog, approvalMode);
+          const tools = await accountTools(account.id, catalog);
           const q = input.query?.toLowerCase();
-          return { service: input.service, account: account.label, scope: account.scope, canManage, approvalMode,
+          return { service: input.service, account: account.label, scope: account.scope, canManage,
             tools: tools.filter(tool => !q || [tool.actionId, tool.name, tool.description].some(value => value.toLowerCase().includes(q))) };
         },
       }),
       connector_update_tool_permissions: defineTool({
-        description: "Change permissions only when explicitly asked. Pass exact account and scope, plus changes or resetAll. Auto permits scheduled calls. Default clears an override. Always requires confirmation.",
+        description: "Change permissions only when explicitly asked. Pass exact account and scope, plus changes or resetAll. auto runs the tool when someone asks for it and in scheduled runs, ask shows a card every time, off blocks it and default clears the setting. Always requires confirmation.",
         inputSchema: permissionChange,
         availableInSubagents: false,
         approval: {
@@ -1597,7 +1592,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           const [name, locale] = await Promise.all([serviceName(input.service, abortSignal), approvalLocale(input.language, session.auth)]);
           if (input.action === "rename") {
             const { targets, pin } = await renamePlan(actor, { service: input.service, renames: input.renames! });
-            return { actor, pin, prompt: renamePrompt(name, targets, locale, channel), autonomous: {
+            return { actor, pin, prompt: renamePrompt(name, targets, locale, channel), check: {
               action: "rename_accounts", locale, reaches: "only colleagues in the team",
               description: "Changes the name a connected account has in Waka. Nothing changes in the connected app.",
               input: { accounts: input.renames!.map(({ account, newName }) => ({ account: `${name} · ${account}`, "new name": newName })) },
@@ -1605,7 +1600,7 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           }
           const labels = SETTINGS_LABELS[locale];
           /** What the Integrations page saves at once. It confirms sharing with the whole team and leaving a shared account. External channels and file comments reach outsiders. */
-          const atOnce = (label: string, change: Record<string, unknown>, people?: number) => ({ autonomous: {
+          const atOnce = (label: string, change: Record<string, unknown>, people?: number) => ({ check: {
             action: input.action + "_account", locale, people, reaches: "only colleagues in the team",
             description: "Changes one setting of a connected account in Waka. The account stays connected, and the setting can be changed again.",
             input: { account: `${name} · ${label}`, ...change },

@@ -1,6 +1,5 @@
 import { createReminder, db, ensureChat, pollDueReminders, requireRow, tables, webThreadId } from "@waka/db";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { APPROVAL_MODES } from "../../lib/approval-mode";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import assert from "node:assert/strict";
@@ -366,17 +365,6 @@ test("a Slack room that is external or unknown, or turns external before saving,
     }
   }
   assert.deepEqual(await roomTasks(f.orgId), []);
-});
-
-test("the team's approval mode covers connected accounts, not tasks that stay in their chat", async t => {
-  const f = await slackWorkspace(t);
-  const { request, save } = await roomTool(f.makeContext("CPUBLIC"));
-  for (const mode of APPROVAL_MODES) {
-    await db.update(tables.organization).set({ metadata: JSON.stringify({ approvalMode: mode }) }).where(eq(tables.organization.id, f.orgId));
-    assert.equal(await request(recurring[0]), "not-applicable", mode);
-    assert.equal((await save({ ...recurring[0], title: mode })).ok, true, mode);
-    assert.equal(await request({ ...recurring[0], aisaBudgetUsd: 1 }), "user-approval", mode);
-  }
 });
 
 test("a call made after a colleague's message joined the caller's turn asks", async t => {

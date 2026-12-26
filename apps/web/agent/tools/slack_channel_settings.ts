@@ -170,7 +170,7 @@ async function adminWorkspace(auth: MemberAuth) {
   const visible = (room: Room) => !actor.sharedRoom || !room.isPrivate || room.id === current;
   return { actor, connection, externalPermissionsEnabled, current, visible };
 }
-/** How the check in Autonomous reads a change. The card's own words, such as "Reply", sound to it like sending something. */
+/** How the check reads a change. The card's own words, such as "Reply", sound to it like sending something. */
 const said = (now: string, next: string) => ({ now, new: next });
 const answers = (on: boolean) => on ? "also when nobody mentions it" : "only when someone mentions it";
 const accountsInUse = (team: boolean) => team ? "team accounts" : "only the personal account of whoever asks";
@@ -374,7 +374,7 @@ export function slackChannelSettingsTools(canJoin = true) {
           note: "omittedPrivateChannels are not listed and may include external channels, so give their number and never conclude that no channel is external or open. Use only listed models. Replies without an @mention require a verified internal channel. replyWithoutMentionInAllChannels is the switch for all of them, " +
             "including channels Waka joins later. A channel whose replyWithoutMention differs is an exception. Posting modes apply only to external channels. In other channels Waka posts directly once it has verified everyone " +
             "is on the team. Channels with guests or unverified members always require review and skip unmentioned new posts. " +
-            "Email, scheduled tasks and paid lookups still need the requester's approval in every mode. " +
+            "Email, scheduled tasks and paid lookups still need the requester's approval. " +
             (externalEnabled ? "Outside people can ask only when both externalChannelsAllowed and externalPeopleCanAsk are true. When someone outside asks, Waka may also mention or DM admins with a Turn on button. Never propose opening access."
               : "External channel permissions are unavailable for this team."),
         };
@@ -396,7 +396,7 @@ export function slackChannelSettingsTools(canJoin = true) {
         const locale = input.language ?? await memberLocale(actor.userId), channel = session.auth.current!.authenticator;
         return {
           actor, pin: JSON.stringify(pin), prompt: reviewPrompt(card(locale, channel), channel),
-          ...(!asks && { autonomous: {
+          ...(!asks && { check: {
             action: input.join ? "join_slack_channel" : "change_slack_settings", locale, input: said,
             // Every change that gives people outside the company more is marked `asks`.
             reaches: "colleagues only: people outside the company get nothing new",

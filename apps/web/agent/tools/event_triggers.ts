@@ -284,7 +284,7 @@ export default defineDynamic(async ctx => {
     if (destination.platform !== "teams" || destination.chatType === "p2p") return labels.privateApp + " · " + destination.label;
     return reminderDestination("teams", locale, await reminderRoom(current.organizationId, destination, destination)) + "\n" + labels.conversation;
   };
-  /** Where results go, for the check in Autonomous. A card also shows whose access is used. */
+  /** Where results go, for the check. A card also shows whose access is used. */
   const resultsTo = (channel: string, destination?: Destination) =>
     destination ? `${"platform" in destination ? "the person's chat in " : "the channel "}${destination.label}` : channel === "slack_dm" ? "a Slack DM to the person" : "the person's own web chat";
   /** A deletion cannot be undone and a script has to be read, so nothing else decides about them. */
@@ -302,7 +302,7 @@ export default defineDynamic(async ctx => {
     const asks = input.scriptSource || needsCard(item.source.personal, goesTo);
     return {
       actor, pin: JSON.stringify({ destination, hash: fingerprint(input) }), prompt: toChat || input.scriptSource ? checkPrompt(prompt, session.auth) : prompt,
-      ...(!asks && { autonomous: {
+      ...(!asks && { check: {
         action: input.action + "_automation", locale,
         description: input.action === "resume" ? "Turns a paused automation of the team back on. It can be paused again." : "Changes what an automation of the team does with an event or where its results go. The replaced instruction is kept in the chat, so it can be put back.",
         reaches: input.deliveryChannel ? resultsTo(input.deliveryChannel, destination) : `nobody new: results still go to ${goesTo ? "the channel " + goesTo.label : "a private chat"}`,
@@ -333,7 +333,7 @@ export default defineDynamic(async ctx => {
         actor, pin: JSON.stringify({ destination, hash: fingerprint(input), page }), prompt: checkPrompt(prompt, session.auth),
         // The page's own title is left out: a website wrote it.
         // A script has to be read.
-        ...(!input.scriptSource && !needsCard(false, destination) && { autonomous: {
+        ...(!input.scriptSource && !needsCard(false, destination) && { check: {
           action: "watch_page", locale, reaches: resultsTo(input.deliveryChannel, destination),
           description: "Checks a public web page or feed again and again, and reports changes. Each report uses a few of the team's credits. It can be paused or deleted at any time.",
           input: { title: input.title, page: config.url, checkedEvery: intervalText(config.everyMinutes, "en"), whenItChanges: input.instruction,
@@ -585,7 +585,7 @@ export default defineDynamic(async ctx => {
         }
         if (alwaysCard(input) && !call.approval) throw new Error("Approval required.");
         let destination;
-        // Without a card, only what the check in Autonomous approved runs.
+        // Without a card, only what the check approved runs.
         if (action !== "pause" && !alwaysCard(input) && (!call.approval || deliveryChannel === "chat")) {
           const approved = JSON.parse(await claimReviewTarget("event-destination-target", actor, call));
           if (approved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this change.");

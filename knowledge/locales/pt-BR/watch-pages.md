@@ -16,7 +16,7 @@ Configure no chat. Use um link público que funcione sem login nem JavaScript. A
 ## Como usar
 
 1. Peça “Acompanhe esta página e me avise se o preço mudar” ou envie um feed RSS ou Atom para saber de novas publicações.
-2. Aprove uma vez o endereço, o intervalo e o destino. No modo [Autônomo](approval-modes.md), um acompanhamento que você pede começa sem aprovação. A verificação é feita a cada hora por padrão. Escolha de 10 minutos (30 em algumas instalações) a 7 dias.
+2. Um acompanhamento que você pede começa diretamente. Quando a Waka [pergunta antes](approval-modes.md), confira o endereço, o intervalo e o destino e aprove uma vez. A verificação é feita a cada hora por padrão. Escolha de 10 minutos (30 em algumas instalações) a 7 dias.
 3. Se a parte que interessa a você não aparece no que a Waka leu, ela avisa na hora.
 4. Encontre o monitoramento em **Automações**. A linha mostra o site, o intervalo, a última verificação e o erro, se houver. No menu, você pode pausar, retomar ou excluir.
 

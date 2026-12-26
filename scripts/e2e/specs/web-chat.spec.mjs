@@ -515,11 +515,12 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.getByText("Still working…").waitFor();
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     holdApproval.resolve();
-    const approval = replies.filter({ hasText: "Cancel order?" });
+    const approval = replies.filter({ hasText: "Test orders · cancel_order" });
     const approve = approval.getByRole("button", { name: "Approve", exact: true });
     const deny = approval.getByRole("button", { name: "Deny", exact: true });
     await approve.waitFor({ timeout: 30_000 });
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
+    await approval.getByText("This may not be possible to undo.").waitFor();
     t.assert.equal(await page.getByText("Still working…").count(), 0);
     t.assert.equal(t.mcp.calls.slice(mcpCallCount).length, 0);
     await t.screenshot(page, "approval-recovered", { caption: "断流后，页面从历史中找到了待审批消息，可以直接点击选项。" });
@@ -545,7 +546,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await page.locator(".is-user", { hasText: "Say hello" }).waitFor();
     // Replies keep their markdown after the reload.
     await replies.locator("strong", { hasText: "Waka" }).or(replies.locator(".font-semibold", { hasText: "Waka" })).first().waitFor();
-    const reloadedApproval = replies.filter({ hasText: "Cancel order?" });
+    const reloadedApproval = replies.filter({ hasText: "Test orders · cancel_order" });
     t.assert.equal(await reloadedApproval.locator("ol > li").count(), 0);
     await reloadedApproval.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("Approved", { exact: true }).waitFor();
     await t.screenshot(page, "history", { caption: "After a reload the conversation is shown again." });

@@ -35,7 +35,7 @@ A team admin connects each account once, from a direct chat with Waka (web chat,
 
 ## Limits and boundaries
 
-- Every post, edit, delete, reply or other change asks the person who requested it, and only that person can approve, even for a draft. In [Autonomous](approval-modes.md), a draft you ask for is saved without an approval.
+- Every post, edit, delete, reply or other change asks the person who requested it, and only that person can approve. Only a free draft you ask for is saved [without a card](approval-modes.md).
 - Give a scheduled time with its time zone, or Waka asks for it. The approval shows both, so check that they are what you meant.
 - Publishing costs a small amount per platform, charged by AIsa to your installation once the post goes out. An X post with a link costs more. The approval shows the most it can cost, and drafts are free. Some analytics reads cost a fraction of a cent each and run without approval.
 - Automations can read posts and analytics and send reports, but they cannot post or change anything. Ask for changes in chat. Those that run a [script](event-triggers.md) cannot read them.

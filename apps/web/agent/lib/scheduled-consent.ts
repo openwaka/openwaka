@@ -116,10 +116,6 @@ export const consentRules: Record<string, ConsentRule> = {
 export const notAheadOfTime = (actionId: string) =>
   `${actionId} cannot be approved ahead of time for a task. Remove it from actions and tell the person that this step needs them in chat each time.`;
 
-/** What Waka reads when the team's approval mode is Manual. */
-export const notInManualMode = (actionId: string) =>
-  `${actionId} was not approved: the team's approval mode is Manual, so Waka asks a person every time and nothing can be approved ahead of time. Tell the person that they can set this tool to Auto on the account, or leave the action out, and then runs skip that step.`;
-
 /** Null when the action cannot be approved ahead of time. */
 export function consentRule(actionId: string): ConsentRule | null {
   return Object.hasOwn(consentRules, actionId) ? consentRules[actionId]! : null;

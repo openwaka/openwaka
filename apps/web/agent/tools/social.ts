@@ -356,7 +356,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         const saves = call.post?.kind === "create" || (call.post?.kind === "update" && checked.stored?.status === "draft");
         const draft = saves && !checked.price && call.post!.delivery !== "publish" && call.post!.delivery !== "schedule";
         return {
-          ...(draft && { autonomous: {
+          ...(draft && { check: {
             action: checked.stored ? "update_social_draft" : "save_social_draft", locale, reaches: "nobody: a draft is seen only in the team",
             description: checked.stored ? "Changes a social media draft. It stays a draft: nothing is published or scheduled." : "Saves a social media post as a draft. Nothing is published or scheduled.",
             input: { accounts: checked.accounts.map((account) => `${cardAccount(account).name} (${socialPlatformName(account.platform)})`),

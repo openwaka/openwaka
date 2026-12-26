@@ -398,18 +398,6 @@ test("web: a task's page shows its approved steps and revokes one", async (t) =>
   t.assert.match(await ops.innerText(), /set to Auto, so runs take this step with or without the approval/);
   await t.screenshot(page, "approved-steps", { caption: "The task page lists the approved steps: account, recipient, what stays the same, who approved it and when. One no longer counts, because the account was connected again. Another runs in any case, because its tool is set to Auto." });
 
-  const approvalMode = (metadata) => t.query("update organization set metadata = $1 where id = $2", [metadata, team.id]);
-  await approvalMode('{"approvalMode":"manual"}');
-  await page.reload();
-  await boss.getByText("Your team uses Manual approval mode, so runs skip this step or ask each time.", { exact: false }).waitFor();
-  t.assert.match(await finance.innerText(), /no longer counts/);
-  t.assert.match(await ops.innerText(), /set to Auto, so runs take this step/);
-  await t.screenshot(page, "approved-steps-manual", { caption: "On Manual, an approval given earlier is paused. A tool set to Auto still runs." });
-  await approvalMode("{}");
-  await page.reload();
-  await boss.waitFor();
-  t.assert.ok(!(await boss.innerText()).includes("Manual"), "the approval counts again in another mode");
-
   await boss.getByRole("button", { name: /^Revoke/ }).click();
   const dialog = page.getByRole("alertdialog");
   await dialog.getByText("Revoke this approval?").waitFor();

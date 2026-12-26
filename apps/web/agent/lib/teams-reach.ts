@@ -230,7 +230,7 @@ export function teamsDraftPrompt(draft: TeamsDraft) {
     ...(text.length > SHOWN ? [text.slice(0, SHOWN).replace(/[\uD800-\uDBFF]$/, "") + "…", labels.cut(String(text.length))] : [text])].join("\n");
 }
 
-/** The message as Autonomous checks it. Places with outside participants never get this far. */
+/** The message as the check reads it. Places with outside participants never get this far. */
 export function teamsDraftCall({ kind, label, detail, body }: TeamsDraft) {
   const room = kind === "room";
   return {

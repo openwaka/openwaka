@@ -179,8 +179,9 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       }
       if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
         // The channel filter lets every scripted post through, so cases check the turn itself.
-        const { questions } = await new Request(input, init).json();
-        return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "boolean", probability: 1 }])) });
+        // An ordinary change is asked about outside effects alone and has none. Any other checked action shows its card, which cases answer.
+        const ids = Object.keys((await new Request(input, init).json()).questions), probability = ids.join() === "outward" ? 0 : 1;
+        return Response.json({ answers: Object.fromEntries(ids.map(id => [id, { type: "boolean", probability }])) });
       }
       return redirected(input, init);
     };

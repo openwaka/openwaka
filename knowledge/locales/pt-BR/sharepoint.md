@@ -33,7 +33,7 @@ Criar listas exige uma permissão extra, desligada por padrão. Ela precisa ser 
    - “Mude a previsão de março na planilha de orçamento para 1.200.”
    - “Crie um link só de leitura desta pasta para nossa organização.”
 
-Por padrão, ler, salvar arquivos novos, criar pastas e listas, alterar itens de listas e adicionar linhas a tabelas acontece direto. Criar um link de compartilhamento, substituir um arquivo e alterar células pede aprovação antes. Para mudar isso, abra **Ferramentas** na conta, em Integrações. Veja [Aprovações](approvals.md).
+Por padrão, ler, salvar arquivos novos, criar pastas e listas, alterar itens de listas e adicionar linhas a tabelas acontece direto. Substituir um arquivo ou alterar células acontece direto quando você pediu exatamente isso e dá para desfazer. Caso contrário, a Waka pergunta. Criar um link de compartilhamento sempre pede aprovação. Para mudar isso, abra **Ferramentas** na conta, em Integrações. Veja [Aprovações](approvals.md).
 
 O cartão de aprovação de um link mostra se as pessoas podem ver ou editar e quem pode usá-lo. Os cartões de links e de alteração de células mostram o arquivo por um ID, não pelo nome. Na dúvida, pergunte à Waka qual é o arquivo antes de aprovar.
 

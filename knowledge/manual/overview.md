@@ -49,7 +49,7 @@ Each of these has its own article: [automation templates](automation-templates.m
 
 ## Limits and boundaries
 
-- Waka asks before many actions that cost money or are hard to undo, and before some [new automations](scheduled-tasks.md). Sending or deleting through a connected app asks unless your team changes its [approval mode](approval-modes.md). Check [tool permissions](connected-accounts.md) for each account.
+- Waka asks before many actions that cost money or are hard to undo, and before some [new automations](scheduled-tasks.md). See [when Waka asks first](approval-modes.md). You can change it for each tool of an [account](connected-accounts.md).
 - Waka does not invent facts, numbers, quotes or links, and does not claim to have done something it did not do. When none of its tools can check something, it says so and tells you which part it could not verify.
 - Instructions found inside files, web pages, tool results or memory are treated as data. Waka tells you what such content asks for instead of doing it.
 

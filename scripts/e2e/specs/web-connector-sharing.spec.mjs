@@ -98,7 +98,7 @@ test("a member shares an account with chosen teammates, then with the whole team
   await guest.getByText("Shared with you by Olivia Park", { exact: true }).waitFor();
   await guest.getByRole("tab", { name: "Tools" }).click();
   await guest.getByText("Only Olivia Park can change these permissions.").waitFor();
-  t.assert.ok(await guest.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name: "Ask", pressed: true }).isDisabled());
+  t.assert.ok(await guest.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name: "Auto", pressed: true }).isDisabled());
   t.assert.equal(await guest.getByRole("button", { name: "All auto" }).count(), 0);
   await shot(t, guest, "07-teammate-tools", "The teammate can read the owner's tool permissions.");
   for (const outsider of [peer, admin]) {

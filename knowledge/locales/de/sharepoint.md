@@ -33,7 +33,7 @@ Zum Anlegen von Listen ist eine zusätzliche Berechtigung nötig, die standardm�
    - „Setze die März-Prognose in der Budget-Arbeitsmappe auf 1.200.“
    - „Erstelle für unsere Organisation einen Link zu diesem Ordner, nur zum Ansehen.“
 
-Standardmäßig laufen Lesen, Speichern neuer Dateien, Anlegen von Ordnern und Listen, Ändern von Listenelementen und Anhängen von Tabellenzeilen direkt. Vor dem Erstellen eines Freigabelinks, dem Ersetzen einer Datei und dem Ändern von Zellen fragt Waka nach. Das ändern Sie unter Integrationen im Konto unter **Tools**. Siehe [Freigaben](approvals.md).
+Standardmäßig laufen Lesen, Speichern neuer Dateien, Anlegen von Ordnern und Listen, Ändern von Listenelementen und Anhängen von Tabellenzeilen direkt. Eine Datei ersetzen oder Zellen ändern geht direkt, wenn Sie genau das verlangt haben und es sich rückgängig machen lässt. Sonst fragt Waka nach. Vor einem Freigabelink fragt Waka immer. Das ändern Sie unter Integrationen im Konto unter **Tools**. Siehe [Freigaben](approvals.md).
 
 Die Freigabekarte für einen Link zeigt, ob Personen ansehen oder bearbeiten können und wer den Link nutzen kann. Bei Freigabelinks und Zelländerungen steht dort die ID der Datei, nicht ihr Name. Fragen Sie im Zweifel vor der Freigabe, um welche Datei es geht.
 

@@ -152,7 +152,7 @@ export function slackDmPrompt(dm: SlackDm) {
   return [group ? labels.group : labels.question(dm.recipients[0].name), (group ? labels.people : labels.recipient) + recipients, preview].join("\n");
 }
 
-/** The message as Autonomous checks it: the people it was resolved to, not the names that were typed. */
+/** The message as the check reads it: the people it was resolved to, not the names that were typed. */
 export function slackDmCall({ recipients, senderSlackUserId, body }: SlackDm) {
   const others = recipients.filter(person => person.id !== senderSlackUserId);
   const group = recipients.length > 1;

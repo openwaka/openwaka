@@ -36,7 +36,7 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 - An account shared with you shows whose it is. You can read its tool permissions. **Remove from my list**, or asking in a direct chat, ends your access.
 - If several accounts match and the choice matters, Waka asks which to use.
 - Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. With **Team accounts in Slack channels** off, only your unshared private accounts work. Enabled [Slack Connect](channel-slack.md) rooms require that setting and **External** team accounts. Unverified rooms have no access.
-- In Integrations, rename, reconnect or disconnect an account. In chat you can confirm up to 20 renames per service or one disconnection. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
+- In Integrations, rename, reconnect or disconnect an account. In chat, rename up to 20 per service, or disconnect one and approve. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
 
 Check the service name in Integrations. Reconnect accounts you manage there or in chat. For other accounts, Waka names who can and links to the page. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour. If only some items of a request need an account that isn't connected, Waka delivers the others first and then offers to connect it.
 
@@ -50,8 +50,8 @@ In direct chat ask Waka to remove one person, share your account with everyone o
 - Personal automations recheck access to private and shared accounts. Team ones use neither. Event ones posting to a channel only read the event's account.
 - In [Teams](channel-teams.md), internal rooms can connect and use team accounts. Automations there can use them. External rooms use **External** accounts if an admin allows it.
 - If the kind of account you asked for is missing, Waka asks before using another.
-- Open **Integrations**, choose an account and open **Tools**. Search, change one or set all listed tools. **Reset to defaults** removes custom settings. Other tools follow the team’s [approval mode](approval-modes.md). Calendar invitations can ask even when a private event runs directly.
-- **Off** blocks a tool. **Ask** always asks, except [steps approved ahead](automation-approvals.md). **Auto** allows single actions, also scheduled. Batches, unapproved personal accounts in a Slack thread and [approve-first](approvals.md) actions still ask.
+- Open **Integrations**, choose an account and open **Tools**. Search, change one or set all listed tools. **Reset to defaults** removes custom settings. For tools nobody set, Waka [decides when to ask](approval-modes.md): for a calendar invitation, not for a private event.
+- **Off** blocks a tool. **Ask** always asks, except [steps approved ahead](automation-approvals.md). **Auto** runs what you ask for, also in automations. Batches, unapproved personal accounts in a Slack thread and [approve-first](approvals.md) actions still ask.
 - In a verified internal chat (private in Teams), ask “Turn off refunds on our team shop account.” Only account managers can approve changes.
 - Removing a member removes their own accounts and their access to other people's. Deleting the team removes all its accounts.
 

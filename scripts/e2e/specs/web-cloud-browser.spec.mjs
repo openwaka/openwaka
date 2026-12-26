@@ -176,7 +176,7 @@ test("web chat: only the listed team has the browser once an admin turns it on, 
     t.assert.ok(!fake.requests.some(request => request.names.includes("use_browser")), "a team outside the flag has no browser tool");
     fake.requests.length = 0;
 
-    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, approvalMode: "standard", nextStepSuggestions: true, canManage: true }, "and no switch");
+    t.assert.deepEqual(await t.api(other, `/api/orgs/${otherTeam.id}/team`), { coverOutOfOffice: false, nextStepSuggestions: true, canManage: true }, "and no switch");
     const page = await t.page(admin);
     await page.goto(web.url + "/members");
     await page.getByRole("tab", { name: "Settings", exact: true }).click();

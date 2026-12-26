@@ -10,7 +10,7 @@ import type { Locale } from "../../lib/locale";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
 import type { ReviewReason } from "../lib/connector-approval-copy";
-import { autonomousChat, autonomousDecision, withReason, type DecisionContext } from "../lib/connector-judge";
+import { judgeCall, ownChat, withReason, type DecisionContext } from "../lib/connector-judge";
 import { memberLocale } from "../lib/connector-sign-in";
 import { callSchema, sendApiRequest, targetUrl, type ApiCall } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
@@ -57,21 +57,20 @@ async function resolveAction(auth: MemberAuth, target: Target, method: string) {
       (external && !api.allowExternalChannels)) throw new Error(unavailable);
   const chosen = (await customApiOverrides(api.id))[method], mode = chosen ?? defaultApiMode(method);
   if (mode === "off") throw new Error(unavailable);
-  const ask = mode === "ask" || (external && defaultApiMode(method) === "ask");
-  // An admin who set Ask means it, and nothing tells whether an API can restore what it deletes.
-  return { api, scope, ask, mayDecide: ask && !chosen && !external && method !== "DELETE" };
+  const allowed = chosen === "auto", judged = mode === "auto" && method !== "GET" && !external && ownChat(auth);
+  // Without a chat of their own there is no check: a method set to Auto runs, and one that nobody set asks.
+  const ask = mode === "ask" || (method !== "GET" && (external || judged || !allowed));
+  return { api, scope, ask, judged, allowed };
 }
 
-/** Whether Autonomous sends this request without a card. The path and the input are all that says what it does. */
-async function decide(ctx: DecisionContext, { id, name, baseUrl, version }: Target, method: string, { path, query, body }: ApiCall): Promise<"approved" | { reason?: ReviewReason }> {
-  if (!await autonomousChat(ctx.session.auth)) return {};
-  const verdict = await autonomousDecision(ctx, {
+/** Whether this request runs without a card. The path and the input are all that says what it does. */
+async function decide(ctx: DecisionContext, { id, name, baseUrl, version }: Target, method: string, { path, query, body }: ApiCall, allowed: boolean): Promise<"approved" | { reason?: ReviewReason }> {
+  const verdict = await judgeCall(ctx, {
     service: "custom_api", action: `${method} ${path}`, kind: "write", input: { ...(query && { query }), ...(body && { body: JSON.parse(body) }) },
     description: `${method} request to ${name}, a REST API that the team connected at ${baseUrl}. Nothing describes this request but its path and input. `
       + "When they do not show what it does, it is not known to be what the person asked for.",
-  }, { service: "custom_api", operationType: "write", name: path }, path, { server: JSON.stringify([id, version]) });
-  // The decision can take seconds. Someone may have changed the mode meanwhile.
-  if (verdict === "approved" && await autonomousChat(ctx.session.auth)) return "approved";
+  }, { service: "custom_api", operationType: "write", name: path }, path, { server: JSON.stringify([id, version]) }, { allowed });
+  if (verdict === "approved" || verdict === "fallback_auto") return "approved";
   return typeof verdict === "object" ? verdict : {};
 }
 
@@ -88,11 +87,11 @@ export function apiTool(target: Target, method: string, session: Pick<ToolContex
         try {
           const input = parseToolInput(callSchema, toolInput);
           targetUrl(target.baseUrl, input.path);
-          const { ask, mayDecide, scope } = await resolveAction(session.auth, target, method);
+          const { ask, judged, allowed, scope } = await resolveAction(session.auth, target, method);
           if (!ask) return "not-applicable";
           const approval = needsUserApproval(session.auth);
-          if (!mayDecide || approval !== "user-approval") return approval;
-          const check = await decide({ session, callId, abortSignal }, target, method, input);
+          if (!judged || approval !== "user-approval") return approval;
+          const check = await decide({ session, callId, abortSignal }, target, method, input, allowed);
           if (check === "approved") return check;
           if (check.reason && scope.userId) reasons.set(callId, { reason: check.reason, locale: await memberLocale(scope.userId) });
           return approval;
@@ -110,10 +109,10 @@ export function apiTool(target: Target, method: string, session: Pick<ToolContex
     },
     async execute(input, ctx) {
       const call = parseToolInput(callSchema, input);
-      const { api, scope, ask, mayDecide } = await resolveAction(ctx.session.auth, target, method);
+      const { api, scope, ask, judged, allowed } = await resolveAction(ctx.session.auth, target, method);
       const approval = needsUserApproval(ctx.session.auth);
       if (ask && typeof approval === "object") throw new Error(approval.reason);
-      if (ask && !ctx.approval && !(mayDecide && await decide(ctx, target, method, call) === "approved")) throw new Error("This API action needs approval in chat.");
+      if (ask && !ctx.approval && !(judged && await decide(ctx, target, method, call, allowed) === "approved")) throw new Error("This API action needs approval in chat.");
       const start = Date.now();
       let outcome = "unknown";
       try {

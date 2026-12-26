@@ -53,7 +53,7 @@ You can also teach Waka with a screen recording. In web chat, a Slack DM or a ch
 
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
 
-“Turn off our weekly-brief team skill.” An admin can approve this in chat. If a built-in skill has the same name, specify which one.
+“Turn off our weekly-brief team skill.” An admin can ask for this in chat. If a built-in skill has the same name, specify which one.
 
 ## Limits and boundaries
 

@@ -12,7 +12,7 @@ import { PageLoadError } from "./page-header";
 import { Skeleton } from "./ui/skeleton";
 
 const modes = ["off", "auto", "ask"] as const;
-type Tools = { tools: ConnectorTool[]; canManage: boolean; autonomous: boolean };
+type Tools = { tools: ConnectorTool[]; canManage: boolean };
 /** ownerName: set when a teammate shares the account with the current member. */
 type Props = { orgId: string; service: string | null; accountId: string; ownerName?: string };
 
@@ -35,7 +35,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
     void fetchConnectorAccountTools(orgId, service, accountId).then(({ status, body }) => {
       if (cancelled) return;
       if (status !== 200 || !Array.isArray(body.tools)) setError(true);
-      else setData({ tools: body.tools, canManage: body.canManage === true, autonomous: body.approvalMode === "autonomous" });
+      else setData({ tools: body.tools, canManage: body.canManage === true });
     });
     return () => { cancelled = true; };
   }, [orgId, service, accountId, revision]);
@@ -43,7 +43,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
   if (error) return <PageLoadError message={t("connectorLoadError")} onRetry={() => { setError(false); setRevision(revision + 1); }} />;
   if (!data) return <Skeleton className="h-40 w-full" />;
 
-  const { tools, canManage, autonomous } = data;
+  const { tools, canManage } = data;
   const labels = { off: t("connectorToolOff"), auto: t("connectorToolAuto"), ask: t("connectorToolAsk") };
   const all = { off: t("connectorToolAllOff"), auto: t("connectorToolAllAuto"), ask: t("connectorToolAllAsk") };
   const filter = query.trim().toLowerCase();
@@ -54,15 +54,15 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
     const pending = new Map(tools.map(tool => [tool.actionId, tool.overrideMode]));
     if (!updates) pending.clear();
     else for (const item of updates) pending.set(item.actionId, item.mode);
-    setData({ tools: applyOverrides(tools, pending), canManage, autonomous });
+    setData({ tools: applyOverrides(tools, pending), canManage });
     const payload = !updates ? { resetAll: true } : updates.length === 1 ? updates[0] : { updates };
     const { status, body } = await saveConnectorAccountTools(orgId, service, accountId, payload);
     if (status === 200 && body.overrides && typeof body.overrides === "object") {
       const overrides = new Map(Object.entries(body.overrides as Record<string, ToolPolicyMode>));
-      setData({ tools: applyOverrides(tools, overrides), canManage, autonomous });
+      setData({ tools: applyOverrides(tools, overrides), canManage });
       toast.success(t("connectorToastSaved"));
     } else {
-      setData({ tools, canManage: status !== 403 && canManage, autonomous });
+      setData({ tools, canManage: status !== 403 && canManage });
       toast.error(t("connectorErrorSave"));
     }
     setSaving(false);
@@ -70,7 +70,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
   const available = tools.filter(tool => tool.available);
   return (
     <section className="min-w-0 space-y-4" aria-busy={saving}>
-      <p className="text-[13px] text-muted-foreground">{t("connectorToolHelp")}{autonomous && ` ${t("connectorToolAutonomous")}`}</p>
+      <p className="text-[13px] text-muted-foreground">{t(service === null ? "apiToolHelp" : "connectorToolHelp")}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Input className="min-w-0 flex-1 basis-52" type="search" placeholder={t("connectorToolSearch")}
           aria-label={t("connectorToolSearch")} value={query} onChange={event => setQuery(event.target.value)} />
@@ -98,8 +98,6 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
                 </button>}
               </div>
               <p className="text-[13px] text-muted-foreground">{tool.available ? tool.description : t("connectorToolMissing")}</p>
-              {!tool.overrideMode && !autonomous && /calendar|meeting|event/i.test(tool.actionId) && tool.defaultMode === "auto" &&
-                <p className="text-xs text-muted-foreground">{t("connectorToolDynamic")}</p>}
             </div>
             <div role="group" aria-label={tool.name} className="inline-flex shrink-0 self-start rounded-lg bg-muted p-1 sm:self-center">
               {modes.map(mode => (

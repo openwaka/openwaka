@@ -72,7 +72,7 @@ test("one approval of a list sent ahead sends once, to everyone on it, and only 
   const list = f.posts.slice(0, -1), shown = f.posts.at(-1)!;
   assert.ok(list.length > 1 && list.every(message => !message.reply_markup) && shown.reply_markup);
   assert.deepEqual(list.flatMap(({ text }) => [...text.matchAll(/^\d+\. (.+)$/gm)].map(match => match[1])), to);
-  assert.ok(shown.text.startsWith(`Send an email from the Work (personal) mailbox?\nSend email\nThe ${list.length} messages above show everything: 120 recipients.`));
+  assert.ok(shown.text.startsWith(`Send an email from the Work (personal) mailbox?\nThis affects 10 or more people or channels.\nSend email\nThe ${list.length} messages above show everything: 120 recipients.`));
   assert.equal((await card.answer()).status, "allowed");
   assert.equal(await card.request(), "user-approval", "the check after the answer changes nothing");
   await card.execute();

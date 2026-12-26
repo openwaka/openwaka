@@ -393,7 +393,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     const room = await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS));
     if (!room.isMember || room.archived || (room.audience !== "public" && room.audience !== "private")) return null;
     // Before the member lookups, which Slack rate-limits in a busy channel.
-    if (await skipChannelPost(channelId, message.ts, message.text)) return null;
+    if (await skipChannelPost(connection.organizationId, channelId, message.ts, message.text)) return null;
     if (await verifiedSlackAudience(room.audience, botToken, slackTeamId, channelId, [botUserId, userId],
       AbortSignal.timeout(SLACK_VERIFICATION_MS)) !== room.audience) return null;
   } else if (!activity || activity === "muted") return null;

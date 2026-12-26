@@ -1,5 +1,4 @@
 import { alwaysApproved, offeredAlwaysApprove } from "./connector-always-approve";
-import { offeredBudget } from "./aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
 import { goalPlan, type GoalPlan } from "./goal-plan";
@@ -278,6 +277,8 @@ const MAX_PROMPT_OPTIONS = 5;
 const MAX_OPTION_LABEL_LENGTH = 100;
 const NUMBERED_OPTION_LINE = /^(\d+)\.\s+(.+)$/;
 const FENCE_LINE = /^\s*(`{3,}|~{3,})/;
+/** The button of a budget in whole US$, from before cards named it in credits. */
+const OLD_BUDGET = /^(?:Approve up to US|本话题 |Aprovar até US|Bis US)\$([1-9]\d*)(?: 内放行| freigeben)?$/;
 const QUESTION_ENDING = /[?？]["'”’）)\]]*$/;
 const RECOMMENDED_MARKER = /(?:\((?:recommended|recomendado|推荐)\)|（(?:推荐|recommended)）)\s*$/i;
 const DISALLOWED_OPTION_MARKDOWN = /\]\(|`{3}|~~|\*\*|__|^#+\s/;
@@ -388,10 +389,12 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const chosen = interactionId?.startsWith("run-") && optionIds.length === items.length + 1 ? optionIds.pop() : undefined;
   const settledLabel = chosen && items[optionIds.indexOf(chosen)]?.label;
   const answer = (i: number) => interactionId && optionIds.length === items.length ? { answer: { interactionId, optionId: optionIds[i]! } } : null;
-  const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)--> *\n/.exec(body);
-  const offer = marker && offeredBudget(body);
-  const budget = marker && offer && labels.length === 3 && labels[1] === offer.label && isConfirmationPair([labels[0]!, labels[2]!])
-    ? { budgetInteraction: marker[1]!, budgetMicros: String(offer.micros) } : null;
+  // The page does not know what a credit is worth, so the marker names the amount. Cards from before that have US$ in the text.
+  const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)(?:=([1-9]\d*))?--> *\n/.exec(body);
+  const dollars = marker && !marker[2] ? OLD_BUDGET.exec(labels[1] ?? "")?.[1] : undefined;
+  const micros = marker?.[2] ?? (dollars && body.endsWith(` · US$${dollars}`) ? dollars + "000000" : undefined);
+  const budget = marker && micros && labels.length === 3 && isConfirmationPair([labels[0]!, labels[2]!])
+    ? { budgetInteraction: marker[1]!, budgetMicros: micros } : null;
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;

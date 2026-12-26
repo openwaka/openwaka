@@ -11,7 +11,7 @@ import { telegramChannel, telegramContinuationToken, type TelegramChannelContext
 import { call } from "eve/events";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 
-import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { offeredBudget } from "../../lib/aisa-choices";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";

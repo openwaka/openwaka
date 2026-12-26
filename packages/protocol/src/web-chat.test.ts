@@ -647,6 +647,13 @@ it("keeps conversation approvals bound to the displayed session, interaction and
   }
 });
 
+it("reads the exact amount of a budget in credits from the card's marker", () => {
+  const text = `<!--waka-aisa:session.card=1000000-->  \nLookup?  \nOptional conversation budget (7 days) · 400 credits\n\n1. Approve\n2. Approve up to 400 credits\n3. Deny`;
+  const prompt = parseChatPromptOptions(text)!;
+  assert.deepEqual(prompt.options.map(o => o.budget), [undefined, { budgetInteraction: "session.card", budgetMicros: "1000000" }, undefined]);
+  assert.doesNotMatch(prompt.body, /waka-aisa/);
+});
+
 it("lets a click name the exact request and option, and shows the choice after a reload", () => {
   const card = `发送？  \n给商店\n\n1. 批准\n2. 拒绝\n\n${promptAnswers("ask_1", ["approve", "deny"])}`;
   const prompt = parseChatPromptOptions(card)!;

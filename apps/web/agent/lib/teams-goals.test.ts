@@ -11,7 +11,7 @@ import { sessions } from "eve/server";
 import { SessionNotActiveError } from "eve/sessions";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
-import { budgetOffer } from "@waka/protocol/aisa-choices";
+import { budgetOffer } from "../../lib/aisa-choices";
 import { changeGoalForMember, listGoalsForMember, getGoalForMember } from "../../lib/api/goals-api";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { alwaysOffer } from "@waka/protocol/connector-always-approve";
@@ -573,7 +573,9 @@ test("approve, deny, a batch, a budget and always approve reach the check that a
     { prompt: "Send the email?", press: "Deny", shows: "Deny", terms: {} },
     { prompt: batch, press: "Send selected", inputs: { selection: "2" }, shows: "Send items 2", terms: { batchSelection: "2" } },
     { prompt: batch, press: "Deny all", inputs: { selection: "1,2" }, shows: "Deny all", terms: {} },
-    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000), press: /^Approve up to 1,200 credits$/, shows: /^Approve up to US\$3$/, terms: { budgetMicros: "3000000" } },
+    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000), press: "Approve up to 1,200 credits", shows: "Approve up to 1,200 credits", terms: { budgetMicros: "3000000" } },
+    // A card from before the page showed credits.
+    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000, null), press: "Approve up to 1,200 credits", shows: "Approve up to US$3", terms: { budgetMicros: "3000000" } },
     { prompt: "Send the email?\n" + alwaysOffer.en, press: /[Aa]lways/, shows: /[Aa]lways/, terms: {} },
   ];
   for (const { prompt, press, inputs, shows, terms } of cases) {

@@ -9,7 +9,7 @@ import { emptySessionView, foldEvents, type InteractionRequest } from "eve/event
 import { teamsExternalFingerprint as externalFingerprint, teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
 import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
-import { budgetOffer } from "@waka/protocol/aisa-choices";
+import { budgetOffer } from "../../lib/aisa-choices";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { connectLinkUrl, type ConnectLink } from "../../lib/connect-link";
 import { alwaysOffer } from "@waka/protocol/connector-always-approve";

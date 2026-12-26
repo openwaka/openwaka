@@ -59,7 +59,7 @@ test("One switch turns on Slack replies without an @mention in all internal chan
     // One channel on while the switch is off is an exception.
     await row(/support/).getByRole("button", { name: "Edit" }).click();
     t.assert.equal(await inChannel.isChecked(), false);
-    await page.getByText(/Every other new message uses credits, even when Waka decides not to reply/).waitFor();
+    await page.getByText(/Every new message uses credits, even when Waka decides not to reply/).waitFor();
     await saves(page, () => inChannel.click());
     t.assert.equal(await inChannel.isChecked(), true);
     await closeChannel(page);
@@ -69,7 +69,7 @@ test("One switch turns on Slack replies without an @mention in all internal chan
     // Turning the switch on costs credits everywhere, so it asks first. Cancelling changes nothing.
     const confirm = page.getByRole("alertdialog", { name: "Reply without an @mention in all internal channels" });
     await everywhere.click();
-    await confirm.getByText(/Every other new message uses credits, even when Waka doesn't reply/).waitFor();
+    await confirm.getByText(/Every new message uses credits, even when Waka doesn't reply/).waitFor();
     await t.screenshot(page, "replies-confirm", { caption: "Turning it on for all internal channels states the cost and asks first.", fullPage: false });
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await confirm.waitFor({ state: "detached" });

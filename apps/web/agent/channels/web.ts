@@ -35,7 +35,7 @@ import { isNextStepEnabled } from "../../lib/api/team-settings";
 import { authBaseURL } from "../../lib/auth/origin";
 import { chatFileLink } from "@waka/protocol/chat-media";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
-import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
 import { splitDetails } from "@waka/protocol/approval-details";
 import { recordAiReadiness } from "../../lib/ai-readiness";
@@ -1323,7 +1323,7 @@ function promptMarkdown(
       .filter(Boolean);
     const optionBlock = options.length > 0 ? options.join("\n") : null;
     if (always) lines.unshift("<!--waka-always:" + interactionId + "-->");
-    if (offer) lines.unshift(`<!--waka-aisa:${interactionId}-->`);
+    if (offer) lines.unshift(`<!--waka-aisa:${interactionId}=${offer.micros}-->`);
     // The page builds the plan card from this same text, so it shows exactly what is approved.
     if (interactionId && goalPlan(lines.join("\n"))) lines.unshift(goalPlanMarker(interactionId));
     return [script?.block, lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");

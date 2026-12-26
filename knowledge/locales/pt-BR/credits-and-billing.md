@@ -16,6 +16,7 @@ Consomem créditos:
 - Chamadas pagas da AIsa (dados, imagens, vídeo), pelo custo real.
 - As execuções e [prévias de automações do tipo Agente](event-triggers.md), pessoais e da equipe, do mesmo jeito que um pedido no chat.
 - As [verificações e respostas de cobertura](proactive-updates.md) da própria Waka no Slack, mesmo quando ela não envia nada.
+- A verificação de cada post novo em canais do Slack com [respostas sem menção](channel-slack.md), mesmo sem resposta.
 
 Automações e prévias que usam um [script](event-triggers.md) não consomem créditos.
 

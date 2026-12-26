@@ -5,6 +5,7 @@ import type { ScheduledTaskOutcome } from "@waka/db";
 import type { RunStatus } from "@waka/db/turn-outcome";
 import type { ChannelView } from "@/lib/channel-view";
 import type { CatalogChannelId, DeliveryChannel } from "@/lib/channels-data";
+import type { CreditPricing } from "@/lib/aisa-price";
 
 export type { DeliveryChannel } from "@/lib/channels-data";
 export type ReminderStatus = "active" | "paused" | "cancelled" | "completed";
@@ -129,6 +130,8 @@ export interface DemoState {
   aisaEnabled: boolean;
   /** Automatic AIsa spend per run for a task without its own budget; null until loaded. */
   aisaTurnLimitMicros: number | null;
+  /** How AIsa prices convert to credits; null without billing, undefined until loaded. */
+  aisaPricing?: CreditPricing;
   /** Minimum interval-task spacing enforced by this deployment (10 min normally; 30 min on Vercel Hobby). */
   minIntervalMinutes: number;
   /** The list left out older finished tasks (GET reminders' hasMore). */

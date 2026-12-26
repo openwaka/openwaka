@@ -276,7 +276,7 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     if (prompt.startsWith("Tool-Berechtigungen ändern?") || prompt.startsWith("Diese Abfrage ")) return "de";
     if (/^Executar (?:\d+ consulta|esta chamada paga|\d+ chamadas pagas)|^Definir um orçamento de dados AIsa/.test(prompt)) return "pt-BR";
     if (/^(?:Diese Datenabfrage|\d+ Datenabfragen|Diesen kostenpflichtigen Aufruf|\d+ kostenpflichtige Aufrufe) für voraussichtlich|^Ein AIsa-Datenbudget von/.test(prompt)) return "de";
-    if (/^Set a US\$.* AIsa data budget|^Run .* for an estimated US\$.*\n[\s\S]*Optional conversation budget/.test(prompt)) return "en";
+    if (/^Set an? .*AIsa data budget|^Run .* for an estimated (?:US\$|[\d,.<]+ credit).*\n[\s\S]*Optional conversation budget/.test(prompt)) return "en";
     // The instructions preview may be in a different language from the card.
     for (const locale of LOCALES) {
       if (prompt.startsWith(WORKSPACE_APPROVAL_COPY[locale].question)) return locale;
@@ -292,7 +292,7 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
       if ([create, update, change, add, remove].some(heading => prompt.startsWith(heading + "\n"))) return locale;
     }
     // Lookup keywords can be in a different language from the member's approval controls.
-    if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated US\$/.test(prompt)) return fallback;
+    if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated (?:US\$|[\d,.<]+ credit)/.test(prompt)) return fallback;
     const files = fileBatchTitle(prompt);
     if (files) return files.locale;
     // Connector headings start with a localized verb. Quoted text and recipient names can be in any language.

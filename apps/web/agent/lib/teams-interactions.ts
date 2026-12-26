@@ -7,7 +7,7 @@ import { interaction, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 import { z } from "zod";
 
-import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, approvalWaitingStatus, inferApprovalLocale, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
 import { approvalTitle, splitDetails } from "@waka/protocol/approval-details";
 import { appBaseURL } from "../../lib/auth/origin";

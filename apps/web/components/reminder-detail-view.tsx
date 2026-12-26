@@ -9,7 +9,7 @@ import { cn } from "cn";
 
 import { RowActionsMenu } from "@/components/data-table";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { formatBudgetInput } from "@/lib/reminder-budget";
+import { aisaPrice } from "@/lib/aisa-price";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -244,11 +244,11 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
             <span>{t(item.visibility === "org" ? "scopeTeam" : "scopePrivate")}</span>
             <MetaDot />
             <span>{t(item.contextMode === "task" ? "remindersContextTask" : "remindersContextConversation")}</span>
-            {item.aisaBudgetMicros !== null ? (
+            {item.aisaBudgetMicros !== null && state.aisaPricing !== undefined ? (
               <>
                 <MetaDot />
                 <span className="tabular-nums">
-                  {t("remindersAisaBudgetMeta", { amount: "US$" + formatBudgetInput(item.aisaBudgetMicros) })}
+                  {t("remindersAisaBudgetMeta", { amount: aisaPrice(item.aisaBudgetMicros, locale, state.aisaPricing) })}
                 </span>
               </>
             ) : null}

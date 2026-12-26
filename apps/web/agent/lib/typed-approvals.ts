@@ -6,7 +6,7 @@ import type { Thread } from "chat";
 import type { SessionView } from "eve/events";
 
 import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
-import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { offeredBudget } from "../../lib/aisa-choices";
 import type { Locale } from "../../lib/locale";
 import { approvalShown, installApprovalSteering } from "./approval-steer";
 import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";

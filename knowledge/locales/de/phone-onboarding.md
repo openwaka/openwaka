@@ -2,7 +2,6 @@
 id: phone-onboarding
 title: Mit Waka auf dem Smartphone starten
 summary: Verbinden Sie ein Tool über Wakas Nachricht in Slack oder wählen Sie nach einer unserer Anzeigen ein Morgen-Update. So kommt das erste Update, und so beenden Sie Nachrichten.
-source: 7d938735f193
 ---
 
 ## Überblick

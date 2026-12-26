@@ -1,28 +1,23 @@
-import { GOOGLE_COMMENT_HOLD_MS } from "@waka/db";
+import { GOOGLE_COMMENT_HOLD_MS, type ApprovalOutcome } from "@waka/db";
 import type { SessionAuthContext } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { sessions } from "eve/server";
 
 import type { ActivityChannel } from "../../lib/activity";
-import { splitDetails } from "@waka/protocol/approval-details";
+import { approvalTitle } from "@waka/protocol/approval-details";
 import { resolveSlackBotToken, slackConnectionForTeam, slackOpenUrl } from "../../lib/slack-connection";
 import { saveWaitingApproval, sweepWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
 import { isGoalWake } from "./goal-auth";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi } from "./slack-channel-meta";
 import { commentRun, memberScope } from "./tool-support";
+import { STEP_ANSWERS } from "./step-answers";
 
 type Session = { id: string; auth: { current?: SessionAuthContext | null } };
 type Card = Pick<WaitingApproval, "interactionId" | "title"> & { channel: ActivityChannel; direct?: boolean; room?: string | null; url?: string | null };
 
-/** The first line says what Waka will do. The rest of the card can hold message text, which the console does not repeat. */
-export function approvalTitle(prompt: string) {
-  const line = splitDetails(prompt).card.trim().split("\n")[0]!.replace(/\*\*|`/g, "").trim();
-  return line.length <= 200 ? line : line.slice(0, 199).replace(/[\uD800-\uDBFF]$/, "") + "…";
-}
-
 /**
- * Call only after the chat app accepted the card, so Activity never lists one the person cannot find. A scheduled run
- * cannot wait for an approval, except a goal's and one that answers a comment on a Google file. Never throws: the card is already there.
+ * Call only after the chat app accepted the card, so Activity never lists one the person cannot find. An ordinary
+ * scheduled run saves its own card in `showScheduledBudget`. Never throws: the card is already there.
  */
 export async function approvalWaits(session: Session | undefined, card: Card) {
   const auth = session?.auth.current;
@@ -50,15 +45,32 @@ export async function slackCardPlace(teamId: string | null | undefined, conversa
   return { direct, room: room?.channelName ?? null, url: link?.ok && typeof link.permalink === "string" ? link.permalink : slackOpenUrl(connection) };
 }
 
-/** The turns before the card have ended too, so nothing counts until the card's own request opened. */
-async function stillOpen({ sessionId, interactionId }: WaitingApproval) {
-  let opened = false;
-  for await (const event of sessions.attach(sessionId).stream({ follow: false, signal: AbortSignal.timeout(10_000) })) {
-    if (event.type === "interaction.opened" && event.data.interactionId === interactionId) opened = true;
-    else if (opened && (event.type === "session.ended" || event.type === "turn.settled" ||
-        (event.type === "interaction.settled" && event.data.interactionId === interactionId))) return false;
+/** How a settled request ended, null when that is not known. */
+export function approvalOutcome({ outcome, text }: { outcome?: string; text?: unknown }, kind?: string): ApprovalOutcome | null {
+  // Stopping at a usage limit and letting its card run out both resume the run, so Eve records them as accepted.
+  if (kind === "budget" && (text === "stop" || text === "expired")) return text === "stop" ? "denied" : "expired";
+  // A scheduled run skips a step nobody approved by declining it, also when the person never did.
+  if (text === STEP_ANSWERS.expired) return "expired";
+  if (text === STEP_ANSWERS.message || text === STEP_ANSWERS.unavailable) return "withdrawn";
+  switch (outcome) {
+    case "accepted": return "approved";
+    case "declined": return "denied";
+    case "expired": return "expired";
+    // Over without a decision, for example because the person wrote something else or the turn was cancelled.
+    case "withdrawn": case "interrupted": case "abandoned": return "withdrawn";
+    default: return null;
   }
-  return true;
 }
 
-export const checkWaitingApprovals = () => sweepWaitingApprovals(stillOpen);
+/** The turns before the card have ended too, so nothing counts until the card's own request opened. */
+async function endingOf({ sessionId, interactionId }: WaitingApproval) {
+  let request: { kind?: string } | undefined;
+  for await (const event of sessions.attach(sessionId).stream({ follow: false, signal: AbortSignal.timeout(10_000) })) {
+    if (event.type === "interaction.opened" && event.data.interactionId === interactionId) request = event.data.request ?? {};
+    else if (request && event.type === "interaction.settled" && event.data.interactionId === interactionId) {
+      return approvalOutcome({ outcome: event.data.outcome, text: event.data.response?.text }, request.kind);
+    } else if (request && (event.type === "session.ended" || event.type === "turn.settled")) return "withdrawn";
+  }
+}
+
+export const checkWaitingApprovals = () => sweepWaitingApprovals(endingOf);

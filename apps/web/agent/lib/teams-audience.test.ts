@@ -20,6 +20,7 @@ import dynamicDocs, { docTools, exportDocPdfTool, listDocsTool, publishDocTool }
 import dynamicEvents from "../tools/event_triggers";
 import searchFiles from "../tools/search_files";
 import { fileSender } from "../tools/send_file";
+import reminderInstructions from "../instructions/reminders";
 import dynamicTasks from "../tools/reminders";
 import slackSettings from "../tools/slack_channel_settings";
 import dynamicSocial from "../tools/social";
@@ -123,6 +124,18 @@ for (const scope of scopes) test("a verified Teams " + scope + " conversation ge
   }
   process.env.VERCEL = "1";
   assert.ok(await dynamicEvaluate(searchFiles)(ctx));
+});
+
+test("the budget example for a scheduled task is in credits in Teams when billing is on", async t => {
+  const f = await teamsWorkspace(t);
+  const read = async (billing: string) => {
+    process.env.WAKA_BILLING = billing;
+    return String((await dynamicEvaluate(reminderInstructions)(f.context("personal")))?.content);
+  };
+  const before = process.env.WAKA_BILLING;
+  t.after(() => { if (before === undefined) delete process.env.WAKA_BILLING; else process.env.WAKA_BILLING = before; });
+  assert.match(await read("1"), /170 credits, so I suggest a 200-credit per-run budget/);
+  assert.match(await read(""), /\$0\.42, so I suggest a \$0\.50 per-run budget/);
 });
 
 async function assertClosed(ctx: DynamicContext & ToolContext) {

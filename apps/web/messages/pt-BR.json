@@ -165,7 +165,7 @@
           },
           {
             "chat": "produto",
-            "label": "No Slack, Leo aprova o agendamento do resumo semanal de produto. Toda segunda às 9h, a Waka publica o resumo na mesma conversa.",
+            "label": "No Slack, Leo pede um resumo semanal de produto. Toda segunda às 9h, a Waka publica o resumo na mesma conversa.",
             "messages": [
               {
                 "kind": "person",
@@ -177,16 +177,7 @@
               {
                 "kind": "waka",
                 "time": "16:05",
-                "text": "Toda segunda às 9h, vou enviar nesta conversa o resumo de produto da semana anterior: pull requests mesclados, issues fechadas e cadastros. Posso agendar?",
-                "buttons": [
-                  "Aprovar",
-                  "Recusar"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "16:06",
-                "text": "Tarefa salva. O primeiro resumo chega aqui na segunda às 9h."
+                "text": "Tarefa salva. Toda segunda às 9h, vou enviar nesta conversa o resumo de produto da semana anterior: pull requests mesclados, issues fechadas e cadastros. O primeiro chega nesta segunda."
               },
               {
                 "kind": "waka",
@@ -509,7 +500,7 @@
           },
           {
             "chat": "Relatório de segunda",
-            "label": "No Telegram, a Waka pede autorização para enviar o relatório semanal da loja. Na segunda, envia o resumo com a planilha.",
+            "label": "No Telegram, a Waka agenda o relatório semanal da loja. Na segunda, envia o resumo com a planilha.",
             "messages": [
               {
                 "kind": "person",
@@ -520,16 +511,7 @@
               {
                 "kind": "waka",
                 "time": "17:02",
-                "text": "Vou mandar o relatório da semana anterior aqui toda segunda às 8h. Posso agendar?",
-                "buttons": [
-                  "Aprovar",
-                  "Recusar"
-                ]
-              },
-              {
-                "kind": "waka",
-                "time": "17:03",
-                "text": "Tarefa salva. Você recebe o primeiro relatório na segunda às 8h."
+                "text": "Tarefa salva. Vou mandar o relatório da semana anterior aqui toda segunda às 8h. O primeiro chega nesta segunda."
               },
               {
                 "kind": "divider",
@@ -948,12 +930,12 @@
         "points": [
           "Escolha uma data, os dias da semana ou um dia do mês",
           "Receba o resultado na conversa original",
-          "Confirme as tarefas recorrentes antes de salvá-las"
+          "Veja o horário na resposta da Waka e altere ou cancele na mesma conversa"
         ]
       },
       "approvals": {
         "title": "Você autoriza as ações mais delicadas.",
-        "body": "Antes de enviar um e-mail, excluir dados, solicitar um pagamento ou criar uma tarefa recorrente, a Waka pede autorização a quem fez o pedido. Uma mensagem não pode desativar essas regras, e as automações não podem aprovar as próprias ações."
+        "body": "Antes de enviar um e-mail, excluir dados, solicitar um pagamento ou agendar publicações em outro canal, a Waka pede autorização a quem fez o pedido. Uma mensagem não pode desativar essas regras, e as automações não podem aprovar as próprias ações."
       },
       "team": {
         "title": "O que é da equipe e o que é só seu?",
@@ -1263,7 +1245,7 @@
           },
           {
             "q": "Posso receber o resumo toda manhã?",
-            "a": "Sim. Peça o resumo todo dia útil às 8h, por exemplo. Depois da sua confirmação, a Waka publica o resumo sempre na mesma conversa. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
+            "a": "Sim. Peça o resumo todo dia útil às 8h, por exemplo. A Waka publica o resumo sempre na mesma conversa. O WhatsApp só permite respostas até 24 horas após sua última mensagem."
           }
         ]
       },
@@ -1698,8 +1680,8 @@
       }
     ],
     "permissions": {
-      "title": "O que o proprietário autoriza",
-      "body": "Ao instalar ou atualizar o app, o proprietário da equipe ou do chat em grupo autoriza a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
+      "title": "O que é autorizado na instalação",
+      "body": "Quando o app é instalado ou atualizado em uma equipe ou chat em grupo, o Teams pede consentimento para a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
     }
   },
   "Slack": {

@@ -29,6 +29,7 @@ import { sessions } from "eve/server";
 
 import { telegramWebhookSecret } from "../../lib/telegram-bot";
 import { closeScheduledBudget, privateChatInput } from "./scheduled-budget";
+import { askedStep, emptySessionView } from "./scheduled-step-fixture";
 import { turnMark } from "./turn-limits";
 import slackChannel from "../channels/slack";
 import telegramChannel from "../channels/telegram";
@@ -45,7 +46,8 @@ import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { dispatchDueReminders, isSharedScheduledAuth, scheduledSessionAddress, scheduledTriggerText } from "./scheduled-run";
 import { telegramAuth } from "./telegram-auth";
 import { needsUserApproval } from "./tool-support";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
+import { STEP_ANSWERS } from "./step-answers";
 
 const orgId = randomUUID();
 const userId = randomUUID();
@@ -233,8 +235,11 @@ test("interactive channels steer but each reminder queues behind running and pau
   });
   t.after(() => hook.deregister());
   const { reminderTools } = await import("../tools/reminders");
+  const linked = "DE." + randomUUID().replaceAll("-", "");
+  await db.insert(tables.whatsappBinding).values({ memberId, waUserId: linked, boundAt: new Date(), teamNumber: "100" });
+  t.after(() => db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.waUserId, linked)));
   for (const [app, current] of [
-    ["WhatsApp", memberAuth("waka-whatsapp", { orgId, userId, memberId }, { waUserId })],
+    ["WhatsApp", whatsappAuth({ orgId, userId, memberId }, { waUserId: linked })],
     ["Telegram", telegramAuth({ orgId, userId, memberId, boundAt }, telegramUserId)],
   ] as const) await t.test(app + " shows the scheduled time and private destination", async () => {
     const session = { auth: { current } };
@@ -242,7 +247,7 @@ test("interactive channels steer but each reminder queues behind running and pau
     const card = tools?.schedule_task.approval;
     assert.ok(card && "request" in card && typeof card.request === "function" && card.prompt);
     const input = { kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Check inventory." };
-    assert.equal(await card.request({ session, toolInput: input } as never), "user-approval");
+    assert.equal(await card.request({ session, toolInput: input } as never), "not-applicable");
     const prompt = card.prompt({ input } as never);
     assert.match(prompt, /First run: .*09:00.*UTC/);
     assert.ok(prompt.includes(`Destination: Private ${app} chat with Waka`));
@@ -771,8 +776,10 @@ test("Telegram routes a private continuation button back to its scheduled sessio
     checkpoint: { steps: 2, progress: "Stock counted. Prices pending." } }));
   const respond = t.mock.method(sessions, "respond", async () => ({}));
   const post = t.mock.fn(async (input: { text: string; reply_markup: { inline_keyboard: { callback_data: string }[][] } }) => ({ id: "1", ...input }));
-  await Reflect.get(telegramChannel, "adapter")["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } },
-    { session: { id, auth: { current } }, telegram: { chatId: telegramUserId, post }, state: {} });
+  const adapter = Reflect.get(telegramChannel, "adapter"), edits: { text: string; replyMarkup: object }[] = [];
+  const ctx = { session: { id, auth: { current } }, state: {},
+    telegram: { chatId: telegramUserId, post, editMessageText: async (body: typeof edits[number]) => { edits.push(body); } } };
+  await adapter["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } }, ctx);
   const [card] = post.mock.calls[0].arguments;
   assert.match(card.text, /Stock counted. Prices pending./);
   const data = card.reply_markup.inline_keyboard[0][0].callback_data;
@@ -786,6 +793,10 @@ test("Telegram routes a private continuation button back to its scheduled sessio
   });
   assert.equal((await route.handler(request, {} as never)).status, 200);
   assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "continue" }], { auth: current }]);
+  // Eve gives an adapter its own view, which `eve/events` cannot read.
+  const view = { ...emptySessionView(), interactions: { [interactionId]: { request: { kind: "budget" }, subject: { turnId: "turn" } } } };
+  await adapter["interaction.settled"]({ data: { interactionId, outcome: "accepted", response: { text: "continue" } } }, { ...ctx, view });
+  assert.deepEqual([edits.length, edits[0]?.replyMarkup, edits[0]?.text.startsWith(card.text + "\n\n")], [1, { inline_keyboard: [] }, true]);
   const sent: { turnPolicy: unknown }[] = [];
   const say = async (text: string, update_id: number) => {
     const work: Promise<unknown>[] = [];
@@ -809,12 +820,41 @@ test("Telegram routes a private continuation button back to its scheduled sessio
   assert.deepEqual(sent[1].turnPolicy, { mode: "steer", principal: "retain" });
 });
 
+test("a step of a run gets its card in the creator's Telegram chat and shows how it ended", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test", BETTER_AUTH_SECRET: "fixture" });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, result: true }));
+  const session = { id: randomUUID(), auth: { current: await dueTelegramRun() } }, state = {}, edits: { text: string }[] = [];
+  const step = await askedStep(session);
+  t.after(() => closeScheduledBudget(step.interactionId));
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  const post = t.mock.fn(async (input: { text: string; reply_markup: { inline_keyboard: { text: string; callback_data: string }[][] } }) => ({ id: "1", ...input }));
+  const adapter = Reflect.get(telegramChannel, "adapter");
+  const telegram = { chatId: telegramUserId, post, editMessageText: async (body: { text: string }) => { edits.push(body); } };
+  await adapter["interaction.opened"](step.opened, { session, view: step.folded, telegram, state });
+  const [card] = post.mock.calls[0]!.arguments, buttons = card.reply_markup.inline_keyboard.flat();
+  assert.match(card.text, /has a step that needs your approval/);
+  assert.deepEqual(buttons.map(button => button.text), ["Only this time", "Always for this task", "Don't allow"]);
+  for (const button of buttons) assert.ok(Buffer.byteLength(button.callback_data) <= 64);
+  const route = telegramChannel.routes.find(candidate => candidate.method === "POST")!;
+  const click = (data: string, from = telegramUserId) => route.handler(new Request("https://example.test/eve/v1/telegram", { method: "POST", headers: { "x-telegram-bot-api-secret-token": telegramWebhookSecret()! },
+    body: JSON.stringify({ callback_query: { data, from: { id: Number(from) }, message: { message_id: 1, chat: { type: "private", id: Number(from) } } } }) }), {} as never);
+  await click(buttons[0]!.callback_data, "424242");
+  assert.equal(respond.mock.callCount(), 0);
+  for (let i = 0; i < 2; i++) assert.equal((await click(buttons[0]!.callback_data)).status, 200);
+  assert.equal(respond.mock.callCount(), 1, "a double click answers once");
+  assert.deepEqual((respond.mock.calls[0]!.arguments as unknown[])[1], [{ interactionId: step.interactionId, optionId: "approve", text: "once" }]);
+  await adapter["interaction.settled"](step.settled("once"), { session, view: step.folded, telegram, state });
+  assert.match(edits.at(-1)!.text, /Approved for this time\.$/);
+});
+
 test("an action refused for want of approval marks the run, whether its policy or the tool itself refused it", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const view = requireEve("#protocol/session-projection/session-view.js").snapshotOf(requireEve("#protocol/session-projection/fold.js").emptySessionView());
   const settle = async (data: object) => {
     const current = await dueTelegramRun();
     const id = String((current.attributes as Record<string, unknown>).scheduledSegmentId);
-    await scheduledHook.events["call.settled"]!({ type: "call.settled", data: { callId: "call", ...data } } as never, { session: { id: "test", auth: { current } } } as never);
+    await scheduledHook.events["call.settled"]!({ type: "call.settled", data: { callId: "call", ...data } } as never, { session: { id: "test", auth: { current } }, view } as never);
     const segment = requireRow(await db.query.message.findFirst({ where: { id }, with: { turn: { columns: { parts: true } } } }));
     return scheduledTriggerOf(readParts(segment.turn.parts))?.approvalRefused;
   };
@@ -1096,7 +1136,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     const proposal = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Team digest", instruction: "Report changes" };
     const approval = tools.schedule_task.approval;
     assert.ok(approval && "request" in approval && typeof approval.request === "function" && typeof approval.prompt === "function");
-    assert.equal(await approval.request({ toolInput: proposal, session } as never), "user-approval");
+    assert.equal(await approval.request({ toolInput: proposal, session } as never), "not-applicable");
     assert.match(approval.prompt({ input: proposal, callId: "schedule", toolName: "schedule_task" }), /Report changes/);
     const toolCtx = { session, approval: { responder: { type: "user", id: userId } } } as unknown as import("eve/tools").ToolContext;
     if (scope === "channel") {
@@ -1370,6 +1410,26 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } } as never, ctx);
     assert.deepEqual(cards.at(-1), { type: "application/vnd.microsoft.card.adaptive", path: "/emea/v3/conversations/personal/activities" });
     await teamsInteractionEvents["interaction.settled"]({ data: { interactionId, response: { text: "expired" } } } as never, ctx);
+  });
+  await t.test("a step of a run gets its card in the creator's private Teams chat and never in a group", async t => {
+    const { teamsInteractionEvents } = await import("./teams-interactions");
+    const job = (await due("personal", "personal"))!, session = { id: randomUUID(), auth: { current: job.command.auth } };
+    const step = await askedStep(session as never);
+    t.after(() => closeScheduledBudget(step.interactionId));
+    const requests: { method?: string; body: string }[] = [], fetch = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => { requests.push({ method: init.method, body: String(init.body) }); return fetch(url, init); });
+    const ctx = () => ({ session, view: step.view(), channel: { state: job.command.payload.state, teams: handle(job) } }) as never;
+    await teamsInteractionEvents["interaction.opened"](step.opened as never, ctx());
+    const card = requests.at(-1)!.body;
+    for (const label of ["has a step that needs your approval", "Only this time", "Always for this task", "Don't allow"]) assert.ok(card.includes(label), label);
+    await teamsInteractionEvents["interaction.settled"](step.settled(STEP_ANSWERS["dont-allow"]) as never, ctx());
+    assert.deepEqual([requests.at(-1)!.method, requests.at(-1)!.body.includes("Not allowed. I'll skip this step.")], ["PUT", true]);
+    assert.match(requests.at(-1)!.body, /boss@example\.test[\s\S]*All good/, "the card still shows what was asked");
+
+    const group = (await due("groupChat", "org"))!, count = cards.length;
+    const other = { id: randomUUID(), auth: { current: group.command.auth } }, unseen = await askedStep(other as never);
+    await teamsInteractionEvents["interaction.opened"](unseen.opened as never, { session: other, view: unseen.view(), channel: { state: group.command.payload.state, teams: handle(group) } } as never);
+    assert.equal(cards.length, count);
   });
   const postsBeforeRevocation = posts.length;
   const revoked = (await due("groupChat", "org"))!;

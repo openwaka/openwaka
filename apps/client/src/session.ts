@@ -17,6 +17,8 @@ let pending: { state: string; verifier: string; method?: SignInMethod } | null =
 
 /** undefined while the stored session loads, null when signed out. */
 export const token = signal<string | null | undefined>(undefined);
+/** The session here has ended, whoever ended it, and with it what Waka tells the person. */
+export const signedOut = signal(false);
 export const signInError = signal(false);
 
 /** The member's teams and the one this session works in, null until the server says. */
@@ -159,9 +161,10 @@ export function whenBack(act: () => void, ms = 4_000) {
   });
 }
 
-/** The words of a recording, empty when there were none. */
+/** The words of a recording, empty when there were none. Null when the team has no credits left. */
 export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
   const response = await api("/api/me/voice", { method: "POST", body: new Blob([wav], { type: "audio/wav" }), signal });
+  if (response.status === 402) return null;
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return (await response.json() as Transcript).text;
 }
@@ -208,11 +211,12 @@ export async function finishSignIn(code: string) {
   pending = null;
   await Storage.removeItem(SIGN_IN);
   await Storage.setItem("token", issued);
-  token.set(issued);
+  batch(() => { token.set(issued); signedOut.set(false); });
 }
 
-export async function forgetSession() {
-  batch(() => { token.set(null); me.set(null); });
+/** `gone` says that the account has ended, too. */
+export async function forgetSession(gone = false) {
+  batch(() => { token.set(null); me.set(null); signedOut.set(!gone); });
   await Storage.removeItem("token");
 }
 

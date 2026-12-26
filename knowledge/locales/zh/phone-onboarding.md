@@ -2,7 +2,6 @@
 id: phone-onboarding
 title: 用手机开始使用 Waka
 summary: 从 Waka 在 Slack 里发来的消息连接工具，或从我们的广告点进来选一份早间更新。怎么拿到第一份晨报，怎么让 Waka 不再发消息。
-source: 7d938735f193
 ---
 
 ## 功能说明

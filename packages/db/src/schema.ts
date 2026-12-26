@@ -1218,6 +1218,63 @@ export const browserSignIn = pgTable("browser_sign_in", {
 ]);
 
 /**
+ * What the Activity page keeps about one thing that waited for a member: how it ended, and whether they opened, dismissed
+ * or removed it. Whatever still waits is read from its own place (the approval card, the goal's board, the run), so a row
+ * exists only once there is something to keep. Only that member reads it, on the page and in no other place.
+ * The key to `member` removes it when they leave the team, or when their account or the team is deleted. A daily job
+ * removes what is older than 12 months.
+ */
+export const activityItem = pgTable("activity_item", {
+  /** A run's row is found by `occurrenceId`. For the others this is a hash of what the request is, the same while it waits. */
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull(),
+  userId: text().notNull(),
+  kind: text({ enum: ["approval", "question", "run"] }).notNull(),
+  /** What Waka asked: the first line of the approval card, or the goal's question. A run is named by its task. */
+  title: text(),
+  /** Null while it waits, and for a run that was only opened or removed: how a run ended is read from the run. */
+  outcome: text({ enum: ["approved", "denied", "answered", "expired", "withdrawn", "dismissed"] }),
+  /** When it got its outcome. */
+  at: timestamp({ precision: 3 }),
+  /** The app that showed the approval card. */
+  channel: text({ enum: ["web", "slack", "teams", "telegram", "whatsapp", "imessage"] }),
+  /** The channel the approval is about, without "#", when the app named it. */
+  room: text(),
+  /** Opens the approval card: a link, or a path in the console. */
+  url: text(),
+  /** The goal that asked. */
+  reminderId: text(),
+  occurrenceId: text().references(() => reminderOccurrence.id, { onDelete: "cascade" }),
+  seenAt: timestamp({ precision: 3 }),
+  removedAt: timestamp({ precision: 3 }),
+}, t => [
+  foreignKey({
+    columns: [t.organizationId, t.userId],
+    foreignColumns: [member.organizationId, member.userId],
+    name: "activity_item_member_fkey",
+  }).onUpdate("cascade").onDelete("cascade"),
+  foreignKey({
+    columns: [t.organizationId, t.reminderId],
+    foreignColumns: [reminder.organizationId, reminder.id],
+    name: "activity_item_reminder_fkey",
+  }).onDelete("cascade"),
+  index("activity_item_organizationId_userId_at_idx").on(t.organizationId, t.userId, t.at),
+  uniqueIndex("activity_item_occurrenceId_key").on(t.occurrenceId),
+  check("activity_item_kind_check", sql`CASE ${t.kind}
+    WHEN 'approval' THEN ${t.title} IS NOT NULL AND ${t.channel} IS NOT NULL AND num_nonnulls(${t.reminderId}, ${t.occurrenceId}) = 0
+    WHEN 'question' THEN ${t.title} IS NOT NULL AND ${t.reminderId} IS NOT NULL AND num_nonnulls(${t.channel}, ${t.room}, ${t.url}, ${t.occurrenceId}) = 0
+    WHEN 'run' THEN ${t.occurrenceId} IS NOT NULL AND num_nonnulls(${t.title}, ${t.channel}, ${t.room}, ${t.url}, ${t.reminderId}) = 0
+    ELSE false END`),
+  check("activity_item_outcome_check", sql`${t.outcome} IS NULL OR ${t.outcome} = 'dismissed' OR CASE ${t.kind}
+    WHEN 'approval' THEN ${t.outcome} IN ('approved', 'denied', 'expired', 'withdrawn')
+    WHEN 'question' THEN ${t.outcome} IN ('answered', 'withdrawn')
+    ELSE false END`),
+  check("activity_item_channel_check", sql`${t.channel} IS NULL OR ${t.channel} IN ('web', 'slack', 'teams', 'telegram', 'whatsapp', 'imessage')`),
+  check("activity_item_at_check", sql`(${t.outcome} IS NULL) = (${t.at} IS NULL)`),
+  check("activity_item_kept_check", sql`num_nonnulls(${t.outcome}, ${t.seenAt}, ${t.removedAt}) > 0`),
+]);
+
+/**
  * One live data source of one Doc version: what its publisher approved, and the last rows it returned. Sources belong to a
  * version, so a restore brings its own back. Losing the Doc, the approving member or the account deletes the row and its data.
  * The organization is the Doc's. Every read checks that the member and the account still belong to it.

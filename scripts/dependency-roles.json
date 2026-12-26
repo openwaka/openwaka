@@ -62,6 +62,7 @@
       "yaml": "Parses metadata in skill files"
     },
     "APIs and integrations": {
+      "free-email-domains": "Excludes public mail providers from company email domain checks",
       "@modelcontextprotocol/sdk": "Connects to team-configured MCP servers",
       "undici": "Sends HTTP requests for MCP connections",
       "tldts": "Parses MCP server domains for icon lookup and OAuth issuer checks",

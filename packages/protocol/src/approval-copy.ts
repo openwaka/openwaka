@@ -276,7 +276,7 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     if (prompt.startsWith("Tool-Berechtigungen ändern?") || prompt.startsWith("Diese Abfrage ")) return "de";
     if (/^Executar (?:\d+ consulta|esta chamada paga|\d+ chamadas pagas)|^Definir um orçamento de dados AIsa/.test(prompt)) return "pt-BR";
     if (/^(?:Diese Datenabfrage|\d+ Datenabfragen|Diesen kostenpflichtigen Aufruf|\d+ kostenpflichtige Aufrufe) für voraussichtlich|^Ein AIsa-Datenbudget von/.test(prompt)) return "de";
-    if (/^Set a US\$.* AIsa data budget|^Run .* for an estimated US\$.*\n[\s\S]*Optional conversation budget/.test(prompt)) return "en";
+    if (/^Set an? .*AIsa data budget|^Run .* for an estimated (?:US\$|[\d,.<]+ credit).*\n[\s\S]*Optional conversation budget/.test(prompt)) return "en";
     // The instructions preview may be in a different language from the card.
     for (const locale of LOCALES) {
       if (prompt.startsWith(WORKSPACE_APPROVAL_COPY[locale].question)) return locale;
@@ -292,7 +292,7 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
       if ([create, update, change, add, remove].some(heading => prompt.startsWith(heading + "\n"))) return locale;
     }
     // Lookup keywords can be in a different language from the member's approval controls.
-    if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated US\$/.test(prompt)) return fallback;
+    if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated (?:US\$|[\d,.<]+ credit)/.test(prompt)) return fallback;
     const files = fileBatchTitle(prompt);
     if (files) return files.locale;
     // Connector headings start with a localized verb. Quoted text and recipient names can be in any language.
@@ -336,6 +336,29 @@ export function localizeApprovalOutcome(
   if (locale === "de") return `${base} von ${answeredBy}`;
   return `${base} by ${answeredBy}`;
 }
+
+const STEP_OUTCOMES = {
+  once: { en: "Approved for this time.", zh: "已批准，仅这一次。", "pt-BR": "Aprovado só desta vez.", de: "Für dieses Mal genehmigt." },
+  always: {
+    en: "Approved for every run of this task.", zh: "已批准，这个任务以后每次运行都直接做。",
+    "pt-BR": "Aprovado para todas as execuções desta tarefa.", de: "Für alle Ausführungen dieser Aufgabe genehmigt.",
+  },
+  // The task or the team's settings changed while the card waited.
+  "not-saved": {
+    en: "Approved for this time only. The task or a setting changed meanwhile.", zh: "仅批准这一次。等待期间任务或设置有变动。",
+    "pt-BR": "Aprovado só desta vez. A tarefa ou uma configuração mudou.", de: "Nur für dieses Mal genehmigt. Aufgabe oder Einstellung wurde geändert.",
+  },
+  "dont-allow": { en: "Not allowed. I'll skip this step.", zh: "未获允许，我会跳过这一步。", "pt-BR": "Não permitido. Pularei esta etapa.", de: "Nicht erlaubt. Ich überspringe diesen Schritt." },
+  message: {
+    en: "You wrote something else, so I'll skip this step.", zh: "你发了别的消息，我会跳过这一步。",
+    "pt-BR": "Você escreveu outra coisa, então pularei esta etapa.", de: "Es kam eine andere Nachricht. Ich überspringe diesen Schritt.",
+  },
+  "no-answer": { en: "No answer, so I'll skip this step.", zh: "没有收到回复，我会跳过这一步。", "pt-BR": "Sem resposta, então pularei esta etapa.", de: "Keine Antwort. Ich überspringe diesen Schritt." },
+  ended: { en: "No longer waiting. This step was not done.", zh: "已不再等待，这一步没有做。", "pt-BR": "Não está mais aguardando. Esta etapa não foi feita.", de: "Wartet nicht mehr. Dieser Schritt wurde nicht ausgeführt." },
+} satisfies Record<string, Record<Locale, string>>;
+
+/** How a card about one step of an automation ended. */
+export const localizeStepOutcome = (outcome: keyof typeof STEP_OUTCOMES, locale: Locale) => STEP_OUTCOMES[outcome][locale];
 
 const APPROVE_OPTION_LABELS = new Set(
   (Object.values(APPROVAL_COPY)).map((copy) => copy.approve.toLowerCase()),

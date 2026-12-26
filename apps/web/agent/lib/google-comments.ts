@@ -1,5 +1,5 @@
 import {
-  claimGoogleComment, claimGoogleCommentPolls, connectionAccountStatus, db, enqueueEvent, googleCommentSource, holdGoogleCommentJob,
+  claimGoogleComment, claimGoogleCommentPolls, connectionAccountStatus, enqueueEvent, googleCommentSource, holdGoogleCommentJob,
   saveGoogleCommentDraft, saveGoogleCommentJob, scheduleGoogleCommentPoll, startEventRun, takeAbandonedGoogleCommentJobs, takeGoogleCommentJob,
   GOOGLE_COMMENTS_SERVICE, finishEventRun, type GoogleCommentJob, type GoogleCommentSource,
 } from "@waka/db";
@@ -12,6 +12,7 @@ import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
 import { COMMENT_PREFIX, commentCopy, driveAction as drive, shortReply, withWebChat, writeCommentReply as writeReply } from "../../lib/google-comment-reply";
 import { emailLocale } from "../../lib/locale";
 import { COMMENT_HEADING } from "@waka/protocol/web-chat";
+import { teamEmails } from "./connector-reach";
 import { memberAuth } from "./whatsapp-auth";
 
 /** Answers what a member writes to Waka in a comment on a Google Doc, Sheet or Slides file. */
@@ -106,9 +107,7 @@ async function fileAudience({ organizationId, userId, account }: GoogleCommentSo
     if (!grants.length) return "unverified";
     if (nextPageToken) return "external";
     if (grants.length === 1 && grants[0]!.type === "user") return "private";
-    const members = await db.query.member.findMany({ where: { organizationId }, columns: { userId: true }, with: { user: { columns: { email: true } } } });
-    const team = new Set(members.map(member => member.user.email.toLowerCase()));
-    const company = members.find(member => member.userId === userId)?.user.email.toLowerCase().split("@")[1];
+    const { team, company } = await teamEmails(organizationId, userId);
     return grants.every(item => item.type === "user" ? team.has(item.emailAddress?.toLowerCase() ?? "")
       : item.type === "domain" && item.domain?.toLowerCase() === company) ? "internal" : "external";
   } catch {

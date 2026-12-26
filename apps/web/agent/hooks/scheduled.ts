@@ -1,12 +1,13 @@
 import { db, tables, whereSql } from "@waka/db";
-import { calls, interaction, interactions } from "eve/events";
+import { call, calls, interaction, interactions } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
 import { startSteps, stepRequested, stepSettled, stepsOf, stepsRecovered, stepsWaiting, trackSteps } from "../lib/run-steps";
 import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp, recordToolUse } from "../lib/scheduled-result";
 import { isGoalWake } from "../lib/goal-auth";
-import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
+import { countAsk, recordAnswer } from "../lib/scheduled-ask";
+import { askedStep, closeScheduledBudget, hasScheduledCard, keepEventRunLive, releaseStep, waitForScheduledBudget, waitForStep } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
 import { keepStoppedRun } from "../lib/stopped-run";
 import { commentRun, refusedApproval } from "../lib/tool-support";
@@ -40,8 +41,20 @@ function recoverSteps({ session, view }: HookContext, turnId: string) {
   });
 }
 
+/** The call that a scheduled run asks its creator about, when this request is about one. */
+async function askedCall({ session, view }: HookContext, interactionId: string) {
+  const request = interaction(view, interactionId);
+  if (!request?.call || request.request.kind !== "approval" || !hasScheduledCard(session.auth.current, request.request)) return null;
+  const step = await askedStep(session.id, request.call.callId);
+  return step ? { occurrenceId: String(session.auth.current!.attributes.scheduledOccurrenceId), step } : null;
+}
+
 export default defineHook({
   events: {
+    async "interaction.opened"({ data }, ctx) {
+      const asked = await askedCall(ctx, data.interactionId);
+      if (asked) countAsk(asked.occurrenceId);
+    },
     "turn.started"(_event, ctx) {
       startSteps(taskSegment(ctx.session));
     },
@@ -61,6 +74,10 @@ export default defineHook({
       const refused = refusedApproval(data.outcome, data.output, data.error);
       trackSteps(run => stepSettled(run, data.callId, refused ? "refused" : data.outcome, data.output));
       if (refused && typeof segmentId === "string") await recordApprovalRefused(segmentId);
+      // Eve checks the request again after the answer, so the task's card stays with its call until the call ends.
+      if (hasScheduledCard(ctx.session.auth.current, { kind: "approval" }) && call(ctx.view, data.callId)?.name === "connector_execute_action") {
+        await releaseStep({ sessionId: ctx.session.id, callId: data.callId });
+      }
     },
     async "turn.settled"(event, ctx) {
       const auth = ctx.session.auth.current;
@@ -81,6 +98,8 @@ export default defineHook({
       if (isIsolatedScheduledAuth(auth)) ctx.end("Scheduled run settled.");
     },
     async "interaction.settled"({ data }, ctx) {
+      const asked = await askedCall(ctx, data.interactionId);
+      if (asked) recordAnswer(asked.occurrenceId, asked.step, data.response?.text);
       if (ctx.session.auth.current?.attributes.scheduledOccurrenceId) await closeScheduledBudget(data.interactionId);
     },
     async "turn.paused"({ data }, ctx) {
@@ -116,6 +135,10 @@ export default defineHook({
           data.awaiting.every(({ interactionId }) => ["approval", "question"].includes(interaction(ctx.view, interactionId)?.request.kind ?? ""))))) return;
       // Web chat shows the card, and the comment says so.
       if (commentRun(ctx.session.auth) && onlyApprovals) return;
+      if (onlyApprovals && (await Promise.all(data.awaiting.map(({ interactionId }) => askedCall(ctx, interactionId)))).every(Boolean)) {
+        for (const { interactionId } of data.awaiting) await waitForStep({ auth, sessionId: ctx.session.id, interactionId });
+        return;
+      }
       const segment = auth.attributes.scheduledSegmentId;
       if (typeof segment === "string" && data.awaiting.some(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) {
         await db.update(tables.message).set({ error: "approval_required" })

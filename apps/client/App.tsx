@@ -17,7 +17,7 @@ import { tell } from "./src/notify";
 import { createPeople, InvitePage, TeamPage } from "./src/people";
 import { createRequests } from "./src/requests";
 import { createRoom, SIDEBAR } from "./src/room";
-import { isAdmin, me, moves, online, restoreSession, saveTimeZone, token } from "./src/session";
+import { isAdmin, me, moves, online, restoreSession, saveTimeZone, signedOut, token } from "./src/session";
 import { NoTeam, SignIn } from "./src/sign-in";
 import { AskAdmin, SlackTrouble } from "./src/slack";
 import { ToolsPage } from "./src/tools";
@@ -47,7 +47,8 @@ function Shell() {
   const connectors = createConnectors();
   const apps = createChatApps();
   const people = createPeople(() => Boolean(apps.slack()?.connected));
-  const room = createRoom(createChat(null, kept, () => void jobs.load()), createRequests());
+  const requests = createRequests(() => void jobs.load());
+  const room = createRoom(createChat(null, kept, () => void jobs.load()), requests);
   const nav = createNavStack<Route>([HOME]);
   const sheet = signal<"new" | "account" | null>(null);
   void apps.load();
@@ -136,7 +137,7 @@ function Shell() {
         />
       );
       case "chat": return <AskPage room={room} greets={greets()} tools={connectors.mine().map(({ service }) => service)} onBack={pop()} onTools={() => nav.push({ name: "tools" })} />;
-      case "job": return <JobPage job={route.job} jobs={jobs} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onDoc={(doc) => nav.push({ name: "doc", doc })} onGone={home} />;
+      case "job": return <JobPage job={route.job} jobs={jobs} requests={requests} kept={kept} inSlack={inSlack()} canPost={canPost()} onBack={pop()} onAsk={() => { void room.chat.refresh(); open(ASK); }} onDoc={(doc) => nav.push({ name: "doc", doc })} onGone={home} />;
       case "doc": return <DocPage doc={route.doc} back={back(t("common.back")) ?? { label: t("common.back"), onPress: home }} onAsk={() => ask(t("docs.about", { title: route.doc.title }))} />;
       case "docs": return <DocsPage back={back()} onOpen={(doc) => nav.push({ name: "doc", doc })} />;
       case "tools": return <ToolsPage state={connectors} onBack={pop()} onAsk={ask} />;
@@ -214,6 +215,9 @@ function App() {
   startOnComputer();
   /** Signed in, and in a team as far as the app knows. */
   const inside = () => Boolean(token()) && me()?.orgId !== null;
+  // On a computer the notifications end with the session, and the window that says so may be closed.
+  tell(() => token() === undefined ? null : signedOut() ? [{ id: "signed-out", title: t("signin.signed_out"), body: t("signin.signed_out_about"), mark: "" }] : []);
+  if (platform.desktop) effect(() => { if (signedOut()) cleanup(Notifications.on("press", showWindow)); });
   return (
     <View class="flex-1 bg-background">
       <If when={token() !== undefined && !inside()}>

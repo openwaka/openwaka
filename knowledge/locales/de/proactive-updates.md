@@ -2,7 +2,7 @@
 id: proactive-updates
 title: Proaktive Updates und Abwesenheitsvertretung
 summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen einschalten oder pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
-source: b8bb96a6835e
+source: 76ef8b406ad9
 ---
 
 ## Überblick
@@ -27,7 +27,7 @@ Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Kan�
 
 1. Routinen ansehen: Öffnen Sie „Automatisierungen“ und wählen Sie „Systemroutinen“. Jede Zeile zeigt die nächste Prüfung oder warum die Routine nicht läuft.
 2. Admins können eine Routine in der jeweiligen Zeile einschalten, pausieren oder fortsetzen. Die Pause stoppt weitere Nachrichten auch bei einer laufenden Prüfung. Nur ein Admin kann eine manuelle Pause aufheben.
-3. Ein Angebot annehmen: Antworten Sie im selben Thread oder in der Direktnachricht, zum Beispiel „Ja, bitte einrichten.“ Waka fragt nach, was noch offen ist, etwa Uhrzeit oder Kanal, und zeigt Ihnen die Automatisierung zur Freigabe. Vorher wird nichts eingerichtet. Siehe [Automatisierungen](scheduled-tasks.md).
+3. Ein Angebot annehmen: Antworten Sie im selben Thread oder in der Direktnachricht, zum Beispiel „Ja, bitte einrichten.“ Waka fragt nach, was noch offen ist, etwa Uhrzeit oder Kanal, und richtet die Automatisierung dann ein. Ohne Ihr Ja wird nichts eingerichtet. Eine Automatisierung, die woanders postet, braucht zusätzlich [Ihre Freigabe](approvals.md). Siehe [Automatisierungen](scheduled-tasks.md).
 4. Vertretung einschalten (Admins): Öffnen Sie unter „Einstellungen → Mitglieder“ den Tab „Einstellungen“ und aktivieren Sie „Abwesende Teammitglieder vertreten“. Admins können beide Einstellungen auch [im Chat](change-settings-in-chat.md) ändern.
 5. Sich vertreten lassen: Setzen Sie einen Slack-Status, der Ihre Abwesenheit zeigt, etwa „Urlaub“, „Out of office“ oder 🌴. Erwähnt Sie jemand in einem Kanal, kann Waka im Thread antworten. Die Antwort nennt Ihren Namen, verlinkt die Quelle und weist darauf hin, dass Waka nichts für Sie freigeben oder entscheiden kann.
 6. Zurückkommen: Entfernen Sie den Status. Nach Ihrer nächsten Nachricht in einem Kanal, in dem Waka ist, erhalten Sie eine Direktnachricht mit Links zu bis zu fünf Threads, die Waka in den letzten 30 Tagen beantwortet hat.

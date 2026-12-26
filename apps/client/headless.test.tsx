@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ChatHistory, Job, JobList, MemberContext, SignInMethods } from "../../packages/protocol/src/api";
+import type { ChatHistory, Job, JobDetail, JobList, MemberContext, SignInMethods, WaitingRequests } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
 import { clickMessage, docAccessMarker, promptAnswers } from "../../packages/protocol/src/web-chat";
@@ -238,6 +238,7 @@ async function openTime(options: { platform?: "android"; hourCycle: "h12" | "h23
   const stock: Job = {
     id: "stock", title: "Stock check", service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null,
     task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null },
+    reply: null,
   };
   // Not localhost, which the app on Android calls 127.0.0.1.
   const host = "https://waka.test";
@@ -280,6 +281,74 @@ test("sets a time on the clock of an Android phone, as the phone counts the hour
     await app.press("role:button[OK]");
     expect(server.saved.map(({ schedule }) => schedule.time)).toEqual([time]);
   }
+});
+
+test("says where a run of a job asks, until the member has answered it there", async () => {
+  let asks = true;
+  const digest = (): Job => ({
+    id: "digest", title: "Mail digest", service: null, state: asks ? "asks" : "working", at: "2026-12-20T08:00:00Z", from: null,
+    task: { id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel: "telegram", room: null },
+    reply: null,
+  });
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
+    [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+    [`GET ${SERVER}/eve/v1/web*`]: hello(),
+    [`GET ${SERVER}/api/orgs/org/jobs`]: () => ({ body: { mine: [digest()], team: [] } satisfies JobList }),
+    [`GET ${SERVER}/api/orgs/org/jobs/digest`]: () => ({ body: {
+      ...digest(), results: asks ? [{ id: "run", at: digest().at, status: "awaiting_continuation", text: "", files: [] }] : [],
+    } satisfies JobDetail }),
+  } });
+  await app.press("id:job-digest");
+  await app.waitFor("id:run >> text:Answer this in Telegram.");
+  // The run goes on. Its time stays the one at which it started.
+  asks = false;
+  await app.wake();
+  await app.waitFor("id:run", { state: "gone" });
+});
+
+test("answers on a job's page what its run asks in another app", async () => {
+  const at = "2026-12-20T08:00:00Z";
+  const asking = (id: string, title: string, channel: "slack" | "web"): Job => ({
+    id, title, service: null, state: "asks", at, from: null,
+    task: { id: `task-${id}`, status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1] }, channel, room: null },
+    reply: null,
+  });
+  const numbers = asking("numbers", "Weekly numbers", "slack"), stock = asking("stock", "Stock check", "web");
+  let waits = true, reads = 0;
+  const answers: unknown[] = [];
+  const detail = (job: Job) => () => ({ body: { ...job, results: [{ id: `run-of-${job.id}`, at, status: "awaiting_continuation", text: "", files: [] }] } satisfies JobDetail });
+  const app = await open("./App.tsx", { storage: { token: TOKEN }, network: {
+    [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+    [`GET ${SERVER}/api/orgs/org/jobs`]: () => ({ body: { mine: [{ ...numbers, state: waits ? "asks" : "working" }, stock], team: [] } satisfies JobList }),
+    [`GET ${SERVER}/api/orgs/org/jobs/numbers`]: detail(numbers),
+    [`GET ${SERVER}/api/orgs/org/jobs/stock`]: detail(stock),
+    // The run began to ask after the app was opened.
+    [`GET ${SERVER}/eve/v1/web/requests`]: () => ({ body: { items: reads++ && waits ? [{
+      key: "step", run: "run-of-numbers", platform: "slack", text: "“Weekly numbers” has a step that needs your approval\nPost a comment?",
+      options: [{ id: "once", label: "Only this time" }, { id: "always", label: "Always for this task" }, { id: "dont-allow", label: "Don't allow" }],
+    }] : [] } satisfies WaitingRequests }),
+    [`GET ${SERVER}/eve/v1/web*`]: hello(),
+    [`POST ${SERVER}/eve/v1/web/requests`]: (request: { body?: string | null }) => { answers.push(JSON.parse(request.body!)); waits = false; return { status: 202, body: "" }; },
+  } });
+  // The run of another job asks in the member's own chat, and its page leads there.
+  await app.press("id:job-stock");
+  await app.waitFor("id:run >> text:Answer it in your chat with Waka.");
+  expect(app.count("role:button[Always for this task]")).toBe(0);
+  await app.press("id:run >> role:button[Ask Waka]");
+  await app.waitFor("id:chat");
+  await app.press("role:button[Back]");
+  await app.press("role:button[Back]");
+
+  await app.press("id:job-numbers");
+  await app.waitFor("id:approval >> text:Post a comment?");
+  expect(app.count("id:run")).toBe(0);
+  await app.waitUntil(() => app.enabled("role:button[Always for this task]"));
+  await app.press("role:button[Always for this task]");
+  await app.waitFor("id:approval", { state: "gone" });
+  expect(answers).toEqual([{ key: "step", optionId: "always" }]);
+  // The home page knows at once.
+  await app.press("role:button[Back]");
+  await app.waitFor("id:job-numbers >> text:Needs your answer", { state: "gone", timeout: 3000 });
 });
 
 /** A Mac or a Windows computer, whose window has room for the home page beside another one. */
@@ -342,15 +411,15 @@ test("takes files that are pasted or dropped on a computer, and leaves pasted te
 
 /** A computer whose person looks elsewhere now and then, with what the system was asked to tell them. */
 async function watched(platform: "macos" | "windows", permission: "default" | "granted") {
-  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null };
-  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka." };
+  const stock: Job = { id: "stock", title: "Stock check", service: null, state: "working", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null };
+  const server = { mine: null as Job[] | null, reply: "Hi, I'm Waka.", ended: false };
   const told = { shown: [] as unknown[], closed: [] as string[], badges: [] as number[] };
   const app = await open("./App.tsx", {
     ...COMPUTER, platform, storage: { token: TOKEN }, clock: {},
     network: {
-      [CONTEXT]: context({ id: "org", name: "Green Foods" }),
+      [CONTEXT]: () => server.ended ? { status: 401 } : context({ id: "org", name: "Green Foods" }),
       [`GET ${SERVER}/eve/v1/web*`]: () => ({ body: { messages: [{ id: server.reply, role: "assistant", parts: [{ type: "text", text: server.reply }] }] } satisfies ChatHistory }),
-      [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
+      [`GET ${SERVER}/api/orgs/org/jobs`]: () => server.ended ? { status: 401 } : server.mine ? { body: { mine: server.mine, team: [] } satisfies JobList } : { status: 503 },
     },
     modules: { nsh: {
       "Notifications.permission": () => permission,
@@ -397,6 +466,12 @@ test("tells the person on a computer what waits for them, but only while they lo
   await read();
   expect(shown.at(-1)).toEqual({ id: "chat", title: "Waka", body: "1 thing needs your OK" });
   expect(badges).toEqual([]);
+
+  // Nothing else would come once the server has ended the session.
+  server.ended = true;
+  await read();
+  expect(shown.at(-1)).toEqual({ id: "signed-out", title: "You're signed out", body: "Sign in again to get your updates." });
+  await app.waitFor("text:Sign in again to get your updates.");
 });
 
 test("tells the person on Windows without asking first, and counts on the taskbar what they have not come back for", async () => {
@@ -498,7 +573,7 @@ test("says that there is no internet before anything is read, and goes on when i
   await app.waitFor("text:No internet");
   down = false;
   await app.setNetworkState({ kind: "wifi" });
-  await app.waitFor("text:Give Waka its first job", { timeout: 2000 });
+  await app.waitFor("text:Compare 2 competitors", { timeout: 2000 });
 });
 
 test("offers to restart once a new version is there", async () => {

@@ -37,12 +37,13 @@ import { sql } from "drizzle-orm";
 import { deliverFinalReply } from "../../agent/lib/final-reply";
 import { reminderRoom } from "../../agent/lib/reminder-room";
 import { instructionLocked, withRoomAccess } from "../../agent/lib/room-access";
-import type { ActivityChannel, ActivityRun } from "../activity";
+import type { ActivityChannel } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { linkJobTask, ownJobThread } from "../jobs";
 import { quietPaces } from "../quiet-tasks";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
+import { creditPricing } from "../aisa-price";
 import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -191,7 +192,7 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
 export async function loadReminderRuns(
   rows: Array<{ id: string; createdByUserId?: string | null } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
-  selectedRunId: string | null = null,
+  selectedRunIds: readonly string[] = [],
   readerId?: string,
 ): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number>; threads: Map<string, string> }> {
   const result = new Map<string, ReminderRunView[]>();
@@ -199,7 +200,7 @@ export async function loadReminderRuns(
   const threads = new Map<string, string>();
   if (rows.length === 0) return { runs: result, totals, threads };
   const ids = rows.map((row) => row.id);
-  // Include the selected occurrence even when newer scheduled slots have pushed it outside the history window.
+  // Include the selected occurrences even when newer scheduled slots have pushed them outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
   const picked = await db.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
     SELECT id, number, total, id IN (
@@ -215,7 +216,7 @@ export async function loadReminderRuns(
       FROM reminder_occurrence
       WHERE "reminderId" = ANY(${sql.param(ids)}::text[])
     ) ranked
-    WHERE rn <= ${limit} OR id = ${selectedRunId}
+    WHERE rn <= ${limit} OR id = ANY(${sql.param([...selectedRunIds])}::text[])
   `, "objects");
   const waiting = new Set(picked.filter(row => row.waiting).map(row => row.id));
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
@@ -396,6 +397,7 @@ export async function listRemindersForOrg(actor: OrgActor) {
     targets,
     aisaEnabled: Boolean(process.env.AISA_API_KEY?.trim()),
     aisaTurnLimitMicros: aisaTurnLimitMicros(),
+    aisaPricing: creditPricing(),
     minIntervalMinutes: minIntervalMinutesForEnv(),
   };
 }
@@ -403,36 +405,32 @@ export async function listRemindersForOrg(actor: OrgActor) {
 /** How long a run that needs a look stays on the Activity page. */
 const RUN_PROBLEM_DAYS = 7;
 
+export type RunProblem = Pick<ReminderRunView, "id" | "status" | "taskOutcome" | "reason"> & { taskId: string; title: string; at: string; direct: boolean };
+
 /**
- * The member's own tasks whose latest run failed, was missed, was blocked or asks whether to continue. A newer run
- * replaces the older one, so a task that works again leaves the list by itself.
+ * The member's own tasks whose latest run failed, was missed, was blocked or asks whether to continue, also when it was
+ * dismissed. A newer run replaces the older one, so a task that works again leaves the list by itself.
  */
-export async function listRunProblems(actor: OrgActor): Promise<ActivityRun[]> {
+export async function listRunProblems(actor: OrgActor): Promise<RunProblem[]> {
   const recent = await db.execute<{ id: string }>(sql`
     SELECT r.id FROM reminder r WHERE r."organizationId" = ${actor.organizationId} AND r."createdByUserId" = ${actor.userId}
       AND r."capMicros" IS NULL AND r."executionMode" = 'turn' AND r.status <> 'cancelled'
       AND EXISTS (SELECT 1 FROM reminder_occurrence o WHERE o."reminderId" = r.id
-        AND COALESCE(o."executedAt", o."scheduledAt") > now() - ${RUN_PROBLEM_DAYS} * interval '1 day'
-        AND NOT EXISTS (SELECT 1 FROM chat_state_cache c WHERE c.key_prefix = ${DISMISSED_RUN} AND c.cache_key = ${actor.userId + "/"} || o.id))
+        AND COALESCE(o."executedAt", o."scheduledAt") > now() - ${RUN_PROBLEM_DAYS} * interval '1 day')
   `, "objects");
   if (!recent.length) return [];
   const rows = await db.query.reminder.findMany({
     where: { organizationId: actor.organizationId, id: { in: recent.map((row) => row.id) } }, columns: { id: true, title: true, chatId: true }, with: { chat: { columns: destinationSelect } },
   });
-  const [{ runs }, dismissed] = await Promise.all([loadReminderRuns(rows, 1), db.query.chatStateCache.findMany({
-    where: { keyPrefix: DISMISSED_RUN, cacheKey: { like: actor.userId + "/%" } }, columns: { cacheKey: true },
-  })]);
-  const hidden = new Set(dismissed.map((row) => row.cacheKey));
+  const { runs } = await loadReminderRuns(rows, 1);
   const since = Date.now() - RUN_PROBLEM_DAYS * 86_400_000;
   return rows.flatMap((row) => {
     const run = runs.get(row.id)?.[0];
-    if (!run || Date.parse(run.runAt) < since || hidden.has(actor.userId + "/" + run.id)) return [];
+    if (!run || Date.parse(run.runAt) < since) return [];
     if (!runNotSent(run.status) && run.status !== "awaiting_continuation" && run.taskOutcome !== "blocked" && run.reason !== "approval_required") return [];
-    return [{ id: run.id, taskId: row.id, title: row.title, at: run.runAt, status: run.status, taskOutcome: run.taskOutcome ?? null, reason: run.reason }];
-  }).sort((a, b) => b.at.localeCompare(a.at));
+    return [{ id: run.id, taskId: row.id, title: row.title, at: run.runAt, status: run.status, taskOutcome: run.taskOutcome, reason: run.reason, direct: isPrivateChatTask(row) }];
+  });
 }
-
-const DISMISSED_RUN = "openwaka:activity-dismissed";
 
 /** One run of the member's own task. Null for anyone else's, also for an admin. */
 export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">, runId: string) {
@@ -446,22 +444,6 @@ export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">,
   return { ...run, title };
 }
 
-/** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */
-export async function dismissRun(actor: OrgActor, runId: string, dismissed: boolean): Promise<boolean> {
-  const run = await ownRun(actor, runId);
-  if (!run) return false;
-  const cacheKey = actor.userId + "/" + run.id;
-  if (!dismissed) await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND cache_key = ${cacheKey}`);
-  else {
-    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND expires_at <= now()`);
-    // The run leaves the page after RUN_PROBLEM_DAYS anyway, so the choice is not needed longer.
-    await db.insert(tables.chatStateCache).values({
-      keyPrefix: DISMISSED_RUN, cacheKey, value: "", expiresAt: new Date(Date.now() + (RUN_PROBLEM_DAYS + 1) * 86_400_000),
-    }).onConflictDoNothing();
-  }
-  return true;
-}
-
 /** Number of recent runs included in each detail response. */
 const REMINDER_DETAIL_RUNS = 50;
 
@@ -469,7 +451,7 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const [{ runs, totals, threads }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId), quietPaces([row])]);
+  const [{ runs, totals, threads }, paces] = await Promise.all([loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId ? [selectedRunId] : []), quietPaces([row])]);
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();

@@ -1,4 +1,4 @@
-import { db, deleteOrganizationDatabaseRecords, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, grantManualCredits, readCreditBalance, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -11,11 +11,13 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { sessions } from "eve/server";
 
-import { closeScheduledBudget } from "./scheduled-budget";
+import { closeScheduledBudget, hasScheduledBudget } from "./scheduled-budget";
+import { askedStep } from "./scheduled-step-fixture";
 import { turnMark } from "./turn-limits";
 import { expireWhatsappScheduledResults, recordScheduledReply } from "./scheduled-delivery";
 import { requireMember } from "./tool-support";
 import { verifyInteractiveWhatsapp, whatsappAuth } from "./whatsapp-auth";
+import { STEP_ANSWERS } from "./step-answers";
 
 const phoneNumberId = "10000002";
 const displayNumber = "15550001111";
@@ -310,6 +312,54 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
   assert.equal(turns.at(-1)?.turnPolicy, "steer");
 });
 
+test("a step of a run gets three WhatsApp buttons, and a card that Meta refuses is never waited for", async t => {
+  const member = await linkedMember(), { active, runId } = await scheduledRun(member), { ThreadImpl } = await import("chat");
+  const thread = new ThreadImpl({ id: member.threadId, channelId: member.threadId, isDM: true, adapter: active.whatsapp, stateAdapter: active.state });
+  const current = whatsappAuth({ orgId: organizationId, ...member }, { threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId, scheduledContextMode: "task" });
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  const session = { id: randomUUID(), auth: { current } }, state = {}, adapter = Reflect.get(active.channel, "adapter");
+  const open = async () => {
+    const step = await askedStep(session);
+    t.after(() => closeScheduledBudget(step.interactionId));
+    await adapter["interaction.opened"](step.opened, { session, view: step.folded, thread, state });
+    return step;
+  };
+  const eve = createRequire(createRequire(import.meta.url).resolve("eve/channels")), { ContextContainer, contextStorage } = eve("#context/container.js"), container = new ContextContainer();
+  container.set(eve("#context/keys.js").SessionKey, session);
+  const settle = (step: Awaited<ReturnType<typeof askedStep>>, text: string) => {
+    const event = step.settled(text);
+    return contextStorage.run(container, () => adapter["interaction.settled"](event, { session, view: step.folded, thread, state }));
+  };
+  const answers = () => respond.mock.calls.map(({ arguments: args }) => (args as unknown as [string, { optionId: string; text: string }[]])[1][0]);
+  const first = await open();
+  const card = posted.at(-1) as { interactive?: { body: { text: string }; action: { buttons: { reply: { id: string; title: string } }[] } } };
+  assert.match(card.interactive!.body.text, /has a step that needs your approval/);
+  const buttons = card.interactive!.action.buttons.map(button => button.reply);
+  assert.deepEqual(buttons.map(button => button.title), ["Only this time", "Always for this task", "Don't allow"], "WhatsApp cuts nothing");
+  const click = { ...inbound(member, text("")), type: "interactive", interactive: { type: "button_reply", button_reply: buttons[2] } };
+  await deliver(signedWebhook({ contacts: [{ wa_id: member.waUserId, profile: { name: "Member" } }], messages: [click] }));
+  assert.deepEqual(answers().map(answer => [answer!.optionId, answer!.text]), [["deny", STEP_ANSWERS["dont-allow"]]]);
+  await settle(first, STEP_ANSWERS["dont-allow"]);
+  const count = posted.length;
+
+  const kept = await open();
+  await kept.saveAlways();
+  await settle(kept, "always");
+  assert.equal(posted.at(-1)!.text!.body, "Approved for every run of this task.");
+  assert.equal(posted.length, count + 2, "only what lasts gets a receipt");
+
+  // Meta took the card and refuses it later, such as more than 24 hours after the person last wrote.
+  await open();
+  const id = "wamid.out." + posted.length;
+  await deliver(signedWebhook({ statuses: [{ id, status: "failed", errors: [{ code: 131047 }] }] }));
+  assert.deepEqual([answers().length, answers().at(-1)!.text], [2, STEP_ANSWERS.unavailable]);
+
+  rejectNext = 403;
+  const refused = await open();
+  assert.equal(await hasScheduledBudget(refused.interactionId), false, "a card that was never posted cannot be answered");
+});
+
 test("a WhatsApp refusal saves just the result, a server error never offers it", async () => {
   const { deliverScheduledWhatsapp } = await import("../channels/whatsapp");
   const { resendResult } = await import("./resend-result");
@@ -446,4 +496,60 @@ test("a held scheduled result is sent once when two messages arrive together, an
   const texts = posted.filter((body) => body.to === member.waUserId && body.type === "text").map((body) => body.text?.body);
   assert.deepEqual(texts, [`${title}\n\n${result}`]);
   assert.deepEqual(turnsOf(member), ids(...together));
+});
+
+test("save_attachment tool wires session billing into voice transcription", async (t) => {
+  const member = await linkedMember();
+  await grantManualCredits(organizationId, BigInt(5_000));
+  const before = await readCreditBalance(organizationId);
+  const dir = await mkdtemp(join(tmpdir(), "save-attachment-billing-"));
+  const savedEnv = {
+    WAKA_BILLING: process.env.WAKA_BILLING,
+    WAKA_CREDIT_MARKUP: process.env.WAKA_CREDIT_MARKUP,
+    AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
+    WAKA_LOCAL_BLOB_DIR: process.env.WAKA_LOCAL_BLOB_DIR,
+  };
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, {
+    WAKA_BILLING: "1",
+    WAKA_CREDIT_MARKUP: "1",
+    AI_GATEWAY_API_KEY: "test-only",
+    WAKA_LOCAL_BLOB_DIR: dir,
+  });
+
+  const nativeFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "ai-gateway.vercel.sh" || !url.pathname.endsWith("/transcription-model")) {
+      return nativeFetch(input, init);
+    }
+    return Response.json({
+      text: "Tool wired",
+      segments: [],
+      language: "en",
+      durationInSeconds: 2,
+      warnings: [],
+      providerMetadata: { gateway: { cost: "0.001" } },
+    });
+  });
+
+  const current = whatsappAuth({ orgId: organizationId, ...member }, { waUserId: member.waUserId, threadId: member.threadId });
+  const { default: save } = await import("../tools/save_attachment");
+  const out = await save.execute(
+    { path: "/workspace/.eve/attachments/hash/note.ogg", mediaType: "audio/ogg" },
+    {
+      channel: { metadata: { threadId: member.threadId } },
+      session: { id: randomUUID(), turn: { id: randomUUID() }, auth: { current } },
+      callId: "tool-call-" + randomUUID(),
+      getSandbox: async () => ({ readFile: async () => new Response(Buffer.from("OggS data")).body }),
+    } as never,
+  );
+  assert.equal("transcript" in out && out.transcript, "Tool wired");
+  assert.equal(await readCreditBalance(organizationId), before - BigInt(1_000));
 });

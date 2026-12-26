@@ -1,5 +1,5 @@
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { db, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
+import { db, QUIET_TASK_PREFIX, requireRow, sealChannelSecret, settleWaitingApproval, startGoal, tables, whereSql } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -35,7 +35,7 @@ import {
   type SlackAgentSessionState,
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
-import { removeWaitingApproval, saveWaitingApproval } from "../../lib/waiting-approvals";
+import { saveWaitingApproval } from "../../lib/waiting-approvals";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { adminNames } from "./runtime-capabilities";
 import { checkSlackScheduledMember, requireSlackDeliveryTarget, slackSessionAddress } from "./slack-auth";
@@ -61,12 +61,15 @@ import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hy
 import { sessions } from "eve/server";
 import { turnMark } from "./turn-limits";
 import { closeScheduledBudget } from "./scheduled-budget";
+import { shownPartLine } from "@waka/protocol/shown-part";
+import { askedStep } from "./scheduled-step-fixture";
 import { recordScheduledOutcome } from "./scheduled-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
+import { STEP_ANSWERS } from "./step-answers";
 
 const orgId = randomUUID();
 const otherOrg = randomUUID();
@@ -1682,7 +1685,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
       title: "Pay the invoice", at: new Date().toISOString(), direct: false, room: null, url });
     await deliver("yes", true, colleague);
     assert.equal(notices.at(-1)!.text, waiting(shown ? ` <${url}|See it>` : ""));
-    await removeWaitingApproval("waiting-session", "early");
+    await settleWaitingApproval("waiting-session", "early", null);
   }
   const click = new URLSearchParams({ payload: JSON.stringify({
     type: "block_actions", api_app_id: appId, team: { id: teamId }, user: { id: colleague }, channel: { id: channel },
@@ -3251,6 +3254,65 @@ test("a signed Slack DM continuation uses the original scheduled identity and a 
   assert.deepEqual(respond.mock.calls[1].arguments[1], [{ interactionId, optionId: "approve", text: "unavailable" }]);
   await contextStorage.run(context, () => adapter["interaction.settled"]({ data: { interactionId, response: { text: "continue" } } }, channel));
   assert.equal(slackHandle.request.mock.callCount(), 1);
+});
+
+test("a step of a run gets its card in the creator's Slack DM, opens in full and shows how it ended", async t => {
+  const workspace = await slackWorkspace(t);
+  const { ctx } = await scheduledToolsContext(workspace, "DCREATOR:123.456", "personal");
+  const { session } = ctx, respond = t.mock.method(sessions, "respond", async () => ({}));
+  const adapter = Reflect.get(slack, "adapter"), requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js"), context = new ContextContainer();
+  context.set(requireEve("#context/keys.js").SessionKey, { ...session, sessionId: session.id });
+  type Button = { action_id: string; value: string; style?: string; text: { text: string } };
+  const posts: { text: string; blocks: { elements: Button[] }[] }[] = [], updates: { text: string }[] = [], modals: string[] = [];
+  const state = structuredClone(adapter.state);
+  const slackHandle = { ...ctx.channel.metadata, request: async (_method: string, body: { text: string }) => { updates.push(body); return { ok: true }; } };
+  const emit = (step: Awaited<ReturnType<typeof askedStep>>, event: { type: string }) => contextStorage.run(context, () => adapter[event.type](event, { session, view: step.folded, state, slack: slackHandle,
+    thread: { post: async (body: typeof posts[number]) => { posts.push(body); return { id: "1800." + posts.length }; } } }));
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (!String(url).endsWith("/views.open")) return fetch(url, init);
+    modals.push(String(init.body));
+    return Response.json({ ok: true });
+  });
+  const click = async (button: Button, user = "USENDER") => {
+    const work: Promise<unknown>[] = [];
+    const body = new URLSearchParams({ payload: JSON.stringify({ type: "block_actions", api_app_id: "AAPP", trigger_id: "trigger", team: { id: slackHandle.teamId }, user: { id: user },
+      channel: { id: "DCREATOR" }, actions: [{ type: "button", ...button }] }) }).toString();
+    await slackPostRoute.handler(slackRequest(body, { signedWith: secret, contentType: "application/x-www-form-urlencoded" }), { waitUntil: (task: Promise<unknown>) => work.push(task) } as never);
+    await Promise.all(work);
+  };
+  const review = Array.from({ length: 100 }, (_, i) => "Line " + i).join("\n");
+  const step = await askedStep(session, { review, body: "Line 0\n" + shownPartLine("en") });
+  t.after(() => closeScheduledBudget(step.interactionId));
+  await emit(step, step.opened);
+  const buttons = posts[0]!.blocks[1]!.elements;
+  assert.deepEqual(buttons.map(button => [button.action_id, button.text.text, button.style]), [["scheduled_once", "Only this time", "primary"], ["scheduled_always", "Always for this task", undefined],
+    ["scheduled_dont-allow", "Don't allow", "danger"], ["scheduled_view", "View all", undefined]]);
+  await click(buttons[3]!, "ULISTENER");
+  assert.equal(modals.length, 0, "someone else cannot open it");
+  await click(buttons[3]!);
+  assert.match(modals[0]!, /Line(?:\+|%20| )99/);
+  assert.equal(respond.mock.callCount(), 0, "reading it answers nothing");
+  await click(buttons[0]!, "ULISTENER");
+  assert.equal(respond.mock.callCount(), 0);
+  await click(buttons[0]!);
+  await click(buttons[0]!);
+  assert.equal(respond.mock.callCount(), 1, "a double click answers once");
+  assert.deepEqual((respond.mock.calls[0]!.arguments as unknown[])[1], [{ interactionId: step.interactionId, optionId: "approve", text: "once" }]);
+  await emit(step, step.settled("once"));
+  assert.match(updates.at(-1)!.text, /Approved for this time\.$/);
+
+  for (const [text, outcome, saved] of [["always", "Approved for every run of this task.", true], ["always", "Approved for this time only. The task or a setting changed meanwhile.", false],
+    [STEP_ANSWERS["dont-allow"], "Not allowed. I'll skip this step.", false], [STEP_ANSWERS.expired, "No answer, so I'll skip this step.", false], [STEP_ANSWERS.message, "You wrote something else, so I'll skip this step.", false]] as const) {
+    const next = await askedStep(session);
+    await emit(next, next.opened);
+    assert.equal(posts.at(-1)!.blocks[1]!.elements.length, 3, "a complete card has nothing more to open");
+    if (saved) await next.saveAlways();
+    await emit(next, next.settled(text));
+    assert.ok(updates.at(-1)!.text.endsWith("\n\n" + outcome), outcome);
+    await closeScheduledBudget(next.interactionId);
+  }
 });
 
 /** Presses a button under a message of Waka. It returns what Waka then sends to the message's response URL. */

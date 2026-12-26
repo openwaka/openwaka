@@ -1,23 +1,23 @@
 ---
 id: approvals
 title: Freigaben
-summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen tun nur, was Sie vorab freigegeben haben.
-source: f3a8df1d2848
+summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab. Geplante Automatisierungen können auch in Ihrem privaten Chat fragen.
+source: da29df7f0603
 ---
 
 ## Überblick
 
-Bei Ablehnung entfällt die Aktion. Waka fragt vor:
+Bei Ablehnung entfällt die Aktion. Im Modus [Autonom](approval-modes.md) können gewünschte Slack-Nachrichten, Kanaländerungen, viele Teameinstellungen, Änderungen über eigene APIs und einige Doc-Änderungen ohne Karte laufen. Waka fragt vor:
 
 - jeder Slack-DM, um die Sie bitten, auch an Gruppen und an Sie selbst. Vorschau und alle Empfänger prüfen.
 - Ihrer [Antwort](channel-slack.md) auf eine DM-Frage aus dem Team, ob im Thread oder privat.
 - [Slack-Kanäle erstellen, ihnen beitreten, sie verlassen oder archivieren, das Thema ändern oder Personen einladen oder entfernen](slack-channel-management.md).
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen. Externe Fragen in Slack nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
-- Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen, Überschreiben in [SharePoint](sharepoint.md) und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
+- Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungen, Erstattungen, Käufen, Steuerbelegen (NF-e, NFS-e), Löschen, Überschreiben in [SharePoint](sharepoint.md) und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps ([Modus Standard](approval-modes.md)).
 - Änderungen an Tool-Rechten im Chat, Kontonamen, Zugriff und [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams sowie dem Trennen von Konten.
-- [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
+- [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. Standardmäßig bei [MCP-Tools](custom-mcp-servers.md) ohne Schreibschutz oder mit der Kennzeichnung „destruktiv“.
 - Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
-- Neuen Automatisierungen außer persönlichen einmaligen für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven.
+- Neuen Automatisierungen, die auf ein Ereignis reagieren, außerhalb dieses Chats posten, ein AIsa-Budget oder vorab freigegebene Schritte haben, und [einigen weiteren](scheduled-tasks.md).
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
 - Endgültigem Abbruch oder Sofortstart einer Automatisierung und erneutem Senden eines gespeicherten Ergebnisses.
 - Öffentliche Docs aktualisieren (Version prüfen, Link sofort aktuell), [Docs](online-docs.md) umbenennen, wiederherstellen, löschen oder den Zugriff ändern (Warnung bei öffentlichen Links).
@@ -28,7 +28,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 
 Im Chat nach meist 25 Minuten **Freigeben** oder **Stoppen** wählen (Team-, sonst Kontosprache). Kostenlimits sind optional. Konto und Umfang prüfen. Kontowechsel oder Neuverbindung hebt offene Freigaben auf.
 
-Läuft Ihre [Automatisierung](scheduled-tasks.md) im selben privaten Chat im Web, in WhatsApp, Telegram oder Slack, liest Waka neue Nachrichten mit. Bitten Sie nach dem Lauf erneut um Aktionen, die nicht vorab freigegeben sind.
+Läuft Ihre [Automatisierung](scheduled-tasks.md) im selben privaten Chat im Web, in WhatsApp, Telegram oder Slack, liest Waka neue Nachrichten mit. Bitten Sie nach dem Lauf erneut um andere Aktionen, die eine Freigabe brauchen.
 
 Nur wer die Automatisierung erstellt hat, kann mit **Fortsetzen** die volle Zeit erneut nutzen. Bei **Hier aufhören**, nach 24 Stunden ohne Antwort oder ohne sichere Rückfrage sendet Waka die Ergebnisse und nennt Lücken. Andere Nachrichten im selben Chat bei offener Karte beenden den Lauf. Dann antwortet Waka. In Gruppen und iMessage entfällt die Karte.
 
@@ -53,7 +53,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 ## Grenzen
 
-- Automatisierungen stoppen bei Anmeldung und überspringen freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen [vorab freigegebene Schritte](automation-approvals.md) ausführen und bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
+- Automatisierungen stoppen bei Anmeldung und überspringen freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen [Schritte ausführen, die Sie vorab oder auf Nachfrage freigeben](automation-approvals.md), und bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
 - Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
 - Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - In privaten Chats in WhatsApp, iMessage, Telegram und Teams kommen Angaben verbundener Apps, die nicht auf die Karte passen, etwa viele Empfänger, vorher in bis zu sechs nummerierten Nachrichten. Antworten Sie erst nach der Karte. Längere Listen gehen in den Web-Chat. Langer Nachrichtentext wird nur gekürzt.
@@ -64,5 +64,5 @@ Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [ander
 
 ## Häufige Irrtümer
 
-- Standardmäßig fragt Waka erst beim Versand von Entwürfen.
+- Im Modus Standard fragt Waka erst beim Versand von Entwürfen.
 - **Dieses Tool immer genehmigen** aktiviert Auto für Kontoverwalter bei Einzelaktionen im Web, Slack, Telegram, WhatsApp und privaten Teams-Chat. In internen Slack-Threads bestätigen nur Sie den Erstzugriff je Privatkonto, auch Lesen mit Auto, außer Sie haben es dort verbunden. Alle sehen das Ergebnis. [Rechte](connected-accounts.md) privat ändern.

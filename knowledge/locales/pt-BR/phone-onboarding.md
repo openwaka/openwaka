@@ -2,7 +2,6 @@
 id: phone-onboarding
 title: Comece a usar a Waka no celular
 summary: Conecte uma ferramenta pela mensagem da Waka no Slack ou escolha um resumo da manhã depois de um anúncio nosso. Como receber o primeiro resumo e como parar as mensagens.
-source: 7d938735f193
 ---
 
 ## O que faz

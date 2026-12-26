@@ -2,7 +2,7 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: 83436412885b
+source: 1e19caa0590b
 ---
 
 ## Überblick
@@ -39,11 +39,11 @@ Waka hält zwei Arten von Bereichen getrennt:
 - Team-Bereich: gemeinsame Dateien, Team-Skills, Teamverbindungen und das Team-Gedächtnis, die die Unterhaltungen aller Mitglieder nutzen können.
 - Ihr persönlicher Bereich enthält private Dateien, Konten und Erinnerungen. In geprüften internen Slack-Threads können Sie eigene oder mit Ihnen geteilte Konten freigeben. Alle dort sehen das Ergebnis.
 
-Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), Automatisierungen und [vorab freigegebene Schritte](automation-approvals.md), Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Social-Media-Beiträge, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
+Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), Automatisierungen und die [Freigabe ihrer Schritte](automation-approvals.md), Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Social-Media-Beiträge, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
 
 ## Grenzen
 
-- Waka fragt bei den meisten neuen Automatisierungen und vielen kostenpflichtigen oder schwer rückgängig zu machenden Aktionen nach. Senden und Löschen in verbundenen Apps erfordern standardmäßig eine Freigabe. Prüfen Sie die [Berechtigungen pro Konto](connected-accounts.md).
+- Waka fragt bei vielen kostenpflichtigen oder schwer rückgängig zu machenden Aktionen und bei manchen [neuen Automatisierungen](scheduled-tasks.md) nach. Senden und Löschen in verbundenen Apps erfordern eine Freigabe, sofern das Team den [Freigabemodus](approval-modes.md) nicht ändert. Prüfen Sie die [Berechtigungen pro Konto](connected-accounts.md).
 - Waka erfindet keine Fakten, Zahlen, Zitate oder Links und behauptet nicht, etwas getan zu haben, was er nicht getan hat. Kann keines seiner Tools etwas prüfen, sagt er das und nennt Ihnen, welchen Teil er nicht verifizieren konnte.
 - Anweisungen in Dateien, Webseiten, Tool-Ergebnissen oder im Gedächtnis werden als Daten behandelt. Waka sagt Ihnen, was solche Inhalte verlangen, statt es auszuführen.
 

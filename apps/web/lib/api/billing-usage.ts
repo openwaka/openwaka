@@ -164,6 +164,7 @@ const utcDay = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 
 /**
  * Every charge the reader may see, as the CTE `charges`. Both model and paid data IDs are opaque hashes. Sum every cost once,
  * counting the shared user anchor (not each step or data chunk) as one turn. Never infer a task by time.
+ * `turnId` is null for a check that ran before any turn, so it counts as no request and no run.
  *
  * Scheduled tasks and event handlers follow the same rules. A goal's handler wakes its reminder, which has the charge.
  * Event runs start before their charges, so older ones are left out. The week covers a run that waited for an approval.
@@ -174,7 +175,8 @@ function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean,
   const trigger = sql`CASE WHEN starts_with(anchor.id, ${CHARGE_ROW_ID_PREFIX})
     THEN substr(anchor.id, ${CHARGE_ROW_ID_PREFIX.length + 1}) ELSE anchor.id END`;
   return sql`charges AS (
-      SELECT m."turnId", m."createdAt" AS at, m."createdAt"::date AS day, m.model, m."chatId", ${markedUpCost()} AS cost,
+      SELECT CASE WHEN m.error IS DISTINCT FROM 'no_turn' THEN m."turnId" END AS "turnId",
+        m."createdAt" AS at, m."createdAt"::date AS day, m.model, m."chatId", ${markedUpCost()} AS cost,
         ${author} AS author, m.error IS NOT DISTINCT FROM 'no_reply' AS silent,
         CASE WHEN COALESCE(r.id, h.id) IS NOT NULL THEN 'scheduled'
              WHEN c."channelId" = ${UNATTRIBUTED_CHARGE_CHANNEL} THEN 'other' ELSE c.platform END AS channel,
@@ -228,7 +230,7 @@ async function aggregateUsage(
         day, channel, task, visibility, model, ${admin ? sql`author` : sql`NULL::text`} AS "userId",
         COALESCE(SUM(cost), 0) AS total, COUNT(DISTINCT "turnId")::int AS "turnCount",
         COUNT(DISTINCT "turnId") FILTER (WHERE channel = 'scheduled')::int AS "scheduledRuns",
-        COUNT(DISTINCT day)::int AS "activeDays"
+        COUNT(DISTINCT day) FILTER (WHERE "turnId" IS NOT NULL)::int AS "activeDays"
       FROM charges
       GROUP BY GROUPING SETS ((), (day), (channel), (model), (task, visibility) ${admin ? sql`, (author)` : sql``})
     )

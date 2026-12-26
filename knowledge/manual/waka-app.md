@@ -26,21 +26,21 @@ In the app and in web chat, Waka can also pick up a private chat that you had wi
 ## How to use it
 
 1. Open the app and choose how to sign in. Your browser opens. Confirm there that you opened the app yourself, and you are back in it. If nothing happens, type the six digits from the browser into the app.
-2. The home page lists **Ask Waka**, which is your own chat, then **Jobs from me** and **Jobs from my team**. A lock marks a job that only you can see.
-3. Choose **New job** and say what you need. Open a job to read its results, change when it runs, pause it or delete it.
-4. Answer Waka’s requests on their cards. Your own chat also shows approvals that wait in your private chats with Waka in Telegram, WhatsApp, iMessage, Slack and Teams. Waka then goes on in that app.
+2. The home page lists **Ask Waka**, which is your own chat, then **Jobs from me** and **Jobs from my team**. A lock marks a job that only you can see. A finished job shows how Waka’s last answer begins.
+3. Choose **New job** and say what you need. Open a job to read its results, change when it runs, pause it or delete it. If its last result did not arrive, the page says why, and a saved result can be sent again there.
+4. Answer Waka’s requests on their cards. Your own chat also shows approvals that wait in your private chats with Waka in Telegram, WhatsApp, iMessage, Slack and Teams. A step that [an automation asks about](automation-approvals.md) there is also on the page of its job. Waka then goes on in that app.
 5. Choose the microphone and speak for up to two minutes. Your words land in the message box, so you can check them before you send. The paperclip adds photos and files.
 6. To go on with a chat from another app, say “Continue the quote from Telegram” here or in web chat. Waka reads that chat and answers where you asked.
-7. On a computer, notifications tell you when Waka needs your yes or has something ready. Under **This computer** in your account you turn them on or off, and choose whether Waka opens when the computer starts.
+7. On a computer, notifications tell you when Waka needs your yes or has something ready. If you are signed out, they stop until you sign in again. Under **This computer** in your account you turn them on or off, and choose whether Waka opens when the computer starts.
 
 ## Limits and boundaries
 
 - Waka can pick up only your own one-to-one chats used in the last 30 days in linked apps, never groups or channels. Write there once after your team gets this preview, so that Waka finds the chat. Other apps cannot read web chat or each other. An approval given there does not count here.
-- Requests from groups, channels and scheduled runs do not appear in the app. Answer them where they arrived. If you last wrote to Waka on WhatsApp more than 23 hours ago, answer there too.
+- Requests from groups and channels do not appear in the app. Neither does the question of an automation in another chat app that reached its time limit. Answer them where they arrived. If you last wrote to Waka on WhatsApp more than 23 hours ago, answer there too.
 - A message carries up to 10 files of at most 100 MB each. A file that you drop or paste on a computer can have up to 64 MB.
-- Waka does not keep your recording, and speaking uses no credits.
+- Waka does not keep your recording. Turning it into text uses a small amount of [credits](credits-and-billing.md).
 - On a phone the app sends no notifications. You still hear from Waka in your chat apps.
-- Billing, member roles, tool permissions, custom APIs and publishing skills stay in the web console.
+- Billing, member roles, team settings, tool permissions, custom APIs and publishing skills stay in the web console. Only web chat suggests your next message.
 
 ## Common misconceptions
 

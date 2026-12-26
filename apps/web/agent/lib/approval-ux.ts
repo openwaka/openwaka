@@ -1,7 +1,7 @@
 import { chunkPlainText, slackPreviewMrkdwn } from "./slack-markdown";
 import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
-import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { offeredBudget } from "../../lib/aisa-choices";
 import { rowCells, shownPart } from "@waka/protocol/shown-part";
 import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
 import { splitDetails } from "@waka/protocol/approval-details";
@@ -635,7 +635,7 @@ export function buildLocalizedChatSdkApproval(
   const offer = offeredBudget(prompt);
   if (offer) buttons.splice(1, 0, {
     id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "budget-" + offer.micros),
-    label: offer.label.length <= 20 ? offer.label : offer.label.replace("US$", "$"),
+    label: offer.shortLabel,
     style: "default", value: "approve",
   });
   const fallbackText = buttons.length > 0

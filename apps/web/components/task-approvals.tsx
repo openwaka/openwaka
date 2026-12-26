@@ -62,6 +62,7 @@ export function TaskApprovals({ organizationId, item }: { organizationId: string
                 {t("taskApprovalsBy", { name: approval.approvedBy ?? t("remindersCreatorUnknown"), date: shortDay(new Date(approval.approvedAt), item.timeZone, locale) })}
               </p>
               {approval.state === "ended" ? <p className="text-destructive">{t("taskApprovalsEnded")}</p> : null}
+              {approval.state === "manual" ? <p className="text-destructive">{t("taskApprovalsManual")}</p> : null}
               {approval.state === "automatic" ? <p className="text-foreground">{t("taskApprovalsAutomatic")}</p> : null}
             </div>
             {item.canManage ? (

@@ -16,15 +16,15 @@ const NOTE_MS = 6_000;
 const APPS: Record<Item["platform"], string> = { telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage", slack: "Slack", teams: "Teams" };
 
 type Item = WaitingRequests["items"][number];
-/** A request from a private chat in another app, in the shape of the conversation's own. `from` names that app. */
-export type AwayRequest = OpenPrompt & { from: string };
+/** A request from a private chat in another app, in the shape of the conversation's own. `from` names that app, and `run` the run of a job that asks. */
+export type AwayRequest = OpenPrompt & { from: string; run?: string };
 
-function asRequest({ key, platform, text, options }: Item): AwayRequest {
+function asRequest({ key, platform, run, text, options }: Item): AwayRequest {
   const script = splitScript(text);
   const body = (script?.text ?? text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("\n");
   const card = parseApprovalCardContent(body);
   return {
-    id: key, from: APPS[platform], about: null, apart: true, batch: null,
+    id: key, from: APPS[platform], run, about: null, apart: true, batch: null,
     prompt: {
       kind: "approval", body,
       options: options.map(({ id, label }, index) => ({ index: index + 1, label, tone: index ? "default" : "primary", answer: { interactionId: key, optionId: id } })),
@@ -33,8 +33,8 @@ function asRequest({ key, platform, text, options }: Item): AwayRequest {
   };
 }
 
-/** What waits for the person in their private chats with Waka in Telegram, Slack and the other chat apps. */
-export function createRequests() {
+/** What waits for the person in their private chats with Waka in Telegram, Slack and the other chat apps. An answer can change how a job stands, so `onAnswer` follows it. */
+export function createRequests(onAnswer: () => void) {
   const items = signal<AwayRequest[]>([]);
   /** The request whose answer is on its way. */
   const answering = signal<string | null>(null);
@@ -72,6 +72,7 @@ export function createRequests() {
       return failed.set(request.id);
     }
     note.set(late ? t("face.answered") : t("face.away_done", { app: request.from }));
+    onAnswer();
   }
 
   effect(() => {
@@ -82,7 +83,7 @@ export function createRequests() {
   whileOpen(REFRESH_MS, () => { if (!answering()) void refresh(); });
   cleanup(() => { closed = true; });
 
-  return { items, answering, failed, note, answer };
+  return { items: () => items(), answering, failed, note, refresh, answer };
 }
 
 export type Requests = ReturnType<typeof createRequests>;

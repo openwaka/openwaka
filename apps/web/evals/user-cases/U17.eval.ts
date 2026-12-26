@@ -4,7 +4,7 @@ import type config from "../evals.config";
 import { contains, id, protocol, webSession } from "./fixture";
 import { batch, mailbox, mailBatch, select } from "./mail";
 import { question } from "../slack/flows";
-import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { offeredBudget } from "../../lib/aisa-choices";
 import { bounded } from "../slack/observe";
 
 export default defineEval<typeof config>({

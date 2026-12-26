@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: um chat principal privado por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 3bc5d6d38b3a
+source: afad7db2f74b
 ---
 
 ## O que faz
@@ -19,6 +19,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 Digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.
 
 - Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
+- Depois de uma resposta, a caixa de mensagem vazia pode sugerir, em cinza, a sua próxima mensagem. Pressione Tab, ou toque na seta no celular, para colocá-la na caixa e depois edite ou envie. Esc ou começar a digitar dispensa a sugestão. Cada sugestão gasta uma pequena quantidade de créditos. Admins podem desativar as sugestões na aba "Configurações" de "Membros".
 - Até você mandar a primeira mensagem, alguns cards de playbooks prontos ficam acima da caixa de mensagem. Clique num deles para colocar o pedido na caixa, edite se quiser e envie. "Ver todas as habilidades" abre a página "Habilidades".
 - Digite / no início da caixa de mensagem para escolher uma habilidade pelo nome; o nome da habilidade fica destacado na sua mensagem. Na página "Habilidades", "Testar no chat" abre o "Chat" com o pedido de exemplo daquela habilidade já preenchido, pronto para você enviar. "Usar no Slack" copia o pedido para você colar na sua mensagem direta com a Waka.
 - Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com suas palavras se houver apenas uma ação (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Cartões de [comentários do Google](google-comments.md) continuam abertos e exigem um clique. Pedidos para entrar num serviço conectado ou conectar o WhatsApp, o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.

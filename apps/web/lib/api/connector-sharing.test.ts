@@ -12,6 +12,7 @@ import { organizationOAuthConfigSlug } from "@waka/connector-client";
 
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
 import { approvalCard } from "../../agent/lib/approval-fixture";
+import { chooseMode, scriptedDecisions } from "../../agent/lib/decision-fixture";
 import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
@@ -27,6 +28,8 @@ import { DELETE as disconnect, PATCH as change } from "../../app/api/orgs/[orgId
 import { GET as readTools, PATCH as saveTools } from "../../app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route";
 import { chatConnectSummary, listConnectorCatalog, listServiceAccounts, setOomolProjectClientForTests, setOomolTeamClientForTests, startCatalogOAuth } from "./catalog-connection";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
+
+const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
 
 const service = "github", label = "Support inbox";
 const send = "github.send_email", read = "github.list_issues";
@@ -85,6 +88,7 @@ async function setup(t: TestContext) {
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
     const target = String(url instanceof Request ? url.url : url);
     if (!target.startsWith("https://connector.example.test")) return fetch(url, options);
+    if (target.includes("/v1/actions?")) return Response.json({ data: actions.map(({ actionId: id, ...action }) => ({ id, ...action })) });
     if (target.endsWith("/mcp")) {
       const rpc = JSON.parse(String(options?.body));
       const actionId = rpc.params.arguments.actionId;
@@ -320,7 +324,6 @@ test("internal Slack rooms require consent for shared accounts, while external r
   f.room.members = ["UBOT", "USENDER"];
   assert.deepEqual(await search(f.makeContext("DDIRECT")), [{ ...grant, name: label }]);
   f.room.members = ["UBOT", "ULISTENER"];
-  const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
   for (const channel of Object.values(rooms)) {
     const context = f.makeContext(channel);
     assert.deepEqual(await search(context), [grant]);
@@ -521,6 +524,59 @@ test("sharing from chat is refused for anyone but the owner, unclear teammates a
   }
   assert.match(await manage({ teammates: ["Peer"] }, f.makeContext("CROOM")).denial(), /direct chat/);
   assert.match(await manage({ teammates: ["Peer"] }, (await scheduledToolsContext(f, "web", "personal")).ctx).denial(), /interactive internal chat/);
+});
+
+test("Autonomous saves the account changes the Integrations page saves at once, and asks for the rest", async (t) => {
+  const { f, owner, mate, admin, peer, share, tools, connect, grants, row } = await setup(t);
+  await withCatalog(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const team = await connect(null, "Team account", admin.userId);
+  const { say, model, states } = scriptedDecisions(t, owner.userId);
+  for (const who of [mate, admin]) say("Change this account", who.userId);
+  say("Share my Support inbox with Peer");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const manage = (input: Record<string, unknown>, who = owner) => approvalCard(tools.connector_manage_account!, { service, account: label, language: "en", ...input }, {
+      session: { id: randomUUID(), turn: { id: "turn", sequence: 0 }, auth: { current: memberAuth("waka-web", { ...who, orgId: f.orgId }) } }, abortSignal: AbortSignal.timeout(60_000),
+    });
+    const toPeer = { action: "share", teammates: ["Peer"] };
+    assert.equal(await manage(toPeer).request(), "user-approval");
+    assert.equal(states.length, 0, "no other mode asks the model");
+    await chooseMode({ orgId: f.orgId, userId: admin.userId }, "autonomous");
+
+    const run = async (input: Record<string, unknown>, who = owner) => {
+      const change = manage(input, who);
+      await assert.rejects(change.unapproved, /fresh approval/, "nothing runs before it was reviewed");
+      assert.equal(await change.request(), "approved", JSON.stringify(input));
+      const result = await change.unapproved();
+      await assert.rejects(change.unapproved, /fresh approval/, "a decision is used once");
+      return result;
+    };
+    await run(toPeer);
+    assert.match(states[0]!, /Action: share_account\n[^]*Support inbox[^]*Peer/);
+    assert.deepEqual((await grants()).map((grant) => grant.memberId), [peer.memberId]);
+    await run({ action: "remove_teammate", teammates: ["Peer"] });
+    assert.deepEqual(await grants(), []);
+    await run({ action: "rename", account: undefined, renames: [{ account: label, scope: "personal", newName: "Help desk" }] });
+    assert.equal((await row()).accountLabel, "Help desk");
+    await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, team));
+    await run({ action: "close_external_access", account: "Team account" }, admin);
+    await run({ action: "make_personal", account: "Team account" }, admin);
+    assert.equal((await db.query.connection.findFirst({ where: { id: team } }))!.ownerMemberId, admin.memberId);
+    await connect(null, "Shop account", admin.userId);
+
+    const asked = states.length;
+    await share(mate);
+    for (const [input, who] of [
+      [{ action: "share_team", account: "Help desk" }, owner], [{ action: "open_external_access", account: "Shop account" }, admin], [{ action: "leave_shared", account: "Help desk" }, mate],
+    ] as const) {
+      const change = manage(input, who);
+      assert.equal(await change.request(), "user-approval", input.action);
+      await assert.rejects(change.unapproved, /fresh approval/);
+    }
+    assert.equal(states.length, asked, "code decides these without the model");
+    model.asked = 0.3;
+    assert.equal(await manage({ ...toPeer, account: "Help desk" }).request(), "user-approval");
+  });
 });
 
 test("a teammate leaves a shared account from chat, and nobody else loses it", async (t) => {

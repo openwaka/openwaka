@@ -22,7 +22,7 @@ Set it up in chat. Give a public link that anyone can read without signing in or
 ## How to use it
 
 1. Say “Watch this pricing page and tell me when prices change”, or share an RSS or Atom feed to hear about new posts.
-2. Approve the link, the interval and the destination once. Checks run every hour unless you choose another interval, from 10 minutes (30 on some installations) to 7 days.
+2. Approve the link, the interval and the destination once. In [Autonomous](approval-modes.md), a watch you ask for starts without an approval. Checks run every hour unless you choose another interval, from 10 minutes (30 on some installations) to 7 days.
 3. Waka tells you right away if the part you mean is missing from what it read.
 4. Find the watch in **Automations**. The row shows the site, the interval, the last check and any error. Its menu can pause, resume or delete the watch.
 

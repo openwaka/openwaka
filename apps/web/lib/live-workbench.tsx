@@ -9,6 +9,7 @@ import {
   parseChannelViews,
   type ChannelView,
 } from "@/lib/channel-view";
+import type { CreditPricing } from "@/lib/aisa-price";
 import { MIN_INTERVAL_MINUTES, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import {
   createOrgReminder,
@@ -125,6 +126,7 @@ export function LiveWorkbenchProvider({
       reminderTargets,
       aisaEnabled: reminders.body.aisaEnabled === true,
       aisaTurnLimitMicros: typeof reminders.body.aisaTurnLimitMicros === "number" ? reminders.body.aisaTurnLimitMicros : null,
+      aisaPricing: (reminders.body.aisaPricing as CreditPricing | undefined) ?? null,
       minIntervalMinutes,
       remindersHasMore: reminders.body.hasMore === true,
     }));

@@ -57,6 +57,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const recapAnswer = "Shelf D is in the north room. Should I add the date?";
   const shelfCount = "Shelf F holds 12 boxes.";
   const lateMention = "Late mention ", lateAnswer = "Shelf E is free.";
+  const lockUpAt = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10) + " 18:00";
   const typedRequest = "Remind this group to lock up", typedYes = "Sounds good to me", typedSaved = "Lock-up reminder saved";
   const goalRequest = "Keep counting until every shelf is done", goalResult = "All 37 shelves are counted.";
   const goalQuestion = "Does the back room count too?", goalAnswer = "Yes, count both rooms";
@@ -92,6 +93,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   };
   await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId","createdAt") VALUES ($1,$2,$3,$4,$5,$6)',
     [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date(Date.now() - 3_600_000).toISOString()]);
+  // Waka ignores a click until it has saved the ID that Teams returned for the card. A click here waits for that change.
+  const unsaved = new Map();
+  const cardOf = data => data?.wakaCard ?? data?.wakaDraft;
+  const cardRecord = async card => (await t.query("SELECT value FROM chat_state_cache WHERE right(cache_key, 64) = $1", [card]))[0]?.value;
   const posts = [], reactions = [], prompts = [], requests = [];
   let guest = false;
   let quietToolCalled = false;
@@ -237,9 +242,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "quiet-" + prompts.length, toolName: "no_reply", input: "{}" } :
           typed ? { type: "tool-call", toolCallId: "lock-up-" + prompts.length, toolName: "schedule_task",
-            input: JSON.stringify({ kind: "weekly", weekdays: [5], time: "18:00", title: "Lock up", instruction: "Remind the group to lock up." }) } :
+            // More than 7 days ahead brings the card. A typed yes never approves a data budget.
+            input: JSON.stringify({ kind: "once", at: lockUpAt, title: "Lock up", instruction: "Remind the group to lock up." }) } :
+          // The data budget brings the approval card.
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
-            input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt." }) },
+            input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt.", aisaBudgetUsd: 1 }) },
           { type: "finish", finishReason: { unified: "tool-calls" }, providerMetadata: { gateway: { cost: "0.000080" } },
             usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } },
         ];
@@ -283,6 +290,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     if (path.includes("/activities")) {
       const activity = JSON.parse(body);
       const id = randomUUID();
+      const card = req.method === "POST" && cardOf(activity.attachments?.[0]?.content?.actions?.find(action => cardOf(action.data))?.data);
+      if (card) unsaved.set(card, await cardRecord(card));
       if (activity.type === "message") posts.push({ path, ...activity, id });
       return json({ id });
     }
@@ -301,6 +310,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     }, { cleanEnv: true });
     const route = web.url + "/eve/v1/teams";
     const send = async (text, fields = {}, audience = appId) => {
+      const card = cardOf(fields.value);
+      if (card) await waitFor(async () => await cardRecord(card) !== unsaved.get(card), { message: "the card to be saved" });
       const response = await fetch(route, { method: "POST", headers: {
         authorization: "Bearer " + jwt(audience), "content-type": "application/json",
       }, body: JSON.stringify({ id: randomUUID(), timestamp: new Date().toISOString(), type: "message", channelId: "msteams", serviceUrl, from, recipient: bot,
@@ -373,7 +384,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       return { id: String(at), timestamp: new Date(at).toISOString(), conversation: recapGroup };
     };
     const excerpts = async () => (await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND value LIKE 'v1:%'", [historyPrefix]))[0].n;
-    const beforeRecap = prompts.length, stored = await excerpts();
+    const questions = async () => (await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND cache_key LIKE 'question:%'", [historyPrefix]))[0].n;
+    const beforeRecap = prompts.length, stored = await excerpts(), asked = await questions();
     t.assert.equal(await send(groupNote, { ...past(3), from: bystander }), 200);
     await waitFor(async () => await excerpts() > stored, { message: "observed group message" });
     const request = past(2);
@@ -384,6 +396,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(recapPost.path, "/emea/v3/conversations/recap/activities/" + request.id);
     t.assert.ok(prompts.at(-1).fullPrompt.includes(groupNote), "a group mention sees what others said before it");
     t.assert.equal(await send("<at>Waka</at> " + recap + ".", edit), 200);
+    // As with a card, a reaction counts only after Waka has saved the ID of its question.
+    await waitFor(async () => await questions() > asked, { message: "the question to be saved" });
     const reaction = { type: "messageReaction", conversation: recapGroup, replyToId: recapPost.id, reactionsAdded: [{ type: "like" }] };
     t.assert.equal(await send(undefined, reaction), 200);
     await posted("Added the date");

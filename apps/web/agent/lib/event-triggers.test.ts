@@ -7,7 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   changeGoal, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
-  issueWebhookSetup, listGoals, openChannelSecret, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
+  grantManualCredits, issueWebhookSetup, listGoals, openChannelSecret, readCreditBalance, recordAisaAsyncJob, startGoal, tables, transaction, webConversationThreadId, webhookSetup, webThreadId,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { organizationOAuthConfigSlug } from "@waka/connector-client";
@@ -21,6 +21,8 @@ import { scheduledReply } from "@waka/protocol/web-chat";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import goals from "../tools/goal";
 import { approvalCard } from "./approval-fixture";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { goalActor } from "./goals";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
@@ -29,9 +31,11 @@ import { memoryGrant } from "./memory-scope";
 import personalContext from "../instructions/personal-context";
 import connectors from "../tools/connectors";
 import triggers from "../tools/event_triggers";
-import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
+import { dispatchEvents, noticePausedHandler, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
+import type { runEventScript } from "./event-script";
 import { dispatchDueReminders } from "./scheduled-run";
 import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
+import { teamsDestination } from "./teams-scheduled";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -295,8 +299,9 @@ test("interactive tools require approval, preview without tools or delivery, and
   assert.equal(listed.items.length, 1);
   assert.equal(listed.items[0].deliveryChannel, "slack_dm");
   const change = { action: "update", handlerId, deliveryChannel: "web" };
-  assert.match(manage.approval.prompt({ input: change }), /private web chat/);
-  await assert.rejects(manage.execute(change, ctx), /Approval/);
+  assert.equal(await manage.approval.request({ ...ctx, callId: "change", toolInput: change }), "user-approval");
+  assert.match(manage.approval.prompt({ callId: "change", input: change }), /private web chat/);
+  await assert.rejects(manage.execute(change, ctx), /requires approval/);
   parseJsonValue(await manage.execute(change, approved));
   assert.equal((await list.execute({}, ctx)).items[0].deliveryChannel, "web");
   assert.equal(typeof listed.items[0].lastRunAt, "string");
@@ -433,9 +438,24 @@ test("a reply that was delivered completes its run even when the turn is cancell
   }
 });
 
+/** Let the web channel see the end of the turn that an event started. */
+async function webTurn(auth: Principal, outcome: "completed" | "failed") {
+  const web = (await import("../channels/web")).default;
+  const id = randomUUID(), turnId = String(auth.attributes.scheduledTurnId);
+  const session = { id, sessionId: id, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
+  const container = new ContextContainer();
+  container.set(SessionKey, session);
+  const view = emptySessionView();
+  const settled = { type: "turn.settled", data: { turnId, outcome, ...(outcome === "failed" && { error: { code: "model_unavailable", message: "Unavailable" } }) } };
+  for (const fact of [
+    { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "delivery" } } },
+    ...(outcome === "completed" ? [{ type: "content.completed", data: { partId: randomUUID(), kind: "text", phase: "reply", value: "One new order." } }] : []), settled,
+  ]) foldLine(view, { facts: [{ ...fact, scope: { turnId } }] }, view.position, { retention: "operational" });
+  await contextStorage.run(container, () => Reflect.get(web, "adapter")["turn.settled"](settled, { waitUntil: () => {}, state: {}, session, view }));
+}
+
 test("an agent's result for an event arrives in web chat as an automation, never as a scheduled task", async t => {
   const w = await workspace(t);
-  const web = (await import("../channels/web")).default;
   const sent: Sent[] = [];
   const to = ((channel: unknown, target: Sent["target"]) => ({
     async send(_: string, { auth }: { auth: Principal }) { sent.push({ channel, target, auth }); },
@@ -446,18 +466,8 @@ test("an agent's result for an event arrives in web chat as an automation, never
   ] as const).entries()) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, w.userId));
     await dispatchEvents(to, (await enqueueEvent(w.orgId, sourceId, 2)).runs, "{}");
-    const { auth } = sent[index], turnId = String(auth.attributes.scheduledTurnId);
-    const id = randomUUID();
-    const session = { id, sessionId: id, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
-    const container = new ContextContainer();
-    container.set(SessionKey, session);
-    const view = emptySessionView();
-    const settled = { type: "turn.settled", data: { turnId, outcome: "completed" } };
-    for (const fact of [
-      { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "delivery" } } },
-      { type: "content.completed", data: { partId: randomUUID(), kind: "text", phase: "reply", value: "One new order." } }, settled,
-    ]) foldLine(view, { facts: [{ ...fact, scope: { turnId } }] }, view.position, { retention: "operational" });
-    await contextStorage.run(container, () => Reflect.get(web, "adapter")["turn.settled"](settled, { waitUntil: () => {}, state: {}, session, view }));
+    const { auth } = sent[index];
+    await webTurn(auth, "completed");
     const rows = await db.execute<{ value: string }>(sql`SELECT value::text FROM chat_state_lists WHERE list_key LIKE ${"%" + webThreadId(w.memberId)} ORDER BY seq`, "objects");
     assert.equal(rows.length, index + 1);
     assert.deepEqual(scheduledReply((JSON.parse(rows[index].value) as { text: string }).text), { heading, body: "One new order." });
@@ -1151,7 +1161,10 @@ test("API requires the creator’s Slack membership, and runs recheck membership
   w.room.archived = false;
   await db.update(tables.slackConnection).set({ id: randomUUID() }).where(eq(tables.slackConnection.organizationId, w.orgId));
   assert.match(await run(), /reinstalled/);
-  assert.equal(calls.filter(([op]) => op === "post").length, 1);
+  const notices = calls.filter(([op]) => op === "post").map(call => String(call[2]));
+  assert.equal(notices.length, 2);
+  assert.match(notices[0], /couldn’t deliver/);
+  assert.match(notices[1], /three times in a row, so I paused it/);
   await changeEventHandler(w.actor, handlerId, { status: "active" });
   await db.delete(tables.member).where(eq(tables.member.id, w.memberId));
   assert.match(await run(), /team member/);
@@ -1282,6 +1295,68 @@ test("a notice about a page watch also reaches the private chat it reports to", 
   }
   await (await (await import("../channels/imessage")).configuredImessage())?.state.disconnect();
   await (await (await import("../channels/whatsapp")).configuredWhatsapp())?.state.disconnect();
+});
+
+test("the third failure in a row pauses an automation and tells its creator once, whatever ends the run", async t => {
+  const w = await linkedApps(t);
+  const destination = await eventDestination(w.actor, { deliveryPlatform: "telegram" });
+  const notices = async () => (await db.execute<{ value: string }>(sql`SELECT value::text FROM chat_state_lists WHERE list_key LIKE ${"%" + webThreadId(w.memberId)} ORDER BY seq`, "objects"))
+    .map(({ value }) => (JSON.parse(value) as { text: string }).text).filter(text => text.includes("three times in a row"));
+  const sent: Sent[] = [];
+  const to = ((channel: unknown, target: Sent["target"]) => ({
+    async send(_: string, { auth }: { auth: Principal }) { sent.push({ channel, target, auth }); },
+  })) as unknown as RouteHandlerArgs["to"];
+  const admit = async (sourceId: string) => (await enqueueEvent(w.orgId, sourceId, 2)).runs;
+
+  // A script that keeps failing, with one run that was already waiting when the third failure paused it.
+  const script = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Orders", handlerType: "script", scriptSource: "raise ValueError()", deliveryChannel: "chat", destination });
+  const runScript: typeof runEventScript = async () => ({ ok: false, timedOut: false, unavailable: false, exitCode: 1, output: null, error: "secret order 7" });
+  const waiting = await admit(script.sourceId);
+  const fail = async (runs: readonly { id: string }[]) => dispatchEvents(to, runs, "{}", { runScript });
+  await fail(await admit(script.sourceId));
+  await fail(await admit(script.sourceId));
+  assert.deepEqual([await notices(), w.sent], [[], []]);
+  const [late] = await admit(script.sourceId);
+  await db.update(tables.eventHandlerRun).set({ status: "running" }).where(eq(tables.eventHandlerRun.id, late.id));
+  await fail(waiting);
+  await finishEventRun(late.id, "failed", "Failed");
+  assert.equal((await notices()).length, 1);
+  assert.match((await notices())[0], /“Orders” failed three times in a row, so I paused it/);
+  assert.equal(w.sent.length, 1);
+  assert.match(w.sent[0], /“Orders” failed three times in a row/);
+  assert.doesNotMatch(w.sent[0], /secret order/);
+
+  // After it is resumed, three more failures are news again.
+  await changeEventHandler(w.actor, script.handlerId, { status: "active" });
+  for (let i = 0; i < 3; i++) await fail(await admit(script.sourceId));
+  assert.equal((await notices()).length, 2);
+
+  // An agent whose turn fails in web chat.
+  const agent = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Leads" });
+  for (let i = 0; i < 3; i++) {
+    await dispatchEvents(to, await admit(agent.sourceId), "{}");
+    assert.equal((await notices()).length, 2);
+    await webTurn(sent.pop()!.auth, "failed");
+  }
+  assert.equal((await notices()).length, 3);
+  assert.match((await notices())[2], /“Leads”/);
+
+  // Runs that nobody ended. The sweep reports each paused automation once.
+  const lost = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Invoices" });
+  for (let i = 0; i < 4; i++) await admit(lost.sourceId);
+  await db.update(tables.eventHandlerRun).set({ createdAt: new Date(0) }).where(eq(tables.eventHandlerRun.sourceId, lost.sourceId));
+  const paused = await expireEventRuns();
+  assert.deepEqual(paused.map(run => run.handlerId), [lost.handlerId]);
+  await noticePausedHandler(paused[0]);
+  assert.match((await notices())[3], /“Invoices”/);
+
+  // The creator paused this one, so a run that fails afterwards is no news.
+  const own = await createEventTrigger(w.actor, webhook, { ...instruction, title: "Own" });
+  const runs = [await admit(own.sourceId), await admit(own.sourceId), await admit(own.sourceId)].flat();
+  await finishEventRun(runs[0].id, "failed", "Failed");
+  await finishEventRun(runs[1].id, "failed", "Failed");
+  await changeEventHandler(w.actor, own.handlerId, { status: "paused" });
+  assert.equal((await finishEventRun(runs[2].id, "failed", "Failed"))?.paused, false);
 });
 
 test("a chat gets every webhook, even with the same body, unless the sender repeats an event ID", async t => {
@@ -1557,6 +1632,57 @@ test("Gmail filters before admission, reuses a sibling subscription, and wakes t
   });
 });
 
+for (const own of [true, false]) test("a web goal can watch " + (own ? "its owner's account, with approval once others read the goal" : "a team account without approval"), async t => {
+  const w = await appWorkspace(t, own), { connection, input, orgId: organizationId, userId, memberId, peer } = w;
+  const actor = { app: "web" as const, organizationId, userId, memberId, threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count orders", plan: ["Count"], capMicros: BigInt(1000) });
+  const watch = { action: "watch", triggerId, config: input.config, connectionId: connection.id, match: { threadId: [gmailEvent.threadId] } };
+  const check = async (delay: number) => {
+    const due = new Date(row.nextRunAt!.getTime() + delay * 60_000), checks: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await db.update(tables.reminder).set({ localStart: due, nextRunAt: due }).where(eq(tables.reminder.id, row.id));
+    await dispatchDueReminders(async job => { checks.push(job); }, due, { reminderIds: [row.id] });
+    const wake = { session: { ...w.session, auth: { current: checks[0].auth, initiator: checks[0].auth } } };
+    return { wake, goal: (await dynamicEvaluate(goals)(wake)).goal };
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const alone = await check(0);
+    assert.equal(await approvalCard(alone.goal, watch, alone.wake).request(), "not-applicable");
+    const { sourceId } = await alone.goal.execute(watch, alone.wake);
+    await w.fire(randomUUID());
+    assert.deepEqual(w.principals.map(({ attributes }) => [attributes.goalId, attributes.goalReportsPrivately]), [[row.id, "true"]]);
+    await alone.goal.execute({ action: "unwatch", sourceId }, alone.wake);
+
+    // Posting the result in a Teams group chat counts as others reading it.
+    const room = teamsDestination({ teamsConnectionId: "connection", teamsTenantId: "tenant", teamsUserId: "user", teamsAadObjectId: "directory",
+      teamsConversationType: "groupChat", teamsConversationId: "conversation", teamsReplyToId: "root" })!.channelId;
+    await db.update(tables.reminder).set({ board: { ...row.board!, postTo: room } as typeof row.board }).where(eq(tables.reminder.id, row.id));
+    const posting = await check(1), inRoom = approvalCard(posting.goal, watch, posting.wake);
+    if (own) assert.match(await inRoom.denial(), /goal with action authorize/);
+    else assert.equal(await inRoom.request(), "not-applicable");
+    await db.update(tables.reminder).set({ board: row.board }).where(eq(tables.reminder.id, row.id));
+
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+    const { goal, wake } = await check(2);
+    if (own) {
+      assert.match(await approvalCard(goal, watch, wake).denial(), /goal with action authorize/);
+      const card = approvalCard(goal, { action: "authorize", connectionId: connection.id }, wake);
+      assert.equal(await card.request(), "user-approval");
+      assert.equal((await card.answer("approve", memberAuth("waka-web", w, { webThreadId: actor.threadId }))).status, "allowed");
+      await card.execute();
+    }
+    assert.equal(await approvalCard(goal, watch, wake).request(), "not-applicable");
+    assert.ok((await goal.execute(watch, wake)).handlerId);
+
+    // An account that a teammate shares with the owner stays out of reach, also in a goal only the owner reads.
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "personal" });
+    const peerId = `m-${organizationId}-${peer.userId}`;
+    await db.update(tables.connection).set({ ownerMemberId: peerId }).where(eq(tables.connection.id, connection.id));
+    await db.insert(tables.connectionMemberAccess).values({ connectionId: connection.id, organizationId, memberId });
+    const borrowed = await check(3);
+    assert.match(await approvalCard(borrowed.goal, watch, borrowed.wake).denial(), /approve this account|unavailable/);
+  });
+});
+
 test("Slack replies and signed webhooks match exact fields before waking, with no replay after stopping", async t => {
   const w = await workspace(t);
   const { goal, ctx, actor, row } = await createGoal(w);
@@ -1718,6 +1844,92 @@ async function watchFixture(t: TestContext) {
   };
   return { ...w, ctx, tools, input, page, create, sent, to, tick, makeDue, runs, change };
 }
+test("Autonomous sets up, resumes and changes a watch when asked, and asks for deletions and anything else", async t => {
+  const { ctx, tools, input, page, orgId, userId } = await watchFixture(t);
+  const { say, model, states } = scriptedDecisions(t, userId);
+  say("Watch the pricing page and tell me when Standard changes");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const turn = { session: { ...ctx.session, turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
+    const watch = (more = {}) => approvalCard(tools.create_event_trigger, { ...input, ...more }, turn);
+    const change = (more: Record<string, unknown>) => approvalCard(tools.manage_event_trigger, { handlerId, ...more }, turn);
+    assert.equal(await watch().request(), "user-approval");
+    assert.equal(states.length, 0, "no other mode asks the model");
+    await chooseMode({ orgId, userId }, "autonomous");
+    const first = watch();
+    await assert.rejects(first.unapproved, /fresh approval/, "nothing runs before it was reviewed");
+    assert.equal(await first.request(), "approved");
+    assert.match(states[0]!, /Action: watch_page\n[^]*"checkedEvery":"1 hour","whenItChanges":"Report changes to Standard pricing\."/);
+    assert.ok(states[0]!.includes(page.url) && !states[0]!.includes("Plans"), "a website cannot talk to the check through its title");
+    const handlerId = String((await first.unapproved()).handlerId);
+    await assert.rejects(first.unapproved, /fresh approval/, "a decision is used once");
+
+    assert.equal((await change({ action: "pause" }).unapproved()).action, "pause");
+    const resume = change({ action: "resume" });
+    assert.equal(await resume.request(), "approved");
+    assert.equal((await resume.unapproved()).action, "resume");
+    const reworded = change({ action: "update", instruction: "Report every price." });
+    assert.equal(await reworded.request(), "approved");
+    assert.equal((await reworded.unapproved()).replaced, input.instruction);
+
+    const asked = states.length;
+    assert.equal(await change({ action: "delete" }).request(), "user-approval");
+    await assert.rejects(change({ action: "delete" }).unapproved, /Approval required/);
+    assert.equal(await approvalCard(tools.create_event_trigger, { kind: "webhook", ...instruction }, turn).request(), "user-approval");
+    assert.equal(states.length, asked, "code decides these without the model");
+    model.asked = 0.3;
+    const extra = watch({ title: "Another" });
+    assert.equal(await extra.request(), "user-approval");
+    assert.ok(extra.prompt().endsWith(reasonCopy.unrequested.en));
+    await assert.rejects(extra.unapproved, /fresh approval/);
+    model.asked = 1;
+    const late = change({ action: "update", instruction: "Report nothing." });
+    assert.equal(await late.request(), "approved");
+    await chooseMode({ orgId, userId }, "standard");
+    await assert.rejects(late.unapproved, /requires approval/);
+  });
+});
+
+test("Autonomous always asks before results reach outsiders, or a room sees a personal account", async t => {
+  const { ctx, orgId, userId, room, review, tools } = await appWorkspace(t, true);
+  const { say, states } = scriptedDecisions(t, userId);
+  say("Send the results to #public instead");
+  room.members.push("USENDER");
+  const { handlerId } = await (await review())();
+  const page = await localPage();
+  t.after(page.close);
+  page.body = "<title>Plans</title><p>Standard $30</p>";
+  await chooseMode({ orgId, userId }, "autonomous");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const turn = { session: { ...ctx.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
+    const toRoom = { deliveryChannel: "chat", deliverySlackChannel: "CPUBLIC" };
+    const change = (id: unknown, more: object) => approvalCard(tools.manage_event_trigger, { handlerId: id, action: "update", ...more }, turn);
+    const watch = (more = {}) => approvalCard(tools.create_event_trigger, { kind: "app", triggerId: "web.page_changed", config: { url: page.url }, ...instruction, ...toRoom, ...more }, turn);
+    const reword = { instruction: "Send every full message." };
+    const move = change(handlerId, toRoom);
+    await move.approve();
+    await move.execute();
+    assert.equal(await change(handlerId, reword).request(), "user-approval", "the room already reads the personal account");
+    assert.equal(await watch({ handlerType: "script", scriptSource: "print(1)" }).request(), "user-approval", "a script has to be read");
+    assert.equal(states.length, 0, "code decides these without the model");
+    const page1 = watch();
+    assert.equal(await page1.request(), "approved", "a public page may go to a room of the team");
+    assert.match(states[0]!, /the channel #/);
+    const watched = (await page1.unapproved()).handlerId;
+    const before = change(watched, reword);
+    assert.equal(await before.request(), "approved");
+    assert.match(states[1]!, /nobody new: results still go to the channel #/);
+    room.external = true;
+    const [connection] = await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.organizationId, orgId)).returning();
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+    await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: connection!.slackTeamId, slackChannelId: "CPUBLIC",
+      allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
+    assert.equal(await watch().request(), "user-approval", "people outside the company would read it");
+    await assert.rejects(before.unapproved, /fresh approval/, "outsiders joined after the decision");
+    for (const more of [reword, { action: "resume" }]) assert.equal(await change(watched, more).request(), "user-approval", "outsiders already read it");
+    assert.equal(states.length, 2, "code decides these without the model");
+  });
+});
+
 const paragraphs = (...lines: string[]) => "<title>Plans</title>" + lines.map(line => `<p>${line}</p>`).join("");
 
 test("page watch checks public pages once per tick and survives failed admission", async t => {
@@ -2050,4 +2262,128 @@ test("a 2 MB page tracks the tail and a 5,000-line rewrite sends a bounded diff"
   assert.equal(note, undefined);
   assert.match((await change(body("After"))).note, /left out/);
   assert.ok(Buffer.byteLength(sent[1]) < 64 * 1024);
+});
+
+test("agent event-trigger dry run bills gateway cost once per call, settles on late failure, blocks at zero credits, and leaves script previews free", async t => {
+  const w = await workspace(t);
+  const { handlerId } = await createEventTrigger(w.actor, webhook, instruction);
+  const { handlerId: scriptHandlerId } = await createEventTrigger(w.actor, webhook, {
+    ...instruction, title: "Script orders", handlerType: "script", scriptSource: "print('hi')",
+  });
+
+  const savedEnv = {
+    WAKA_BILLING: process.env.WAKA_BILLING,
+    WAKA_CREDIT_MARKUP: process.env.WAKA_CREDIT_MARKUP,
+    WAKA_MODEL_BASE_URL: process.env.WAKA_MODEL_BASE_URL,
+    WAKA_MODEL: process.env.WAKA_MODEL,
+    WAKA_MODEL_CONTEXT_TOKENS: process.env.WAKA_MODEL_CONTEXT_TOKENS,
+    AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
+    EVE_DOCKER_PATH: process.env.EVE_DOCKER_PATH,
+  };
+  t.after(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  Object.assign(process.env, {
+    WAKA_BILLING: "1",
+    WAKA_CREDIT_MARKUP: "1",
+    WAKA_MODEL_BASE_URL: "",
+    WAKA_MODEL: "anthropic/claude-sonnet-5.6",
+    AI_GATEWAY_API_KEY: "test-only",
+    EVE_DOCKER_PATH: "/nonexistent-docker-for-test",
+  });
+  delete process.env.WAKA_MODEL_CONTEXT_TOKENS;
+
+  let gatewayCalls = 0;
+  let nextCost = "0.0024";
+  let onGatewayRespond: (() => Promise<void>) | undefined;
+  const nativeFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "ai-gateway.vercel.sh") return nativeFetch(input, init);
+    gatewayCalls++;
+    await onGatewayRespond?.();
+    return Response.json({
+      content: [{ type: "text", text: "Proposed message" }],
+      finishReason: { unified: "stop", raw: "stop" },
+      warnings: [],
+      usage: { inputTokens: { total: 100, noCache: 80, cacheRead: 20 }, outputTokens: { total: 25, text: 25 } },
+      providerMetadata: { gateway: { cost: nextCost } },
+    });
+  });
+
+  const sessionId = randomUUID();
+  const turnId = randomUUID();
+  const callCtx = (callId: string) => ({
+    session: { ...w.ctx.session, id: sessionId, turn: { id: turnId } },
+    callId,
+  });
+  const tools = await evaluate(callCtx("init"));
+
+  // 1. Zero credits blocks agent dry run before calling the model.
+  await assert.rejects(
+    tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-zero")),
+    /run out of credits/,
+  );
+  assert.equal(gatewayCalls, 0);
+
+  // 2. Script dry run is never blocked by zero credits and never calls the model.
+  const scriptPreview = await tools.test_event_trigger.execute({ handlerId: scriptHandlerId, samplePayload: "{}" }, callCtx("dry-script"));
+  assert.equal(scriptPreview.dryRun, true);
+  assert.equal(scriptPreview.handlerType, "script");
+  assert.equal(gatewayCalls, 0);
+
+  // 3. Credits fully held by an unsettled job also block agent dry run with a clear notice.
+  await grantManualCredits(w.orgId, BigInt(10_000));
+  const holdJobId = "hold-" + randomUUID();
+  await recordAisaAsyncJob({ jobId: holdJobId, organizationId: w.orgId, anchorMessageId: null, heldMicros: BigInt(10_000), readCall: null });
+  await assert.rejects(
+    tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-held")),
+    /held by tasks still in progress/,
+  );
+  assert.equal(gatewayCalls, 0);
+  await db.delete(tables.aisaAsyncJob).where(eq(tables.aisaAsyncJob.jobId, holdJobId));
+
+  // 4. Normal agent dry run bills exact gateway cost and records model + tokens.
+  const first = await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-1"));
+  assert.deepEqual(first, { dryRun: true, messages: ["Proposed message"] });
+  assert.equal(gatewayCalls, 1);
+  assert.equal(await readCreditBalance(w.orgId), BigInt(7_600));
+  const [firstRow] = await db.query.message.findMany({
+    where: { organizationId: w.orgId, role: "assistant" },
+    columns: { costMicrosUsd: true, model: true, inputTokens: true, cachedInputTokens: true, outputTokens: true },
+  });
+  assert.deepEqual(firstRow, {
+    costMicrosUsd: 2_400, model: "anthropic/claude-sonnet-5.6", inputTokens: 100, cachedInputTokens: 20, outputTokens: 25,
+  });
+
+  // 5. Retrying the same callId does not double-charge; a new callId charges again.
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-1"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(7_600));
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-2"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(5_200));
+
+  // 6. Zero gateway cost records no charge.
+  nextCost = "0";
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-free"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(5_200));
+
+  // 7. Billing off skips credit deduction.
+  process.env.WAKA_BILLING = "0";
+  nextCost = "0.0024";
+  await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-unmetered"));
+  assert.equal(await readCreditBalance(w.orgId), BigInt(5_200));
+
+  // 8. If recording the dry run fails after the model already incurred cost, the charge is still recorded.
+  process.env.WAKA_BILLING = "1";
+  onGatewayRespond = async () => {
+    await db.delete(tables.eventHandler).where(eq(tables.eventHandler.id, handlerId));
+  };
+  await assert.rejects(
+    tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, callCtx("dry-late-fail")),
+  );
+  onGatewayRespond = undefined;
+  assert.equal(await readCreditBalance(w.orgId), BigInt(2_800));
 });

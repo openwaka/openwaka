@@ -5,9 +5,8 @@ import { approvalWaits, slackCardPlace } from "../lib/waiting-approvals";
 import { eventRunLive, receiveSlackMessage, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as delay } from "node:timers/promises";
-import { localizeApprovalOutcome } from "@waka/protocol/approval-copy";
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import type { Locale } from "../../lib/locale";
+import { isLocale, type Locale } from "../../lib/locale";
 import { agentActor, approvalPresentation } from "../lib/product-events";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
 import { db, sharedThreadHasGoal, teamDocReader } from "@waka/db";
@@ -50,6 +49,7 @@ import {
 } from "../lib/approval-ux";
 import { slackBatchSelection, slackBudgetSelection, slackAlwaysSelection, slackViewSelection } from "../lib/batch-channel-controls";
 import { reviewText } from "../lib/connector-approval-copy";
+import { shownPart } from "@waka/protocol/shown-part";
 import { noticeModal, reviewModal, reviewModalCopy } from "../lib/slack-review-modal";
 import { slackBrowserCard } from "../lib/browser-link";
 import {
@@ -90,8 +90,7 @@ import { requestContinued } from "../lib/stopped-requests";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerQuietQuestion, QUIET_ACTIONS } from "../lib/quiet-question";
 import { aroundFirstUpdate, repeatFirstUpdate, WEEKDAYS_ACTION } from "../lib/first-update";
-import { answerScheduledBudget, hasOpenCard, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
-import { scheduledDecision } from "../lib/turn-limits";
+import { answerScheduledBudget, hasOpenCard, hasScheduledCard, messageScheduledBudget, scheduledOutcome, showScheduledBudget, stepReview } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalWakeIssuerPrefix, isGoalWake } from "../lib/goal-auth";
 import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
@@ -396,7 +395,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     const room = await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS));
     if (!room.isMember || room.archived || (room.audience !== "public" && room.audience !== "private")) return null;
     // Before the member lookups, which Slack rate-limits in a busy channel.
-    if (await skipChannelPost(channelId, message.ts, message.text)) return null;
+    if (await skipChannelPost(connection.organizationId, channelId, message.ts, message.text)) return null;
     if (await verifiedSlackAudience(room.audience, botToken, slackTeamId, channelId, [botUserId, userId],
       AbortSignal.timeout(SLACK_VERIFICATION_MS)) !== room.audience) return null;
   } else if (!activity || activity === "muted") return null;
@@ -944,24 +943,25 @@ const slack = slackChannel({
       },
       async "interaction.opened"(event, ctx, next) {
         const attrs = ctx.session.auth.current?.attributes;
-        if (attrs?.scheduledOccurrenceId && event.data.request.kind === "budget") {
+        if (attrs?.scheduledOccurrenceId && hasScheduledCard(ctx.session.auth.current, event.data.request)) {
           const channel = ctx.channel;
           if (!("slack" in channel) || !slackDeliveryTarget(attrs, channel.slack)) return;
-          return showScheduledBudget(ctx.session, event.data.interactionId, async (card, id, locale) => {
+          return showScheduledBudget(ctx.session, event.data.interactionId, async (card, id, locale, review) => {
+            const part = review && shownPart(card.prompt);
             const posted = await channel.thread.post({
               text: card.prompt, blocks: [
                 { type: "section", text: { type: "plain_text", text: card.prompt } },
-                { type: "actions", elements: card.options.map(option => ({
-                  type: "button", text: { type: "plain_text", text: option.label }, style: option.style,
+                { type: "actions", elements: [...card.options.map(option => ({
+                  type: "button", text: { type: "plain_text", text: option.label }, ...(option.style !== "default" && { style: option.style }),
                   action_id: "scheduled_" + option.id, value: id,
-                })) },
+                })), ...(part ? [{ type: "button", text: { type: "plain_text", text: part.label }, action_id: "scheduled_view", value: id + ":" + locale }] : [])] },
               ],
             });
             if (!posted.id) throw new Error("Missing Slack card receipt");
             (channel.state as SlackApprovalState).wakaScheduledBudget = {
               interactionId: event.data.interactionId, ts: posted.id, locale, prompt: card.prompt,
             };
-          });
+          }, event.data);
         }
         const request = event.data.request;
         const goalApproval = request.kind === "approval" && isGoalWake(ctx.session.auth.current);
@@ -1112,8 +1112,7 @@ const slack = slackChannel({
         const scheduled = state.wakaScheduledBudget;
         if (scheduled?.interactionId === event.data.interactionId) {
           delete state.wakaScheduledBudget;
-          const outcome = scheduledDecision(event.data.response?.text);
-          const text = scheduled.prompt + "\n\n" + localizeApprovalOutcome(outcome, scheduled.locale, undefined, "scheduled");
+          const text = scheduled.prompt + "\n\n" + await scheduledOutcome(ctx, event.data.interactionId, event.data.response?.text, scheduled.locale);
           await ctx.channel.slack.request("chat.update", {
             channel: ctx.channel.slack.channelId, ts: scheduled.ts, text,
             blocks: [{ type: "section", text: { type: "plain_text", text } }],
@@ -1812,7 +1811,20 @@ const routes = slack.routes.map((route) => {
             args.waitUntil(handleDocAccessAction(payload, connection, task => args.waitUntil(task)));
             return new Response("ok");
           }
-          if (action?.action_id === "scheduled_continue" || action?.action_id === "scheduled_stop-here") {
+          if (action?.action_id === "scheduled_view") {
+            const [, id, language] = /^(run-[a-f0-9]{32}):(.+)$/.exec(action.value ?? "") ?? [];
+            const trigger = payload.trigger_id;
+            if (id && trigger && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                const review = member && await stepReview(id, member);
+                const view = review && reviewModal(review, isLocale(language) ? language : "en" as const);
+                if (view) await requestSlack(connection, "views.open", { trigger_id: trigger, view });
+              })().catch(() => console.warn("Could not show the full content of a scheduled step")));
+            }
+            return new Response("ok");
+          }
+          if (action?.action_id && /^scheduled_(?:continue|stop-here|once|always|dont-allow)$/.test(action.action_id)) {
             const id = action.value;
             const choice = action.action_id.slice("scheduled_".length);
             if (id && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {

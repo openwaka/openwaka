@@ -384,6 +384,9 @@ importers:
       eve:
         specifier: 1.24.0
         version: 1.24.0(patch_hash=240227a74ce22d49038af9f88cf7c5d939eaeaf36059d1f08f2d24e5821f9481)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      free-email-domains:
+        specifier: 1.16.46
+        version: 1.16.46
       fumadocs-core:
         specifier: 16.19.11
         version: 16.19.11(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.55.0(@types/react@19.3.0)(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.7)
@@ -4715,6 +4718,10 @@ packages:
         optional: true
       remix:
         optional: true
+
+  free-email-domains@1.16.46:
+    resolution: {integrity: sha512-/gL7PVNyEuygXCaPxO3+hJUOhg3CANupY5/XzLcvjMwx2EWRCYJhGfb5u4rR4Ussn9lOVleO/dOd/EEu9IeGYQ==}
+    engines: {node: '>= 18'}
 
   fresh@2.0.0:
     resolution: {integrity: sha512-Rx/WycZ60HOaqLKAi6cHRKKI7zxWbJ31MhntmtwMoaTeF7XFH9hhBp8vITaMidfljRQ6eYWCKkaTK+ykVJHP2A==}
@@ -10881,6 +10888,8 @@ snapshots:
     optionalDependencies:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)
+
+  free-email-domains@1.16.46: {}
 
   fresh@2.0.0: {}
 

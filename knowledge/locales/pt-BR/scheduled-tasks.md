@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Automações por horário e follow-ups
 summary: Automações são trabalhos que a Waka começa sozinha. Agende lembretes ou relatórios, escolha o destino e pause, retome ou cancele.
-source: 5b6d81b01c1a
+source: b1071b49c5e7
 ---
 
 ## O que faz
@@ -25,9 +25,9 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 
 ## Como usar
 
-- Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka mostra os detalhes e salva depois que você aprovar.
+- Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka salva e informa o que foi criado, o horário e o destino. Algumas automações pedem sua aprovação antes (veja os limites abaixo).
 - Amostra: peça uma amostra à Waka no app em que a automação é executada. Para mantê-la privada, use um chat direto.
-- Confira a próxima execução, o fuso e o destino no cartão ao criar, retomar, mover ou reagendar uma automação. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma automação recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Em acompanhamentos sem cartão, a Waka pode confirmar o horário e a conversa privada na resposta.
+- Confira a próxima execução, o fuso e o destino no cartão ao criar, retomar, mover ou reagendar uma automação. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma automação recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Sem cartão, a Waka informa o horário, o fuso e o destino na resposta.
 - Listar: "Quais automações eu tenho?" Ou “Mostre todas as automações da equipe”. Conversas compartilhadas não mostram as instruções das automações por horário.
 - Edite, pause ou retome uma automação no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao aprovar o canal, você mantém a automação e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
@@ -48,9 +48,9 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Até 30 automações por horário ativas ou pausadas por membro em cada equipe, ao criar pelo chat.
 - Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em algumas instalações próprias) e no máximo 31 dias.
 - Títulos de até 60 caracteres e instruções de até 2.000.
-- Um follow-up só é salvo sem aprovação se for pessoal, único, para este chat, com prazo de até 7 dias, sem orçamento personalizado de dados AIsa, e se você tiver menos de 5 automações pessoais únicas ativas.
+- Uma nova automação é salva sem aprovação se entregar o resultado no próprio chat, for pessoal em uma conversa privada ou da equipe em um canal ou grupo interno, e não tiver orçamento personalizado de dados AIsa nem etapas aprovadas antes. Se for única, também precisa ocorrer em até 7 dias, e você precisa ter menos de 5 automações únicas ativas. Se a mensagem de um colega entrar no seu pedido, a Waka pede sua aprovação.
 - Uma automação pode ter um orçamento pré-aprovado de dados AIsa por execução, definido com sua aprovação no chat ou na página "Automações". Consultas pagas da AIsa dentro desse orçamento rodam automaticamente em cada execução; aumentar ou habilitar o orçamento, ou alterar a instrução, o agendamento, a visibilidade ou retomar a automação no chat pede sua aprovação. Voltar uma automação da equipe para pessoal também exige informar a instrução completa para você revisar o que rodará em seu nome. Uma automação em um canal ou grupo continua sendo da equipe.
-- Uma automação não pode criar automações. Só rodam ferramentas em modo automático e [etapas que você aprovou antes](automation-approvals.md). Uma automação pessoal por horário pode cancelar a si mesma ou, se for única, se adiar (até 3 vezes dentro de 7 dias após a criação, quando a automação não tem orçamento positivo explícito de dados AIsa).
+- Uma automação não pode criar automações. Só rodam ferramentas em modo automático e [etapas que você aprova](automation-approvals.md). Uma automação pessoal por horário pode cancelar a si mesma ou, se for única, se adiar (até 3 vezes dentro de 7 dias após a criação, quando a automação não tem orçamento positivo explícito de dados AIsa).
 - Onde há acesso à conta, ferramentas em **Auto** podem rodar. **Perguntar** só roda em etapas aprovadas antes. **Desativar** impede a execução.
 - Só quem criou uma automação pessoal pode gerenciá-la. Qualquer membro pode pausar uma automação da equipe por horário; as outras alterações precisam de quem a criou ou de um admin.
 - Só quem criou uma automação no WhatsApp, Telegram, iMessage, Slack ou Teams pode executá-la agora ou mudar a instrução. Exceção: administradores também podem mudar a instrução de automações de equipe em canais e grupos do Slack ou do Teams que eles podem abrir. Não é possível movê-la pela web. No Slack, quem criou uma automação de equipe do Slack pode mudar a entrega para novas mensagens neste ou em outro canal do qual a Waka participa. Para receber em uma DM ou em outro app, crie uma automação lá e cancele a anterior separadamente.

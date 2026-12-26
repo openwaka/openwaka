@@ -9,11 +9,17 @@ import type { InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 
 import { withDetails } from "@waka/protocol/approval-details";
+import { shownPartLine } from "@waka/protocol/shown-part";
 import type { ActivityChannel } from "../../lib/activity";
 import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
 import privateChats from "../hooks/private-chats";
 import { goalWakeIssuerPrefix } from "./goal-auth";
-import { answerOpenRequest, openRequestsOf } from "./open-requests";
+import { answerOpenRequest, openRequestsOf, waitingRequest } from "./open-requests";
+import { privateChatSender } from "./private-chats";
+import { closeScheduledBudget, showScheduledBudget } from "./scheduled-budget";
+import { askedStep } from "./scheduled-step-fixture";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { slackWorkspace } from "./slack-room-fixture";
 import { telegramAuth } from "./telegram-auth";
 import { sameInteractiveRequester } from "./tool-support";
 import { approvalWaits } from "./waiting-approvals";
@@ -119,6 +125,23 @@ test("a settled request, a replaced turn and an unlinked chat app close the requ
   assert.deepEqual(f.submitted, []);
 });
 
+test("a long conversation is read from its end, and in full only when the end says nothing about the request", async () => {
+  const reply = Array.from({ length: 5_000 }, () => ({ type: "content.delta", data: {} })), lines: object[] = [...reply];
+  let read = 0;
+  const session = { async *stream({ startIndex = 0 }) { for (const line of lines.slice(startIndex)) { read++; yield line; } } } as unknown as Parameters<typeof waitingRequest>[0];
+  lines.push({ type: "interaction.opened", data: { interactionId: "a", request: invite } });
+  assert.equal(await waitingRequest(session, "a"), invite);
+  assert.ok(read < 1_000, `read ${read} lines`);
+  // The turn can go on beside the card.
+  lines.push(...reply);
+  assert.equal(await waitingRequest(session, "a"), invite);
+  assert.equal(await waitingRequest(session, "b"), undefined);
+  lines.push({ type: "interaction.settled", data: { interactionId: "a" } });
+  read = 0;
+  assert.equal(await waitingRequest(session, "a"), undefined);
+  assert.ok(read < 1_000, `read ${read} lines`);
+});
+
 test("a batch, a shortened request and a long review are listed but answered only in their own chat", async (t) => {
   const f = await fixture(t);
   await f.open("batch", { request: { ...invite, prompt: "Send 2 emails?\n- One\n- Two" } });
@@ -157,6 +180,53 @@ test("cards from shared rooms, web chat and scheduled runs are never listed", as
   // The same Slack identity in a direct message is listed, so the room is what keeps the first one out.
   await f.open("dm", { auth: f.slack("D0123:1.2"), channel: "slack", sessionId: "dm" });
   assert.deepEqual((await openRequestsOf(f.member)).map((item) => [item.platform, item.interactionId]), [["slack", "dm"]]);
+});
+
+test("a step that an automation asks about in a chat app is listed with its card's answers and answered as its button does", async (t) => {
+  const workspace = await slackWorkspace(t), { session } = (await scheduledToolsContext(workspace, "DCREATOR:123.456", "personal")).ctx;
+  const recorded: object[] = [], respond = t.mock.method(sessions, "respond", async () => ({}));
+  t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream() { yield* recorded; } }));
+  /** The run asks, and Slack shows the card. */
+  const ask = async (about?: Parameters<typeof askedStep>[1]) => {
+    const step = await askedStep(session, about);
+    t.after(() => closeScheduledBudget(step.interactionId));
+    recorded.push(step.opened);
+    await showScheduledBudget(session, step.interactionId, async () => {}, step.opened.data);
+    return step;
+  };
+  const listed = async () => (await openRequestsOf(workspace)).map(({ interactionId, platform, run, onCard, request }) => ({ interactionId, platform, run, onCard, options: request.options?.map((option) => [option.id, option.label]) }));
+  const answers = () => respond.mock.calls.map(({ arguments: args }) => (args as unknown as [string, { interactionId: string; optionId: string; text: string }[], { auth: SessionAuthContext }]));
+
+  const step = await ask();
+  const waiting = [{ interactionId: step.interactionId, platform: "slack", run: (session.auth.current as SessionAuthContext).attributes.scheduledOccurrenceId, onCard: false,
+    options: [["once", "Only this time"], ["always", "Always for this task"], ["dont-allow", "Don't allow"]] }];
+  assert.deepEqual(await listed(), waiting);
+  // A run that goes on with the private chat shares its session. The person who writes there is not the run.
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
+  const writes = workspace.makeContext("DCREATOR").session.auth.current;
+  await privateChats.events!["turn.started"]!({ data: {} } as never, { session: { id: session.id, auth: { current: writes } } } as never);
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, privateChatPrefix(workspace.memberId))));
+  assert.ok(await privateChatSender(workspace, "slack", session.id));
+  assert.deepEqual(await listed(), waiting);
+  const { key } = (await openRequestsOf(workspace))[0]!;
+  assert.equal(await answerOpenRequest(workspace, { key, optionId: "approve" }), false, "Eve's own answers are not on the card");
+  const stranger = { ...workspace, userId: randomUUID() };
+  assert.deepEqual([await openRequestsOf(stranger), await answerOpenRequest(stranger, { key, optionId: "once" })], [[], false]);
+  assert.equal(respond.mock.callCount(), 0);
+  assert.equal(await answerOpenRequest(workspace, { key, optionId: "always" }), true);
+  const [sessionId, [answer], { auth }] = answers()[0]!;
+  assert.deepEqual([sessionId, answer], [session.id, { interactionId: step.interactionId, optionId: "approve", text: "always" }]);
+  // The tool takes the answer only from the run's own identity with the mark that its creator pressed a button.
+  assert.deepEqual([auth.issuer, auth.attributes.scheduledAnswer, auth.attributes.scheduledChoice], [session.auth.current!.issuer, step.interactionId, "always"]);
+  assert.equal(await answerOpenRequest(workspace, { key, optionId: "dont-allow" }), false, "the first answer counts");
+  assert.equal(respond.mock.callCount(), 1);
+  recorded.push(step.settled("always"));
+  assert.deepEqual(await listed(), []);
+
+  // Slack's card opens the whole message, and the app cannot.
+  const long = await ask({ always: false, review: "Everything", body: "The beginning\n" + shownPartLine("en") });
+  assert.deepEqual((await listed()).map((item) => [item.interactionId, item.onCard]), [[long.interactionId, true]]);
+  assert.equal(await answerOpenRequest(workspace, { key: (await openRequestsOf(workspace))[0]!.key, optionId: "once" }), false);
 });
 
 test("a goal's request in a direct message is answered by the person who writes there, as Slack does", async (t) => {

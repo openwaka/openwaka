@@ -570,7 +570,7 @@ test("scheduling checks private membership at proposal and execution, and refuse
 
 async function threadTask(f: Workspace) {
   const task = await schedule(f);
-  assert.equal(await task.request(), "user-approval");
+  assert.equal(await task.request(), f.ctx.channel.metadata.channelId === "CSHARED" ? "user-approval" : "not-applicable");
   const { task: { id } } = await task.execute();
   const read = () => db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
   const original = await read();
@@ -609,7 +609,7 @@ test("a schedule change in a shared chat never names a private channel the task 
     ["#other", "CROOM", "Slack · #other " + post],
   ]) assert.equal(await card(channel, source), shown, channel + " from " + source);
   const room = await schedule({ ...f, ctx: f.makeContext("GDM") });
-  assert.equal(await room.request(), "user-approval");
+  assert.equal(await room.request(), "not-applicable");
   assert.match(room.prompt(), /Destination: Slack · group chat \(this thread\)/);
 });
 

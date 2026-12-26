@@ -21,7 +21,13 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
     { name: "ChatMessage.Read.Chat", type: "Application" },
   ]);
   assert.match(manifest.description.full, /without a mention/);
-  assert.match(manifest.description.short, /AI assistant/);
+  assert.match(manifest.description.short, /AI coworker/);
+  assert.match(manifest.description.full, /Waka is a paid service/);
+  // Limits set by the manifest schema and the Teams Store.
+  assert.ok(manifest.description.short.length <= 80 && manifest.description.full.length <= 4000 && manifest.description.full.split(/\s+/).length <= 500);
+  for (const need of ["(https://app.example.test/login)", "(https://app.example.test/setup?app=teams)", "(https://app.example.test/support)", "Teams Administrator or Global Administrator", "Guests can't use it"]) {
+    assert.ok(manifest.description.full.includes(need), need);
+  }
   assert.match(manifest.description.full, /Check important information.*report an inappropriate reply.*@/);
   clock.mock.mockImplementation(() => Date.UTC(2027, 0, 15));
   const upgraded = buildTeamsManifestJson(options);

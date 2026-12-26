@@ -36,6 +36,7 @@ import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet, ty
 import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
+import { aisaPrice } from "../../lib/aisa-price";
 import { linkJobTask, threadExists } from "../../lib/jobs";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { quietPaces } from "../../lib/quiet-tasks";
@@ -55,7 +56,7 @@ import { reviewLimit } from "../lib/connector-approval-copy";
 import { stableJson } from "../lib/connector-batch";
 import { endsConsents, MAX_TASK_ACTIONS } from "../lib/scheduled-consent";
 import { consentSection } from "../lib/scheduled-consent-copy";
-import { approvedActionsOf } from "../lib/scheduled-consent-run";
+import { approvedActionsOf, countsAheadOfTime } from "../lib/scheduled-consent-run";
 import { clearTaskConsents, keepTaskConsents, readTaskConsents, replaceTaskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
 import { taskAction, taskActionReview, type ReviewedTaskAction } from "./connectors";
 import { connectorGrant } from "../../lib/connector-approval-target";
@@ -137,45 +138,45 @@ const cancelQuestion = {
   de: (title: string) => `„${title}“ endgültig abbrechen?`,
 };
 
-const quotePromptLine = {
+export const quotePromptLine = {
   en: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `Latest AIsa quote: ~${formatAisaUsd(quote.totalMicros)} (actual cost may be higher)`
-      : `Latest AIsa quote: ${formatAisaUsd(quote.totalMicros)}`,
+      ? `Latest AIsa quote: ~${aisaPrice(quote.totalMicros, "en")} (actual cost may be higher)`
+      : `Latest AIsa quote: ${aisaPrice(quote.totalMicros, "en")}`,
   zh: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `本次询价：约 ${formatAisaUsd(quote.totalMicros)}（实扣可能更高）`
-      : `本次询价：${formatAisaUsd(quote.totalMicros)}`,
+      ? `本次询价：约 ${aisaPrice(quote.totalMicros, "zh")}（实扣可能更高）`
+      : `本次询价：${aisaPrice(quote.totalMicros, "zh")}`,
   "pt-BR": (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `Cotação AIsa atual: ~${formatAisaUsd(quote.totalMicros)} (o custo real pode ser maior)`
-      : `Cotação AIsa atual: ${formatAisaUsd(quote.totalMicros)}`,
+      ? `Cotação AIsa atual: ~${aisaPrice(quote.totalMicros, "pt-BR")} (o custo real pode ser maior)`
+      : `Cotação AIsa atual: ${aisaPrice(quote.totalMicros, "pt-BR")}`,
   de: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
-      ? `Aktuelle AIsa-Kostenschätzung: ca. ${formatAisaUsd(quote.totalMicros)} (die tatsächlichen Kosten können höher sein)`
-      : `Aktuelle AIsa-Kostenschätzung: ${formatAisaUsd(quote.totalMicros)}`,
+      ? `Aktuelle AIsa-Kostenschätzung: ca. ${aisaPrice(quote.totalMicros, "de")} (die tatsächlichen Kosten können höher sein)`
+      : `Aktuelle AIsa-Kostenschätzung: ${aisaPrice(quote.totalMicros, "de")}`,
 };
 
-const budgetPromptLine = {
+export const budgetPromptLine = {
   en: (micros: number) =>
     micros === 0
-      ? "AIsa data budget: US$0.00 per run (paid calls blocked)"
-      : `AIsa data budget: up to ${formatAisaUsd(micros)} per run`,
+      ? `AIsa data budget: ${aisaPrice(0, "en")} per run (paid calls blocked)`
+      : `AIsa data budget: up to ${aisaPrice(micros, "en")} per run`,
   zh: (micros: number) =>
     micros === 0
-      ? "AIsa 数据预算：每次 US$0.00（禁止付费调用）"
-      : `AIsa 数据预算：每次最多 ${formatAisaUsd(micros)}`,
+      ? `AIsa 数据预算：每次 ${aisaPrice(0, "zh")}（禁止付费调用）`
+      : `AIsa 数据预算：每次最多 ${aisaPrice(micros, "zh")}`,
   "pt-BR": (micros: number) =>
     micros === 0
-      ? "Orçamento de dados AIsa: US$0.00 por execução (chamadas pagas bloqueadas)"
-      : `Orçamento de dados AIsa: até ${formatAisaUsd(micros)} por execução`,
+      ? `Orçamento de dados AIsa: ${aisaPrice(0, "pt-BR")} por execução (chamadas pagas bloqueadas)`
+      : `Orçamento de dados AIsa: até ${aisaPrice(micros, "pt-BR")} por execução`,
   de: (micros: number) =>
     micros === 0
-      ? "AIsa-Datenbudget: 0,00 US$ pro Ausführung (kostenpflichtige Aufrufe gesperrt)"
-      : `AIsa-Datenbudget: bis zu ${formatAisaUsd(micros)} pro Ausführung`,
+      ? `AIsa-Datenbudget: ${aisaPrice(0, "de")} pro Ausführung (kostenpflichtige Aufrufe gesperrt)`
+      : `AIsa-Datenbudget: bis zu ${aisaPrice(micros, "de")} pro Ausführung`,
 };
 
-const defaultBudgetPromptLine = {
+export const defaultBudgetPromptLine = {
   en: (limit: string) => `AIsa data budget: default automatic limit (up to ${limit}/run)`,
   zh: (limit: string) => `AIsa 数据预算：默认自动上限（每次运行最多 ${limit}）`,
   "pt-BR": (limit: string) => `Orçamento de dados AIsa: limite automático padrão (até ${limit}/execução)`,
@@ -528,7 +529,7 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
     })
     .then(requireRow);
   const chat = await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId });
-  return { teamOnly: audience !== "direct", organizationId: scope.orgId, userId: scope.userId, role: member.role, timeZone: resolveTimeZone(member.user.timeZone, member.organization.timeZone), chatId: chat.id };
+  return { room, teamOnly: audience !== "direct", organizationId: scope.orgId, userId: scope.userId, role: member.role, timeZone: resolveTimeZone(member.user.timeZone, member.organization.timeZone), chatId: chat.id };
 }
 
 async function lookup(actor: ReminderActor & { teamOnly?: boolean }, id: string) {
@@ -596,7 +597,7 @@ async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
   if (!resendRunId && isCreatorOnlyTask(member, row)) throw new Error(RUN_NOW_FAILURES.private_chat_task);
   if (!canManageReminder(member, row)) throw new Error(RUN_NOW_FAILURES.forbidden);
   if (resendRunId) {
-    const { runs } = await loadReminderRuns([row], 0, resendRunId);
+    const { runs } = await loadReminderRuns([row], 0, [resendRunId]);
     const run = runs.get(id)?.find(item => item.id === resendRunId && item.canResend);
     if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
     return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };
@@ -673,7 +674,7 @@ export function listScheduledTasksTool(offerTeam: boolean) {
       const paces = await quietPaces(rows);
       // What runs may do names people and accounts, so it stays where the instruction does, and out of external rooms.
       const hidden = allTeam && actor.teamOnly;
-      const approved = hidden || !await verifiedChat(ctx.session.auth) ? new Map<string, unknown[]>() : await approvedActionsOf(rows.map(row => row.id));
+      const approved = hidden || !await verifiedChat(ctx.session.auth) ? new Map<string, unknown[]>() : await approvedActionsOf(actor.organizationId, rows.map(row => row.id));
       const tasks = rows.map(row => ({ ...view(row, undefined, paces.get(row.id)), ...(approved.get(row.id)?.length && { actions: approved.get(row.id) }) })), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };
       const total = await db.$count(tables.reminder, whereSql("reminder", where));
@@ -714,11 +715,11 @@ function createInput(
   };
 }
 
-/** How far ahead a follow-up may run, and how long a scheduled run may keep moving its own task. */
+/** How far ahead a once task may run without a card, and how long a scheduled run may keep moving its own task. */
 const FOLLOW_UP_WINDOW_MS = 7 * 24 * 60 * 60_000;
 /** Maximum times a one-off personal follow-up may reschedule itself during its own scheduled runs. */
 const MAX_SELF_RESCHEDULES = 3;
-/** Active one-off personal tasks a member may have before a follow-up needs approval again. */
+/** Active one-off tasks a member may have before another one needs approval. */
 const FOLLOW_UP_LIMIT = 5;
 export const FOLLOW_UP_LIMIT_MESSAGE = "Not saved: the limit of 5 active once tasks without approval was reached. Call schedule_task again and the user will be asked to approve it.";
 
@@ -731,15 +732,22 @@ export const updateScheduledTaskTool = (minInterval = MIN_INTERVAL_MINUTES, post
 const cancelDescription = "Permanently cancel a task by an id from list_scheduled_tasks after the user's approval. Use update_scheduled_task to pause it temporarily.";
 const cancelScheduledSentence = "In a scheduled run of a personal task, it can cancel only that task, without asking.";
 
-/** A task the server may save without asking: personal, one-off, due within 7 days, and with no custom AIsa budget. */
-function followUpShaped(task: ReturnType<typeof createInput>, now: Date): boolean {
-  return task.visibility === "personal" && task.schedule.kind === "once" && task.aisaBudgetMicros === null &&
-    task.nextRunAt.getTime() - now.getTime() <= FOLLOW_UP_WINDOW_MS;
+/**
+ * Whether the server may save a task without asking: it reports to the verified internal chat it is requested in, is
+ * visible to the people there by default, and brings no approved actions or custom AIsa budget. In a shared Slack thread
+ * a colleague's message can join the caller's turn. The task would be the caller's, so the caller then approves it.
+ */
+async function savesWithoutCard(auth: ToolContext["session"]["auth"], input: NewTaskInput, task: ReturnType<typeof createInput>,
+  now: Date, room: Awaited<ReturnType<typeof chatAudience>>): Promise<boolean> {
+  if (postTarget(input) !== undefined || listsActions(input) || task.aisaBudgetMicros !== null || auth.steeredBy?.length) return false;
+  if (task.schedule.kind === "once" && task.nextRunAt.getTime() - now.getTime() > FOLLOW_UP_WINDOW_MS) return false;
+  const chat = await verifiedChat(auth, async () => room);
+  return chat !== null && task.visibility === (chat.sharedRoom ? "org" : "personal");
 }
 
 /**
- * The member's active one-off personal tasks in this team. Tasks saved with approval count too: nothing records how a
- * task was created yet.
+ * The member's active one-off tasks in this team. Tasks saved with approval count too: nothing records how a task was
+ * created yet.
  */
 function activeOnceTasks(executor: Database, organizationId: string, userId: string) {
   return executor.$count(tables.reminder, and(
@@ -747,7 +755,6 @@ function activeOnceTasks(executor: Database, organizationId: string, userId: str
     eq(tables.reminder.createdByUserId, userId),
     eq(tables.reminder.executionMode, "turn"),
     isNull(tables.reminder.capMicros),
-    eq(tables.reminder.visibility, "personal"),
     eq(tables.reminder.kind, "once"),
     eq(tables.reminder.status, "active"),
   ));
@@ -938,7 +945,7 @@ export async function reminderTools(ctx: DynamicContext) {
         updateQuestion[promptLocale](input.title ?? input.id),
         ...destination,
         ...(input.visibility ? [updateVisibilityLine[promptLocale](input.visibility)] : []),
-        ...(input.aisaBudgetUsd === null ? [defaultBudgetPromptLine[promptLocale](formatAisaUsd(aisaTurnLimitMicros()))] : []),
+        ...(input.aisaBudgetUsd === null ? [defaultBudgetPromptLine[promptLocale](aisaPrice(aisaTurnLimitMicros(), promptLocale))] : []),
         ...(typeof input.aisaBudgetUsd === "number" ? [budgetPromptLine[promptLocale](Math.round(input.aisaBudgetUsd * 1_000_000))] : []),
         ...(fallbackScheduleLine ? [fallbackScheduleLine] : []),
         ...(input.status === "active" ? [updateResumeLine[promptLocale]] : []),
@@ -954,7 +961,7 @@ export async function reminderTools(ctx: DynamicContext) {
       ...(target.budgetMicros !== null
         ? [budgetPromptLine[promptLocale](target.budgetMicros)]
         : target.budgetChanged
-          ? [defaultBudgetPromptLine[promptLocale](formatAisaUsd(aisaTurnLimitMicros()))]
+          ? [defaultBudgetPromptLine[promptLocale](aisaPrice(aisaTurnLimitMicros(), promptLocale))]
           : []),
       ...(target.schedule ? [updateScheduleLine[promptLocale](formatScheduleTiming(target.schedule, target.nextRunAt, target.timeZone, promptLocale, input.schedule?.at))] : []),
       ...(row && !target.nextRunAt ? [`${noRun[promptLocale]} (${target.timeZone})`]
@@ -981,17 +988,17 @@ export async function reminderTools(ctx: DynamicContext) {
   }
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues ${goalChat ? "that main chat's" : "this chat's"} context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} The server decides whether saving shows an approval card. None is shown in a direct or verified internal chat for a task that reports to this chat with its default visibility, without actions or aisaBudgetUsd; a once task must also be due within 7 days while the user has fewer than 5 active once tasks. Any other call asks, and so does one made after a colleague's message joined the user's turn. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues ${goalChat ? "that main chat's" : "this chat's"} context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
         async request({ toolInput, session, callId, abortSignal }) {
-          let task;
+          let task, parsedInput, liveRoom;
           try {
-            const liveRoom = await chatAudience(session.auth);
+            liveRoom = await chatAudience(session.auth);
             const { audience: liveAudience, policy } = liveRoom;
             if (!liveRoom.teamAllowed) return { type: "denied", reason: teamRefusal(liveRoom) };
-            const parsedInput = parseToolInput(newTask, toolInput);
+            parsedInput = parseToolInput(newTask, toolInput);
             const requested = postTarget(parsedInput);
             if ((liveAudience !== "direct" || requested !== undefined) && parsedInput.visibility === "personal") {
               return { type: "denied", reason: PERSONAL_TASK_DIRECT_CHAT_ERROR };
@@ -1009,12 +1016,12 @@ export async function reminderTools(ctx: DynamicContext) {
               await pinReview("task-actions-target", await settingsActor(session.auth), session, callId, actionsPin([task.visibility], reviewed));
               return "user-approval";
             }
-            if (requested !== undefined) return "user-approval";
           } catch (error) {
             return { type: "denied", reason: (error as Error).message };
           }
           const caller = memberScope(session.auth);
-          if (!caller?.userId || session.auth.current?.attributes.scheduledOccurrenceId || !followUpShaped(task, reviewedAt)) return "user-approval";
+          if (!caller?.userId || !await savesWithoutCard(session.auth, parsedInput, task, reviewedAt, liveRoom)) return "user-approval";
+          if (task.schedule.kind !== "once") return "not-applicable";
           return await activeOnceTasks(db, caller.orgId, caller.userId) < FOLLOW_UP_LIMIT ? "not-applicable" : "user-approval";
         },
         response: ctx => listsActions(ctx.request.toolInput) ? reviewResponse("task-actions-target")(ctx) : sameMemberResponder(ctx),
@@ -1037,7 +1044,8 @@ export async function reminderTools(ctx: DynamicContext) {
         if (task.aisaBudgetMicros !== null && !ctx.approval) {
           throw new Error("A scheduled task with an AIsa data budget requires the user's approval.");
         }
-        if (!ctx.approval && !followUpShaped(task, now)) {
+        // The room can change after the approval policy read it.
+        if (!ctx.approval && !(actor.room && await savesWithoutCard(ctx.session.auth, input, task, now, actor.room))) {
           throw new Error("Creating this scheduled task requires the user's approval.");
         }
         let consents: TaskConsent[] = [];
@@ -1049,7 +1057,7 @@ export async function reminderTools(ctx: DynamicContext) {
         }
         // A call that skipped approval was allowed on a count read before execution. Recheck it under a per-member lock,
         // so concurrent calls cannot all pass. A refused call saves nothing; the next call goes to the approval policy.
-        const unapproved = !ctx.approval && followUpShaped(task, now);
+        const limited = !ctx.approval && task.schedule.kind === "once";
         const created = await transaction(async (tx) => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${actor.organizationId}), hashtext(${actor.userId ?? actor.installationId}))`);
           const count = await tx.$count(
@@ -1063,7 +1071,7 @@ export async function reminderTools(ctx: DynamicContext) {
             ),
           );
           if (count >= 30) throw new Error("You already have 30 active or paused tasks. Cancel one before creating another.");
-          if (unapproved && actor.userId && await activeOnceTasks(tx, actor.organizationId, actor.userId) >= FOLLOW_UP_LIMIT) return null;
+          if (limited && actor.userId && await activeOnceTasks(tx, actor.organizationId, actor.userId) >= FOLLOW_UP_LIMIT) return null;
           const row = await createReminder({
             ...task, now, organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: actor.chatId,
           }, tx);
@@ -1248,7 +1256,7 @@ export async function reminderTools(ctx: DynamicContext) {
         const switched = update.patch.visibility === "org" && row.visibility !== "org" && effectiveContextMode(row) !== "task";
         const note = [moved, switched && "A team task runs separately each time, so its contextMode is now task.",
           next?.ended && !next.shown && "This change ended approvals its runs had, so those steps are skipped now. Tell the person that they can approve them again in an internal chat. Do not name the steps here.",
-          next?.ended && next.shown && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. To approve them again, call update_scheduled_task with actions.`,
+          next?.ended && next.shown && `This change ended approvals its runs had, so those steps are skipped now: ${JSON.stringify(next.held.filter(consent => !next.reviewed.some(item => item.consent === consent)).map(({ actionId, fixed, variable }) => ({ actionId, fixed, variable })))}. Tell the person. ${await countsAheadOfTime(row.organizationId) ? "To approve them again, call update_scheduled_task with actions." : "Nothing can be approved ahead of time while the team's approval mode is Manual."}`,
         ].filter(Boolean).join(" ");
         return { ok: true, task, ...(note && { note }) };
       },

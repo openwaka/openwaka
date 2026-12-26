@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
@@ -11,6 +12,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
+import { setApprovalMode } from "../../lib/api/team-settings";
 import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
@@ -19,12 +21,15 @@ import connectorBatch from "../hooks/connector-batch";
 import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
+import { reasonCopy } from "./connector-approval-copy";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const evaluate = dynamicEvaluate(workspaceSettings);
 after(() => db.$client.end());
 
@@ -85,6 +90,52 @@ function captureEmails(t: TestContext) {
   });
   return sent;
 }
+
+test("Autonomous changes a setting an admin asked for, and asks before it reaches anyone outside or changes when Waka asks", async t => {
+  const { f, peerCtx, card, org, actor } = await setup(t);
+  assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://orders.example.test/mcp", auth: { type: "none" } })).ok);
+  await addApi(f.orgId, "Billing");
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Rename the team to Acme Labs");
+  await chooseMode(f, "autonomous");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const rename = card({ action: "update_org", name: "Acme Labs" });
+    assert.equal(await rename.request(), "approved");
+    assert.match(states[0]!, /Action: workspace_settings\.update_org\n[^]*"change":"Change settings for the whole team\?"[^]*"to":"Acme Labs"/);
+    assert.equal((await rename.unapproved()).ok, true);
+    assert.equal((await org()).name, "Acme Labs");
+    const off = card({ action: "manage_mcp_server", server: "Orders", enabled: false });
+    assert.equal(await off.request(), "approved");
+    assert.equal((await off.unapproved()).ok, true);
+    assert.equal(await card({ action: "manage_mcp_server", server: "Orders", enabled: true }).request(), "approved");
+    const domain = "acme-" + randomUUID().slice(0, 8) + ".test";
+    await db.update(tables.user).set({ email: "admin@" + domain, emailVerified: true }).where(eq(tables.user.id, f.userId));
+    const invite = card({ action: "invite_members", emails: ["new@" + domain] });
+    assert.equal(await invite.request(), "approved");
+    assert.match(states.at(-1)!, /Invites these colleagues[^]*new@acme-/);
+    assert.equal((await invite.unapproved()).ok, true);
+    const asked = states.length;
+    for (const input of [
+      { action: "invite_members", emails: ["new@" + domain, "someone@partner.test"] },
+      { action: "invite_members", emails: Array.from({ length: 10 }, (_, i) => `new${i}@${domain}`) },
+      { action: "update_org", name: "Acme", approvalMode: "standard" },
+      { action: "manage_custom_api", api: "Billing", permission: { actionId: "GET", mode: "ask" } }, { action: "invite_members", emails: ["new@example.test"] },
+    ]) {
+      const wide = card({ ...input, language: "en" });
+      assert.equal(await wide.request(), "user-approval", input.action);
+      await assert.rejects(wide.unapproved, /fresh approval/);
+    }
+    assert.equal(states.length, asked, "these never reach the model");
+    assert.equal((await card({ action: "update_org", name: "Mine" }, peerCtx).request() as unknown as { type: string }).type, "denied");
+    model.error = true;
+    assert.equal(await card({ action: "update_org", name: "Other" }).request(), "user-approval", "without the model, a setting waits");
+    model.error = false;
+    model.asked = 0.64;
+    const extra = card({ action: "toggle_system_routine", routine: "heartbeat", enabled: true, language: "en" });
+    assert.equal(await extra.request(), "user-approval");
+    assert.ok(extra.prompt().endsWith("\n\n" + reasonCopy.unrequested.en));
+  });
+});
 
 test("reads need no approval and never expose a server's address, keys or header names", async t => {
   const { ctx, peerCtx, tool, card, actor } = await setup(t);
@@ -167,6 +218,36 @@ test("an admin turns on cover and a routine only by approving the exact change",
 
   assert.notEqual(await card(start, ctx).request(), "user-approval", "already on");
   assert.notEqual(await card({ ...start, enabled: false }, peerCtx).request(), "user-approval", "members cannot change it");
+});
+
+test("an admin changes the approval mode in chat after a card, and members only read it", async t => {
+  const { ctx, peerCtx, f, tool, card, setRole } = await setup(t);
+  const events = captureProductEvents(t);
+  const mode = async (context: unknown = ctx) => (await tool.execute({ action: "get_settings" }, context)).approvalMode;
+  const change = (approvalMode: string, context: unknown = ctx) => card({ action: "update_org", approvalMode, language: "en" }, context);
+  assert.equal(await mode(peerCtx), "standard");
+  assert.match(await change("manual", peerCtx).denial(), /Only a team admin/);
+  await assert.rejects(change("manual", peerCtx).unapproved);
+  assert.match(await change("standard").denial(), /differs from the current one/);
+
+  const manual = change("manual");
+  await assert.rejects(manual.unapproved, /requires approval/);
+  assert.match(await manual.approve(), /^Change settings for the whole team\?\nApproval mode · Standard → Manual\nWaka asks before every change.*\nTools set to Auto, Ask or Off individually stay as they are\.$/);
+  assert.equal(await mode(), "standard");
+  assert.equal((await manual.execute()).approvalMode, "manual");
+  assert.equal(await mode(peerCtx), "manual");
+  const { source, mode: sent } = ownProperties(await events.next());
+  assert.deepEqual([source, sent], ["agent", "manual"]);
+
+  const stale = change("autonomous");
+  await stale.approve();
+  await setApprovalMode({ organizationId: f.orgId, userId: f.userId, role: "admin" }, "strict");
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
+  const demoted = change("autonomous");
+  await demoted.approve();
+  await setRole("member");
+  await assert.rejects(async () => demoted.execute(), /Only a team admin/);
+  assert.equal(await mode(), "strict");
 });
 
 test("the cloud browser is switched in chat by an admin with a card, and only where the installation offers it", async t => {

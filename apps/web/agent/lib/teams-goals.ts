@@ -7,6 +7,7 @@ import { interactionLocale } from "./approval-ux";
 import { cardText } from "./connector-approval-copy";
 import { goalCardLocale, goalUrl, type OpenRequest, type WebGoal } from "./goals";
 import { goalCard } from "./teams-approval-card";
+import { teamsPrompt } from "./teams-credits";
 import { installedTeamsHandle, teamsRetryCheck, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
 import { postGoalCard, privateTeamsChat, questionHash } from "./teams-interactions";
@@ -22,7 +23,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { waiting: (
     answer: goal => `The goal ${goal} needs your answer on its page.`,
     approval: goal => `The goal ${goal} needs your approval on its page.`,
     cap: goal => `The goal ${goal} reached its credit cap and is paused. You can raise the cap on its page.`,
-    credits: goal => `The goal ${goal} is paused because your team is out of credits. After an admin adds credits, resume it on its page.`,
+    credits: goal => `The goal ${goal} is paused because your team is out of credits. Once it has credits, resume it on its page.`,
     paused: goal => `The goal ${goal} is paused. You can resume it on its page.`,
     finished: goal => `The goal ${goal} is done.`,
     waiting: (goal, name) => `The goal ${goal} is waiting for ${name}.`,
@@ -33,7 +34,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { waiting: (
     answer: goal => `目标 ${goal} 需要你在目标页面回答。`,
     approval: goal => `目标 ${goal} 需要你在目标页面批准。`,
     cap: goal => `目标 ${goal} 已达到积分上限，已暂停。你可以在目标页面调高上限。`,
-    credits: goal => `团队积分已用完，目标 ${goal} 已暂停。管理员充值后，请在目标页面继续。`,
+    credits: goal => `团队积分已用完，目标 ${goal} 已暂停。有积分后，请在目标页面继续。`,
     paused: goal => `目标 ${goal} 已暂停。你可以在目标页面继续。`,
     finished: goal => `目标 ${goal} 已完成。`,
     waiting: (goal, name) => `目标 ${goal} 正在等待 ${name} 处理。`,
@@ -44,7 +45,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { waiting: (
     answer: goal => `A meta ${goal} precisa da sua resposta na página dela.`,
     approval: goal => `A meta ${goal} precisa da sua aprovação na página dela.`,
     cap: goal => `A meta ${goal} atingiu o limite de créditos e foi pausada. Você pode aumentar o limite na página dela.`,
-    credits: goal => `A meta ${goal} foi pausada porque sua equipe está sem créditos. Depois que um administrador adicionar créditos, retome-a na página dela.`,
+    credits: goal => `A meta ${goal} foi pausada porque sua equipe está sem créditos. Quando houver créditos, retome-a na página dela.`,
     paused: goal => `A meta ${goal} foi pausada. Você pode retomá-la na página dela.`,
     finished: goal => `A meta ${goal} foi concluída.`,
     waiting: (goal, name) => `A meta ${goal} está aguardando ${name}.`,
@@ -55,7 +56,7 @@ const copy: Record<Locale, Record<News, (goal: string) => string> & { waiting: (
     answer: goal => `Das Ziel ${goal} braucht deine Antwort auf seiner Seite.`,
     approval: goal => `Das Ziel ${goal} braucht deine Freigabe auf seiner Seite.`,
     cap: goal => `Das Ziel ${goal} hat sein Kreditlimit erreicht und ist pausiert. Auf seiner Seite kannst du das Limit erhöhen.`,
-    credits: goal => `Das Ziel ${goal} ist pausiert, weil dein Team keine Credits mehr hat. Sobald ein Admin Credits aufgeladen hat, kannst du es auf seiner Seite fortsetzen.`,
+    credits: goal => `Das Ziel ${goal} ist pausiert, weil dein Team keine Credits mehr hat. Sobald wieder Credits da sind, kannst du es auf seiner Seite fortsetzen.`,
     paused: goal => `Das Ziel ${goal} ist pausiert. Auf seiner Seite kannst du es fortsetzen.`,
     finished: goal => `Das Ziel ${goal} ist erreicht.`,
     waiting: (goal, name) => `Das Ziel ${goal} wartet auf ${name}.`,
@@ -107,7 +108,7 @@ async function messageCopy({ id, title, board, owner }: WebGoal) {
   const name = `**${cardText(title, "waka-teams")}**`, link = `[${words.open}](${goalUrl(owner.organizationId, id)})`;
   return { words, name, message(news: News, note = "") {
     const detail = news === "finished" ? board?.result
-      : news === "approval" || news === "answer" ? cardText(board?.approval ?? board?.waitingFor ?? "", "waka-teams") : "";
+      : news === "approval" || news === "answer" ? cardText(board?.approval ? teamsPrompt(board.approval) : board?.waitingFor ?? "", "waka-teams") : "";
     return [words[news](name), note, detail, link].filter(Boolean).join("\n\n");
   } };
 }

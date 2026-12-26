@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: 谁能使用 Waka
 summary: 谁能在各聊天应用中使用 Waka，谁能把它添加到 Slack，用 Slack 登录能得到什么，以及 Slack Connect 在哪些情况下允许外部人员提问。
-source: 5a22a3ead4e5
+source: aae792741e85
 ---
 
 ## 功能说明

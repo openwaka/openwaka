@@ -2,12 +2,12 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: a467c64d83ae
+source: b3cf2ec10ce4
 ---
 
 ## O que faz
 
-Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao lado do nome para abrir configurações. Voltar à Waka retorna ao console.
+Converse pelo navegador. Use a barra lateral para trabalhar e Ajustes, no fim dela, para abrir as configurações. No celular, toque na engrenagem ao lado do seu nome.
 
 - Chat: conversa privada na web na equipe atual.
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
@@ -25,18 +25,18 @@ Configurações:
 - Cobrança: saldo, plano e [solicitações interrompidas](top-ups.md), se ativa.
 - Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, conectar a conta Microsoft que você usa no Teams (se a opção aparecer), remover [sites](use-websites.md) em que você continua conectado, sair da equipe, excluir conta e sair.
 
-A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Automações, Documentos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. O cartão lateral mostra progresso, créditos a liberar e abre a configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md).
+A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Automações, Documentos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. Configurar, no fim da barra lateral, mostra o progresso. Clique para ver os créditos a liberar e voltar à configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md).
 
 ## Disponibilidade e pré-requisitos
 
 Quem acessa o console vê todas as páginas. Membros só do Teams podem escolher "Continuar com Microsoft Teams", se a opção aparecer. Quem usa só Slack precisa entrar com Slack, convite ou link. Apps de mensagens e cobrança exigem configuração. APIs próprias e MCP funcionam sem catálogo.
 
-No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. No menu da conta embaixo veja créditos se ativos, perfil, idioma e saída.
+No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. Sua foto embaixo abre o menu da conta. Nele veja créditos se ativos, perfil, idioma e saída.
 
 ## Como usar
 
 - Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
-- Admins da Waka que são Administradores do Teams ou Administradores Globais da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. Proprietários aprovam acesso a mensagens ao instalar ou atualizar. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
+- Admins da Waka que são Administradores do Teams ou Administradores Globais da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. A instalação ou atualização pede consentimento para o acesso a mensagens. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
 - Gerencie automações próprias e pause as da equipe que rodam por horário. Outras mudanças nas da equipe exigem criador ou admin.
 - Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe. Só admins gerenciam APIs personalizadas, servidores MCP e todas as contas da equipe.
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.

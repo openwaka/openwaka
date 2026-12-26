@@ -1,5 +1,5 @@
 import { batch, cleanup, Image, Picker, platform, Scroll, signal, Text, View } from "nsh";
-import { MenuButton } from "nsh/base";
+import { Button, Menu, MenuItem } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 import { readFile } from "fs/promises";
@@ -11,7 +11,7 @@ import {
 } from "../../../packages/protocol/src/chat-upload-limits";
 import { asFile, isPicture, kindText } from "./files";
 import { api, me, teamPath } from "./session";
-import { Icon, IconButton, TextButton } from "./ui";
+import { Icon, IconButton, menuBox, menuRow, TextButton } from "./ui";
 
 /** Why a file cannot go with the message. `unread`: this device did not give its bytes. */
 type Problem = ChatUploadFailed["reason"] | "unread";
@@ -108,17 +108,23 @@ export type Uploads = ReturnType<typeof createUploads>;
 export function AttachButton(props: { uploads: Uploads; onPick: (kind: "photos" | "files") => void }) {
   const full = () => props.uploads.items().length >= CHAT_UPLOAD_MAX_FILES;
   if (platform.desktop) return <IconButton icon="paperclip" label={t("chat.attach")} disabled={full()} onPress={() => props.onPick("files")} tint="tint-muted-foreground" class="h-[46px]" />;
+  // Not the system's menu (`MenuButton`): while nothing has the focus, an iPhone's keyboard comes up over it, and nobody can reach the items (longbridge/nsh#7850).
   return (
-    <MenuButton
-      testID="attach"
-      accessibilityLabel={t("chat.attach")}
-      disabled={full()}
-      items={[{ id: "photos", label: t("chat.photos"), icon: "photo.on.rectangle" }, { id: "files", label: t("chat.files"), icon: "folder" }]}
-      onSelect={({ id }) => props.onPick(id as "photos" | "files")}
-      class="h-[46px] w-11 items-center justify-center rounded-full active:opacity-60 disabled:opacity-40"
+    <Menu
+      presentation="popover"
+      placement="top"
+      offset={14}
+      popupClass={menuBox()}
+      trigger={
+        <Button testID="attach" accessibilityLabel={t("chat.attach")} disabled={full()} class="-ml-1.5 h-[46px] w-[50px] items-center justify-center rounded-full pl-1.5 active:opacity-60 disabled:opacity-40">
+          <Icon name="paperclip" size={22} class="tint-muted-foreground" />
+        </Button>
+      }
     >
-      <Icon name="paperclip" size={22} class="tint-muted-foreground" />
-    </MenuButton>
+      <Each of={["photos", "files"] as const}>
+        {(kind) => <MenuItem onSelect={() => props.onPick(kind())} class={menuRow()}><Text class="text-[17px] text-foreground">{t(`chat.${kind()}`)}</Text></MenuItem>}
+      </Each>
+    </Menu>
   );
 }
 

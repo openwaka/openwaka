@@ -7,6 +7,9 @@ import { syncBuiltinESMExports } from "node:module";
 // - api.resend.com -> the fake Resend inbox (fake-email.mjs, WAKA_E2E_RESEND_ORIGIN)
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
 // - slack.com/api, files.slack.com and hooks.slack.com -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
+// - ai-gateway.vercel.sh -> the fake AI Gateway (WAKA_E2E_GATEWAY_ORIGIN)
+// The suggested next message in web chat is answered here with "no suggestion", so it neither reaches a model nor counts
+// as a model call in another spec. WAKA_E2E_NEXT_STEP=1 lets it through.
 // The product code keeps its https addresses. It is in no build output or image; NODE_ENV=production or a target that
 // is not local refuses to start.
 function localOrigin(name) {
@@ -38,6 +41,12 @@ const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
 const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
+
+const nextStep = process.env.WAKA_E2E_NEXT_STEP === "1";
+const noNextStep = () => Response.json({
+  content: [{ type: "text", text: "NONE" }], finishReason: { unified: "stop" }, warnings: [],
+  usage: { inputTokens: { total: 0 }, outputTokens: { total: 0 } },
+});
 
 /** The local service this address is sent to instead, or null when it is not redirected. */
 function targetFor(url) {
@@ -78,6 +87,9 @@ function targetFor(url) {
       url = new URL(href);
     } catch {
       return original(input, init);
+    }
+    if (!nextStep && url.hostname === "ai-gateway.vercel.sh" && typeof init?.body === "string" && init.body.includes('"tags":["next-step"]')) {
+      return Promise.resolve(noNextStep());
     }
     const target = targetFor(url);
     if (!target) return original(input, init);

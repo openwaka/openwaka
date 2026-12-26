@@ -1,13 +1,14 @@
-import { db, tables } from "@waka/db";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { db, settleWaitingApproval, tables, type ApprovalOutcome, type Database } from "@waka/db";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 
 import type { ActivityChannel } from "./activity";
 
 const cache = tables.chatStateCache;
+const item = tables.activityItem;
 const PREFIX = "openwaka:waiting-approval";
 const waiting = eq(cache.keyPrefix, PREFIX);
 // PostgreSQL may test the value of any row before the prefix, and other prefixes do not all hold JSON.
-const field = (name: "orgId" | "userId" | "url") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
+const field = (name: "orgId" | "userId" | "url" | "channel") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
 const keyOf = (sessionId: string, interactionId: string) => sessionId + "/" + interactionId;
 
 /**
@@ -19,11 +20,11 @@ const reviewOpen = sql`(${cache.value}::jsonb ->> 'sessionId' <> ${SLACK_REVIEW_
   SELECT 1 FROM chat_state_cache draft WHERE draft.key_prefix = 'openwaka:slack-review:' || (${cache.value}::jsonb ->> 'orgId')
     AND draft.cache_key = ${cache.value}::jsonb ->> 'interactionId' AND draft.expires_at > now()))`;
 
-/** One posted card. Only `userId` may answer it. */
+/** One posted card. Only `userId` may answer it. `run`: the scheduled run that asks, which is then not listed a second time. */
 export type WaitingApproval = {
   orgId: string; userId: string; sessionId: string; interactionId: string;
   channel: ActivityChannel; title: string; at: string;
-  direct: boolean; room: string | null; url: string | null;
+  direct: boolean; room: string | null; url: string | null; run?: string;
 };
 
 export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Date) {
@@ -33,18 +34,26 @@ export async function saveWaitingApproval(card: WaitingApproval, expiresAt?: Dat
   }).onConflictDoNothing();
 }
 
-export async function removeWaitingApproval(sessionId: string, interactionId: string) {
-  await db.delete(cache).where(and(waiting, eq(cache.cacheKey, keyOf(sessionId, interactionId))));
+/** The session is over. `outcomeOf` says how each card that still waits ended. Without it they leave no history. */
+export async function removeSessionApprovals(sessionId: string, outcomeOf: (interactionId: string) => ApprovalOutcome | null = () => null) {
+  const rows = await db.select({ key: cache.cacheKey }).from(cache).where(and(waiting, sql`starts_with(${cache.cacheKey}, ${sessionId + "/"})`));
+  for (const { key } of rows) {
+    const id = key.slice(sessionId.length + 1);
+    await settleWaitingApproval(sessionId, id, outcomeOf(id));
+  }
 }
 
-export async function removeSessionApprovals(sessionId: string) {
-  await db.delete(cache).where(and(waiting, sql`starts_with(${cache.cacheKey}, ${sessionId + "/"})`));
-}
-
-/** Before a team, an account or the member's conversation at `url` is deleted. */
-export async function clearWaitingApprovals(of: { orgId: string } | { userId: string } | { orgId: string; userId: string; url: string }) {
+/** For a deleted team, account or conversation at `url`, a member who left a team, or a chat app the team disconnected. */
+export async function clearWaitingApprovals(
+  of: { orgId: string } | { userId: string } | { orgId: string; userId: string; url?: string } | { orgId: string; channel: ActivityChannel },
+  database: Pick<Database, "delete"> = db,
+) {
   const fields = Object.entries(of) as [Parameters<typeof field>[0], string][];
-  await db.delete(cache).where(and(waiting, ...fields.map(([name, value]) => eq(field(name), value))));
+  await database.delete(cache).where(and(waiting, ...fields.map(([name, value]) => eq(field(name), value))));
+  // Their owner is still here, and could no longer see or remove what is kept about a card they opened.
+  if ("channel" in of) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.kind, "approval"), eq(item.channel, of.channel), isNull(item.outcome)));
+  // What was asked there goes with the conversation, also once it was handled.
+  if ("url" in of && of.url) await database.delete(item).where(and(eq(item.organizationId, of.orgId), eq(item.userId, of.userId), eq(item.url, of.url)));
 }
 
 /** The member's own open cards, newest first. */
@@ -61,11 +70,19 @@ export async function waitingApprovalUrl(sessionId: string, interactionId: strin
 }
 
 /**
- * Removes expired cards and cards whose request ended without the hook seeing it. `isOpen` reads the session; when it
- * fails the card stays, since hiding one that still works is worse than showing one too long.
+ * Settles expired cards and cards whose request ended without the hook seeing it. `endingOf` reads the session: undefined
+ * while the request is open, null when it ended nobody knows how. When it fails the card stays, since hiding one that still
+ * works is worse than showing one too long.
  */
-export async function sweepWaitingApprovals(isOpen: (card: WaitingApproval) => Promise<boolean>, everyMs = 10 * 60_000, limit = 25) {
-  await db.delete(cache).where(and(waiting, lte(cache.expiresAt, new Date())));
+export async function sweepWaitingApprovals(endingOf: (card: WaitingApproval) => Promise<ApprovalOutcome | null | undefined>, everyMs = 10 * 60_000, limit = 25) {
+  const expired = await db.select({ value: cache.value, at: cache.expiresAt }).from(cache).where(and(waiting, lte(cache.expiresAt, new Date())))
+    .orderBy(cache.expiresAt).limit(200);
+  for (const { value, at } of expired) {
+    const { sessionId, interactionId } = JSON.parse(value) as WaitingApproval;
+    // Whatever ends a preview settles its card too. One that is left was answered before the card was saved.
+    await settleWaitingApproval(sessionId, interactionId, sessionId === SLACK_REVIEW_SESSION ? null : "expired", at!)
+      .catch(() => console.warn("A waiting approval could not be settled"));
+  }
   // Each check reads a whole session. The longer a card has waited, the less often it is checked.
   const age = sql`CASE WHEN ${waiting} THEN now() - (${cache.value}::jsonb ->> 'at')::timestamptz END`;
   const due = await db.select().from(cache).where(and(waiting, lte(cache.updatedAt, new Date(Date.now() - everyMs)),
@@ -74,9 +91,8 @@ export async function sweepWaitingApprovals(isOpen: (card: WaitingApproval) => P
   await Promise.all(due.map(async row => {
     const card = JSON.parse(row.value) as WaitingApproval;
     // A preview expires with its draft. An answered one is already hidden.
-    const open = card.sessionId === SLACK_REVIEW_SESSION || await isOpen(card).catch(() => true);
-    const match = and(waiting, eq(cache.cacheKey, row.cacheKey));
-    if (open) await db.update(cache).set({ updatedAt: new Date() }).where(match);
-    else await db.delete(cache).where(match);
+    const ending = card.sessionId === SLACK_REVIEW_SESSION ? undefined : await endingOf(card).catch(() => undefined);
+    if (ending === undefined) await db.update(cache).set({ updatedAt: new Date() }).where(and(waiting, eq(cache.cacheKey, row.cacheKey)));
+    else await settleWaitingApproval(card.sessionId, card.interactionId, ending);
   }));
 }

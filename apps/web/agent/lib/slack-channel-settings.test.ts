@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
@@ -12,10 +13,12 @@ import slackSettings, { slackChannelSettingsPrompt, slackChannelSettingsTools, s
 import { DEFAULT_SLACK_CHANNEL_POLICY } from "../../lib/slack-channel-policy";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { approvalCard } from "./approval-fixture";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
+const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
 const evaluate = dynamicEvaluate(slackSettings);
 after(() => db.$client.end());
 
@@ -202,10 +205,10 @@ test("internal channel replies require approval with the cost in every language,
   const input = { channel: "general", replyWithoutMention: true };
   assert.match(await f.card({ ...input, channel: "CACME" }).denial(), /only available in internal Slack channels/);
   for (const [language, cost] of Object.entries({
-    en: /: Off → On\n.*Every other new message uses credits, even when Waka decides not to reply.*guests/,
-    zh: /: 关闭 → 开启\n.*其他新消息.*消耗积分，即使最后决定不回复.*访客/,
-    "pt-BR": /: Desativado → Ativado\n.*outras novas mensagens consomem créditos, mesmo quando ela decide não responder.*convidados/,
-    de: /: Aus → Ein\n.*Jede andere neue Nachricht kostet Credits, auch wenn Waka nicht antwortet.*Gästen/,
+    en: /: Off → On\n.*Every new message uses credits, even when Waka decides not to reply.*quick check.*guests/,
+    zh: /: 关闭 → 开启\n.*每条新消息都会消耗积分，即使 Waka 最后决定不回复.*快速判断.*访客/,
+    "pt-BR": /: Desativado → Ativado\n.*Toda nova mensagem consome créditos, mesmo quando a Waka decide não responder.*verificação rápida.*convidados/,
+    de: /: Aus → Ein\n.*Jede neue Nachricht kostet Credits, auch wenn Waka nicht antwortet.*kurze Prüfung.*Gästen/,
   })) assert.match(await f.card({ ...input, language }).approve(), cost);
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
   assert.equal((await f.change(input)).replyWithoutMention, true);
@@ -383,10 +386,10 @@ test("the card for all channels states the scope, the cost and the exceptions in
     ({ id: name, name, isPrivate: false, isExternal, policy: { ...DEFAULT_SLACK_CHANNEL_POLICY, replyWithoutMention } });
   const all = [room("partners", false, true), room("finance", false), room("support", true), room("general", null)];
   for (const [locale, on] of Object.entries({
-    en: [/internal channels: Off → On/, /channels Waka joins later/, /guests or people outside your company still need an @mention/, /skipped for free/, /uses credits, even when Waka doesn't reply/, /own setting: #finance$/],
-    zh: [/所有内部频道.*关闭 → 开启/, /以后加入的频道/, /访客或公司外部人员的频道仍然需要 @/, /不消耗积分/, /消耗积分，即使 Waka 没有回复/, /单独设置的频道: #finance$/],
-    "pt-BR": [/canais internos: Desativado → Ativado/, /entrar depois/, /convidados ou pessoas de fora da empresa continuam exigindo @menção/, /sem custo/, /consomem créditos, mesmo quando a Waka não responde/, /própria configuração: #finance$/],
-    de: [/internen Kanälen.*Aus → Ein/, /später beitritt/, /Gästen oder Personen außerhalb Ihres Unternehmens brauchen weiterhin eine @Erwähnung/, /kostenlos/, /kostet Credits, auch wenn Waka nicht antwortet/, /eigener Einstellung: #finance$/],
+    en: [/internal channels: Off → On/, /channels Waka joins later/, /guests or people outside your company still need an @mention/, /only cost a quick check/, /uses credits, even when Waka doesn't reply/, /own setting: #finance$/],
+    zh: [/所有内部频道.*关闭 → 开启/, /以后加入的频道/, /访客或公司外部人员的频道仍然需要 @/, /只需快速判断/, /消耗积分，即使 Waka 没有回复/, /单独设置的频道: #finance$/],
+    "pt-BR": [/canais internos: Desativado → Ativado/, /entrar depois/, /convidados ou pessoas de fora da empresa continuam exigindo @menção/, /só uma verificação rápida/, /consome créditos, mesmo quando a Waka não responde/, /própria configuração: #finance$/],
+    de: [/internen Kanälen.*Aus → Ein/, /später beitritt/, /Gästen oder Personen außerhalb Ihres Unternehmens brauchen weiterhin eine @Erwähnung/, /nur eine kurze Prüfung/, /kostet Credits, auch wenn Waka nicht antwortet/, /eigener Einstellung: #finance$/],
   })) {
     const card = slackReplyAllPrompt(all, true, locale as "en");
     for (const text of on) assert.match(card, text, locale);
@@ -549,4 +552,58 @@ test("changing the internal default in a channel identifies its own exception", 
   assert.match(await review.approve(), /own setting: #general/);
   assert.match(String((await review.execute()).note), /keeps its own setting \(off\)/);
   assert.match(await f.card(input, ctx).denial(), /keeps its own setting \(off\)/);
+});
+
+test("Autonomous saves what the Slack page saves at once, and asks for what the page confirms", async t => {
+  const f = await setup(t);
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Have Waka reply without a mention in #general");
+  await contextStorage.run(new ContextContainer(), async () => {
+    const turn = { session: { ...f.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
+    const card = (input: Record<string, unknown>) => f.card(input, turn);
+    const reply = { channel: "general", replyWithoutMention: true };
+    assert.equal(await card(reply).request(), "user-approval");
+    assert.equal(states.length, 0, "no other mode asks the model");
+    await chooseMode(f, "autonomous");
+
+    const first = card(reply);
+    await assert.rejects(first.unapproved, /fresh approval/, "nothing runs before it was reviewed");
+    assert.equal(await first.request(), "approved");
+    assert.match(states[0]!, /Action: change_slack_settings\n[^]*#general[^]*only when someone mentions it[^]*also when nobody mentions it/);
+    assert.equal((await first.unapproved()).replyWithoutMention, true);
+    await assert.rejects(first.unapproved, /fresh approval/, "a decision is used once");
+    for (const input of [{ channel: "random", join: true }, { teamAccountsInChannels: false }]) {
+      const change = card(input);
+      assert.equal(await change.request(), "approved", JSON.stringify(input));
+      assert.equal((await change.unapproved()).ok, true);
+    }
+
+    const here = f.makeContext("CGENERAL");
+    const inRoom = f.card({ defaultModel: null, replyWithoutMention: false }, { ...turn, session: { ...turn.session, auth: here.session.auth } });
+    assert.equal(await inRoom.request(), "approved");
+    assert.match(states.at(-1)!, /this channel, #general/, "a request often says only this channel");
+
+    const asked = states.length;
+    const confirmed = [
+      { replyWithoutMentionInAllChannels: true }, { channel: "acme-partners", externalPeopleCanAsk: true },
+      { channel: "acme-partners", threadReplyMode: "auto" }, { channel: "acme-partners", newPostsMode: "auto", defaultModel: null },
+      // External channels get their accounts back too.
+      { teamAccountsInChannels: true },
+    ];
+    for (const input of confirmed) {
+      const change = card(input);
+      assert.equal(await change.request(), "user-approval", JSON.stringify(input));
+      await assert.rejects(change.unapproved, /fresh approval/);
+    }
+    await f.change({ externalChannelsAllowed: false });
+    assert.equal(await card({ externalChannelsAllowed: true }).request(), "user-approval");
+    assert.equal(states.length, asked, "code decides these without the model");
+
+    await f.change(confirmed[2]!);
+    const close = card({ channel: "acme-partners", threadReplyMode: "preview" });
+    assert.equal(await close.request(), "approved", "giving outsiders less is saved at once on the page too");
+    assert.equal((await close.unapproved()).threadReplyMode, "preview");
+    model.asked = 0.3;
+    assert.equal(await card({ channel: "general", replyWithoutMention: false }).request(), "user-approval");
+  });
 });

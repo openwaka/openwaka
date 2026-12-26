@@ -70,6 +70,8 @@ const SIGN_IN_CODE_TTL_SECONDS = 600;
  * whitespace and storing an empty Waka name as null.
  */
 function teamPatchOrThrow(data: Record<string, unknown>): Record<string, unknown> {
+  // Better Auth would replace the metadata as a whole. It holds the approval mode and the switch for suggested messages, which only lib/api/team-settings.ts writes.
+  if (data.metadata !== undefined) throw new APIError("BAD_REQUEST", { code: "METADATA_READ_ONLY", message: "metadata_read_only" });
   const result = normalizeTeamPatch(data);
   if (!result.ok) {
     throw new APIError("BAD_REQUEST", { code: result.error.toUpperCase(), message: result.error });

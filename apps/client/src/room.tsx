@@ -6,6 +6,7 @@ import { Button, Checkbox, Input, TextView } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
+import type { JobResult } from "../../../packages/protocol/src/api";
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
 import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import { CHAT_UPLOAD_MAX_BYTES } from "../../../packages/protocol/src/chat-upload-limits";
@@ -15,7 +16,7 @@ import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, isPicture, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";
 import { openLink, serverUrl } from "./session";
-import { android, barItem, Card, Cta, divided, Icon, IconButton, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
+import { android, barItem, Card, Cta, divided, Icon, IconButton, Idea, RIPPLE, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
 import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
 import { AttachButton, createUploads, Tray } from "./uploads";
 import { createVoice, VoiceBar } from "./voice";
@@ -401,8 +402,8 @@ export function Conversation(props: { room: Room; testID: string; children: JSX.
   );
 }
 
-/** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. */
-export function Stream(props: { room: Room; foot?: JSX.Element }) {
+/** The conversation under its bar. `foot` belongs to the job's latest report, or follows the last message while there is none. `run` shows a run that brought no result. */
+export function Stream(props: { room: Room; foot?: JSX.Element; run?: (run: () => JobResult) => JSX.Element }) {
   const { chat, card } = props.room;
   /** The request to decide on, under the message that asks. One from another app waits for a running reply, which comes above it. */
   const asked = () => chat.sending() ? null : card();
@@ -430,7 +431,7 @@ export function Stream(props: { room: Room; foot?: JSX.Element }) {
           </If>
         }
       >
-        {(message) => <Message message={message()} room={props.room} foot={<If when={message().id === report()}>{props.foot}</If>} />}
+        {(message) => <Message message={message()} room={props.room} foot={<><If when={message().run}>{(run) => props.run?.(run)}</If><If when={message().id === report()}>{props.foot}</If></>} />}
       </List>
     </If>
   );
@@ -588,13 +589,7 @@ export function Dock(props: { room: Room; ideas?: string[] }) {
       <If when={trouble()}>{(text) => <Text role="alert" class="px-3 text-sm leading-5 text-destructive">{text()}</Text>}</If>
       <If when={props.ideas?.length}>
         <View class="flex-row flex-wrap gap-2">
-          <Each of={props.ideas}>
-            {(idea) => (
-              <Button onPress={() => send(idea())} android={RIPPLE} class="min-h-11 justify-center rounded-[18px] border border-pale bg-card px-4 active:bg-muted focus-visible:ring-2 focus-visible:ring-link">
-                <Text class="text-[15px] font-semibold text-link">{idea()}</Text>
-              </Button>
-            )}
-          </Each>
+          <Each of={props.ideas}>{(idea) => <Idea text={idea()} onPress={() => send(idea())} />}</Each>
         </View>
       </If>
       <Composer room={props.room} />

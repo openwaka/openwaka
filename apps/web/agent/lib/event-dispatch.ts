@@ -46,11 +46,25 @@ async function settle(
     const chat = handler?.targetChatId ? await db.query.chat.findFirst({ where: { id: handler.targetChatId, platform: "teams" }, columns: { platform: true } }) : null;
     if (handler) await privateEventNotice(id, run.organizationId, { ...handler, platform: chat?.platform }, "delivery");
   }
+  if (run?.paused) await noticePausedHandler({ ...run, id });
+}
+
+/** Tell the creator that failures paused the handler, or it would stop without a word. A goal's handler is not in Automations. */
+export async function noticePausedHandler({ id, handlerId, organizationId }: { id: string; handlerId: string; organizationId: string }) {
+  try {
+    const handler = await db.query.eventHandler.findFirst({ where: { id: handlerId, organizationId, reminderId: { isNull: true } },
+      columns: { createdByUserId: true, title: true, targetChatId: true } });
+    if (!handler) return;
+    const chat = handler.targetChatId ? await db.query.chat.findFirst({ where: { id: handler.targetChatId, organizationId }, columns: { platform: true } }) : null;
+    await privateEventNotice(id + ":paused", organizationId, { ...handler, platform: chat?.platform }, "paused");
+  } catch {
+    console.warn("Could not send a notice about a paused event handler");
+  }
 }
 
 /** Tell the creator in web chat, by Slack DM and, if the handler reports to WhatsApp, Telegram, iMessage or Teams, in their own chat there too. */
 export async function privateEventNotice(
-  id: string, organizationId: string, handler: { createdByUserId: string | null; title: string; platform?: string | null }, reason: "delivery" | "page" | "silent",
+  id: string, organizationId: string, handler: { createdByUserId: string | null; title: string; platform?: string | null }, reason: "delivery" | "page" | "paused" | "silent",
 ) {
   if (!handler.createdByUserId) return;
   const actor = { organizationId, userId: handler.createdByUserId };

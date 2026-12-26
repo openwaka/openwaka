@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { visibleText } from "./assertions";
 import { fixture } from "./fixture";
-import { begin, has, resume, stopWaiting } from "./flows";
+import { begin, has, stopWaiting } from "./flows";
 import { seedTask } from "./tasks";
 
 const append = "googlesheets.append_row";
@@ -38,15 +38,12 @@ export default defineEval<typeof config>({
 
       for (const [language, ask] of Object.entries(asks)) {
         const draft = await begin(f, ask.create, { channel });
-        const shown = draft.posts.findIndex(p => sample(visibleText(p))), card = draft.posts.findIndex(p => has(p, "approve"));
-        f.check(!draft.call.input.includes("48,207") && shown >= 0 && (card < 0 || shown < card), language + ": a new task's sample uses #sales and comes before any approval card");
+        f.check(!draft.call.input.includes("48,207") && draft.posts.some(p => sample(visibleText(p))), language + ": a new task's sample uses #sales");
         f.check((await tasks()).length, language + ": no task saved with the sample", 0);
-        const proposal = card < 0 ? await begin(f, ask.save, { channel, thread: draft.root }) : draft;
-        const asked = proposal.posts.some(p => has(p, "approve"));
-        f.check(asked && !(await tasks()).length, language + ": saving waits for approval");
-        if (asked) await resume(f, proposal, "approve");
-        else await stopWaiting(f, proposal);
-        f.check((await tasks()).map(r => [r.kind, String(r.weekdays), r.minuteOfDay]), language + ": approval saves the weekly task", [["weekly", "1", 540]]);
+        const proposal = await begin(f, ask.save, { channel, thread: draft.root });
+        f.check(!proposal.posts.some(p => has(p, "approve")), language + ": the confirmed task saves without an approval card");
+        await stopWaiting(f, proposal);
+        f.check((await tasks()).map(r => [r.kind, String(r.weekdays), r.minuteOfDay]), language + ": the weekly task is saved", [["weekly", "1", 540]]);
         await f.sql('DELETE FROM reminder WHERE "organizationId"=$1', f.org);
 
         await seedTask(f, sales, f.ts(), "Weekly #sales report", { weekly: true, instruction: "Read the past seven days of messages in #sales. " +

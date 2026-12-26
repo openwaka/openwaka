@@ -6,6 +6,18 @@ signin.failed:
   pt-BR: "Não foi possível entrar. Tente de novo."
   de: "Anmeldung fehlgeschlagen. Versuchen Sie es erneut."
 
+signin.signed_out:
+  en: "You're signed out"
+  zh: "你已退出登录"
+  pt-BR: "Sua sessão foi encerrada"
+  de: "Sie sind abgemeldet"
+
+signin.signed_out_about:
+  en: "Sign in again to get your updates."
+  zh: "重新登录，才能继续收到新结果。"
+  pt-BR: "Entre de novo para continuar recebendo as novidades."
+  de: "Melden Sie sich wieder an, um Ihre Updates zu bekommen."
+
 signin.title:
   en: "Give your whole team Waka"
   zh: "让整个团队用上 Waka"
@@ -348,17 +360,17 @@ job.give:
   pt-BR: "Dê uma tarefa à Waka"
   de: "Waka einen Auftrag geben"
 
-job.first:
-  en: "Give Waka its first job"
-  zh: "派第一个活"
-  pt-BR: "Dê a primeira tarefa à Waka"
-  de: "Ersten Auftrag geben"
+job.idea:
+  en: "Compare 2 competitors"
+  zh: "对比两家对手"
+  pt-BR: "Comparar 2 concorrentes"
+  de: "2 Konkurrenten vergleichen"
 
-job.first_about:
-  en: "A daily number, an email, a comparison"
-  zh: "每天的数字、一封邮件、一份对比"
-  pt-BR: "Um número diário, um e-mail, uma comparação"
-  de: "Tägliche Zahl, E-Mail, Vergleich"
+job.idea_ask:
+  en: "Compare our prices with those of our two closest competitors on their websites, with shipping included. If you do not know what we sell or who we compete with, ask me that first."
+  zh: "去两家最主要的对手的网站上，把我们的价格和他们的比一比，要算上运费。如果你还不知道我们卖什么、对手是谁，先问我。"
+  pt-BR: "Compare nossos preços com os dos nossos dois concorrentes mais próximos nos sites deles, já com o frete. Se você não souber o que vendemos ou quem são os concorrentes, pergunte primeiro."
+  de: "Vergleiche unsere Preise mit denen unserer zwei engsten Konkurrenten auf deren Websites, einschließlich Versand. Wenn du nicht weißt, was wir verkaufen oder wer unsere Konkurrenz ist, frag mich das zuerst."
 
 job.asks:
   en: "Needs your answer"
@@ -497,6 +509,90 @@ job.files:
   zh: "文件"
   pt-BR: "Arquivos"
   de: "Dateien"
+
+run.link:
+  en: "%{app} isn't connected to Waka any more. Connect it again in Chat apps."
+  zh: "%{app} 没和 Waka 连着。请到「聊天应用」里重新连接。"
+  pt-BR: "O %{app} não está mais conectado à Waka. Conecte de novo em Apps de mensagens."
+  de: "%{app} ist nicht mehr mit Waka verbunden. Verbinden Sie es unter „Chat-Apps“ neu."
+
+run.room:
+  en: "Waka can't post in that %{app} conversation. Check that it isn't archived and that Waka is still in it."
+  zh: "Waka 没法发到原来的 %{app} 对话。看看它有没有归档，Waka 还在不在里面。"
+  pt-BR: "A Waka não consegue publicar nessa conversa do %{app}. Veja se ela foi arquivada e se a Waka ainda participa dela."
+  de: "Waka kann in dieser %{app}-Unterhaltung nicht posten. Prüfen Sie, ob sie archiviert ist und ob Waka noch dabei ist."
+
+run.unsent:
+  en: "The result didn't get to %{app}."
+  zh: "结果没能发到 %{app}。"
+  pt-BR: "O resultado não chegou ao %{app}."
+  de: "Das Ergebnis ist nicht in %{app} angekommen."
+
+run.window:
+  en: "WhatsApp lets Waka write only within 24 hours of your last message there. Send Waka a message first."
+  zh: "WhatsApp 只让 Waka 在你发过消息后的 24 小时内回复。先去给 Waka 发一条。"
+  pt-BR: "O WhatsApp só deixa a Waka escrever até 24 horas depois da sua última mensagem. Mande uma mensagem para ela primeiro."
+  de: "Auf WhatsApp darf Waka nur in den 24 Stunden nach Ihrer letzten Nachricht schreiben. Schicken Sie Waka dort zuerst eine Nachricht."
+
+run.credits:
+  en: "Your team has used up its Waka credits."
+  zh: "团队的 Waka 积分用完了。"
+  pt-BR: "Sua equipe usou todos os créditos da Waka."
+  de: "Ihr Team hat sein Waka-Guthaben aufgebraucht."
+
+run.approval:
+  en: "A step needed approval, so Waka stopped there."
+  zh: "有一步需要批准，Waka 就停在了那里。"
+  pt-BR: "Uma etapa precisava de aprovação, e a Waka parou ali."
+  de: "Ein Schritt brauchte eine Freigabe, daher hat Waka dort angehalten."
+
+run.missed:
+  en: "Waka was offline at that time."
+  zh: "到点的时候 Waka 不在线。"
+  pt-BR: "A Waka estava offline nesse horário."
+  de: "Waka war zu dieser Zeit offline."
+
+run.failed:
+  en: "Something went wrong along the way."
+  zh: "Waka 做到一半出了问题。"
+  pt-BR: "Algo deu errado no caminho."
+  de: "Unterwegs ist etwas schiefgegangen."
+
+run.saved:
+  en: "The result is saved. Sending it again uses no credits."
+  zh: "结果已经存好，重新发送不花积分。"
+  pt-BR: "O resultado está salvo. Enviar novamente não gasta créditos."
+  de: "Das Ergebnis ist gespeichert. Erneutes Senden kostet kein Guthaben."
+
+run.resend:
+  en: "Send again"
+  zh: "重新发送"
+  pt-BR: "Enviar novamente"
+  de: "Erneut senden"
+
+run.review:
+  en: "The draft is in Slack. It goes out once it's approved there."
+  zh: "草稿已经发到 Slack 私信，在那里批准后才会发出。"
+  pt-BR: "O rascunho está no Slack. Ele é enviado depois de aprovado lá."
+  de: "Der Entwurf liegt in Slack. Er geht raus, sobald er dort freigegeben ist."
+
+run.reply:
+  en: "WhatsApp sends a notice first. The result follows when it's answered within 7 days."
+  zh: "WhatsApp 会先发一条通知，7 天内回复它，结果就会发来。"
+  pt-BR: "O WhatsApp envia um aviso primeiro. O resultado chega depois da resposta, em até 7 dias."
+  de: "WhatsApp schickt zuerst einen Hinweis. Nach einer Antwort innerhalb von 7 Tagen kommt das Ergebnis."
+
+run.unsure:
+  en: "It may have arrived already. Check before you send it again."
+  zh: "可能已经发到了，重新发送前先去看一眼。"
+  pt-BR: "Talvez já tenha chegado. Confira antes de enviar novamente."
+  de: "Vielleicht ist es schon angekommen. Sehen Sie nach, bevor Sie es erneut senden."
+
+run.asks_chat:
+  en: "Answer it in your chat with Waka."
+  zh: "请在你和 Waka 的对话里回复。"
+  pt-BR: "Responda na sua conversa com a Waka."
+  de: "Antworten Sie in Ihrem Chat mit Waka."
 
 schedule.once:
   en: "Once, %{at}"
@@ -1348,7 +1444,13 @@ voice.failed:
   en: "Couldn't write it down. Your recording is still here."
   zh: "没写成文字，录音还在。"
   pt-BR: "Não foi possível transcrever. Sua gravação foi mantida."
-  de: "Aufschreiben fehlgeschlagen. Ihre Aufnahme ist noch da."
+  de: "Das hat nicht geklappt. Ihre Aufnahme ist noch da."
+
+voice.no_credits:
+  en: "Your team has used up its Waka credits. Your recording is still here."
+  zh: "团队的 Waka 积分用完了，录音还在。"
+  pt-BR: "Sua equipe usou todos os créditos da Waka. Sua gravação foi mantida."
+  de: "Das Waka-Guthaben Ihres Teams ist leer. Ihre Aufnahme ist noch da."
 
 chat.placeholder:
   en: "Message Waka"

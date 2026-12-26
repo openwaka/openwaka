@@ -1,8 +1,8 @@
 import { expect, open, test, type App } from "nsh/test";
 
 import type {
-  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
-  WaitingRequests,
+  AccountDeletion, ConnectorAccount, ConnectorService, DocRequest, DocRequestReply, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, NewTask, Resent, SlackPeople, SlackPerson, SlackStatus, TeamsStatus,
+  TemplateList, WaitingRequests,
 } from "../../packages/protocol/src/api";
 import type { ChatUpload } from "../../packages/protocol/src/chat-upload-limits";
 import { chatSignInMarkdown, chatSignInSettledMarkdown, clickMessage, docAccessMarker, promptAnswers, WEB_CHAT_INTRO } from "../../packages/protocol/src/web-chat";
@@ -82,9 +82,9 @@ const TEAM = {
  * writes dates the German way, because the app's sentences must not mix the two. The platforms' test hosts follow the
  * machine's language and clock otherwise.
  */
-async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }, platform?: "macos") {
+async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }) {
   const app = await open("./App.tsx", {
-    platform, storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
+    storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
     // The first route that matches answers, so a test's own come before the team's.
     network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
   });
@@ -93,8 +93,8 @@ async function openHome(network: object, storage: Record<string, string> = { "we
 }
 
 /** Opens the member's own conversation. A wide window shows it beside the home page. */
-async function openChat(network: object, platform?: "macos") {
-  const app = await openHome(network, undefined, platform);
+async function openChat(network: object) {
+  const app = await openHome(network);
   if (!app.count("id:composer")) await app.press("id:ask");
   await app.waitFor("id:composer");
   return app;
@@ -138,18 +138,11 @@ function stored(url: string) {
   return { url: `/api/orgs/org/uploads/${"b".repeat(24)}/${name}`, filename: name, mediaType: "application/octet-stream", size: 3 } satisfies ChatUpload;
 }
 
-/** A phone asks in a menu of its system where a file is. A headless run does not have that menu, so it is a computer here. */
-const openToAttach = (network: object) => openChat(network, "macos").catch(() => openChat(network));
-
-/**
- * Adds the files of `onPick` to the message. An iPhone ignores a tap on a menu that is still coming up, and nsh taps only once. On a slow
- * machine the first menu takes over a second.
- */
+/** Adds the files of `onPick` to the message. A phone first asks whether they are photos. */
 async function attach(app: App) {
   if (!app.count("id:attach")) return app.press("role:button[Add photos or files]");
   await app.press("id:attach");
-  await app.wait(3000);
-  await app.chooseMenuItem("Files");
+  await app.press("role:menuitem[Files]");
 }
 
 /**
@@ -184,7 +177,7 @@ test("does not send again when the connection drops", async () => {
 });
 
 test("gives the words and the files back when the server did not take them", async () => {
-  const app = await openToAttach({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
+  const app = await openChat({ ...hello().network, [`POST ${ORG}/uploads*`]: ({ url }: Request) => ({ body: stored(url) }), [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
   app.onPick(() => [{ name: "order.csv", data: Buffer.from("1,2") }]);
   await attach(app);
   await app.waitFor("text:CSV");
@@ -198,7 +191,7 @@ test("gives the words and the files back when the server did not take them", asy
 test("sends files once the server has all of them, with words or alone", async () => {
   const server = hello();
   let full = true;
-  const app = await openToAttach({
+  const app = await openChat({
     ...server.network,
     [`POST ${ORG}/uploads*`]: ({ url }: Request) => full && url.includes("order.csv") ? { status: 507 } : { body: stored(url) },
   });
@@ -518,7 +511,7 @@ test("offers no choice where only the other app can answer", async () => {
 
 const task = (changes: Partial<JobTask> = {}): JobTask =>
   ({ id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null, ...changes });
-const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, ...changes });
+const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, reply: null, ...changes });
 const jobs = (mine: Job[], team: Job[] = []) => ({ body: { mine, team } satisfies JobList });
 
 test("goes on with a job in a conversation of its own, which also holds what its task sent elsewhere", async () => {
@@ -547,11 +540,42 @@ test("goes on with a job in a conversation of its own, which also holds what its
   await app.waitFor("id:job-stock >> text:Weekdays at 18:00, #stores", { timeout: 2000 });
 });
 
+test("says why a job brought no result, and sends one that was kept once more", async () => {
+  const stock = job("stock", "Stock check", { state: "failed", task: task({ channel: "slack", room: "stores" }) });
+  const run = { id: "run", at: "2026-12-20T08:00:00Z", status: "failed", text: "", files: [] };
+  const outcomes: Resent["status"][] = [];
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/jobs`]: () => jobs([{ ...stock, state: outcomes.includes("delivered") ? "idle" : "failed" }]),
+    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...stock, results: [
+      outcomes.includes("delivered") ? { ...run, status: "delivered", text: "12 blankets are left." }
+        : { ...run, problem: { code: outcomes.length ? "slack_send_failed" : "slack_task_audience_unavailable", canResend: true } },
+    ] } satisfies JobDetail }),
+    [`POST ${ORG}/reminders/task/runs/run/resend`]: () => {
+      const status = outcomes.length ? "delivered" : "failed";
+      outcomes.push(status);
+      return { body: { ok: true, status } satisfies Resent };
+    },
+  });
+  await app.press("id:job-stock");
+  await app.waitFor("id:run >> text:Waka can't post in that Slack conversation. Check that it isn't archived and that Waka is still in it.");
+  answer(app, "Close");
+  await app.press("role:button[Send again]");
+  await app.waitFor("id:run >> text:The result didn't get to Slack.");
+  await app.waitUntil(() => app.dialogs().length > 0);
+  expect(app.dialogs().map(({ title }) => title)).toEqual(["Not sent"]);
+  await app.wait(4000);
+  await app.press("role:button[Send again]");
+  await app.waitFor("text:12 blankets are left.");
+  expect(app.count("id:run")).toBe(0);
+  expect(outcomes).toEqual(["failed", "delivered"]);
+});
+
 test("makes a job of what the member asks for", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."] });
   const app = await openHome({
     ...server.network,
-    [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare Prices"))),
+    [`GET ${ORG}/jobs`]: () => jobs([...Object.keys(server.jobs).map((id) => job(id, "Compare Prices", { reply: "Fernhill is cheaper." })), job("stock", "Stock check")]),
     [`GET ${ORG}/automation-templates`]: { body: { items: [{ id: "digest", title: "Channel digest", summary: "", suggestedCadence: "Weekdays", setupPrompt: "", recommendedTools: [] }] } satisfies TemplateList, delay: 3000 },
   });
   await app.press("role:button[New job]");
@@ -566,7 +590,9 @@ test("makes a job of what the member asks for", async () => {
   expect(server.metadata).toEqual([{ job: {} }]);
   expect(server.history.length).toBe(1);
   if (app.count("role:button[Back]")) await app.press("role:button[Back]");
-  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]}`, { timeout: 2000 });
+  // The row says how Waka's last answer began, and that a job without one is done.
+  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]} >> text:Fernhill is cheaper.`, { timeout: 2000 });
+  await app.waitFor("id:job-stock >> text:Done");
 });
 
 test("changes the days of a job, pauses it, and says when the server refuses", async () => {
@@ -629,10 +655,11 @@ test("a member pauses a teammate's job after a question, because only others can
   expect(app.count("text:Turn on again")).toBe(0);
 }, 60_000);
 
-test("deletes a job with its task after asking, and goes back to the home page", async () => {
+test("deletes a job with its task after asking, and offers one that needs no tool when none is left", async () => {
   let mine = [job("stock", "Stock check", { task: task() })];
+  const server = hello();
   const app = await openHome({
-    ...hello().network,
+    ...server.network,
     [`GET ${ORG}/jobs`]: () => jobs(mine),
     [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...job("stock", "Stock check", { task: task() }), results: [] } satisfies JobDetail }),
     [`DELETE ${ORG}/jobs/stock`]: () => { mine = []; return { body: {} }; },
@@ -641,8 +668,12 @@ test("deletes a job with its task after asking, and goes back to the home page",
   await app.press("id:bar");
   answer(app, "Delete job");
   await app.press("text:Delete job");
-  await app.waitFor("text:Give Waka its first job", { timeout: 10_000 });
+  await app.waitFor("text:Compare 2 competitors", { timeout: 10_000 });
   expect(app.count("id:job")).toBe(0);
+  await app.press("text:Compare 2 competitors");
+  await app.waitFor("id:bar >> text:Compare 2 competitors");
+  await app.waitFor("text:ok");
+  expect(server.metadata).toEqual([{ job: { title: "Compare 2 competitors", quiet: true } }]);
 });
 
 const SLACK = `${ORG}/channels/slack`;

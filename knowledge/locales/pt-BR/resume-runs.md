@@ -2,12 +2,12 @@
 id: resume-runs
 title: Continuar uma automação que parou
 summary: Retome uma automação por horário que parou no meio, na página da execução ou respondendo à mensagem no seu app de chat. Veja quem pode fazer isso e por quanto tempo.
-source: 8029c795ac03
+source: 5b1c2bb148c0
 ---
 
 ## O que faz
 
-Uma [automação por horário](scheduled-tasks.md) pode parar antes de terminar, por exemplo porque uma etapa precisa da sua aprovação, falta um arquivo ou a execução atingiu o limite. Você pode então continuar essa execução. A Waka sabe quais etapas concluiu e não as repete.
+Uma [automação por horário](scheduled-tasks.md) pode parar antes de terminar, por exemplo porque uma etapa não foi aprovada, falta um arquivo ou a execução atingiu o limite. Você pode então continuar essa execução. A Waka sabe quais etapas concluiu e não as repete.
 
 ## Disponibilidade e pré-requisitos
 

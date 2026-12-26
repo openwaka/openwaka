@@ -12,6 +12,7 @@ import { LOCALES } from "../../lib/locale";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import relayNote from "../instructions/slack-relay";
 import answerTool from "../tools/answer_slack_dm";
+import { chooseMode, scriptedDecisions } from "./decision-fixture";
 import { claimSlackRelay, openSlackRelays, readSlackRelay, rememberSlackRelay, type SlackRelay } from "./slack-proactive-cache";
 import { deliverRelayAnswer, prepareRelayAnswer } from "./slack-relay";
 import { relayMessage, relayQuestion, slackRelayCard, type RelayOption } from "./slack-relay-card";
@@ -83,9 +84,9 @@ async function setup(t: TestContext) {
 }
 
 /** The tool as the agent runs it. `respond` stands for the person in front of the card. */
-async function runTool(f: Awaited<ReturnType<typeof setup>>, relay: string, answer: string, respond: (card: { prompt: string }) => unknown, signal = f.ctx.abortSignal) {
+async function runTool(f: Awaited<ReturnType<typeof setup>>, relay: string, answer: string, respond: (card: { prompt: string }) => unknown, signal = f.ctx.abortSignal, sendTo?: RelayOption) {
   const tool = await dynamicEvaluate(answerTool)(f.ctx);
-  return tool.execute({ relay, answer }, { ...f.ctx, abortSignal: signal, callId: randomUUID(), ask: async (card: { prompt: string }) => respond(card) });
+  return tool.execute({ relay, answer, sendTo }, { ...f.ctx, abortSignal: signal, callId: randomUUID(), ask: async (card: { prompt: string }) => respond(card) });
 }
 
 test("one press posts the approved answer in the original thread, once", async t => {
@@ -110,6 +111,45 @@ test("one press posts the approved answer in the original thread, once", async t
   assert.match((await f.press(id, "post_in_thread")).next, /^This question is closed/);
   assert.match((await runTool(f, id, "Again", () => assert.fail("no card"))).next, /^This question is closed/);
   assert.equal(f.posts().length, 1);
+});
+
+test("Autonomous passes the answer on without a card, only where the person asked to send it", async t => {
+  const f = await setup(t);
+  const { say, model, states } = scriptedDecisions(t, f.userId);
+  say("Tell Alex Friday works");
+  // The outcome of one call: what was sent, or "card".
+  const answer = async (sendTo?: RelayOption) => {
+    const sent = f.posts().length;
+    let card = false;
+    const result = await runTool(f, await f.ask(), "Friday works.", () => { card = true; return { status: "cancelled" }; }, undefined, sendTo);
+    assert.equal(result.status, card ? "not_sent" : "sent");
+    const posts = f.posts().slice(sent);
+    assert.equal(posts.length, card ? 0 : 1);
+    return card ? "card" : posts[0]!.channel;
+  };
+  assert.equal(await answer("tell_privately"), "card");
+  assert.equal(states.length, 0, "no other mode asks the model");
+
+  await chooseMode(f, "autonomous");
+  assert.equal(await answer("tell_privately"), ASKER);
+  assert.match(states.at(-1)!, /Tell Alex Friday works[^]*Reaches: only Alex, a colleague[^]*Does Friday work\?[^]*privately to Alex/);
+  assert.equal(await answer("post_in_thread"), ORIGIN);
+  assert.match(states.at(-1)!, /as a reply in the original thread/);
+  assert.doesNotMatch(states.join(), PRIVATE);
+
+  const asked = states.length;
+  assert.equal(await answer(), "card", "they only answered");
+  Object.assign(f.origin.channel, { is_private: true });
+  f.origin.members = ["UBOT", ASKER];
+  assert.equal(await answer("post_in_thread"), "card", "the card says that they are not in the channel");
+  assert.equal(states.length, asked);
+  assert.equal(await answer("tell_privately"), ASKER);
+  for (const doubt of [{ asked: 0.64 }, { outward: 0.51 }, { error: true }]) {
+    const before = { ...model };
+    Object.assign(model, doubt);
+    assert.equal(await answer("tell_privately"), "card", JSON.stringify(doubt));
+    Object.assign(model, before);
+  }
 });
 
 test("with two open questions from one person, each card shows which one it answers", async t => {
@@ -209,13 +249,13 @@ test("a busy workspace whose members were just confirmed still gets the card", a
   const id = await f.ask();
   const options = async () => {
     const card = await prepareRelayAnswer(f.auth, id, "Yes");
-    return "options" in card ? card.options.map(option => option.id) : card.next;
+    return "options" in card ? card.options.map(option => option.id) : card;
   };
   assert.deepEqual(await options(), BOTH);
   f.origin.limited = true;
   assert.deepEqual(await options(), BOTH);
   f.origin.members.push("UGUEST");
-  assert.match(String(await options()), /Try again in a minute/, "someone who was not confirmed yet");
+  assert.match(JSON.stringify(await options()), /Try again in a minute/, "someone who was not confirmed yet");
 });
 
 test("deleting an account takes its open questions with it, and no one else's", async t => {

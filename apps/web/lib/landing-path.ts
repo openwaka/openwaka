@@ -48,6 +48,8 @@ export const TEMPLATES_PATH = "/templates";
 /** Public legal and support pages (`/privacy`, `/terms`, `/support`), in display order. */
 export const PRIVACY_PATH = "/privacy";
 export const TERMS_PATH = "/terms";
+/** The Teams Store links to these pages and requires them to have no link to pricing or payment, in the header and footer too. */
+export const isLegalPath = (path: string) => path === PRIVACY_PATH || path === TERMS_PATH;
 export const SUPPORT_PATH = "/support";
 export const SECURITY_PATH = "/security";
 export const INFO_PATHS = [PRIVACY_PATH, TERMS_PATH, SUPPORT_PATH, SECURITY_PATH] as const;

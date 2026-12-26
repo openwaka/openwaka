@@ -1117,13 +1117,22 @@ describe("approval-ux channel card rendering", () => {
   });
 });
 
-it("shows localized three-way AIsa choices and maps the extra button to the same native approval", () => {
-  for (const [locale, line, labels] of [
-    ["en", "Optional conversation budget (7 days)", ["Approve", "Approve up to US$1", "Deny"]],
-    ["zh", "可选话题预算（7 天）", ["批准", "本话题 $1 内放行", "拒绝"]],
-    ["pt-BR", "Orçamento opcional da conversa (7 dias)", ["Aprovar", "Aprovar até US$1", "Recusar"]],
+it("shows localized three-way AIsa choices and maps the extra button to the same native approval", t => {
+  const pricing = { WAKA_BILLING: "1", WAKA_CREDIT_USD: "0.0025", WAKA_CREDIT_MARKUP: "1.25" };
+  // Without billing, with billing, and a card from before cards showed credits.
+  for (const [env, locale, line, amount, labels, short] of [
+    [{ WAKA_BILLING: "" }, "en", "Optional conversation budget (7 days)", "US$1", ["Approve", "Approve up to US$1", "Deny"]],
+    [{ WAKA_BILLING: "" }, "zh", "可选话题预算（7 天）", "US$1", ["批准", "本话题 $1 内放行", "拒绝"]],
+    [{ WAKA_BILLING: "" }, "pt-BR", "Orçamento opcional da conversa (7 dias)", "US$1", ["Aprovar", "Aprovar até US$1", "Recusar"]],
+    [pricing, "en", "Optional conversation budget (7 days)", "500 credits", ["Approve", "Approve up to 500 credits", "Deny"], "Up to 500 credits"],
+    [pricing, "zh", "可选话题预算（7 天）", "500 积分", ["批准", "本话题 500 积分内放行", "拒绝"]],
+    [pricing, "pt-BR", "Orçamento opcional da conversa (7 dias)", "500 créditos", ["Aprovar", "Aprovar até 500 créditos", "Recusar"], "Até 500 créditos"],
+    [pricing, "de", "Optionales Budget für die Unterhaltung (7 Tage)", "500 Credits", ["Freigeben", "Bis 500 Credits freigeben", "Ablehnen"], "Bis 500 Credits"],
+    [pricing, "en", "Optional conversation budget (7 days)", "US$1", ["Approve", "Approve up to US$1", "Deny"]],
   ] as const) {
-    const prompt = "Run?\n• Lookup\n" + line + " · US$1";
+    t.mock.reset();
+    t.mock.property(process, "env", { ...process.env, ...env });
+    const prompt = "Run?\n• Lookup\n" + line + " · " + amount;
     const request = { kind: "approval", prompt, options: STD_OPTIONS };
     const interaction = { interactionId: "lookup", status: "open", call: { name: "aisa_run" }, request };
     const attrs = { budgetInteraction: "lookup", budgetMicros: "1000000" };
@@ -1133,7 +1142,7 @@ it("shows localized three-way AIsa choices and maps the extra button to the same
     assert.deepEqual(telegramBudgetSelection(buttons[1].callback_data), attrs);
     assert.equal(telegramBudgetSelection(buttons[0].callback_data), null);
     const whatsapp = buildLocalizedChatSdkApproval(interaction, "eve_input:", locale);
-    assert.deepEqual(whatsapp.buttons.map(button => button.label), labels);
+    assert.deepEqual(whatsapp.buttons.map(button => button.label), [labels[0], short ?? labels[1], labels[2]]);
     assert.deepEqual(whatsappBudgetSelection(whatsapp.buttons[1].id, whatsapp.buttons[1].value), attrs);
     assert.equal(whatsappBudgetSelection(whatsapp.buttons[0].id, whatsapp.buttons[0].value), null);
     const actions = { type: "actions", elements: STD_OPTIONS.map(({ label, id }, i) => ({

@@ -1,4 +1,4 @@
-import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type GoalActor, type GoalRow } from "@waka/db";
+import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type ConnectionAccount, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { interaction, openInteractions, type InteractionRequest, type SessionView } from "eve/events";
@@ -10,18 +10,38 @@ import { sendNotice } from "../../lib/notification-emails";
 import { formatCredits } from "../../lib/credits";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience } from "./chat-audience";
+import { connectorFingerprint } from "./connector-batch";
 import { memberLocale } from "./connector-sign-in";
 import { adminsForCredits } from "./credit-notice";
 import { isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
+import { teamsGoalGuidance } from "./teams-credits";
 import { readTeamsDestination, teamsDestination } from "./teams-scheduled";
 import { memberScope, type MemberAuth } from "./tool-support";
 
 // Eve persists these reviewed account fingerprints in the original thread. A new goal
 // or a reconnected account cannot inherit them. Losing the session requires new consent.
 export const goalAccounts = defineState("waka.goal.accounts", () => ({ id: "", grants: [] as string[] }));
+
+/** Whether the owner approved this account for this goal, on its start card or later. */
+export function approvedForGoal(goalId: unknown, account: ConnectionAccount) {
+  const { id, grants } = goalAccounts.get();
+  return id === goalId && grants.includes(connectorFingerprint(null, account));
+}
+
+/**
+ * Whether the checks of a goal may use an account: every team account and the owner's own, never one that a teammate shares
+ * with the owner. When others read what a check finds, an account of the owner's own needs their approval for this goal first.
+ */
+export function goalMayUse(goalId: unknown, account: ConnectionAccount, othersRead: boolean) {
+  return account.scope === "team" || (account.isOwner && (!othersRead || approvedForGoal(goalId, account)));
+}
+
+/** For the model, when a check of a web goal is refused one of the owner's own accounts. */
+export const ACCOUNT_NEEDS_APPROVAL = "The owner's own account for this is connected, but others read what this goal finds and the owner has not approved the account for this goal. " +
+  "Get its connectionId with goal action accounts, then call goal with action authorize. The owner answers once on a card.";
 
 export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<typeof chatAudience>>): Promise<GoalActor | null> {
   const current = auth.current;
@@ -74,10 +94,12 @@ export async function trackGoalApproval(auth: MemberAuth, view: SessionView, int
     if (!parseWebThreadId(auth.current.attributes.webThreadId)?.conversation) return;
     const actor = await goalActor(auth);
     if (!actor) return;
-    const kind = interaction(view, interactionId)?.request.kind;
+    const asked = interaction(view, interactionId), kind = asked?.request.kind;
     if (kind !== "approval" && kind !== "question") return;
     const card = openInteractions(view, { kind })[0];
-    const started = await setGoalApproval(actor, card?.request.prompt?.trim().split("\n")[0] || null, kind);
+    // A question that takes the place of an open one says nothing about how that one ended.
+    const ended = !asked?.outcome ? null : asked.outcome === "accepted" ? "answered" : "withdrawn";
+    const started = await setGoalApproval(actor, card?.request.prompt?.trim().split("\n")[0] || null, kind, ended);
     if (started) await notifyWebGoal(started, "waiting");
     return;
   }
@@ -136,7 +158,7 @@ export async function goalCardLocale(userId: string, ...text: string[]) {
 export function currentBoard(board: GoalRow["board"]) {
   if (!board) return null;
   const { plan, progress, waitingFor, result, postTo } = board;
-  return { plan, progress, waitingFor, result, ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They see only the result, not this conversation or files sent here, and cannot open a private Doc. Link only a Doc they can open. If the content is not for the whole team, write it in the result instead of a Doc for the team." }) };
+  return { plan, progress, waitingFor, result, ...(postTo && readTeamsDestination(postTo) && { shownInTeams: teamsGoalGuidance() }), ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They see only the result, not this conversation or files sent here, and cannot open a private Doc. Link only a Doc they can open. If the content is not for the whole team, write it in the result instead of a Doc for the team." }) };
 }
 
 export const goalUrl = (organizationId: string, id: string) => new URL(goalLinkPath(organizationId, id), authBaseURL()).href;

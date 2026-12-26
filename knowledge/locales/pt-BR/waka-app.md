@@ -2,7 +2,7 @@
 id: waka-app
 title: O app da Waka para celular e computador
 summary: Use a Waka no app dela: entre, dê tarefas, fale em vez de digitar, responda a pedidos dos seus outros apps de mensagens e retome uma conversa privada de outro app.
-source: 8c6904f9de7f
+source: 69586fc62254
 ---
 
 ## O que faz
@@ -20,21 +20,21 @@ No app e no chat na web, a Waka também pode retomar uma conversa privada que vo
 ## Como usar
 
 1. Abra o app e escolha como entrar. O navegador abre. Confirme ali que foi você que abriu o app, e você volta para ele. Se nada acontecer, digite no app os seis números que o navegador mostra.
-2. A página inicial mostra **Falar com a Waka**, que é o seu próprio chat, e depois **Minhas tarefas** e **Tarefas da equipe**. Um cadeado marca a tarefa que só você vê.
-3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir.
-4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Depois da sua resposta, a Waka continua naquele app.
+2. A página inicial mostra **Falar com a Waka**, que é o seu próprio chat, e depois **Minhas tarefas** e **Tarefas da equipe**. Um cadeado marca a tarefa que só você vê. Uma tarefa concluída mostra o começo da última resposta da Waka.
+3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir. Se o último resultado não chegou, a página diz o motivo, e um resultado salvo pode ser enviado novamente ali.
+4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Uma etapa sobre a qual [uma automação pergunta](automation-approvals.md) lá também aparece na página da tarefa. Depois da sua resposta, a Waka continua naquele app.
 5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
 6. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
-7. No computador, as notificações avisam quando a Waka precisa do seu sim ou tem algo pronto. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
+7. No computador, as notificações avisam quando a Waka precisa do seu sim ou tem algo pronto. Se você sair da conta, elas param até você entrar de novo. Em **Este computador**, na sua conta, você as ativa ou desativa e escolhe se a Waka abre quando o computador liga.
 
 ## Limites
 
 - A Waka só retoma as suas próprias conversas individuais usadas nos últimos 30 dias em apps vinculados, nunca grupos nem canais. Escreva lá uma vez depois que a equipe tiver acesso à prévia, para a Waka encontrar a conversa. Os outros apps não leem o chat na web nem uns aos outros. Aprovações dadas lá não valem aqui.
-- Pedidos de grupos, canais e execuções agendadas não aparecem no app. Responda onde eles chegaram. Se a sua última mensagem para a Waka no WhatsApp tem mais de 23 horas, responda por lá também.
+- Pedidos de grupos e canais não aparecem no app. A pergunta de uma automação que chegou ao limite de tempo em outro app de chat também não. Responda onde eles chegaram. Se a sua última mensagem para a Waka no WhatsApp tem mais de 23 horas, responda por lá também.
 - Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
-- A Waka não guarda a sua gravação, e falar não gasta créditos.
+- A Waka não guarda a sua gravação. Transformá-la em texto gasta uma pequena quantidade de [créditos](credits-and-billing.md).
 - No celular, o app não envia notificações. A Waka continua escrevendo para você nos seus apps de mensagens.
-- Cobrança, funções dos membros, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web.
+- Cobrança, funções dos membros, configurações da equipe, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web. Só o chat na web sugere a sua próxima mensagem.
 
 ## Equívocos comuns
 

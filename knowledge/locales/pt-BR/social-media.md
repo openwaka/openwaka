@@ -29,7 +29,7 @@ Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka (cha
 
 ## Limites
 
-- Todo post, edição, exclusão, resposta ou outra mudança pede aprovação a quem fez o pedido, e só essa pessoa pode aprovar, mesmo para um rascunho.
+- Todo post, edição, exclusão, resposta ou outra mudança pede aprovação a quem fez o pedido, e só essa pessoa pode aprovar, mesmo para um rascunho. No modo [Autônomo](approval-modes.md), um rascunho que você pede é salvo sem aprovação.
 - Informe o horário agendado com o fuso horário, senão a Waka pergunta. A aprovação mostra os dois; confira se são o que você queria.
 - Publicar custa um valor pequeno por plataforma, cobrado pela AIsa da sua instalação quando o post sai. Um post no X com link custa mais. A aprovação mostra o máximo que pode custar, e rascunhos são gratuitos. Algumas leituras de métricas custam uma fração de centavo cada e rodam sem aprovação.
 - Automações podem ler posts e métricas e enviar relatórios, mas não podem postar nem mudar nada. As que usam um [script](event-triggers.md) não leem esse conteúdo. Peça as mudanças no chat.

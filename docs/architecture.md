@@ -25,9 +25,9 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-26 03:41 UTC · Stale after 2026-12-27 03:41 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-26 16:33 UTC · Stale after 2026-12-27 16:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (906) | All (1,308) |
+| Severity | Production (907) | All (1,309) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -114,6 +114,7 @@ The [native client](../apps/client) draws its own screens in [Native Shell](http
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
 | `browser_sign_in` | A website the [cloud browser](agent.md#stay-signed-in) stays signed in to for one member: its encrypted state and the hosts it may reach. One row per team, person and site. |
+| `activity_item` | How a member's approvals and goal questions ended, with the first line that was asked, and which items they opened, dismissed or removed on the [Activity page](channels.md#activity-page). Deleted after 12 months or with the membership. |
 | `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
@@ -136,9 +137,34 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the people [invited by Slack DM](channels.md#slack) under `openwaka:slack-invitation`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted) under `openwaka:stopped-request`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, the [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails) under `openwaka:run-notice`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, [who asked to open a Doc](#requests-to-open-a-doc) and the answer under `openwaka:doc-request:{memberId}` for 14 days, the Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days) under `connector-room-sign-in`, the chat behind each open [connect link](integrations.md#connecting-an-account) under `connect-origin`, the open [ad and social sign-ins](integrations.md#connecting-and-disconnecting) under `aisa-sign-in`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. The session behind [a member's private chat](channels.md#continuing-from-another-chat-app) is under `private-chat:{memberId}`: the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. The records of a member's [jobs](channels.md#jobs) are under `web-job:{memberId}`, and go with the job, the member or the team. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the [entries below](#openwaka-entries-in-chat_state_cache) here. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
+
+### OpenWaka entries in `chat_state_cache`
+
+One row per key prefix, in alphabetical order, so that branches adding entries rarely touch the same line.
+
+| Key prefix | Content |
+| --- | --- |
+| `aisa-sign-in` | Open [ad and social sign-ins](integrations.md#connecting-and-disconnecting). |
+| `browser-live` | Running [cloud browsers](agent.md#live-view-and-take-over) (encrypted). |
+| `connect-origin` | The chat behind each open [connect link](integrations.md#connecting-an-account). |
+| `connector-room-sign-in` | The Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days). |
+| `openwaka:ai` | The last AI provider setup error, shown on the Chat apps page. |
+| `openwaka:doc-opened` | When a Doc was last opened, never by whom. |
+| `openwaka:doc-request:{memberId}` | [Who asked to open a Doc](#requests-to-open-a-doc) and the answer, for 14 days. |
+| `openwaka:quiet-task` | [Questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to). |
+| `openwaka:run-notice` | The [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails). |
+| `openwaka:slack-invitation` | The people [invited by Slack DM](channels.md#slack). |
+| `openwaka:slack-purge` | Pending [Slack purges](channels.md#slack). |
+| `openwaka:stopped-notice` | The conversations of the notices about [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run). |
+| `openwaka:stopped-request` | [Chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted). |
+| `openwaka:stopped-run` | The steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted). |
+| `openwaka:usage-alert` | The balance that [usage alerts](billing.md#emails) measure against and the alerts already sent. |
+| `openwaka:waiting-approval` | Open approval cards of the [Activity page](channels.md#activity-page). |
+| `private-chat:{memberId}` | The session behind [a member's private chat](channels.md#continuing-from-another-chat-app): the encrypted session and sender identity, without message text. It goes when the session ends, 30 days after the last message, or with the member or team. |
+| `web-job:{memberId}` | The records of a member's [jobs](channels.md#jobs), which go with the job, the member or the team. |
 
 The Drizzle schema includes CHECK constraints and partial unique indexes. PostgreSQL trigger functions and triggers live in the baseline SQL.
 
@@ -226,7 +252,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | Route | Page |
 | --- | --- |
 | `/chat` | Web chat with Waka. `/chat?job={id}` shows the conversation about a [job](channels.md#jobs). |
-| `/activity` | What waits for the member: [approvals, goal questions and task runs](channels.md#activity-page). |
+| `/activity` | What waits for the member and what was handled: [approvals, goal questions and task runs](channels.md#activity-page). |
 | `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |
 | `/goals`, `/goals/{id}` | The member’s own [goals](scheduled-tasks.md#goals), web goals shared with them or the team, and goals in Slack channels they can open. Admins switch to the team’s goals. |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |

@@ -11,7 +11,7 @@ import { sessions } from "eve/server";
 import { SessionNotActiveError } from "eve/sessions";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
-import { budgetOffer } from "@waka/protocol/aisa-choices";
+import { budgetOffer } from "../../lib/aisa-choices";
 import { changeGoalForMember, listGoalsForMember, getGoalForMember } from "../../lib/api/goals-api";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { alwaysOffer } from "@waka/protocol/connector-always-approve";
@@ -265,7 +265,7 @@ for (const scope of scopes) test("a goal approved in a Teams " + scope + " chat 
   const ctx = f.context(scope);
   assert.ok(await f.offered(ctx));
   const { prompt, started } = await f.start(ctx, { connectionIds: [connectionId] });
-  assert.ok(prompt.includes(goalAccountsNotice.en));
+  assert.ok(prompt.includes(goalAccountsNotice.en[scope === "personal" ? 0 : 1]));
   assert.match(prompt, /gmail · Private mailbox/);
   assert.equal(readers.test(prompt), scope !== "personal");
   assert.equal(started.path, link(f, started.id));
@@ -378,7 +378,7 @@ for (const scope of scopes) test("a goal from a Teams " + scope + " chat asks it
   assert.deepEqual(said(), line);
   await db.update(tables.reminder).set({ capMicros: BigInt(1000) }).where(eq(tables.reminder.id, id));
   for (const [reason, words] of [["cap", "reached its credit cap and is paused. You can raise the cap on its page."],
-    ["credits", "is paused because your team is out of credits. After an admin adds credits, resume it on its page."]] as const) {
+    ["credits", "is paused because your team is out of credits. Once it has credits, resume it on its page."]] as const) {
     await pauseGoalWithNotice(f.orgId, id, reason);
     assert.deepEqual(said(), [{ path: places.personal, text: `The goal **Orders** ${words}\n\n[Open goal](${link(f, id)})` }]);
     await pauseGoalWithNotice(f.orgId, id, reason);
@@ -573,7 +573,9 @@ test("approve, deny, a batch, a budget and always approve reach the check that a
     { prompt: "Send the email?", press: "Deny", shows: "Deny", terms: {} },
     { prompt: batch, press: "Send selected", inputs: { selection: "2" }, shows: "Send items 2", terms: { batchSelection: "2" } },
     { prompt: batch, press: "Deny all", inputs: { selection: "1,2" }, shows: "Deny all", terms: {} },
-    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000), press: /Approve .*3/, shows: /Approve .*3/, terms: { budgetMicros: "3000000" } },
+    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000), press: "Approve up to 1,200 credits", shows: "Approve up to 1,200 credits", terms: { budgetMicros: "3000000" } },
+    // A card from before the page showed credits.
+    { prompt: "Create a video?\n" + budgetOffer("en", 3_000_000, null), press: "Approve up to 1,200 credits", shows: "Approve up to US$3", terms: { budgetMicros: "3000000" } },
     { prompt: "Send the email?\n" + alwaysOffer.en, press: /[Aa]lways/, shows: /[Aa]lways/, terms: {} },
   ];
   for (const { prompt, press, inputs, shows, terms } of cases) {

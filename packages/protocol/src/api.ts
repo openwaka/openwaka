@@ -61,6 +61,11 @@ export type Job = {
   from: { name: string; image: string | null } | null;
   /** The scheduled task that runs it. */
   task: JobTask | null;
+  /**
+   * How Waka's latest reply in the member's conversation about it begins: one line of plain text, at most 80 characters.
+   * Null with a task, and when there is no such reply, the last one is a card, or the history has expired.
+   */
+  reply: string | null;
 };
 export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | "schedule"> & {
   /** Where its results go. */
@@ -70,16 +75,28 @@ export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | 
 };
 /** `GET /api/orgs/{orgId}/jobs/{jobId}` */
 export type JobDetail = Job & {
-  /** What its task lately sent somewhere other than this conversation, oldest first. */
+  /** What its task lately sent somewhere other than this conversation, oldest first. The last run there is also here when it failed or asks its creator whether to go on. */
   results: JobResult[];
 };
-/** `text` is Markdown, and empty when the run sent nothing. */
-export type JobResult = { id: string; at: string; status: string; text: string; files: string[] };
+/** `text` is Markdown, and empty when the run sent nothing. The `status` is `awaiting_continuation` while a run asks whether to go on. */
+export type JobResult = {
+  id: string; at: string; status: string; text: string; files: string[];
+  /** Why the last run failed, as a code or empty, and whether this member can have the result that it kept sent again. */
+  problem?: { code: string; canResend: boolean };
+};
+
+/**
+ * `POST /api/orgs/{orgId}/reminders/{taskId}/runs/{runId}/resend`: what came of sending the result that a run kept once more.
+ * `awaiting_approval` is a draft in Slack, `awaiting_reply` a notice on WhatsApp, and `unknown` may have arrived.
+ */
+export type Resent = { ok: true; status: "delivered" | "awaiting_approval" | "awaiting_reply" | "failed" | "unknown" };
 
 /** `GET /eve/v1/web/requests`: what waits for the member in their private chats with Waka in other apps. */
 export type WaitingRequests = {
   items: {
     key: string;
+    /** The run of a scheduled task that asks. It is the last one in its job's results. */
+    run?: string;
     platform: "telegram" | "whatsapp" | "imessage" | "slack" | "teams";
     text: string;
     /** Empty when only the request's own card can answer it. */

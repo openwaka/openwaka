@@ -8,8 +8,10 @@ import { batchRows } from "@waka/protocol/batch-selection";
 import { agentActor, agentDimensions } from "../lib/product-events";
 import { hasConsentSection } from "../lib/scheduled-consent-copy";
 import { refusedApproval } from "../lib/tool-support";
+import { hasScheduledCard } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { turnTiming } from "../lib/turn-timing";
+import { stepDecision } from "../lib/step-answers";
 
 // Interaction timing is optional when a decision reaches a different worker.
 const openedAt = new Map<string, number>();
@@ -18,6 +20,9 @@ const enabled = () => !!analyticsConfig(process.env.POSTHOG_KEY, process.env.POS
 const approvalKind = (request: { kind: string; prompt: string }, tool: string | undefined) =>
   batchRows(request.prompt)?.rows.length ? "batch" : request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : tool === "goal" ? "goal"
     : (tool === "schedule_task" || tool === "update_scheduled_task") && hasConsentSection(request.prompt) ? "task_actions" : "action";
+
+/** A step that an ordinary scheduled run asks its creator about. No other approval opens in such a run. */
+const isStep = (caller: Parameters<typeof hasScheduledCard>[0], request: { kind?: string }) => request.kind === "approval" && hasScheduledCard(caller, request);
 
 export default defineHook({
   events: {
@@ -60,7 +65,7 @@ export default defineHook({
       const rows = batchRows(data.request.prompt)?.rows.length;
       const tool = "callId" in data.subject ? call(ctx.view, data.subject.callId)?.name : undefined;
       captureProductEvent("waka_approval_requested", agentActor(caller, ctx.session.id + ":" + data.interactionId, ctx.now), {
-        ...agentDimensions(caller), approval_kind: approvalKind(data.request, tool), batch_size: rows,
+        ...agentDimensions(caller), approval_kind: isStep(caller, data.request) ? "task_step" : approvalKind(data.request, tool), batch_size: rows,
       });
     },
     async "interaction.settled"({ data }, ctx) {
@@ -84,10 +89,11 @@ export default defineHook({
       const count = rows && data.outcome === "accepted" && callId && actor.orgId && actor.userId
         ? await approvedBatchCount(actor.orgId, actor.userId, ctx.session.id, callId, rows).catch(() => undefined)
         : undefined;
-      const choice = request.kind === "budget" && caller?.attributes.scheduledOccurrenceId && data.response?.text;
-      const decision = choice ? scheduledDecision(choice) : data.outcome;
+      const step = isStep(caller, request), text = data.response?.text;
+      const choice = request.kind === "budget" && caller?.attributes.scheduledOccurrenceId && text;
+      const decision = choice ? scheduledDecision(choice) : step && text ? stepDecision(text) : data.outcome;
       captureProductEvent("waka_approval_resolved", actor, {
-        ...agentDimensions(caller), approval_kind: approvalKind(request, settled?.call?.name), decision, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
+        ...agentDimensions(caller), approval_kind: step ? "task_step" : approvalKind(request, settled?.call?.name), decision, for_every_run: step && decision === "accepted" ? text === "always" : undefined, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
         selected_count: rows && data.outcome === "declined" ? 0 : count,
         replaced: data.outcome === "withdrawn" ? data.reason === "superseded-by-message" : undefined,
       });

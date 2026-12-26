@@ -15,7 +15,7 @@ export const events = {
   waka_help_opened: { surface: ["help_center", "direct_message"], channel: ["web", "slack"] },
   waka_upload_started: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand },
   waka_upload_finished: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand, outcome: ["accepted", "failed", "cancelled"], reason: ["too_large", "quota", "network", "failed"] },
-  waka_voice_input_finished: { outcome: ["success", "empty", "failed"], fallback: "boolean", audio_ms: "duration", duration_ms: "duration" },
+  waka_voice_input_finished: { outcome: ["success", "empty", "failed", "no_credits"], fallback: "boolean", audio_ms: "duration", duration_ms: "duration" },
   waka_artifact_created: { kind: ["doc"], visibility, source_format: ["markdown", "html", "app"] },
   waka_result_action: { action: ["copy", "copy_link", "download", "export_pdf", "export_csv"], object_kind: ["reply", "file", "doc"], surface: ["chat", "docs", "share_dialog", "scheduled_tasks"], evidence: ["clipboard", "requested", "browser_handoff"], outcome: ["success", "failure"], row_count: "count" },
   waka_doc_domain_requested: { action: ["add", "check", "remove"] },

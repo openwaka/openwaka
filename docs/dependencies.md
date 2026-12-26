@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**114 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**115 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,9 +13,9 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-26 03:41 UTC · Stale after 2026-12-27 03:41 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-26 16:33 UTC · Stale after 2026-12-27 16:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (906) | All (1,308) |
+| Severity | Production (907) | All (1,309) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -128,6 +128,7 @@ Manifests · [Root](../package.json) · [apps/client](../apps/client/package.jso
 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
+| [free-email-domains](https://www.npmjs.com/package/free-email-domains/v/1.16.46) | 1.16.46 | Excludes public mail providers from company email domain checks | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:free-email-domains+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=free-email-domains@1.16.46) | — |
 | [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk/v/1.32.1) | 1.32.1 | Connects to team-configured MCP servers | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@modelcontextprotocol/sdk+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@modelcontextprotocol/sdk@1.32.1) | — |
 | [undici](https://www.npmjs.com/package/undici/v/7.30.2) | 7.30.2 | Sends HTTP requests for MCP connections | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:undici+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=undici@7.30.2) | — |
 | [tldts](https://www.npmjs.com/package/tldts/v/7.4.19) | 7.4.19 | Parses MCP server domains for icon lookup and OAuth issuer checks | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:tldts+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=tldts@7.4.19) | — |

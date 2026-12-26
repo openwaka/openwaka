@@ -1,5 +1,9 @@
-import { NoTranscriptGeneratedError, transcribe } from "ai";
+import { billingEnabled, db, readAvailableCredits, webThreadId } from "@waka/db";
+import { transcribe } from "ai";
+import { randomUUID } from "node:crypto";
 
+import { costMicros, markSilentTurn, recordTurnCharge } from "../../agent/lib/turn-credits";
+import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { captureProductEvent } from "../analytics/product-server";
 import { isNativeClientEnabled } from "../feature-flags";
 import { resolveMeContext } from "./me-context";
@@ -15,16 +19,8 @@ const BYTES_PER_SECOND = 32_000;
 const MAX_SECONDS = 125;
 const MAX_BYTES = HEADER_BYTES + MAX_SECONDS * BYTES_PER_SECOND;
 
-type Transcribe = (model: string, audio: Uint8Array) => Promise<string>;
-
-const transcribeWith: Transcribe = async (model, audio) => {
-  // A model that takes this long is answered for by the next one.
-  const { text } = await transcribe({ model, audio, maxRetries: 0, abortSignal: AbortSignal.timeout(25_000) });
-  return text.trim();
-};
-
 /** Turns a member's recording into words for their composer. Neither the recording nor the words are stored or logged. */
-export async function handleVoiceInput(request: Request, run: Transcribe = transcribeWith): Promise<Response> {
+export async function handleVoiceInput(request: Request): Promise<Response> {
   const me = await resolveMeContext(request);
   if (!("userId" in me.body)) return json(me.body, me.status);
   const { userId, orgId } = me.body;
@@ -37,26 +33,49 @@ export async function handleVoiceInput(request: Request, run: Transcribe = trans
   if (!isRecording(audio)) return json({ error: "invalid_recording" }, 400);
 
   const started = Date.now();
-  const finish = (outcome: "success" | "empty" | "failed", fallback: boolean) => captureProductEvent(
+  const finish = (outcome: "success" | "empty" | "failed" | "no_credits", fallback: boolean) => captureProductEvent(
     "waka_voice_input_finished", { userId, orgId },
     { outcome, fallback, audio_ms: Math.round((audio.length - HEADER_BYTES) / BYTES_PER_SECOND * 1000), duration_ms: Date.now() - started },
   );
+  if (billingEnabled() && (await readAvailableCredits(orgId)).available <= BigInt(0)) {
+    finish("no_credits", false);
+    return json({ error: "no_credits" }, 402);
+  }
   for (const [index, model] of VOICE_INPUT_MODELS.entries()) {
+    let heard;
     try {
-      const text = await run(model, audio);
-      finish(text ? "success" : "empty", index > 0);
-      return json({ text } satisfies Transcript);
+      // A model that takes this long is answered for by the next one.
+      heard = await transcribe({ model, audio, maxRetries: 0, abortSignal: AbortSignal.timeout(25_000) });
     } catch (error) {
-      // The model listened and heard no words. Another one would only charge for the same silence.
-      if (NoTranscriptGeneratedError.isInstance(error)) {
-        finish("empty", index > 0);
-        return json({ text: "" } satisfies Transcript);
-      }
-      console.error("voice input failed", { model, error: error instanceof Error ? error.name : "unknown" });
+      logUncharged(orgId, model, error instanceof Error ? error.name : "unknown");
+      continue;
     }
+    if (billingEnabled()) await charge({ userId, orgId }, model, heard.providerMetadata?.gateway?.cost);
+    const text = heard.text.trim();
+    finish(text ? "success" : "empty", index > 0);
+    return json({ text } satisfies Transcript);
   }
   finish("failed", true);
   return json({ error: "transcription_failed" }, 502);
+}
+
+/** Charges the team for one call, on the member's main web chat. Hearing no words costs the same. */
+async function charge({ userId, orgId }: { userId: string; orgId: string }, model: string, cost: unknown) {
+  if (cost == null) return logUncharged(orgId, model, "no_cost");
+  const member = await db.query.member.findFirst({ where: { organizationId: orgId, userId }, columns: { id: true } });
+  const auth = { current: memberAuth("waka-web", { orgId, userId, memberId: member?.id ?? null }, member && { webThreadId: webThreadId(member.id) }) };
+  const sessionId = "voice-input", turnId = randomUUID();
+  await recordTurnCharge({
+    auth, sessionId, turnId, chargeId: "model:voice-input", costMicrosUsd: costMicros(Number(cost), 1_000_000),
+    model: { id: model, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },
+  });
+  // The words are not a request to Waka yet, so credit alerts do not count them as one.
+  await markSilentTurn(auth, sessionId, turnId);
+}
+
+/** A call that failed or came back without its cost is not charged. A person can look it up in the gateway's bill. */
+function logUncharged(orgId: string, model: string, reason: string) {
+  console.error(JSON.stringify({ event: "waka.billing.voice_unreconciled", orgId, model, reason }));
 }
 
 /** Null when the body is longer than any recording the client makes. */

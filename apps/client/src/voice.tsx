@@ -15,7 +15,7 @@ const MIN_BYTES = BYTES_PER_SECOND * 0.4;
 const AUDIBLE = 0.01;
 
 /** `denied`: the person or the system does not let the app listen. `silent`: there was sound and no words. */
-type Problem = "denied" | "no_microphone" | "microphone" | "silent" | "failed";
+type Problem = "denied" | "no_microphone" | "microphone" | "silent" | "failed" | "no_credits";
 type Phase = "starting" | "recording" | "writing" | Problem;
 
 /** The colors `link` and `card` of nsh.json, for the page. Android gives a page without a background a white one. */
@@ -136,9 +136,10 @@ export function createVoice(onWords: (words: string) => void) {
   async function write() {
     phase.set("writing");
     const current = request = new AbortController();
-    const words = await sendRecording(wav(sound), current.signal).catch(() => null);
+    const words = await sendRecording(wav(sound), current.signal).catch(() => undefined);
     if (current.signal.aborted) return;
-    if (words === null) return fail("failed");
+    if (words === undefined) return fail("failed");
+    if (words === null) return fail("no_credits");
     if (!words) return fail("silent");
     sound = [];
     phase.set(null);
@@ -178,7 +179,7 @@ export function VoiceBar(props: { voice: Voice }) {
             else={
               <>
                 <Text role="alert" class="shrink flex-1 py-2 pr-2 text-[15px] leading-5 text-foreground">{t(`voice.${phase() as Problem}`)}</Text>
-                <If when={phase() === "failed"}><Chip solid label={t("common.retry")} onPress={() => void write()} /></If>
+                <If when={phase() === "failed" || phase() === "no_credits"}><Chip solid label={t("common.retry")} onPress={() => void write()} /></If>
                 <If when={phase() === "silent" || phase() === "microphone"}><Chip solid label={t("voice.again")} onPress={start} /></If>
                 <If when={phase() === "denied" && settings()}><Chip solid label={t("voice.settings")} onPress={() => void AppSettings.open()} /></If>
               </>

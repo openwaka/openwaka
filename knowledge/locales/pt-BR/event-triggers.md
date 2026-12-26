@@ -2,7 +2,7 @@
 id: event-triggers
 title: Automações que respondem a apps, webhooks, Slack e Teams
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie cada automação.
-source: 1a99397075d4
+source: 73ec750b74a3
 ---
 
 ## O que faz
@@ -22,13 +22,13 @@ O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agen
 
 Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a automação. Para contas de toda a equipe, todos veem a automação, e quem a criou e os administradores podem gerenciá-la.
 
-Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso. Para acompanhar o Slack ou o Teams, use um chat privado. No Slack, faça a conexão e convide a Waka para o canal. No Teams, faça a conexão, adicione a Waka à equipe do Teams e use o mesmo e-mail na Waka e no Teams ou conecte sua conta Microsoft no seu perfil, se a opção aparecer. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as automações compartilhadas de webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a automação vê a última saída do script.
+Use um chat interno em que você entrou ou vinculou sua conta. Para acompanhar o Slack ou o Teams, use um chat privado. No Slack, faça a conexão e convide a Waka para o canal. No Teams, faça a conexão, adicione a Waka à equipe do Teams e use o mesmo e-mail na Waka e no Teams ou conecte sua conta Microsoft no seu perfil, se a opção aparecer. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as automações compartilhadas de webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a automação vê a última saída do script.
 
-Por padrão, os resultados vão para o chat em que você fez o pedido (do Teams, para o chat na web). No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de mensagens**. Para mudar, quem criou a automação pede à Waka ou escolhe **Alterar destino** no menu dela.
+Por padrão, os resultados vão para o chat em que você fez o pedido. Para recebê-los em um chat ou em uma conversa de canal do Teams, faça o pedido ali. No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de mensagens**. Para mudar, quem criou a automação pede à Waka ou escolhe **Alterar destino** no menu dela. Quem usa a Waka só pelo Teams não recebe DMs do Slack. Se a opção “Continuar com Microsoft Teams” não estiver ativa, essa pessoa recebe os resultados apenas no Teams e pede a um administrador que abra o link de configuração do webhook.
 
-Todos no canal podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Em canais externos, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
+Todos no canal ou no grupo podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Canais e grupos do Teams recebem só automações da equipe, e nada enquanto houver alguém de fora. Em canais externos do Slack, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
 
-Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
+Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Se os resultados vão para o Teams, avisa também no seu chat privado de lá. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
 
 ## Como usar
 

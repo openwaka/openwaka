@@ -35,7 +35,7 @@ test("web: account tool permissions persist for admins and remain read-only for 
     await selected("Delete issue", "Auto");
     await selected("Invite member", "Ask");
   };
-  await page.getByText("Auto runs the tool when you ask for it, Ask needs approval every time, and Off blocks it everywhere.", { exact: false }).waitFor();
+  await page.getByText("Auto: does what you asked for and asks first when unsure. Ask: needs approval every time. Off: blocked everywhere.", { exact: false }).waitFor();
   await defaults();
   await t.screenshot(page, "defaults", { caption: "Each tool shows what it really does by default: a chat can delete an issue once the person asked for it, and an invitation always shows a card." });
   for (const term of ["delete_issue", "Delete issue", "Delete a Linear issue"]) {

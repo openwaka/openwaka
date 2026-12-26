@@ -159,19 +159,17 @@ test("the link ends with a removal from the team, and with the team's Slack conn
   assert.equal(await members(), 1);
 });
 
-test("where she works is asked before the tools, and only her answer is saved", async (t) => {
+test("where she works is asked until she answers or skips it, and only her answer is saved", async (t) => {
   const { token, page, answer, members } = await setup(t);
   const read = async () => {
     const { department, actor } = (await readToolsLink(token))!;
     return { department, joined: actor !== null };
   };
   assert.deepEqual(await read(), { department: null, joined: false });
-  assert.equal(location(await answer({ department: "marketing" })), page);
-  assert.deepEqual(await read(), { department: "marketing", joined: true });
-  assert.equal(location(await answer({ department: "ceo" })), page);
-  assert.deepEqual(await read(), { department: "marketing", joined: true });
-  await answer({ department: "sales" });
-  assert.deepEqual(await read(), { department: "sales", joined: true });
+  for (const [department, saved] of [["skip", "other"], ["marketing", "marketing"], ["ceo", "marketing"]] as const) {
+    assert.equal(location(await answer({ department })), page);
+    assert.deepEqual(await read(), { department: saved, joined: true });
+  }
   assert.equal(await members(), 2);
 });
 

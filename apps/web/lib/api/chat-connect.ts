@@ -422,7 +422,7 @@ type ToolsLinkRead = {
   stopped: boolean;
   /** Null while they are not on the team. */
   actor: (OrgActor & { memberId: string }) | null;
-  /** Null until they said where they work. */
+  /** Null until they said where they work or skipped that. */
   department: Department | null;
 };
 
@@ -478,7 +478,7 @@ async function startOwnAccount(actor: OrgActor & { memberId: string }, service: 
   }, cookies);
 }
 
-/** What someone does on the page of their tools link: say where they work, connect a service, or have Waka stop writing to them. */
+/** What someone does on the page of their tools link: say where they work or skip that, connect a service, or have Waka stop writing to them. */
 async function answerToolsLink(token: string, form: FormData): Promise<Response> {
   const page = `/connect/${token}`;
   const [service, department, messages] = [form.get("service"), form.get("department"), form.get("messages")];
@@ -491,7 +491,7 @@ async function answerToolsLink(token: string, form: FormData): Promise<Response>
   }
   if (!read) return redirect(donePath("expired"));
   const { link, actor } = read;
-  const answered = (fields: { action: "role" | "stop" | "undo"; department?: Department }) =>
+  const answered = (fields: { action: "role" | "skip" | "stop" | "undo"; department?: Department }) =>
     captureProductEvent("waka_slack_invitation_answered", { orgId: link.orgId, userId: actor?.userId }, fields);
   if (messages) {
     const stop = messages === "stop";
@@ -501,9 +501,11 @@ async function answerToolsLink(token: string, form: FormData): Promise<Response>
     return redirect(page);
   }
   if (!actor) return redirect(donePath("expired"));
-  if (isDepartment(department)) {
-    await db.update(tables.member).set({ department }).where(eq(tables.member.id, actor.memberId));
-    answered({ action: "role", department });
+  const skipped = department === "skip";
+  if (skipped || isDepartment(department)) {
+    // Something is saved for whoever skips too, so the page does not ask again.
+    await db.update(tables.member).set({ department: skipped ? "other" : department }).where(eq(tables.member.id, actor.memberId));
+    answered(skipped ? { action: "skip" } : { action: "role", department });
     return redirect(page);
   }
   return typeof service === "string" ? startOwnAccount(actor, service, page, "tools_page") : redirect(page);

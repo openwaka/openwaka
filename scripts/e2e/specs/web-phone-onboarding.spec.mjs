@@ -164,7 +164,7 @@ test("phone: a colleague invited in Slack says where they work, connects a tool 
     // Someone she forwards the link to must see whose account theirs would become.
     await phone.getByText("Only Mia Torres can use the accounts connected here").waitFor();
     await phone.getByText("This link is for Mia Torres only.").waitFor();
-    await shot(t, phone, "tools", "Tools that suit marketing come first. Change goes back to the question.");
+    await shot(t, phone, "tools", "Tools that suit marketing come first.");
     await phone.getByRole("button", { name: /^Analytics/ }).click();
     await phone.getByText("Your first update will be in Slack in a few minutes.").waitFor({ timeout: 60_000 });
     await shot(t, phone, "connected", "After the sign-in at Google she is back here. The account is hers alone, and her first update is on its way.");
@@ -196,7 +196,15 @@ test("phone: a colleague invited in Slack says where they work, connects a tool 
     t.assert.equal((await colleagues()).length, 1, "stopping adds nobody to the team");
     await shot(t, other, "stopped-zh", "Leo wants no messages. Waka no longer writes to him by itself, and he can take that back.");
     await other.getByRole("button", { name: "撤销", exact: true }).click();
-    await other.getByRole("heading", { name: "你做哪方面的工作？" }).waitFor();
+    // He skips the question. It does not come back, and he can still stop the messages.
+    await other.getByRole("button", { name: "先跳过", exact: true }).click();
+    await other.getByRole("heading", { name: "连接一个工具" }).waitFor();
+    t.assert.deepEqual((await colleagues()).map(({ department }) => department).sort(), ["marketing", "other"]);
+    await other.goto(site.invitationLink("ULEO"));
+    await other.getByRole("heading", { name: "连接一个工具" }).waitFor();
+    await shot(t, other, "skipped-zh", "Leo skipped the question, so tools that suit every job come first. He is not asked again.");
+    await other.getByRole("button", { name: "不再接收 Waka 的消息", exact: true }).click();
+    await other.getByRole("heading", { name: "好的" }).waitFor();
     t.assert.deepEqual([...phone.errors, ...other.errors], []);
   } finally {
     await site.stop();

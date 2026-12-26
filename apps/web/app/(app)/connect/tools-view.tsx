@@ -7,11 +7,12 @@ import { cn } from "cn";
 import { ServiceIcon } from "@/components/connector-shared";
 import { Input } from "@/components/ui/input";
 import type { SignInService } from "@/lib/api/catalog-connection";
-import { DEPARTMENT_NAME, type Department } from "@/lib/departments";
+import type { Department } from "@/lib/departments";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
+import { plainCtaClass } from "../start/start-page";
 import { Notice, useStartOnce } from "./connect-view";
-import { DepartmentMark, InviteePage, linkClass } from "./invitee-page";
+import { Answer, InviteePage, linkClass } from "./invitee-page";
 
 /** What Waka can tell from a tool that it suggests. */
 const TELLS: Record<string, TranslationKey> = {
@@ -168,21 +169,14 @@ export function ToolsView({ token, personName, orgName, department, updateComing
               </section>
             ) : null}
             {suggested.length ? (
-              <section>
-                <div className="flex items-center gap-2">
-                  <DepartmentMark department={department} />
-                  <h2 className="flex-1 text-md font-semibold">{t(DEPARTMENT_NAME[department])}</h2>
-                  <a href={`/connect/${token}?role=change`} className={linkClass}>{t("connectToolsChange")}</a>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-3">
-                  {suggested.map((item) => signIn(item, "flex items-center gap-2 rounded-xl border border-border bg-card py-3 pr-1 pl-3 text-left hover:border-input-hover", "shrink-0", (
-                    <span className="min-w-0">
-                      <span className="block text-md font-medium">{SHORT_NAMES[item.service] ?? item.name}</span>
-                      <span className="block text-2sm text-muted-foreground">{t(TELLS[item.service]!)}</span>
-                    </span>
-                  )))}
-                </div>
-              </section>
+              <div className="grid grid-cols-2 gap-3">
+                {suggested.map((item) => signIn(item, "flex items-center gap-2 rounded-xl border border-border bg-card py-3 pr-1 pl-3 text-left hover:border-input-hover", "shrink-0", (
+                  <span className="min-w-0">
+                    <span className="block text-md font-medium">{SHORT_NAMES[item.service] ?? item.name}</span>
+                    <span className="block text-2sm text-muted-foreground">{t(TELLS[item.service]!)}</span>
+                  </span>
+                )))}
+              </div>
             ) : null}
             {more.length ? (
               <section>
@@ -202,6 +196,9 @@ export function ToolsView({ token, personName, orgName, department, updateComing
             {t("connectOnlyFor", { name: personName })}
           </p>
         ) : null}
+        <Answer token={token} name="messages" value="stop" onSubmit={submitting("stop")}>
+          <button type="submit" disabled={starting !== null} className={plainCtaClass}>{t("connectRoleStop")}</button>
+        </Answer>
       </main>
 
       {slackUrl ? (

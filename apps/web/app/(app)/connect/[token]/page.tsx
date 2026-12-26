@@ -27,10 +27,10 @@ export default async function ConnectPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ stay?: string; taken?: string | string[]; scope?: string | string[]; name?: string | string[]; failed?: string | string[]; role?: string | string[]; update?: string | string[]; service?: string | string[] }>;
+  searchParams: Promise<{ stay?: string; taken?: string | string[]; scope?: string | string[]; name?: string | string[]; failed?: string | string[]; update?: string | string[]; service?: string | string[] }>;
 }) {
   const { token } = await params;
-  const { stay, taken, scope, name, failed, role, update, service } = await searchParams;
+  const { stay, taken, scope, name, failed, update, service } = await searchParams;
   if (openHandoffLink(token, 0)) {
     const handoff = await readHandoffLink(token);
     const look = typeof service === "string" ? await connectServiceLook(service) : null;
@@ -43,7 +43,7 @@ export default async function ConnectPage({
     const { link, orgName, slackUrl, stopped, actor, department } = tools;
     const invitee = { token, personName: link.name, orgName };
     if (stopped) return <StoppedView {...invitee} slackUrl={slackUrl} />;
-    if (!department || role !== undefined) return <RoleView {...invitee} failed={failed !== undefined} />;
+    if (!department) return <RoleView {...invitee} failed={failed !== undefined} />;
     const [services, updateComing] = await Promise.all([listSignInServices(link.orgId, actor), actor ? firstUpdateComing(actor) : false]);
     return (
       <ToolsView

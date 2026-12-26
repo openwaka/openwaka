@@ -3,7 +3,7 @@
 import { ChevronRight, LoaderCircle } from "lucide-react";
 import { cn } from "cn";
 
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { WakaMark } from "@/components/waka-mark";
 import { DEPARTMENT_NAME, DEPARTMENTS, type Department } from "@/lib/departments";
 import { useLocale } from "@/lib/i18n";
@@ -33,14 +33,14 @@ const MARK: Record<Department, string> = {
 };
 
 /** The color that stands for a department, next to its name. */
-export function DepartmentMark({ department }: { department: Department }) {
+function DepartmentMark({ department }: { department: Department }) {
   return <span aria-hidden className="size-3 shrink-0 rounded-xs" style={{ backgroundColor: MARK[department] }} />;
 }
 
 type Invitee = { token: string; personName: string; orgName: string };
 
 /** One answer. Each is a form, so it works before the page's script does. */
-function Answer({ token, name, value, onSubmit, children }: { token: string; name: string; value: string; onSubmit: (event: React.FormEvent) => void; children: React.ReactNode }) {
+export function Answer({ token, name, value, onSubmit, children }: { token: string; name: string; value: string; onSubmit: (event: React.FormEvent) => void; children: React.ReactNode }) {
   return (
     <form method="post" action="/api/connect/start" onSubmit={onSubmit}>
       <input type="hidden" name="token" value={token} />
@@ -81,7 +81,13 @@ export function RoleView({ token, personName, orgName, failed }: Invitee & { /**
           ))}
         </ul>
       </main>
-      <footer className="px-5 pt-3 pb-4">
+      <footer className="space-y-2 px-5 pt-3 pb-4">
+        <Answer token={token} name="department" value="skip" onSubmit={submitting("skip")}>
+          <Button type="submit" variant="secondary" disabled={starting !== null} aria-busy={starting === "skip"} className={ctaClass}>
+            {starting === "skip" ? <LoaderCircle aria-hidden className="size-5 animate-spin motion-reduce:animate-none" /> : null}
+            {t("startSkip")}
+          </Button>
+        </Answer>
         <Answer token={token} name="messages" value="stop" onSubmit={submitting("stop")}>
           <button type="submit" disabled={starting !== null} className={plainCtaClass}>{t("connectRoleStop")}</button>
         </Answer>

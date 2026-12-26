@@ -473,10 +473,11 @@ async function longApproval(name: keyof typeof APPS, meanwhile: () => Promise<vo
     await adapter["interaction.opened"]({ type: "interaction.opened", data: { interactionId, subject: { callId }, request }, scope: { turnId: "turn" } }, ctx);
     await adapter.committed({ facts: [{ type: "turn.paused", data: { turnId: "turn" } }] }, ctx);
   }).finally(() => { taking = undefined; });
-  return { say, state, interactionId, shown: posts.slice(start),
+  return { say, state, card, request, interactionId, shown: posts.slice(start),
     /** Eve hands over a message it held until the handlers above were done. */
     take: ([sent]: Options[], message: string, held: object = state): Promise<{ answers?: object[]; message?: string } | undefined> =>
-      run(() => adapter.deliver({ auth: sent!.auth, message, state: sent!.state }, held === state ? ctx : context(held))) };
+      run(() => adapter.deliver({ auth: sent!.auth, message, state: sent!.state }, held === state ? ctx : context(held))),
+    settle: (outcome: string, response?: object) => run(() => adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId, outcome, response } }, ctx)) };
 }
 
 for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
@@ -504,5 +505,18 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     }
     assert.deepEqual((await take(await say(ana, "1"), "1"))?.answers, [{ interactionId, optionId: "approve" }]);
     assert.equal(posts.length, count);
+  });
+}
+
+for (const [outcome, optionId] of [["accepted", "approve"], ["declined", "deny"], ["withdrawn", undefined]] as const) {
+  test(`imessage: Linq keeps the short card of a long approval when it is ${outcome}`, async () => {
+    const { state, card, request, settle } = await longApproval("imessage");
+    const count = posts.length;
+    await settle(outcome, optionId && { optionId });
+    const [edited, ...more] = posts.slice(count).map(({ text }) => text);
+    assert.deepEqual(more, []);
+    assert.ok(edited!.startsWith(card) && !/@example\.test|\f/.test(edited!), edited);
+    assert.deepEqual(Reflect.get(state, "pendingInputCards"), {});
+    assert.match(request.prompt, /second@example/, "Eve's own request still has the whole list");
   });
 }

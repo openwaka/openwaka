@@ -647,13 +647,16 @@ export function buildLocalizedChatSdkApproval(
   };
 }
 
+/** The prompts Eve posted, by message, to edit each once it is answered. */
+export type PromptCards = { pendingInputCards?: Record<string, { requests: unknown[]; resolved: Record<string, unknown> }> };
+
 /**
  * Wrap Eve's compiled `chatSdkChannel` `committed` handler so Eve performs its own `snapshotOf` + prompt-queue
  * selection on raw projection tables, while outgoing approval cards tracked on `interaction.opened` are localized.
  */
 export function wrapChatSdkCommitted<
   TThread extends { post: (...args: never[]) => Promise<unknown> },
-  TCtx extends { state: ApprovalUxState; thread?: TThread | null; session?: Parameters<typeof showDetails>[0] },
+  TCtx extends { state: ApprovalUxState & PromptCards; thread?: TThread | null; session?: Parameters<typeof showDetails>[0] },
 >(
   defaultCommitted: (event: unknown, ctx: TCtx) => Promise<void>,
   actionPrefix: string,
@@ -666,6 +669,7 @@ export function wrapChatSdkCommitted<
       await defaultCommitted(event, ctx);
       return;
     }
+    let long: { messageId: string; prompt: string } | undefined;
     const localizedThread = new Proxy(thread, {
       get(target, prop) {
         if (prop === "post") {
@@ -683,7 +687,10 @@ export function wrapChatSdkCommitted<
                 pending.locale,
               );
               const posted = await postFn.call(target, renderApprovalPayload(localized), ...rest) as { id?: string } | undefined;
-              if (pending.details && posted?.id) pending.shownAt = Date.now();
+              if (pending.details && posted?.id) {
+                pending.shownAt = Date.now();
+                long = { messageId: posted.id, prompt: pending.prompt };
+              }
               await onPosted?.(ctx, pending.interactionId);
               return posted;
             }
@@ -695,5 +702,12 @@ export function wrapChatSdkCommitted<
       },
     });
     await defaultCommitted(event, { ...ctx, thread: localizedThread });
+    // Eve keeps its own request, whose prompt also has the messages that went out before the card.
+    const cards = ctx.state.pendingInputCards, card = long && cards?.[long.messageId];
+    if (long && card) {
+      const { messageId, prompt } = long;
+      const requests = (card.requests as { request: object }[]).map(asked => ({ ...asked, request: { ...asked.request, prompt } }));
+      ctx.state.pendingInputCards = { ...cards, [messageId]: { ...card, requests } };
+    }
   };
 }

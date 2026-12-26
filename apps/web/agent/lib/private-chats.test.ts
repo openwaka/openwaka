@@ -16,8 +16,8 @@ after(() => db.$client.end());
 type Member = { orgId: string; userId: string; memberId: string };
 
 async function fixture(t: TestContext) {
-  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID() });
   const orgId = randomUUID(), people = [randomUUID(), randomUUID()] as const;
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_NATIVE_CLIENT: orgId });
   const [member, teammate] = people.map((userId) => ({ orgId, userId, memberId: randomUUID() })) as [Member, Member];
   const telegramUserId = String(Date.now()) + String(Math.floor(Math.random() * 1000)), boundAt = new Date();
   await db.insert(tables.user).values(people.map((id) => ({ id, email: id + "@example.test", emailVerified: true, name: "Planner" })));
@@ -86,9 +86,12 @@ test("nobody else reads the chat, and unlinking or ending it closes it", async (
   assert.deepEqual(await f.rows(), []);
 });
 
-test("channels, web chat, subagents and scheduled runs are never remembered", async (t) => {
+test("channels, web chat, subagents, scheduled runs and teams without the Waka app are never remembered", async (t) => {
   const f = await fixture(t);
   const slack = { slackTeamId: "T1", slackUserId: "U1" };
+  process.env.WAKA_FLAG_NATIVE_CLIENT = "another-team";
+  await f.turn("tg", "a", "b");
+  process.env.WAKA_FLAG_NATIVE_CLIENT = f.member.orgId;
   await f.turn("channel", "a", "b", memberAuth("waka-slack", f.member, { ...slack, slackThreadId: "C0123:1.2" }));
   await f.turn("web", "a", "b", memberAuth("waka-web", f.member, { webThreadId: `web:${f.member.memberId}:chat` }));
   await f.turn("scheduled", "a", "b", f.telegram({ scheduledOccurrenceId: "run" }));

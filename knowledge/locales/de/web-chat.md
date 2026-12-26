@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: ein privater Hauptchat pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: 6c0bb58291ad
+source: 3bc5d6d38b3a
 ---
 
 ## Überblick
@@ -23,7 +23,6 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 - Tippen Sie / am Anfang des Nachrichtenfelds, um einen Skill nach Namen auszuwählen. Der Skill-Name wird in Ihrer Nachricht hervorgehoben. Auf der Seite Skills öffnet Im Chat ausprobieren den Chat mit der Beispielanfrage dieses Skills, die Sie nur noch senden müssen. In Slack nutzen kopiert die Anfrage für Ihre Direktnachricht mit Waka.
 - Freigaben und Fragen erscheinen als Schaltflächen unter der Antwort von Waka. Klicken Sie auf eine, tippen Sie ihre Nummer oder Beschriftung, oder antworten Sie bei einer einzelnen Aktion in eigenen Worten (siehe [Freigaben](approvals.md)). Die Schaltflächen werden gesperrt, sobald Sie gewählt haben oder die Unterhaltung weitergegangen ist. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen und brauchen einen Klick. Aufforderungen, sich bei einem verbundenen Dienst anzumelden oder WhatsApp, Telegram oder Slack zu verbinden (für Admins), erscheinen im Chat als Link oder Schaltflächenkarte.
 - Warten mehrere E-Mails auf eine gemeinsame Freigabe, behält jede ihre Absätze unter Empfänger und Betreff. Entfernen Sie das Häkchen bei E-Mails, die Sie nicht senden möchten.
-- Um einen privaten Chat aus einer anderen App fortzusetzen, sagen Sie „Mach mit dem Angebot aus Telegram weiter“. Waka liest die Unterhaltung und antwortet hier.
 - Um Waka Bilder oder Dateien zu senden, klicken Sie auf die Büroklammer, ziehen Sie sie auf das Nachrichtenfeld oder fügen Sie einen Screenshot ein. Jede Datei wird sofort hochgeladen. Senden Sie, sobald sie bereit sind, mit oder ohne Text. Ihre Bilder und Videos erscheinen in Ihrer Nachricht, andere Dateien als Links, die nur Sie öffnen können.
 - Während Waka arbeitet, fügt **Ergänzen** der Anfrage Details hinzu. **Einreihen** sendet nach der Antwort. Der Browser merkt sich Ihre Wahl. Command+Umschalt+Enter oder Strg+Umschalt+Enter wechselt den Modus einmalig.
 - Sie können Nachrichten vorzeitig senden, entfernen oder bei leerem Eingabefeld bearbeiten. Die Warteschlange wartet auf Antworten und Freigaben. **Stopp** beendet die Arbeit und pausiert die Warteschlange. Beim Verlassen der Seite wird sie geleert.
@@ -41,7 +40,6 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 - Eine Nachricht kann bis zu 10 Dateien mit jeweils höchstens 100 MB enthalten. Sie können Sprachaufnahmen anhängen, aber Waka transkribiert sie im Web-Chat nicht. Wenn eine Sprachnachricht transkribiert werden soll, senden Sie sie über WhatsApp, die einzige Chat-App, in der Waka Sprachnachrichten transkribiert.
 - Wenn ein Upload fehlschlägt, versuchen Sie es erneut oder entfernen Sie die Datei vor dem Senden. Entfernen Sie zu große Dateien. Wenn Sie mehr als 10 Dateien auswählen, prüfen Sie vor dem Fortfahren, welche übersprungen wurden. Waka kann lange Dateinamen kürzen. Erneute Versuche nutzen denselben Upload. Entfernen Sie eine unfertige Datei, wird temporärer Platz frei. Wurde die gespeicherte Kopie geändert, benennen Sie das Original vor dem erneuten Anhängen um.
 - Scheitert der Versand, während Sie schon weiterschreiben, bleiben der bisherige Text und alle Anhänge zusammen über dem Eingabefeld. Senden oder leeren Sie den neuen Entwurf und wählen Sie „Entwurf wiederherstellen“. Beim Verlassen des Chats gehen ungesendete Entwürfe verloren.
-- Waka kann nur Ihre eigenen, in den letzten 30 Tagen genutzten Einzelchats in verknüpften Apps fortsetzen, niemals Gruppen oder Kanäle. Andere Apps können weder den Web-Chat noch einander lesen. Dort erteilte Freigaben gelten hier nicht.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.
 - Stopp gilt für die gesendete Nachricht. Klicken Sie sehr früh, versucht Waka den Abbruch beim Start kurz erneut. Eine fast fertige Antwort kann trotzdem ankommen.
 - Antworten stellen Markdown dar, auch Tabellen.

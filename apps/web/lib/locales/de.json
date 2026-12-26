@@ -572,6 +572,7 @@
   "nativeSignInOpen": "Waka-App öffnen",
   "nativeSignInSwitch": "Anderes Konto verwenden",
   "nativeSignInError": "Die App konnte nicht geöffnet werden",
+  "nativeSignInNotOpen": "Die Waka-App ist für Ihr Team noch nicht verfügbar.",
   "navAccount": "Profil",
   "navSettings": "Einstellungen",
   "navBackToWaka": "Zurück zu Waka",

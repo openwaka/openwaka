@@ -2,6 +2,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { isNativeClientEnabled } from "../../lib/feature-flags";
 import { chatAudience, verifiedInteractiveChat } from "../lib/chat-audience";
 import { privateChatApps, readPrivateChats } from "../lib/private-chats";
 import { agentActor, agentDimensions } from "../lib/product-events";
@@ -37,8 +38,9 @@ const readOtherChat = defineTool({
 });
 
 // The Waka app and web chat show the same conversations. Other chat apps do not get this, so nothing said here reaches them.
-export default defineDynamic((ctx) => {
+export default defineDynamic(async (ctx) => {
   const auth = ctx.session.auth.current;
-  return auth?.authenticator === "waka-web" && auth.principalType === "user" && !auth.attributes.scheduledOccurrenceId && !ctx.session.parent
-    ? { read_other_chat: readOtherChat } : null;
+  if (auth?.authenticator !== "waka-web" || auth.principalType !== "user" || auth.attributes.scheduledOccurrenceId || ctx.session.parent) return null;
+  const { orgId } = auth.attributes;
+  return typeof orgId === "string" && await isNativeClientEnabled(orgId) ? { read_other_chat: readOtherChat } : null;
 });

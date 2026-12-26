@@ -30,7 +30,7 @@ const options = [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny
 const invite: InteractionRequest = { kind: "approval", prompt: "Send this invitation?\nTo: supplier@example.test", options };
 
 async function fixture(t: TestContext) {
-  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), ...WHATSAPP });
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_NATIVE_CLIENT: "1", ...WHATSAPP });
   const orgId = randomUUID(), people = [randomUUID(), randomUUID()] as const;
   const [member, teammate] = people.map((userId) => ({ orgId, userId, memberId: randomUUID() })) as [Member, Member];
   const telegramUserId = String(Date.now()) + String(Math.floor(Math.random() * 1000)), boundAt = new Date();

@@ -1,0 +1,42 @@
+---
+id: waka-app
+title: O app da Waka para celular e computador
+summary: Use a Waka no app dela: entre, dê tarefas, fale em vez de digitar, responda a pedidos dos seus outros apps de mensagens e retome uma conversa privada de outro app.
+source: de7166a36ce5
+---
+
+## O que faz
+
+O app da Waka mostra o mesmo chat privado do [chat na web](web-chat.md) e, ao lado dele, as suas tarefas. Uma tarefa é algo que você ou a sua equipe pediu à Waka. Ela tem a própria conversa, com os resultados, e horários quando se repete.
+
+No app e no chat na web, a Waka também pode retomar uma conversa privada que você teve com ela em outro app de mensagens.
+
+## Disponibilidade e pré-requisitos
+
+- A sua equipe precisa ter acesso à prévia.
+- O app é para iPhone, celulares Android, Mac e Windows. Ele ainda não está nas lojas de apps.
+- Entre com a conta que você usa no console web.
+
+## Como usar
+
+1. Abra o app e escolha como entrar. O navegador abre. Confirme ali que foi você que abriu o app, e você volta para ele. Se nada acontecer, digite no app os seis números que o navegador mostra.
+2. A página inicial mostra **Falar com a Waka**, que é o seu próprio chat, e depois **Minhas tarefas** e **Tarefas da equipe**. Um cadeado marca a tarefa que só você vê.
+3. Escolha **Nova tarefa** e diga o que precisa. Abra uma tarefa para ler os resultados, mudar o horário, pausar ou excluir.
+4. Responda aos pedidos da Waka nos cartões. O seu próprio chat também mostra as aprovações que esperam nas suas conversas privadas com a Waka no Telegram, no WhatsApp, no iMessage, no Slack e no Teams. Depois da sua resposta, a Waka continua naquele app.
+5. Toque no microfone e fale por até dois minutos. O texto aparece na caixa de mensagem para você conferir antes de enviar. O clipe adiciona fotos e arquivos.
+6. Para retomar uma conversa de outro app, diga "continue o orçamento do Telegram" aqui ou no chat na web. A Waka lê essa conversa e responde onde você pediu.
+7. No computador, ative as notificações para saber quando a Waka precisa do seu sim ou tem algo pronto. Em **Este computador**, na sua conta, você as desativa e escolhe se a Waka abre quando o computador liga.
+
+## Limites
+
+- A Waka só retoma as suas próprias conversas individuais usadas nos últimos 30 dias em apps vinculados, nunca grupos nem canais. Escreva lá uma vez depois que a equipe tiver acesso à prévia, para a Waka encontrar a conversa. Os outros apps não leem o chat na web nem uns aos outros. Aprovações dadas lá não valem aqui.
+- Pedidos de grupos, canais e execuções agendadas não aparecem no app. Responda onde eles chegaram. Se a sua última mensagem para a Waka no WhatsApp tem mais de 23 horas, responda por lá também.
+- Uma mensagem pode levar até 10 arquivos de até 100 MB cada. No computador, um arquivo arrastado ou colado pode ter até 64 MB.
+- A Waka não guarda a sua gravação, e falar não gasta créditos.
+- No celular, o app não envia notificações. A Waka continua escrevendo para você nos seus apps de mensagens.
+- Cobrança, funções dos membros, permissões das ferramentas, APIs personalizadas e publicação de habilidades continuam no console web.
+
+## Equívocos comuns
+
+- "O app é outra Waka." Não. Ele mostra o mesmo chat, as mesmas tarefas e a mesma equipe da web.
+- "Meus colegas podem ler o meu chat no app." Não. Eles só veem as tarefas que toda a equipe compartilha.

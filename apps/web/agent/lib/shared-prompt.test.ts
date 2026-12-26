@@ -27,6 +27,7 @@ const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/too
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 process.env.WAKA_FLAG_SLACK_GOALS = "1";
+process.env.WAKA_FLAG_NATIVE_CLIENT = "1";
 after(() => db.$client.end());
 
 type Definition = { description?: string; inputSchema?: object; content?: string; role?: string };

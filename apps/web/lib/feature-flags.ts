@@ -85,6 +85,14 @@ export function isSkillSubmissionsEnabled(organizationId: string): Promise<boole
   return evaluateBooleanFlag("skill-submissions", false, { team: { id: organizationId } });
 }
 
+/**
+ * Opens the Waka app to a team, and lets Waka read a member's private chats in other chat apps when they refer to one. Without a team
+ * this is on only when it is on for everyone. Apps that are already signed in stay signed in while it is off.
+ */
+export function isNativeClientEnabled(organizationId?: string): Promise<boolean> {
+  return evaluateBooleanFlag("native-client", false, organizationId ? { team: { id: organizationId } } : undefined);
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

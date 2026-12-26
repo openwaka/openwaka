@@ -270,6 +270,8 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   }
   const web = f.makeContext("CROOM");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
+  await check(web, [...interactive, ...direct, ...adsChat, ...socialChat], ["organization+", "personal+"]);
+  process.env.WAKA_FLAG_NATIVE_CLIENT = orgId;
   await check(web, ["read_other_chat", ...interactive, ...direct, ...adsChat, ...socialChat], ["organization+", "personal+"]);
   await check(f.makeContext("DDM"), ["goal", ...interactive, ...direct, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "answer_slack_dm", "send_slack_form", "post_to_slack_channel"], ["organization+", "personal+"]);
   await check(f.makeContext("CROOM"), ["goal", ...interactive, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "send_slack_form", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);

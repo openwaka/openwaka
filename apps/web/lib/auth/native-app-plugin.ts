@@ -3,9 +3,11 @@ import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api
 import { setSessionCookie } from "better-auth/cookies";
 import { bearer } from "better-auth/plugins";
 import type { BetterAuthPlugin } from "better-auth";
+import { db } from "@waka/db";
 import type { SignInMethods } from "@waka/protocol/api";
 import { z } from "zod";
 
+import { isNativeClientEnabled } from "../feature-flags";
 import { legalLinks } from "./legal-links";
 import { offeredMethods } from "./native-sign-in";
 import { socialProviders } from "./social-providers";
@@ -22,6 +24,11 @@ const digest = (value: string) => createHash("sha256").update(value).digest("bas
 /** Where a request waits after the person confirmed it, by its challenge. */
 const requestKey = (challenge: string) => `native-app:${challenge}`;
 type Confirmed = { code: string; digits: string; session: string; tries: number };
+/** Whether the app is open to one of this person's teams. Someone without a team needs it open to everyone. */
+async function appIsOpen(userId: string) {
+  const teams = await db.query.member.findMany({ where: { userId }, columns: { organizationId: true } });
+  return (await Promise.all([undefined, ...teams.map(({ organizationId }) => organizationId)].map(isNativeClientEnabled))).includes(true);
+}
 const invalidCode = () => new APIError("BAD_REQUEST", { code: "INVALID_CODE", message: "Invalid or expired code" });
 
 /**
@@ -51,6 +58,7 @@ export function nativeAppPlugin() {
         use: [sessionMiddleware],
         body: z.strictObject({ challenge: token }),
       }, async (ctx) => {
+        if (!await appIsOpen(ctx.context.session.user.id)) throw new APIError("FORBIDDEN", { code: "NATIVE_APP_NOT_OPEN", message: "The Waka app is not open to this team" });
         const code = randomBytes(32).toString("base64url");
         const digits = String(randomInt(1_000_000)).padStart(6, "0");
         await ctx.context.internalAdapter.createVerificationValue({

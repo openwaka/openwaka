@@ -32,6 +32,8 @@ The [Activity page](channels.md#activity-page) flag `activity` defaults to off a
 
 The [skill submissions](skills.md#a-members-draft) flag `skill-submissions` defaults to off and uses only `team.id`. While it is off, a member cannot submit a skill draft. Admins can still decide the drafts that already wait.
 
+The native client flag `native-client` defaults to off and uses only `team.id`. While it is off for all teams of a person, [signing in to the client](auth-and-teams.md#signing-in-to-the-native-client) stops at the browser page with a reason. Someone without a team needs it on for everyone (`1`). For a team it also turns on [voice input](channels.md#native-client) and [continuing from another chat app](channels.md#continuing-from-another-chat-app), which web chat has too. Turning it off again stops both and lets nobody else in. Clients that are signed in keep the rest.
+
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.
 
 ## Agent lifecycle logs

@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 98f90b084441
+source: 4ab907e0bea0
 ---
 
 ## O que faz
@@ -30,7 +30,7 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 
 ## Limites
 
-- Por padrão, só ferramentas marcadas como somente leitura e sem risco de destruição dispensam aprovação. Automações só podem usar essas ferramentas. No modo [Autônomo](approval-modes.md), no chat e nas metas, a Waka verifica o pedido, quem será afetado e se algo pode ser perdido de vez. Na dúvida, pergunta.
+- No modo [Autônomo](approval-modes.md), assim como no Padrão, as ferramentas marcadas como somente leitura são executadas diretamente, exceto se também forem marcadas como destrutivas. As automações só podem usar essas ferramentas de leitura. Para as demais, no chat e nas verificações de metas, o modo Autônomo verifica o pedido, quem será afetado e se algo pode ser perdido de vez. Na dúvida, a Waka pergunta.
 - Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
 - Servidores que exigem um app registrado manualmente no console de desenvolvedor deles não são compatíveis com OAuth.
@@ -42,4 +42,4 @@ Administradores podem permitir ou bloquear o uso em canais externos pelo chat. C
 
 - "Qualquer membro pode adicionar um servidor MCP personalizado." Só admins podem.
 - "Um servidor MCP personalizado aparece nos serviços conectados." Ele fica em Personalizadas, e as ferramentas dele são compartilhadas com a equipe toda.
-- "O servidor pode aprovar as próprias ferramentas." No modo Autônomo, nem a descrição nem o rótulo de somente leitura dão permissão.
+- "A indicação de somente leitura sempre prevalece." Se o servidor também marcar a ferramenta como destrutiva, a verificação no modo Autônomo será mais rigorosa.

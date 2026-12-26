@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
-source: 98f90b084441
+source: 4ab907e0bea0
 ---
 
 ## Überblick
@@ -30,7 +30,7 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 ## Grenzen
 
-- Standardmäßig laufen nur als schreibgeschützt und nicht destruktiv gekennzeichnete Tools ohne Freigabe. Automatisierungen können nur diese nutzen. Im Modus [Autonom](approval-modes.md) prüft Waka im Chat und bei Zielen Ihren Auftrag, wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel fragt Waka nach.
+- Wie im Modus Standard laufen im Modus [Autonom](approval-modes.md) als schreibgeschützt markierte Tools direkt, sofern sie nicht auch als destruktiv markiert sind. Automatisierungen können nur diese schreibgeschützten Tools nutzen. Bei anderen Tools prüft Waka im Modus Autonom im Chat und bei Zielprüfungen Ihren Auftrag, wer betroffen ist und ob etwas endgültig verloren geht. Im Zweifel fragt Waka nach.
 - Alle Mitglieder nutzen einen Server mit denselben Zugangsdaten, die der Admin eingegeben oder autorisiert hat. Auf einem eigenen MCP-Server gibt es keine Konten pro Mitglied. In autorisierten [Slack-Connect-Kanälen](channel-slack.md) und externen [Teams-Chats](channel-teams.md) stehen nur aktivierte Server zur Verfügung, die ein Admin als **External** markiert hat.
 - Die Adresse muss sicher (https) und öffentlich sein. Private Adressen und Adressen im lokalen Netzwerk werden abgelehnt, und Weiterleitungen werden nicht verfolgt.
 - Server, die eine von Hand in ihrer Entwicklerkonsole registrierte App brauchen, werden für OAuth nicht unterstützt.
@@ -42,4 +42,4 @@ Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Ver
 
 - „Jedes Mitglied kann einen eigenen MCP-Server hinzufügen.“ Nur Admins können das.
 - „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Er steht unter Eigene, und seine Tools werden vom ganzen Team gemeinsam genutzt.
-- „Der Server kann seine Tools selbst freigeben.“ Im Modus Autonom reicht weder die Beschreibung noch die Kennzeichnung als schreibgeschützt.
+- „Die Kennzeichnung als schreibgeschützt hat immer Vorrang.“ Wenn der Server das Tool auch als destruktiv kennzeichnet, prüft Waka es im Modus Autonom strenger.

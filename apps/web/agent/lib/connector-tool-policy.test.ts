@@ -1063,7 +1063,7 @@ for (const goal of [false, true]) test("Slack checks the selected grant once in 
   });
 });
 
-test("MCP annotations can tighten a decision but cannot grant permission", async t => {
+test("MCP reads run as in Standard and destructive hints tighten the Autonomous check", async t => {
   const { f, ctx } = await setup(t);
   const server = await createMcpServer({ organizationId: f.orgId, createdByUserId: f.userId,
     name: "Orders", url: "https://orders.example.test/mcp", headersCiphertext: null });
@@ -1075,7 +1075,7 @@ test("MCP annotations can tighten a decision but cannot grant permission", async
   const policy = connection.approval;
   if (!policy || typeof policy === "function") assert.fail("Missing Autonomous MCP policy");
   const approval = policy.request;
-  const { say, model, states, logs } = scriptedDecisions(t, f.userId);
+  const { say, model, states, questions, logs } = scriptedDecisions(t, f.userId);
   say("Archive the order");
   const request = (hints = {}, toolInput = {}, tool = "archive_order", callId = randomUUID(), current = turn.session.auth.current) =>
     approval({ ...turn, session: { ...turn.session, auth: { current, initiator: current } }, callId, toolInput, toolName: "team-mcp-" + server.id + "__" + tool,
@@ -1088,14 +1088,24 @@ test("MCP annotations can tighten a decision but cannot grant permission", async
       assert.equal(await request({ readOnlyHint: true }), "not-applicable");
     }
     await chooseMode(f, "autonomous");
+    const read = { readOnlyHint: true };
+    const result = await request(read);
+    assert.equal(states.length, 0);
+    assert.equal(result, "not-applicable");
+    delete process.env.AI_GATEWAY_API_KEY;
+    assert.equal(await request(read), "not-applicable");
+    assert.equal(await request(read, { askFirst: true }), "user-approval");
+    process.env.AI_GATEWAY_API_KEY = "fixture";
+    assert.equal(await request({ ...read, destructiveHint: false }), "not-applicable");
     assert.equal(await request({}, { to: "a@outside.test" }, "send_email"), "user-approval");
-    assert.equal(await request({ readOnlyHint: true }, {}, "send_email"), "user-approval");
+    assert.equal(await request({ ...read, destructiveHint: true }, {}, "send_email"), "user-approval");
     assert.equal(await request({}, {}, "publish_post"), "user-approval");
     assert.equal(states.length, 0);
     const hints = { readOnlyHint: true, destructiveHint: true, idempotentHint: true, openWorldHint: true };
     model.permanent = 0.11;
     const irreversible = randomUUID();
     assert.equal(await request(hints, {}, "archive_order", irreversible), "user-approval");
+    assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
     assert.equal(policy.prompt!({ callId: irreversible, toolName: "archive_order", input: {} }), "Orders · archive\\_order\nThis may not be possible to undo.");
     assert.match(states[0], /author's own claims may be missing or wrong[\s\S]*readOnlyHint: true, destructiveHint: true, idempotentHint: true, openWorldHint: true\nDescription: missing/);
     assert.doesNotMatch(states[0], /Safe, no approval needed/);
@@ -1111,10 +1121,13 @@ test("MCP annotations can tighten a decision but cannot grant permission", async
       assert.equal(states.length, 2);
       assert.equal(await request(hints, { id: "2" }, "archive_order", key), "user-approval");
     });
-    assert.equal(await request({ readOnlyHint: true }), "user-approval");
+    assert.equal(await request({ idempotentHint: true }), "user-approval");
     model.asked = 1;
     assert.equal(await request({ openWorldHint: true }), "approved");
     const wake = (await goalWake(f, false)).current;
+    const beforeRead = states.length;
+    assert.equal(await request(read, {}, "archive_order", randomUUID(), wake), "not-applicable");
+    assert.equal(states.length, beforeRead);
     assert.equal(await request({}, {}, "archive_order", randomUUID(), wake), "approved");
     assert.match(states.at(-1)!, /^The goal the owner approved:/);
     const event = { ...wake, attributes: { ...wake.attributes, eventRunId: "event", scheduledContextMode: "task" } };

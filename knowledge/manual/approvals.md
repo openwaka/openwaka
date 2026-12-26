@@ -22,7 +22,7 @@ Waka asks about these actions. Decline to cancel.
 - In [Standard](approval-modes.md), app sends, forwards, posts, broadcasts, invites, sharing, payments, refunds, purchases, tax documents (NF-e, NFS-e), deletes, [SharePoint](sharepoint.md) overwrites and calendar changes with guests or notifications. Tool permission changes in chat always ask.
 - In chat, renaming, disconnecting or sharing accounts and changing team [ad](ad-campaigns.md) or [social](social-media.md) accounts.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
-- [MCP tools](custom-mcp-servers.md) unless marked read-only. Autonomous checks each call.
+- By default, [MCP tools](custom-mcp-servers.md) marked destructive or missing a read-only label.
 - [Website](use-websites.md) changes, and the first step on a site you signed in to.
 - Scheduling automations, except personal one-off follow-ups in this chat due within 7 days without a custom AIsa budget if you have fewer than 5 active one-offs.
 - In chat, editing instructions, schedules, visibility or Slack channels, resuming or enabling or raising an AIsa budget. Pausing, renaming and lowering budgets run directly.

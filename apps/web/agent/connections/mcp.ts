@@ -143,9 +143,10 @@ export async function teamMcpConnections(ctx: McpContext) {
     const prompts = new Map<string, string>();
     const request: ApprovalPolicy = async context => {
       const { session, toolName, toolInput, toolAnnotations, callId } = context;
-      const human = needsUserApproval(session.auth);
-      if (human !== "user-approval" || await readApprovalMode(scope.orgId) !== "autonomous") return standard(context);
-      if (!toolInput || !toolName || toolInput.askFirst === true) return human;
+      const baseline = await standard(context);
+      if (await readApprovalMode(scope.orgId) !== "autonomous") return baseline;
+      if (toolInput?.askFirst === true) return needsUserApproval(session.auth);
+      if (baseline !== "user-approval" || !toolInput || !toolName) return baseline;
       const action = toolName.replace(`team-mcp-${id}__`, "");
       const { readOnlyHint, destructiveHint, idempotentHint, openWorldHint } = toolAnnotations ?? {};
       const hints = { readOnlyHint, destructiveHint, idempotentHint, openWorldHint };
@@ -157,7 +158,7 @@ export async function teamMcpConnections(ctx: McpContext) {
       const title = cardText(name + " · " + action, session.auth.current!.authenticator);
       const reason = typeof verdict === "object" && reasonCopy[verdict.reason][locale];
       prompts.set(callId, [title, reason].filter(Boolean).join("\n"));
-      return human;
+      return baseline;
     };
     return [
       `team-mcp-${id}`,

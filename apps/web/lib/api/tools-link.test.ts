@@ -23,10 +23,10 @@ after(async () => {
   await db.$client.end();
 });
 
-/** Mia is in the Slack workspace of a team and got its tools link. She has never written to Waka. */
+/** Mia is in the Slack workspace of a team and got its tools link. She has never written to Waka, which may not open her DM without a message. */
 async function setup(t: TestContext) {
   const { orgId, userId, room } = await slackWorkspace(t, { UMIA: randomUUID() + "@example.test" });
-  captureSlackDms(t);
+  const slackCalls = captureSlackDms(t, false);
   process.env.BETTER_AUTH_URL = ORIGIN;
   delete process.env.WAKA_CONNECTOR_OAUTH_APPS;
   const { slackTeamId } = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }).then(requireRow);
@@ -70,7 +70,7 @@ async function setup(t: TestContext) {
   const members = () => db.$count(tables.member, eq(tables.member.organizationId, orgId));
   /** The automations of everyone but the admin. */
   const tasks = () => db.query.reminder.findMany({ where: { organizationId: orgId, NOT: { createdByUserId: userId } }, with: { chat: true } });
-  return { orgId, userId, slackTeamId, room, catalog, token, page, shown, answer, press, comeBack, connect, accounts, members, tasks };
+  return { orgId, userId, slackTeamId, room, slackCalls, catalog, token, page, shown, answer, press, comeBack, connect, accounts, members, tasks };
 }
 
 const location = (response: Response) => {
@@ -193,7 +193,7 @@ test("whoever wants no messages says so without joining the team, and can take i
 });
 
 test("a connected tool brings one first update to her own Slack DM, and another tool moves it back or brings a new one", async (t) => {
-  const { orgId, room, page, connect, tasks } = await setup(t);
+  const { orgId, room, slackCalls, page, connect, tasks } = await setup(t);
   room.timeZone = "America/Sao_Paulo";
   /** Signs in to one more tool. Returns her automations. */
   const connectOne = async () => {
@@ -225,6 +225,7 @@ test("a connected tool brings one first update to her own Slack DM, and another 
   await db.delete(tables.reminder).where(eq(tables.reminder.id, task.id));
   const own = await createReminder({ organizationId: orgId, createdByUserId: mia.userId, visibility: "personal", title: "Orders", instruction: "Count them", timeZone: "UTC", schedule: { kind: "once", at: "2100-01-01T09:00" } });
   assert.deepEqual((await connectOne()).map(({ id }) => id), [own.id], "she knows how to have Waka write to her");
+  assert.deepEqual(slackCalls.filter(([call]) => call === "post"), [["post", "UMIA", "Your first update will be here in a few minutes."]], "one message opened her DM");
 });
 
 /** The admin of the team, signed in, on the pages that follow an ad. */

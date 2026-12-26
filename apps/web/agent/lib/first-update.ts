@@ -21,13 +21,14 @@ const WEEKDAYS: Schedule = { kind: "weekly", minuteOfDay: 8 * 60 + 30, weekdays:
 /** Long enough to connect a second tool, so that one message covers both. */
 const DELAY_MS = 2 * 60_000;
 
-const copy: Record<Locale, { title: string; instruction: string; lead: string; button: string; repeats: string; change: string; gone: string }> = {
+const copy: Record<Locale, { title: string; instruction: string; soon: string; lead: string; button: string; repeats: string; change: string; gone: string }> = {
   en: {
     title: "Morning update",
     instruction: [
       "Write my morning update from my personal accounts, the ones that only I can use. Look at what is new in each since the last working day and what needs me today. Do not change anything there.",
       "Write it as one short chat message with one bullet point for each tool, the one that needs me most first. Begin each with its main result in bold, such as **2,140 people visited yesterday**, then put it in context, such as 8% more than last Wednesday. Leave out a tool that has nothing new. If none has, say so in one sentence. No heading and no table. If you cannot read a tool, say in one sentence what is missing.",
     ].join("\n\n"),
+    soon: "Your first update will be here in a few minutes.",
     lead: "All set. Here's your first update.",
     button: "Send every weekday at 8:30",
     repeats: "Every weekday at 8:30",
@@ -40,6 +41,7 @@ const copy: Record<Locale, { title: string; instruction: string; lead: string; b
       "用我的个人账号（只有我能用的那些）写我的晨报。看看每个账号里从上个工作日到现在有什么新情况、今天有什么要我处理。不要改动里面的任何内容。",
       "写成一条简短的聊天消息，每个工具一个要点，最需要我处理的放在最前面。每个要点先用粗体写主要结果，例如 **昨天有 2,140 人访问**，再说明背景，例如比上周三多 8%。没有新情况的工具不用写。如果都没有，用一句话说明。不要标题，不要表格。如果有工具读不到，用一句话说明缺什么。",
     ].join("\n\n"),
+    soon: "几分钟后，你会在这里收到第一份晨报。",
     lead: "都好了，这是你的第一份晨报。",
     button: "每个工作日 8:30 发给我",
     repeats: "每个工作日 8:30",
@@ -52,6 +54,7 @@ const copy: Record<Locale, { title: string; instruction: string; lead: string; b
       "Escreva meu resumo da manhã com as minhas contas pessoais, as que só eu posso usar. Veja em cada uma o que há de novo desde o último dia útil e o que precisa de mim hoje. Não altere nada nelas.",
       "Escreva uma única mensagem curta de chat, com um tópico para cada ferramenta, começando pela que mais precisa de mim. Comece cada tópico com o resultado principal em negrito, por exemplo **2.140 pessoas visitaram o site ontem**, e depois dê o contexto, por exemplo 8% a mais que na quarta passada. Deixe de fora as ferramentas sem novidades. Se nenhuma tiver, diga isso em uma frase. Sem título e sem tabela. Se não conseguir ler uma ferramenta, diga em uma frase o que falta.",
     ].join("\n\n"),
+    soon: "Seu primeiro resumo chega aqui em alguns minutos.",
     lead: "Tudo pronto. Aqui está o seu primeiro resumo.",
     button: "Enviar de segunda a sexta às 8h30",
     repeats: "De segunda a sexta às 8h30",
@@ -64,6 +67,7 @@ const copy: Record<Locale, { title: string; instruction: string; lead: string; b
       "Schreib mein Morgen-Update aus meinen persönlichen Konten, also denen, die nur ich nutzen kann. Sieh in jedem nach, was seit dem letzten Arbeitstag neu ist und was mich heute braucht. Ändere dort nichts.",
       "Schreib es als eine kurze Chat-Nachricht mit einem Aufzählungspunkt für jedes Tool, das dringendste zuerst. Beginne jeden Punkt mit dem wichtigsten Ergebnis in Fettschrift, zum Beispiel **2.140 Personen haben gestern die Website besucht**, und ordne es dann ein, zum Beispiel 8 % mehr als letzten Mittwoch. Lass Tools ohne Neuigkeiten weg. Wenn es nirgends etwas Neues gibt, sag das in einem Satz. Keine Überschrift und keine Tabelle. Wenn du ein Tool nicht lesen kannst, sag in einem Satz, was fehlt.",
     ].join("\n\n"),
+    soon: "Ihr erstes Update kommt in ein paar Minuten hier an.",
     lead: "Alles bereit. Hier ist Ihr erstes Update.",
     button: "Montag bis Freitag um 8:30 Uhr senden",
     repeats: "Montag bis Freitag um 8:30 Uhr",
@@ -104,11 +108,13 @@ export async function planFirstUpdate({ orgId: organizationId, slackTeamId, slac
   if (!connection) return;
   const { botToken } = connection;
   const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
-  const [channelId, info] = await Promise.all([
+  const [known, info] = await Promise.all([
     ownSlackDm({ botToken, slackUserId, organizationId, memberId }, signal),
     requestSlack({ botToken, signal }, "users.info", { user: slackUserId }).catch(() => null),
   ]);
-  if (!channelId) return;
+  // Waka does not ask for `im:write`, so only a message opens the DM of someone who has never written to it.
+  const channelId = known ?? (await requestSlack({ botToken }, "chat.postMessage", { channel: slackUserId, markdown_text: copy[locale].soon })).channel;
+  if (typeof channelId !== "string") throw new Error("slack_dm_unavailable");
   const zone = (info?.user as SlackUser | undefined)?.tz;
   const { at, timeZone } = onceAtInZone(soon, isIanaTimeZone(zone) ? zone : await memberTimeZone(organizationId, userId));
   const chat = await ensureChat({ organizationId, platform: "slack", channelId, chatType: "p2p", threadRootId: memberId });

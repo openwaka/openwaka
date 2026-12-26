@@ -31,7 +31,8 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 - Messages run in the team of the member that requested the link code.
 - Connect an account, such as email or a CRM: say “connect Gmail”, or just ask for something that needs it. Waka texts you a private link that works for one hour, and continues your request once the account is connected.
 - Approvals and questions arrive as numbered options, because iMessage has no buttons. Type the number or label. For one action, you can also reply in your own words. For a list of items, reply with numbers such as 1,3, or ALL or NONE.
-- If an approval for a connected app is too long for one card, Waka first sends all the details, such as every recipient, as up to six numbered messages. Then a short card asks. Check the messages before you answer. If one cannot be sent, Waka cancels the request and gives you a link to web chat. Longer ones also go to web chat.
+- If the recipients or other details of an approval for a connected app do not fit on one card, Waka first sends everything in up to six numbered messages. Then a short card asks. Check the messages, then answer the card. An answer sent before the card does not count. If a message cannot be sent, Waka cancels the request and gives you a link to web chat. Longer lists also go to web chat.
+- If only the text of a message is too long, the card shows the beginning of it and Waka sends nothing ahead. Ask Waka for the full text before you approve.
 - Send photos and files like any other message. Waka reads them in the same chat.
 - Files Waka sends, and PDFs of published Docs, arrive as attachments.
 - Ask Waka to schedule an automation in this chat, and its results come back here.

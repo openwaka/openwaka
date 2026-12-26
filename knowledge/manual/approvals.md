@@ -66,7 +66,7 @@ Internal [Teams](channel-teams.md) rooms show cards where you ask, even for [pos
 - Automations stop for sign-in and refuse actions needing approval. Scheduled ones can use paid AIsa lookups within the approved budget.
 - Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. If shortened, choose **View all** in Slack or ask for the full text.
-- Private WhatsApp, iMessage, Telegram and Teams chats show long app details in up to six numbered messages before the card. Longer ones go to web chat.
+- Private WhatsApp, iMessage, Telegram and Teams chats first get recipients or details the card cannot fit, in up to six messages. Longer lists use web chat.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need new approval.
 - Review GitHub files per repository: paths, branch, commit message, overwrites and deletions. Contents are hidden. One commit per file.
 - Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.

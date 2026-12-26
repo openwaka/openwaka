@@ -13,7 +13,7 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model work, tool steps, paid AIsa calls (data, images, video at actual cost), automation runs, suggested messages and Waka’s [own checks](proactive-updates.md) use credits. Automations that run a [script](event-triggers.md) do not. Long chats and large files cost more.
+The team shares prepaid credits across chat apps. Model work, tool steps, WhatsApp voice transcription, suggested messages, paid AIsa calls (data, images, video at actual cost), automation runs, [agent previews](event-triggers.md) and Waka’s [own checks](proactive-updates.md) use credits. [Script](event-triggers.md) automations and previews do not. Long chats and large files cost more.
 
 Only your first team gets starter credits. They never expire and unlock in four steps, by default up to US$25:
 
@@ -42,7 +42,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - Unused plan credits roll over for one month, then expire.
 - Credits expiring soonest are used first, followed by top-ups and then free credits.
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.
-- Cancelling: the Team plan continues to the end of the period. Plan and rolled-over credits stop then; top-up credits stay. Changing the card or payment method and cancelling go through Stripe's billing portal.
+- Cancelling: the Team plan runs to the end of the period, when plan and rolled-over credits stop; top-ups stay. Manage cards and cancellation in Stripe's billing portal.
 - Members who run low choose Ask an admin for more, or [ask Waka in chat](change-settings-in-chat.md) and confirm. Waka emails team admins with a verified email address. Each member can ask once every 10 minutes.
 - See [Top-ups and Slack alerts for admins](top-ups.md).
 
@@ -53,7 +53,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - At zero, Waka skips scheduled runs permanently and notifies the creator.
 - After a top-up, resume paused event automations.
 - Unfinished videos and similar jobs hold credits. Billing shows what is left.
-- While a Team renewal invoice is unpaid, Waka grants only 10% of the plan's monthly credits (at most US$25) for up to 7 days. Billing shows the deadline. Paying adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused part expires. A partial refund or dispute limits that invoice's remaining credits to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.
+- While a Team renewal invoice is unpaid, Waka grants 10% of the plan's monthly credits (up to US$25) for up to 7 days. Billing shows the deadline. Paying restores the rest and full validity; otherwise the unused part expires. Partial refunds or disputes cap remaining credits to the unrefunded, undisputed share; full refunds, disputes, voids or uncollectible invoices remove them.
 - Asking an admin for credits needs email set up on the installation.
 - A team with a pending or active Stripe subscription or an unpaid Pix upgrade invoice cannot be deleted (including via solo-admin account deletion) until the subscription is cancelled on Billing; see [Data and privacy](data-and-privacy.md).
 - Waka normally pauses after 25 minutes per request. Choose **Approve** to continue or **Stop** to end the request. Model spending limits per request and per conversation are off by default. Your installation can change these settings. Approving does not add credits or authorize paid lookups. See [Approvals](approvals.md).

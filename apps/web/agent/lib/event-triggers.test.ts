@@ -1822,6 +1822,7 @@ test("Autonomous always asks before results reach outsiders, or a room sees a pe
   const { ctx, orgId, userId, room, review, tools } = await appWorkspace(t, true);
   const { say, states } = scriptedDecisions(t, userId);
   say("Send the results to #public instead");
+  room.members.push("USENDER");
   const { handlerId } = await (await review())();
   const page = await localPage();
   t.after(page.close);

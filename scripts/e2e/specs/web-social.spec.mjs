@@ -231,10 +231,13 @@ test("web: social posts stay inside the team's accounts and wait for the request
     await input.press("Enter");
     const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
     await card.waitFor({ timeout: 60_000 });
-    await showAtBottom(card);
+    // The fake catalog has no X, so the card falls back to its first letter.
+    await card.getByText("X", { exact: true }).waitFor({ timeout: 30_000 });
+    const center = () => card.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await center();
     await t.screenshot(page, "social-connect-card", { caption: "Asked in chat, X gets the same connect button as any other service, with what to check first." });
     await page.setViewportSize({ width: 390, height: 844 });
-    await showAtBottom(card);
+    await center();
     await t.screenshot(page, "social-connect-card-mobile", { caption: "The same card on a phone.", fullPage: false });
     await page.setViewportSize({ width: 1280, height: 900 });
     const opened = page.context().waitForEvent("page");

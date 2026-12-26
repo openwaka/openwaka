@@ -223,6 +223,10 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     t.assert.equal(await card(memberPage).getByRole("link").count(), 0);
     t.assert.deepEqual(await card(memberPage).getByRole("button").allInnerTexts(), ["Copy link"]);
     await t.screenshot(memberPage, "slack-member-not-connected", { caption: "A member, not connected: who to ask, and a button that copies the page's link for them." });
+    const desktop = memberPage.viewportSize();
+    await memberPage.setViewportSize({ width: 390, height: 844 });
+    await t.screenshot(memberPage, "slack-member-not-connected-390", { caption: "The same row at 390 px." });
+    await memberPage.setViewportSize(desktop);
     await memberPage.evaluate(() => { navigator.clipboard.writeText = async (text) => { window.copiedLink = text; }; });
     await card(memberPage).getByRole("button", { name: "Copy link" }).click();
     await card(memberPage).getByRole("button", { name: "Copied" }).waitFor();

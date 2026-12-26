@@ -1,4 +1,4 @@
-// From a chat link: a service that needs a key, a sign-in finished after the person wrote something else, and a Slack room's notice.
+// From a chat link: a service that needs a key, a sign-in that finishes late or fails, and a Slack room's notice.
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -26,6 +26,8 @@ function answer(prompt) {
     : call(id, "connector_connect", { service, language: "en", scope: "personal" });
   if (said.includes("Connect my shop")) return connect("connect-shop", "e2e_shop");
   if (said.includes("Connect my GitHub")) return connect("connect-github", "e2e_github");
+  if (said.includes("Add another GitHub")) return result("connect-again") ? reply("That did not work.")
+    : call("connect-again", "connector_connect", { service: "e2e_github", language: "en", scope: "personal", another: true });
   if (said.includes("What time is it")) return reply("It is noon.");
   const connected = /^Note from Waka, not written by the person: (.+?) is connected now\./.exec(said)?.[1];
   if (!connected) return reply("Hi, I'm Waka.");
@@ -50,7 +52,7 @@ function connectLink(t, link) {
   return new URL(url).pathname;
 }
 
-test("web: a chat link takes an API key, and a sign-in finished late comes back to the chat", async (t) => {
+test("web: a chat link takes an API key, and a sign-in that finishes late or fails is told in the chat", async (t) => {
   const admin = await t.user("Alex Chen");
   const team = await t.team(admin, "Northwind");
   const member = await t.member(admin, team, "Mia Silva");
@@ -76,11 +78,13 @@ test("web: a chat link takes an API key, and a sign-in finished late comes back 
       AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
     }, { cleanEnv: true });
     const page = await t.page(member);
+    const phone = { width: 390, height: 844 };
+    let refuse = false;
     // The service's approval page returns at once. Playwright does not route redirect hops, so the hop is rewritten here.
     await page.context().route("**/api/connect/start", async (route) => {
       const response = await route.fetch({ maxRedirects: 0 });
       const headers = response.headers();
-      await route.fulfill({ response, headers: { ...headers, location: headers.location.replace("https://oauth.example.test/", `${t.connector.origin}/oauth/`) } });
+      await route.fulfill({ response, headers: { ...headers, location: headers.location.replace("https://oauth.example.test/", `${t.connector.origin}/oauth/`) + (refuse ? "?refuse" : "") } });
     });
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
@@ -92,10 +96,12 @@ test("web: a chat link takes an API key, and a sign-in finished late comes back 
       await input.press("Enter");
     };
     const openLink = async (text) => {
+      // A card whose sign-in finished after its turn keeps its button, so this one comes after those.
+      const card = openCard.nth(await openCard.count());
       await say(text);
-      await openCard.waitFor({ timeout: 60_000 });
+      await card.waitFor({ timeout: 60_000 });
       const opened = page.context().waitForEvent("page");
-      await openCard.getByRole("link").click();
+      await card.getByRole("link").click();
       return opened;
     };
     const done = (tab) => tab.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
@@ -103,8 +109,12 @@ test("web: a chat link takes an API key, and a sign-in finished late comes back 
     // A service without a sign-in page of its own: its key goes in on Waka's page, never in the chat.
     const shop = await openLink("Connect my shop");
     const key = shop.getByLabel("Shop API key");
-    await key.waitFor({ timeout: 30_000 });
+    await key.click({ timeout: 30_000 }); // The field opens once the page's script runs.
     await t.screenshot(shop, "connect-enter-key", { caption: "A service that needs an API key opens the same kind of page from the chat. The key is entered here." });
+    const desktop = shop.viewportSize();
+    await shop.setViewportSize(phone);
+    await t.screenshot(shop, "connect-enter-key-mobile", { caption: "The same page at phone width." });
+    await shop.setViewportSize(desktop);
     await key.fill("shop-e2e-value");
     await shop.getByRole("button", { name: "Connect E2E Shop" }).click();
     await done(shop);
@@ -125,15 +135,38 @@ test("web: a chat link takes an API key, and a sign-in finished late comes back 
     await t.screenshot(github, "connect-done-asked", { caption: "The chat had moved on, so the page says that a message waits there." });
     await github.close();
     await replies.filter({ hasText: "E2E GitHub is connected. Shall I go on" }).waitFor({ timeout: 60_000 });
+    const goOn = page.getByRole("button", { name: /Continue/ }).last();
+    const show = (locator) => locator.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await goOn.waitFor();
+    await show(goOn);
     await t.screenshot(page, "connect-go-on", { caption: "The chat asks once, and one click goes on with the earlier request.", fullPage: false });
-    await page.getByRole("button", { name: /Continue/ }).last().click();
+    await page.setViewportSize(phone);
+    await show(goOn);
+    await t.screenshot(page, "connect-go-on-mobile", { caption: "The same question at phone width.", fullPage: false });
+    await page.setViewportSize(desktop);
+    await goOn.click();
     await replies.filter({ hasText: "Here are your open issues." }).waitFor({ timeout: 60_000 });
+
+    // The service refuses. The card says how to try again and opens the service's page.
+    refuse = true;
+    const refused = await openLink("Add another GitHub");
+    await refused.getByRole("button", { name: "Continue to E2E GitHub" }).click();
+    await done(refused);
+    await refused.close();
+    const failed = page.locator('[data-slot="chat-sign-in-card"][data-state="failed"]');
+    await failed.getByText("Say “try again” and I'll send a new button.").waitFor({ timeout: 60_000 });
+    t.assert.equal(await failed.getByRole("link", { name: "Open the E2E GitHub page" }).getAttribute("href"), "/connector/e2e_github");
+    await show(failed);
+    await t.screenshot(page, "connect-failed", { caption: "A sign-in that failed says how to try again and links to the service's page.", fullPage: false });
+    await page.setViewportSize(phone);
+    await show(failed);
+    await t.screenshot(page, "connect-failed-mobile", { caption: "The same card at phone width.", fullPage: false });
     t.assert.deepEqual(page.errors, []);
 
     // Asked for in a Slack room, the page says who will read the answers before anything starts.
     const [{ id: memberId }] = await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, member.userId]);
     const room = connectLink(t, { orgId: team.id, userId: member.userId, memberId, service: "gmail", scope: "personal", chooseScope: true, roomSession: "room" });
-    for (const [name, viewport] of [["connect-from-room"], ["connect-from-room-mobile", { width: 390, height: 844 }]]) {
+    for (const [name, viewport] of [["connect-from-room"], ["connect-from-room-mobile", phone]]) {
       const tab = await t.page(member, { viewport });
       await tab.goto(web.url + room);
       await tab.getByLabel("Account name").waitFor({ timeout: 30_000 });

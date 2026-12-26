@@ -21,7 +21,7 @@ test("team OAuth: administrator saves an application and members authorize priva
 
   await t.api(member, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
   await memberPage.reload();
-  await memberPage.getByText("请联系团队管理员", { exact: true }).waitFor();
+  await memberPage.getByText("请团队管理员（OAuth Admin）设置 OAuth 登录。", { exact: true }).waitFor();
   await t.screenshot(memberPage, "member-contact-admin-zh", { caption: "中文普通成员界面明确提示请联系团队管理员，仍保留添加账号入口。" });
   await t.api(member, "/api/auth/update-user", { method: "POST", body: { locale: "en" } });
 

@@ -557,7 +557,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
    * Show the requester a private sign-in link and wait for it. Returns the connected row's ID once /connect/callback
    * resumes the turn; eve fails the call instead for scheduled turns and for a sign-in that is cancelled or declined.
    */
-
   async function connectFromChat(
     ctx: ToolContext,
     target: { service: string; scope: "personal" | "team"; connectionId?: string; chooseScope?: boolean; missingAccess?: boolean },

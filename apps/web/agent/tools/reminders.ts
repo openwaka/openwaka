@@ -55,7 +55,7 @@ import { stableJson } from "../lib/connector-batch";
 import { endsConsents, MAX_TASK_ACTIONS } from "../lib/scheduled-consent";
 import { consentSection } from "../lib/scheduled-consent-copy";
 import { approvedActionsOf } from "../lib/scheduled-consent-run";
-import { clearTaskConsents, readTaskConsents, replaceTaskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
+import { clearTaskConsents, keepTaskConsents, readTaskConsents, replaceTaskConsents, type TaskConsent } from "../lib/scheduled-consent-store";
 import { taskAction, taskActionReview, type ReviewedTaskAction } from "./connectors";
 import { connectorGrant } from "../../lib/connector-approval-target";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
@@ -451,7 +451,7 @@ async function reviewActions(session: ToolContext["session"], signal: AbortSigna
   if (!await verifiedChat(session.auth)) throw new Error("Actions for a task can only be approved in a verified internal chat. Leave out actions here.");
   const connectors = taskActionReview(session);
   if (!connectors) throw new Error("Connected accounts are not available on this deployment. Leave out actions.");
-  return proposals ? connectors.review(session.auth, proposals, visibility, signal) : connectors.kept(session.auth, held, signal);
+  return proposals ? connectors.review(session.auth, proposals, visibility, signal) : connectors.kept(session.auth, held, visibility, signal);
 }
 
 const related = { chat: { columns: destinationSelect }, createdBy: { columns: { name: true } } } as const;
@@ -1191,7 +1191,8 @@ export async function reminderTools(ctx: DynamicContext) {
                 (!actions && stableJson(await readTaskConsents(id, tx)) !== stableJson(next.held)))) {
               throw new Error("The task changed in the meantime. Nothing was changed. Request fresh approval.");
             }
-            if (next?.shown) await replaceTaskConsents(row, next.reviewed.map(item => item.consent), tx);
+            const listed = next?.reviewed.map(item => item.consent) ?? [];
+            if (next?.shown) await (actions ? replaceTaskConsents(row, listed, tx) : keepTaskConsents(id, listed, tx));
             else if (actions || next?.ended) await clearTaskConsents(id, tx);
             if (!posts || requested === undefined) return;
             const state = postDestinations.get();

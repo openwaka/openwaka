@@ -1,4 +1,5 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, tables, type Database } from "@waka/db";
 
 const table = tables.reminderToolConsent;
@@ -23,8 +24,20 @@ export async function listTaskConsents(reminderIds: string[]) {
   return byTask;
 }
 
+/** Removes one approval of a task. False when it is already gone. */
+export async function removeTaskConsent(reminderId: string, id: string, tx: Database) {
+  return (await tx.delete(table).where(and(eq(table.reminderId, reminderId), eq(table.id, id))).returning({ id: table.id })).length > 0;
+}
+
 export async function clearTaskConsents(reminderId: string, tx: Database) {
   await tx.delete(table).where(eq(table.reminderId, reminderId));
+}
+
+/** Keeps these approvals of a task as they are, with who approved them and when, and removes the others. */
+export async function keepTaskConsents(reminderId: string, kept: TaskConsent[], tx: Database) {
+  const rows = await tx.select({ id: table.id, ...columns }).from(table).where(eq(table.reminderId, reminderId));
+  const gone = rows.flatMap(({ id, ...consent }) => kept.some(other => isDeepStrictEqual(other, consent)) ? [] : [id]);
+  if (gone.length) await tx.delete(table).where(inArray(table.id, gone));
 }
 
 /** Replace all approvals of a task inside the transaction that saves the task, so its card and its row never differ. */

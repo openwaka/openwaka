@@ -2,7 +2,7 @@
 id: approval-modes
 title: 审批模式
 summary: 团队管理员决定 Waka 在已连接账号中做更改前多久询问一次：标准、自主、严格或手动。说明每种模式会询问什么，以及哪些操作始终询问。
-source: e8b2d6ecda16
+source: 2d1fd50490bc
 ---
 
 ## 功能说明

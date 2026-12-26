@@ -2,7 +2,7 @@
 id: skill-submissions
 title: Einen Skill für das ganze Team einreichen
 summary: Auch ohne Admin-Rolle können Sie aus Ihrer Arbeit einen Skill machen und einreichen. Jeder Admin kann ihn veröffentlichen oder mit Grund zurückgeben. Was Admins sehen und wie Sie davon erfahren.
-source: 1d43d931da61
+source: fe60d00f3388
 ---
 
 ## Überblick

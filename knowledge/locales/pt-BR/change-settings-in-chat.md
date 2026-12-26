@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
-source: 63f2a23eb2c1
+source: 03645912c0a7
 ---
 
 ## O que faz

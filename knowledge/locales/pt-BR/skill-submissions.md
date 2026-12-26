@@ -2,7 +2,7 @@
 id: skill-submissions
 title: Enviar uma habilidade para toda a equipe
 summary: Quem não é admin pode transformar seu trabalho em habilidade e enviá-la. Qualquer admin pode publicar ou devolver com um motivo. O que os admins veem e como você recebe o resultado.
-source: 1d43d931da61
+source: fe60d00f3388
 ---
 
 ## O que faz

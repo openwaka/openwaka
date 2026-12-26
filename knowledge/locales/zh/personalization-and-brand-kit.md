@@ -2,7 +2,7 @@
 id: personalization-and-brand-kit
 title: 沟通风格、工作区指令和品牌资料
 summary: 选择团队的沟通风格，保存最多 4,000 个字符的指令，让 Waka 在制作内容时沿用品牌配色、字体、语气和标志。
-source: 4d7d9d10ba11
+source: 5dc8cc744ce9
 ---
 
 ## 功能说明

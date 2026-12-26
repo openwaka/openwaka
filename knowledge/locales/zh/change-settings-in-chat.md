@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: 在聊天里修改设置
 summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修改团队设置、技能、自定义集成和邀请。也说明哪些操作仍需在控制台完成。
-source: 63f2a23eb2c1
+source: 03645912c0a7
 ---
 
 ## 功能说明

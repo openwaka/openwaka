@@ -180,7 +180,7 @@ Register both Redirect URLs in the Slack app. If one is missing, Slack refuses t
 | `{BETTER_AUTH_URL}/api/slack/oauth/callback` | Add to Slack |
 | `{BETTER_AUTH_URL}/api/auth/callback/slack` | Sign in with Slack |
 
-The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page links to it.
+The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page and the [pages for ads](../integrations.md#the-first-steps-after-an-ad) link to it.
 
 | Variable | Required | What it does |
 | --- | --- | --- |

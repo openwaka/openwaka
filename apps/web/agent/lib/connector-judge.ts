@@ -149,7 +149,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
   } catch {
     return verdict;
   } finally {
-    console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints ? "custom" : call.action,
+    console.info(JSON.stringify({ event: "connector.decision", service: call.service, action: call.hints || call.service === "custom_api" ? "custom" : call.action,
       asked, permanent, outward, reach, decidedBy: outward === null ? "code" : "model",
       outcome: typeof verdict === "object" ? "ask" : verdict, reason: typeof verdict === "object" ? verdict.reason : null,
       ms: Math.round(performance.now() - start), source: goal ? "goal" : "chat" }));

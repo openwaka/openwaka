@@ -6,10 +6,13 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { authBaseURL } from "../../lib/auth/origin";
 import { rememberConnectOrigin } from "../../lib/connect-origin";
 import { defaultApiMode } from "../../lib/custom-api";
+import type { Locale } from "../../lib/locale";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
+import type { ReviewReason } from "../lib/connector-approval-copy";
+import { autonomousChat, autonomousDecision, withReason, type DecisionContext } from "../lib/connector-judge";
 import { memberLocale } from "../lib/connector-sign-in";
-import { callSchema, sendApiRequest, targetUrl } from "../lib/custom-api-request";
+import { callSchema, sendApiRequest, targetUrl, type ApiCall } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
@@ -52,12 +55,29 @@ async function resolveAction(auth: MemberAuth, target: Target, method: string) {
   const api = await db.query.customApi.findFirst({ where: { id: target.id, organizationId: scope.orgId, enabled: true } });
   if (!api?.credentialsSealed || api.updatedAt.getTime() !== target.version || !api.allowedMethods.includes(method) ||
       (external && !api.allowExternalChannels)) throw new Error(unavailable);
-  const mode = (await customApiOverrides(api.id))[method] ?? defaultApiMode(method);
+  const chosen = (await customApiOverrides(api.id))[method], mode = chosen ?? defaultApiMode(method);
   if (mode === "off") throw new Error(unavailable);
-  return { api, scope, ask: mode === "ask" || (external && defaultApiMode(method) === "ask") };
+  const ask = mode === "ask" || (external && defaultApiMode(method) === "ask");
+  // An admin who set Ask means it, and nothing tells whether an API can restore what it deletes.
+  return { api, scope, ask, mayDecide: ask && !chosen && !external && method !== "DELETE" };
+}
+
+/** Whether Autonomous sends this request without a card. The path and the input are all that says what it does. */
+async function decide(ctx: DecisionContext, { id, name, baseUrl, version }: Target, method: string, { path, query, body }: ApiCall): Promise<"approved" | { reason?: ReviewReason }> {
+  if (!await autonomousChat(ctx.session.auth)) return {};
+  const action = `${method} ${path}`;
+  const verdict = await autonomousDecision(ctx, {
+    service: "custom_api", action, kind: "write", input: { ...(query && { query }), ...(body && { body: JSON.parse(body) }) },
+    description: `${method} request to ${name}, a REST API that the team connected at ${baseUrl}. Nothing describes this request but its path and input. `
+      + "When they do not show what it does, it is not known to be what the person asked for.",
+  }, { service: "custom_api", operationType: "write", name: path }, action, { server: JSON.stringify([id, version]) });
+  // The decision can take seconds. Someone may have changed the mode meanwhile.
+  if (verdict === "approved" && await autonomousChat(ctx.session.auth)) return "approved";
+  return typeof verdict === "object" ? verdict : {};
 }
 
 export function apiTool(target: Target, method: string, session: Pick<ToolContext["session"], "auth">, fetchImpl?: typeof fetch) {
+  const reasons = new Map<string, { reason?: ReviewReason; locale: Locale }>();
   return defineTool({
     description: `${method} requests to ${target.name} under ${target.baseUrl}.${target.docsUrl ? " Documentation: " + target.docsUrl : ""} Never supply credentials.`,
     inputSchema: callSchema,
@@ -65,32 +85,40 @@ export function apiTool(target: Target, method: string, session: Pick<ToolContex
       folder: "connectors", session, metadata: output => ({ status: output.status }),
     }),
     approval: {
-      async request({ session, toolInput }) {
+      async request({ session, toolInput, callId, abortSignal }) {
         try {
           const input = parseToolInput(callSchema, toolInput);
           targetUrl(target.baseUrl, input.path);
-          const { ask } = await resolveAction(session.auth, target, method);
-          return ask ? needsUserApproval(session.auth) : "not-applicable";
+          const { ask, mayDecide, scope } = await resolveAction(session.auth, target, method);
+          if (!ask) return "not-applicable";
+          const approval = needsUserApproval(session.auth);
+          if (!mayDecide || approval !== "user-approval") return approval;
+          const check = await decide({ session, callId, abortSignal }, target, method, input);
+          if (check === "approved") return check;
+          if (check.reason && scope.userId) reasons.set(callId, { reason: check.reason, locale: await memberLocale(scope.userId) });
+          return approval;
         } catch {
           return { type: "denied", reason: unavailable };
         }
       },
       response: sameMemberResponder,
-      prompt({ input }) {
+      prompt({ input, callId }) {
         const url = targetUrl(target.baseUrl, input.path);
         for (const [key, value] of Object.entries(input.query ?? {})) url.searchParams.set(key, value);
-        return [target.name, method + " " + url.href, input.body].filter(Boolean).join("\n");
+        const why = reasons.get(callId);
+        return withReason([target.name, method + " " + url.href, input.body].filter(Boolean).join("\n"), why?.reason, why?.locale ?? "en");
       },
     },
     async execute(input, ctx) {
-      const { api, scope, ask } = await resolveAction(ctx.session.auth, target, method);
+      const call = parseToolInput(callSchema, input);
+      const { api, scope, ask, mayDecide } = await resolveAction(ctx.session.auth, target, method);
       const approval = needsUserApproval(ctx.session.auth);
       if (ask && typeof approval === "object") throw new Error(approval.reason);
-      if (ask && !ctx.approval) throw new Error("This API action needs approval in chat.");
+      if (ask && !ctx.approval && !(mayDecide && await decide(ctx, target, method, call) === "approved")) throw new Error("This API action needs approval in chat.");
       const start = Date.now();
       let outcome = "unknown";
       try {
-        const result = await sendApiRequest(api, method, parseToolInput(callSchema, input), ctx.abortSignal, fetchImpl);
+        const result = await sendApiRequest(api, method, call, ctx.abortSignal, fetchImpl);
         outcome = result.ok ? "success" : "failed";
         return result;
       } finally {

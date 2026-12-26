@@ -7,7 +7,7 @@ source: da29df7f0603
 
 ## Überblick
 
-Bei Ablehnung entfällt die Aktion. Im Modus [Autonom](approval-modes.md) können gewünschte Slack-Nachrichten, Kanaländerungen, viele Teameinstellungen und einige Doc-Änderungen ohne Karte laufen. Waka fragt vor:
+Bei Ablehnung entfällt die Aktion. Im Modus [Autonom](approval-modes.md) können gewünschte Slack-Nachrichten, Kanaländerungen, viele Teameinstellungen, Änderungen über eigene APIs und einige Doc-Änderungen ohne Karte laufen. Waka fragt vor:
 
 - jeder Slack-DM, um die Sie bitten, auch an Gruppen und an Sie selbst. Vorschau und alle Empfänger prüfen.
 - Ihrer [Antwort](channel-slack.md) auf eine DM-Frage aus dem Team, ob im Thread oder privat.

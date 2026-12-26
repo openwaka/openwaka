@@ -2,7 +2,7 @@
 id: event-triggers
 title: Automatisierungen für Apps, Webhooks, Slack und Teams
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen, Slack-Beiträge oder Teams-Nachrichten reagieren. Prüfen und verwalten Sie jede Automatisierung.
-source: 73ec750b74a3
+source: c6260b12ac7d
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Eine [Automatisierung](scheduled-tasks.md) kann starten, wenn etwas passiert: be
 
 Es gibt zwei Arten:
 
-- **Agent**: Waka liest jedes Ereignis und entscheidet, was zu sagen ist. Das passt, wenn eine Einschätzung nötig ist, etwa bei verärgerten Kunden. Jedes Ereignis verbraucht Guthaben wie eine normale Anfrage.
+- **Agent**: Waka liest jedes Ereignis und entscheidet, was zu sagen ist. Das passt, wenn eine Einschätzung nötig ist, etwa bei verärgerten Kunden. Läufe und Vorschauen verbrauchen Guthaben wie normale Anfragen.
 - **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Nur der ausgegebene Text wird gesendet. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
 
 ## Verfügbarkeit und Voraussetzungen
@@ -34,7 +34,7 @@ Scheitert die Zugriffsprüfung, stoppt die Zustellung. Waka benachrichtigt Sie e
 
 1. Bitten Sie Waka etwa „Melde neue Bestellungen mit mehr als einer Woche Lieferzeit“ oder „Achte in #vertrieb auf Angebotsanfragen“. Für ein Skript sagen Sie zum Beispiel „Schreib ein Skript, das mir Bestellungen über 500 US-Dollar meldet und den Rest ignoriert“. Prüfen Sie die Quelle und die Anweisung vor der Freigabe. Die Freigabe zeigt das ganze Skript. Ist es für Ihre Chat-App zu lang, bittet Waka Sie, im Webchat weiterzumachen.
 2. Öffnen Sie bei einem Webhook den Einrichtungslink in Ihrem privaten Chat mit Waka. Melden Sie sich an und wählen Sie **Zugangsdaten anzeigen**. Kopieren Sie die Angaben in die sendende App. Kann sie Updates nicht signieren, bitten Sie beim Einrichten um eine Adresse mit gemeinsamem Token. Halten Sie die gesamte Adresse geheim.
-3. Testen Sie die Automatisierung mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf oder das Ergebnis des Skripts, ohne etwas zu senden, auf das Internet zuzugreifen oder in anderen Apps etwas zu ändern. Ein echter Test erfordert Ihre Freigabe.
+3. Testen Sie die Automatisierung mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf oder das Ergebnis des Skripts, ohne etwas zu senden, auf das Internet zuzugreifen oder in anderen Apps etwas zu ändern. Vorschauen für Agenten verbrauchen Guthaben, Vorschauen für Skripte nicht. Ein echter Test erfordert Ihre Freigabe.
 4. Wählen Sie unter **Automatisierungen** **Neue Automatisierung** und dann **Wenn etwas passiert**, um eine für einen Webhook zu erstellen, auf Wunsch mit Ihrem eigenen Skript. Öffnen Sie eine Zeile, um das Skript zu lesen und den letzten Lauf zu prüfen. Im Menü der Zeile können Sie die Automatisierung pausieren, fortsetzen oder löschen. **Neuer Einrichtungslink** ersetzt den alten Link. Jeder Link gilt einmal innerhalb von 30 Minuten.
 5. Öffnen Sie bei **Skript** vor dem Speichern **Skript testen**. Passen Sie das Beispielereignis im JSON-Format an und wählen Sie **Vorschau ausführen**. Nach höchstens 30 Sekunden sehen Sie die Ausgabe, einen Hinweis zum Überspringen oder einen Python-Fehler. Die Vorschau läuft offline, sendet nichts, speichert keinen Lauf und verbraucht kein Guthaben.
 6. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Automatisierung dann fort.

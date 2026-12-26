@@ -207,7 +207,7 @@ test("an existing channel session replies and opens its cards using the new acti
   assert.equal(f.state.serviceUrl, "https://smba.trafficmanager.net/emea/");
 });
 
-test("out of credits: members are told to ask an admin, and an admin gets the Billing link where they asked", async t => {
+test("out of credits: Teams names who can help, and never links to Billing or asks for payment", async t => {
   const f = await fixture(t);
   process.env.WAKA_BILLING = "1";
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
@@ -227,7 +227,7 @@ test("out of credits: members are told to ask an admin, and an admin gets the Bi
     return { room: f.hints as { text: string }[], direct: f.posts.map(post => ({ path: post.path, ...JSON.parse(post.body) })) };
   }
   const direct = { teamsConversationType: "personal", teamsConversationId: f.dm, teamsReplyToId: "" };
-  const member = "你的团队积分已用完。请联系管理员充值。";
+  const member = "你的团队积分已用完。请联系团队管理员。";
 
   let { room, direct: sent } = await stopped();
   assert.deepEqual([room.map(post => post.text), sent.length], [[member], 0]);
@@ -235,22 +235,18 @@ test("out of credits: members are told to ask an admin, and an admin gets the Bi
   assert.deepEqual([room.length, sent.map(post => post.text)], [0, [member]]);
 
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.id.memberId));
-  const billing = `https://example.test/billing?org=${f.id.orgId}`;
-  const button = { type: "openUrl", title: "充值", value: billing };
-  const admin = `你的团队积分已用完。请前往[账单](${billing})。`;
+  const admin = "你的团队积分已用完。你可以在 Waka 网页控制台管理积分。";
   ({ room, direct: sent } = await stopped());
   assert.deepEqual([room.map(post => post.text), sent.length], [[admin], 0]);
   ({ room, direct: sent } = await stopped(direct));
-  assert.equal(room.length, 0);
-  assert.equal(sent.length, 1);
+  assert.deepEqual([room.length, sent.map(post => post.text)], [0, [admin]]);
   assert.equal(sent[0].path, "/v3/conversations/direct/activities");
-  assert.deepEqual(sent[0].attachments[0].content, { text: "你的团队积分已用完。", buttons: [button] });
 
   assert.deepEqual(await stopped({ teamsFollow: "true" }), { room: [], direct: [] });
   // Outsiders read an external room. It only learns that Waka answered privately, even after its people changed.
   ({ room, direct: sent } = await stopped({ teamsExternalFingerprint: "outside" }));
   assert.equal(sent.length, 1);
-  assert.match(sent[0].text, /请前往\[账单\]/);
+  assert.match(sent[0].text, new RegExp(`^\\[查看原会话\\]\\(https://teams\\.microsoft\\.com/[^)]+\\)\\n\\n${admin}$`));
   assert.equal(room.length, 1);
   assert.match(room[0]!.text, /^我私下回复你了。 \[打开私聊\]/);
 });

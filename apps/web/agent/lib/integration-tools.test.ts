@@ -724,7 +724,11 @@ test("connector calls see team and own accounts and only send server-selected se
     const raw = await execute.execute(input, context(me));
     assert.ok("result" in raw);
     assert.deepEqual(raw.result.output, providerOutput);
-    assertSavedRows((await execute.toModelOutput!(raw, ctx)).value, files, "connectors", raw, rows);
+    const view = (await execute.toModelOutput!(raw, ctx)).value;
+    assertSavedRows(view, files, "connectors", raw, rows);
+    // The model writes its jq filter from the summary, so dataPath must lead to what the summary describes.
+    const saved = JSON.parse(files.get(String(record(view)!.path))!);
+    assert.deepEqual(String(record(view)!.dataPath).split(".").slice(1).reduce((value, key) => value[key], saved), providerOutput);
   });
   await t.test("connector_connect resumed after its own sign-in reports the account it just connected", async () => {
     const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);

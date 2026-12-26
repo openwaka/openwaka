@@ -334,7 +334,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         metadata: (result) => result.ok
           ? { ok: true, operationId: result.operationId, effect: result.effect, httpStatus: result.httpStatus, ...(result.hint && { hint: result.hint }) }
           : result,
-        summarize: (result) => result.ok ? summarizeResult(result.result) : {},
+        summarize: (result) => result.ok ? { dataPath: ".result", ...summarizeResult(result.result) } : {},
       }),
       // The card pins the exact request and the accounts and posts it names; only the requester's own answer marks it approved.
       approval: { ...reviewedApproval("social-execute-target", async (toolInput, { session: current, abortSignal }) => {

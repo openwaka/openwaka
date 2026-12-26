@@ -282,7 +282,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         metadata: (result) => result.ok
           ? { ok: true, operationId: result.operationId, effect: result.effect, httpStatus: result.httpStatus, delivery: result.delivery }
           : result,
-        summarize: (result) => result.ok ? summarizeResult(result.result) : {},
+        summarize: (result) => result.ok ? { dataPath: ".result", ...summarizeResult(result.result) } : {},
       }),
       // The card pins the exact request and connection; only the requester's own answer marks it approved.
       approval: { ...reviewedApproval("ads-execute-target", async (toolInput, { session: current, abortSignal }) => {

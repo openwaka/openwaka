@@ -16,6 +16,7 @@ type OutputOptions<T> = {
   inlineLimit?: number;
   inline?: (output: T, ctx?: ToolModelOutputContext) => ToolModelOutput | Promise<ToolModelOutput>;
   metadata?: (output: T) => Record<string, unknown>;
+  /** When this describes one part of the output, add its jq path as `dataPath`: the saved file holds the whole output. */
   summarize?: (output: T) => Record<string, unknown>;
 };
 

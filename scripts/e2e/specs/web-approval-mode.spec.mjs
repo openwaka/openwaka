@@ -55,6 +55,8 @@ test("web: an admin picks the team's approval mode, connected tools follow it an
 
   await settings(page);
   await pick("Autonomous");
+  await page.getByText(/Waka sends and deletes what you ask for, including in goal checks/).waitFor();
+  await t.screenshot(page, "autonomous", { caption: "Autonomous explains which changes still need a person." });
   await tool("Update issue", "Auto");
   await tool("Create comment", "Auto");
   await tool("Delete issue", "Ask");

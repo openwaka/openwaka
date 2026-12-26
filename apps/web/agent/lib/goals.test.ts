@@ -167,7 +167,11 @@ test("the board keeps step flags and 50 timestamped entries, while a wake sees o
   assert.match(job.text, /Two confirmed/);
   assert.match(job.text, /A reply/);
   assert.doesNotMatch(job.text, /"log"|Update 50/);
+  assert.doesNotMatch(job.text, /ask before the first outbound email/i, "the connector policy decides whether an email needs a card");
+  const approvedPlan = () => db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, row.id));
+  assert.equal(await approvedPlan(), 1);
   await goal.execute({ action: "finish", result: "Ten confirmed" }, ctx);
+  assert.equal(await approvedPlan(), 0);
   const finished = await readOwnGoal(actor, row.id);
   assert.equal(finished?.status, "completed");
   assert.equal(finished?.board?.result, "Ten confirmed");

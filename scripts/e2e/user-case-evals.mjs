@@ -142,7 +142,7 @@ export async function startUserCaseEvals() {
     }
     const stack = register(await startLocalEvals(credit ? "billing" : mode, { services }));
     const liveEveryday = (everyday || extended) && mode === "live";
-    const pages = new Map(), visits = [];
+    const pages = new Map(), visits = [], decisions = [];
     const pagePath = "/notice/" + randomUUID();
     mcp.routes.set(pagePath, (req, res) => {
       const page = pages.get(req.headers["x-fixture-page"]);
@@ -171,6 +171,17 @@ export async function startUserCaseEvals() {
     };
     globalThis.fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
+      if (everyday && mode === "protocol" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
+        const { stateParts, questions } = await new Request(input, init).json();
+        if (questions.asked && questions.permanent) {
+          const state = stateParts[0].text;
+          decisions.push(state);
+          const [plan, call] = state.split("The call Waka is about to make now:");
+          const to = /"to":"([^"]+)"/.exec(call)?.[1];
+          return Response.json({ answers: { asked: { type: "boolean", probability: to && plan.includes(to) ? 0.95 : 0.05 },
+            permanent: { type: "boolean", probability: 0.02 } } });
+        }
+      }
       if (liveEveryday && init?.redirect === "manual" && pages.has(url.href) &&
           url.protocol === "https:" && url.hostname.endsWith(".example")) {
         visits.push(url.href);
@@ -273,7 +284,7 @@ export async function startUserCaseEvals() {
       operationType: name === "delete_message" ? "destructive" : "write", inputSchema: { type: "object", required: [], properties: {} },
     })));
     return { ...stack, close, userCases: { mode, credit, counters, paid, email, mcp, graph, phone, whatsapp, telegram, messages,
-      stripe, github, githubGets, recordings, holds, responses, drafts, office, pages, visits } };
+      stripe, github, githubGets, recordings, holds, responses, drafts, office, pages, visits, decisions } };
   } catch (error) {
     await close();
     throw error;

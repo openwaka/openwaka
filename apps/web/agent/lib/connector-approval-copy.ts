@@ -138,6 +138,16 @@ function addresses(text: string) {
   return [...parts, part].map(part => part.trim()).filter(Boolean);
 }
 
+/** Apply the card's field checks, including service-specific IDs, before sending input to a decision model. */
+export function reviewableConnectorInput(item: Item) {
+  try {
+    fields(item, "en", 0, false);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [], letter: string[] = [];
   // The same as `to` and `extra` for a review with numbers: one row for a person, and one for each entry of any other list.

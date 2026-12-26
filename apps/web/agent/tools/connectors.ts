@@ -48,7 +48,8 @@ import { webGoalRoom } from "../lib/web-conversation";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { readApprovalMode } from "../../lib/api/team-settings";
-import { defaultConnectorToolPolicy, outgoingConnectorAction, teamConnectorToolPolicy } from "../lib/connector-approval";
+import { autonomousDecision, type DecisionContext } from "../lib/connector-judge";
+import { defaultConnectorToolPolicy, needsHumanReview, outgoingConnectorAction, teamConnectorToolPolicy } from "../lib/connector-approval";
 import { type ConsentFields, consentProblem, consentRule, notAheadOfTime, notInManualMode } from "../lib/scheduled-consent";
 import { approvedForTask, approverMayUse, countsAheadOfTime } from "../lib/scheduled-consent-run";
 import type { TaskConsent } from "../lib/scheduled-consent-store";
@@ -156,9 +157,10 @@ function requireEnabled(mode: ToolPolicyMode | null | undefined, account: Connec
   if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account${hideLabel ? "" : ` "${account.label}"`}. An account manager must enable it in Integrations or in chat before it can run.`);
 }
 
-/** Why an action needs approval. "requested" means nothing else asks, only the person who wants to approve this one first.
- * `unattended`: judge it as a run without a person does, whoever is in the chat now. */
-async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false, unattended = false): Promise<"rule" | "requested" | false> {
+/** "requested" means only askFirst asks. "approved" is Eve's policy clearance, never a human's card. */
+async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>,
+  { external, consent, unattended, ctx }: { external?: boolean; consent?: RoomConsent; unattended?: boolean; ctx?: DecisionContext } = {},
+): Promise<"rule" | "requested" | "approved" | false> {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   if (account) requireEnabled(override, account, id, !!consent);
@@ -168,20 +170,24 @@ async function needsActionApproval(auth: MemberAuth, account: ConnectionAccount 
     if (!s || !await signedInFromRoom(s.orgId, s.userId, s.sessionId, consent.grant)) return "rule";
   }
   // Others can write in the file around a comment, so a change made from one is shown first unless the person set the tool to Auto.
-  if (comment && !override && action.operationType !== "read") return "rule";
+  const kind = action.operationType;
+  if (!unattended && commentRun(auth) && !override && kind !== "read") return "rule";
   if (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask") return "rule";
-  if ((override ?? await teamPolicy(auth, action, input, unattended)) === "ask") return "rule";
-  return input.askFirst ? "requested" : false;
-}
+  const requested = input.askFirst ? "requested" : false;
+  if (override || kind === "read") return override === "ask" ? "rule" : requested;
 
-/** What the team's approval mode says about an action nobody set. */
-async function teamPolicy(auth: MemberAuth, action: Record<string, unknown>, input: z.infer<typeof execution>, unattended: boolean) {
-  if (action.operationType === "read") return "auto";
   const attrs = auth.current?.attributes;
-  // Not needsUserApproval: a check of a goal can post a card, but nobody is there. Nor can a colleague in a shared web goal approve anything.
   const attended = !unattended && !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId && !attrs?.eventRunId && !attrs?.webParticipant;
   const mode = await readApprovalMode((await requireMember(auth)).orgId);
-  return teamConnectorToolPolicy(mode, attended, action, input.actionId, input.input);
+  const policy = teamConnectorToolPolicy(mode, attended, action, input.actionId, input.input);
+  const fallback = policy === "ask" ? "rule" : requested;
+  if (mode !== "autonomous" || !ctx || external || input.askFirst || unattended || attrs?.webParticipant || attrs?.eventRunId ||
+      (!attended && !isGoalWake(auth.current))) return fallback;
+  if ((kind !== "write" && kind !== "destructive") || needsHumanReview(action, input.actionId, input.input)) return "rule";
+  if (defaultConnectorToolPolicy(action, input.actionId, input.input) === "auto" || account?.status !== "active") return fallback;
+
+  const verdict = await autonomousDecision(ctx, account, { service: account.provider, action: id, kind, input: input.input ?? {} }, input.actionId, policy);
+  return verdict === "fallback" ? fallback : verdict === "approved" ? "approved" : "rule";
 }
 
 async function verifiedPolicyMember(auth: MemberAuth) {
@@ -680,15 +686,19 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
   }
 
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
-    action: Record<string, unknown>, signedIn = false, consent?: RoomConsent, approvedByTask = false): Promise<ActionResult | ActionFailedResult> {
+    action: Record<string, unknown>, signedIn = false, consent?: RoomConsent, approvedByTask = false, approvedByPolicy = false): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
-    if (sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current)) {
+    const shared = sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current);
+    if (shared || approvedByPolicy) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
       const visible = await accounts(ctx.session.auth, account.provider, account.scope);
       if (!visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
         throw new TerminalAccountError(account.scope === "team" ? "The team connection is no longer available." : "The personal connection is no longer available.");
       }
-      if (!approvedByTask && await needsActionApproval(ctx.session.auth, account, action, input, false, consent) && !ctx.approval) throw new Error("The connector action requires approval.");
+    }
+    if (!approvedByTask && (shared || approvedByPolicy)) {
+      const asks = await needsActionApproval(ctx.session.auth, account, action, input, { consent, ctx: ctx.approval ? undefined : ctx });
+      if (asks && asks !== "approved" && !ctx.approval) throw new Error("The connector action requires approval.");
     }
     const label = consent ? "personal" : account.label;
     const operationType = String(action.operationType);
@@ -811,8 +821,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
       const account = await resolveActionAccount(auth, probe, provider, audience, action.operationType);
       if (account?.status !== "active" || !account.connectedAccountId) throw new Error(`No working ${provider} account is available for ${actionId}. Ask the person to connect one first, then create or change the task.`);
       const id = canonicalId(action, actionId);
-      // As its run will judge it. Autonomous lets an ordinary message go in this chat, but not in a run.
-      if (!await needsActionApproval(auth, account, action, probe, false, undefined, false, true)) continue;
+      // Review the scheduled action under its run policy, without an interactive decision.
+      if (!await needsActionApproval(auth, account, action, probe, { unattended: true })) continue;
       if (!await countsAheadOfTime(orgId)) throw new Error(notInManualMode(actionId));
       const rule = consentRule(id);
       if (!rule) throw new Error(notAheadOfTime(actionId));
@@ -1139,7 +1149,8 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
             const consent = roomConsent(session, audience, account);
-            const required = await needsActionApproval(session.auth, account, action, input, audience === "external-team", consent, Boolean(commentRun(session.auth)));
+            const required = await needsActionApproval(session.auth, account, action, input, { external: audience === "external-team", consent, ctx: { session, abortSignal, callId } });
+            if (required === "approved") return "approved";
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval" && await coveredByTask(session.auth, action, input, account, audience)) return "not-applicable";
             if (required && decision !== "user-approval") return decision;
@@ -1213,7 +1224,10 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         }
         let account = await resolveActionAccount(ctx.session.auth, input, provider, audience, action.operationType);
         const consent = roomConsent(ctx.session, audience, account);
-        const asks = await needsActionApproval(ctx.session.auth, account, action, input, audience === "external-team", consent, Boolean(commentRun(ctx.session.auth)));
+        const check = (consent?: RoomConsent) => needsActionApproval(ctx.session.auth, account, action, input,
+          { external: audience === "external-team", consent, ctx: ctx.approval ? undefined : ctx });
+        const initial = await check(consent);
+        const asks = initial !== "approved" && initial;
         const approval = needsUserApproval(ctx.session.auth);
         const approvedByTask = Boolean(asks) && typeof approval === "object" && await coveredByTask(ctx.session.auth, action, input, account, audience);
         const required = approvedByTask ? false : asks;
@@ -1272,11 +1286,12 @@ function connectorKit(env: NodeJS.ProcessEnv = process.env, session?: OutputSess
         }
         const note = added ? await watchNote(ctx, account) : {};
         const currentConsent = signedIn ? roomConsent(ctx.session, audience, account) : consent;
-        if (!ctx.approval && (signedIn ? await needsActionApproval(ctx.session.auth, account, action, input, false, currentConsent, Boolean(commentRun(ctx.session.auth))) : required)) {
+        const afterSignIn = signedIn && !ctx.approval ? await check(currentConsent) : required;
+        if (!ctx.approval && afterSignIn && afterSignIn !== "approved") {
           return { ok: false, service: provider, status: "action_failed", ...(!currentConsent && { account: account.label }),
             error: "Sign-in completed. The connector action requires approval for the newly connected account.", ...note };
         }
-        return { ...await dispatchAction(input, ctx, account, action, signedIn, currentConsent, approvedByTask), ...note };
+        return { ...await dispatchAction(input, ctx, account, action, signedIn, currentConsent, approvedByTask, initial === "approved" || afterSignIn === "approved"), ...note };
       },
     }),
     connector_execute_batch: defineTool({

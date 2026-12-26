@@ -2,7 +2,7 @@
 id: slack-goals
 title: Metas contínuas no chat na web e no Microsoft Teams
 summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
-source: 31d606dc54c3
+source: e030e8eb88fa
 ---
 
 ## O que faz
@@ -31,7 +31,8 @@ Na web, você não precisa conectar nenhum app de mensagens. No Teams, comece no
 - Enquanto outras pessoas puderem ler a conversa, a Waka não lê ali arquivos nem notas pessoais. Os colegas podem usar apenas contas da equipe. A Waka pede sua autorização antes de usar sua conta pessoal para o grupo. As verificações automáticas podem usar as contas da equipe e também as suas. Se outras pessoas puderem ler a meta ou o resultado, a Waka pede sua aprovação uma vez para cada conta sua.
 - Se você sair da equipe, os administradores podem ler suas metas em aberto na web, com a conversa, e escolher **Assumir**. Depois disso, como em uma transferência, quem aprova é a nova pessoa responsável. A Waka usa as contas dela e deixa de usar as suas. Na nova meta, a Waka não se lembra da conversa antiga, então anexe de novo o que for necessário. Quem participou dela ainda pode abri-la, também em **Conversa anterior** na nova página. O resultado só vai para um grupo ou canal do Teams se a nova pessoa responsável estiver nele.
 - Só quem criou a meta pode aprovar, pausar, retomar, transferir ou encerrar. Em um canal do Slack, a Waka pode usar contas permitidas da equipe e contas pessoais aprovadas pelo criador. Cada conversa do Slack aceita uma meta em aberto, mesmo pausada.
-- Aprovar uma conta não autoriza o envio de e-mails. Cada envio exige aprovação, salvo se for automático nessa conta. Se o criador sair da equipe ou perder acesso ao canal, a Waka pausa a meta. Outra pessoa do canal pode então pedir à Waka, em uma nova conversa, que comece a meta de novo. Metas no Slack não podem ser transferidas.
+- No modo [Autônomo](approval-modes.md), a Waka pode enviar e excluir nas verificações conforme o plano aprovado ou suas mensagens posteriores. Ela pergunta antes de pagar, publicar, compartilhar, enviar em massa ou fazer algo irreversível e sempre que tiver dúvidas. As configurações individuais das ferramentas continuam valendo.
+- Se o criador sair da equipe ou perder acesso ao canal, a Waka pausa a meta. Outra pessoa do canal pode então pedir à Waka, em uma nova conversa, que comece a meta de novo. Metas no Slack não podem ser transferidas.
 - Uma meta nova ainda não aprovada fica no navegador que você usou, e você pode continuar a partir dele. Quando o plano esperar por você, abra-o pela [Atividade](activity.md) em qualquer dispositivo. **Recomeçar** abre outra conversa, e você pode desfazer isso logo em seguida. A conversa da meta na web mantém as últimas 500 mensagens enquanto a meta estiver ativa ou pausada. Depois de concluída ou encerrada, o histórico expira após 90 dias sem novas mensagens.
 - Lembretes e outras automações que você pede na conversa de uma meta na web enviam o resultado ao seu chat principal na web. Quando outras pessoas puderem ler a meta, peça lembretes, sites com login, navegação na web e novas conexões de contas nesse chat.
 - O limite inclui todo o trabalho automático, as ferramentas e as cobranças posteriores. Uma etapa em curso pode ultrapassar o limite. A Waka pausa antes da próxima etapa. Se a equipe ficar sem créditos, a Waka também pausa e avisa uma única vez. Depois que um administrador adicionar créditos, quem criou a meta diz “Retome”. Sem cobrança, o limite não se aplica. Cada verificação costuma usar 300 créditos ou mais, porque a Waka relê a conversa toda vez. Defina um total que cubra as verificações previstas.

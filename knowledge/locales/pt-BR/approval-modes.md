@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 574519d056f0
+source: 8ee7ea386abf
 ---
 
 ## O que faz
@@ -12,13 +12,13 @@ O modo de aprovação é uma configuração única para toda a equipe. Ele defin
 | Modo | Faz diretamente | Pergunta antes |
 | --- | --- | --- |
 | **Padrão** | Alterações como atualizar um registro ou salvar um rascunho | Enviar, convidar, compartilhar, publicar e excluir |
-| **Autônomo** | As mesmas alterações, além de mensagens comuns e convites para poucas pessoas | Tudo o que está em “O que sempre pergunta”, abaixo |
+| **Autônomo** | As mesmas alterações, mais envios e exclusões recuperáveis que você pedir | Ações irreversíveis, as que geram dúvidas e as listadas abaixo |
 | **Rigoroso** | Salvar um rascunho de mensagem | Todas as outras alterações |
 | **Manual** | Nada | Todas as alterações, incluindo rascunhos |
 
 A leitura funciona igual em todos os modos. Uma equipe que nunca escolheu um modo usa o Padrão.
 
-**O que sempre pergunta.** A menos que alguém tenha definido a ferramenta como Auto, a Waka pergunta em todos os modos antes de excluir algo, publicar, compartilhar arquivos ou acessos, solicitar um pagamento, enviar uma fatura, emitir um documento fiscal, enviar uma campanha, mencionar um canal inteiro ou escrever para 10 pessoas ou mais. Ela também pergunta quando não consegue ver quem recebe a mensagem: um rascunho salvo, uma resposta a todos, uma lista de contatos, um grupo ou uma equipe, ou um evento alterado cujos convidados são notificados sem serem listados. O mesmo vale quando não consegue identificar o tipo de mensagem que uma ferramenta envia.
+**O que sempre pergunta.** A menos que a ferramenta esteja em Auto, a Waka pergunta antes de pagamentos, compras, reembolsos, faturas, documentos fiscais, contratos, publicações, compartilhamentos ou mudanças de acesso. Também pergunta antes de enviar campanhas, mencionar todos ou enviar para 10 pessoas ou mais. Se não souber o que a ferramenta faz ou quem recebe a mensagem, ela pergunta. Isso inclui enviar um rascunho salvo, responder a todos, escrever para uma lista ou grupo e avisar convidados não identificados sobre a alteração de um evento.
 
 ## Disponibilidade e pré-requisitos
 
@@ -41,7 +41,7 @@ O novo modo vale a partir do próximo pedido.
 - No modo Manual, os cartões de aprovação não oferecem mais **Sempre aprovar esta ferramenta**. Quem gerencia a conta ainda pode definir uma ferramenta como Auto em **Ferramentas**.
 - [Automações](scheduled-tasks.md) não podem perguntar, então só fazem o que não exige aprovação. O modo Autônomo não permite que elas enviem mais do que no Padrão. No Manual, elas só podem fazer alterações com ferramentas em Auto. No Rigoroso, uma automação por horário também pode fazer as alterações [aprovadas no cartão dela](automation-approvals.md).
 - Automações criadas no Padrão não têm aprovação para alterações que não perguntavam naquele modo. Depois de mudar para Rigoroso ou Manual, elas pulam essas etapas até alguém definir a ferramenta como Auto. No Rigoroso, você também pode editar no chat uma automação por horário e aprovar as etapas.
-- Quando a Waka trabalha sozinha em uma [meta](slack-goals.md), ou para alguém que você adicionou a uma meta na web, o modo Autônomo funciona como o Padrão: ela ainda pergunta antes de cada mensagem.
+- No modo Autônomo, a Waka confere o que você pediu e para quem. Para uma [meta](slack-goals.md), usa o plano que você aprovou e suas mensagens posteriores, inclusive nas verificações automáticas. Colegas e páginas da web não podem dar essa permissão. Se a conferência estiver indisponível, mensagens comuns para poucas pessoas ainda podem sair no seu chat. Nas verificações automáticas, a Waka pergunta antes.
 - O modo vale só para contas conectadas. Mensagens do Slack, Docs, sites, anúncios, redes sociais, [integrações personalizadas](custom-integrations.md) e dados pagos mantêm [suas próprias aprovações](approvals.md).
 - Várias ações em um cartão, canais externos e o primeiro uso de uma conta pessoal em uma conversa do Slack continuam exigindo aprovação, também no Autônomo.
 - A Waka conta os destinatários que consegue ver. Um endereço de e-mail de grupo ou uma conversa em grupo conta como um.

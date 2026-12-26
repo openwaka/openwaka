@@ -13,7 +13,7 @@ export function defaultConnectorToolPolicy(action: Record<string, unknown>, acti
 }
 
 /** What an action without its own setting does under the team's approval mode. `attended`: a person is there to answer.
- * Autonomous only frees ordinary messages from that person's chats. It never adds to what a run without a person may do. */
+ * For Autonomous this is the fallback when the decision service is unavailable. */
 export function teamConnectorToolPolicy(mode: ApprovalMode, attended: boolean, action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   const standard = defaultConnectorToolPolicy(action, actionId, input);
   if (action.operationType !== "write" || mode === "standard") return standard;
@@ -150,7 +150,7 @@ function savesMessageDraft(action: Record<string, unknown>, actionId: string) {
   return operationLabels(action, actionId).some(label => messageDraft.test(label));
 }
 
-// Autonomous frees only what these patterns recognize. Everything else that asks today keeps asking.
+// Without a decision, only recognized ordinary messages in an attended chat qualify.
 const chatKind = "(?:(?:direct|private|channel|chat|text|thread|email|gmail|outlook|slack|teams|whatsapp|telegram) )*";
 const chatTarget = "(?: (?:to|in|on|via) (?:an? |the )?(?:user|person|contact|channel|chat|conversation|thread|dm|email))?";
 const ordinarySend = new RegExp(`^(?:(?:sends?|forwards?|posts?|adds?|creates?) ${article}${chatKind}(?:e ?mails?|mails?|messages?|sms|mms|dms?|repl(?:y|ies))${chatTarget}`
@@ -173,20 +173,40 @@ const groupIsChannel = /^roam\b/;
 /** From this many recipients or list entries on, sending counts as bulk. */
 const BULK_RECIPIENTS = 10;
 
-/** One email, chat message, work comment or invitation to a few people, with nothing that commits money, publishes or
- * reaches a crowd. Sending a saved draft is never ordinary, because the input does not show who receives it. */
-function ordinaryMessage(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
+/** Boundaries shared by the ordinary-message fallback and Autonomous decisions. */
+function protectedAudienceOrAction(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
   const service = words(action.service) || words(actionId.split(".")[0]);
-  if (publicServices.test(service) || unseenAudience.test(service) || sendsDraft(action, actionId)) return false;
+  if (publicServices.test(service) || unseenAudience.test(service) || sendsDraft(action, actionId)) return true;
   const labels = operationLabels(action, actionId), titles = operationLabels({ ...action, description: "" }, actionId);
-  if (labels.some(label => alwaysReviewed.test(label) || fiscalIssuance.some(pattern => pattern.test(label)))) return false;
-  if (titles.some(title => wideReach.test(title))) return false;
+  if (labels.some(label => alwaysReviewed.test(label) || fiscalIssuance.some(pattern => pattern.test(label)))) return true;
+  if (titles.some(title => wideReach.test(title))) return true;
   if (titles.some(title => eventChange.test(title))) {
     const { named, notified } = eventGuests(input);
-    if (!named && notified) return false;
-    if (named) return !reachesCrowd(input, service);
+    if (!named && notified) return true;
   }
-  return titles.some(title => ordinarySend.test(title) || (workTools.test(service) && ordinaryComment.test(title))) && !reachesCrowd(input, service);
+  return reachesCrowd(input, service);
+}
+
+// The fallback already excludes these operations because they are not ordinary messages.
+const changesAccessOrPublishes = [
+  /^(?:shares?|grants?|invites?|tweets?|retweets?|reposts?)\b|\b(?:shared links?|collaborators?|permissions?)\b/,
+  /^adds? (?:a )?(?:user|member)s? to (?:a |the )?(?:channel|group|team)\b/,
+  /^(?:creates?|posts?|schedules?|submits?|adds?) (?:an? |the )?(?:new )?(?:blog )?(?:posts?|tweets?)\b|^(?:posts?|tweets?) (?:create|insert)$/,
+  /\b(?:send|sends|message|messages) (?:to )?(?:a |the )?(?:contact )?groups?\b/,
+];
+
+export function needsHumanReview(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
+  if (action.operationType !== "write" && action.operationType !== "destructive") return true;
+  return protectedAudienceOrAction(action, actionId, input) ||
+    operationLabels(action, actionId).some(label => changesAccessOrPublishes.some(pattern => pattern.test(label)));
+}
+
+function ordinaryMessage(action: Record<string, unknown>, actionId: string, input: Record<string, unknown>) {
+  if (protectedAudienceOrAction(action, actionId, input)) return false;
+  const service = words(action.service) || words(actionId.split(".")[0]);
+  const titles = operationLabels({ ...action, description: "" }, actionId);
+  return (titles.some(title => eventChange.test(title)) && eventGuests(input).named) ||
+    titles.some(title => ordinarySend.test(title) || (workTools.test(service) && ordinaryComment.test(title)));
 }
 
 // How chat apps write "everyone here" or "this user group" inside a message.

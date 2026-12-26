@@ -5,13 +5,14 @@ import {
   teamsChannel, type TeamsChannelConfig, type TeamsChannelContext, type TeamsChannelState, type TeamsContext, type TeamsHandle,
   type TeamsInboundResult, type TeamsInvokeActivity, type TeamsMessageActivity,
 } from "eve/channels/teams";
+import type { SessionView } from "eve/events";
 
 import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { logEvent } from "../../lib/event-log";
 import type { Locale } from "../../lib/locale";
-import { installApprovalSteering } from "./approval-steer";
+import { installApprovalSteering, messageTime } from "./approval-steer";
 import { extractPlainMessageText, resolveTypedApprovalInput, type ApprovalUxState } from "./approval-ux";
 import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
@@ -59,6 +60,8 @@ type Options = {
   admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>, stopping?: boolean, source?: TeamsSource["kind"]) => Promise<Admission | null>;
   // Starts channel message handlers. The channel passes it in, because tools import this file and must not load the script sandbox.
   listen?: (to: RouteHandlerArgs["to"], raw: unknown) => Promise<void>;
+  // Closes the run of an event automation after its reply was delivered or not. Passed in for the same reason.
+  settleEvent?: (attrs: Record<string, unknown>, completed: boolean, turn?: { view: SessionView; turnId: string }) => Promise<unknown>;
 };
 
 function validMessage(activity: TeamsMessageActivity, target: TeamsHandle, roomFile: boolean) {
@@ -269,6 +272,9 @@ type Incoming = {
   waitUntil: RouteHandlerArgs<TeamsChannelState>["waitUntil"];
   verifiedBody?: string;
   source?: TeamsSource;
+  received: number;
+  /** Teams' own time of the message. */
+  sentAt?: number;
 };
 const incoming = new AsyncLocalStorage<Incoming>();
 const sessionAddress = new AsyncLocalStorage<string>();
@@ -343,7 +349,7 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
 }
 
 // A new installation or another member in the same thread must not inherit a session.
-export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen }: Options) {
+export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen, settleEvent }: Options) {
   const verify = credentials.webhookVerifier;
   // Eve retains the first activity's state. Bind each callback to its own
   // signed endpoint and group-chat anchor without mutating a concurrent turn.
@@ -525,10 +531,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         idempotencyKey,
       }));
       // A reaction answers a question, and outsiders have no tasks.
+      const sentAt = typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : undefined;
+      if (scope) scope.sentAt = sentAt;
       if (external || source?.kind === "reaction") await send(options);
       else await sendReply(options, {
-        channel: "teams", thread: teamsNoticeThread(ctx.teams), messageId: idempotencyKey, shared: !personal,
-        sentAt: typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : undefined,
+        channel: "teams", thread: teamsNoticeThread(ctx.teams), messageId: idempotencyKey, shared: !personal, sentAt,
       }, async () => answer === null || (personal ? privateChatBusy(principal, async () => resolve?.(key)) : hasOpenRequest(await resolve?.(key))), send);
       if (source) captureProductEvent("waka_follow_up_received", agentActor(principal, activity.id), { ...agentDimensions(principal), kind: source.kind });
       return null;
@@ -559,7 +566,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         const auth = session.auth.current;
         try {
           if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
-            return await settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
+            const completed = data.outcome === "completed";
+            await settleTeamsRun(auth, channel.teams, completed ? null : data.error?.code ?? "eve_turn_cancelled");
+            await settleEvent?.(auth.attributes, completed, { view, turnId: data.turnId });
+            return;
           }
           if (data.outcome !== "completed") await giveBackContinuedRun({ session, view }, data.turnId, teamsNoticeThread(channel.teams));
           if (auth?.attributes.teamsFollow === "true") return;
@@ -576,7 +586,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         const auth = session.auth.current;
         try {
           if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
-            if (data.outcome === "failed") await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
+            if (data.outcome !== "failed") return;
+            await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
+            await settleEvent?.(auth.attributes, false);
             return;
           }
           const notice = await turnFailureNotice(data, true, true);
@@ -623,7 +635,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         const source = () => args.from(address());
         return {
           create: options => source().create(options),
-          send: (message, options) => source().send(message, options),
+          send: (message, options) => source().send(message, { ...options, state: { ...options.state, ...messageTime(scope.received, scope.sentAt) } }),
           respond: (answers, options) => source().respond(answers, options),
           cancel: options => source().cancel(options),
           compact: options => source().compact(options),
@@ -641,11 +653,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
       const work: Promise<unknown>[] = [];
       const waitUntil = (task: Promise<unknown>) => { work.push(task); };
       await dispatch(new Request(request.url, { method: "POST", headers, body: JSON.stringify(message.activity) }),
-        { ...args, waitUntil }, { resolve: args.resolveSession, to: args.to, waitUntil, source: message.source });
+        { ...args, waitUntil }, { resolve: args.resolveSession, to: args.to, waitUntil, source: message.source, received: Date.now() });
       await Promise.all(work);
     }
     return { ...route, async handler(request: Request, args: Args) {
-      const scope: Incoming = { resolve: args.resolveSession, to: args.to, waitUntil: args.waitUntil };
+      const scope: Incoming = { resolve: args.resolveSession, to: args.to, waitUntil: args.waitUntil, received: Date.now() };
       const body = verify ? undefined : request.clone();
       try {
         const result = await dispatch(request, args, scope);

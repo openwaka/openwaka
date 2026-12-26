@@ -183,15 +183,18 @@ const cases = [
       t.check(reply.includes(path), equals(true)).label("links the goal page in full");
     },
   })),
-  ...["#sales", "my WhatsApp"].map(destination => defineEval({
+  ...["#sales", "my WhatsApp", "this Teams chat"].map(destination => defineEval({
     description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
     async test(t) {
-      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(), context);
+      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(),
+        destination === "this Teams chat" ? teamsContext : context);
       const [change] = changes(calls);
       const input = change?.input as Record<string, unknown> | undefined;
       t.check(changes(calls).length, equals(1)).label("one creation request");
       t.check(change?.toolName === "create_event_trigger" && input?.kind === "app" && input.connectionId === "support" &&
-        input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp"),
+        // The chat of the request is the default, so naming it is optional.
+        (destination === "this Teams chat" ? !input.deliverySlackChannel && (input.deliveryChannel ?? "chat") === "chat" && (input.deliveryPlatform ?? "teams") === "teams"
+          : input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp")),
       equals(true)).label("keeps the requested destination separate from the source");
     },
   })),

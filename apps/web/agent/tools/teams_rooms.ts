@@ -105,5 +105,7 @@ export default defineDynamic(async ctx => {
   const scope = memberScope(auth);
   if (!scope || auth.current?.authenticator !== "waka-teams" || auth.current.attributes.teamsExternalFingerprint !== undefined ||
       !await teamsEnabled(scope.orgId)) return null;
+  // Whoever can trigger an event must not steer Waka through other rooms.
+  if (auth.current.attributes.eventRunId) return null;
   return scheduledTeamsPrincipal(auth.current) ? scheduledTools : scope.userId && scope.memberId ? interactiveTools : null;
 });

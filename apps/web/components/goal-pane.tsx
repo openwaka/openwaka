@@ -261,8 +261,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   // Waka seldom asks in the words it saved. Any question in its last message stands for them.
   const last = messages.findLast(({ role }) => role === "assistant");
   const unsaid = !!asked && askedIn < 0 && !(inWait(last) && /？|\?(?!\S*[\w=])/.test(plain(textOf(last!))));
-  /** Someone the owner chose may answer what a check asks. Anything else waits for the owner, and Waka reads their words after that. */
-  const mayAnswer = !owner || !reader && (openPrompt >= 0 ? asksEveryone({ id: messages[openPrompt]!.id, text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval && (askedIn < 0 || asksInCheck(askedIn)));
+  /** Someone the owner chose may answer a question. A card waits for the owner, and Waka reads their words after that. */
+  const mayAnswer = !owner || !reader && (openPrompt >= 0 ? asksEveryone({ text: textOf(messages[openPrompt]!) }) : !!asked && !goal!.approval);
   const behind = !mayAnswer && (openPrompt >= 0 || goal!.state === "waiting");
 
   // The conversation, with what Waka said in none of its messages.

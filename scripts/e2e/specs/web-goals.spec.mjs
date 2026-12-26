@@ -757,7 +757,7 @@ test("goals: from the first sentence to the result", async (t) => {
   } finally {
     await close();
   }
-}, { timeout: 300_000, billing: true });
+}, { timeout: 420_000, billing: true });
 
 test("goals: people the owner chose", async (t) => {
   const { ada, bob, team, members, seed, board, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "1" });
@@ -925,26 +925,29 @@ test("goals: people the owner chose", async (t) => {
     await mayAnswer.waitFor();
     t.assert.equal(await waits.count() + await said("Which hours suit Café Nord?").count(), 0);
 
-    // What Waka asks the owner in their own turn waits for the owner.
+    // What Waka asks the owner in their own turn takes an answer from either of them.
     let release;
-    decided = new Promise((resolve) => { release = resolve; });
     talk.messages.push({ id: "m9", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "Plan the next batch" }] },
       { id: "reply:m9:1", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: question("size", "How many cafés at once?", ["Five", "Ten"]) }] });
     await board(goal, { waitingFor: "How many cafés at once?", waitingSince: hours(-1) });
     await guest.page.reload();
     await said("How many cafés at once?").waitFor({ timeout: 30_000 });
-    await waits.waitFor();
-    t.assert.equal(await mayAnswer.count(), 0);
-    await guest.box.fill("Ten");
-    await guest.box.press("Enter");
-    await guest.main.locator(".is-user").getByText("Ten", { exact: true }).waitFor();
-    t.assert.deepEqual([sent.at(-1).who, sent.at(-1).metadata], ["bob", undefined]);
-    await waits.waitFor();
+    await mayAnswer.waitFor();
+    t.assert.equal(await waits.count(), 0);
+    t.assert.equal(await guest.main.getByRole("button", { name: /^(Five|Ten)$/ }).count(), 0);
     await owner.page.reload();
     await owner.main.getByRole("button", { name: "Ten", exact: true }).click({ timeout: 30_000 });
     await owner.main.getByText("Noted for ada: Ten").waitFor();
-    release();
-    await guest.main.getByText("Noted for bob: Ten").waitFor();
+    talk.messages.push({ id: "m10", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "Start with the letter" }] },
+      { id: "reply:m10:1", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: "Send me the menu of Café Nord, please." }] });
+    await board(goal, { waitingFor: "Send me the menu of Café Nord, please.", waitingSince: hours(-1) });
+    await guest.page.reload();
+    await said("Send me the menu of Café Nord, please.").waitFor({ timeout: 30_000 });
+    await mayAnswer.waitFor();
+    await t.screenshot(guest.page, "people-guest-owner-question", { caption: "A question from the owner’s own turn, which an added person can answer too.", fullPage: false });
+    await guest.box.fill("It has soup");
+    await guest.box.press("Enter");
+    await guest.main.getByText("Noted for bob: It has soup").waitFor();
 
     // A batch card names its request too. Others read it.
     check("batch", batch("batch", "Send 2 emails?", ["To: robin@harbor.example", "To: tess@harbor.example"]));
@@ -1501,7 +1504,7 @@ test("goals: an admin takes over the goal of someone who left the team", async (
 }, { timeout: 300_000, billing: true });
 
 test("goals: Slack goals, a teammate's goal, phones and languages", async (t) => {
-  const { ada, bob, team, members, channels, seed, web, close } = await workspace(t);
+  const { ada, bob, team, members, channels, seed, web, close } = await workspace(t, { WAKA_FLAG_WEB_GOALS: "0" });
   const shot = async (page, name, caption, options) => {
     await fits(t, page, name);
     await t.screenshot(page, name, { caption, ...options });

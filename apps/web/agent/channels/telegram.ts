@@ -1,4 +1,4 @@
-import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
+import { approvalShown, installApprovalSteering, messageTime } from "../lib/approval-steer";
 import { approvalWaits } from "../lib/waiting-approvals";
 import { eventRunLive, settleChatEventRun, silentEvent } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
@@ -17,6 +17,8 @@ import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken, telegramWebhookSecret, validTelegramWebhook } from "../../lib/telegram-bot";
 import { inferApprovalLocale } from "../../lib/approval-copy";
+import { splitDetails } from "../../lib/approval-details";
+import { declineUnshown, showDetails } from "../lib/approval-details";
 import {
   buildLocalizedTelegramApproval,
   clearTrackedInteractions,
@@ -213,6 +215,7 @@ if (!route) throw new Error("Eve Telegram webhook route is missing");
 const handleUpdate = route.handler;
 
 async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelState>) {
+  const received = Date.now();
   if (!telegramWebhookSecret()) return new Response("Telegram is not configured", { status: 503 });
   if (!validTelegramWebhook(request)) return new Response("unauthorized", { status: 401 });
   const update = record(await request.clone().json().catch(() => null));
@@ -248,13 +251,15 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
           const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
           if (answer) return answer;
           const destination = linkAddress(address, options.auth);
+          const { message_id: messageId, date } = record(update?.message) ?? {};
+          const sentAt = typeof date === "number" ? date * 1_000 : undefined;
           const send = (chosen: typeof options) => args.from(destination).send(input, {
             ...chosen, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+            state: { ...chosen.state, ...messageTime(received, sentAt) },
           });
-          const { message_id: messageId, date } = record(update?.message) ?? {};
-          return typeof messageId === "number" && typeof date === "number" ? sendReply(options, {
+          return typeof messageId === "number" && sentAt !== undefined ? sendReply(options, {
             // Intake admits only the person's own private chat.
-            channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt: date * 1_000,
+            channel: "telegram", thread: noticeThread(address), messageId: String(messageId), shared: false, sentAt,
           }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(destination)), send) : send(options);
         },
         respond(answers, options) {
@@ -400,24 +405,32 @@ handlers["interaction.opened"] = async (event, ctx) => {
     });
   }
   if ((request?.kind === "approval" || request?.kind === "budget") && typeof request.prompt === "string") {
-    if (ctx.state.wakaPendingApprovals?.[interactionId]) return;
+    const known = ctx.state.wakaPendingApprovals?.[interactionId];
+    if (known && (known.shownAt || !known.details)) return;
     const attrs = ctx.session?.auth?.current?.attributes;
     const locale = request.kind === "budget"
       ? await interactionLocale(request, attrs)
       : inferApprovalLocale(request.prompt, await signInLocale(signInMember(attrs)));
+    const { card: prompt, details } = splitDetails(request.prompt);
+    const callId = subject && "callId" in subject ? String(subject.callId) : undefined;
+    const track = (prompt: string, messageId?: string, shownAt?: number) => trackOpenedInteraction(
+      ctx.state, { interactionId, kind: request.kind, prompt, options: request.options, messageId, subject, shownAt }, locale);
+    const send = async (text: string) => (await ctx.telegram.post({ text })).id;
+    if (details.length && !await showDetails(ctx.session, { interactionId, callId, locale }, details, send)) return track(request.prompt);
     const card = buildLocalizedTelegramApproval(
       ctx.state,
       interactionId,
-      { kind: request.kind, prompt: request.prompt, options: request.options },
+      { kind: request.kind, prompt, options: request.options },
       locale,
     );
-    const batch = batchRows(request.prompt);
-    const rendered = batch ? telegramBatchControls(request.prompt, interactionId, locale, selectedIndices("ALL", batch.rows.length)!)! : card;
-    let messageId: string | undefined;
+    const batch = batchRows(prompt);
+    const rendered = batch ? telegramBatchControls(prompt, interactionId, locale, selectedIndices("ALL", batch.rows.length)!)! : card;
+    let messageId: string | undefined, shownAt: number | undefined;
     try {
       const sent = await ctx.telegram.post({ text: rendered.text, reply_markup: rendered.reply_markup });
       if (sent.id) {
         messageId = sent.id;
+        shownAt = Date.now();
         approvalShown(ctx.state, ctx.session, interactionId, locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
         await approvalWaits(ctx.session, { interactionId, channel: "telegram", title: rendered.text });
@@ -435,11 +448,8 @@ handlers["interaction.opened"] = async (event, ctx) => {
     } catch {
       console.error("Telegram approval card delivery failed");
     }
-    trackOpenedInteraction(
-      ctx.state,
-      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId, subject },
-      locale,
-    );
+    track(details.length ? request.prompt : card.text, messageId, shownAt);
+    if (details.length && !messageId) await declineUnshown(ctx.session, { interactionId, callId, locale }, send);
     return;
   }
 

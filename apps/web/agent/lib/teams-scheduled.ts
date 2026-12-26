@@ -7,7 +7,7 @@ import { updateStopNotice } from "../../lib/stopped-runs";
 import { teamsEnabled } from "../../lib/teams-config";
 import { patientTeamsCheck } from "./teams-channel-members";
 import { noteTeamsReply } from "./teams-follow";
-import { teamsRetryCheck, teamsSessionAddress, verifiedTeamsConversation } from "./teams-directory";
+import { teamsHandle, teamsRetryCheck, teamsSessionAddress, verifiedTeamsConversation } from "./teams-directory";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, withholdScheduledRun } from "./scheduled-result";
 import type { MemberAuth } from "./tool-support";
 
@@ -40,13 +40,52 @@ export function readTeamsDestination(value: string) {
   } catch { return null; }
 }
 
+/** Whether two addresses are one private chat, group chat or channel thread. In a group chat each message has its own reply anchor. */
+export function sameTeamsConversation(first: string, second: string) {
+  const place = (value: string) => {
+    const target = readTeamsDestination(value);
+    if (!target) return;
+    const { teamsConversationType, teamsReplyToId } = target.fields;
+    return JSON.stringify({ ...target.fields, teamsConversationId: target.room, teamsReplyToId: teamsConversationType === "channel" && teamsReplyToId });
+  };
+  const expected = place(first);
+  return expected !== undefined && expected === place(second);
+}
+
 type Principal = MemberAuth["current"];
 
 const run = route.extend({
   orgId: id, threadId: id, scheduledChatId: id, scheduledPlatform: z.literal("teams"),
-  scheduledTurnId: id, scheduledOccurrenceId: id, scheduledSegmentId: id, scheduledReminderId: id, scheduledRecipientMemberId: id,
+  scheduledTurnId: id, scheduledOccurrenceId: id, scheduledSegmentId: id, scheduledRecipientMemberId: id,
+  /** Exactly one: the scheduled task, or the run of an event automation. */
+  scheduledReminderId: id.optional(), eventRunId: id.optional(),
   scheduledVisibility: z.enum(["org", "personal"]), scheduledContextMode: z.enum(["task", "conversation"]),
 });
+
+/** What started this run, as it is saved now: a scheduled task, or an automation that a person has not paused or moved. */
+async function claimedTask({ orgId, scheduledOccurrenceId, scheduledReminderId, eventRunId }: z.infer<typeof run>) {
+  const chat = { columns: { organizationId: true, channelId: true, chatType: true, platform: true, threadRootId: true } } as const;
+  if (scheduledReminderId && !eventRunId) {
+    const occurrence = await db.query.reminderOccurrence.findFirst({
+      where: { id: scheduledOccurrenceId, reminderId: scheduledReminderId, status: "executed" },
+      columns: { messageId: true }, with: { reminder: { columns: { organizationId: true, createdByUserId: true,
+        visibility: true, contextMode: true, executionMode: true, chatId: true }, with: { chat } } },
+    });
+    if (occurrence?.reminder?.executionMode !== "turn") return;
+    return { ...occurrence.reminder, contextMode: effectiveContextMode(occurrence.reminder), turnId: occurrence.messageId };
+  } else if (eventRunId && !scheduledReminderId && eventRunId === scheduledOccurrenceId) {
+    const started = await db.query.eventHandlerRun.findFirst({
+      where: { id: eventRunId, organizationId: orgId, status: "running" }, columns: { handlerId: true, turnMessageId: true },
+    });
+    if (!started) return;
+    const handler = await db.query.eventHandler.findFirst({
+      where: { id: started.handlerId, organizationId: orgId, deliveryChannel: "chat", status: "active" },
+      columns: { organizationId: true, createdByUserId: true, visibility: true, targetChatId: true },
+    });
+    const target = handler?.targetChatId && await db.query.chat.findFirst({ where: { id: handler.targetChatId }, ...chat });
+    if (target) return { ...handler, contextMode: "task", chatId: handler.targetChatId, chat: target, turnId: started.turnMessageId };
+  }
+}
 
 /** Reconstruct a claimed delivery from its segment, task and live membership. Never trust a caller-supplied destination. */
 async function claimedRun(auth: Principal) {
@@ -56,28 +95,21 @@ async function claimedRun(auth: Principal) {
   const destination = teamsDestination(attrs);
   if (!destination || destination.channelId !== attrs.threadId) return;
   const { orgId, scheduledRecipientMemberId: memberId, scheduledChatId: chatId } = attrs;
-  const [segment, occurrence] = await Promise.all([
+  const [segment, task] = await Promise.all([
     db.query.message.findFirst({
       where: { id: attrs.scheduledSegmentId, organizationId: orgId, role: "assistant", status: "unknown" },
       columns: { turnId: true, error: true, chatId: true, parts: true }, with: {
         turn: { columns: { createdByUserId: true } },
       },
     }),
-    db.query.reminderOccurrence.findFirst({
-      where: { id: attrs.scheduledOccurrenceId, reminderId: attrs.scheduledReminderId, status: "executed" },
-      columns: { messageId: true }, with: { reminder: { columns: { organizationId: true, createdByUserId: true,
-        visibility: true, contextMode: true, executionMode: true, chatId: true },
-        with: { chat: { columns: { organizationId: true, channelId: true, chatType: true, platform: true, threadRootId: true } } } } },
-    }),
+    claimedTask(attrs),
   ]);
-  const task = occurrence?.reminder;
   const chat = task?.chat;
   const userId = segment?.turn.createdByUserId;
-  if (!userId || !task || !segment || !chat || segment.turnId !== occurrence.messageId || segment.turnId !== attrs.scheduledTurnId ||
+  if (!userId || !task || !segment || !chat || segment.turnId !== task.turnId || segment.turnId !== attrs.scheduledTurnId ||
       (segment.chatId !== chatId && !refusedResultOf(segment.parts)) || segment.error === "teams_delivery_unknown" ||
       task.createdByUserId !== userId || task.organizationId !== orgId || task.chatId !== chatId ||
-      task.visibility !== attrs.scheduledVisibility || task.executionMode !== "turn" ||
-      effectiveContextMode(task) !== attrs.scheduledContextMode || chat.organizationId !== orgId ||
+      task.visibility !== attrs.scheduledVisibility || task.contextMode !== attrs.scheduledContextMode || chat.organizationId !== orgId ||
       chat.platform !== "teams" || chat.channelId !== attrs.threadId || chat.threadRootId !== memberId ||
       chat.chatType !== destination.chatType) return;
   if (task.visibility === "personal") {
@@ -115,6 +147,15 @@ export function scheduledTeamsPrincipal(auth: Principal) {
 export async function teamsRun(auth: Principal, signal?: AbortSignal) {
   const claim = await claimedRun(auth);
   if (claim && !claim.error) return verifyRecipient(claim, signal);
+}
+
+/** Posts to the verified destination of a run without a Teams session. */
+export async function teamsRunHandle(auth: Principal) {
+  const checked = await teamsRun(auth);
+  if (!checked) return;
+  const { default: teams } = await import("../channels/teams");
+  const { scope, serviceUrl, conversationId, tenant, botId, replyToActivityId } = checked;
+  return teamsHandle(teams, { bot: { id: botId }, conversationType: scope, serviceUrl, tenantId: tenant, conversationId, replyToActivityId });
 }
 
 async function authorized(claim: Claim, handle: TeamsHandle) {

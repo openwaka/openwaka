@@ -205,7 +205,7 @@ describe("private chat tasks", () => {
     assert.equal((await cancelReminderRoute(req("DELETE"), params)).status, 200);
   });
 
-  it("lets the creator edit instruction on their own Slack and private-chat tasks while still blocking non-creator admins and Run now", async () => {
+  it("lets the creator edit the instruction of their own Slack and private-chat tasks and run them now, while blocking admins who cannot open the chat", async () => {
     const slackChat = await db
       .insert(tables.chat)
       .values({
@@ -251,11 +251,16 @@ describe("private chat tasks", () => {
     const slackParams = { params: Promise.resolve({ orgId, reminderId: slackTask.id }) };
     const waParams = { params: Promise.resolve({ orgId, reminderId: waTask.id }) };
 
-    // Non-creator admin (Bob) is still blocked from editing Alice's Slack task instruction.
+    // Slack does not confirm that an admin (Bob) can open the channel, so he cannot change the instruction. The rest is his to edit.
     as(bob);
     const adminEdit = await patchReminder(req("PATCH", { instruction: "Admin rewrite" }), slackParams);
     assert.equal(adminEdit.status, 400);
-    assert.equal(((await adminEdit.json()) as { error: string }).error, "private_chat_task");
+    assert.equal(((await adminEdit.json()) as { error: string }).error, "room_access_required");
+    assert.equal((await patchReminder(req("PATCH", { title: "Viewing", instruction: slackTask.instruction }), slackParams)).status, 200);
+    assert.equal((await patchReminder(req("PATCH", { instruction: "Admin rewrite" }), waParams)).status, 404);
+    const adminRun = await runReminder(req("POST"), slackParams);
+    assert.equal(adminRun.status, 400);
+    assert.equal(((await adminRun.json()) as { error: string }).error, "private_chat_task");
 
     // Creator (Alice) can edit the instruction on both her Slack and WhatsApp DM tasks.
     as(alice);
@@ -270,15 +275,15 @@ describe("private chat tasks", () => {
     assert.equal(aliceWaEdit.status, 200);
     assert.equal(((await aliceWaEdit.json()) as { reminder: { instruction: string } }).reminder.instruction, "Updated WhatsApp instruction.");
 
-    // Retargeting and web Run now remain blocked with private_chat_task even for the creator.
+    // Retargeting remains blocked with private_chat_task even for the creator.
     const retarget = await patchReminder(req("PATCH", { chatId: null }), slackParams);
     assert.equal(retarget.status, 400);
     assert.equal(((await retarget.json()) as { error: string }).error, "private_chat_task");
-    const runSlack = await runReminder(req("POST"), slackParams);
-    assert.equal(runSlack.status, 400);
-    assert.equal(((await runSlack.json()) as { error: string }).error, "private_chat_task");
-    const runWa = await runReminder(req("POST"), waParams);
-    assert.equal(runWa.status, 400);
-    assert.equal(((await runWa.json()) as { error: string }).error, "private_chat_task");
+    for (const [task, params] of [[slackTask, slackParams], [waTask, waParams]] as const) {
+      assert.equal((await runReminder(req("POST"), params)).status, 201);
+      assert.equal((await runReminder(req("POST"), params)).status, 200);
+      const runs = await db.query.reminderOccurrence.findMany({ where: { reminderId: task.id } });
+      assert.deepEqual(runs.map((run) => [run.trigger, run.triggeredByUserId]), [["manual", alice]]);
+    }
   });
 });

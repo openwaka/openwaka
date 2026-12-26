@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 
+import { runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { dispatchDueReminders } from "./scheduled-run";
 import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -34,9 +35,9 @@ async function setup(t: TestContext, once = false) {
     title: "R&D digest", instruction: "Summarize", timeZone: "UTC", now: start,
     schedule: once ? { kind: "once", at: "2026-09-01T01:00" } : { kind: "interval", everyMinutes: 60, start: "2026-09-01T01:00" } });
   let slot = start.getTime();
-  /** Runs the next slot and returns whether it started. */
-  async function tick() {
-    slot += HOUR;
+  /** Runs the next slot, or only the pending run when no slot is due, and returns whether it started. */
+  async function tick(due = true) {
+    if (due) slot += HOUR;
     const { length } = dms;
     let started = false;
     await dispatchDueReminders(async ({ auth }) => {
@@ -45,7 +46,14 @@ async function setup(t: TestContext, once = false) {
     }, new Date(slot + 5_000), { reminderIds: [task.id] });
     return { started, dms: dms.slice(length) };
   }
-  return { ...workspace, task, tick, dm };
+  /** The creator asks for a run between two slots, more than a minute after the last request. */
+  async function runNow() {
+    const run = await runReminderNowForOrg({ organizationId, userId }, task.id);
+    assert.ok(run.ok && !run.reused);
+    await db.update(tables.reminderOccurrence).set({ createdAt: start }).where(eq(tables.reminderOccurrence.id, run.occurrenceId));
+    return tick(false);
+  }
+  return { ...workspace, task, tick, runNow, dm };
 }
 
 test("a task that cannot run tells its creator why, once for each cause until a run succeeds", async t => {
@@ -67,6 +75,25 @@ test("a task that cannot run tells its creator why, once for each cause until a 
   assert.deepEqual(await f.tick(), { started: true, dms: [] });
   f.room.joined = false;
   assert.match((await f.tick()).dms.join(), /because Waka is not in <#CROOM> any more\./);
+});
+
+test("a run its creator asked for always says why it failed, and later slots stay quiet about it", async t => {
+  const f = await setup(t);
+  f.room.archived = true;
+  assert.equal((await f.tick()).dms.length, 1);
+  assert.deepEqual((await f.tick()).dms, []);
+  for (const request of ["first", "second"]) {
+    const { started, dms } = await f.runNow();
+    assert.equal(started, false);
+    assert.equal(dms.length, 1, `the ${request} request`);
+    assert.match(dms[0]!, /couldn’t run because <#CROOM> is archived\./);
+  }
+  assert.deepEqual((await f.tick()).dms, []);
+  // A cause that a requested run reported first counts as told too.
+  Object.assign(f.room, { archived: false, guest: true });
+  assert.match((await f.runNow()).dms.join(), /couldn’t confirm that only your team can read <#CROOM>/);
+  assert.deepEqual((await f.tick()).dms, []);
+  assert.equal((await f.runNow()).dms.length, 1);
 });
 
 test("only a notice that arrived counts as told, and each cause gets its own", async t => {

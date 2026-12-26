@@ -793,7 +793,7 @@ it("keeps a card open under the words of someone who cannot answer it", () => {
   assert.equal(resolve(card, colleague, { id: "mine", role: "user", text: "2" })?.selectedLabel, "Deny");
 });
 
-it("takes a colleague's words as the answer only to what a check asks", () => {
+it("takes a colleague's words as the answer to a question, never to an approval", () => {
   const colleague = { id: "theirs", role: "user", text: "Saturday", colleague: true };
   const asked = (id: string, options: string[]) => ({
     id, role: "assistant", colleague: false,
@@ -803,7 +803,7 @@ it("takes a colleague's words as the answer only to what a check asks", () => {
   const days = ["Friday", "Saturday"], decide = ["Approve", "Deny"];
   assert.deepEqual(aside(asked("reply::check:1", days), colleague), [false, false]);
   assert.deepEqual(aside(asked("reply::check:1", decide), colleague), [false, true], "an approval waits for the owner");
-  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, true], "so does what Waka asks the owner in their own turn");
+  assert.deepEqual(aside(asked("reply:own-message:1", days), colleague), [false, false], "Waka also reads them when it asked the owner in their own turn");
   assert.deepEqual(aside(asked("reply::check:1", days), colleague, asked("reply::check:2", decide), colleague), [false, false, false, true]);
 });
 

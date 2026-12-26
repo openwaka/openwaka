@@ -21,6 +21,8 @@ export const REVIEWED_CHANGES = {
   publish_site: "site-publish-target",
   site_data: "site-data-target",
   run_scheduled_task: "task-run-target",
+  schedule_task: "task-actions-target",
+  update_scheduled_task: "task-actions-target",
   workspace_settings: "workspace-settings-target",
   update_slack_channel_settings: "slack-channel-settings-target",
   update_workspace_instructions: "workspace-instructions-target",
@@ -123,6 +125,61 @@ export async function consumeConnectorTarget(prefix: ConnectorPin, orgId: string
   return rows[0]?.value ?? null;
 }
 
+/**
+ * A long review goes out as messages before its card. Until each has a receipt, the pin says how far that got and nobody can
+ * approve it: not started, being sent since a time, or given up.
+ */
+const HELD = "^(details|sending:[0-9]+|failed):";
+export const heldForDetails = (target: string) => "details:" + target;
+/** No function runs longer, so whoever started before that is gone. */
+const SENDING_MS = 15 * 60_000;
+
+type Call = [orgId: string, userId: string, sessionId: string, callId: string];
+const detailsPin = ([orgId, userId, sessionId, callId]: Call) => sql`key_prefix IN ('connector-action-target', 'connector-batch-target')
+  AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))}`;
+
+/**
+ * "send" once, for whoever then sends the messages, "shown" after all of them arrived, "answered" after the approval, and
+ * "failed" when they never will. Undefined while someone else is sending them, and once the request is declined.
+ */
+export async function claimDetails(...call: Call) {
+  return db.transaction(async tx => {
+    const [pin] = await tx.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache WHERE ${detailsPin(call)} FOR UPDATE`, "objects");
+    if (!pin) return;
+    if (pin.value.startsWith("approved:")) return "answered";
+    const [held, state] = new RegExp(HELD).exec(pin.value) ?? [];
+    if (!held || !state) return "shown";
+    if (state.startsWith("sending:") && Number(state.slice("sending:".length)) > Date.now() - SENDING_MS) return;
+    const claim = state === "details" ? "send" : "failed";
+    await tx.execute(sql`UPDATE chat_state_cache SET value = ${(claim === "send" ? `sending:${Date.now()}:` : "failed:") + pin.value.slice(held.length)}
+      WHERE ${detailsPin(call)}`);
+    return claim;
+  });
+}
+
+/** The person has the whole review in the chat, so the call can be approved. */
+export async function confirmDetails(...call: Call) {
+  const rows = await db.execute(sql`
+    UPDATE chat_state_cache SET value = regexp_replace(value, ${HELD}, '')
+    WHERE ${detailsPin(call)} AND value ~ ${HELD} AND value NOT LIKE 'failed:%'
+    RETURNING 1
+  `, "objects");
+  return rows.length === 1;
+}
+
+/** The person never got all of it, so the call can no longer be approved. */
+export async function failDetails(...call: Call) {
+  await db.execute(sql`
+    UPDATE chat_state_cache SET value = 'failed:' || regexp_replace(value, ${HELD}, '')
+    WHERE ${detailsPin(call)} AND value NOT LIKE 'approved:%'
+  `);
+}
+
+/** The request is declined, so nothing is left to send or to approve. */
+export async function dropDetails(...call: Call) {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE ${detailsPin(call)} AND value NOT LIKE 'approved:%'`);
+}
+
 /** Eve can recheck request policy on resume. Only a real response marks the pinned target as executable. */
 export async function approveConnectorTarget(
   prefix: ConnectorPin, orgId: string, userId: string, callId: string,
@@ -133,7 +190,7 @@ export async function approveConnectorTarget(
   const rows = await (always ? options.tx : db).execute<{ value: string }>(sql`
     UPDATE chat_state_cache SET value = ${always ? "approved:always:" : "approved:"} || value || ${suffix}
     WHERE key_prefix = ${prefix} AND cache_key = ${targetKey(orgId, userId, callId)}
-      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
+      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%' AND value !~ ${HELD}
     RETURNING value
   `, "objects");
   return rows.length === 1;
@@ -143,7 +200,7 @@ export async function pendingActionPin(tx: Database, orgId: string, userId: stri
   const [pin] = await tx.execute<{ value: string }>(sql`
     SELECT value FROM chat_state_cache
     WHERE key_prefix = 'connector-action-target' AND cache_key = ${targetKey(orgId, userId, callId)}
-      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
+      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%' AND value !~ ${HELD}
     FOR UPDATE
   `, "objects");
   return pin ? JSON.parse(pin.value) as ActionPin : null;

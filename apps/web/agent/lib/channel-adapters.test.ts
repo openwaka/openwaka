@@ -7,7 +7,8 @@ import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db
 import { eq } from "drizzle-orm";
 import { APPROVAL_COPY } from "../../lib/approval-copy";
 import { alwaysApproved } from "../../lib/connector-always-approve";
-import { approveConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { withDetails } from "../../lib/approval-details";
+import { approveConnectorTarget, heldForDetails, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { teamsMessaging } from "./teams-messaging";
 import telegram from "../channels/telegram";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
@@ -379,6 +380,41 @@ test("the Chat SDK skips the usage prompt only for a scheduled run", async t => 
     });
     assert.equal(post.mock.callCount(), scheduledOccurrenceId ? 0 : 1);
   }
+});
+
+for (const lost of ["nothing", "the card", "a message"]) test("WhatsApp sends the details of a long approval in order, once, before its card. Lost: " + lost, async t => {
+  const { active } = await whatsappForTest(t, "105");
+  const adapter = Reflect.get(active.channel, "adapter");
+  const callId = randomUUID(), orgId = "details-org", userId = "details-user";
+  const session = { id: randomUUID(), auth: { current: { authenticator: "waka-whatsapp", principalType: "user", principalId: userId, attributes: { orgId, userId } } } };
+  const answers: object[] = [];
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  t.after(requireEve("#execution/hosts.js").registerInProcessRuntime({ async dispatchSession(input: { sessionId: string; command: { payload: { answers: object[] } } }) {
+    answers.push(...input.command.payload.answers);
+    return { status: "accepted", sessionId: input.sessionId };
+  } }));
+  const pin = ["connector-action-target", orgId, userId, JSON.stringify([session.id, callId])] as const;
+  await rememberConnectorTarget(...pin, heldForDetails("{}"));
+  const request = { kind: "approval", prompt: withDetails(["part 1", "part 2"], "Send an email?\nThe 2 messages above show everything: 60 recipients."),
+    options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const { view, run } = eveInteractions([{ interactionId: "long", request }]);
+  const tried: string[] = [];
+  const post = async (message: string | { fallbackText: string }) => {
+    const text = typeof message === "string" ? message : "CARD " + message.fallbackText.split("\n")[0];
+    tried.push(text);
+    if ((lost === "the card" && tried.length === 3) || (lost === "a message" && text === "part 2")) throw new Error("not delivered");
+    return { id: "wamid." + tried.length };
+  };
+  const ctx = { state: {}, thread: { id: "whatsapp:105:200", adapter: active.whatsapp, post }, view, session };
+  await run(async () => {
+    await adapter["interaction.opened"]({ data: { interactionId: "long", subject: { callId }, request } }, ctx);
+    // Eve tries again after each event until the card has a message ID.
+    for (let i = 0; i < 3; i++) await Promise.resolve(adapter.committed({ facts: [{ type: "turn.paused", data: { turnId: "turn" } }] }, ctx)).catch(() => {});
+  });
+  const card = "CARD Send an email?";
+  assert.deepEqual(tried, ["part 1", "part 2", ...(lost === "a message" ? [] : lost === "the card" ? [card, card] : [card])]);
+  assert.equal(await approveConnectorTarget(...pin), lost !== "a message");
+  assert.deepEqual(answers.map(answer => Reflect.get(answer, "optionId")), lost === "a message" ? ["deny"] : []);
 });
 
 test("WhatsApp numbered budget replies require the displayed offer and keep denial in third position", async t => {

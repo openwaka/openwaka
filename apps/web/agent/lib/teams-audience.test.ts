@@ -323,7 +323,7 @@ test("a cached Teams audience never carries over to another principal, room or e
   }
 });
 
-test("Teams-only members get truthful Doc links and no web-only event handlers, and PDFs arrive in the chat", async t => {
+test("Teams-only members get truthful Doc links, event automations and PDFs in the chat", async t => {
   const f = await teamsWorkspace(t);
   Object.assign(process.env, { TEAMS_FILE_CERTIFICATE: "fixture", TEAMS_FILE_PRIVATE_KEY: "fixture", CHANNEL_SECRET_KEY: "teams-audience-tests-only" });
   const blobs = new LocalDirBlobStore(f.directory);
@@ -336,7 +336,7 @@ test("Teams-only members get truthful Doc links and no web-only event handlers, 
   assert.ok("docId" in doc && "requesterCannotOpenTeamDoc" in doc && doc.requesterCannotOpenTeamDoc);
   const listed = await list();
   assert.ok("requesterCannotOpenTeamDoc" in listed && listed.requesterCannotOpenTeamDoc);
-  for (const scope of scopes) assert.equal(await dynamicEvaluate(dynamicEvents)(f.context(scope)), null);
+  for (const scope of scopes) assert.ok((await dynamicEvaluate(dynamicEvents)(f.context(scope))).create_event_trigger);
 
   const { version } = await publishDoc({ actor: { organizationId: f.orgId, userId: f.userId }, blobs, title: "Export",
     bytes: Buffer.from("<html></html>"), source: Buffer.from("Body"), assets: [] });

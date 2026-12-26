@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 
 import type { ActivityChannel } from "../../lib/activity";
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { approvalTitle } from "../../lib/approval-details";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import {
   cancelStoppedRequest, forgetStoppedTurn, saveStoppedRequest, stoppedRequestKey, supersedeStoppedRequests, type RequestText, type StoppedRequest, type StoppedRequestState,
@@ -23,7 +24,7 @@ import { verifyRoom } from "./teams-directory";
 import { conversationLink } from "./teams-private-chat";
 import { memberScope } from "./tool-support";
 import { verifiedChat } from "./verified-chat";
-import { approvalTitle, slackCardPlace } from "./waiting-approvals";
+import { slackCardPlace } from "./waiting-approvals";
 import { webChatPage, webGoalRoom } from "./web-conversation";
 
 /** The auth attribute of a turn that Waka starts by itself: the key of its stopped request, or CLOSING for a last word about one. */

@@ -5,6 +5,8 @@ import { emptySessionView, foldEvents } from "eve/events";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import productHook from "../hooks/product-events";
 import { setEventSink, type EventSink } from "../../lib/event-log";
+import { consentSection } from "./scheduled-consent-copy";
+import { APPROVAL_UNATTENDED } from "./tool-support";
 import { turnSettled, turnStarted } from "./turn-events";
 
 let records: Parameters<EventSink["emit"]>[0][];
@@ -138,6 +140,51 @@ test("an approval is resolved by its decision and resumed only when the cleared 
   assert.equal(resumed.event, "waka_action_resumed");
   assert.equal(resumed.properties.resume_reason, "approval");
   assert.doesNotMatch(JSON.stringify([resumed, resolved]), /private payload/);
+  await events.none();
+});
+
+test("a task card that approves actions is told apart, and a run's refused step is counted without its content", async t => {
+  const events = captureProductEvents(t);
+  const view = (facts: readonly object[]) => foldEvents(emptySessionView(), facts.map((event, line) => ({
+    ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true },
+  })) as never);
+  const card = consentSection([{ action: {}, actionId: "gmail.send_email", fixed: { to: "private@example.test" }, variable: ["body"],
+    account: { provider: "gmail", label: "private account", scope: "personal", sharedBy: null } }], "de", "waka-web").join("\n");
+  for (const [tool, prompt, kind] of [
+    ["schedule_task", "Private task\n" + card, "task_actions"], ["update_scheduled_task", "Private task\n" + card, "task_actions"],
+    ["schedule_task", "Private task", "action"], ["connector_execute_action", card, "action"],
+  ] as const) {
+    for (const outcome of ["accepted", "declined"] as const) {
+      const facts = [
+        { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+        { type: "call.requested", data: { callId: "call", owner: { turnId: "turn" }, capability: { kind: "tool", name: tool } } },
+        { type: "interaction.opened", data: { interactionId: "ask", subject: { callId: "call" }, request: { kind: "approval", prompt } } },
+        { type: "interaction.settled", data: { interactionId: "ask", outcome } },
+      ] as const;
+      await productHook.events["interaction.settled"]!(facts[3], { session: { id: "session", auth: { current: caller } }, now: new Date(3000), view: view(facts) } as never);
+      const sent = await events.next();
+      assert.deepEqual([sent.event, sent.properties.approval_kind, sent.properties.decision], ["waka_approval_resolved", kind, outcome]);
+      assert.doesNotMatch(JSON.stringify(sent), /private/i);
+    }
+  }
+  const run = { ...caller, attributes: { ...caller.attributes, scheduledOccurrenceId: "private-run" } };
+  for (const [name, output, expected] of [
+    ["connector_execute_action", { message: APPROVAL_UNATTENDED + " private@example.test" }, { rule_class: "needs_approval", connector_action: true }],
+    ["publish_doc", { message: APPROVAL_UNATTENDED }, { rule_class: "needs_approval", connector_action: false }],
+    ["connector_execute_action", { message: "Tool private is turned off" }, { rule_class: "tool_policy" }],
+  ] as const) {
+    const facts = [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "call.requested", data: { callId: "call", owner: { turnId: "turn" }, capability: { kind: "tool", name } } },
+      { type: "call.settled", data: { callId: "call", outcome: "rejected", output, cause: { policy: "approval" } } },
+    ] as const;
+    await productHook.events["call.settled"]!(facts[2] as never, { session: { id: "session", auth: { current: run } }, now: new Date(3000), view: view(facts) } as never);
+    const sent = await events.next();
+    assert.equal(sent.event, "waka_policy_blocked");
+    const { rule_class, connector_action, trigger } = sent.properties;
+    assert.deepEqual({ rule_class, ...(connector_action !== undefined && { connector_action }), trigger }, { ...expected, trigger: "scheduled" });
+    assert.doesNotMatch(JSON.stringify(sent), /private/i);
+  }
   await events.none();
 });
 

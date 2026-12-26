@@ -134,7 +134,8 @@ async function rememberTold(reminderId: string, cause: string, segmentId: string
 
 /**
  * Tell the creator in their own Slack DM that a task could not run, or `ran` and could not deliver, when its channel cannot
- * say so. A cause that arrived once is not repeated until a run succeeds. Goals and event handlers pause and report on their own.
+ * say so. A cause that arrived once is not repeated until a run succeeds, except for a run somebody asked for. Goals and event
+ * handlers pause and report on their own.
  * `message` is what the channel would have said about a failure that has nothing to do with Slack.
  */
 export async function tellRunCreator(segmentId: string, { ran, message }: { ran: boolean; message?: string }) {
@@ -145,7 +146,7 @@ export async function tellRunCreator(segmentId: string, { ran, message }: { ran:
         chat: { columns: { platform: true, channelId: true, threadRootId: true } },
         turn: { columns: { parts: true }, with: {
           createdBy: { columns: { id: true, email: true, locale: true } },
-          occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, status: true } } } },
+          occurrence: { columns: { id: true, reminderId: true, trigger: true }, with: { reminder: { columns: { capMicros: true, status: true } } } },
         } },
       },
     });
@@ -155,7 +156,8 @@ export async function tellRunCreator(segmentId: string, { ran, message }: { ran:
     const { organizationId } = run;
     const [channelId] = run.chat.channelId.split(":");
     const cause = reason.startsWith("slack_") ? await causeOf(reason, organizationId, channelId!) : null;
-    if (await alreadyTold(occurrence.reminderId, cause ?? reason)) return;
+    // Whoever asked for this run waits for its result.
+    if (occurrence.trigger !== "manual" && await alreadyTold(occurrence.reminderId, cause ?? reason)) return;
     const to = { organizationId, memberId: run.chat.threadRootId, userId: creator.id };
     const labels = copy[emailLocale(creator.locale)];
     let about = message && escapeSlackTextChunk(message);

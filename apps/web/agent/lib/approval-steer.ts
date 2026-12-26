@@ -4,14 +4,17 @@ import type { SessionAuthContext } from "eve/context";
 import type { CallRequestedData, DeliveryAdmittedData, InteractionOpened, InteractionOpenedData } from "eve/events";
 import { sessions } from "eve/server";
 
+import { APPROVAL_COPY } from "../../lib/approval-copy";
+import { splitDetails } from "../../lib/approval-details";
 import { batchRows } from "../../lib/batch-selection";
-import { pinnedDigest } from "../../lib/connector-approval-target";
+import { confirmDetails, pinnedDigest } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
-import { extractPlainMessageText, interactionLocale } from "./approval-ux";
+import { declineUnshown } from "./approval-details";
+import { answersCard, extractPlainMessageText, interactionLocale, type ApprovalUxState, type PendingApprovalRecord } from "./approval-ux";
 import { MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
 
 type Shown = { sessionId: string; interactionId: string; member: string; locale: Locale };
-type State = {
+type State = ApprovalUxState & {
   wakaShown?: Shown;
   wakaReply?: Shown;
   /** What the latest request pinned beyond its card, such as the instruction of the task it would run. */
@@ -19,11 +22,15 @@ type State = {
   wakaAnswer?: { interactionId: string; deliveryId: string; turnId: string; opened?: boolean; paused?: boolean; responseId?: string };
 };
 type Session = { id: string; auth: { current?: SessionAuthContext | null } };
+type Chat = { post(text: string): Promise<{ id?: string } | undefined> };
 
 // Compiled channel adapters receive Eve's raw projection, before the public event selectors wrap it.
 type Context = {
   state: State;
   session: Session;
+  /** Where the channel posts. Telegram has a handle of its own. */
+  thread?: Chat | null;
+  telegram?: Chat;
   view?: {
     session: { parent?: object };
     turns: Record<string, { status: string; introducedAt: number }>;
@@ -61,7 +68,24 @@ export function answering(state: object) {
   return (state as State).wakaAnswer;
 }
 
-type Payload = { message?: unknown; answers?: readonly unknown[]; auth?: SessionAuthContext; state?: { wakaTypedText?: string } };
+type Payload = { message?: unknown; answers?: readonly unknown[]; auth?: SessionAuthContext; state?: { wakaTypedText?: string; wakaSentAt?: number } };
+
+/**
+ * Channel state for a message that arrived at `received`. Eve holds a message until the step that posts a long approval is
+ * over, so without the time, a reply to the first part would answer the card. `sentAt` is the platform's own time, for a
+ * message it delivers late. Some platforms cut that to the second, so a time without milliseconds may be up to 999 later.
+ */
+export const messageTime = (received: number, sentAt?: number) =>
+  ({ wakaSentAt: Math.min(received, sentAt ? sentAt + (sentAt % 1000 ? 0 : 999) : Infinity) });
+
+/** Whether a message was sent before the card of a long approval was in the chat. */
+const early = (card: PendingApprovalRecord | undefined, payload: Payload) =>
+  !!card?.details && !((payload.state?.wakaSentAt ?? 0) > (card.shownAt ?? Infinity));
+
+/** The approval a typed answer would go to. Eve asks for a budget first, and for the rest in order. */
+function nextCard({ wakaPendingApprovals: pending = {}, wakaPromptOrder: order = [] }: State) {
+  return pending[order.find(id => pending[id]?.kind === "budget") ?? order[0] ?? ""];
+}
 
 function specialChoice(attrs: SessionAuthContext["attributes"]) {
   return ["alwaysApprove", "budgetInteraction", "budgetMicros", "batchInteraction"].some(key => key in attrs);
@@ -123,6 +147,9 @@ async function answerRepeat({ data, scope }: InteractionOpened, { view, session,
       // After any other call, its result may be what led here instead of the person's own words.
       Object.values(view.calls).some(c => c.callId !== callId && (c.status === "requested" || !(c.introducedAt < reply.introducedAt))) ||
       shown.locale !== await interactionLocale(data.request, auth.attributes)) return;
+  // The card this repeats came after all of its details, so the chat already has them.
+  if (splitDetails(data.request.prompt).details.length &&
+      !await confirmDetails(String(auth.attributes.orgId), auth.principalId, session.id, callId)) return;
   const receipt = await sessions.respond(session.id, [{ interactionId: data.interactionId, optionId: "approve" }], { auth });
   // Enqueue before suppressing anything. A handler interrupted before this point leaves the normal card path intact.
   if (receipt.sessionId === session.id && receipt.deliveryId) {
@@ -143,11 +170,20 @@ export function installApprovalSteering(target: object) {
   const { deliver, "interaction.opened": open, committed } = adapter;
   adapter.deliver = async (payload, ctx) => {
     const { state } = ctx;
+    const card = nextCard(state), text = payload.answers?.length ? null : extractPlainMessageText(payload.message);
+    if (card && text && early(card, payload) && answersCard(card, text)) {
+      const chat = ctx.thread ?? ctx.telegram;
+      const post = async (line: string) => (await chat?.post(line))?.id;
+      if (!card.shownAt) await declineUnshown(ctx.session, card, post);
+      else await post(APPROVAL_COPY[card.locale].earlyAnswerHint).catch(() => console.warn("The hint about an early answer could not be sent"));
+      return;
+    }
     const shown = state.wakaShown;
     delete state.wakaShown;
     delete state.wakaReply;
     const result = await deliver(payload, ctx);
     if (shown && shown.sessionId === ctx.session?.id && shown.member && shown.member === member(payload.auth) && addressed(payload) &&
+        !early(state.wakaPendingApprovals?.[shown.interactionId], payload) &&
         result && typeof result === "object" && "message" in result && result.message !== undefined) state.wakaReply = shown;
     return result;
   };

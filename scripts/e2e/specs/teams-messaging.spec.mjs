@@ -1,6 +1,6 @@
 // Signed Bot Connector requests to a real local Eve service. Microsoft and model endpoints stay on loopback.
 import { execFileSync } from "node:child_process";
-import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHmac, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -60,6 +60,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const typedRequest = "Remind this group to lock up", typedYes = "Sounds good to me", typedSaved = "Lock-up reminder saved";
   const goalRequest = "Keep counting until every shelf is done", goalResult = "All 37 shelves are counted.";
   const goalQuestion = "Does the back room count too?", goalAnswer = "Yes, count both rooms";
+  const eventRequest = "Tell me here about each new order", eventSaved = "Order automation saved", eventResult = "Order 7 is paid.";
   const heldTurns = [
     { question: "Prepare the first count.", answer: "Obsolete count completed." },
     { question: "Prepare the replacement count.", answer: "Replacement count completed." },
@@ -217,8 +218,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const rename = teamName && !fullPrompt.includes("rename-" + teamName);
       const goalStart = input.includes(goalRequest) && !fullPrompt.includes("start-goal");
       const goalCheck = input.includes("Continue the approved goal") && !fullPrompt.includes("finish-goal");
-      if (goalStart || goalCheck || rename || publish || lookup || settings || schedule || quiet || stockPath || deliver) {
+      const watch = input.includes(eventRequest) && !fullPrompt.includes("create-order-watch");
+      if (watch || goalStart || goalCheck || rename || publish || lookup || settings || schedule || quiet || stockPath || deliver) {
         const frames = [
+          watch ? { type: "tool-call", toolCallId: "create-order-watch", toolName: "create_event_trigger", input: JSON.stringify({ kind: "webhook",
+            title: "New orders", instruction: "Say which order is new and whether it is paid." }) } :
           goalStart ? { type: "tool-call", toolCallId: "start-goal", toolName: "goal", input: JSON.stringify({ action: "start",
             title: "Shelf count", doneWhen: "Every shelf is counted", plan: ["Count the shelves"], capCredits: 1000 }) } :
           goalCheck && !fullPrompt.includes("ask-goal") ? { type: "tool-call", toolCallId: "ask-goal", toolName: "ask_question", input: JSON.stringify({ question: goalQuestion }) } :
@@ -244,7 +248,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
       const goalLink = fullPrompt.match(/https:\/\/localhost\/goals\/[\w-]+\?org=[\w-]+/)?.[0];
-      const delta = fullPrompt.includes(CONTINUES) ? shelfCount : input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = fullPrompt.includes(CONTINUES) ? shelfCount : input.includes("<untrusted-event-payload>") ? eventResult : input.includes(eventRequest) ? eventSaved : input.includes(goalRequest) ? "Goal started: " + goalLink : input.includes("Continue the approved goal") ? "Finished the count" : teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         typed ? typedSaved : fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -483,8 +487,30 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal((await lockUps()).length, 1);
     t.assert.equal(typedCards().length, 1, "the typed yes is enough: no second card");
 
+    // An automation made in the private chat answers there when its event arrives.
+    const directPath = "/emea/v3/conversations/direct/activities";
+    const secure = user => user.cookies.map(pair => "__Secure-" + pair).join("; ");
+    const beforeWatch = posts.length;
+    t.assert.equal(await send(eventRequest, { id: "watch-orders" }), 200);
+    const watchCard = await waitFor(() => posts.slice(beforeWatch).find(approval), { message: "card for the event automation", timeout: 40_000 });
+    t.assert.equal(watchCard.path, directPath);
+    t.assert.ok(JSON.stringify(watchCard.attachments).includes("Results go to your private chat · Microsoft Teams"));
+    await send("", { value: watchCard.attachments[0].content.actions.find(action => action.data?.choice === "approve").data, replyToId: watchCard.id });
+    t.assert.equal((await posted(eventSaved)).path, directPath);
+    const setupLink = posts.slice(beforeWatch).find(p => p.path === directPath && p.text?.includes("/webhook-setup/"));
+    const { url: eventUrl, secret } = await (await fetch(web.url + "/api" + new URL(setupLink.text.split("\n").at(-1)).pathname + "/reveal",
+      { method: "POST", headers: { cookie: secure(admin), origin: "https://localhost" } })).json();
+    const order = JSON.stringify({ id: 7, status: "paid" });
+    const received = await fetch(web.url + new URL(eventUrl).pathname, { method: "POST", body: order,
+      headers: { "x-waka-signature": createHmac("sha256", secret).update(order).digest("hex") } });
+    t.assert.equal(received.status, 202);
+    t.assert.equal((await posted(eventResult)).path, directPath);
+    await waitFor(async () => (await t.query('SELECT status FROM event_handler_run WHERE "organizationId" = $1', [team.id]))[0]?.status === "completed",
+      { message: "the event run is finished" });
+    t.assert.equal(posts.filter(p => p.text === eventResult).length, 1, "one event, one result");
+
     // A goal starts in a channel thread once its card there is approved, runs as a web goal and brings its result back there.
-    const goalPath = "/emea/v3/conversations/room%3Bmessageid%3Dgoal/activities/goal", directPath = "/emea/v3/conversations/direct/activities";
+    const goalPath = "/emea/v3/conversations/room%3Bmessageid%3Dgoal/activities/goal";
     const goalRows = () => t.query(`SELECT r.id, r.status, r."nextRunAt" IS NOT NULL AS scheduled, c.platform, c."channelId", c."threadRootId"
       FROM reminder r JOIN chat c ON c.id = r."chatId" WHERE r."organizationId" = $1 AND r."capMicros" IS NOT NULL`, [team.id]);
     const beforeGoal = posts.length;
@@ -723,7 +749,6 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(prompts.length, initial);
     const uploadUrl = new URL(offer.attachments[0].content.buttons[0].value);
     const endpoint = web.url + "/eve/v1/teams-upload?ticket=" + uploadUrl.pathname.split("/").at(-1);
-    const secure = user => user.cookies.map(pair => "__Secure-" + pair).join("; ");
     t.assert.equal((await fetch(endpoint)).status, 401);
     t.assert.equal((await fetch(endpoint, { headers: { cookie: secure(colleague) } })).status, 404);
     const ownerPage = async locale => {

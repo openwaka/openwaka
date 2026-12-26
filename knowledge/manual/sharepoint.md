@@ -52,7 +52,7 @@ The approval card for a sharing link shows whether people can view or edit and w
 - Saving to SharePoint suits small files, mainly text such as notes or CSV. For Office documents and larger files, ask Waka to send you the file and upload it yourself.
 - A new file never replaces one with the same name. Waka stops or saves it under a new name. After a file is replaced, the earlier content can only be restored if the library keeps versions.
 - Changes to an Excel workbook are saved at once. They fail while someone else has locked it.
-- Waka cannot watch SharePoint for new or changed files. A [scheduled automation](scheduled-tasks.md) can check at set times. It cannot create sharing links, replace files or change cells unless you set those tools to **Auto**.
+- Waka cannot watch SharePoint for new or changed files. A [scheduled automation](scheduled-tasks.md) can check at set times. It cannot create sharing links, replace files or change cells unless you set those tools to **Auto**. You can also [approve in advance](automation-approvals.md) that it updates one named file or workbook, or creates a sharing link.
 
 ## Common misconceptions
 

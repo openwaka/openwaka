@@ -10,7 +10,7 @@ export type EventItem = {
   handlerType: "agent" | "script";
   scriptSource: string | null;
   deliveryChannel: "web" | "slack_dm" | "chat";
-  deliveryPlatform: "slack" | "whatsapp" | "telegram" | "imessage" | null;
+  deliveryPlatform: "slack" | "whatsapp" | "telegram" | "imessage" | "teams" | null;
   deliverySlackChannel: string | null;
   createdBy: PersonRef | null;
   /** Whether the current user created it. Only the creator can change where it sends results. */

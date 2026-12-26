@@ -10,6 +10,7 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";
+import { messageTime } from "../lib/approval-steer";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
 import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
@@ -248,6 +249,7 @@ function compiledAdapter(channel: ImessageChannel): Record<string, unknown> {
 }
 
 async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelState>) {
+  const received = Date.now();
   const active = await configuredImessage();
   const route = active?.channel.routes.find((candidate) => candidate.method === request.method);
   if (!active || !route || route.transport === "websocket") return new Response("iMessage is not configured", { status: 503 });
@@ -264,11 +266,12 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
         ...args.from(threadId),
         async send(message, options) {
           const address = memberAddress(options.auth?.attributes.memberId);
-          const send = (chosen: typeof options) => args.from(address).send(message, chosen);
           const incoming = options.state?.thread?.currentMessage;
+          const sentAt = Date.parse(incoming?.metadata.dateSent ?? "");
+          const send = (chosen: typeof options) => args.from(address).send(message, { ...chosen, state: { ...chosen.state, ...messageTime(received, sentAt) } });
           // Intake admits only one-to-one chats.
           return incoming ? sendReply(options, {
-            channel: "imessage", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
+            channel: "imessage", thread: threadId, messageId: incoming.id, shared: false, sentAt,
           }, () => privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
         },
         respond: (answers, options) => args.from(memberAddress(options.auth?.attributes.memberId)).respond(answers, options),

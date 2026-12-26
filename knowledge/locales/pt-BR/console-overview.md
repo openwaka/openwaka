@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 4866f5a4d63d
+source: a467c64d83ae
 ---
 
 ## O que faz
@@ -11,6 +11,7 @@ Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao la
 
 - Chat: conversa privada na web na equipe atual.
 - [Atividade](activity.md): o que depende de você, como aprovações e automações por horário não concluídas.
+- [Metas](slack-goals.md): resultados em que a Waka trabalha por vários dias.
 - Apps de mensagens: conecte WhatsApp, Telegram ou iMessage e abra a conversa da equipe no Slack ou no Teams.
 - [Automações](scheduled-tasks.md): as suas e as da equipe em uma só lista. As de horário também têm calendário. Filtre por horário ou evento. Em Nova automação, escolha [modelo](automation-templates.md) ou crie a sua. Ali, escolha Quando algo acontecer para começar com um [webhook](event-triggers.md). Edite, duplique, pause, retome ou cancele as de horário. Pause, retome ou exclua as iniciadas por evento. Para acompanhar um app, um canal do Slack ou uma [página](watch-pages.md), peça no chat. O filtro [Rotinas do sistema](proactive-updates.md) mostra o que a Waka verifica por conta própria.
 - Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados. Contas de anúncios do AIsa Ads e contas de redes sociais do AIsa Social são conectadas pelo chat; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).

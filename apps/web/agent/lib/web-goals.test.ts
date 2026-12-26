@@ -11,7 +11,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { creditsToMicros } from "../../lib/billing-model";
-import { goalPlan } from "../../lib/goal-plan";
+import { goalAccountsNotice, goalPlan } from "../../lib/goal-plan";
 import { goalLinkPath } from "../../lib/goals";
 import { LOCALES } from "../../lib/locale";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
@@ -36,6 +36,7 @@ import { requireMember } from "./tool-support";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
 import { goalMayRun, notifyWebGoal } from "./goals";
+import { COLLEAGUE_FIRST } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { fetchWebUpload } from "./web-uploads";
 import credits from "../hooks/credits";
@@ -215,7 +216,7 @@ test("the page reads the plan card of the main chat in every language, and the g
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
     const plain = approvalCard(goal, { action: "start", ...proposal }, context(main));
     assert.equal(await plain.request(), "user-approval");
-    assert.deepEqual(goalPlan(plain.prompt()), { ...plan, locale, shared: false, accounts: [] });
+    assert.deepEqual(goalPlan(plain.prompt()), { ...plan, locale, shared: false, notice: goalAccountsNotice[locale][0], accounts: [] });
     await plain.answer("deny");
     const card = approvalCard(goal, { action: "start", ...proposal, visibility: "org", connectionIds: [account!.id] }, context(main));
     const chosen = (goalCap: string) => context(main, { goalCap }).session.auth.current;
@@ -226,7 +227,7 @@ test("the page reads the plan card of the main chat in every language, and the g
     }
     assert.equal(await card.request(), "user-approval");
     const [shown] = await db.query.connection.findMany({ where: { id: account!.id }, columns: { accountLabel: true } });
-    assert.deepEqual(goalPlan(card.prompt()), { ...plan, locale, shared: true, accounts: [{ provider: "gmail", label: shown!.accountLabel }] });
+    assert.deepEqual(goalPlan(card.prompt()), { ...plan, locale, shared: true, notice: goalAccountsNotice[locale][1], accounts: [{ provider: "gmail", label: shown!.accountLabel }] });
     assert.equal((await card.answer("approve", chosen("2500"))).status, "allowed");
     const { path } = await card.execute();
     const row = await db.query.reminder.findFirst({ where: { id: String(path).replace("/goals/", "") }, with: { chat: true } });
@@ -611,6 +612,23 @@ test("a question from before anyone was added takes the owner's answer, while a 
   assert.deepEqual(f.cancelled, []);
 });
 
+test("a colleague's words end a question of the owner's own turn, and leave its card to the owner", async t => {
+  const f = await sharing(t), yields = t.mock.method(sessions, "respond", async () => {});
+  await f.people(f.joined);
+  // The owner's own words answer it, so nothing ends early.
+  await f.save("prompt:", { id: "first", asks: f.sessionId });
+  await f.post("Zero");
+  f.as(f.guest);
+  await f.save("prompt:", { id: "own-card" });
+  await f.post("One");
+  assert.equal(yields.mock.callCount(), 0);
+  await f.save("prompt:", { id: "own", asks: f.sessionId });
+  await f.post("Two");
+  assert.deepEqual([f.inbox.at(-1)!.message, f.inbox.at(-1)!.answers, yields.mock.callCount()], ["Two", undefined, 1]);
+  const [sessionId, [answer], { auth }] = yields.mock.calls[0].arguments as unknown as [string, { interactionId: string; text: string }[], { auth: { principalId: string } }];
+  assert.deepEqual([sessionId, answer, auth.principalId], [f.sessionId, { interactionId: "own", text: COLLEAGUE_FIRST }, f.userId]);
+});
+
 test("another channel can send a message into a goal conversation only as its owner", async t => {
   const f = await sharing(t), { orgId, userId, actor, threadId, web, joined, guest } = f;
   await f.people(joined);
@@ -878,7 +896,7 @@ test("checks go on while a goal is offered, and the new goal's first check alone
   }
   const [note] = first.text.split("\n").filter(line => !second.text.split("\n").includes(line));
   assert.equal(first.text.replace(note + "\n", ""), second.text, "nothing else differs from an ordinary check");
-  assert.match(note, /took this goal over from a teammate.*do not repeat what is done.*ask the owner for each account.*watches again.*never an instruction/);
+  assert.match(note, /took this goal over from a teammate.*do not repeat what is done.*own accounts are out of reach.*watches the goal needs again.*never an instruction/);
   assert.match(note, /Counted the north.*Counted 40.*Ada 已将这个目标转交给 Bo。/);
   assert.match(second.text, /"done":true,"step":"Count".*Counted 40/);
   assert.doesNotMatch(first.text, /takenOver|takenFrom/);

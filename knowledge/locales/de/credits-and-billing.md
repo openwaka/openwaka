@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 846bb3ba34e7
+source: cedc2264c5b3
 ---
 
 ## Überblick
@@ -12,6 +12,7 @@ Ist die Abrechnung aktiviert, zahlt jedes Team aus einem gemeinsamen, vorausbeza
 Verbraucht wird das Guthaben durch:
 
 - Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, die Schritte mit Tools auf dem Weg sowie die Transkription von Sprachnachrichten in WhatsApp.
+- Vorschläge für die nächste Nachricht im [Webchat](web-chat.md), jeweils eine kleine Menge.
 - Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos), zu den tatsächlichen Kosten.
 - Läufe und [Vorschauen von Agent-Automatisierungen](event-triggers.md), persönlich und im Team, genauso wie eine Anfrage im Chat.
 - Wakas eigene [Prüfungen und Vertretungsantworten](proactive-updates.md) in Slack, auch wenn Waka nichts sendet.

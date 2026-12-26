@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { json, requireOrgAdmin, requireOrgMember, type OrgActor } from "@/lib/api/org-context";
-import { setApprovalMode, setCloudBrowserEnabled, setCoverOutOfOffice, teamSettings } from "@/lib/api/team-settings";
+import { setApprovalMode, setCloudBrowserEnabled, setCoverOutOfOffice, setNextStepSuggestions, teamSettings } from "@/lib/api/team-settings";
 import { APPROVAL_MODES } from "@/lib/approval-mode";
 
 type Params = { params: Promise<{ orgId: string }> };
@@ -9,6 +9,7 @@ type Params = { params: Promise<{ orgId: string }> };
 const patch = z.union([
   z.strictObject({ coverOutOfOffice: z.boolean() }),
   z.strictObject({ approvalMode: z.enum(APPROVAL_MODES) }),
+  z.strictObject({ nextStepSuggestions: z.boolean() }),
   z.strictObject({ cloudBrowserEnabled: z.boolean() }),
 ]);
 
@@ -29,6 +30,8 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!parsed.success) return json({ error: "invalid_request" }, 400);
   if ("approvalMode" in parsed.data) await setApprovalMode(ctx.actor, parsed.data.approvalMode);
   else if ("coverOutOfOffice" in parsed.data) await setCoverOutOfOffice(ctx.actor, parsed.data.coverOutOfOffice);
-  else if (!await setCloudBrowserEnabled(ctx.actor, parsed.data.cloudBrowserEnabled)) return json({ error: "not_found" }, 404);
+  else if ("nextStepSuggestions" in parsed.data) {
+    if (!await setNextStepSuggestions(ctx.actor, parsed.data.nextStepSuggestions)) return json({ error: "not_found" }, 404);
+  } else if (!await setCloudBrowserEnabled(ctx.actor, parsed.data.cloudBrowserEnabled)) return json({ error: "not_found" }, 404);
   return settings(ctx.actor);
 }

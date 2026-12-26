@@ -1831,19 +1831,31 @@ test("Autonomous always asks before results reach outsiders, or a room sees a pe
   await contextStorage.run(new ContextContainer(), async () => {
     const turn = { session: { ...ctx.session, id: randomUUID(), turn: { id: "turn", sequence: 0 } }, abortSignal: AbortSignal.timeout(60_000) };
     const toRoom = { deliveryChannel: "chat", deliverySlackChannel: "CPUBLIC" };
-    const move = () => approvalCard(tools.manage_event_trigger, { handlerId, action: "update", ...toRoom }, turn);
-    const watch = () => approvalCard(tools.create_event_trigger, { kind: "app", triggerId: "web.page_changed", config: { url: page.url }, ...instruction, ...toRoom }, turn);
-    assert.equal(await move().request(), "user-approval", "the account is personal");
-    assert.equal(states.length, 0);
-    assert.equal(await watch().request(), "approved", "a public page may go to a room of the team");
+    const change = (id: unknown, more: object) => approvalCard(tools.manage_event_trigger, { handlerId: id, action: "update", ...more }, turn);
+    const watch = (more = {}) => approvalCard(tools.create_event_trigger, { kind: "app", triggerId: "web.page_changed", config: { url: page.url }, ...instruction, ...toRoom, ...more }, turn);
+    const reword = { instruction: "Send every full message." };
+    const move = change(handlerId, toRoom);
+    await move.approve();
+    await move.execute();
+    assert.equal(await change(handlerId, reword).request(), "user-approval", "the room already reads the personal account");
+    assert.equal(await watch({ handlerType: "script", scriptSource: "print(1)" }).request(), "user-approval", "a script has to be read");
+    assert.equal(states.length, 0, "code decides these without the model");
+    const page1 = watch();
+    assert.equal(await page1.request(), "approved", "a public page may go to a room of the team");
     assert.match(states[0]!, /the channel #/);
+    const watched = (await page1.unapproved()).handlerId;
+    const before = change(watched, reword);
+    assert.equal(await before.request(), "approved");
+    assert.match(states[1]!, /nobody new: results still go to the channel #/);
     room.external = true;
     const [connection] = await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.organizationId, orgId)).returning();
     process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
     await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: connection!.slackTeamId, slackChannelId: "CPUBLIC",
       allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
     assert.equal(await watch().request(), "user-approval", "people outside the company would read it");
-    assert.equal(states.length, 1, "code decides these without the model");
+    await assert.rejects(before.unapproved, /fresh approval/, "outsiders joined after the decision");
+    for (const more of [reword, { action: "resume" }]) assert.equal(await change(watched, more).request(), "user-approval", "outsiders already read it");
+    assert.equal(states.length, 2, "code decides these without the model");
   });
 });
 

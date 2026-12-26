@@ -200,8 +200,17 @@ function checkPrompt(prompt: string, auth: MemberAuth) {
   if (prompt.length > (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024)) throw new ReviewTooLong("This automation is too long to review in this chat app.");
   return prompt;
 }
+type Destination = Awaited<ReturnType<typeof eventDestination>>;
 /** A channel with people from outside the company. */
-const external = (destination?: Awaited<ReturnType<typeof eventDestination>>) => Boolean(destination && "external" in destination && destination.external);
+const external = (destination?: Destination) => Boolean(destination && "external" in destination && destination.external);
+/** A person decides when outsiders would read the results, when a room would read those of a personal account, or when the place is unknown (null). */
+const needsCard = (personal: boolean, destination?: Destination | null) => destination === null || external(destination)
+  || personal && Boolean(destination && !("platform" in destination && !("chatType" in destination && destination.chatType === "group")));
+/** Where an automation reports now. Undefined is someone's private chat. Null is a place that cannot be checked here, such as a colleague's channel or a Teams chat. */
+async function reportsTo(actor: Actor, item: Awaited<ReturnType<typeof manageable>>) {
+  if (item.deliveryChannel !== "chat" || privateApps.some(app => app === item.deliveryPlatform)) return undefined;
+  return item.deliverySlackChannel ? eventDestination(actor, { deliverySlackChannel: item.deliverySlackChannel }).catch(() => null) : null;
+}
 
 function reviewable(prompt: string, auth: MemberAuth) {
   try {
@@ -276,8 +285,10 @@ export default defineDynamic(async ctx => {
     return reminderDestination("teams", locale, await reminderRoom(current.organizationId, destination, destination)) + "\n" + labels.conversation;
   };
   /** Where results go, for the check in Autonomous. A card also shows whose access is used. */
-  const resultsTo = (channel: string, destination?: Awaited<ReturnType<typeof eventDestination>>) =>
+  const resultsTo = (channel: string, destination?: Destination) =>
     destination ? `${"platform" in destination ? "the person's chat in " : "the channel "}${destination.label}` : channel === "slack_dm" ? "a Slack DM to the person" : "the person's own web chat";
+  /** A deletion cannot be undone and a script has to be read, so nothing else decides about them. */
+  const alwaysCard = (input?: Partial<z.input<typeof update>>) => input?.action === "delete" || Boolean(input?.scriptSource && input.deliveryChannel !== "chat");
   const changeApproval = reviewedApproval("event-destination-target", async (raw, { session }) => {
     const actor = await requireActor(session.auth);
     const input = update.parse(raw);
@@ -286,14 +297,15 @@ export default defineDynamic(async ctx => {
     if (toChat && !item.isCreator) throw new Error("Only the creator can choose the destination.");
     const destination = toChat ? await eventDestination(actor, input) : undefined;
     const prompt = changePrompt(input, destination && await destinationCopy(destination, item.source.kind === "app" && item.source.personal));
-    // A script has to be read, and results from a personal account would reach the others in a room.
-    const asks = input.scriptSource || external(destination) || item.source.personal && destination && !("platform" in destination && !("chatType" in destination && destination.chatType === "group"));
+    const goesTo = input.deliveryChannel ? destination : await reportsTo(actor, item);
+    // A script has to be read.
+    const asks = input.scriptSource || needsCard(item.source.personal, goesTo);
     return {
       actor, pin: JSON.stringify({ destination, hash: fingerprint(input) }), prompt: toChat || input.scriptSource ? checkPrompt(prompt, session.auth) : prompt,
       ...(!asks && { autonomous: {
         action: input.action + "_automation", locale,
         description: input.action === "resume" ? "Turns a paused automation of the team back on. It can be paused again." : "Changes what an automation of the team does with an event or where its results go. The replaced instruction is kept in the chat, so it can be put back.",
-        reaches: input.deliveryChannel ? resultsTo(input.deliveryChannel, destination) : "nobody new",
+        reaches: input.deliveryChannel ? resultsTo(input.deliveryChannel, destination) : `nobody new: results still go to ${goesTo ? "the channel " + goesTo.label : "a private chat"}`,
         input: { automation: item.title, ...(input.instruction && { instructionNow: item.instruction, newInstruction: input.instruction }), ...(input.deliveryChannel && { resultsGoTo: resultsTo(input.deliveryChannel, destination) }) },
       } }),
     };
@@ -320,11 +332,12 @@ export default defineDynamic(async ctx => {
       return {
         actor, pin: JSON.stringify({ destination, hash: fingerprint(input), page }), prompt: checkPrompt(prompt, session.auth),
         // The page's own title is left out: a website wrote it.
-        ...(!external(destination) && { autonomous: {
+        // A script has to be read.
+        ...(!input.scriptSource && !needsCard(false, destination) && { autonomous: {
           action: "watch_page", locale, reaches: resultsTo(input.deliveryChannel, destination),
           description: "Checks a public web page or feed again and again, and reports changes. Each report uses a few of the team's credits. It can be paused or deleted at any time.",
           input: { title: input.title, page: config.url, checkedEvery: intervalText(config.everyMinutes, "en"), whenItChanges: input.instruction,
-            ...(input.filterDescription && { only: input.filterDescription }), ...(input.scriptSource && { script: input.scriptSource }), resultsGoTo: resultsTo(input.deliveryChannel, destination) },
+            ...(input.filterDescription && { only: input.filterDescription }), resultsGoTo: resultsTo(input.deliveryChannel, destination) },
         } }),
       };
     }
@@ -546,14 +559,14 @@ export default defineDynamic(async ctx => {
           if (input.deliveryChannel === "slack_dm" && await slackUnavailable()) return disconnected;
           const item = await named(session.auth, input.handlerId).catch(unavailable);
           if ("type" in item) return item;
-          if (input.action === "delete") return "user-approval";
           if (input.scriptSource && item.handlerType !== "script") {
             return { type: "denied", reason: "Only a script handler can have a script. Create a new handler instead. Nothing changed." };
           }
-          return changeApproval.request(context);
+          if (!alwaysCard(input)) return changeApproval.request(context);
+          return input.scriptSource ? reviewable(changePrompt(input), session.auth) : "user-approval";
         },
-        response: context => context.request.toolInput?.action === "delete" ? sameMemberConnectorResponder(context) : changeApproval.response(context),
-        prompt: context => context.input.action === "delete" ? changePrompt(context.input) : changeApproval.prompt(context),
+        response: context => alwaysCard(context.request.toolInput) ? sameMemberConnectorResponder(context) : changeApproval.response(context),
+        prompt: context => alwaysCard(context.input) ? changePrompt(context.input) : changeApproval.prompt(context),
       },
       async execute(raw, call) {
         const actor = await requireActor(call.session.auth);
@@ -570,14 +583,14 @@ export default defineDynamic(async ctx => {
           trackHandler(actor, "agent", item, "setup");
           return sendSetup(actor, item.sourceId, token);
         }
-        if (action === "delete" && !call.approval) throw new Error("Approval required.");
+        if (alwaysCard(input) && !call.approval) throw new Error("Approval required.");
         let destination;
         // Without a card, only what the check in Autonomous approved runs.
-        if (action !== "pause" && action !== "delete" && (!call.approval || deliveryChannel === "chat")) {
+        if (action !== "pause" && !alwaysCard(input) && (!call.approval || deliveryChannel === "chat")) {
           const approved = JSON.parse(await claimReviewTarget("event-destination-target", actor, call));
           if (approved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this change.");
           if (deliveryChannel === "chat") destination = await eventDestination(actor, input, approved.destination);
-          if (!call.approval && external(destination)) throw new Error("Request fresh approval for this destination.");
+          if (!call.approval && needsCard(item.source.personal, deliveryChannel ? destination : await reportsTo(actor, item))) throw new Error("Request fresh approval for this destination.");
         }
         const result = await changeEventHandler(actor, handlerId, action === "delete" ? "delete" : action === "update" ?
           { instruction, scriptSource, deliveryChannel, destination } : { status: action === "pause" ? "paused" : "active" }, syncSubscription);

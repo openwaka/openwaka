@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 63166ef01de2
+source: 1bde252e2b03
 ---
 
 ## Überblick
@@ -14,7 +14,7 @@ Das Team teilt Skills, Dateien, Verbindungen und Gedächtnis.
 - Nur Admins legen fest, ob Waka [abwesende Teammitglieder vertritt](proactive-updates.md) oder [Websites benutzt](use-websites.md), im Tab Einstellungen unter Mitglieder.
 - Alle sehen [Saldo und Eigenverbrauch](credits-and-billing.md), lesen [Stil und Anweisungen](personalization-and-brand-kit.md) und helfen beim Markenkit. Nur Admins sehen Teamdetails und ändern Stil oder Anweisungen.
 
-Der Gründer ist Admin, einer muss bleiben. Seiten, auf denen nur ein Admin weiterkommt, nennen die Admins. **Link kopieren** kopiert die Adresse für sie. In geprüften internen Chats nach eigener Rolle, Adminnamen und E-Mails, Kollegen und Slack-IDs fragen. Auch Automatisierungen finden Kollegen per Name, E-Mail oder Slack-Handle, einschließlich Vollmitgliedern außerhalb Wakas. Listen ggf. unvollständig, kein Mitgliedschaftsnachweis für Kanäle. Keine Suche in Slack Connect, Gast- oder ungeprüften Räumen.
+Der Gründer ist Admin, einer muss bleiben. Beim Verbinden von Slack oder Teams, beim Bezahlen und bei der OAuth-App eines Dienstes nennt die Seite die Admins. **Link kopieren** kopiert die Adresse für sie. In geprüften internen Chats nach eigener Rolle, Adminnamen und E-Mails, Kollegen und Slack-IDs fragen. Auch Automatisierungen finden Kollegen per Name, E-Mail oder Slack-Handle, einschließlich Vollmitgliedern außerhalb Wakas. Listen ggf. unvollständig, kein Mitgliedschaftsnachweis für Kanäle. Keine Suche in Slack Connect, Gast- oder ungeprüften Räumen.
 
 [Teams](channel-teams.md) sucht nur in geprüften internen Räumen Teilnehmernamen und verfügbare E-Mails per Name oder E-Mail, nie privat, extern oder geplant.
 

@@ -23,17 +23,17 @@ A team shares Waka’s skills, files, connections and memory. It has two roles:
 - Only admins let Waka [cover for others](proactive-updates.md) or [use websites](use-websites.md) (Members → Settings).
 - Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
-In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. Private, external or unverified chats and automations cannot use this lookup.
+In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. No lookup in private, external or unverified chats or automations.
 
-The creator starts as admin. Every team needs one. Pages only an admin can finish name your admins and have **Copy link** to send them. In verified internal chats outside Teams, ask for your role, admins’ names and emails, or colleagues’ emails and Slack IDs. Automations there can also look up colleagues.
+The creator starts as admin. Every team needs one. To connect Slack or Teams, pay, or set up a service's OAuth app, the page names admins and has **Copy link**. In verified internal chats outside Teams, ask for your role, admins’ names and emails, or colleagues’ emails and Slack IDs. Automations there can look up colleagues.
 
-Search by name, email or Slack handle, including full Slack members outside Waka. Large lists may be incomplete. Matches do not verify channel membership. No lookup in Slack Connect, guest or unverified chats.
+Search by name, email or Slack handle, including full Slack members outside Waka. Large lists may be incomplete. Matches do not prove channel membership. No lookup in Slack Connect, guest or unverified chats.
 
 ## Availability and prerequisites
 
 Manage your team in Settings (the gear beside your name). Use Members for people and roles, Team for settings and admin transfers, and Profile for your teams.
 
-Waka emails invitations when email is set up. Otherwise, admins share the links privately.
+Waka emails invitations when email is set up. Otherwise, admins share links privately.
 
 ## How to use it
 

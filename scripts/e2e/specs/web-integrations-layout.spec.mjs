@@ -151,7 +151,7 @@ async function assertCategoryControl(t, page, { columnName, selectName }) {
   const column = page.getByRole("complementary", { name: columnName, exact: true });
   const select = resultsOf(page).getByRole("combobox", { name: selectName, exact: true });
   const firstCard = await resultsOf(page).getByRole("link").first().boundingBox();
-  if (width >= 1200) {
+  if (width >= 1024) {
     t.assert.equal(await select.isVisible(), false, `one category control at ${width}px`);
     const columnBox = await column.boundingBox();
     const resultsBox = await resultsOf(page).boundingBox();
@@ -202,7 +202,7 @@ test("integrations layout: readable cards, with categories and sorting in reach 
     if (![1440, 1024, 390].includes(width)) continue;
     await t.screenshot(page, `catalog-${width}-scrolled-en`, { fullPage: false, caption: `${width}px, scrolled down: the category and sort controls stay in reach and cards fill the screen.` });
     await page.evaluate(() => window.scrollTo(0, 0));
-    await t.screenshot(page, `catalog-${width}-en`, { fullPage: false, caption: width >= 1200 ? `${width}px: every category shows beside the results.` : `${width}px: no room for the category column, so categories become a select above the results.` });
+    await t.screenshot(page, `catalog-${width}-en`, { fullPage: false, caption: width >= 1024 ? `${width}px: every category shows beside the results.` : `${width}px: no room for the category column, so categories become a select above the results.` });
   }
 
   // On a phone, picking a category far down the list returns to the start of the new results.

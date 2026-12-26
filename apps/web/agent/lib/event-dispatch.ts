@@ -20,6 +20,7 @@ import { openEventDm, postEventDm } from "./slack-dm";
 import { readableSlackSource, slackEventMessage } from "./slack-event-access";
 import { record } from "./tool-support";
 import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
+import { deliverTeamsRun, teamsRunHandle } from "./teams-scheduled";
 import { memberAuth } from "./whatsapp-auth";
 
 type Send = RouteHandlerArgs["to"];
@@ -39,12 +40,14 @@ async function settle(
   }, { status, handler_type: run.handlerType });
   if (run?.failures === 1 && status === "failed" && options?.delivery) {
     const handler = await db.query.eventHandler.findFirst({ where: { id: run.handlerId, deliveryChannel: "chat" },
-      columns: { createdByUserId: true, title: true } });
-    if (handler) await privateEventNotice(id, run.organizationId, handler, "delivery");
+      columns: { createdByUserId: true, title: true, targetChatId: true } });
+    // Teams may be the only place this person can read.
+    const chat = handler?.targetChatId ? await db.query.chat.findFirst({ where: { id: handler.targetChatId, platform: "teams" }, columns: { platform: true } }) : null;
+    if (handler) await privateEventNotice(id, run.organizationId, { ...handler, platform: chat?.platform }, "delivery");
   }
 }
 
-/** Tell the creator in web chat, by Slack DM and, if the handler reports to their WhatsApp, Telegram or iMessage chat, there too. */
+/** Tell the creator in web chat, by Slack DM and, if the handler reports to WhatsApp, Telegram, iMessage or Teams, in their own chat there too. */
 export async function privateEventNotice(
   id: string, organizationId: string, handler: { createdByUserId: string | null; title: string; platform?: string | null }, reason: "delivery" | "page" | "silent",
 ) {
@@ -58,7 +61,7 @@ export async function privateEventNotice(
   await Promise.allSettled([
     import("../channels/web").then(web => web.deliverEventScriptReply({ ...recipient, runId: id, output: notice })),
     postEventDm(recipient, notice),
-    (platform === "whatsapp" || platform === "telegram" || platform === "imessage") && deliverPrivately(platform, recipient, notice),
+    (platform === "whatsapp" || platform === "telegram" || platform === "imessage" || platform === "teams") && deliverPrivately(platform, recipient, notice),
   ]);
 }
 
@@ -94,6 +97,9 @@ const failures: Record<string, string> = {
   whatsapp_window_closed: "The WhatsApp reply window is closed.",
   imessage_not_linked: "iMessage is no longer linked. Check Chat apps.",
   imessage_not_configured: "iMessage is not configured.",
+  teams_recipient_unavailable: "Could not check the Teams conversation, or this result can no longer go there. Make sure Teams is connected, the creator and Waka are in it, and no one from outside is.",
+  teams_send_failed: "Teams refused the result.",
+  teams_delivery_unknown: "Teams did not confirm that the result arrived. Check the conversation.",
   slack_installation_changed: "Slack was reinstalled. Select the channel again.",
   slack_not_configured: "Slack is disconnected. Check Chat apps.",
   slack_member_unavailable: "Could not verify the creator’s Slack account.",
@@ -121,10 +127,13 @@ export async function settleChatEventRun(attrs: Record<string, unknown> | undefi
   if (typeof eventRunId !== "string" || typeof scheduledSegmentId !== "string") return;
   const row = await db.query.message.findFirst({ where: { id: scheduledSegmentId }, columns: { status: true, error: true } });
   if (row?.error === WHATSAPP_AWAITING_REPLY) return settle(eventRunId, "completed", null, "Queued for WhatsApp delivery.");
-  const reply = (completed || row?.status === "done") && row;
+  // Teams closes the receipt of everything it delivered. One still open was not sent because the automation moved, or may not have arrived.
+  const open = attrs?.scheduledPlatform === "teams" && row?.status === "unknown" && (row.error ?? (completed && "destination_changed"));
+  if (open === "destination_changed") await finishScheduledRun(scheduledSegmentId, open);
+  const reply = (completed || row?.status === "done" || open) && row;
   if (!reply) await finishScheduledRun(scheduledSegmentId, "eve_turn_cancelled");
   const dm = typeof attrs?.threadId === "string" && attrs.threadId.startsWith("D");
-  const error = !reply ? "Event run failed." : reply.status !== "failed" ? null : dm ? SLACK_UNAVAILABLE : deliveryError(reply.error);
+  const error = !reply ? "Event run failed." : reply.status !== "failed" && !open ? null : dm ? SLACK_UNAVAILABLE : deliveryError(open || reply.error);
   await settle(eventRunId, error ? "failed" : "completed", error, error ? undefined : output, { delivery: completed });
 }
 
@@ -134,7 +143,7 @@ async function privateDelivery(id: string, job: Job) {
   const result = await resolveScheduledTarget({ ...item, chatId: chat.id, executionMode: "turn" });
   if (!result.ok) throw new Error(result.reason);
   const { target } = result;
-  if (target.platform !== "telegram" && target.platform !== "imessage" && target.platform !== "whatsapp") throw new Error("destination_changed");
+  if (target.platform === "slack" || target.platform === "web") throw new Error("destination_changed");
   const auth = await scheduledAuth(target, item.visibility, {
     ...(job.pageWatch && { pageWatch: "true" }), eventRunId: id, eventTitle: item.title, scheduledOccurrenceId: id, scheduledSegmentId: segmentId, scheduledTurnId: turnId,
     scheduledContextMode: "task", scheduledVisibility: item.visibility, scheduledRecipientMemberId: memberId,
@@ -151,6 +160,11 @@ async function sendPrivateScript(id: string, job: Job, text: string) {
     if (!bridge) throw new Error("whatsapp_not_paired");
     await recordScheduledReply(auth, target.threadId, text,
       (value, authorize) => deliverWhatsapp(target.threadId, { markdown: value }, authorize), bridge.scheduledDelivery);
+  } else if (target.platform === "teams") {
+    const { replyParts } = await import("./teams-messaging");
+    const handle = await teamsRunHandle(auth);
+    if (!handle) throw new Error("teams_recipient_unavailable");
+    await deliverTeamsRun(auth, handle, replyParts(text), text);
   } else if (target.platform === "imessage") {
     const { deliverScheduledImessage } = await import("../channels/imessage");
     await deliverScheduledImessage(auth, job.segmentId, text, id, target.threadId);

@@ -5,6 +5,7 @@ import {
   teamsChannel, type TeamsChannelConfig, type TeamsChannelContext, type TeamsChannelState, type TeamsContext, type TeamsHandle,
   type TeamsInboundResult, type TeamsInvokeActivity, type TeamsMessageActivity,
 } from "eve/channels/teams";
+import type { SessionView } from "eve/events";
 
 import { z } from "zod";
 
@@ -59,6 +60,8 @@ type Options = {
   admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>, stopping?: boolean, source?: TeamsSource["kind"]) => Promise<Admission | null>;
   // Starts channel message handlers. The channel passes it in, because tools import this file and must not load the script sandbox.
   listen?: (to: RouteHandlerArgs["to"], raw: unknown) => Promise<void>;
+  // Closes the run of an event automation after its reply was delivered or not. Passed in for the same reason.
+  settleEvent?: (attrs: Record<string, unknown>, completed: boolean, turn?: { view: SessionView; turnId: string }) => Promise<unknown>;
 };
 
 function validMessage(activity: TeamsMessageActivity, target: TeamsHandle, roomFile: boolean) {
@@ -355,7 +358,7 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
 }
 
 // A new installation or another member in the same thread must not inherit a session.
-export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen }: Options) {
+export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen, settleEvent }: Options) {
   const verify = credentials.webhookVerifier;
   // Eve retains the first activity's state. Bind each callback to its own
   // signed endpoint and group-chat anchor without mutating a concurrent turn.
@@ -571,7 +574,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         const auth = session.auth.current;
         try {
           if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
-            return await settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
+            const completed = data.outcome === "completed";
+            await settleTeamsRun(auth, channel.teams, completed ? null : data.error?.code ?? "eve_turn_cancelled");
+            await settleEvent?.(auth.attributes, completed, { view, turnId: data.turnId });
+            return;
           }
           if (data.outcome !== "completed") await giveBackContinuedRun({ session, view }, data.turnId, teamsNoticeThread(channel.teams));
           if (auth?.attributes.teamsFollow === "true") return;
@@ -588,7 +594,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         const auth = session.auth.current;
         try {
           if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
-            if (data.outcome === "failed") await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
+            if (data.outcome !== "failed") return;
+            await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
+            await settleEvent?.(auth.attributes, false);
             return;
           }
           const notice = await turnFailureNotice(data, true);

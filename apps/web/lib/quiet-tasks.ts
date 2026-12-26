@@ -1,9 +1,9 @@
 import {
-  billingEnabled, CHARGE_ROW_ID_PREFIX, db, DOC_OPENED_PREFIX, isToolPart, localNow, POST_MESSAGE_TOOL, QUIET_TASK_PREFIX, readParts, replyTextOf,
+  billingEnabled, CHARGE_ROW_ID_PREFIX, db, DOC_OPENED_PREFIX, DOC_REQUEST_PREFIX, isToolPart, localNow, POST_MESSAGE_TOOL, QUIET_TASK_PREFIX, readParts, replyTextOf,
   runOf, scheduledTriggerOf, scheduleFromColumns, summarizeTurn, tables, toolNameOf, type RunStatus,
 } from "@waka/db";
 import { runsMoreThanWeekly, type WeeklyPace } from "@waka/db/reminder-schedule";
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
 
 import { personPostedSince } from "../agent/lib/slack-thread-cache";
 import { captureProductEvent } from "./analytics/product-server";
@@ -180,9 +180,11 @@ export async function recordDocOpened(docId: string, now = new Date()) {
     .onConflictDoUpdate({ target, set: row, setWhere: lt(cache.updatedAt, new Date(now.getTime() - HOUR)) });
 }
 
-/** Removes what expired, and the questions about tasks that ended or are gone. */
+/** Removes what expired, requests to open a Doc included, and the questions about tasks that ended or are gone. */
 export async function pruneQuietTasks(now = new Date()) {
-  await db.delete(cache).where(and(inArray(cache.keyPrefix, [QUIET_TASK_PREFIX, DOC_OPENED_PREFIX]), lt(cache.expiresAt, now)));
+  await db.delete(cache).where(and(
+    or(inArray(cache.keyPrefix, [QUIET_TASK_PREFIX, DOC_OPENED_PREFIX]), like(cache.keyPrefix, DOC_REQUEST_PREFIX + "%")), lt(cache.expiresAt, now),
+  ));
   await db.execute(sql`
     DELETE FROM chat_state_cache WHERE key_prefix = ${QUIET_TASK_PREFIX}
       AND NOT EXISTS (SELECT 1 FROM reminder r WHERE r.id = cache_key AND r.status IN ('active', 'paused'))

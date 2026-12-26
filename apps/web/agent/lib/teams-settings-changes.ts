@@ -3,9 +3,11 @@ import { db } from "@waka/db";
 import { teamsStatus } from "../../lib/api/teams-connection";
 import { isAllowedModelId, modelDisplayName } from "../../lib/model-catalog";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
+import { consoleUrl, withOrg } from "../../lib/org-link";
 import { readTeamsAccess, saveTeamsAccess, teamsAccessPatch } from "../../lib/teams-access";
 import { teamsAppOrigin, teamsEnabled } from "../../lib/teams-config";
 import type { Actor, Change, Input } from "../tools/workspace_settings";
+import { movedToPrivate } from "./private-chat";
 import { saveTeamsChannelModel, teamsChannelRooms } from "./teams-rooms";
 
 async function connection({ organizationId }: Actor) {
@@ -15,7 +17,8 @@ async function connection({ organizationId }: Actor) {
 }
 
 function requirePrivateChat(actor: Actor) {
-  if (actor.sharedRoom) throw new Error("Teams access and channel lists are available only in a private chat with Waka or on the web.");
+  if (actor.sharedRoom) throw new Error(movedToPrivate("Teams access and channel lists are available only in a private chat with Waka or in Chat apps on the web.",
+    actor.privateChatUrl, consoleUrl("/channels", actor.organizationId)));
 }
 
 const channels = (actor: Actor) => teamsChannelRooms(actor.organizationId, AbortSignal.timeout(15_000))
@@ -24,7 +27,7 @@ const channels = (actor: Actor) => teamsChannelRooms(actor.organizationId, Abort
 export async function teamsSettings(actor: Actor) {
   const { connectionId, allowAutoJoin, allowExternalConnections, fileReadEnabled } = await teamsStatus(actor.organizationId, true);
   if (!connectionId || !await teamsEnabled(actor.organizationId)) throw new Error("Microsoft Teams is not connected for this team.");
-  const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, changeSwitchesAt: (teamsAppOrigin() ?? "") + "/channels" };
+  const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, changeSwitchesAt: (teamsAppOrigin() ?? "") + withOrg("/channels", actor.organizationId) };
   if (actor.sharedRoom) return switches;
   const access = await readTeamsAccess(connectionId);
   return {

@@ -9,7 +9,7 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Social Trend Radar
-- tagline: Explore this week’s most engaging posts on X, Reddit, TikTok and Xiaohongshu. Waka groups posts by theme and suggests topics to cover next.
+- tagline: Explore this week’s most engaging posts on X, Reddit and TikTok. Waka groups posts by theme and suggests topics to cover next.
 - blurb: Find this week’s trending topics.
 - deliverable: Weekly trends and ideas for your next post
 - cover: /solutions/social-trend-radar/cover.png
@@ -18,7 +18,7 @@ audiences: [agencies, ecommerce]
 ### Prompts
 - What's hot about AI coding tools on X and Reddit this week? Group the themes and tell me what to do with it.
 - Watch the X accounts of OpenAI Developers, Anthropic and GitHub and send me a daily digest of what they posted.
-- What are people on Xiaohongshu and TikTok saying about matcha lattes this month? Keep it under $0.20.
+- What are people on TikTok and Reddit saying about matcha lattes this month? Keep it under $0.20.
 
 ### Problem
 #### Stop scrolling five apps to find out what your market is talking about
@@ -57,7 +57,7 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 - **Do I need to connect my X, Reddit or TikTok accounts?**
   No. Waka reads public posts through its built-in AIsa data tools, so there is nothing to sign in to. Lookups are priced before they run, and larger batches wait for your approval.
 - **Which apps does it cover?**
-  X, Reddit, YouTube, TikTok, Xiaohongshu and Douyin's hot-search list. YouTube search shows views but not likes, and its upload dates are approximate.
+  X, Reddit, YouTube and TikTok. YouTube search shows views but not likes, and its upload dates are approximate.
 - **Can it watch specific accounts?**
   Yes, on X. In a check on three official product accounts, Waka pulled 40 recent posts, skipped 17 reposts and 15 older posts, and flagged one account that returned nothing.
 - **Can it run every day or every week?**
@@ -73,7 +73,7 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 ## zh
 
 - title: 社媒热点雷达
-- tagline: 本周哪些话题值得跟进？Waka 会整理 X、Reddit、TikTok 和小红书上互动较多的帖子，按主题归类，再给出内容选题建议。
+- tagline: 本周哪些话题值得跟进？Waka 会整理 X、Reddit 和 TikTok 上互动较多的帖子，按主题归类，再给出内容选题建议。
 - blurb: 发现本周热点和选题机会
 - deliverable: 本周热点与选题建议
 - cover: /solutions/social-trend-radar/cover.png
@@ -82,7 +82,7 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 ### Prompts
 - 这周 X 和 Reddit 上关于 AI 编程工具在聊什么？帮我归几个主题，再说说我该怎么用。
 - 帮我盯着 OpenAI Developers、Anthropic 和 GitHub 这几个 X 官方账号，每天发我一份他们发了什么的摘要。
-- 这个月小红书和 TikTok 上大家怎么聊抹茶拿铁？预算控制在 $0.20 以内。
+- 这个月 TikTok 和 Reddit 上大家怎么聊抹茶拿铁？预算控制在 $0.20 以内。
 
 ### Problem
 #### 别再一个个刷 App 猜大家在聊什么
@@ -121,7 +121,7 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 - **需要绑定我自己的 X、Reddit 或 TikTok 账号吗？**
   不需要。Waka 通过内置的 AIsa 数据工具读取公开帖子，不用登录任何账号。查询运行前都会先报价，金额较大的批次要你确认后才跑。
 - **能看哪些平台？**
-  X、Reddit、YouTube、TikTok、小红书，以及抖音热搜榜。YouTube 搜索只有播放量没有点赞数，发布时间也只是大概。
+  X、Reddit、YouTube 和 TikTok。YouTube 搜索只有播放量没有点赞数，发布时间也只是大概。
 - **能盯指定账号吗？**
   可以，目前支持 X。用三个产品官方账号试过：拉回 40 条最新帖子，跳过 17 条转发和 15 条更早的帖子，还标出了一个没返回任何内容的账号。
 - **能每天或每周自动跑吗？**
@@ -137,7 +137,7 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 ## pt-BR
 
 - title: Radar de tendências nas redes
-- tagline: Veja os posts com maior engajamento da semana no X, Reddit, TikTok e Xiaohongshu. A Waka agrupa os temas e sugere pautas para as próximas publicações.
+- tagline: Veja os posts com maior engajamento da semana no X, Reddit e TikTok. A Waka agrupa os temas e sugere pautas para as próximas publicações.
 - blurb: Descubra os assuntos em alta na semana.
 - deliverable: Tendências da semana e sugestões de pauta
 - cover: /solutions/social-trend-radar/cover.png
@@ -146,7 +146,7 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 ### Prompts
 - O que está bombando sobre ferramentas de IA para programar no X e no Reddit esta semana? Agrupe os temas e diga o que fazer com isso.
 - Acompanhe as contas da OpenAI Developers, da Anthropic e do GitHub no X e me mande um resumo diário do que elas postaram.
-- O que o pessoal está falando sobre matcha latte no Xiaohongshu e no TikTok este mês? Gaste no máximo $0.20.
+- O que o pessoal está falando sobre matcha latte no TikTok e no Reddit este mês? Gaste no máximo $0.20.
 
 ### Problem
 #### Pare de rolar cinco apps para descobrir do que o seu mercado está falando
@@ -185,7 +185,7 @@ Veja uma execução real de 7 de dezembro de 2026: o que se postou sobre ferrame
 - **Preciso conectar minhas contas do X, Reddit ou TikTok?**
   Não. A Waka lê posts públicos pelas ferramentas de dados AIsa integradas, sem login em nenhuma conta. As consultas são cotadas antes de rodar, e lotes maiores esperam a sua aprovação.
 - **Quais apps ela cobre?**
-  X, Reddit, YouTube, TikTok, Xiaohongshu e a lista de buscas em alta do Douyin. A busca do YouTube mostra visualizações, mas não curtidas, e as datas de publicação são aproximadas.
+  X, Reddit, YouTube e TikTok. A busca do YouTube mostra visualizações, mas não curtidas, e as datas de publicação são aproximadas.
 - **Ela acompanha contas específicas?**
   Sim, no X. Num teste com três contas oficiais de produtos, a Waka trouxe 40 posts recentes, pulou 17 reposts e 15 posts mais antigos e sinalizou uma conta que não retornou nada.
 - **Dá para rodar todo dia ou toda semana?**
@@ -201,7 +201,7 @@ Veja uma execução real de 7 de dezembro de 2026: o que se postou sobre ferrame
 ## de
 
 - title: Social-Trend-Radar
-- tagline: Nennen Sie ein Thema oder Konten. Waka liest die stärksten Posts der Woche auf X, Reddit, TikTok oder Xiaohongshu, ordnet sie und rät zum nächsten Schritt.
+- tagline: Nennen Sie ein Thema oder Konten. Waka liest die stärksten Posts der Woche auf X, Reddit oder TikTok, ordnet sie und rät zum nächsten Schritt.
 - blurb: Sehen Sie, worüber Menschen diese Woche zu Ihrem Thema posten.
 - deliverable: Ein schneller Überblick über die größten Gespräche dieser Woche
 - cover: /solutions/social-trend-radar/cover.png
@@ -210,7 +210,7 @@ Veja uma execução real de 7 de dezembro de 2026: o que se postou sobre ferrame
 ### Prompts
 - Was ist diese Woche auf X und Reddit bei KI-Coding-Tools gerade heiß? Gruppiere die Themen und sag mir, was ich damit tun soll.
 - Beobachte die X-Konten von OpenAI Developers, Anthropic und GitHub und schick mir täglich eine Übersicht dessen, was sie gepostet haben.
-- Was sagen Menschen auf Xiaohongshu und TikTok in diesem Monat über Matcha Latte? Bleib unter 0,20 $.
+- Was sagen Menschen auf TikTok und Reddit in diesem Monat über Matcha Latte? Bleib unter 0,20 $.
 
 ### Problem
 #### Schluss mit dem Scrollen durch fünf Apps, um zu erfahren, worüber Ihr Markt spricht
@@ -249,7 +249,7 @@ Hier ein echter Lauf vom 7. Dezember 2026: was Menschen vom 30. November bis 7. 
 - **Muss ich meine X-, Reddit- oder TikTok-Konten verbinden?**
   Nein. Waka liest öffentliche Beiträge über seine integrierten AIsa-Datentools, Sie müssen sich also nirgends anmelden. Abfragen werden vor der Ausführung bepreist, und größere Stapel warten auf Ihre Freigabe.
 - **Welche Apps deckt er ab?**
-  X, Reddit, YouTube, TikTok, Xiaohongshu und die Hot-Search-Liste von Douyin. Die YouTube-Suche zeigt Aufrufe, aber keine Likes, und die Upload-Zeitpunkte sind nur ungefähre Angaben.
+  X, Reddit, YouTube und TikTok. Die YouTube-Suche zeigt Aufrufe, aber keine Likes, und die Upload-Zeitpunkte sind nur ungefähre Angaben.
 - **Kann er bestimmte Konten beobachten?**
   Ja, auf X. Bei einer Prüfung von drei offiziellen Produktkonten holte Waka 40 aktuelle Beiträge, übersprang 17 Reposts und 15 ältere Beiträge und meldete ein Konto, das nichts lieferte.
 - **Kann er jeden Tag oder jede Woche laufen?**

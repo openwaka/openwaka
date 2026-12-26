@@ -24,7 +24,7 @@ import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { shareChatFile } from "../../lib/api/chat-file";
 import { chatUploadKey, chatUploadUrl, parseChatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
-import { CHAT_UPLOAD_PART_BYTES } from "../../lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { approvalCard } from "./approval-fixture";
 import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
@@ -609,6 +609,26 @@ test("a question from before anyone was added takes the owner's answer, while a 
   await f.post("Six");
   assert.deepEqual(last(), ["Six", undefined, 1]);
   assert.deepEqual(f.cancelled, []);
+});
+
+test("another channel can send a message into a goal conversation only as its owner", async t => {
+  const f = await sharing(t), { orgId, userId, actor, threadId, web, joined, guest } = f;
+  await f.people(joined);
+  const sent: Input[] = [];
+  const from = (address: string) => ({ send: async (message: string, input: Input) => { sent.push({ ...input, address, message }); } });
+  const own = { orgId, userId, memberId: actor.memberId }, bo = { orgId, userId: guest, memberId: joined };
+  const auth = (member: typeof own, attributes = {}, authenticator: "waka-web" | "waka-teams" = "waka-web") => memberAuth(authenticator, member, { webThreadId: threadId, ...attributes });
+  const receive = async (current: object, target = threadId) => web.channel.receive({ message: "North", target: { threadId: target }, auth: current } as never, { from } as never);
+  await receive(auth(own));
+  assert.partialDeepStrictEqual(sent.splice(0), [{ address: threadId, message: "North", answerText: "" }]);
+  const main = webThreadId(actor.memberId);
+  for (const [who, current, target] of [
+    ["a colleague in the goal", auth(bo)], ["a colleague marked as one", auth(bo, { webParticipant: "true" })],
+    ["the owner of another conversation", auth(own, { webThreadId: main })], ["another place than the verified one", auth(own), main],
+    ["the private main chat", auth(own, { webThreadId: main }), main], ["another channel", auth(own, {}, "waka-teams")],
+    ["no person", { ...auth(own), principalType: "service" }],
+  ] as const) await assert.rejects(receive(current, target), /verified/, who);
+  assert.deepEqual(sent, []);
 });
 
 test("a participant cannot open an interaction, even for sign-in or a budget", async t => {

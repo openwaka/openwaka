@@ -1,7 +1,7 @@
 import { callSlackApi } from "eve/channels/slack";
 import { z } from "zod";
 
-import { exactSlackMember, RECONNECT, UNCONFIRMED } from "./slack-channel-manage";
+import { exactSlackMember, MissingScope, missingScope, UNCONFIRMED } from "./slack-channel-manage";
 import { sanitizedSlackError, verificationApi } from "./slack-channel-meta";
 import { accessibleFile, unavailableFile, verifiedFileChat, type Chat } from "./slack-file-access";
 import type { SlackUser } from "./slack-member";
@@ -27,7 +27,7 @@ async function request(chat: Chat, operation: string, body: object, signal: Abor
   const response = await callSlackApi({ botToken: chat.connection.botToken, operation, body, api }).catch(() => null);
   if (response?.ok === true) return response;
   const code = sanitizedSlackError(response?.error);
-  if (code === "missing_scope") throw new Error(RECONNECT);
+  if (code === "missing_scope") throw await missingScope(chat.connection.botToken);
   if (code === "ratelimited") throw new Error(LIMITED);
   if (code === "lists_disabled_user_team" || code.startsWith("free_team")) {
     throw new Error("Slack Lists need a paid Slack plan and must be enabled in this workspace. Offer a Waka Doc or a table instead.");
@@ -167,7 +167,7 @@ async function changeRows(chat: Chat, list_id: string, schema: Column[] | undefi
       results.push({ ...target, status: "changed" });
     } catch (error) {
       const reason = (error as Error).message;
-      stopped = [LIMITED, UNCONFIRMED, RECONNECT, UNAVAILABLE].includes(reason);
+      stopped = error instanceof MissingScope || [LIMITED, UNCONFIRMED, UNAVAILABLE].includes(reason);
       results.push({ ...target, status: reason === UNCONFIRMED ? "unconfirmed" : "not changed", reason });
     }
   }

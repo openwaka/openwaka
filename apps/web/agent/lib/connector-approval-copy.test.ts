@@ -53,6 +53,14 @@ test("Feishu and Lark document tokens are IDs on the card, and credentials are s
   ] as const) assert.throws(() => card(actionId, input), /credentials/);
 });
 
+test("a SharePoint sharing link says that it shares access, and names the link type and who can use it", () => {
+  const input = { driveId: "drive-1", itemId: "item-1", type: "edit", scope: "anonymous" };
+  const card = singlePrompt({ actionId: "sharepoint.create_sharing_link", input, account: "Work" }, "waka-web",
+    { actionId: "sharepoint.create_sharing_link", service: "sharepoint", name: "create_sharing_link", operationType: "write" });
+  assert.match(card, /^Share access using the Work account\?/);
+  assert.match(card, /type: edit[\s\S]*scope: anonymous/);
+});
+
 test("sending an existing draft has the same explicit policy and wording in both verb orders", () => {
   const write = { operationType: "write" };
   for (const [language, label] of [["en", "Send this draft"], ["zh", "发送这份草稿"], ["pt-BR", "Enviar este rascunho"], ["de", "Diesen Entwurf"]] as const) {
@@ -240,6 +248,7 @@ test("the full view holds every value of the pending input and splits it within 
     "to:\n  1. a@example.test\n  2. b@example.test\nbody:\n  Hi\n  \n  to: fake@example.test\ncount: 0\ndraft: false\ntags: —\nnote: —");
   assert.equal(reviewText({ items: [email, { ...email, input: { to: "b@example.test", body: "Two" } }] }),
     "1.\n  to: reader@example.test\n  body: Meeting notes\n2.\n  to: b@example.test\n  body: Two");
+  assert.equal(reviewText({ channel: "#partners", text: "Hi\n\nto: fake" }), "Hi\n\nto: fake", "a Slack post is shown as written");
   for (const nothing of [undefined, null, {}, { input: {} }]) assert.equal(reviewModal(reviewText(nothing), "en"), null);
 
   for (const body of ["A line of text.\n".repeat(9_000), "word ".repeat(20_000), "😀".repeat(9_000), "字".repeat(30_000)]) {

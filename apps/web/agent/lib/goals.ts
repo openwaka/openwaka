@@ -1,7 +1,7 @@
 import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, webThreadId as mainWebThread, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
-import { interaction, openInteractions, type SessionView } from "eve/events";
+import { interaction, openInteractions, type InteractionRequest, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
 import { goalLinkPath } from "../../lib/goals";
@@ -11,6 +11,7 @@ import { formatCredits } from "../../lib/credits";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
+import { adminsForCredits } from "./credit-notice";
 import { isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
@@ -156,10 +157,10 @@ const pauseNotice = {
     de: "Ich habe das Ziel am Kreditlimit pausiert. Nenne mir hier ein höheres Limit, damit ich weitermachen kann.",
   },
   credits: {
-    en: "I paused this goal because your team is out of credits. After an admin adds credits, say “Resume” in this thread.",
-    zh: "团队积分已用完，目标已暂停。管理员充值后，请在本话题说“继续”。",
-    "pt-BR": "Pausei a meta porque sua equipe está sem créditos. Depois que um administrador adicionar créditos, diga “Retome” aqui.",
-    de: "Ich habe das Ziel pausiert, weil das Team keine Credits mehr hat. Schreib hier „Fortsetzen“, sobald ein Admin Credits aufgeladen hat.",
+    en: "I paused this goal because your team is out of credits. {admins} After a top-up, say “Resume” in this thread.",
+    zh: "团队积分已用完，目标已暂停。{admins}充值后，请在本话题说“继续”。",
+    "pt-BR": "Pausei a meta porque sua equipe está sem créditos. {admins} Depois da recarga, diga “Retome” aqui.",
+    de: "Ich habe das Ziel pausiert, weil das Team keine Credits mehr hat. {admins} Schreiben Sie nach dem Aufladen hier „Fortsetzen“.",
   },
   access: {
     en: "I paused this goal because the person who started it can no longer use it here. If they get access back, they can say “Resume” in this thread.",
@@ -183,36 +184,60 @@ const startAgain = {
   de: "Alle anderen hier können mich in einem neuen Thread bitten, das Ziel neu zu starten.",
 };
 
+export type OpenRequest = { sessionId: string; interactionId: string; request: Pick<InteractionRequest, "kind" | "prompt" | "options"> };
+
+/** A web goal with its owner, while they are in the team. */
+async function webGoalWithOwner(id: string) {
+  const goal = await db.query.reminder.findFirst({ where: { id, capMicros: { isNotNull: true } },
+    columns: { organizationId: true, createdByUserId: true, title: true, board: true, status: true },
+    with: { chat: { columns: { channelId: true, platform: true, threadRootId: true } } } });
+  const chat = goal?.chat;
+  if (chat?.platform !== "web" || !goal?.createdByUserId) return;
+  const owner = { organizationId: goal.organizationId, userId: goal.createdByUserId, memberId: chat.threadRootId };
+  const [present, member] = await Promise.all([
+    db.query.chatStateCache.findFirst({ where: {
+      keyPrefix: "web", cacheKey: `present:${chat.channelId}`, expiresAt: { gt: new Date() },
+    }, columns: { cacheKey: true } }),
+    db.query.member.findFirst({ where: { organizationId: owner.organizationId, id: owner.memberId, userId: owner.userId },
+      columns: {}, with: { user: { columns: { email: true, locale: true, name: true } } } }),
+  ]);
+  const board: GoalRow["board"] = goal.board;
+  return member && { id, title: goal.title, status: goal.status, board, threadId: chat.channelId, owner, user: member.user, present: !!present };
+}
+
+export type WebGoal = NonNullable<Awaited<ReturnType<typeof webGoalWithOwner>>>;
+
 /**
  * Presence is the owner's recent history refresh or reply in this conversation only. It silences what only asks for them.
  * The result of a goal started in Teams still goes there, where others may wait for it.
  */
 export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "finished", reason?: keyof typeof pauseNotice) {
   try {
-    const goal = await db.query.reminder.findFirst({ where: { id, capMicros: { isNotNull: true } },
-      columns: { organizationId: true, createdByUserId: true, title: true, board: true },
-      with: { chat: { columns: { channelId: true, platform: true, threadRootId: true } } } });
-    const chat = goal?.chat;
-    if (chat?.platform !== "web" || !goal?.createdByUserId) return;
-    const present = await db.query.chatStateCache.findFirst({ where: {
-      keyPrefix: "web", cacheKey: `present:${chat.channelId}`, expiresAt: { gt: new Date() },
-    }, columns: { cacheKey: true } });
-    const board: GoalRow["board"] = goal.board;
-    const postTo = present && state !== "finished" ? undefined : board?.postTo;
-    if (present && !postTo) return;
-    const owner = { organizationId: goal.organizationId, userId: goal.createdByUserId, memberId: chat.threadRootId };
-    const member = await db.query.member.findFirst({ where: { organizationId: owner.organizationId, id: owner.memberId, userId: owner.userId },
-      columns: {}, with: { user: { columns: { email: true, locale: true } } } });
-    if (!member) return;
-    if (!present) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: goalLinkPath(goal.organizationId, id) });
-    if (board && postTo) {
+    const goal = await webGoalWithOwner(id);
+    if (!goal) return;
+    const { board, owner, present } = goal;
+    if (!present) await sendNotice(goal.user, { kind: "goal", title: goal.title, state, path: goalLinkPath(owner.organizationId, id) });
+    if (board?.postTo && (!present || state === "finished")) {
       const { postTeamsGoal } = await import("./teams-goals");
-      const news = state === "waiting" ? board.approval ? "approval" : "answer"
-        : state === "finished" ? state : reason === "cap" || reason === "credits" ? reason : "paused";
-      await postTeamsGoal(owner, postTo, news, { title: goal.title, board, url: goalUrl(goal.organizationId, id), locale: await goalCardLocale(owner.userId, goal.title) });
+      await postTeamsGoal(goal, state === "paused" && (reason === "cap" || reason === "credits") ? reason : state);
     }
   } catch {
     console.warn("Goal notice unavailable.");
+  }
+}
+
+/**
+ * Let the owner of a goal that was started in Teams answer it there: the request that is open in its conversation, or else
+ * the question on its board. The email and the goal page do not depend on it.
+ */
+export async function askInTeams(id: string, open?: OpenRequest) {
+  try {
+    const goal = await webGoalWithOwner(id);
+    if (!goal?.board?.postTo || goal.present || goal.status !== "active") return;
+    const { sendTeamsGoalCard } = await import("./teams-goals");
+    await sendTeamsGoalCard(goal, open);
+  } catch {
+    console.warn("Goal card in Teams unavailable.");
   }
 }
 
@@ -240,13 +265,15 @@ export async function postGoalPaused(id: string, reason: keyof typeof pauseNotic
     const threadId = goal.chat.channelId;
     const locale = goal.createdByUserId ? await goalCardLocale(goal.createdByUserId, goal.title) : "en";
     const messageId = `pause:${id}:${goal.scheduleVersion}`;
+    const admins = reason === "credits" ? await adminsForCredits(organizationId, locale) : "";
+    const notice = pauseNotice[reason][locale].replace("{admins}", () => admins);
     if (goal.chat.platform === "web") {
-      await postGoalReply({ app: "web", organizationId, threadId }, pauseNotice[reason][locale], messageId);
+      await postGoalReply({ app: "web", organizationId, threadId }, notice, messageId);
       await notifyWebGoal(id, "paused", reason);
       return;
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
-    const text = [pauseNotice[reason][locale], ...reason === "access" && !threadId.startsWith("D") ? [startAgain[locale]] : []].join("\n\n");
+    const text = [notice, ...reason === "access" && !threadId.startsWith("D") ? [startAgain[locale]] : []].join("\n\n");
     if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, text, messageId);
   } catch {
     console.warn("Goal pause notice delivery failed.");

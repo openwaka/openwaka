@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: 41e0302ddc80
+source: 2366c4bbcf34
 ---
 
 ## O que faz
@@ -57,7 +57,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 ## Limites
 
-- Com zero créditos, a Waka pausa para a equipe toda. Pedidos novos recebem um aviso curto em vez de resposta: admins recebem um link para "Cobrança", e membros são orientados a falar com um admin. Um pedido que já está em andamento para no próximo passo, com um aviso no chat; depois da recarga, peça para a Waka continuar. No Teams, admins recebem o botão **Adicionar créditos** no chat privado.
+- Com zero créditos, a Waka pausa para a equipe toda. Pedidos novos recebem um aviso curto em vez de resposta: admins recebem um link para "Cobrança", e membros são orientados a falar com um admin, citado pelo nome na maioria dos apps de mensagens. Um pedido que já está em andamento para no próximo passo, com um aviso no chat; depois da recarga, peça para a Waka continuar.
 - Quando o saldo da equipe está igual ou abaixo de US$ 0,50 e a recarga automática no cartão está desativada, apenas um pedido roda por vez nessa equipe. Um pedido paralelo orienta a tentar novamente quando o anterior terminar ou adicionar créditos.
 - Automações por horário que vencem enquanto a equipe está sem créditos são puladas, não executadas depois. Quem criou a automação recebe uma mensagem dizendo que ela não pôde rodar.
 - A Waka volta a funcionar assim que créditos são adicionados. Retome as automações por evento que foram pausadas.

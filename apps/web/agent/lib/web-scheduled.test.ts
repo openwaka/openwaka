@@ -203,7 +203,7 @@ test("a task made in the conversation about a job runs that job, and its results
     const threads: string[] = [];
     await settleWebScheduledRun(sent.auth, null, "Ready.", async (message) => { threads.push(message.threadId); });
     assert.deepEqual(threads, [jobThread]);
-    assert.match(emails.at(-1) ?? "", new RegExp(`https://waka\\.example\\.test/chat\\?job=${job}$`));
+    assert.match(emails.at(-1) ?? "", new RegExp(`https://waka\\.example\\.test/chat\\?job=${job}&org=${orgId}$`));
   }
   // A chat that names another member's conversation is refused before the run starts.
   const foreign = await ensureChat({ platform: "web", channelId: webThreadId("m-other", job), threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
@@ -336,7 +336,7 @@ test("web sends one localized failure notice per occurrence, even when the first
   const [notice] = append.mock.calls.map((call) => call.arguments[0] as { link?: { label: string; path: string; hint?: string } });
   assert.match(notice.link!.path, /^\/reminders\/\S+\?tab=runs&run=\S+$/);
   assert.deepEqual(append.mock.calls.map((call) => call.arguments[0]), [{
-    id, threadId, link: { label: "Ver esta execução", path: notice.link!.path }, text: "A automação “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
+    id, threadId, link: { organizationId: orgId, label: "Ver esta execução", path: notice.link!.path }, text: "A automação “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
   }]);
   assert.equal((await failedTurn.row()).status, "failed");
   assert.equal((await failedTurn.row()).error, "credits_exhausted");
@@ -414,7 +414,7 @@ test("the email about a result with a gap opens the run", async (t) => {
   const { sent, row } = await dueRun();
   await recordScheduledOutcome((await row()).id, "partial");
   await settleWebScheduledRun(sent.auth, null, "O estoque estava indisponível.", async () => {});
-  assert.match(text, /Ver esta execução: https:\/\/waka\.example\.test\/reminders\/\S+\?tab=runs&run=\S+$/);
+  assert.match(text, /Ver esta execução: https:\/\/waka\.example\.test\/reminders\/\S+\?tab=runs&run=[^&\s]+&org=[^&\s]+$/);
 });
 
 test("a WhatsApp-only account gets the web result without email", async (t) => {

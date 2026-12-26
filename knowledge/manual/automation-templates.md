@@ -24,7 +24,7 @@ Anyone can browse the gallery. Sign in to set up a template for your current tea
 1. Open Automations, choose New automation and select Templates. Or choose Browse templates, open a template and select Install. If asked to sign in, you return to the template afterwards.
 2. Search by routine or tool and filter by category. Check the scope, suggested schedule and examples of what the automation will do.
 3. Connect each suggested tool in a new tab, then return and check the connection. You can also choose Skip this tool.
-4. Choose Set up automation, then Continue in Web chat. Review and send the draft. If Open in Slack appears, you can instead copy the message into a direct message to Waka there.
+4. Choose Set up automation. Web chat opens with the message filled in. Review and send it. If Waka can reach you in Slack, you see the message first: choose Continue in Web chat, or copy it, choose Open in Slack and paste it into your direct message with Waka.
 5. Tell Waka which sources to use, when to run it and where to send the results. Check the time zone, audience and instructions before approving. Manage the saved automation in [Automations](scheduled-tasks.md).
 
 ## Limits and boundaries

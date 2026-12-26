@@ -62,7 +62,7 @@ export default async function ConnectPage({
   if (!read.ok) return <ConnectRequestView request={null} />;
   // A page render is a GET; a prefetch or prerender of it says so in its headers.
   if (!stay && isDirectNavigation(requestHeaders, "GET") && connectsDirectly(read, sessionUserId)) redirect(directStartPath(token));
-  const { link, summary, adminRequired, signInRequired, signedInAsOther } = read;
+  const { link, summary, adminRequired, notForAdmin, signInRequired, signedInAsOther } = read;
   return (
     <ConnectRequestView
       request={{
@@ -82,6 +82,7 @@ export default async function ConnectPage({
         mode: summary.mode,
         adminApproval: summary.adminApproval,
         adminRequired,
+        notForAdmin,
         signInRequired,
         signedInAsOther,
       }}

@@ -3,6 +3,7 @@ import { getMessages, getTranslations } from "next-intl/server";
 
 import { ChannelLogo } from "@/components/brand-icons";
 import { AdSignIn } from "@/components/landing/ad-sign-in";
+import { keepWords } from "@/components/landing/keep-words";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
 import { loginHref, SLACK_DIRECT_INSTALL_PATH, START_PATH } from "@/lib/auth/post-auth-destination";
 import { socialProviders } from "@/lib/auth/social-providers";
@@ -53,7 +54,7 @@ export default async function AdPage({ params }: Props) {
           <Eyes className="w-9" />
           Waka
         </p>
-        <h1 className="mt-6 text-[clamp(28px,9vw,36px)] leading-[1.12] font-bold tracking-[-0.03em] text-balance [&:lang(zh-Hans)]:tracking-normal">{headline}</h1>
+        <h1 className="mt-6 text-[clamp(28px,9vw,36px)] leading-[1.12] font-bold tracking-[-0.03em] text-balance [&:lang(zh-Hans)]:tracking-normal">{keepWords(headline)}</h1>
         <p className="mt-3 text-[17px] leading-6 text-pretty text-white/80">{copy.body}</p>
 
         <figure aria-label={copy.sample} className="mt-6 rounded-[20px] bg-white/16 p-4">

@@ -188,6 +188,10 @@ function redirectToSlack(
   return response;
 }
 
+/** The page that shows the outcome: the one the admin started on. */
+const resultPath = (result: string, from?: Pick<OrgOptions, "fromSetup" | "fromStart"> | null) =>
+  `${from?.fromStart ? START_PATH : from?.fromSetup ? "/setup" : "/channels"}?slack=${result}`;
+
 export async function startSlackOAuth(
   request: Request,
   orgId: string,
@@ -203,7 +207,7 @@ export async function startSlackOAuth(
       return redirect(new URL(`/connect/done?state=${state}&service=Slack&svc=slack&code=${result}`, base).href);
     }
     if (options?.fromApp) return redirect(appResultUrl(base, result));
-    return redirect(new URL(`${options?.fromStart ? START_PATH : "/channels"}?slack=${result}`, base).href);
+    return redirect(new URL(resultPath(result, options), base).href);
   };
   try {
     const ctx = await requireOrgAdmin(request, orgId);
@@ -241,7 +245,7 @@ export async function startSlackOAuth(
  * in or trying again can fix the problem.
  */
 function directResultUrl(base: string, result: DirectResult, signedIn: boolean, fromStart = false) {
-  if (signedIn || result === "connected") return new URL(`${fromStart ? START_PATH : "/channels"}?slack=${result}`, base).href;
+  if (signedIn || result === "connected") return new URL(resultPath(result, { fromStart }), base).href;
   const final = result === "workspace_taken" || result === "team_limit" || result === "not_configured";
   return new URL(`/login?${new URLSearchParams({ ...(final ? {} : { next: fromStart ? START_PATH : SLACK_INSTALL_PATH }), slack: result })}`, base).href;
 }
@@ -546,10 +550,7 @@ export async function completeSlackOAuth(request: Request) {
   if (!pending && result === "invalid_state") {
     return redirect(directResultUrl(base, result, Boolean(await resolveRequestUserId(request))), clearCookie);
   }
-  // Setup shows the step done and what it brought. Chat apps explains anything that went wrong. Someone who came from an
-  // ad goes on where they were, whatever the result.
-  const path = `${pending?.fromStart ? START_PATH : result === "connected" && pending?.fromSetup ? "/setup" : "/channels"}?slack=${result}`;
-  return redirect(new URL(path, base).href, clearCookie);
+  return redirect(new URL(resultPath(result, pending), base).href, clearCookie);
 }
 
 export async function disconnectSlack(actor: OrgActor) {

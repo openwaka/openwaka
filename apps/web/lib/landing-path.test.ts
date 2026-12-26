@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 import { localePrefix } from "@/i18n/routing";
 import { AD_PAGES, adHref, demoBookingUrl, isEasternVisitor, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { LOCALES } from "@/lib/locale";
+import { COMPILED_SOLUTION_SLUGS, SKILL_SOLUTION_SLUGS, isSkillSolutionPage } from "@/lib/skill-solutions";
 import { proxy } from "@/proxy";
 
 describe("demoBookingUrl", () => {
@@ -88,10 +89,34 @@ describe("ad pages", () => {
   });
 });
 
+describe("Solutions pages that left the site", () => {
+  it("redirect in every language: the small-business page for good, an unpublished playbook until it returns", async () => {
+    const { default: nextConfig } = await import("../next.config");
+    const config = await nextConfig(PHASE_TEST, { defaultConfig: {} });
+    const redirects = await config.redirects?.() ?? [];
+    const unpublished = COMPILED_SOLUTION_SLUGS.filter((slug) => !isSkillSolutionPage(slug));
+    assert.deepEqual(unpublished, ["cn-content-research"]);
+    for (const prefix of ["", "/zh", "/pt-br", "/de"]) {
+      const retired = redirects.find((rule) => rule.source === prefix + "/solutions/small-business");
+      assert.equal(retired?.destination, prefix + "/solutions/b2b-lead-finder");
+      assert.equal(retired?.permanent, true);
+      for (const slug of unpublished) {
+        const redirect = redirects.find((rule) => rule.source === `${prefix}/solutions/${slug}`);
+        assert.equal(redirect?.destination, prefix + PLAYBOOKS_PATH, `Add ${slug} to retiredSolutionPages in next.config.ts`);
+        assert.equal(redirect?.permanent, false);
+      }
+      // A redirect runs before the page, so one left behind would hide a page that is published again.
+      for (const page of [...SOLUTION_PAGES, ...SKILL_SOLUTION_SLUGS]) {
+        assert.equal(redirects.some((rule) => rule.source === `${prefix}/solutions/${page}`), false, `Remove ${page} from retiredSolutionPages in next.config.ts`);
+      }
+    }
+  });
+});
+
 describe("Product and Solutions pages", () => {
   it("live under /product and /solutions", () => {
     assert.equal(PRODUCT_OVERVIEW, "/product");
-    assert.deepEqual(SOLUTION_PAGES.map(solutionHref), ["/solutions/agencies", "/solutions/ecommerce", "/solutions/small-business"]);
+    assert.deepEqual(SOLUTION_PAGES.map(solutionHref), ["/solutions/agencies", "/solutions/ecommerce", "/solutions/tech"]);
     assert.equal(PLAYBOOKS_PATH, "/playbooks");
     assert.equal(PRICING_PATH, "/pricing");
   });
@@ -99,6 +124,7 @@ describe("Product and Solutions pages", () => {
   it("accept only the pages they are written for", () => {
     assert.ok(SOLUTION_PAGES.every(isSolutionPage));
     assert.equal(isSolutionPage("reports"), false);
+    assert.equal(isSolutionPage("small-business"), false);
     assert.equal(isSolutionPage("__proto__"), false);
     assert.equal(isSolutionPage(undefined), false);
   });

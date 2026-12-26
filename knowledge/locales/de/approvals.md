@@ -2,17 +2,18 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und Automatisierungen geben nie von selbst frei.
-source: fe996ef38a98
+source: b3430f9230b1
 ---
 
 ## Überblick
 
 Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 
-- jeder Slack-DM, um die Sie bitten, auch an Gruppen, an Sie selbst und bei Antworten. Vorschau und alle Empfänger prüfen.
+- jeder Slack-DM, um die Sie bitten, auch an Gruppen und an Sie selbst. Vorschau und alle Empfänger prüfen.
+- Ihrer [Antwort](channel-slack.md) auf eine DM-Frage aus dem Team, ob im Thread oder privat.
 - [Slack-Kanäle erstellen, ihnen beitreten, sie verlassen oder archivieren, das Thema ändern oder Personen einladen oder entfernen](slack-channel-management.md).
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen. Externe Fragen in Slack nutzen Team-Guthaben und freigegebene Tools. Antworten erscheinen ohne Prüfung für alle im Kanal.
-- Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
+- Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen, Überschreiben in [SharePoint](sharepoint.md) und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
 - Änderungen an Tool-Rechten im Chat, Kontonamen, Zugriff und [Werbe-](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams sowie dem Trennen von Konten.
 - [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
 - Änderungen auf [Websites](use-websites.md) und dem ersten Schritt nach Anmeldung.
@@ -38,7 +39,7 @@ Nur wer anfragt, entscheidet. Über [eingereichte Skills](skill-submissions.md) 
 - Web: Tasten unter der Antwort sperren nach Wahl oder neuer Nachricht. Offene Karten erscheinen nach Neuverbindung erneut. Karten zu [Google-Kommentaren](google-comments.md) bleiben offen: nur per Klick.
 - WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
 - Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
-- Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
+- Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. Antworten und Posts in [Slack Connect](channel-slack.md) prüfen Sie ohne Automatik im internen Thread, in dem Sie gefragt haben, oder binnen 24 Stunden [in Ihrer DM](slack-notices.md). Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 
 ## Verwendung
 
@@ -48,13 +49,13 @@ Sagen Sie „Ich möchte das erst freigeben“, zeigt Waka auch für Aktionen ve
 
 In Slack-Threads können Kollegen nicht für Sie zustimmen. Änderungen gehen in verfolgten Threads ohne @Waka. Zum Freigeben klicken oder nur @Waka erwähnen. Antworten an andere, `!stop` und `!mute` gelten nie.
 
-Im [Teams-Pilotprojekt](channel-teams.md) kommen Anmeldung und Freigaben, auch für [andere Chats](teams-other-rooms.md), per DM. Fehlende Karten dort anfordern und externe Entwürfe binnen 24 Stunden freigeben.
+Im [Teams-Pilotprojekt](channel-teams.md) erscheinen Freigaben, auch für [andere Chats](teams-other-rooms.md), im internen Gruppenchat oder Kanal, in dem Sie gefragt haben. Alle dort können sie lesen, aber nur Sie können antworten. Sonst kommen sie per DM. Fehlende Karten dort anfordern und externe Entwürfe binnen 24 Stunden freigeben.
 
 ## Grenzen
 
 - Automatisierungen stoppen bei Anmeldung und verweigern freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
 - Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
-- Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, Betreff prüfen, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
+- Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.
 - GitHub je Repository prüfen (Pfade, Branch, Commit-Text, Ersetzungen, Löschungen). Inhalte ausgeblendet. Ein Commit je gewählter Datei.
 - Freigaben erweitern keine Rechte.

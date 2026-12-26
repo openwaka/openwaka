@@ -5,7 +5,7 @@ import type { SolutionPageId } from "@/lib/landing-path";
  * messages/<locale>.json, read through next-intl (components/landing/messages.ts).
  *
  * `/product` says only how Waka works, as a coworker the whole team shares; the work it does for a job or an industry is
- * in Solutions: the audience pages (agencies and media buyers, e-commerce brands, small businesses) next to the skill
+ * in Solutions: the audience pages (agencies, e-commerce brands, software and tech teams) next to the skill
  * playbooks. The task pages that used to sit under `/product/<task>` redirect to the matching Solutions page (next.config.ts).
  *
  * Like copy.ts, the copy states shipped behavior only. Where WhatsApp is set up, it works for numbers from Brazil, the EU
@@ -45,6 +45,11 @@ type SolutionPageCopy = MenuEntry & {
   title: string;
   body: string;
   sample: ChatSample;
+  /**
+   * What the example's button puts in a new visitor's chat box. Unlike `sample.ask`, it must work with nothing connected:
+   * a task from `jobs` that runs on public data, about the visitor's own business and with no made-up name.
+   */
+  tryPrompt: string;
   /** `href`: the playbook (`/solutions/<skill>`) or Solutions page that covers the task (lib/landing-copy.test.ts checks it). */
   jobs: { title: string; items: readonly (Item & { href: `/solutions/${string}` })[] };
   why: { title: string; items: readonly [Item, Item, Item] };
@@ -107,6 +112,8 @@ export type ProductSharedCopy = {
   whatsappMarkets: string;
   steps: { title: string; items: readonly [Item, Item, Item] };
   forWho: string;
+  /** Heading over the other audience pages at the foot of an audience page. */
+  alsoFor: string;
   open: string;
   playbooks: {
     title: string;

@@ -4,7 +4,7 @@ import { routing } from "@/i18n/routing";
 import type { Locale } from "@/lib/locale";
 import { listAutomationTemplates } from "@/lib/automation-templates";
 import { applicationUrl } from "@/lib/partner-program";
-import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, docHref, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, docHref, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, TEMPLATES_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { publishedIds } from "@/lib/product-docs";
 import { SITE_ORIGIN } from "@/lib/site";
 import { SKILL_SOLUTION_SLUGS, skillSolutionHref } from "@/lib/skill-solutions";
@@ -25,8 +25,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     TEAMS_PATH,
     ...SOLUTION_PAGES.map(solutionHref),
     PLAYBOOKS_PATH,
-    "/templates",
-    ...listAutomationTemplates().map(item => `/templates/${item.id}` as const),
+    TEMPLATES_PATH,
+    ...listAutomationTemplates().map(item => `${TEMPLATES_PATH}/${item.id}` as const),
     "/integrations",
     ...SKILL_SOLUTION_SLUGS.map(skillSolutionHref),
     ...INFO_PATHS,

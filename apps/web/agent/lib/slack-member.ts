@@ -16,7 +16,7 @@ const memberSelect = { id: true, organizationId: true, userId: true } as const;
 type Member = { memberId: string; orgId: string; userId: string };
 type SlackProfile = { email: string | null; name: string; internalMember: boolean; guest: boolean };
 /** Only opt-in mention checks distinguish verified external participants from unknown senders. */
-export type SlackSender = { member: Member } | { guest: true } | { external: true } | null;
+export type SlackSender = { member: Member } | { guest: true; outside?: true } | { external: true } | null;
 export type SlackUser = {
   id?: string;
   name?: string;
@@ -222,7 +222,7 @@ export function createSlackSenderResolver(
         // Require positive evidence of another workspace. A failed lookup or a blocked local user is never external.
         if (user.is_app_user || user.is_bot || user.deleted || user.is_stranger) return null;
         if (typeof user.team_id === "string" && user.team_id && user.team_id !== slackTeamId) {
-          return user.is_restricted || user.is_ultra_restricted ? { guest: true } : { external: true };
+          return user.is_restricted || user.is_ultra_restricted ? { guest: true, outside: true } : { external: true };
         }
         if (user.is_external) return null;
       }

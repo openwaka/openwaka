@@ -26,7 +26,7 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 
 - Open Chat and type your request. In an empty conversation, Waka first introduces itself in your language: a few things it can do with your team's skills and connections, and which chat apps are available. That first reply counts as a normal request.
 - Until your first message, a few playbook cards sit above the message box. Click one to put its request in the box, edit it if you like, and send. Browse all skills opens the Skills page.
-- Type / at the start of the message box to pick a skill by name; your message highlights it. On the Skills page, Try in chat opens Chat with that skill's sample request filled in.
+- Type / at the start of the message box to pick a skill by name; your message highlights it. On the Skills page, Try in chat opens Chat with a sample request to send. Use in Slack copies it for your DM.
 - Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply in your own words to a single action (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Cards for [Google comments](google-comments.md) stay open and need a click. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
 - When several emails wait for one approval, each keeps its paragraphs under its recipient and subject. Untick any you do not want to send.
 - To pick up a private chat from another app, say "continue the quote from Telegram". Waka reads it and answers here.

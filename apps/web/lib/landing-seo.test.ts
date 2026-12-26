@@ -7,8 +7,11 @@ import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
 import { listAutomationTemplates } from "@/lib/automation-templates";
 import { validateDocImageBytes } from "@/lib/docs-renderer/image-meta";
 import { applicationUrl, dubApplication, showPartnerProgram } from "@/lib/partner-program";
-import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, TEMPLATES_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import type { LandingCopy } from "@/components/landing/copy";
 import { getInfoDocument, LEGAL_ADDRESS, LEGAL_ENTITY, PRIVACY_EMAIL, SUPPORT_EMAIL } from "@/components/landing/legal-content";
+import type { ProductMessages } from "@/components/landing/product-copy";
+import { footerColumns } from "@/components/landing/product-nav";
 import { SLACK_BOT_SCOPES } from "@/lib/slack-app-manifest";
 import { LOCALES, type Locale } from "@/lib/locale";
 import { SITE_ORIGIN, siteOrigin } from "@/lib/site";
@@ -33,7 +36,7 @@ const PATHS = [
   ...INFO_PATHS,
 ] as const;
 
-const TEMPLATE_PATHS = ["/templates", ...listAutomationTemplates().map(item => `/templates/${item.id}` as const)] as const;
+const TEMPLATE_PATHS = [TEMPLATES_PATH, ...listAutomationTemplates().map(item => `${TEMPLATES_PATH}/${item.id}` as const)] as const;
 
 describe("public page addresses", () => {
   it("uses the OpenWaka channel by default and validates optional Dub overrides", () => {
@@ -157,6 +160,40 @@ describe("sitemap", () => {
     assert.ok(urls.includes(`${SITE_ORIGIN}/support`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/zh/privacy`));
     assert.ok(!urls.some((url) => /\/landing\/|\/en(\/|$)|\/pt-BR|\/integrations\/|\/product\/|\/p(\/|$)/.test(url)), "no internal, shared-doc, or redirecting addresses");
+  });
+});
+
+describe("links to public pages", () => {
+  // Pages that are published on purpose with no link from another public page, each with its reason.
+  const UNLINKED: ReadonlySet<string> = new Set([
+    // The guide to an opt-in pilot: pilot teams get its address, and the homepage names no chat app a team cannot turn on itself.
+    TEAMS_PATH,
+  ]);
+  // A page reached from its index page, which the footer links: a template from the library, an article from the Docs.
+  const DETAIL = /^\/(templates|docs)\/./;
+
+  it("link every page in the sitemap from the footer, so none can be reached only by its address", () => {
+    const pages = sitemap().map(({ url }) => url.slice(SITE_ORIGIN.length) || "/");
+    for (const locale of LOCALES) {
+      const { Landing, Product } = MESSAGES[locale];
+      const columns = footerColumns({ landing: Landing as unknown as LandingCopy, product: Product as unknown as ProductMessages }, locale, "/");
+      const linked = new Set(columns.flatMap((column) => column.links.map((link) => link.href)));
+      const home = localePath("/", locale);
+      // English has no prefix, so its pages are the ones under no other language's prefix.
+      const others = LOCALES.map((value) => localePath("/", value)).filter((prefix) => prefix !== "/");
+      const inLocale = (page: string) => (home === "/" ? !others.some((prefix) => page === prefix || page.startsWith(`${prefix}/`)) : page.startsWith(`${home}/`));
+      const mine = pages.filter(inLocale);
+      assert.ok(mine.length > 20, `${locale} pages in the sitemap`);
+      for (const page of mine) {
+        const path = home === "/" ? page : page.slice(home.length);
+        if (path === "/" || DETAIL.test(path)) continue;
+        if (UNLINKED.has(path)) {
+          assert.ok(!linked.has(page), `${page} is linked from the footer now: remove ${path} from UNLINKED`);
+          continue;
+        }
+        assert.ok(linked.has(page), `${page} is in the sitemap but no footer column links it: add it to footerColumns (components/landing/product-nav.ts), or name it in UNLINKED with the reason`);
+      }
+    }
   });
 });
 

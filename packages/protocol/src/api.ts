@@ -4,6 +4,8 @@
  * together with the server. An installed client is not, so a field stays here for as long as installed clients read it.
  */
 
+import type { DocRequestAnswer, DocRequestNames, DocRequestState } from "./doc-access-copy";
+
 /** An answer on its way to becoming JSON, which writes dates as ISO text. */
 export type Sent<Answer> = string extends Answer ? Answer | Date : Answer extends object ? { [Key in keyof Answer]: Sent<Answer[Key]> } : Answer;
 
@@ -118,6 +120,13 @@ export type TaskSchedule = {
 export type DocList = { items: (Doc & { creatorName: string | null })[] };
 /** `GET /api/docs/{docId}` */
 export type Doc = { id: string; title: string; kind: "doc" | "site"; version: { createdAt: string } | null };
+/**
+ * `GET /eve/v1/doc-access/decision?doc={docId}&member={memberId}`: a teammate's request to open a doc, for whoever may share it, and
+ * 404 for anyone else. `POST` there with `{ docId, memberId, decision }`, where `decision` is `allow` or `decline`, answers it.
+ */
+export type DocRequest = DocRequestNames & { state: DocRequestState };
+/** What came of that answer. */
+export type DocRequestReply = { state: DocRequestAnswer };
 
 /** `GET /api/orgs/{orgId}/members` */
 export type MemberList = { members: { id: string; role: string; user: { name: string } }[] };

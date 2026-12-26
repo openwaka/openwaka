@@ -2,38 +2,46 @@ import { db, requireRow, tables } from "@waka/db";
 import { inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { globSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 
 import { resultSummary } from "../agent/lib/web-scheduled";
 import type { EmailMessage } from "./email";
 import { remindUnpaidRenewals } from "./billing/grace-reminders";
+import { docReaderPath } from "./doc-path";
+import { goalLinkPath } from "./goals";
 import { LOCALES } from "./locale";
 import { noticeEmail, notifyConnectorExpired, notifyTeamAdmins, sendNotice, type Notice } from "./notification-emails";
 
+const ORG = "org-1";
 const NOTICES: Notice[] = [
   { kind: "welcome" },
-  { kind: "goal_shared", owner: "Bo <b>", title: "Stock <check>", path: "/goals/g1" },
-  { kind: "goal_shared", offer: true, owner: "Bo <b>", title: "Stock <check>", path: "/goals/g1" },
+  { kind: "goal_shared", owner: "Bo <b>", title: "Stock <check>", path: goalLinkPath(ORG, "g1") },
+  { kind: "goal_shared", offer: true, owner: "Bo <b>", title: "Stock <check>", path: goalLinkPath(ORG, "g1") },
   { kind: "account_deleted" },
   { kind: "team_deleted", team: "Tea <Co>", byYou: true },
   { kind: "team_deleted", team: "Tea <Co>", byYou: false },
   { kind: "removed_from_team", team: "Tea <Co>" },
-  { kind: "role_changed", team: "Tea <Co>", role: "admin" },
-  { kind: "role_changed", team: "Tea <Co>", role: "member" },
-  { kind: "invite_accepted", team: "Tea <Co>", member: "Bo <b>" },
-  { kind: "joined_by_link", team: "Tea <Co>", member: "Bo <b>" },
-  { kind: "grace_ending", team: "Tea <Co>", deadline: new Date("2026-12-20T09:30:00Z") },
-  { kind: "subscription_ended", team: "Tea <Co>" },
-  { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "plan" },
-  { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "top_up" },
-  ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: "/goals/g1" })),
-  { kind: "task_failed", task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
-  { kind: "task_unread", task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
-  { kind: "skill_submitted", team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
-  { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
-  { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },
-  { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: "Add <an> example" },
-  { kind: "connector_expired", team: "Tea <Co>", service: "Gmail", account: "Work <inbox>" },
+  { kind: "role_changed", organizationId: ORG, team: "Tea <Co>", role: "admin" },
+  { kind: "role_changed", organizationId: ORG, team: "Tea <Co>", role: "member" },
+  { kind: "invite_accepted", organizationId: ORG, team: "Tea <Co>", member: "Bo <b>" },
+  { kind: "joined_by_link", organizationId: ORG, team: "Tea <Co>", member: "Bo <b>" },
+  { kind: "grace_ending", organizationId: ORG, team: "Tea <Co>", deadline: new Date("2026-12-20T09:30:00Z") },
+  { kind: "subscription_ended", organizationId: ORG, team: "Tea <Co>" },
+  { kind: "credits_added", organizationId: ORG, team: "Tea <Co>", credits: "4,000", source: "plan" },
+  { kind: "credits_added", organizationId: ORG, team: "Tea <Co>", credits: "4,000", source: "top_up" },
+  ...(["waiting", "paused", "finished"] as const).map(state => ({ kind: "goal" as const, state, title: "Stock <check>", path: goalLinkPath(ORG, "g1") })),
+  { kind: "task_failed", organizationId: ORG, task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
+  { kind: "task_unread", organizationId: ORG, task: "Stock <check>", detail: "Should it stay as it is?", path: "/reminders/t1" },
+  { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: true },
+  { kind: "doc_requested", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", title: "Stock <check>", created: false },
+  { kind: "doc_shared", title: "Stock <check>", path: docReaderPath("d1") },
+  { kind: "skill_submitted", organizationId: ORG, team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
+  { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
+  { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null, off: true },
+  { kind: "skill_decided", organizationId: ORG, team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: "Add <an> example" },
+  { kind: "connector_expired", organizationId: ORG, team: "Tea <Co>", provider: "gmail", service: "Gmail", account: "Work <inbox>" },
 ];
 
 describe("notice emails", () => {
@@ -51,18 +59,37 @@ describe("notice emails", () => {
   });
 
   it("links buttons to the deployment and leaves them out without an origin", () => {
-    const linked = noticeEmail("a@example.org", "en", { kind: "subscription_ended", team: "Tea" }, "https://waka.example/");
-    assert.match(linked.html, /href="https:\/\/waka\.example\/billing"/);
-    assert.match(linked.text, /Choose a plan: https:\/\/waka\.example\/billing/);
-    const bare = noticeEmail("a@example.org", "en", { kind: "subscription_ended", team: "Tea" }, null);
+    const linked = noticeEmail("a@example.org", "en", { kind: "subscription_ended", organizationId: ORG, team: "Tea" }, "https://waka.example/");
+    assert.match(linked.html, /href="https:\/\/waka\.example\/billing\?org=org-1"/);
+    assert.match(linked.text, /Choose a plan: https:\/\/waka\.example\/billing\?org=org-1/);
+    const bare = noticeEmail("a@example.org", "en", { kind: "subscription_ended", organizationId: ORG, team: "Tea" }, null);
     assert.doesNotMatch(bare.html, /href=/);
     assert.doesNotMatch(bare.text, /https?:/);
   });
 
+  it("opens a page of the console in every language, with the team it is about", () => {
+    const routes = ["(app)/(workbench)", "(docs)"].flatMap((group) => globSync("**/page.tsx", { cwd: fileURLToPath(new URL(`../app/${group}`, import.meta.url)) }))
+      .map((file) => new RegExp(`^/${file.replace(/\/?page\.tsx$/, "").replace(/\[[^\]]+\]/g, "[^/]+")}$`));
+    for (const locale of LOCALES) {
+      for (const notice of NOTICES) {
+        const link = noticeEmail("a@example.org", locale, notice, "https://waka.example").text.match(/https:\/\/waka\.example\S+/)?.[0];
+        if (!link) {
+          assert.match(notice.kind, /_deleted$|^removed_from_team$/);
+          continue;
+        }
+        const url = new URL(link);
+        assert.ok(routes.some((route) => route.test(url.pathname)), `${locale} ${notice.kind} ${url.pathname}`);
+        // A welcome comes before the first team, and the Doc reader does not depend on the open team.
+        assert.equal(url.searchParams.get("org"), ["welcome", "doc_shared"].includes(notice.kind) ? null : ORG, `${locale} ${notice.kind}`);
+        if (notice.kind === "connector_expired") assert.equal(url.pathname, "/connector/gmail", locale);
+      }
+    }
+  });
+
   it("shows the grace deadline in UTC in the reader's language", () => {
     const deadline = new Date("2026-12-20T09:30:00Z");
-    assert.match(noticeEmail("a@x.org", "en", { kind: "grace_ending", team: "T", deadline }, null).text, /December 20, 2026.*9:30.*UTC/);
-    assert.match(noticeEmail("a@x.org", "zh", { kind: "grace_ending", team: "T", deadline }, null).text, /2026年12月20日/);
+    assert.match(noticeEmail("a@x.org", "en", { kind: "grace_ending", organizationId: ORG, team: "T", deadline }, null).text, /December 20, 2026.*9:30.*UTC/);
+    assert.match(noticeEmail("a@x.org", "zh", { kind: "grace_ending", organizationId: ORG, team: "T", deadline }, null).text, /2026年12月20日/);
   });
 
   it("sends in each recipient's language, skips placeholders and survives failures", async (t) => {
@@ -96,11 +123,13 @@ describe("result summary", () => {
 
 describe("notice recipients", () => {
   it("tells a private account's owner, and a team's verified admins for a team account or a new member", async (t) => {
-    t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test" });
+    t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example" });
     const sent: string[] = [];
+    const links: string[] = [];
     t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
       sent.push(`${body.subject} -> ${body.to[0]}`);
+      links.push(body.text.match(/https:\S+/)[0]);
       return Response.json({ id: "email" });
     });
     const organizationId = randomUUID();
@@ -122,12 +151,13 @@ describe("notice recipients", () => {
     }).returning())[0]).id;
     await notifyConnectorExpired(await connect(people.owner!.memberId));
     await notifyConnectorExpired(await connect(null));
-    await notifyTeamAdmins(organizationId, (team) => ({ kind: "joined_by_link", team, member: "Bo" }));
+    await notifyTeamAdmins(organizationId, (team) => ({ kind: "joined_by_link", organizationId, team, member: "Bo" }));
     assert.deepEqual(sent, [
       `Reconnect Gmail in Waka -> ${people.owner!.email}`,
       `Reconnect Gmail in Waka -> ${people.admin!.email}`,
       `Bo joined Tea -> ${people.admin!.email}`,
     ]);
+    assert.deepEqual(links, ["/connector/gmail", "/connector/gmail", "/members"].map(path => `https://waka.example${path}?org=${organizationId}`));
   });
 });
 

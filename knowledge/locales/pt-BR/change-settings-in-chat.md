@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
-source: c3a071cfdda9
+source: 53bc20d8e067
 ---
 
 ## O que faz
@@ -22,7 +22,7 @@ Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](c
 
 ## Disponibilidade e pré-requisitos
 
-Use o chat web, seu WhatsApp, Telegram ou iMessage vinculado ou uma conversa interna verificada no Slack ou no Microsoft Teams. No Teams, o cartão de aprovação chega no seu chat privado. Não funciona em canais do Slack Connect, em conversas com convidados ou não verificadas nem em automações.
+Use o chat web, seu WhatsApp, Telegram ou iMessage vinculado ou uma conversa interna verificada no Slack ou no Microsoft Teams. Em um grupo ou canal interno do Teams, todos podem ler o cartão de aprovação, mas só você responde. Não funciona em canais do Slack Connect, em conversas com convidados ou não verificadas nem em automações.
 
 As configurações pessoais exigem uma conta da Waka com a qual você possa entrar. Se você usa a Waka só pelo Slack ou pelo Teams, seu nome vem desse app.
 

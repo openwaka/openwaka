@@ -3,6 +3,7 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
+import { docAccessMessage } from "../../packages/protocol/src/web-chat";
 import { AccountPanel } from "./src/account";
 import { ChatAppsPage, createChatApps } from "./src/chat-apps";
 import { createChat, type Kept } from "./src/chat";
@@ -77,7 +78,7 @@ function Shell() {
     const team = me()?.orgId;
     if (asked || !team || !(jobs.list() || jobs.failed()) || !(room.chat.loaded() || room.chat.failed())) return;
     asked = true;
-    const fresh = jobs.list()?.mine.length === 0 && room.chat.loaded() && !room.chat.items().length;
+    const fresh = jobs.list()?.mine.length === 0 && room.chat.loaded() && room.chat.untouched();
     void (fresh ? Storage.getItem(welcomed(team)) : Promise.resolve("1")).then((seen) => {
       if (seen) return greets.set(true);
       // nsh on iOS takes back a page that is pushed before the first one has appeared.
@@ -98,7 +99,8 @@ function Shell() {
     const last = chat.items().at(-1);
     if (chat.sending() || last?.role !== "assistant") return [];
     const asks = chat.waiting().find(({ id }) => id === last.id);
-    return [{ id: "chat", title: "Waka", body: t(!asks ? "job.ready" : asks.prompt.kind === "choice" ? "face.question" : "face.asks"), mark: last.id }];
+    const needs = asks || docAccessMessage(last.text)?.request;
+    return [{ id: "chat", title: "Waka", body: t(!needs ? "job.ready" : asks?.prompt.kind === "choice" ? "face.question" : "face.asks"), mark: last.id }];
   });
   /** What the member's press on a notification leads to, once the app knows it. */
   const called = signal<string | null>(null);

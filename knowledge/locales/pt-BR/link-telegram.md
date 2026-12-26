@@ -2,7 +2,7 @@
 id: link-telegram
 title: Vincular o Telegram
 summary: Vincule sua conta do Telegram em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos e documentos, responder aprovações com botões e receber arquivos.
-source: 33b25adb6fb9
+source: 55ba11fbd55a
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 
 ## Como usar
 
-- Para vincular: peça para a Waka no chat da web ou em uma conversa individual no Slack para conectar o Telegram (a Waka envia um botão privado no chat e confirma assim que você tocar em "Start" no Telegram) ou, em "Apps de mensagens", escolha "Conectar" ao lado de Telegram. Depois escolha "Abrir Telegram", escaneie o QR code com o celular ou copie o link para o aparelho onde você usa o Telegram, e toque em "Iniciar" (Start). O link funciona uma vez só e expira em 10 minutos. O bot dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros só do Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado igual ao do perfil do Slack.
+- Para vincular: peça para a Waka no chat da web ou em um chat privado no Slack ou WhatsApp para conectar o Telegram (a Waka envia um botão privado no chat e confirma assim que você tocar em "Start" no Telegram) ou, em "Apps de mensagens", escolha "Conectar" ao lado de Telegram. Depois escolha "Abrir Telegram", escaneie o QR code com o celular ou copie o link para o aparelho onde você usa o Telegram, e toque em "Iniciar" (Start). O link funciona uma vez só e expira em 10 minutos. Se ele não funcionar mais, o bot responde com um link para gerar outro. Depois de vincular, o bot dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros só do Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado igual ao do perfil do Slack. A Waka envia o link quando a pessoa pede.
 - Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre o bot.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Arquivos que você manda: fotos e documentos, com ou sem legenda.
@@ -29,7 +29,7 @@ Em uma conversa privada, você também pode pedir para desconectar sua conta. Ap
 
 ## Limites
 
-- Só chats privados. A Waka ignora mensagens de grupos do Telegram.
+- Só chats privados. Se alguém mencionar a Waka em um grupo do Telegram, ela responde no máximo uma vez por dia com um link para o chat privado.
 - Uma conta do Telegram pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no Telegram. Responda `/confirm_move` em até cinco minutos ou `/cancel_move` para cancelar. O histórico antigo não acompanha a mudança. Os dois comandos também funcionam com o @nome deste bot. A Waka avisa se não houver mudança pendente. Se a confirmação expirou, inicie o vínculo de novo.
 - Mensagens de voz, áudio e vídeo não são passados para a Waka. Mande texto, uma foto ou um documento.
 - Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio Telegram também valem.

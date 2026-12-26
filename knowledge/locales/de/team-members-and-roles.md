@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 16679ee7f16b
+source: 4acb01cf0f1b
 ---
 
 ## Überblick
@@ -29,7 +29,7 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 - Admins wählen unter Mitglieder Personen einladen. Per E-Mail bis zu 20 Adressen durch Komma, Leerzeichen oder Zeilenumbruch trennen, Rolle wählen. Einladen und Einladungen verwalten geht auch [im Chat](change-settings-in-chat.md). Eine offene Einladung pro Adresse.
 - Teamlink für alle mit Waka-Konto als Mitglied erstellen. Zurücksetzen oder Abschalten (auch im Chat) sperrt alte Links sofort ohne Mitgliederverlust. Bei Austritt oder Entfernung automatisch aus.
 - Einladungen zeigt Rolle, Absender und Ablauf. Link kopieren, widerrufen oder ggf. erneut mailen. Austritt einer Seite oder Verlust der Adminrechte des Absenders beendet offene Einladungen.
-- Link öffnen, dort anmelden oder registrieren, danach automatischer Beitritt. E-Mail-Einladung nur für die Zieladresse, ggf. Konto wechseln. Ablehnen möglich.
+- Link öffnen, dort anmelden oder registrieren, danach automatischer Beitritt. E-Mail-Einladung nur für die Zieladresse, ggf. Konto wechseln. Ablehnen möglich. Ist die Einladung abgelaufen, einen Admin um eine neue bitten.
 - Admins ändern Rollen in der Mitgliederzeile oder bestätigen im Menü die Entfernung. Zugriff und WhatsApp-, Telegram- und iMessage-Bindungen enden. Neue Einladung möglich.
 - Unter Team Adminrechte übertragen, um Mitglied zu werden. Im Profil Team verlassen löst dieselben Bindungen. Rückkehr per Einladung.
 - Teamwechsel im Profil oder Seitenmenü. Wo erlaubt (etwa openwaka.com) Team erstellen und Admin werden, bis zum Adminlimit (meist drei, Mitgliedschaften zählen nicht). Chats, Dateien, Gedächtnis und Einstellungen bleiben getrennt.

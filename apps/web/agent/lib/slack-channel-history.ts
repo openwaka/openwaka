@@ -7,7 +7,7 @@ import { readImportBytes, SkillImportTooLarge } from "../../lib/api/skill-import
 import { slackHistoryLimits } from "../../lib/slack-config";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { automatedTurn, chatAudience, internalSlackMember, slackReadAccess } from "./chat-audience";
-import { RECONNECT, requireScopes } from "./slack-channel-manage";
+import { MissingScope, requireScopes } from "./slack-channel-manage";
 import { parseSlackMessageRef, resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
 import { logSlackHistoryRead } from "./slack-timing";
@@ -389,7 +389,7 @@ export async function readSlackChannelHistory(
       const timeout = AbortSignal.timeout(3000);
       reactions = await requireScopes(source.botToken, ["reactions:read"], signal ? AbortSignal.any([signal, timeout]) : timeout)
         .catch(error => {
-          if (error.message === RECONNECT) note = target.messageTs ? "Reactions unavailable. " + RECONNECT : "Reactions are not included. Use reactionsTs to ask for them.";
+          if (error instanceof MissingScope) note = target.messageTs ? "Reactions unavailable. " + error.message : "Reactions are not included. Use reactionsTs to ask for them.";
           return false;
         });
       if (!reactions) note ??= "Reaction access could not be verified. Do not infer who reacted.";

@@ -9,7 +9,7 @@ import { Haptics } from "nsh/mobile";
 import { APPROVAL_COPY, inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
 import { answeredIndices, batchCopy, ROW_BREAK, webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import { readReport } from "../../../packages/protocol/src/morning-updates";
-import { parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
+import { docAccessMessage, parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";
@@ -17,7 +17,7 @@ import { openLink, serverUrl } from "./session";
 import { Card, Cta, divided, FLOATS, Icon, IconButton, RoundBack, Row, tickBox, topSpace, wide, type Mood } from "./ui";
 import { Headline, Parts, partsOf, PROSE, PROSE_PARTS } from "./update";
 import { createVoice, VoiceBar } from "./voice";
-import { linkedDoc, type Doc } from "./docs";
+import { AccessRequest, linkedDoc, type Doc } from "./docs";
 
 /** What a conversation looks like right now, apart from its messages. `requests` brings along what waits in other chat apps. */
 export function createRoom(chat: Chat, requests: Requests | null = null) {
@@ -227,6 +227,7 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
   const open = () => chat.waiting().find(({ id }) => id === props.message.id) ?? null;
   const scheduled = computed(() => settled() ? scheduledReply(props.message.text) : null);
   const signIn = computed(() => settled() ? parseChatSignIn(props.message.text, new URL(serverUrl("/")).origin) : null);
+  const access = computed(() => settled() ? docAccessMessage(props.message.text) : null);
   const prompt = computed(() => settled() ? chat.promptOf(props.message.id) : null);
   /** A batch that no longer waits, and which of its rows were sent, from 1. Null where nobody chose on its card. */
   const batch = computed(() => {
@@ -235,7 +236,7 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
     return card && { ...card, copy: APPROVAL_COPY[locale], sent: answeredIndices(prompt()?.selectedLabel, card, locale) };
   });
   const approval = computed(() => prompt()?.prompt.kind === "approval" && !open()?.batch ? parseApprovalCardContent(batch()?.heading ?? prompt()!.prompt.body) : null);
-  const prose = () => (open()?.batch ?? batch())?.intro ?? approval()?.intro ?? prompt()?.prompt.body ?? scheduled()?.body ?? signIn()?.body ?? withoutPromptAnswers(props.message.text);
+  const prose = () => (open()?.batch ?? batch())?.intro ?? approval()?.intro ?? prompt()?.prompt.body ?? scheduled()?.body ?? signIn()?.body ?? access()?.body ?? withoutPromptAnswers(props.message.text);
   /** A finished reply, apart from the docs and files it links. */
   const reply = computed(() => {
     if (!settled()) return null;
@@ -286,6 +287,8 @@ function Message(props: { message: ChatMessage; room: Room; foot?: JSX.Element }
           </Card>
         )}
       </If>
+      {/* The list reuses a row for another message, whose request then has its own card. */}
+      <Each of={access()?.request ? [access()!.request!] : []} key={({ docId, memberId }) => `${docId} ${memberId}`}>{(request) => <AccessRequest request={request()} />}</Each>
       <If when={open()?.card}>
         {(asked) => (
           // The latest request stands in full under the conversation. The others wait here for a press.

@@ -113,6 +113,8 @@
     ".next-e2e-web-landing-booking/dev/types/**/*.ts",
     ".next-e2e-web-batch-approval/types/**/*.ts",
     ".next-e2e-web-batch-approval/dev/types/**/*.ts",
+    ".next-e2e-web-doc-access/types/**/*.ts",
+    ".next-e2e-web-doc-access/dev/types/**/*.ts",
     ".next-e2e-web-phone-onboarding/types/**/*.ts",
     ".next-e2e-web-phone-onboarding/dev/types/**/*.ts"
   ],

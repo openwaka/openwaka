@@ -1,7 +1,14 @@
+import type { LandingCopy } from "@/components/landing/copy";
 import { PRODUCT_SECTIONS, type ProductMessages } from "@/components/landing/product-copy";
+import { localePath, type PublicPath } from "@/i18n/metadata";
+import { templateCopy } from "@/lib/automation-template-copy";
 import { showPartnerProgram } from "@/lib/partner-program";
-import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref, SUPPORT_PATH } from "@/lib/landing-path";
+import {
+  AISA_URL, CONNECTOR_CATALOG_URL, DOCS_LOCALES, DOCS_PATH, EXPERTS_PATH, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH,
+  SLACK_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TEMPLATES_PATH, TERMS_PATH,
+} from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
+import { OPENWAKA_SOCIAL_PROFILES } from "@/lib/site";
 import { groupByPlaybookCategory, PLAYBOOK_CATEGORY_COPY } from "@/lib/skill-categories";
 import { SKILL_SOLUTIONS, skillSolutionHref } from "@/lib/skill-solutions";
 
@@ -15,7 +22,7 @@ const MENU_PLAYBOOKS_PER_CATEGORY = 4;
  * The header's Product, Solutions and Resources menus: Product has a featured "Meet Waka" card
  * and the `/product` sections; Solutions has the audience pages beside one column of playbooks per category (the task
  * playbooks among them), and a link to the playbook library;
- * Resources has the Docs, the homepage sections and Support.
+ * Resources has the Docs, the automation template library, the homepage sections and Support.
  */
 export type NavMenus = {
   product: { label: string; overview: NavMenuItem & { link: string }; items: NavMenuItem[]; trust: { label: string; blurb: string } };
@@ -29,6 +36,8 @@ export type NavMenus = {
     label: string;
     /** The Docs, in this language when the Docs have it (DOCS_LOCALES), else in English: a separate site, opened in full. */
     docs: NavMenuItem & { localized: boolean };
+    /** The automation template library, under the heading its own page has. */
+    templates: { href: string; label: string };
     /** Homepage sections, by their anchor; the header points them at the homepage in this language. */
     sections: { anchor: "#channels" | "#integrations" | "#faq"; label: string; blurb: string }[];
     support: NavMenuItem;
@@ -69,6 +78,7 @@ export function navMenus({ shared, solutions }: ProductMessages, locale: Locale,
     resources: {
       label: resources.label,
       docs: { href: DOCS_PATH, label: resources.docs.menu, blurb: resources.docs.blurb, localized: (DOCS_LOCALES as readonly Locale[]).includes(locale) },
+      templates: { href: TEMPLATES_PATH, label: templateCopy[locale].heading },
       sections: [
         { anchor: "#channels", label: sections.channels, blurb: resources.channels },
         { anchor: "#integrations", label: sections.integrations, blurb: resources.integrations },
@@ -78,4 +88,65 @@ export function navMenus({ shared, solutions }: ProductMessages, locale: Locale,
       support: { href: SUPPORT_PATH, label: resources.support.menu, blurb: resources.support.blurb },
     },
   };
+}
+
+/** One column of the footer. A link to a public page is its address in the page's language. */
+export type FooterColumn = { title: string; showArrow?: boolean; links: { href: string; label: string; external?: boolean }[] };
+
+/**
+ * The footer's link columns on the page at `path`: product, solutions, resources, company and social profiles. Every page
+ * in the sitemap is linked here or from an index page linked here, so none can be reached only by its address
+ * (lib/landing-seo.test.ts names the exceptions).
+ */
+export function footerColumns({ landing: home, product }: { landing: LandingCopy; product: ProductMessages }, locale: Locale, path: PublicPath): FooterColumn[] {
+  // On the homepage the section links stay on the page; elsewhere they go back to it.
+  const base = path === "/" ? "" : localePath("/", locale);
+  return [
+    {
+      title: product.shared.menu.product,
+      links: [
+        { href: localePath(PRODUCT_OVERVIEW, locale), label: product.shared.menu.overview.menu },
+        ...PRODUCT_SECTIONS.map((id) => ({ href: `${localePath(PRODUCT_OVERVIEW, locale)}#${id}`, label: product.shared.menu.sections[id].menu })),
+        { href: localePath(SLACK_PATH, locale), label: home.channels.cards.slack.name },
+        { href: localePath(SECURITY_PATH, locale), label: product.shared.menu.trust.menu },
+        { href: `${base}#compare`, label: home.compare.title },
+        { href: `${base}#open-source`, label: home.source.deploy },
+        { href: localePath(PRICING_PATH, locale), label: home.nav.pricing },
+      ],
+    },
+    {
+      title: product.shared.menu.solutions,
+      links: [
+        ...SOLUTION_PAGES.map((page) => ({ href: localePath(solutionHref(page), locale), label: product.solutions[page].menu })),
+        { href: localePath(PLAYBOOKS_PATH, locale), label: product.shared.playbooks.library.title },
+        ...SKILL_SOLUTIONS.map((solution) => ({ href: localePath(skillSolutionHref(solution.slug), locale), label: solution.locales[locale].title })),
+      ],
+    },
+    {
+      title: home.footer.resources,
+      links: [
+        { href: (DOCS_LOCALES as readonly Locale[]).includes(locale) ? localePath(DOCS_PATH, locale) : DOCS_PATH, label: product.shared.menu.resources.docs.menu },
+        { href: localePath(TEMPLATES_PATH, locale), label: templateCopy[locale].heading },
+        { href: localePath("/integrations", locale), label: home.nav.integrations },
+        { href: `${base}#faq`, label: home.nav.faq },
+        { href: localePath(SUPPORT_PATH, locale), label: home.footer.support },
+        { href: CONNECTOR_CATALOG_URL, label: home.footer.catalog, external: true },
+        { href: "/login", label: home.footer.console },
+      ],
+    },
+    {
+      title: home.footer.company,
+      links: [
+        { href: AISA_URL, label: "AIsa", external: true },
+        ...(showPartnerProgram ? [{ href: localePath(EXPERTS_PATH, locale), label: product.shared.menu.resources.partners.menu }] : []),
+        { href: localePath(PRIVACY_PATH, locale), label: home.footer.privacy },
+        { href: localePath(TERMS_PATH, locale), label: home.footer.terms },
+      ],
+    },
+    {
+      title: home.footer.followUs,
+      showArrow: true,
+      links: OPENWAKA_SOCIAL_PROFILES.map((profile) => ({ ...profile, external: true })),
+    },
+  ];
 }

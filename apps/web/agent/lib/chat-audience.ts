@@ -420,13 +420,21 @@ export async function slackReadAccess(auth: MemberAuth, room: ChatAudience) {
   return { member: { orgId: scope.orgId, userId: recipient.userId, slackUserId: recipient.slackUserId, teamId: room.room[0] } };
 }
 
-export async function liveInternalSlackChat(auth: MemberAuth) {
-  const room = await chatAudience(auth);
+export async function liveInternalSlackChat(auth: MemberAuth, checked?: ChatAudience) {
+  const room = checked ?? await chatAudience(auth);
   const member = internalSlackMember(auth, room);
   if (!member || !room.room) return null;
   const connection = await slackConnectionForTeam(member.teamId, true);
   return connection?.organizationId === member.orgId
-    ? { ...member, connection, channelId: room.room[1], audience: room.audience, canvas: room.canvas } : null;
+    ? { ...member, connection, channelId: room.room[1], channelName: room.channelName, audience: room.audience, canvas: room.canvas } : null;
+}
+
+/** The channel thread that an interactive request came from. Null for a direct message, a group DM or a comment on a canvas. */
+export function slackOriginThread(auth: MemberAuth, chat: NonNullable<Awaited<ReturnType<typeof liveInternalSlackChat>>>) {
+  const thread = auth.current?.attributes.slackThreadId;
+  const threadTs = typeof thread === "string" ? slackThreadTarget(thread).threadTs : undefined;
+  if (!threadTs || chat.canvas || (chat.audience !== "public" && chat.audience !== "private")) return null;
+  return { channelId: chat.channelId, threadTs };
 }
 
 /** Why team resources are refused. A check that Slack did not answer says nothing about access. */
@@ -452,7 +460,7 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
   const { audience, policy, teamAllowed, recipient } = current;
   if (policy?.enabled && !policy.workspaceAllowExternal) throw new Error("slack_external_paused");
   if (!teamAllowed || (auth.current?.attributes.scheduledVisibility !== "org" && audience !== "direct")) {
-    throw new Error("slack_task_audience_unavailable");
+    throw new Error(current.unanswered ? "slack_unavailable" : "slack_task_audience_unavailable");
   }
   if (slackNeedsReview(current, true)) {
     if (!recipient) throw new Error("slack_preview_requires_member");

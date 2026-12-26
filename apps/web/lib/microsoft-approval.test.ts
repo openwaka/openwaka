@@ -32,6 +32,19 @@ test("the deployment's Microsoft app gets an approval link with its own permissi
   assert.equal(new URL(tenant!.url!).searchParams.get("scope"), "https://graph.microsoft.com/.default", "without declared permissions, the app's own");
 });
 
+test("a deployment's SharePoint app asks an administrator for the ordinary permissions, and for creating lists only when set", () => {
+  const ordinary = ["User.Read", "offline_access", "Files.ReadWrite", "Sites.Read.All", "Sites.ReadWrite.All"];
+  const sharepoint = detail("sharepoint", ["Files.Read", "Sites.Manage.All"]);
+  sharepoint.oauthClientConfig!.oauthScopes = ordinary;
+  const organizations = { ...app, extra: { tenant: "organizations" } };
+  const link = (entry: object) => microsoftAdminApproval(sharepoint, { otherApp: false, callbackUrl, env: env("sharepoint", entry) })!.url;
+  const url = new URL(link(organizations)!);
+  assert.equal(url.pathname, "/organizations/v2.0/adminconsent");
+  assert.equal(url.searchParams.get("scope"), "https://graph.microsoft.com/User.Read offline_access https://graph.microsoft.com/Files.ReadWrite https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/Sites.ReadWrite.All");
+  assert.match(new URL(link({ ...organizations, scopes: [...ordinary, "Sites.Manage.All"] })!).searchParams.get("scope")!, /Sites\.Manage\.All$/);
+  assert.equal(link({ clientId: "app-id", clientSecret: "app-secret" }), null, "the tenant is required, so the entry is ignored without it");
+});
+
 test("other apps get no link, and services without a Microsoft administrator nothing at all", () => {
   const options = { otherApp: false, callbackUrl, env: env("one_drive") };
   assert.deepEqual(microsoftAdminApproval(detail("one_drive"), { ...options, otherApp: true }), { url: null }, "the team's app replaces the deployment's");

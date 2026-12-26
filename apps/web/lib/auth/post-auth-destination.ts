@@ -20,9 +20,15 @@ function pathOnly(value: string): string {
   return end === -1 ? value : value.slice(0, end);
 }
 
+/** Decodes each ASCII escape on its own, so a stray % or another malformed escape cannot hide the rest from the check. */
+function decodeAscii(value: string): string {
+  return value.replace(/%([0-7][0-9a-f])/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+const namesOtherSite = (value: string) => value.includes("\\") || value.includes("://");
+
 function isInternalPath(value: string): boolean {
-  if (!value.startsWith("/") || value.startsWith("//")) return false;
-  if (value.includes("\\") || value.includes("://")) return false;
+  if (!value.startsWith("/") || value.startsWith("//") || namesOtherSite(value)) return false;
   if (CONTROL.test(value) || /\s/.test(value)) return false;
   const path = pathOnly(value);
   if (path === "/login" || path.startsWith("/login/")) return false;
@@ -32,14 +38,16 @@ function isInternalPath(value: string): boolean {
 /**
  * Allow only site-local paths for post-sign-in redirects.
  * Reject protocol-relative URLs, backslashes, absolute URLs and values that decode to any of these. Drop /login
- * itself to avoid redirect loops.
+ * itself to avoid redirect loops. The query may carry a prompt, so encoded spaces, line breaks and percent signs in it are kept.
  */
 export function sanitizeNextPath(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed || !isInternalPath(trimmed)) return null;
-  const decoded = decodePath(trimmed);
+  const path = pathOnly(trimmed);
+  const decoded = decodePath(path);
   if (!decoded || !isInternalPath(decoded)) return null;
+  if (namesOtherSite(decodeAscii(decodeAscii(trimmed.slice(path.length))))) return null;
   return trimmed;
 }
 
@@ -52,7 +60,9 @@ export const START_PATH = "/start";
 export const SLACK_INSTALL_PATH = "/channels?install=slack";
 /** Public Slack install for visitors without a team yet (app/api/slack/install). Works only when the deployment has a Slack app. */
 export const SLACK_DIRECT_INSTALL_PATH = "/api/slack/install";
-export const SLACK_CREATE_TEAM_PATH = `/onboarding/org?next=${encodeURIComponent(SLACK_INSTALL_PATH)}`;
+/** Team creation that leads on to `next` (create-team-form.tsx). */
+export const createTeamHref = (next: string) => `/onboarding/org?next=${encodeURIComponent(next)}`;
+export const SLACK_CREATE_TEAM_PATH = createTeamHref(SLACK_INSTALL_PATH);
 
 export type PostAuthDestination = {
   path: string;
@@ -74,11 +84,13 @@ function joinsOrCreatesTeam(path: string): boolean {
  * If no team exists, a plain sign-in opens the team creation page, which asks for the team's name and where the team
  * talks to Waka. Other deep links get a Default team so they open at once, except for invitations, join links,
  * team creation and Slack installation. Prefer a valid next. Otherwise activate the sole team and open the
- * workbench, or show the picker for multiple teams.
+ * workbench, keep the team the session has open, or show the picker for multiple teams.
  */
 export function resolvePostAuthDestination(input: {
   next: string | null | undefined;
   organizations: readonly { id: string }[];
+  /** The team this session already has open. Slack and Microsoft sign-in open the one the workspace is connected to. */
+  activeOrganizationId?: string | null;
   allowCreateTeam?: boolean;
 }): PostAuthDestination {
   const next = sanitizeNextPath(input.next);
@@ -102,6 +114,9 @@ export function resolvePostAuthDestination(input: {
   if (next) return { path: next, activateOrganizationId: null, createTeam: false };
   if (input.organizations.length === 1) {
     return { path: CONSOLE_HOME, activateOrganizationId: input.organizations[0]?.id ?? null, createTeam: false };
+  }
+  if (input.organizations.some(({ id }) => id === input.activeOrganizationId)) {
+    return { path: CONSOLE_HOME, activateOrganizationId: null, createTeam: false };
   }
   return { path: "/orgs", activateOrganizationId: null, createTeam: false };
 }

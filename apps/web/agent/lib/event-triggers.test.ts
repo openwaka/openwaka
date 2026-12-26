@@ -257,15 +257,13 @@ test("Slack sources including all-channel listeners remain private from admins a
   assert.equal(await db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.handlerId, handlerId)), 0);
 });
 
-test("tool discovery, responder identity and link redaction do not depend on handler state", async t => {
+test("tool discovery and responder identity do not depend on handler state", async t => {
   const { ctx, room, makeContext, peer } = await workspace(t);
   const tools = await evaluate(ctx);
   const tool = tools.create_event_trigger;
   const principal = ctx.session.auth.current;
   assert.equal(tool.approval.response({ request: { principal }, response: { principal } }).status, "allowed");
   assert.equal(tool.approval.response({ request: { principal }, response: { principal: { ...principal, principalId: peer.userId } } }).status, "rejected");
-  const result = await tool.toModelOutput({ sourceId: "example", setupUrl: "https://example.test/webhook-setup/private" });
-  assert.doesNotMatch(JSON.stringify(result), /webhook-setup|private/);
   for (const flag of ["external", "guest", "unavailable"] as const) {
     room[flag] = true;
     assert.equal(await evaluate(makeContext("CPUBLIC")), null);
@@ -1165,7 +1163,13 @@ for (const app of ["telegram", "imessage", "whatsapp"] as const) {
     assert.ok(prompt.toLowerCase().includes(app) && !prompt.includes("Everyone"), prompt);
     const response = { principal: current, decision: "approve" };
     assert.equal((await tool.approval.response({ session, request: { ...call, principal: current }, response })).status, "allowed");
-    const { handlerId, sourceId } = await tool.execute(input, { ...call, approval: response });
+    const created = await tool.execute(input, { ...call, approval: response });
+    const { handlerId, sourceId } = created;
+    assert.equal(w.sent.length, 1, "the setup link arrives in the chat that asked");
+    assert.match(decodeURIComponent(w.sent[0]), /webhook-setup/);
+    assert.match(created.setupLink, /in this chat/);
+    assert.doesNotMatch(JSON.stringify(created), /webhook-setup/);
+    w.sent.length = 0;
     const agent = (await eventTriggers(w.actor)).items[0];
     assert.equal(agent.deliveryPlatform, app);
     const send = t.mock.fn();
@@ -1358,6 +1362,59 @@ test("private web chat and a Slack DM default to their original delivery modes",
     const { handlerId } = await tool.execute(input, { ...ctx, approval: { decision: "approve" } });
     assert.equal((await eventTriggers(w.actor)).items.find(item => item.id === handlerId)?.deliveryChannel, expected);
   }
+});
+
+test("a webhook's setup link goes to the person's Slack DM, and to web chat only when Slack refuses", async t => {
+  const w = await workspace(t);
+  w.room.members.push("USENDER");
+  const dms = captureSlackDms(t);
+  const web = async () => (await db.select({ value: tables.chatStateLists.value }).from(tables.chatStateLists).where(like(tables.chatStateLists.listKey, `%${w.memberId}%`)));
+  const create = async (channel: string) => {
+    const ctx = w.makeContext(channel);
+    const card = approvalCard((await evaluate(ctx)).create_event_trigger, { ...instruction, kind: "webhook" }, ctx);
+    await card.approve();
+    const created = await card.execute();
+    assert.doesNotMatch(JSON.stringify(created), /webhook-setup/, "the model and the room never get the link");
+    return created;
+  };
+  for (const [channel, said, openUrl] of [["DCREATOR", /in this chat/, false], ["CPUBLIC", /own Slack chat with Waka/, true]] as const) {
+    dms.length = 0;
+    const created = await create(channel);
+    assert.match(String(created.setupLink), said);
+    assert.equal(/^https:\/\/slack\.com\/app_redirect\?/.test(String(created.openUrl)), openUrl);
+    const posts = dms.filter(([operation]) => operation === "post");
+    assert.deepEqual(posts.map(([, to]) => to), ["DCREATOR"], channel);
+    assert.match(posts[0][2], /^Set up webhook .*\n\S*http\S*\/webhook-setup\/\S+$/);
+  }
+  assert.equal((await web()).length, 0);
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).endsWith("/conversations.open") ? Response.json({ ok: false, error: "user_disabled" }) : fetch(input, init));
+  const created = await create("CPUBLIC");
+  assert.match(String(created.setupLink), /main web chat/);
+  assert.equal(new URL(String(created.openUrl)).pathname + new URL(String(created.openUrl)).search, "/chat?org=" + w.orgId);
+  assert.match(JSON.stringify(await web()), /webhook-setup/);
+});
+
+test("a goal's webhook setup link goes to its owner's Slack DM", async t => {
+  const w = await workspace(t);
+  const { goal, ctx } = await createGoal(w);
+  const dms = captureSlackDms(t);
+  const card = approvalCard(goal, { action: "watch", webhook: "Orders", match: { id: [42] } }, ctx);
+  await card.approve();
+  const watched = await card.execute();
+  assert.match(String(watched.setupLink), /in this chat/);
+  assert.doesNotMatch(JSON.stringify(watched), /webhook-setup/);
+  assert.match(dms.find(([operation]) => operation === "post")![2], /webhook-setup/);
+});
+
+test("a channel listener is refused in a room before any card, with the link to the person's own chat", async t => {
+  const w = await workspace(t);
+  w.room.members.push("USENDER");
+  const ctx = w.makeContext("CPUBLIC");
+  const { create_event_trigger: tool } = await evaluate(ctx);
+  assert.match(await approvalCard(tool, { ...instruction, kind: "slack_channel", slackChannel: "CPUBLIC" }, ctx).denial(),
+    /own chat with Waka\. Nothing changed\. Give the person this link .*https:\/\/slack\.com\/app_redirect\?app=AAPP&team=/);
 });
 
 test("an unlinked private destination is rejected and changing the link invalidates approval", async t => {

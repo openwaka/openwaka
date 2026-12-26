@@ -1,4 +1,5 @@
 import { Illustration } from "@/components/landing/illustration";
+import { keepWords } from "@/components/landing/keep-words";
 import { Card, Cards } from "fumadocs-ui/components/card";
 import { DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/notebook/page";
 import type { Metadata } from "next";
@@ -22,7 +23,7 @@ export default async function DocsIndexPage({ params }: Params) {
     <DocsPage full breadcrumb={{ enabled: false }} footer={{ enabled: false }} tableOfContent={{ enabled: false }} tableOfContentPopover={{ enabled: false }}>
       <div className="flex items-center justify-between gap-4">
         <div>
-          <DocsTitle>{copy.indexTitle}</DocsTitle>
+          <DocsTitle>{keepWords(copy.indexTitle)}</DocsTitle>
           <DocsDescription className="mb-0 max-w-[680px]">{copy.indexLead}</DocsDescription>
         </div>
         <Illustration scene="library" className="docs-art" eager />
@@ -35,10 +36,10 @@ export default async function DocsIndexPage({ params }: Params) {
       <div className="mt-6 flex flex-col gap-10">
         {docGroups(locale).map((group) => (
           <section key={group.category} aria-labelledby={`group-${group.category}`} className="flex flex-col gap-3">
-            <h2 id={`group-${group.category}`} className="text-sm font-semibold text-fd-muted-foreground">{group.title}</h2>
+            <h2 id={`group-${group.category}`} className="text-sm font-semibold text-fd-muted-foreground">{keepWords(group.title)}</h2>
             <Cards className="lg:grid-cols-3">
               {group.articles.map((article) => (
-                <Card key={article.id} href={docUrl(article.id, locale)} title={article.title} description={shortSummary(article.summary)} />
+                <Card key={article.id} href={docUrl(article.id, locale)} title={keepWords(article.title)} description={shortSummary(article.summary)} />
               ))}
             </Cards>
           </section>

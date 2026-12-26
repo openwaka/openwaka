@@ -2,12 +2,12 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 6b9c367d6a51
+source: 5b4a0bb18092
 ---
 
 ## Überblick
 
-In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Weiterleitungen per DM brauchen Zustimmung.
+In [Slack](channel-slack.md)-Kanälen und Gruppen-DMs teilt das Team standardmäßig Threadverlauf und Toolergebnisse. Alle sehen Karten, nur Anfragende bestätigen. Beiträge anderswo zeigen ggf. Ihren Namen. Stummschalten behält den Verlauf. Lassen Sie Waka aus einem Kanal-Thread jemanden per DM etwas fragen, speichert Waka die Frage, beide Namen und den Ort des Threads bis zu 30 Tage oder bis zur Antwort. Die Antwort gibt die gefragte Person frei.
 
 Privat, auch gegenüber Admins:
 
@@ -17,7 +17,7 @@ Privat, auch gegenüber Admins:
 Im Team sichtbar:
 
 - Team-Webhooks, Team-Automatisierungen, Dateien, Skills, verbundene Konten, Werbe- und Social-Media-Konten, Gedächtnis, [Anweisungen und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in den Privatchat.
-- Docs sind standardmäßig teamintern. Waka merkt sich 30 Tage lang, wann ein Doc zuletzt geöffnet wurde, aber nie, von wem. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
+- Docs sind standardmäßig teamintern. Waka merkt sich 30 Tage lang, wann ein Doc zuletzt geöffnet wurde, aber nie, von wem, und 14 Tage lang, wer Zugriff angefragt hat und wie entschieden wurde. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
 - [Websites](sites.md) zeigen freigegebene Felder eines Kontos. Auf [Websites mit Anmeldung](sites-with-sign-in.md) sehen Teammitglieder mit Zugriff alle Daten, Kunden nur ihre eigenen.
 - Mitglieder zeigt Namen, E-Mails, Rollen, Beitritt und Verknüpfungsstatus für WhatsApp, Telegram und iMessage ohne Nummern oder Nutzernamen.
 - Das [Verzeichnis](team-members-and-roles.md) zeigt in geprüften internen Chats und Automatisierungen Namen, E-Mails und Slack-IDs auch von Vollmitgliedern außerhalb Wakas. In Teams nur Namen und verfügbare E-Mails aus internen Kanälen und Gruppenchats, in denen Sie und Waka Mitglied sind.
@@ -32,7 +32,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 
 ## Verwendung
 
-- Private Dateien, Erinnerungen und Konten unter Integrationen nutzen oder Dateien, Erinnerungen, Docs und Konten teilen. „Vergiss mein Berichtsformat“ entfernt die Erinnerung überall, wo sie gilt.
+- Private Dateien, Erinnerungen und Konten unter Integrationen nutzen oder Dateien, Erinnerungen, Docs und Konten teilen. Wer Ihr Konto nutzt, sieht dort, was Sie sehen, zum Beispiel in [SharePoint](sharepoint.md). „Vergiss mein Berichtsformat“ entfernt die Erinnerung überall, wo sie gilt.
 - Automatisierungen abbrechen oder löschen, eigene Docs samt Website-Daten löschen (Admins alle), eigene Konten in Integrationen oder nach Bestätigung im Chat trennen. WhatsApp, Telegram und iMessage unter Chat-Apps oder im Einzelchat trennen.
 - Austritt im Profil oder Entfernung durch Admins unter Mitglieder löst diese drei Verknüpfungen fürs Team.
 - Als Admin unter Team Team löschen wählen, Namen eingeben und bestätigen. Slack wird deinstalliert. Ausschließlich diesem Team zugehörige reine Slack-Konten entfallen.

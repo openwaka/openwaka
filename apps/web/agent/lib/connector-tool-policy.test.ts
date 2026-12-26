@@ -11,6 +11,7 @@ import { webGoalRoom } from "./web-conversation";
 import { chatAudience } from "./chat-audience";
 import { approvedAlways } from "../../lib/connector-approval-target";
 import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { openConnectLink } from "../../lib/connect-link";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import goals from "../tools/goal";
 import { dispatchEvents } from "./event-dispatch";
@@ -257,7 +258,7 @@ test("Slack room consent applies to the selected batch, then reads follow policy
     const denied = JSON.stringify(await review(action, query, room).request());
     assert.match(denied, /turned off/);
     assert.doesNotMatch(denied, /Store/);
-    await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ ...account, scope: "personal" }, room), /direct chat/);
+    await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ ...account, scope: "personal" }, room), /direct chat.*app_redirect/);
   });
 });
 
@@ -400,23 +401,33 @@ async function internalTeamsRoom(t: TestContext, scope: "groupChat" | "channel")
   });
   const current = memberAuth("waka-teams", f, { teamsConnectionId: installation, teamsTenantId: tenantId, teamsConversationType: scope,
     teamsUserId: sender.id, teamsAadObjectId: sender.aadObjectId, teamsConversationId: room });
-  const teams = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } },
-    getToken: () => assert.fail("shared chat attempted sign-in") } as unknown as ToolContext;
+  const teams = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } } as unknown as ToolContext;
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   const discover = requireEve("#dynamic/definition.js").dynamicEvaluate(dynamicConnectors);
   return { ...fixture, current, teams, peer, state, discover };
 }
 
-for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + scope + " uses existing team grants only and rechecks the audience", async t => {
+for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + scope + " uses and adds team accounts only, and rechecks the audience", async t => {
   const { tools, action, calls, review, connectionId, current, teams, peer, state, discover } = await internalTeamsRoom(t, scope);
-  assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_execute_action", "connector_execute_batch", "connector_get_action",
-    "connector_list_actions", "connector_search_actions"]);
+  assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_connect", "connector_execute_action", "connector_execute_batch",
+    "connector_get_action", "connector_list_actions", "connector_search_actions"]);
   const catalog = await tools.connector_search_actions.execute({ q: "orders" }, teams);
   assert.ok("actions" in catalog);
   assert.deepEqual(catalog.actions[0].accounts, [{ name: "Store", scope: "team", status: "active" }]);
   await assert.rejects(async () => action.execute({ actionId: read, scope: "personal" }, teams), /direct chat/);
   await assert.rejects(async () => action.execute({ actionId: read, account: "Mine" }, teams), /Select a connected/);
-  await assert.rejects(async () => tools.connector_connect.execute({ service: "shop" }, teams), /management is unavailable/);
+  // Nobody can choose "only me" on the page of this link, so what everyone in the room sees never offers a personal account.
+  let asked: { startAuthorization: (input: unknown) => Promise<{ challenge: { url: string } }> } | undefined;
+  const waiting = { ...teams, getToken: async (provider: typeof asked) => { asked = provider; throw new Error("sign-in opened"); } } as unknown as ToolContext;
+  const connect = (input: object) => tools.connector_connect.execute({ service: "shop", ...input }, waiting);
+  await assert.rejects(async () => connect({ scope: "personal" }), /own accounts.*direct chat.*https:\/\/teams\.microsoft\.com\/l\/chat/);
+  assert.equal(asked, undefined);
+  await assert.rejects(async () => connect({ another: true }), /sign-in opened/);
+  const { challenge } = await asked!.startAuthorization({ principal: { type: "user", id: current.principalId }, connection: { url: "" }, callbackUrl: "https://waka.test/cb" });
+  const link = openConnectLink(new URL(challenge.url).pathname.slice("/connect/".length));
+  assert.ok(link && link.kind !== "channel");
+  assert.deepEqual([link.scope, link.chooseScope], ["team", undefined]);
+  calls.length = 0; // The catalog lookup for the link.
   assert.ok("result" in await action.execute({ actionId: read }, teams));
   const card = review(action, message, teams);
   assert.equal(await card.request(), "user-approval");
@@ -425,6 +436,8 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   assert.equal((await card.respond()).status, "allowed");
   peer.userRole = "guest";
   assert.equal(await discover(teams), null);
+  await assert.rejects(async () => connect({ another: true }), /unavailable/);
+  await assert.rejects(async () => connect({ scope: "personal" }), (error: Error) => /unavailable/.test(error.message) && !/https:/.test(error.message));
   await assert.rejects(async () => action.execute(message, card.approved), /unavailable/);
   assert.equal(calls.length, 1);
   peer.userRole = "member";
@@ -448,8 +461,7 @@ for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + 
   peer.userRole = "member";
   state.guestAfterDispatch = false;
   await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
-  await assert.rejects(async () => action.execute({ actionId: read }, teams), /management is unavailable/);
-  assert.equal(calls.length, 3);
+  await assert.rejects(async () => action.execute({ actionId: read }, waiting), /sign-in opened/, "a missing account is connected here, then the action continues");
 });
 
 for (const scope of ["groupChat", "channel"] as const) test("A scheduled Teams " + scope + " task uses team accounts without approvals and stops when a guest joins", async t => {
@@ -465,7 +477,8 @@ for (const scope of ["groupChat", "channel"] as const) test("A scheduled Teams "
   await dispatchDueReminders(async ({ auth }) => { run = auth as typeof current; }, undefined, { reminderIds: [task.id] });
   assert.ok(run);
   assert.equal(run.principalType, "service");
-  const teams = { ...interactive, session: { ...interactive.session, auth: { current: run, initiator: run } } };
+  const teams = { ...interactive, session: { ...interactive.session, auth: { current: run, initiator: run } },
+    getToken: () => assert.fail("a scheduled run attempted sign-in") } as unknown as ToolContext;
 
   assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_execute_action", "connector_execute_batch", "connector_get_action",
     "connector_list_actions", "connector_search_actions"]);

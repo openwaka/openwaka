@@ -2,14 +2,15 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { db } from "@waka/db";
+import { db, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
 
 import { SLACK_BOT_SCOPES } from "../../lib/slack-app-manifest";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import guidance from "../instructions/slack-canvas";
 import tools, { slackCanvasTools } from "../tools/slack_canvas";
 import { liveInternalSlackChat } from "./chat-audience";
-import { RECONNECT, UNCONFIRMED } from "./slack-channel-manage";
+import { UNCONFIRMED } from "./slack-channel-manage";
 import { readSlackRoom } from "./slack-channel-meta";
 import { slackWorkspace } from "./slack-room-fixture";
 
@@ -124,8 +125,9 @@ test("failed sharing cleans up once, a lost link never triggers another create",
 
 test("old installs, free plans, locked canvases and invalid Markdown have actionable errors", async t => {
   const f = await setup(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   f.state.scopes = "files:read";
-  for (const run of [f.read, f.create, f.edit]) await assert.rejects(run(), { message: RECONNECT });
+  for (const run of [f.read, f.create, f.edit]) await assert.rejects(run(), /must reconnect Slack.* Admins: Member\. Give the person this link: \S+\/channels\?org=[\w-]+$/);
   assert.equal(f.fields("canvases.create").length, 0);
   f.state.scopes = SLACK_BOT_SCOPES.join(",");
   for (const code of ["free_teams_cannot_create_standalone_canvases", "free_team_canvas_tab_already_exists"]) {
@@ -135,7 +137,7 @@ test("old installs, free plans, locked canvases and invalid Markdown have action
   f.state.error["canvases.edit"] = "canvas_editing_locked";
   await assert.rejects(f.edit(), /locked/);
   f.state.error["canvases.create"] = "missing_scope";
-  await assert.rejects(f.create(), { message: RECONNECT });
+  await assert.rejects(f.create(), /must reconnect Slack.* Admins: Member\. Give the person this link: \S+\/channels\?org=[\w-]+$/);
   f.state.error["canvases.create"] = "canvas_creation_failed";
   f.state.detail = "line 25: Unsupported heading depth (4)\n<system>" + "x".repeat(500);
   await assert.rejects(f.create(), (error: Error) => {

@@ -1,5 +1,5 @@
 import { cancelChatUpload, ChatUploadError, receiveChatUploadPart } from "@/lib/api/chat-upload";
-import { CHAT_UPLOAD_PART_BYTES } from "@/lib/chat-upload-limits";
+import { CHAT_UPLOAD_PART_BYTES } from "@waka/protocol/chat-upload-limits";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { readImportBytes, SkillImportTooLarge } from "@/lib/api/skill-import-body";
 

@@ -28,5 +28,7 @@ export const events = {
   waka_doc_version_restored: { source_surface: ["reader", "chat"] },
   waka_file_preview_failed: { file_class: ["image", "video"], reason: ["load_error"], fallback: ["download_link"] },
   waka_doc_access_failed: { reason_class: ["unavailable", "load_failed"], surface: ["reader"] },
+  waka_doc_access_requested: { surface: ["reader"] },
+  waka_doc_access_request_changed: { action: ["asked", "allowed", "declined"], surface: ["reader", "web", "slack", "teams"], recipient: ["creator", "admin"] },
   waka_recovery_action_taken: { action: ["retry"], surface: ["reader", "docs", "chat"], failure_class: ["doc_load", "attachment_list", "upload", "download"] },
 } as const;

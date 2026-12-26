@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Check, CircleAlert, Clock, Link2, Link2Off, LoaderCircle, ShieldCheck } from "lucide-react";
 
 import { AdminApprovalLink } from "@/components/admin-approval-link";
@@ -10,9 +11,13 @@ import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
 import { ServiceIcon } from "@/components/connector-shared";
 import { WakaMark } from "@/components/waka-mark";
 import { cn } from "cn";
+import { toast } from "sonner";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { authClient } from "@/lib/auth/client";
+import { loginHref } from "@/lib/auth/post-auth-destination";
+import { errorCopyKey } from "@/lib/error-copy";
 import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-name";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -40,6 +45,8 @@ export type ConnectRequest = {
   mode: ChatConnectMode;
   adminApproval?: AdminApproval | null;
   adminRequired: boolean;
+  /** Only the person the link is for can use it, and they are no admin, so signing in does not help. */
+  notForAdmin?: boolean;
   signInRequired?: boolean;
   signedInAsOther?: boolean;
 };
@@ -280,6 +287,32 @@ function NameAccount({ request, start }: { request: ConnectRequest; start: Start
   );
 }
 
+/** Signs this browser out and comes back to the link after the next sign-in. The server decides what the page shows, so it loads again. */
+function SwitchAccountButton() {
+  const { t } = useLocale();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  async function onSwitch() {
+    setBusy(true);
+    const result = await authClient.signOut();
+    if (result.error) {
+      setBusy(false);
+      toast.error(t("accountErrorSignOut"), { description: t(errorCopyKey(result.error)) });
+      return;
+    }
+    // A name and scope the person already picked are in the query.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("stay");
+    router.replace(loginHref(url.pathname + url.search));
+    router.refresh();
+  }
+  return (
+    <Button className={authButtonClass} disabled={busy} aria-busy={busy} onClick={() => void onSwitch()}>
+      {t("inviteSwitchAccount")}
+    </Button>
+  );
+}
+
 /** What a chat sign-in link is for. Nothing happens until the person presses a button, which posts the form. */
 export function ConnectRequestView({ request }: { request: ConnectRequest | null }) {
   const { t } = useLocale();
@@ -313,7 +346,14 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
         </div>
 
         <div className={cn(SECTION, "space-y-6 border-t border-border pt-6 pb-7")}>
-          {request.adminRequired ? (
+          {request.notForAdmin ? (
+            <Notice>{t("connectAskAdmin", { name: request.memberName, service })}</Notice>
+          ) : request.signedInAsOther ? (
+            <>
+              <Notice>{t("connectWrongAccount", { name: request.memberName })}</Notice>
+              <SwitchAccountButton />
+            </>
+          ) : request.adminRequired ? (
             <>
               <Notice>{t("connectAdminRequired")}</Notice>
               <Link href={`/login?next=${encodeURIComponent(`/connect/${request.token}`)}`} className={cn(buttonVariants(), authButtonClass)}>
@@ -321,16 +361,12 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
               </Link>
             </>
           ) : request.signInRequired ? (
-            request.signedInAsOther ? (
-              <Notice>{t("connectWrongAccount", { name: request.memberName })}</Notice>
-            ) : (
-              <>
-                <Notice>{t("connectSignInRequired", { service })}</Notice>
-                <Link href={`/login?next=${encodeURIComponent(`/connect/${request.token}`)}`} className={cn(buttonVariants(), authButtonClass)}>
-                  {t("connectSignInToContinue")}
-                </Link>
-              </>
-            )
+            <>
+              <Notice>{t("connectSignInRequired", { service })}</Notice>
+              <Link href={`/login?next=${encodeURIComponent(`/connect/${request.token}`)}`} className={cn(buttonVariants(), authButtonClass)}>
+                {t("connectSignInToContinue")}
+              </Link>
+            </>
           ) : naming ? (
             <>
               <NameAccount request={request} start={start} />

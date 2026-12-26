@@ -5,9 +5,12 @@ import { defineState } from "eve/context";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { SLACK_CHANNEL_COPY } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
+import { consoleUrl } from "../../lib/org-link";
+import { cachedSlackConnectionForToken } from "../../lib/slack-connection";
 import { slackChannelIdByName } from "../../lib/slack-joined-channels";
 import { liveInternalSlackChat } from "./chat-audience";
 import { agentActor } from "./product-events";
+import { adminNames } from "./runtime-capabilities";
 import { slackLabel } from "./slack-attribution";
 import {
   readSlackRoom, sanitizedSlackError, slackChannelHasMember, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi,
@@ -38,8 +41,20 @@ export type ChannelPlan = {
 export const closedChatTurn = defineState<string>("waka.slack.closedChatTurn", () => "");
 
 const WRITE_MS = 10_000;
-class MissingScope extends Error {}
-export const RECONNECT = "Waka's Slack connection does not have this permission yet. A team admin must reconnect Slack in Chat apps on the web once. Other Slack features keep working.";
+export class MissingScope extends Error {}
+const RECONNECT = "Waka's Slack connection does not have this permission yet. A team admin must reconnect Slack in Chat apps on the web once. Other Slack features keep working.";
+/** Where an admin reconnects Slack and who the admins are, for the person who asked. */
+async function reconnectHelp(botToken: string) {
+  const orgId = cachedSlackConnectionForToken(botToken)?.organizationId;
+  if (!orgId) return "";
+  const admins = await adminNames(orgId).catch(() => "");
+  return `${admins && `Admins: ${admins}. `}Give the person this link: ${consoleUrl("/channels", orgId)}`;
+}
+
+export async function missingScope(botToken: string) {
+  return new MissingScope(`${RECONNECT} ${await reconnectHelp(botToken)}`.trim());
+}
+
 const NOT_FOUND = "No such channel is available. Check the name. For a private channel, the requester must belong to it and someone must first add Waka with /invite @Waka.";
 const PERSON = "This requires active full members of this Slack workspace. Guests, bots and people from other companies are excluded.";
 const ADMIN_ONLY = "Only Slack workspace admins or owners can ask Waka to create channels, so workspace channel-creation rules are respected.";
@@ -88,7 +103,7 @@ export async function requireScopes(botToken: string, needed: string[], signal: 
     granted = response.headers.get("x-oauth-scopes")?.split(",").map(scope => scope.trim());
     return response;
   } } }).catch(() => undefined);
-  if (granted && needed.some(scope => !granted!.includes(scope))) throw new MissingScope(RECONNECT);
+  if (granted && needed.some(scope => !granted!.includes(scope))) throw await missingScope(botToken);
   return response?.ok === true;
 }
 
@@ -135,7 +150,7 @@ async function resolvePeople(botToken: string, teamId: string, requested: string
 async function fullMember(botToken: string, teamId: string, id: string, signal: AbortSignal) {
   // The caller's deadline applies. requestSlack would give up on a profile after 700 ms.
   const info = await callSlackApi({ botToken, operation: "users.info", body: { user: id }, api: verificationApi(signal) }).catch(() => null);
-  if (info?.error === "missing_scope") throw new MissingScope(RECONNECT);
+  if (info?.error === "missing_scope") throw await missingScope(botToken);
   if (!info?.ok) throw new Error("Slack could not verify everyone right now. Try again shortly.");
   const user = info.user as SlackUser;
   const contact = slackContact(user, id, teamId);
@@ -155,7 +170,7 @@ export async function checkTeammateAvailability(auth: MemberAuth, requested: str
     const [id] = await resolvePeople(botToken, teamId, [requested], deadline);
     const { person, user } = await fullMember(botToken, teamId, id, deadline);
     const result = await callSlackApi({ botToken, operation: "users.getPresence", body: { user: id }, api: verificationApi(deadline) }).catch(() => null);
-    if (result?.error === "missing_scope") throw new MissingScope(RECONNECT);
+    if (result?.error === "missing_scope") throw await missingScope(botToken);
     if (!result?.ok || (result.presence !== "active" && result.presence !== "away")) throw new Error("Slack could not confirm presence right now.");
     const now = new Date();
     const localTime = isIanaTimeZone(user.tz) ? localNow(now, user.tz) : undefined;
@@ -355,7 +370,7 @@ export async function runChannelPlan(auth: MemberAuth, request: ChannelRequest, 
   signal.throwIfAborted();
   const { result, outcome, code } = await execute(request, plan, botToken, signal);
   finished(auth, key, request, plan.isPrivate, outcome, code);
-  return result;
+  return code === "missing_scope" ? { ...result, help: await reconnectHelp(botToken) } : result;
 }
 
 const failure = (code?: string) => ({

@@ -145,7 +145,7 @@ export async function trackReply(threadId: string, at: Date): Promise<boolean> {
 }
 
 /** Where the console shows a web thread. */
-export function chatPath(threadId: unknown) {
+export function conversationPath(threadId: unknown) {
   const job = jobOfThread(threadId);
   return job ? `/chat?job=${job.jobId}` : "/chat";
 }

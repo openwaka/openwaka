@@ -1,4 +1,4 @@
-import { aisaPrice } from "../../lib/aisa-price";
+import { aisaPrice, creditPricing } from "../../lib/aisa-price";
 import { ReviewTooLong } from "../../lib/approval-copy";
 import { localeTag, type Locale } from "../../lib/locale";
 import { cardFieldLines, cardValue, type CardField } from "./approval-card-fields";
@@ -89,9 +89,31 @@ const when = {
 
 export type SocialPrice = { kind: "per_post" | "fixed" | "removal"; micros: number | null };
 
+/** What a team with credits pays. The amount is AIsa's highest price, marked up and rounded up. */
+const inCredits: Record<SocialPrice["kind"], Record<Locale, (price: string | null) => string>> = {
+  per_post: {
+    en: (price) => `${price ? `up to ${price}, ` : ""}taken from your team's credits per platform once published`,
+    zh: (price) => `${price ? `最多 ${price}，` : ""}按平台在发布成功后从团队积分中扣除`,
+    "pt-BR": (price) => `${price ? `até ${price}, ` : ""}descontado dos créditos da equipe por plataforma após a publicação`,
+    de: (price) => `${price ? `bis zu ${price}, ` : ""}pro Plattform nach der Veröffentlichung vom Guthaben des Teams abgebucht`,
+  },
+  removal: {
+    en: (price) => `${price ? `up to ${price}, ` : ""}taken from your team's credits to remove the X post`,
+    zh: (price) => `${price ? `最多 ${price}，` : ""}删除 X 帖子时从团队积分中扣除`,
+    "pt-BR": (price) => `${price ? `até ${price}, ` : ""}descontado dos créditos da equipe para remover a postagem do X`,
+    de: (price) => `${price ? `bis zu ${price}, ` : ""}für das Entfernen des X-Beitrags vom Guthaben des Teams abgebucht`,
+  },
+  fixed: {
+    en: (price) => `${price}, taken from your team's credits when it succeeds`,
+    zh: (price) => `${price}，成功后从团队积分中扣除`,
+    "pt-BR": (price) => `${price}, descontado dos créditos da equipe quando der certo`,
+    de: (price) => `${price}, bei Erfolg vom Guthaben des Teams abgebucht`,
+  },
+};
+
 function priceText(price: SocialPrice, locale: Locale) {
-  // In US$ also with billing on: AIsa bills social posts to the deployment, and the team's credits are not used.
-  const value = price.micros === null ? null : aisaPrice(price.micros, locale, null);
+  const value = price.micros === null ? null : aisaPrice(price.micros, locale);
+  if (creditPricing()) return inCredits[price.kind][locale](value);
   if (price.kind === "per_post") {
     if (locale === "zh") return value ? `最多 ${value}，由 AIsa 按平台在发布成功后收取` : "由 AIsa 按平台在发布成功后收取";
     if (locale === "pt-BR") return value ? `até ${value}, cobrado pela AIsa por plataforma após a publicação` : "cobrado pela AIsa por plataforma após a publicação";

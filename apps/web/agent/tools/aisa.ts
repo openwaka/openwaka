@@ -2,14 +2,13 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
 import { waitUntil } from "@vercel/functions";
 import { createHash, randomUUID } from "node:crypto";
-import { billingEnabled, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditUsd, sniffContentType } from "@waka/db";
+import { billingEnabled, markedUpMicros, readAvailableCredits, readCreditMarkup, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
 import { calls, type CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { AISA_MCP_URL, AisaResponseTooLarge, boundedText, rpcResult } from "../lib/aisa-router";
-import { formatCredits } from "../../lib/credits";
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
 import { budgetOffer } from "../../lib/aisa-choices";
@@ -27,6 +26,8 @@ import { logUnreconciledAisaJob, parseAisaSettlement, registerAisaAsyncJob, sett
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
+  creditHoldRefusal,
+  creditsShortMessage,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
   MAX_CHARGE_MICROS,
@@ -36,15 +37,6 @@ import {
 } from "../lib/turn-credits";
 
 const usd = (micros: number) => micros / 1_000_000;
-/** Why a paid batch cannot start, with the numbers, so the model can say what is left and what is on hold. */
-function creditsShortMessage(needed: bigint, available: bigint, heldByJobs: bigint) {
-  const credits = (micros: bigint, rounding?: "ceil") => formatCredits(micros, "en", readCreditUsd(), { grouping: false, rounding });
-  // Rounded up, so it never reads as the same number the team can use.
-  const short = `The team does not have enough credits for this AIsa quote: it needs ${credits(needed, "ceil")} and the team can use ${credits(available)} now.`;
-  return heldByJobs > BigInt(0)
-    ? `${short} Another ${credits(heldByJobs)} are on hold for jobs still running, such as a video. Retry once they finish or add credits.`
-    : short;
-}
 const DEFAULT_ABORT_SETTLE_GRACE_MS = 3_000;
 const PAID_TIMEOUT_MS = 240_000;
 let abortSettleGraceMsForTests: number | null = null;
@@ -962,10 +954,9 @@ export function aisaTools(
         if (billing && holdId) {
           const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: needed });
           if (!hold.ok) {
-            creditBlocked(ctx.session.auth.current, creditKey, hold.held > BigInt(0) ? "low_balance_busy" : hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" : "quote_exceeds_balance");
-            throw new Error(hold.held > BigInt(0)
-              ? "The team's remaining credits are reserved by other running data queries. Retry once they finish or add credits."
-              : creditsShortMessage(needed, hold.balance, hold.jobHeld));
+            const refusal = creditHoldRefusal(needed, hold);
+            creditBlocked(ctx.session.auth.current, creditKey, refusal.reason);
+            throw new Error(refusal.message);
           }
         }
         const releaseHold = () => billing && holdId ? releaseAisaCredits({ orgId: scope.orgId, holdId }) : undefined;

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, closeAisaAsyncJob, ensureChat, lockAisaAsyncJob,
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, closeAisaAsyncJob, ensureChat, holdSocialPost, lockAisaAsyncJob,
   readCreditMarkup, recordAisaAsyncJob, transaction, type AisaAsyncReadCall,
 } from "@waka/db";
 
@@ -44,15 +44,17 @@ export function parseAisaSettlement(value: unknown): AisaSettlement | null {
   };
 }
 
-type Reason = "read_call_rejected" | "expired" | "orphan_settled" | "foreign_job" | "over_hold" | "balance_short" | "poll_charged" | "invalid_charge" | "record_failed" | "settle_failed";
+type Reason = "read_call_rejected" | "expired" | "orphan_settled" | "foreign_job" | "over_hold" | "balance_short" | "poll_charged" | "invalid_charge" | "record_failed" | "settle_failed"
+  | "cost_missing" | "post_outcome_unknown" | "post_charge_missing" | "post_gone";
 
-/** Restricted server-side reconciliation record for a job whose charge needs a person. Never logs prompts or secrets. */
-export function logUnreconciledAisaJob(reason: Reason, entry: { orgId: string | null; jobId: string; heldMicros?: bigint | number | null; chargedMicros?: number | null; shortMicros?: bigint }) {
+/** Restricted server-side reconciliation record for a job or call whose charge needs a person. Never logs prompts or secrets. */
+export function logUnreconciledAisaJob(reason: Reason, entry: { orgId: string | null; jobId: string | null; callId?: string; operation?: string; heldMicros?: bigint | number | null; chargedMicros?: number | null; shortMicros?: bigint }) {
   console.warn(JSON.stringify({
     event: "waka.billing.aisa_unreconciled",
     reason,
     orgId: entry.orgId,
     jobId: entry.jobId,
+    ...(entry.callId && { callId: entry.callId, operation: entry.operation }),
     heldMicros: entry.heldMicros == null ? null : Number(entry.heldMicros),
     chargedMicros: entry.chargedMicros ?? null,
     ...(entry.shortMicros !== undefined && { shortMicros: Number(entry.shortMicros) }),
@@ -70,6 +72,8 @@ export async function registerAisaAsyncJob(input: {
   jobId: string;
   heldMicros: number;
   readCall: AisaAsyncReadCall | null;
+  /** When a social post is due. Only a post has it, and only a post can be submitted again. */
+  dueAt?: Date;
 }): Promise<boolean> {
   let orgId: string | null = null;
   try {
@@ -77,8 +81,14 @@ export async function registerAisaAsyncJob(input: {
     if (!turn) return false;
     orgId = turn.scope.orgId;
     const { scope, anchorId, chatId } = turn;
+    const { dueAt } = input;
     return await transaction(async tx => {
       await ensureChargeAnchor(tx, { organizationId: scope.orgId, anchorId, chatId, userId: scope.userId });
+      if (dueAt) {
+        const held = await holdSocialPost({ postId: input.jobId, organizationId: scope.orgId, anchorMessageId: anchorId, heldMicros: BigInt(input.heldMicros), dueAt }, tx);
+        if (!held) throw new Error("This post cannot be held.");
+        return held;
+      }
       return recordAisaAsyncJob({
         jobId: input.jobId, organizationId: scope.orgId, anchorMessageId: anchorId,
         heldMicros: BigInt(input.heldMicros), readCall: input.readCall,
@@ -109,6 +119,8 @@ export async function settleAisaAsyncJob(input: {
   jobId: string;
   chargedMicros: number | "invalid";
   source: "chat" | "background";
+  /** The row's next read when a post was read. A post submitted or rescheduled since then is left alone. */
+  nextPollAt?: Date | null;
 }, notify = notifyCreditBalance): Promise<AisaSettleOutcome> {
   const { orgId, jobId, source } = input;
   if (input.chargedMicros === "invalid") {
@@ -121,6 +133,7 @@ export async function settleAisaAsyncJob(input: {
       const job = await lockAisaAsyncJob(tx, jobId);
       if (!job) return { outcome: "orphan" as const };
       if (job.organizationId !== orgId) return { outcome: "foreign" as const };
+      if (input.nextPollAt && job.nextPollAt?.getTime() !== input.nextPollAt.getTime()) return { outcome: "already_closed" as const };
       if (job.status !== "pending" || !await closeAisaAsyncJob(tx, jobId, BigInt(chargedMicros))) return { outcome: "already_closed" as const };
       const charge = billingEnabled() && chargedMicros > 0 ? await chargeJob(tx, job, chargedMicros) : undefined;
       return { outcome: "settled" as const, job, charge };
@@ -148,10 +161,10 @@ export async function settleAisaAsyncJob(input: {
     if (short > BigInt(0)) logUnreconciledAisaJob("balance_short", { orgId, jobId, heldMicros: held, chargedMicros, shortMicros: short });
     sendSpendNotification(orgId, charge?.notification, notify);
     const age = Date.now() - job.createdAt.getTime();
-    captureProductEvent("waka_async_charge_settled", { orgId, source: "system", key: "aisa-job:" + jobId }, {
+    captureProductEvent("waka_async_charge_settled", { orgId, source: "system", key: "aisa-job:" + jobId + ":" + job.createdAt.getTime() }, {
       observed_by: source, cost_band: band(chargedMicros),
       vs_hold: chargedMicros === held ? "equal" : chargedMicros < held ? "under" : "over",
-      latency_band: age < 5 * 60_000 ? "under_5m" : age < 60 * 60_000 ? "under_1h" : "under_24h",
+      latency_band: age < 5 * 60_000 ? "under_5m" : age < 60 * 60_000 ? "under_1h" : age < 24 * 60 * 60_000 ? "under_24h" : "over_24h",
       balance_covered: short === BigInt(0),
     });
     return "settled";

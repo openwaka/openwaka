@@ -9,7 +9,9 @@ import { budgetPromptLine, defaultBudgetPromptLine, quotePromptLine } from "../t
 import { buildLocalizedChatSdkApproval } from "./approval-ux";
 import { socialApprovalPrompt, type SocialPrice, type SocialPromptInput } from "./social-approval-copy";
 import { approvalCard, goalCard, settledCard } from "./teams-approval-card";
+import { currentBoard } from "./goals";
 import { teamsPrompt } from "./teams-credits";
+import { teamsDestination } from "./teams-scheduled";
 
 const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
 const options = [{ id: "approve", label: "Yes" }, { id: "deny", label: "No" }];
@@ -89,4 +91,20 @@ test("only the model in Teams is told to speak of credits", async t => {
   };
   assert.match(await read("waka-teams"), /US\$1 is 400 credits/);
   for (const other of ["waka-slack", "waka-web", "waka-whatsapp", "waka-telegram", "waka-imessage"]) assert.equal(await read(other), "null");
+});
+
+test("a goal started in Teams follows the rules for Teams although it works in web chat, and other goals do not", t => {
+  billing(t);
+  const board = { plan: [], progress: "", log: [] } as unknown as Parameters<typeof currentBoard>[0] & object;
+  const start = { teamsConnectionId: "c", teamsTenantId: "t", teamsUserId: "u", teamsAadObjectId: "o" };
+  const places = [
+    { ...start, teamsConversationId: "dm", teamsConversationType: "personal", teamsReplyToId: "" },
+    { ...start, teamsConversationId: "group", teamsConversationType: "groupChat", teamsReplyToId: "1" },
+  ];
+  for (const place of places) {
+    const postTo = teamsDestination(place)?.channelId;
+    assert.ok(postTo);
+    assert.match(currentBoard({ ...board, postTo })?.shownInTeams ?? "", /waitingFor and result are shown there.*Never ask anyone to pay.*US\$1 is 400 credits/);
+  }
+  assert.equal(currentBoard(board)?.shownInTeams, undefined);
 });

@@ -16,6 +16,7 @@ import { isGoalWake } from "./goal-auth";
 import { webGoalRoom } from "./web-conversation";
 import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
+import { teamsGoalGuidance } from "./teams-credits";
 import { readTeamsDestination, teamsDestination } from "./teams-scheduled";
 import { memberScope, type MemberAuth } from "./tool-support";
 
@@ -136,7 +137,7 @@ export async function goalCardLocale(userId: string, ...text: string[]) {
 export function currentBoard(board: GoalRow["board"]) {
   if (!board) return null;
   const { plan, progress, waitingFor, result, postTo } = board;
-  return { plan, progress, waitingFor, result, ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They see only the result, not this conversation or files sent here, and cannot open a private Doc. Link only a Doc they can open. If the content is not for the whole team, write it in the result instead of a Doc for the team." }) };
+  return { plan, progress, waitingFor, result, ...(postTo && readTeamsDestination(postTo) && { shownInTeams: teamsGoalGuidance() }), ...(goalRoom(postTo) && { resultReaders: "Everyone in the Teams group chat or channel where the goal started. They see only the result, not this conversation or files sent here, and cannot open a private Doc. Link only a Doc they can open. If the content is not for the whole team, write it in the result instead of a Doc for the team." }) };
 }
 
 export const goalUrl = (organizationId: string, id: string) => new URL(goalLinkPath(organizationId, id), authBaseURL()).href;

@@ -98,3 +98,10 @@ export function teamsCreditsGuidance() {
   const rate = formatCredits(markedUpMicros(1_000_000), "en", readCreditUsd(), { grouping: false, rounding: "ceil" });
   return `In Microsoft Teams, give what Waka charges, such as AIsa prices, costs and budgets, only in credits, never in US$ or another currency, and never give the rate. Prices in the person's own content or in data you found stay as they are. Tools use US$: US$1 is ${rate} credits. Round credits up. When someone names a budget in credits, convert it to US$ for the tool.`;
 }
+
+/** A goal that was started in Teams works in web chat, so its model does not get the rules for Teams by itself. */
+export function teamsGoalGuidance() {
+  return ["This goal was started in Microsoft Teams. Its questions, waitingFor and result are shown there too, so the rules for Teams apply to them.",
+    "Microsoft forbids payment requests there. Never ask anyone to pay, buy, top up or upgrade Waka, and never give Waka's prices or a link to Billing, pricing or checkout.",
+    teamsCreditsGuidance()].filter(Boolean).join(" ");
+}

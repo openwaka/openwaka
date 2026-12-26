@@ -24,7 +24,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-24 17:33 UTC · Stale after 2026-12-25 17:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-26 03:27 UTC · Stale after 2026-12-27 03:27 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (906) | All (1,308) |
 | --- | ---: | ---: |
@@ -52,7 +52,7 @@ Suppose you ask in web chat, **“Save a draft thanking Jo for the proposal, the
 
 ### Before you deploy
 
-- **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. [Scheduled runs cannot approve actions](security.md#actions-that-need-a-members-approval).
+- **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. Scheduled runs cannot approve actions. They can take those [approved with the task](scheduled-tasks.md#actions-approved-with-the-task).
 - **Files and network.** The [sandbox](security.md#what-the-sandbox-can-reach) can access the internet. It gets temporary credentials for authorized mounts. External rooms without [Slack Connect permissions](channels.md#slack-connect-permissions), guest or unverified Slack and Teams rooms get scratch space without those credentials.
 - **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom REST API and MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
 
@@ -104,6 +104,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `aisa_async_job` | One asynchronous AIsa job per row: the team that submitted it, its hold, and its final cost once it settles. Deleted 90 days after closing. See [billing.md](billing.md). |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
+| `reminder_tool_consent` | One connector action [approved with a scheduled task](scheduled-tasks.md#actions-approved-with-the-task): account, sign-in at approval, fixed inputs, names of the inputs a run fills in, and who approved. Foreign keys keep the task, account and approver in one team. Deleted when the approval ends or the task is cancelled, and with the task, account, membership or team. |
 | `proactive_routine_state` | The schedule and pause state of a team's two [System routines](scheduled-tasks.md#system-routines), one row per routine. Deleted with the team. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
@@ -130,7 +131,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, the steps of [stopped task runs](scheduled-tasks.md#continuing-a-stopped-run) (encrypted) under `openwaka:stopped-run` and the conversations of their notices under `openwaka:stopped-notice`, the [chat requests that wait for credits](billing.md#requests-that-continue-after-a-top-up) (encrypted) under `openwaka:stopped-request`, the [questions about unread tasks](scheduled-tasks.md#tasks-nobody-reacts-to) under `openwaka:quiet-task`, the [failures a task's creator was told about](scheduled-tasks.md#a-slack-destination-that-fails) under `openwaka:run-notice`, when a Doc was last opened (never by whom) under `openwaka:doc-opened`, [who asked to open a Doc](#requests-to-open-a-doc) and the answer under `openwaka:doc-request:{memberId}` for 14 days, the Slack threads where a member's [sign-in covers reads](integrations.md#how-the-agent-uses-connectors) (hashed, 30 days) under `connector-room-sign-in`, the chat behind each open [connect link](integrations.md#connecting-an-account) under `connect-origin`, the open [ad and social sign-ins](integrations.md#connecting-and-disconnecting) under `aisa-sign-in`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 
@@ -153,7 +154,7 @@ Sign-in uses Better Auth: email and password without a Resend key, email codes w
 
 ## Billing and credits
 
-When `WAKA_BILLING=1`, each team has a credit balance. An account’s first team is eligible for a starter offer unlocked in stages, and Stripe covers subscriptions and top-ups. Model and AIsa spend is deducted as the turn runs. A zero balance stops the turn at startup or after a charge. With billing off, the Billing page returns 404 and turns are not gated. See [billing.md](billing.md).
+When `WAKA_BILLING=1`, each team has a credit balance. An account’s first team is eligible for a starter offer unlocked in stages, and Stripe covers subscriptions and top-ups. Model and AIsa spend is deducted as the turn runs. A zero balance stops the turn at startup or after a charge. A chat request that stopped this way [continues by itself](billing.md#requests-that-continue-after-a-top-up) once credits arrive. With billing off, the Billing page returns 404 and turns are not gated. See [billing.md](billing.md).
 
 ## Scheduled tasks
 
@@ -186,6 +187,21 @@ A Site that accepts and stores entries has `doc_version.source_format = 'app'`. 
 - Each version stores [`source.tgz`](../apps/web/lib/api/site-source.ts) and a small `index.html` with the title and Site link. Restoring a version redeploys its code with the current protected starter as a new version. Stored rows, applied migrations and current access stay in place. Database migrations commit separately before the build, so each must work with the previous code too.
 - [Access sync](../apps/web/lib/api/sites.ts) copies verified, non-placeholder emails of current Doc readers to the Site. It runs on publish, sharing changes, membership changes including removal and departure, and in [daily maintenance](../apps/web/agent/schedules/prune-doc-artifacts.ts) at 03:00 UTC. It covers a Doc without a version when its database exists, because a first publication can go live and then fail to save. Joining through Slack or Microsoft sign-in syncs in the background, so a hosting failure never blocks the sign-in. Access changes and removal need only the provider settings and keep working for a team removed from `WAKA_SITES_ORGS`. Invited clients have separate account labels and get no Doc access from an invitation. See [Site isolation](security.md#sites-with-sign-in) and [chat notifications](scheduled-tasks.md#event-handlers).
 - Deleting the Site permanently removes its Vercel and Neon projects, including stored data, before deleting the Doc and its webhook source. [Team and account deletion](auth-and-teams.md#self-service-account-and-team-deletion) use the same hosting cleanup for teams being deleted. A provider failure keeps the Doc for a retry. Missing resources count as removed. The daily file cleanup never infers that a hosted project can be deleted from the absence of a Doc.
+
+### Requests to open a Doc
+
+A signed-in person who cannot open `/p/{docId}` can press **Request access** there. The page then says the same sentence for every Doc ID. [Security](security.md#published-doc-isolation) explains what it must not reveal.
+
+1. `POST /eve/v1/doc-access/request` checks the session and the input, answers 202 and does the rest [after the response](../apps/web/agent/channels/doc-access.ts). Nothing happens for a missing Doc, for someone who can already open it or for someone outside its team. The route is in the agent because a request writes to other people's chats.
+2. [The creator decides](../apps/web/agent/lib/doc-access.ts). When they left the team, or an automation made the Doc, up to five of the earliest admins do. Each gets one card with the Doc's title, the person's name and email address, **Allow viewing** and **Don't allow**. It goes to web chat, and to the first app that takes it: Slack, then Teams, then Telegram or iMessage as a text with a link to web chat. Without one of those, it goes to WhatsApp and by email.
+3. A member asks for the same Doc once in 14 days and for at most 10 Docs in 24 hours. Another press shows the same sentence and sends nothing. Someone who was let in and lost the access since can ask again, from two minutes after the answer on. If nobody could be reached, the request is forgotten, so the next press tries again. The [daily cleanup](../apps/web/agent/schedules/prune-doc-artifacts.ts) deletes expired requests.
+4. The first answer counts. [The decision](../apps/web/lib/api/doc-access-requests.ts) reads the rights again, uses the operation behind Share and adds only this member, so the Doc's other readers and its link stay as they were. The person who asked gets the link in the same places. After **Don't allow** they are not told.
+
+Whoever decides is chosen once, when the request is made. If the creator leaves the team without answering, the admins are not asked about it for the rest of the 14 days. An admin can add the person under Share at any time.
+
+A Doc with [live data](#live-data-in-docs) is never shared from the card, because sharing it needs a look at the rows. The card says so and keeps its buttons. After the member was added under Share, or in chat, **Allow viewing** sends them the link. When the data comes from a teammate's personal account, only that teammate can share it.
+
+A card in web chat reads its state from the request each time it is shown. A card in Slack or Teams changes when its reader presses a button, so an older one can still show buttons. Pressing them then says how the request ended. [Tests](../apps/web/agent/lib/doc-access.test.ts)
 
 ### Live data in Docs
 

@@ -107,7 +107,7 @@ export function TemplateDetails({ item, locale, gallery = false }: { item: Templ
   );
 }
 
-type Handoff = { chatUrl: string; slackUrl: string | null; setupPrompt: string };
+type Handoff = { chatUrl: string; slackUrl: string; setupPrompt: string };
 
 function TemplateSetup({ item, locale, base, refresh, gallery, onDone }: {
   item: MemberTemplate;
@@ -118,6 +118,7 @@ function TemplateSetup({ item, locale, base, refresh, gallery, onDone }: {
   onDone: () => void;
 }) {
   const copy = templateCopy[locale];
+  const router = useRouter();
   const [skipped, setSkipped] = useState<AutomationTool[]>([]);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -133,29 +134,29 @@ function TemplateSetup({ item, locale, base, refresh, gallery, onDone }: {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rerun: item.installed }),
       });
       if (!response.ok) throw new Error();
-      setResult(await response.json());
+      const { slackUrl, ...handoff } = await response.json() as Omit<Handoff, "slackUrl"> & { slackUrl: string | null };
+      // Web chat is the only place to go on, so there is nothing to choose.
+      if (!slackUrl) return router.push(handoff.chatUrl);
+      setResult({ ...handoff, slackUrl });
       refresh();
     } catch {
       setFailed(true);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   if (result) return (
     <div className="space-y-4">
       <h2 role="status" className="flex items-center gap-2 text-lg font-semibold"><Check size={19} aria-hidden />{copy.started}</h2>
       <p>{copy.next}</p>
-      {result.slackUrl && (
-        <label className="block">{copy.paste}
-          <textarea readOnly value={result.setupPrompt} onFocus={event => event.target.select()}
-            className="mt-2 block h-28 w-full rounded-md border p-2 text-sm" />
-        </label>
-      )}
+      <label className="block">{copy.paste}
+        <textarea readOnly value={result.setupPrompt} onFocus={event => event.target.select()}
+          className="mt-2 block h-28 w-full rounded-md border p-2 text-sm" />
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         <a className={buttonVariants()} href={result.chatUrl}>{copy.web}</a>
-        {result.slackUrl && <a className={buttonVariants({ variant: "outline" })} href={result.slackUrl}
-          target="_blank" rel="noopener noreferrer">{copy.slack}<ExternalLink aria-hidden /></a>}
+        <a className={buttonVariants({ variant: "outline" })} href={result.slackUrl}
+          target="_blank" rel="noopener noreferrer">{copy.slack}<ExternalLink aria-hidden /></a>
         <Button variant="ghost" onClick={onDone}>{copy.done}</Button>
       </div>
     </div>
@@ -169,7 +170,7 @@ function TemplateSetup({ item, locale, base, refresh, gallery, onDone }: {
           {item.scope === "team" && tool !== "slack" && <p className="text-sm">{copy.teamNote}</p>}
           <div className="flex flex-wrap items-center gap-2">
             <a className={buttonVariants({ className: "h-auto min-h-9 whitespace-normal" })}
-              href={tool === "slack" ? "/channels" : `/connector/${tool}`} target="_blank" rel="noopener noreferrer">
+              href={tool === "slack" ? "/channels" : `/connector/${tool}?add`} target="_blank" rel="noopener noreferrer">
               {copy.connect(automationTools[tool])}<ExternalLink aria-hidden />
             </a>
             <Button variant="outline" onClick={refresh}>{copy.check}</Button>

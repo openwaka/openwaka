@@ -2,14 +2,16 @@ import { db, scheduleFromColumns, tables, whereSql } from "@waka/db";
 import { assertLockedReminderUpdateAllowed } from "@waka/db/reminder-management";
 import { nextSlotAfter, weeklySlot } from "@waka/db/reminder-schedule";
 
-import { authBaseURL } from "../../lib/auth/origin";
+import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { emailLocale, shortDay, type Locale } from "../../lib/locale";
 import { sendNotice } from "../../lib/notification-emails";
+import { consoleUrl } from "../../lib/org-link";
 import {
   captureQuiet, claimQuestion, closeQuestion, openQuestion, quietPace, readQuietTask, weeklyFrom, type QuietTask,
 } from "../../lib/quiet-tasks";
 import { editTrackedReminder } from "../../lib/reminder-analytics";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { escapeSlackTextChunk } from "./approval-ux";
 import { deliverPrivately } from "./skill-review";
 import { postMemberDm } from "./slack-dm";
 import { requestSlack } from "./slack-webhook";
@@ -45,7 +47,7 @@ const copy = {
   },
 } satisfies Record<Locale, unknown>;
 
-const oneLine = (title: string) => title.trim().replace(/\s+/g, " ");
+export const oneLine = (title: string) => title.trim().replace(/\s+/g, " ");
 
 /** Whether a person put an emoji on one of the last five results. Throws when Slack does not say, because no answer is not a no. */
 async function hasEmoji({ reminder, chat, runs }: QuietTask): Promise<boolean> {
@@ -73,24 +75,28 @@ async function deliverQuestion({ reminder, chat, member, since }: QuietTask, now
   const { ask, keep, pause, link } = copy[locale];
   const day = (date: Date) => shortDay(date, reminder.timeZone, locale);
   const title = oneLine(reminder.title);
-  const text = ask(title, runs, day(since), day(weeklyFrom(now)));
+  const about = (name: string) => ask(name, runs, day(since), day(weeklyFrom(now)));
+  const text = about(title);
+  const path = `/reminders/${reminder.id}`;
+  const url = consoleUrl(path, reminder.organizationId);
   const to = { organizationId: reminder.organizationId, ...member };
   if (chat.platform === "slack") {
     const button = (label: string, action_id: string) =>
       ({ type: "button", action_id, text: { type: "plain_text", text: label }, value: JSON.stringify({ id: reminder.id, askedAt: now.toISOString() }) });
+    // Somebody Waka knows only from Slack cannot open the task's page.
+    const linked = !isSlackPlaceholderEmail(user.email);
     await postMemberDm(to, { text, blocks: [
-      { type: "section", text: { type: "plain_text", text, emoji: false } },
+      { type: "section", text: linked ? { type: "mrkdwn", text: about(`<${url}|${escapeSlackTextChunk(title)}>`), verbatim: true } : { type: "plain_text", text, emoji: false } },
       { type: "actions", elements: [button(keep, QUIET_ACTIONS.keep), button(pause, QUIET_ACTIONS.pause)] },
     ] });
     return;
   }
-  const path = `/reminders/${reminder.id}`;
-  const message = `${text}\n\n[${link}](${new URL(path, authBaseURL()).href})`;
+  const message = `${text}\n\n[${link}](${url})`;
   if (chat.platform !== "web") return deliverPrivately(chat.platform as "teams" | "telegram" | "imessage", to, message);
   const { deliverNotice } = await import("../channels/web");
   await deliverNotice(member.memberId, `quiet-task:${reminder.id}:${now.toISOString()}`, message);
   // Web chat is only seen when opened, so the question follows its results to the creator's email.
-  await sendNotice(user, { kind: "task_unread", task: title, detail: text, path });
+  await sendNotice(user, { kind: "task_unread", organizationId: reminder.organizationId, task: title, detail: text, path });
 }
 
 type Reminder = QuietTask["reminder"];

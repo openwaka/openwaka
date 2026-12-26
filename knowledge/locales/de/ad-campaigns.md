@@ -2,7 +2,7 @@
 id: ad-campaigns
 title: Werbekampagnen
 summary: Team-Admins verbinden Werbekonten bei Meta, Google, TikTok und mehr im Chat; Mitglieder erhalten Berichte und erstellen Kampagnen, pausiert angelegt, mit Freigabe vor jeder Änderung.
-source: 23cde794e6da
+source: 35e3934ff017
 ---
 
 ## Überblick
@@ -15,11 +15,11 @@ Nichts, was Geld kosten kann, passiert ohne Ihre Freigabe. Neue Kampagnen, Anzei
 
 AIsa Ads funktioniert nur, wenn in Ihrer Installation ein AIsa-Schlüssel eingerichtet ist. Es wird nicht auf der Seite Integrationen eingerichtet.
 
-Ein Team-Admin verbindet jedes Werbekonto einmal, in einem direkten Chat mit Waka: im Webchat, in einer Slack-DM, in Telegram, WhatsApp oder iMessage. Danach kann jedes Teammitglied es in Chats mit Teamzugriff nutzen, auch in Slack-Kanälen, in denen Team-Konten erlaubt sind. Werbekonten gehören dem Team, und ein Team sieht oder nutzt nie die Werbekonten eines anderen Teams.
+Ein Team-Admin verbindet jedes Werbekonto einmal, in einem direkten Chat mit Waka (Webchat, Slack-DM, Telegram, WhatsApp oder iMessage) oder in einem internen Slack-Kanal. Danach kann jedes Teammitglied es in Chats mit Teamzugriff nutzen, auch in Slack-Kanälen, in denen Team-Konten erlaubt sind. Werbekonten gehören dem Team, und ein Team sieht oder nutzt nie die Werbekonten eines anderen Teams.
 
 ## Verwendung
 
-- Verbinden: Bitten Sie als Team-Admin „Verbinde unser Meta-Werbekonto“. Waka schickt Ihnen einen privaten Anmeldelink. Melden Sie sich bei der Werbeplattform an und erlauben Sie den Zugriff; sagen Sie Waka danach, dass Sie fertig sind, damit er die Verbindung bestätigt.
+- Verbinden: Bitten Sie als Team-Admin „Verbinde unser Meta-Werbekonto“. Waka zeigt eine Schaltfläche zum Verbinden, die nur für Sie funktioniert, auch in einem Slack-Kanal. Prüfen Sie zuerst, mit welchem Konto Ihr Browser bei der Werbeplattform angemeldet ist, denn genau dieses wird verbunden. Erlauben Sie den Zugriff, dann können Sie die Seite schließen: Meist innerhalb einer Minute bestätigt Waka die Verbindung und macht mit Ihrer Anfrage weiter.
 - Sehen, was verbunden ist: „Welche Werbekonten haben wir verbunden?“
 - Berichte: „Wie liefen unsere Google-Kampagnen letzte Woche?“ Berichte und Abfragen laufen sofort.
 - Erstellen oder ändern: Beschreiben Sie in einfachen Worten, was Sie möchten, mit Budget, Zeitraum und Ziel. Waka bereitet die Änderung vor und zeigt eine Freigabe mit Plattform, Werbekonto, Aktion, Budget und Währung, Zeitraum, Status, ob die Auslieferung startet, und allen weiteren Einstellungen, die sie ändert. Geben Sie sie frei, um sie auszuführen, oder lehnen Sie ab.
@@ -31,9 +31,9 @@ Ein Team-Admin verbindet jedes Werbekonto einmal, in einem direkten Chat mit Wak
 - Jede Änderung fragt die Person, die sie angefordert hat, und nur diese Person kann sie freigeben. Änderungen, die Geld kosten können, etwa eine neue Kampagne, ein höheres Budget oder das Aktivieren der Auslieferung, fragen immer, auch wenn sie klein sind.
 - Budgets sind ganze Einheiten der Währung des Werbekontos: 50 bedeutet 50,00 in dieser Währung, nicht Cent. Datumsangaben ohne Zeitzone gelten in der Zeitzone des Werbekontos.
 - Automatisierungen können Werbedaten lesen und Berichte senden, aber keine Änderungen vornehmen. Automatisierungen mit einem [Skript](event-triggers.md) können keine Werbedaten lesen. Bitten Sie im Chat um Änderungen.
-- Nur Team-Admins verbinden oder trennen Werbekonten, und nur in einem direkten Chat, weil der Anmeldelink privat ist. In einem Gruppenchat bittet Waka den Admin, ihm direkt zu schreiben. Dasselbe gilt für Änderungen daran, wer ein Werbekonto oder eine Seite nutzen oder verwalten darf, etwa eine Person einladen oder ein Google-Verwaltungskonto verknüpfen, sowie für das Anlegen eines Werbekontos und Änderungen an seinen Einstellungen, seinem Ausgabenlimit, seiner Abrechnung oder seinen Standard-Conversion-Zielen. Kampagnen, Anzeigengruppen, Anzeigen, Creatives und Zielgruppen können Mitglieder weiterhin ändern, jeweils mit eigener Freigabe.
+- Nur Team-Admins verbinden oder trennen Werbekonten. Den Anmeldelink erhält nur der Admin, der gefragt hat. Trennen geht nur in einem direkten Chat. Dasselbe gilt für Änderungen daran, wer ein Werbekonto oder eine Seite nutzen oder verwalten darf, etwa eine Person einladen oder ein Google-Verwaltungskonto verknüpfen, sowie für das Anlegen eines Werbekontos und Änderungen an seinen Einstellungen, seinem Ausgabenlimit, seiner Abrechnung oder seinen Standard-Conversion-Zielen. Kampagnen, Anzeigengruppen, Anzeigen, Creatives und Zielgruppen können Mitglieder weiterhin ändern, jeweils mit eigener Freigabe.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Werbung, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal. In Microsoft Teams ist Werbung nicht verfügbar.
-- Eine Freigabe muss in eine Chatnachricht passen. Waka lässt keine Details weg: Hat eine Änderung zu viele für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.
+- Eine Freigabe muss in eine Chatnachricht passen. Waka lässt keine Details weg: Hat eine Änderung zu viele für die Chat-App, gibt Waka Ihnen den Link zum Webchat, um sie dort zu erledigen.
 - Das Trennen entfernt nur Wakas Zugriff. Kampagnen laufen auf der Werbeplattform weiter; pausieren Sie sie vorher, wenn sie stoppen sollen.
 - Wenn eine Änderung in eine Zeitüberschreitung läuft oder die Werbeplattform sie nicht bestätigt, kann Waka nicht wissen, ob sie ausgeführt wurde. Waka prüft den aktuellen Stand, bevor er es erneut versucht, und wiederholt die Änderung nie von sich aus.
 - Waka kann nur das tun, was AIsa Ads für die jeweilige Plattform anbietet, und manche Aktionen gibt es nur auf einigen Plattformen.

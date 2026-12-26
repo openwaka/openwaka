@@ -152,7 +152,7 @@ export async function resolveTeamsPlace(source: TeamsSource, requested: string |
   if (!ref || ref.toLowerCase() === "current" || (ref === source.room && source.scope !== "personal")) {
     if (source.scope === "personal") throw new TeamsReachError("Say which channel or group chat. Call list_teams_rooms to see them.");
     place = { id: source.room, scope: source.scope };
-    // The card appears in a private chat, where "this channel" says nothing.
+    // The card can go to a private chat, where "this channel" says nothing.
     if (posting) {
       const { places, complete } = await reach(source, signal, source.room);
       place = places.find(item => item.id === source.room);

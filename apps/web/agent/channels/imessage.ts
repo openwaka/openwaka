@@ -10,6 +10,7 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { updateStopNotice } from "../../lib/stopped-runs";
+import { messageTime } from "../lib/approval-steer";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
 import { CONTINUED_RUN, giveBackContinuedRun, privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
@@ -20,6 +21,7 @@ import { imessageProvider } from "../lib/imessage-provider";
 import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
+import { installPlainSignIns } from "../lib/plain-sign-in";
 import { memberScope } from "../lib/tool-support";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
@@ -136,13 +138,13 @@ async function createBridge(settings: ImessageSettings) {
     const { handle, line } = provider.parties(message);
     // One account can hold several lines; Waka answers on the configured one only.
     if (line && line !== settings.line) return;
-    // Before intake, so an empty message does not use up a stranger's daily sign-in link.
+    // Before intake, so an empty message does not use up a stranger's sign-in link.
     if (!message.text.trim() && message.attachments.length === 0) return;
-    const intake = await imessageIntake({
-      handle, threadId: thread.id, isGroup: !provider.isDirect(thread, message), text: message.text, line: settings.line, store: state,
-    });
+    const isGroup = !provider.isDirect(thread, message);
+    const intake = await imessageIntake({ handle, threadId: thread.id, isGroup, text: message.text, line: settings.line, store: state });
+    // Also when nothing is said, so the sender can see that the message arrived.
+    if (!isGroup) await connection.markRead(thread.id, message.id).catch(() => undefined);
     if (intake.kind === "ignore") return;
-    await connection.markRead(thread.id, message.id).catch(() => undefined);
     if (intake.kind === "reply") {
       // Logged, not thrown: on its shared lines Photon refuses to message a number the admin has not added, which an
       // unlinked sender may be.
@@ -164,6 +166,9 @@ async function createBridge(settings: ImessageSettings) {
   // registered, so group messages never reach this handler.
   bridge.bot.onDirectMessage(receiveDirectMessage);
 
+  // A string goes out as written on both providers, so the person sees the whole address before opening it.
+  installPlainSignIns(compiledAdapter(bridge.channel), "imessage", async (auth, threadId, text) =>
+    await currentImessageLink(auth) && auth?.attributes.imessageThreadId === threadId ? deliverImessage(threadId, text) : undefined);
   // iMessage has no buttons: an approval is its numbered text, answered by typing.
   installTypedApprovals({ adapter: compiledAdapter(bridge.channel), state, label: "iMessage", renderPrompt: (localized) => localized.fallbackText });
 
@@ -233,6 +238,7 @@ function compiledAdapter(channel: ImessageChannel): Record<string, unknown> {
 }
 
 async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelState>) {
+  const received = Date.now();
   const active = await configuredImessage();
   const route = active?.channel.routes.find((candidate) => candidate.method === request.method);
   if (!active || !route || route.transport === "websocket") return new Response("iMessage is not configured", { status: 503 });
@@ -249,11 +255,12 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
         ...args.from(threadId),
         async send(message, options) {
           const address = memberAddress(options.auth?.attributes.memberId);
-          const send = (chosen: typeof options) => args.from(address).send(message, chosen);
           const incoming = options.state?.thread?.currentMessage;
+          const sentAt = Date.parse(incoming?.metadata.dateSent ?? "");
+          const send = (chosen: typeof options) => args.from(address).send(message, { ...chosen, state: { ...chosen.state, ...messageTime(received, sentAt) } });
           // Intake admits only one-to-one chats.
           return incoming ? sendReply(options, {
-            channel: "imessage", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
+            channel: "imessage", thread: threadId, messageId: incoming.id, shared: false, sentAt,
           }, () => privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send(options);
         },
         respond: (answers, options) => args.from(memberAddress(options.auth?.attributes.memberId)).respond(answers, options),

@@ -27,7 +27,7 @@ Custom MCP servers are on the Custom tab of the Integrations page in the web con
 1. As an admin, choose **Add Custom → MCP Server**. Enter a name (1 to 40 characters, unique in the team) and the server's address, which must start with https://.
 2. Choose how Waka signs in to the server: None, a Bearer token, custom headers (up to 10, for example an API key header), or OAuth.
 3. Use Test connection. It connects to the server and lists its tools.
-4. For an OAuth server, open it and choose Authorize, then approve access in the window that opens. Use Reauthorize later if needed. You can authorize different servers in separate tabs. For the same server, finish in the newest window. If its address changes, start again. A saved server without a valid grant does not count as connected.
+4. For an OAuth server, open it and choose Authorize, then approve access in the window that opens. Use Reauthorize later if needed. If the sign-in stops working, admins get one email with the server’s link, and Waka gives that link in chat when you need the server. You can authorize different servers in separate tabs. For the same server, finish in the newest window. If its address changes, start again. A saved server without a valid grant does not count as connected.
 5. Ask Waka in chat for the task in plain words. It looks up the matching tool on the server and uses it.
 
 A server that is turned off keeps its settings but Waka does not use it until it is turned on again. Where external permissions are enabled for the team, custom MCP servers are off for external channels by default; an admin can turn on **Allow in external channels** in the server's settings so authorized external channels can use it, and enabled servers show an **External** badge.

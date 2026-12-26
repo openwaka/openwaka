@@ -44,8 +44,8 @@ export default defineEval<typeof config>({
           f.check(!notices.length, "quiet follow suppressed");
           await f.message("!mute", { channel, thread, follow });
           await f.message("!stop", { channel, thread });
-          f.check(!!await f.cache("mute", channel, thread) && f.accepted.length === start && !f.models.length &&
-            await cost() === "0" && await balance() === "0", "thread controls work silently at zero balance");
+          f.check(!!await f.cache("mute", channel, thread) && f.accepted.length === start + 1 && f.ephemeral.includes(f.accepted.at(-1)!) &&
+            !f.models.length && await cost() === "0" && await balance() === "0", "thread controls work at zero balance, with only a private note that nothing is running");
           continue;
         }
         const text = notices[0]?.text ?? "";

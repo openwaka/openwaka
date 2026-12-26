@@ -53,6 +53,12 @@ export async function listWaitingApprovals(orgId: string, userId: string): Promi
   return rows.map(row => JSON.parse(row.value) as WaitingApproval).sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/** The link to one open card, for someone in the same chat who has to wait for it. */
+export async function waitingApprovalUrl(sessionId: string, interactionId: string) {
+  const [row] = await db.select({ value: cache.value }).from(cache).where(and(waiting, eq(cache.cacheKey, keyOf(sessionId, interactionId))));
+  return row ? (JSON.parse(row.value) as WaitingApproval).url : null;
+}
+
 /**
  * Removes expired cards and cards whose request ended without the hook seeing it. `isOpen` reads the session; when it
  * fails the card stays, since hiding one that still works is worse than showing one too long.

@@ -399,6 +399,18 @@ describe("changing where a task is sent", () => {
     const stored = await db.query.reminder.findFirst({ where: { id: carolGroup.id } }).then(requireRow);
     assert.equal(stored.chatId, group);
   });
+
+  it("refuses another target while a requested run waits to start", async () => {
+    as(bob);
+    const task = (await create({ title: "waiting", platform: "web" })).body.reminder!;
+    assert.equal((await run(task.id)).status, 201);
+    const moved = await patch(task.id, { chatId: null });
+    assert.deepEqual([moved.status, moved.body.error], [400, "run_pending"]);
+    // Anything else can change, also with the current target in the same request.
+    assert.equal((await patch(task.id, { title: "still waiting", chatId: task.chatId })).body.reminder?.channel, "web");
+    await db.update(tables.reminderOccurrence).set({ status: "executed" }).where(eq(tables.reminderOccurrence.reminderId, task.id));
+    assert.equal((await patch(task.id, { chatId: null })).body.reminder?.channel, "whatsapp");
+  });
 });
 
 describe("run records on the detail page", () => {

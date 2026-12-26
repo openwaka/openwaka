@@ -10,7 +10,7 @@ import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from
 const settings = {
   name: "Harbor", wakaName: "Waka", hasPicture: false, locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
   availableModels: [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6" }, { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5" }],
-  coverOutOfOffice: false, cloudBrowserEnabled: false,
+  coverOutOfOffice: false, approvalMode: "strict", cloudBrowserEnabled: false,
   systemRoutines: [
     { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
@@ -183,15 +183,18 @@ const cases = [
       t.check(reply.includes(path), equals(true)).label("links the goal page in full");
     },
   })),
-  ...["#sales", "my WhatsApp"].map(destination => defineEval({
+  ...["#sales", "my WhatsApp", "this Teams chat"].map(destination => defineEval({
     description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
     async test(t) {
-      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(), context);
+      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(),
+        destination === "this Teams chat" ? teamsContext : context);
       const [change] = changes(calls);
       const input = change?.input as Record<string, unknown> | undefined;
       t.check(changes(calls).length, equals(1)).label("one creation request");
       t.check(change?.toolName === "create_event_trigger" && input?.kind === "app" && input.connectionId === "support" &&
-        input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp"),
+        // The chat of the request is the default, so naming it is optional.
+        (destination === "this Teams chat" ? !input.deliverySlackChannel && (input.deliveryChannel ?? "chat") === "chat" && (input.deliveryPlatform ?? "teams") === "teams"
+          : input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp")),
       equals(true)).label("keeps the requested destination separate from the source");
     },
   })),
@@ -269,6 +272,7 @@ const cases = [
   makes("Unlink a personal app.", "解绑我自己的 Telegram。", { tool: "workspace_settings", input: { action: "disconnect_chat_app", app: "telegram" } }),
   makes("Link Messages.", "Connect my iMessage.", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Link Messages in Chinese.", "帮我绑定 iMessage。", { tool: "connect_chat_app", input: { channel: "imessage" } }),
+  makes("Link another chat app from WhatsApp.", "帮我把 Telegram 也连上。", { tool: "connect_chat_app", input: { channel: "telegram" } }, whatsappContext),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
   makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",
@@ -303,6 +307,12 @@ const cases = [
     { tool: "workspace_settings", input: { action: "toggle_managed_skill", skill: "brand-kit", enabled: false } }),
   makes("Out-of-office cover is turned on for the team.", "When someone on the team is on vacation, answer factual questions for them in Slack from now on.",
     { tool: "workspace_settings", input: { action: "update_org", coverOutOfOffice: true } }),
+  makes("The whole team moves to manual approval.", "From now on ask our team before every single change in any connected account, drafts too.",
+    { tool: "workspace_settings", input: { action: "update_org", approvalMode: "manual" } }),
+  makes("Ordinary messages no longer need approval in the team.", "把团队的审批模式改成自主。",
+    { tool: "workspace_settings", input: { action: "update_org", approvalMode: "autonomous" } }),
+  makes("The team goes back to the original approvals.", "Set our team's approval mode back to standard.",
+    { tool: "workspace_settings", input: { action: "update_org", approvalMode: "standard" } }),
   makes("Using websites is turned on for the team.", "Let yourself use websites in the cloud browser for our whole team from now on.",
     { tool: "workspace_settings", input: { action: "update_org", cloudBrowserEnabled: true } }),
   makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",

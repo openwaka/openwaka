@@ -4,6 +4,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 
+import { CopyAdminLink, useTeamAdmin } from "@/components/ask-admin";
 import { ChannelConnected } from "@/components/channel-card";
 import { TeamsAppLink } from "@/components/teams-card";
 import { TeamsInstallForEveryone, TeamsInstallSteps } from "@/components/teams-install-steps";
@@ -26,6 +27,7 @@ export function TeamsSetup({ orgId, progress, onAction }: { orgId: string; progr
   const [error, setError] = React.useState<TranslationKey>();
   const [tick, setTick] = React.useState(0);
   const stage = connection && teamsSetupStage(connection);
+  const admin = useTeamAdmin(stage === "ask" ? orgId : null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -52,7 +54,12 @@ export function TeamsSetup({ orgId, progress, onAction }: { orgId: string; progr
     </a>
   ) : null;
 
-  if (stage === "ask") return <p className="text-[13px] text-muted-foreground">{t("teamsAskAdmin")}</p>;
+  if (stage === "ask") return (
+    <div className="space-y-2.5 text-[13px]">
+      <p className="text-muted-foreground">{t("teamsAskAdmin", { admin })}</p>
+      <CopyAdminLink orgId={orgId} path="/channels" />
+    </div>
+  );
   if (stage === "connect") return (
     <div className="space-y-2.5 text-[13px]">
       <p className="text-muted-foreground">{t("teamsAdminRequired")}</p>

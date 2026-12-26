@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test, waitFor } from "../harness.mjs";
+import { CONTINUES, continuesAfterTopUp } from "../top-up.mjs";
 import { visitorPage } from "../analytics-page.mjs";
 
 const model = "anthropic/claude-sonnet-5.5";
@@ -67,7 +68,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       // The typed yes withdraws the card, and the model asks for the same task again.
       const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
       const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
-      const reply = prompt.includes("你好") ? "你好！"
+      const reply = prompt.includes(CONTINUES) ? "接着做完了。"
+        : prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
         : prompt.includes("Run the Telegram test") && prompt.includes("[Scheduled task") ? scheduledReply
@@ -381,14 +383,20 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '10 minutes',
       "localStart" = date_trunc('minute', now()) - interval '10 minutes' WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
-    await findReply(sender, "「Telegram test」未能运行，因为团队积分已用完。请联系管理员充值。");
-    const notice = "你的团队积分已用完。请联系管理员充值。";
-    const notices = () => botCalls.filter(({ method, input }) => method === "sendMessage" && Number(input.chat_id) === sender && input.text === notice);
+    await findReply(sender, `「Telegram test」未能运行，因为团队积分已用完。请联系管理员（${admin.name}）充值。`);
+    const notice = `你的团队积分已用完。请联系管理员（${admin.name}）充值。24 小时内积分到账，我会自动开始。不需要了就发送 \`!stop\`。`;
+    const posts = () => botCalls.filter(({ method, input }) => method === "sendMessage" && Number(input.chat_id) === sender).map(({ input }) => input.text);
+    const notices = () => posts().filter((text) => text === notice);
     for (const count of [1, 2]) {
       t.assert.equal((await webhook(text(sender, "积分用完后请回复"))).status, 200);
       await waitFor(() => notices().length === count, { message: "one Telegram credit notice per message" });
     }
     t.assert.equal(modelCalls.length, beforeBlocked);
+    // The same request, sent again and again, continues once.
+    await continuesAfterTopUp(t, {
+      team, origin: web.url, posts, notice, line: "积分到账了，我继续处理「积分用完后请回复」。", answer: "接着做完了。",
+      ask: async () => t.assert.equal((await webhook(text(sender, "积分用完后请回复"))).status, 200),
+    });
 
     // The page was opened in English, before the member's language changed. Disconnect asks first.
     await telegramCard.getByRole("button", { name: "Manage", exact: true }).click();

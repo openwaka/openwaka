@@ -5,7 +5,7 @@ import { accounts, complete, start } from "./connect";
 import { everyday, room } from "./fixture";
 
 export default defineEval<typeof config>({
-  description: "A regular member asks once in a room, picks the team on the sign-in page, and nobody else gets their link.",
+  description: "A regular member asks once in a room, picks who the account is for on the sign-in page, and nobody else gets their link. Their own account is read at once, and changes still ask.",
   tags: ["everyday-protocol", "everyday-core"],
   timeoutMs: 120_000,
   async test(t) {
@@ -42,6 +42,34 @@ export default defineEval<typeof config>({
           "the finished card keeps no link");
         await stopWaiting(s, resumed);
       });
+      await room(f, async s => {
+        await f.sql('UPDATE slack_connection SET allow_team_accounts_in_channels=true WHERE id=$1', s.installation);
+        const member = await f.web({ orgId: s.org, memberId: s.alice.member, userId: s.alice.user });
+        const from = s.models.length;
+        const read = { toolName: "connector_execute_action", input: { actionId: "linear.list_issues", language: "en" } };
+        const write = { toolName: "connector_execute_action", input: { actionId: "linear.create_issue", input: { title: "Follow up" }, scope: "personal", language: "en" } };
+        s.script = (_, i) => i === from ? [read] : i === from + 1 ? "No open issues." : i === from + 2 ? [write] : "Done.";
+        const flow = await begin(s, "Which issues are open?", { actor: "alice" });
+        const card = flow.posts.find(m => has(m, "waka_sign_in:open"));
+        const token = card && (await openSignIn(s, card, "alice"))?.pathname.split("/").at(-1);
+        if (!token || !card) {
+          f.check(false, "a read without an account asks its reader to sign in");
+          return stopWaiting(s, flow);
+        }
+        const index = s.accepted.length;
+        await complete(f, await start(member, token, { scope: "personal" }));
+        const resumed = await next(s, flow, index);
+        const rows = await accounts(f, s.org, "linear");
+        f.check(rows.length === 1 && rows[0].ownerMemberId === s.alice.member && resumed.turn.status === "completed" &&
+          resumed.reply.includes("No open issues."), "signing in as only me answers in the thread");
+        f.check([...flow.turn.interactions, ...resumed.turn.interactions].filter(i => i.request.kind !== "sign-in").length === 0 &&
+          !resumed.posts.some(m => has(m, "approve")), "no second card for the read");
+        f.check(s.receipts.map(r => [r.actionId, r.connectedAccountId]), "the read ran once, on the new account",
+          [["linear.list_issues", rows[0]?.connectedAccountId]]);
+        const change = await begin(s, "File an issue called Follow up.", { actor: "alice", thread: flow.root });
+        f.check(change.posts.some(m => has(m, "approve")) && s.receipts.length === 1, "a change still asks in the same thread");
+        await stopWaiting(s, change);
+      }, "read ");
     });
   },
 });

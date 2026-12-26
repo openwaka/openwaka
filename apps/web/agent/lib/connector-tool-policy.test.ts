@@ -1385,6 +1385,8 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     assert.ok(logs.slice(logged).every(line => line.decidedBy === "code"));
     assert.ok(logs.slice(logged).some(line => line.reach === "outside"));
     assert.ok(logs.slice(logged).some(line => line.reach === "unknown"));
+    const helper = { ...turn, session: { ...turn.session, parent: {} } } as unknown as typeof turn;
+    assert.equal(await approvalCard(action, message, helper).request(), "user-approval", "a sub-agent asks, also without a model");
     process.env.AI_GATEWAY_API_KEY = "fixture";
     for (const item of [{ headers: { Bcc: "hidden@example.test" } }, { request: [{ accessToken: "private" }] }]) {
       assert.match(await card({ ...message, input: { ...message.input, ...item } }).denial(), /headers or credentials/);
@@ -1408,11 +1410,19 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
       for (const extra of [{ extraRecipients: ["x@outside.test"] }, { additional_recipients: "x@outside.test" }, { route: { via: "X <x@outside.test>" } }, { to: "a@example.test", copyTo: ["x@hey.com"] }]) {
         assert.equal(await write("send_email", { recipientEmail: "a@example.test", text: "Hi", ...extra }).request(), "user-approval", JSON.stringify(extra));
       }
+      // The member's own address in a sender field says nothing about who receives the reply.
+      for (const own of [{}, { fromEmail: "a@example.test" }, { mailboxId: "a@example.test" }, { agentEmail: "a@example.test" }]) {
+        for (const name of ["reply_to_thread", "reply_mail", "send_message"]) {
+          assert.equal(await write(name, { threadId: "1", body: "Hi", ...own }).request(), "user-approval", name + JSON.stringify(own));
+        }
+      }
     }
     model.error = false;
     assert.equal(states.length, before);
     assert.equal(await write("send_email", { recipientEmail: "a@example.test", extraRecipients: ["b@example.test"], text: "Ask x@outside.test about it" }).request(), "approved");
     assert.match(states.at(-1)!, /Reaches: 2 colleagues/);
+    assert.equal(await write("reply_to_thread", { to: "b@example.test", fromEmail: "a@example.test", body: "Hi" }).request(), "approved");
+    assert.match(states.at(-1)!, /Reaches: 1 colleague\b/);
     assert.equal(await write("create_event", { event: { attendees: guests } }).request(), "approved");
     assert.match(states.at(-1)!, /Reaches: 2 colleagues/);
     model.asked = 0.1;

@@ -49,7 +49,10 @@ export function recipients(input: Record<string, unknown>, reply = false) {
   return result;
 }
 
-/** Addresses in fields that do not look like recipients. A custom tool can name its fields freely. Prose is not an address. */
+/**
+ * Addresses in fields that do not look like recipients. A custom tool can name its fields freely. Prose is not an address.
+ * They only add doubt: the field may hold the sender, so a colleague's address here never proves who receives the action.
+ */
 function strayAddresses(input: Record<string, unknown>, known: string[]) {
   const found: string[] = [];
   function visit(value: unknown) {
@@ -99,7 +102,7 @@ export async function connectorReach(action: Record<string, unknown>, id: string
   const targets = slack || kind === "none" ? named : [...named, ...strayAddresses(input, named)];
   const mail = !slack && targets.some(value => value.includes("@")) ? await teamEmails(orgId, userId) : null;
   const count = { inside: 0, outside: 0, unknown: 0 };
-  for (const value of targets) {
+  for (const [index, value] of targets.entries()) {
     if (slack) {
       const who = lookup && targets.length === 1 ? await slackReach(value, orgId, lookup).catch(() => "unknown" as const) : "unknown";
       count[who]++;
@@ -109,7 +112,7 @@ export async function connectorReach(action: Record<string, unknown>, id: string
     const email = (address?.[1] ?? address?.[2] ?? "").trim().toLowerCase();
     const domain = /^[^\s@,;]+@([^\s@,;]+)$/.exec(email)?.[1];
     if (!mail || !domain || isPlaceholderEmail(email)) count.unknown++;
-    else if (mail.team.has(email) || (mail.verified && mail.company === domain && !publicMail.has(domain))) count.inside++;
+    else if (mail.team.has(email) || (mail.verified && mail.company === domain && !publicMail.has(domain))) count.inside += index < named.length ? 1 : 0;
     else count.outside++;
   }
   const reach = count.outside ? "outside" : count.unknown ? "unknown" : count.inside ? "inside" : kind === "none" ? "none" : "unknown";
@@ -119,5 +122,6 @@ export async function connectorReach(action: Record<string, unknown>, id: string
     count.outside && (channel ? "1 Slack channel shared outside the company" : count.outside === 1 ? "1 person outside the company" : count.outside + " people outside the company"),
     count.unknown && count.unknown + " unverified",
   ].filter(Boolean).join(", ") || (kind === "comment" ? "who can see it is not known" : kind === "none" ? "no named recipients" : "unknown recipients");
-  return { reach, text, count: targets.length, comment: kind === "comment" && !targets.length } as const;
+  const total = count.inside + count.outside + count.unknown;
+  return { reach, text, count: total, comment: kind === "comment" && !total } as const;
 }

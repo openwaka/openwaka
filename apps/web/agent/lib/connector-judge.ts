@@ -117,9 +117,10 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
         verdict = "fallback_auto";
       }
     }
-    if (!ctx.session.turn || usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
+    if (!ctx.session.turn) return verdict;
     const state = await stateFor({ ...ctx, abortSignal: signal }, { ...call, reach: audience.text });
     if (!state) return verdict = ordinary ? "fallback_auto" : "ask";
+    if (usesModelEndpoint(process.env) || !(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL)) return verdict;
     const { answers } = await decide({
       model: "typesafe-ai/jev", questions: ordinary ? { outward: connectorQuestions.outward } : connectorQuestions, state, maxRetries: 0,
       signal, providerOptions: { gateway: { tags: ["connector-approval"] } },

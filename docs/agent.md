@@ -88,6 +88,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `check_teammate_availability` | Read a full teammate’s Slack presence, local time, current status and huddle flag without approval. | Same internal Slack chats. Neither tool group is available in Slack Connect, scheduled runs or subagents. |
 | [`send_slack_form`](../apps/web/agent/tools/slack_form.ts) | Collect [structured answers](channels.md#slack-forms) in the current thread. | Interactive internal Slack conversations only. |
 | [`send_slack_dm`](../apps/web/agent/tools/slack_dm.ts) | Requests approval for a DM to one full member or a [group DM](channels.md#thread-behavior) with 2–7 full members including the requester. | Interactive Slack members in verified internal chats, including DMs. |
+| [`answer_slack_dm`](../apps/web/agent/tools/answer_slack_dm.ts) | Sends the member's answer to a [relayed question](channels.md#thread-behavior) to the original thread, or privately to the person who asked, after one press on a card with the exact message. | Interactive Slack members in their own DM with Waka, also while no question is open, so the tool list stays the same. |
 | `no_reply` | Ends a turn without posting. Used when a conditional scheduled run finds nothing to report, or when a Slack reply that reached Waka without a mention is not meant for it. | Scheduled runs and unmentioned [Slack follow-ups](channels.md#thread-behavior), including those that steer a running turn. Slack and Teams channels list it for a mention too, so the tool list stays the same within a thread, but a call then fails and Waka has to reply. It also fails in a scheduled run after someone wrote to Waka during that run, or while a problem that the run reported is not resolved. |
 | `report_problem` | Records a missing tool, expired account, unreachable source or unclear instruction. Report the whole task as `partial` or `blocked`, then name the unchecked items in the reply. Report `completed` only after all gaps are resolved. This restores silent completion without emitting another problem event. | Scheduled runs only. |
 | `aisa_search` | Finds AIsa data and media generation tools (web, finance, social, company, SEO, e-commerce, image/video generation). Free. | When `AISA_API_KEY` is set. |
@@ -194,6 +195,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `post_to_slack_channel` | Slack | Members, with approval where outsiders can read, or current channel with automatic posts | — | — |
 | `send_slack_form` | Slack | — | — | — |
 | `send_slack_dm` | Slack with approval | — | — | — |
+| `answer_slack_dm` | Slack DM, one press on its card | — | — | — |
 | `search_slack` | Slack | — | — | — |
 | `create_slack_canvas`, `read_slack_canvas`, `edit_slack_canvas` | Slack | — | — | — |
 | `create_slack_list`, `read_slack_list`, `edit_slack_list` | Slack | — | — | — |

@@ -40,6 +40,7 @@ export const events = {
     outcome: ["success", "partial", "failed", "unconfirmed", "blocked"], reason: ["permission", "workspace_policy", "name", "other"],
     people_band: ["zero", "one", "two_to_five", "more_than_five"],
   },
+  waka_slack_relay_finished: { choice: ["thread", "private"], outcome: ["sent", "refused", "unconfirmed"] },
   waka_channel_member_joined: { channel: ["slack", "teams"], account_kind: ["placeholder", "account"] },
   waka_channel_welcome_sent: { channel: [...channel, "teams"], trigger: ["link", "bot_joined", "dm_opened", "install", "first_dm"], outcome: ["success", "failed"] },
   waka_catalog_search_finished: { catalog: ["connectors", "skills", "custom"], category: searchCategories, filter_kind: ["query", "category", "query_category"], result_band: ["zero", "one", "two_to_ten", "more_than_ten"] },

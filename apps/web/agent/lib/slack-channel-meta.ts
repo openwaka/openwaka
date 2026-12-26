@@ -160,6 +160,20 @@ export async function slackChannelHasMember(token: string, channel: string, user
   return (await slackChannelMembers(token, channel, signal))?.has(user) ?? false;
 }
 
+/** Whether this person can open the channel. Everyone in the workspace can open a public one. Without `isPublic`, Slack is asked. */
+export async function slackChannelVisible(token: string, channel: string, isPublic: boolean | undefined, user: string, signal: AbortSignal) {
+  return (isPublic ?? (await readSlackRoom(token, channel, signal)).isPublic) || await slackChannelHasMember(token, channel, user, signal);
+}
+
+/** A channel that Waka may post in on its own: it is there, the channel is open, and only full members of the team read it. */
+export async function internalSlackRoom(
+  { botToken, botUserId, slackTeamId }: { botToken: string; botUserId: string; slackTeamId: string }, channel: string, signal: AbortSignal,
+) {
+  const room = await readSlackRoom(botToken, channel, signal);
+  if (!room.isMember || room.archived || room.isGroupDm || (room.audience !== "public" && room.audience !== "private")) return null;
+  return await verifiedSlackAudience(room.audience, botToken, slackTeamId, channel, [botUserId], signal) === room.audience ? room : null;
+}
+
 // Slack allows about 20 `users.list` calls a minute for a whole workspace, and every action in a channel makes one.
 // While Slack limits that call, accept listeners it confirmed as full members, or as deactivated, in the last few minutes.
 // The channel's member list is still read, so anyone who joined since then is refused.

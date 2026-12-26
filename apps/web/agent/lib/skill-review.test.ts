@@ -12,9 +12,10 @@ import { skillReviewId } from "@waka/protocol/web-chat";
 import skillReview from "../channels/skill-review";
 import { cardWorkspace, channelRoute, laterTasks, type Json } from "./card-fixture";
 import { recordWindowClosedStatuses } from "./scheduled-delivery";
-import { announceSkillSubmission, skillCards } from "./skill-review";
+import { announceSkillSubmission, saveSkillOrigin, skillCards } from "./skill-review";
 import { submitTeamsSkill } from "./skill-review-teams";
 import { loadWhatsappChannel } from "./web-channel-fixture";
+import { memberAuth } from "./whatsapp-auth";
 
 after(() => db.$client.end());
 
@@ -58,6 +59,33 @@ async function fixture(t: TestContext) {
 }
 
 const textOf = (value: unknown) => JSON.stringify(value);
+
+const LINK = "https://example.slack.com/archives/CROOM/p123456";
+
+/** The same team, with drafts that Lin submits from a thread in CROOM, where a colleague reads along. */
+async function threadFixture(t: TestContext) {
+  const w = await fixture(t);
+  const { room } = w.f, { session, channel: { metadata: { teamId: team } } } = w.f.makeContext("CROOM");
+  room.members = ["UBOT", "ULISTENER", "ULIN"];
+  const passed = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const response = await passed(input, init);
+    if (!String(input instanceof Request ? input.url : input).endsWith("/users.list")) return response;
+    const { members } = await response.json() as { members: Json[] };
+    return Response.json({ ok: true, members: [...members, { id: "ULIN", team_id: team, is_restricted: false }] });
+  });
+  w.slackAnswers["chat.getPermalink"] = () => Response.json({ ok: true, permalink: LINK });
+  async function submitInThread(body?: string, channel = "CROOM") {
+    const { id } = await w.submit(body);
+    const attributes = { ...session.auth.current.attributes, slackUserId: "ULIN", slackThreadId: channel + ":123.456" };
+    const current = memberAuth("waka-slack", { orgId: w.orgId, userId: w.lin, memberId: w.memberId(w.lin) }, attributes);
+    assert.equal(await saveSkillOrigin({ current }, id, "en"), true);
+    return id;
+  }
+  const posts = (channel: string) => w.slackCalls.filter(call => call.operation === "chat.postMessage" && call.body.channel === channel).map(call => call.body);
+  const inThread = () => posts("CROOM").map(({ thread_ts, markdown_text }) => [thread_ts, markdown_text]);
+  return { ...w, room, submitInThread, posts, inThread, told: () => posts("DULIN").map(body => body.markdown_text as string) };
+}
 
 test("every admin is asked where they are, and publishing in Slack settles every card and tells the member", async t => {
   const w = await fixture(t);
@@ -278,4 +306,82 @@ test("a member Waka cannot reach on their channel reads the decision in web chat
   assert.match(said, new RegExp(SKILL_REVIEW_COPY.zh.toMember.next));
   assert.doesNotMatch(said, /<!--/);
   assert.deepEqual(w.emails.at(-1)!.to, [w.lin + "@example.test"]);
+});
+
+test("the thread a skill was submitted from hears once that it is published, and the member gets the link back", async t => {
+  const w = await threadFixture(t);
+  const id = await w.submitInThread();
+  assert.deepEqual((await skillCards(id)).map(({ platform }) => platform).sort(), ["slack", "teams"], "the thread is not taken for an admin's card");
+  await w.click("waka_skill_publish");
+  assert.deepEqual(w.inThread(), [["123.456", "weekly-report is published. Everyone in the team can use it from the next conversation."]]);
+  assert.deepEqual(w.told(), [`${SKILL_REVIEW_COPY.zh.toMember.published("weekly-report", "Ada")}\n\n[原话题](${LINK})`]);
+  await w.decideOnWeb(w.hugo, { id, action: "return", reason: "Too late" });
+  assert.equal(w.inThread().length, 1);
+});
+
+test("the thread hears that a skill was returned, never why or by whom", async t => {
+  const w = await threadFixture(t);
+  const id = await w.submitInThread();
+  assert.equal((await w.decideOnWeb(w.hugo, { id, action: "return", reason: "Names a CUSTOMER" })).status, 200);
+  assert.deepEqual(w.inThread(), [["123.456", "An admin returned weekly-report. The reason was sent to the submitter privately."]]);
+  assert.match(w.told()[0]!, /Hugo退回了 weekly-report[\s\S]*> Names a CUSTOMER[\s\S]*\[原话题\]/);
+  for (const { body } of w.slackCalls.filter(call => call.body.channel === "CROOM")) assert.doesNotMatch(textOf(body), /CUSTOMER|Hugo/);
+});
+
+test("the thread hears that a published skill is switched off", async t => {
+  const w = await threadFixture(t);
+  const team = new ObjectFileSystem({ scope: { kind: "org", organizationId: w.orgId }, blobs: workspaceBlobStore() });
+  await team.mkdir("/skills/weekly-report", { recursive: true });
+  await team.writeFile("/skills/weekly-report/SKILL.md", "---\nname: weekly-report\ndescription: Theirs.\n---\n\nStart with people.\n");
+  await team.writeFile("/skills/weekly-report/.disabled", "");
+  await w.submitInThread();
+  await w.click("waka_skill_publish");
+  assert.deepEqual(w.inThread(), [["123.456", "weekly-report is published but switched off. An admin has to turn it on first."]]);
+});
+
+test("a replaced draft and a draft from a private chat leave the thread alone", async t => {
+  const w = await threadFixture(t);
+  const older = await w.submitInThread();
+  const { id } = await w.submit("Start with costs.");
+  assert.equal((await w.status(older)).status, "replaced");
+  await w.click("waka_skill_publish");
+  assert.equal((await w.status(id)).status, "published");
+  assert.deepEqual([w.inThread(), w.told()], [[], [SKILL_REVIEW_COPY.zh.toMember.published("weekly-report", "Ada")]]);
+});
+
+test("a thread that is no longer internal, or whose submitter left the team, hears nothing", async t => {
+  const w = await threadFixture(t);
+  const internal = { ...w.room };
+  for (const change of [{ external: true }, { guest: true }, { archived: true }, { joined: false }]) {
+    const before = w.told().length, name = Object.keys(change)[0];
+    const id = await w.submitInThread("Start with " + name);
+    Object.assign(w.room, change);
+    await w.decideOnWeb(w.hugo, { id, action: "return", reason: "No" });
+    Object.assign(w.room, internal);
+    assert.deepEqual([w.inThread(), w.told().length], [[], before + 1], name);
+  }
+  await w.submitInThread();
+  await db.delete(tables.member).where(eq(tables.member.id, w.memberId(w.lin)));
+  await w.click("waka_skill_publish");
+  assert.deepEqual(w.inThread(), []);
+});
+
+test("the member gets the link while they can open the channel, and a post that Slack refuses is not sent again", async t => {
+  const w = await threadFixture(t);
+  const warned = t.mock.method(console, "warn", (...args: unknown[]) => void args);
+  w.slackAnswers["chat.postMessage"] = () => {
+    const { channel } = w.slackCalls.at(-1)!.body;
+    return Response.json(channel.startsWith("C") ? { ok: false, error: "restricted_action" } : { ok: true, channel, ts: "7.1" });
+  };
+  const { members } = w.room;
+  for (const [channel, linked] of [["CROOM", true], ["CPRIVATE", false]] as const) {
+    const id = await w.submitInThread("Start with " + channel, channel);
+    w.room.members = ["UBOT", "ULISTENER"];
+    await w.decideOnWeb(w.hugo, { id, action: "return", reason: "No" });
+    w.room.members = members;
+    assert.equal(w.told().at(-1)!.includes(LINK), linked, channel);
+    assert.equal(w.posts(channel).length, 1);
+  }
+  assert.equal(w.told().length, 2);
+  assert.equal(warned.mock.calls.filter(call => /thread a skill was submitted from/.test(String(call.arguments[0]))).length, 2);
 });

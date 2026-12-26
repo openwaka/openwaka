@@ -65,12 +65,11 @@ async function resolveAction(auth: MemberAuth, target: Target, method: string) {
 /** Whether Autonomous sends this request without a card. The path and the input are all that says what it does. */
 async function decide(ctx: DecisionContext, { id, name, baseUrl, version }: Target, method: string, { path, query, body }: ApiCall): Promise<"approved" | { reason?: ReviewReason }> {
   if (!await autonomousChat(ctx.session.auth)) return {};
-  const action = `${method} ${path}`;
   const verdict = await autonomousDecision(ctx, {
-    service: "custom_api", action, kind: "write", input: { ...(query && { query }), ...(body && { body: JSON.parse(body) }) },
+    service: "custom_api", action: `${method} ${path}`, kind: "write", input: { ...(query && { query }), ...(body && { body: JSON.parse(body) }) },
     description: `${method} request to ${name}, a REST API that the team connected at ${baseUrl}. Nothing describes this request but its path and input. `
       + "When they do not show what it does, it is not known to be what the person asked for.",
-  }, { service: "custom_api", operationType: "write", name: path }, action, { server: JSON.stringify([id, version]) });
+  }, { service: "custom_api", operationType: "write", name: path }, path, { server: JSON.stringify([id, version]) });
   // The decision can take seconds. Someone may have changed the mode meanwhile.
   if (verdict === "approved" && await autonomousChat(ctx.session.auth)) return "approved";
   return typeof verdict === "object" ? verdict : {};

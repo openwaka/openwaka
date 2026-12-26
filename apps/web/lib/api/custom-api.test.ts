@@ -276,6 +276,10 @@ test("Autonomous runs a write that the person asked for, and asks for deletions,
     assert.match(states[0]!, /Mark order 4821 as packed[^]*Action: PATCH \/4821\n[^]*Order desk[^]*Input: \{"body":\{"status":"packed"\}\}/);
     assert.deepEqual([logs[0]!.service, logs[0]!.action], ["custom_api", "custom"], "the path can name a customer");
     assert.doesNotMatch(states[0]!, new RegExp(secret));
+    // The method is not the verb "post": a plain creation is no message.
+    assert.equal(await call("POST", "", { sku: "SKU-9" }), "sent");
+    assert.equal(await call("POST", "/4821/notes", { text: "Fragile" }), "sent");
+    assert.match(states[2]!, /Action: POST \/4821\/notes\n/);
 
     const asked = states.length;
     assert.match(await call("DELETE", "/4821"), /DELETE/);

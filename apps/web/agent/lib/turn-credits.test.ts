@@ -717,6 +717,7 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     assert.equal(lostLog.unknownCount, 3);
 
     // 6. Aborted while a generated image is being saved -> the cost is already known and still billed once.
+    setAisaAbortSettleGraceMsForTests();
     const imageAbort = new AbortController();
     batchHandler = async () => new Response(JSON.stringify({
       jsonrpc: "2.0",

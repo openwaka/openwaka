@@ -34,8 +34,9 @@ const decisions = defineState("waka.connector.decisions", () => ({ turn: "", cal
  * from Eve's recorded conversation. A schedule's own delivery is the wake instruction, never the owner.
  *
  * Reading a long conversation in full takes longer than a decision may. Start at its last lines and go further back only while
- * the person's own last turns, or the goal's start, are missing. */
-async function transcript(ctx: DecisionContext, userId: string, since?: Date, lines = 500): Promise<DecisionMessage[]> {
+ * the person's own last turns, or the goal's start, are missing. Such a read skips lines from before Eve 1.24, which do not say
+ * who wrote them, so it can find nothing more although the conversation is longer. */
+async function transcript(ctx: DecisionContext, userId: string, since?: Date, lines = 500, reached?: number): Promise<DecisionMessage[]> {
   const people = new Set<string>(), checks = new Set<string>(), responses = new Set<string>();
   const turns = new Map<string, DecisionMessage[]>(), replies = new Map<string, string>();
   let firstLine: number | undefined, firstTime = 0;
@@ -87,7 +88,7 @@ async function transcript(ctx: DecisionContext, userId: string, since?: Date, li
   ctx.abortSignal.throwIfAborted();
   // One turn more than needed, because a message can arrive before the turn that takes it up.
   const complete = since ? firstTime > 0 && firstTime <= since.getTime() : turns.size > TURNS;
-  if (firstLine && !complete) return transcript(ctx, userId, since, lines * 4);
+  if (firstLine && firstLine !== reached && !complete) return transcript(ctx, userId, since, lines * 4, firstLine);
   return [...turns.values()].slice(since ? 0 : -TURNS).flat();
 }
 

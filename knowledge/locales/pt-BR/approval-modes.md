@@ -2,7 +2,7 @@
 id: approval-modes
 title: Modos de aprovação
 summary: Um admin escolhe quando a Waka pergunta antes de mudar algo em contas conectadas: Padrão, Autônomo, Rigoroso ou Manual. Veja o que cada modo pergunta e o que sempre exige aprovação.
-source: 642f512311fc
+source: 2d1fd50490bc
 ---
 
 ## O que faz

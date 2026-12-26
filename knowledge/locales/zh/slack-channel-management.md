@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: 管理 Slack 频道和查看同事是否在线
 summary: 让 Waka 创建或归档 Slack 频道、修改主题、邀请或移除成员、加入或退出频道，也可以查看同事是否在线。
-source: e6e2094ab90d
+source: 80b3a5cf2dad
 ---
 
 ## 功能说明

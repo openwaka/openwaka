@@ -2,7 +2,7 @@
 id: approval-modes
 title: Freigabemodi
 summary: Ein Admin legt fest, wann Waka vor Änderungen in verbundenen Konten fragt: Standard, Autonom, Streng oder Manuell. Was die Modi bedeuten und was immer eine Freigabe braucht.
-source: 642f512311fc
+source: 2d1fd50490bc
 ---
 
 ## Überblick

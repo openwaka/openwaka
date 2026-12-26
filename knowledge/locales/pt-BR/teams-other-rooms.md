@@ -2,7 +2,7 @@
 id: teams-other-rooms
 title: Usar outros canais, grupos e falar com colegas no Teams
 summary: Peça à Waka no Microsoft Teams para ler mensagens antigas, publicar em outro canal ou grupo, escrever a um colega em particular ou agendar publicações.
-source: 510258784f34
+source: dac64acfba8c
 ---
 
 ## O que faz

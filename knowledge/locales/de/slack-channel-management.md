@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Slack-Kanäle verwalten und Verfügbarkeit prüfen
 summary: Kanäle erstellen oder archivieren, Themen ändern, Personen einladen oder entfernen, Waka beitreten oder austreten lassen und den Slack-Status von Kollegen prüfen.
-source: e6e2094ab90d
+source: 80b3a5cf2dad
 ---
 
 ## Überblick

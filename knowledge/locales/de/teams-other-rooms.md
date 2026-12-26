@@ -2,7 +2,7 @@
 id: teams-other-rooms
 title: Andere Teams-Kanäle, Gruppenchats und Kollegen erreichen
 summary: Lassen Sie Waka in Microsoft Teams ältere Nachrichten lesen, in anderen Kanälen oder Gruppenchats posten, Kollegen privat schreiben oder Beiträge planen.
-source: 510258784f34
+source: dac64acfba8c
 ---
 
 ## Überblick

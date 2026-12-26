@@ -2,7 +2,7 @@
 id: teams-other-rooms
 title: 使用其他 Teams 频道、群聊和联系同事
 summary: 在 Microsoft Teams 里让 Waka 查看更早的消息、到其他频道或群聊发消息、给同事发私信，或安排定时发布。
-source: 510258784f34
+source: dac64acfba8c
 ---
 
 ## 功能说明

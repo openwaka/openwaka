@@ -73,9 +73,9 @@ async function fixture(t: TestContext) {
     opened.set(interactionId, card);
     await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: card } } as never, ctx as never);
   }
-  async function settle(interactionId: string) {
+  async function settle(interactionId: string, response?: object) {
     opened.delete(interactionId);
-    await teamsInteractionEvents["interaction.settled"]({ data: { interactionId, outcome: "accepted" } } as never, ctx as never);
+    await teamsInteractionEvents["interaction.settled"]({ data: { interactionId, outcome: "accepted", response } } as never, ctx as never);
   }
   t.after(async () => {
     for (const key of opened.keys()) await settle(key);
@@ -852,6 +852,16 @@ test("Teams keeps the reviewed content and names who decided", async t => {
   await f.open("plain", request);
   await f.settle("plain");
   assert.equal(JSON.parse(f.posts[3]!.body).text, "Approved by Planner");
+});
+
+test("a card of a question says which option was chosen, not that it was approved", async t => {
+  const f = await fixture(t);
+  f.place("personal");
+  const request = { kind: "question", prompt: "Which tone?", options: [{ id: "a", label: "Warm" }, { id: "b", label: "Formal" }] } as const;
+  await f.open("tone", request);
+  Object.assign(f.ctx, { view: openedView("tone", request) });
+  await f.settle("tone", { optionId: "a" });
+  assert.deepEqual(texts(JSON.parse(f.posts[1]!.body).attachments[0].content.body), ["Which tone?", "回答：Warm"]);
 });
 
 for (const type of ["channel", "groupChat"] as const) test("an approval from an internal " + type + " is answered there, by the requester alone", async t => {

@@ -92,6 +92,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   };
   await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId","createdAt") VALUES ($1,$2,$3,$4,$5,$6)',
     [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date(Date.now() - 3_600_000).toISOString()]);
+  // Waka ignores a click until it has saved the ID that Teams returned for the card. A click here waits for that change.
+  const unsaved = new Map();
+  const cardOf = data => data?.wakaCard ?? data?.wakaDraft;
+  const cardRecord = async card => (await t.query("SELECT value FROM chat_state_cache WHERE right(cache_key, 64) = $1", [card]))[0]?.value;
   const posts = [], reactions = [], prompts = [], requests = [];
   let guest = false;
   let quietToolCalled = false;
@@ -283,6 +287,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     if (path.includes("/activities")) {
       const activity = JSON.parse(body);
       const id = randomUUID();
+      const card = req.method === "POST" && cardOf(activity.attachments?.[0]?.content?.actions?.find(action => cardOf(action.data))?.data);
+      if (card) unsaved.set(card, await cardRecord(card));
       if (activity.type === "message") posts.push({ path, ...activity, id });
       return json({ id });
     }
@@ -301,6 +307,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     }, { cleanEnv: true });
     const route = web.url + "/eve/v1/teams";
     const send = async (text, fields = {}, audience = appId) => {
+      const card = cardOf(fields.value);
+      if (card) await waitFor(async () => await cardRecord(card) !== unsaved.get(card), { message: "the card to be saved" });
       const response = await fetch(route, { method: "POST", headers: {
         authorization: "Bearer " + jwt(audience), "content-type": "application/json",
       }, body: JSON.stringify({ id: randomUUID(), timestamp: new Date().toISOString(), type: "message", channelId: "msteams", serviceUrl, from, recipient: bot,
@@ -579,13 +587,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const teamName = async () => (await t.query("SELECT name FROM organization WHERE id = $1", [team.id]))[0].name;
     const settingsRoom = { ...room, id: "room;messageid=settings" };
     const settingsPath = "/emea/v3/conversations/room%3Bmessageid%3Dsettings/activities/settings";
-    const savedCards = async () => (await t.query("SELECT cache_key FROM chat_state_cache WHERE key_prefix = 'openwaka:waiting-approval'")).map(row => row.cache_key);
     const askRename = async (name, fields) => {
-      const before = posts.length, saved = await savedCards();
+      const before = posts.length;
       t.assert.equal(await send("rename our team to " + name, fields), 200);
       const card = await waitFor(() => posts.slice(before).find(approval), { message: "card to rename to " + name, timeout: 50_000 });
-      // Waka ignores a click until it has saved the ID that Teams returned for the card.
-      await waitFor(async () => (await savedCards()).some(key => !saved.includes(key)), { message: "the card to be saved" });
       t.assert.equal(card.path, fields ? settingsPath : directPath);
       const [heading, change] = cardLines(card).slice(fields ? 1 : 0);
       if (fields) t.assert.equal(cardLines(card)[0], waiting);

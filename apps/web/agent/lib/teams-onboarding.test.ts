@@ -227,16 +227,66 @@ test("A background install confirms the installation silently and leaves the fir
   assert.equal(f.posts.length, 1);
 });
 
-test("An unlinked organization gets one bounded pointer to setup and nothing is stored about the message", async t => {
+test("An organization nobody connected is welcomed on install, with the way to set Waka up", async t => {
+  const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: "1" });
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, UNLINKED)));
+  const id = randomUUID();
+  // Teams can deliver one event twice, and also reports the added bot as a conversation update.
+  await Promise.all([f.install("dm", { id }), f.install("dm", { id })]);
+  await f.install("dm", { type: "conversationUpdate", action: undefined, membersAdded: [f.bot] });
+  assert.equal(f.posts.length, 1);
+  assert.match(f.posts[0]!.path, /\/dm\/activities$/);
+  const { text } = f.posts[0]!;
+  assert.match(text, /^Hi, I’m Waka/);
+  assert.equal(text.match(/^\d\. /gm)?.length, 3);
+  assert.ok(text.includes("https://waka.example.test/setup?app=teams"));
+  assert.ok(text.includes(SUPPORT_EMAIL));
+  for (const [locale, copy] of [["zh-CN", /全局管理员/], ["pt-BR", /administrador global/], ["de-DE", /globaler Admin/]] as const) {
+    await f.install("dm-" + locale, { locale });
+    assert.match(f.posts.at(-1)!.text, copy);
+  }
+  await f.install("dm");
+  assert.equal(f.posts.length, 5, "installing it again shows the welcome again");
+
+  // A team or group chat is welcomed too, unless outsiders are in it.
+  const added = { type: "conversationUpdate", action: undefined, membersAdded: [f.bot] };
+  await f.install("team", {}, "channel");
+  assert.equal(f.posts.length, 5);
+  await f.install("team", added, "channel");
+  await f.install("group", added, "groupChat");
+  assert.deepEqual(f.posts.slice(5).map(post => post.text), [text, text]);
+
+  // An install for everyone by an admin, guests, removals, rooms with outsiders and shared channels stay silent.
+  const quiet = f.posts.length;
+  await f.install("background", { channelData: { tenant: { id: f.tenant }, settings: { backgroundInstall: true } } });
+  await f.install("dm", { action: "remove" });
+  await f.install("guest", { from: { id: f.guest.id, aadObjectId: f.guest.aadObjectId } });
+  await f.install("shared", { ...added, channelData: { tenant: { id: f.tenant }, channel: { id: "shared", type: "shared" } } }, "channel");
+  f.state.roster = [f.alice, f.guest];
+  await f.install("with-guest", added, "groupChat");
+  assert.equal(f.posts.length, quiet);
+
+  process.env.WAKA_FLAG_TEAMS_CHANNEL = "0";
+  await f.install("dm-off");
+  assert.equal(f.posts.length, quiet);
+  assert.equal(f.state.turns, 0);
+});
+
+test("An unlinked organization gets an answer to every message, within limits, and nothing is stored about it", async t => {
   const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: "1" });
   await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, UNLINKED));
   t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, UNLINKED)));
   const rows = () => db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, UNLINKED));
 
-  await Promise.all([f.say("dm"), f.say("dm")]);
-  assert.equal(f.posts.length, 1);
+  const id = randomUUID();
+  await Promise.all([f.say("dm", { id }), f.say("dm", { id })]);
+  assert.equal(f.posts.length, 1, "a webhook retry is answered once");
   assert.match(f.posts[0]!.text, /isn’t connected to Waka yet/);
   assert.ok(f.posts[0]!.text.includes("https://waka.example.test/setup?app=teams"));
+  await f.say("dm", { text: "Hi" });
+  assert.equal(f.posts[1]!.text, f.posts[0]!.text);
+  await f.say("dm", { text: "help" });
+  assert.match(f.posts[2]!.text, /I can:\n1\. /);
   assert.equal(JSON.stringify(await rows()).includes("hello"), false);
   assert.equal(JSON.stringify(await rows()).includes(f.tenant), false);
   for (const [locale, copy] of [["zh-CN", /还没有连接/], ["pt-PT", /ainda não está conectada/], ["de-AT", /noch nicht mit Waka verbunden/], ["fr-FR", /isn’t connected/]] as const) {
@@ -246,7 +296,7 @@ test("An unlinked organization gets one bounded pointer to setup and nothing is 
   await f.say("room;messageid=a", {}, "channel");
   await f.say("room;messageid=b", {}, "channel");
   await f.say("group", {}, "groupChat");
-  assert.equal(f.posts.length, 7, "one per room, however many threads mention Waka");
+  assert.equal(f.posts.length, 10);
 
   // Never: unmentioned room messages, !stop, guests, outside accounts, rooms with outsiders, shared channels.
   const quiet = f.posts.length;
@@ -263,15 +313,26 @@ test("An unlinked organization gets one bounded pointer to setup and nothing is 
   f.state.roster = [f.alice];
   assert.equal(f.posts.length, quiet);
 
-  // A tenant that opens many conversations is capped in messages, directory reads and rows.
-  for (let index = 0; index < 25; index++) await f.say("flood-" + index);
-  assert.equal((await rows()).length, 20);
-  assert.ok(f.posts.length <= 20);
+  // One busy chat is capped at 30 an hour and leaves the others alone.
+  const flood = f.posts.length;
+  for (let index = 0; index < 32; index++) await f.say("flood");
+  assert.equal(f.posts.length, flood + 30);
+  await f.say("dm");
+  assert.equal(f.posts.length, flood + 31);
+
+  // The whole tenant is capped at 200 in messages, directory reads and rows.
+  const { value } = (await rows())[0]!;
+  const open = 199 - (await rows()).length;
+  await db.insert(tables.chatStateCache).values(Array.from({ length: open }, () => (
+    { keyPrefix: UNLINKED, cacheKey: randomUUID(), value, expiresAt: new Date(Date.now() + 60_000) })));
+  await f.say("last");
   const capped = { posts: f.posts.length, reads: f.state.reads };
+  assert.equal(capped.posts, flood + 32);
   await f.say("one-more");
   assert.deepEqual({ posts: f.posts.length, reads: f.state.reads }, capped);
+  assert.equal((await rows()).length, 200);
 
-  // Expired rows are removed, then the room can be answered again.
+  // Expired rows are removed, then the organization can be answered again.
   await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(eq(tables.chatStateCache.keyPrefix, UNLINKED));
   await f.say("dm");
   assert.equal(f.posts.length, capped.posts + 1);

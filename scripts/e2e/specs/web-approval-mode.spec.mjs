@@ -55,6 +55,8 @@ test("web: an admin picks the team's approval mode, connected tools follow it an
 
   await settings(page);
   await pick("Autonomous");
+  await page.getByText(/Waka can send internally.*asks before sending outside or to 10 or more people/).waitFor();
+  await t.screenshot(page, "autonomous", { caption: "Autonomous explains which changes still need a person." });
   await tool("Update issue", "Auto");
   await tool("Create comment", "Auto");
   await tool("Delete issue", "Ask");

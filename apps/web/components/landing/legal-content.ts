@@ -49,15 +49,15 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "Legal",
     title: "Privacy Policy",
     subtitle:
-      "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 25, 2026",
+      "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com, the Waka Slack App and Waka for Microsoft Teams.",
+    updated: "Last updated: December 26, 2026",
     tocTitle: "On this page",
     sections: [
       {
         id: "scope",
         heading: "1. Overview & Scope",
         paragraphs: [
-          "This Privacy Policy applies to the hosted Waka service operated by AIPay, Inc. (dba \"AIsa\", \"we\", \"us\", or \"our\") at openwaka.com, including the web console, the Waka Slack App, and connected messaging channels (WhatsApp and Telegram).",
+          "This Privacy Policy applies to the hosted Waka service operated by AIPay, Inc. (dba \"AIsa\", \"we\", \"us\", or \"our\") at openwaka.com, including the web console, the Waka Slack App, Waka for Microsoft Teams, and connected messaging channels (WhatsApp and Telegram).",
           "OpenWaka is also available as self-hosted software. If your organization runs its own self-hosted deployment, that deployment administrator—not AIPay, Inc.—acts as the controller of your workspace data under their own privacy notice.",
         ],
       },
@@ -109,8 +109,10 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       },
       {
         id: "other-channels",
-        heading: "4. WhatsApp, Telegram & Web Chat",
+        heading: "4. Microsoft Teams, WhatsApp, Telegram & Web Chat",
         bullets: [
+          "Microsoft Teams, account details: An administrator connects your Microsoft organization to one Waka team. We store the organization's ID and who connected it. For people who use Waka, Microsoft gives us their name, email address, sign-in name and user ID. In channels and group chats, Waka also checks the member list to confirm who can read its replies.",
+          "Microsoft Teams, messages and files: Waka receives what you send it in a private chat. In a team or group chat where Waka was installed with consent, it receives all new messages, including those that do not mention it, so it can answer follow-ups. For background, it keeps encrypted excerpts of up to 20 recent messages per conversation for 24 hours. It reads earlier messages, or files shared in a channel or group chat, only when a member asks or an automation a member set up needs them. A member can also set up an automation that receives new messages from a channel they choose. We do not use Teams messages or files to train AI models.",
           "Web chat: Private 1:1 conversations per signed-in member per team, authenticated by your console session cookie.",
           "Telegram: Private 1:1 chats only, linked via a one-time hashed /start code that expires in 10 minutes. Unlinking immediately removes the binding and ends the channel session.",
           "WhatsApp: Private 1:1 chats via Meta's WhatsApp Business Cloud API, linked via a one-time hashed code. Unlinking or switching teams clears stored WhatsApp thread history. In accordance with Meta's AI provider rules, WhatsApp AI chat is available to numbers in the EU, EEA, Brazil, and Türkiye, and scheduled notifications follow WhatsApp's 24-hour customer service window.",
@@ -144,7 +146,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Dub", "When you follow a partner link, a first-party cookie remembers the click for up to 90 days. Dub uses referral details, your account ID, signup time, team creation and Stripe payment events to attribute commissions."],
             ["Anthropic (Claude), OpenAI (GPT), and Google (Gemini) via Vercel AI Gateway, and AIsa API", "Model inference through Vercel AI Gateway and structured business data queries through AIsa API, requested during a turn. After a reply in web chat, a model also reads the latest messages to suggest your next one."],
             ["OOMOL Connector", "OAuth token management for third-party apps only when a member explicitly connects them."],
-            ["Messaging platforms (Meta WhatsApp Business Cloud API, Telegram, Slack)", "Deliver messages on the chat channels your team links. Each platform also handles that data under its own terms and privacy policy."],
+            ["Messaging platforms (Meta WhatsApp Business Cloud API, Telegram, Slack, Microsoft Teams)", "Deliver messages on the chat channels your team links. Each platform also handles that data under its own terms and privacy policy."],
             ["PostHog", "Agent operation traces (without message content) and product analytics, including pseudonymous account IDs, sign-up method and payment details (invoice ID, amount, currency and type). If you sign up outside Slack, your sign-up email is also included. Slack-sourced emails are never sent to PostHog or ad conversion platforms."],
             ["Google Ads or Meta Ads via PostHog", "If you allow it, a first-party cookie saves the ad click ID and landing time. For up to 90 days we can match your sign-up, new subscription and manual top-ups to the ad and send these conversions to the platform named in the prompt. For Meta, the Pixel may also report page views and registration. Accounts created by signing in with Slack or adding Waka from Slack are excluded from ad conversion tracking. Declining does not affect access."],
           ],
@@ -159,18 +161,19 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         bullets: [
           "Slack data & tokens: The encrypted Slack bot token, channel policies, thread cache, and pending review drafts are deleted immediately when an admin disconnects Slack in Chat apps or the app is uninstalled from Slack. Remaining Slack-sourced workspace data is automatically and permanently deleted within 14 business days, with no email request needed. For immediate deletion, an admin can delete the team in /team, or you can email privacy@openwaka.com.",
           "AI memory: Organization, channel, personal, and task memory notes are kept in encrypted private object storage while the team or member is active. Slack channel memory is automatically purged within 14 business days after Slack is disconnected or uninstalled. Deleting a team in /team immediately deletes all of its memory, and deleting your account in /account immediately deletes your personal memory.",
+          "Microsoft Teams data: When an admin disconnects Teams in Chat apps, we immediately delete the link to your Microsoft organization, its access lists, message excerpts, unsent drafts and upload requests. Removing the app in Teams stops new messages from that chat but does not disconnect your organization. Conversations with Waka, saved files, memory, and the names and accounts of people who used Waka in Teams stay until they are deleted or your team is deleted. To ask us to delete them, email privacy@openwaka.com.",
           "WhatsApp & Telegram bindings: Deleted immediately upon unlinking; WhatsApp thread state is automatically purged when unlinked or moved to another team.",
           "Live data in Docs: When a member publishes a page with live data from a connected account, we store the latest copy of the fields that member approved, so the page can show them to the people it is shared with. The copy is replaced at each update. It is deleted when the account is disconnected, the tool is set to Ask or Off, that member leaves the team, or the page gets a new version or is deleted. After seven days without an update it is no longer shown, and a daily cleanup deletes it.",
           "Workspace files & chat records: Retained while your team account is active so Waka can reference prior deliverables, with automated pruning of temporary sandbox artifacts.",
           "New-user credits: To prevent repeat claims, we keep an irreversible marker of the email, sign-in, workspace or chat account that received them, not the email, account or workspace ID itself. It stays after you disconnect an app or delete your account or team.",
-          "Full account or team deletion: You can immediately and permanently delete your own account from /account (after transferring or closing any multi-member teams where you are the sole admin and canceling any active subscription) or permanently delete a team you administer from /team. Self-service deletion immediately removes your OpenWaka database records, workspace files, AI memory, channel bindings, and triggers Slack uninstall and third-party connector revocation. If you cannot sign in, email privacy@openwaka.com and we will complete removal within 14 business days for Slack workspace data and within 30 days for all other records (except records required for legal or billing compliance). Messages already delivered to Slack, WhatsApp, or Telegram servers cannot be deleted retroactively by OpenWaka.",
+          "Full account or team deletion: You can immediately and permanently delete your own account from /account (after transferring or closing any multi-member teams where you are the sole admin and canceling any active subscription) or permanently delete a team you administer from /team. Self-service deletion immediately removes your OpenWaka database records, workspace files, AI memory, channel bindings, and triggers Slack uninstall and third-party connector revocation. If you cannot sign in, email privacy@openwaka.com and we will complete removal within 14 business days for Slack workspace data and within 30 days for all other records (except records required for legal or billing compliance). Messages already delivered to Slack, Microsoft Teams, WhatsApp, or Telegram servers cannot be deleted retroactively by OpenWaka.",
         ],
       },
       {
         id: "security",
         heading: "8. Security",
         paragraphs: [
-          "We use TLS encryption in transit, encryption at rest for stored credentials and object storage, signed webhook verification for Slack, WhatsApp, and Telegram, short-lived hashed link codes, and per-team/per-member authorization checks before every model turn.",
+          "We use TLS encryption in transit, encryption at rest for stored credentials and object storage, signed webhook verification for Slack, Microsoft Teams, WhatsApp, and Telegram, short-lived hashed link codes, and per-team/per-member authorization checks before every model turn.",
         ],
       },
       {
@@ -223,15 +226,15 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "法律与隐私",
     title: "隐私政策",
     subtitle:
-      "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 25 日",
+      "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka、Waka Slack 应用和 Microsoft Teams 版 Waka 时，如何收集、使用、存储与删除数据。",
+    updated: "最后更新：2026 年 12 月 26 日",
     tocTitle: "本页目录",
     sections: [
       {
         id: "scope",
         heading: "1. 适用范围",
         paragraphs: [
-          "本隐私政策适用于由 AIPay, Inc.（简称「AIsa」或「我们」）在 openwaka.com 上运营的托管版 Waka 服务，包括网页控制台、Waka Slack 应用以及接入的 WhatsApp、Telegram 等聊天渠道。",
+          "本隐私政策适用于由 AIPay, Inc.（简称「AIsa」或「我们」）在 openwaka.com 上运营的托管版 Waka 服务，包括网页控制台、Waka Slack 应用、Microsoft Teams 版 Waka，以及接入的 WhatsApp、Telegram 等聊天渠道。",
           "OpenWaka 也支持自托管部署。如果你使用的是团队自行部署的实例，由该部署的管理员而非 AIPay, Inc. 负责控制和保护你的数据。",
         ],
       },
@@ -283,8 +286,10 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       },
       {
         id: "other-channels",
-        heading: "4. WhatsApp、Telegram 与网页聊天",
+        heading: "4. Microsoft Teams、WhatsApp、Telegram 与网页聊天",
         bullets: [
+          "Microsoft Teams 账号信息：管理员将你的 Microsoft 组织接入一个 Waka 团队，我们会保存组织 ID 和接入人。对于使用 Waka 的人，Microsoft 会向我们提供姓名、邮箱、登录名和用户 ID。在频道和群聊里，Waka 还会核对成员名单，确认谁能看到它的回复。",
+          "Microsoft Teams 消息与文件：你在私聊里发给 Waka 的内容，Waka 都会收到。在安装时已获同意的团队或群聊里，Waka 会收到全部新消息，包括没有提及它的消息，以便回答追问。为了理解上下文，Waka 会为每个会话加密保存最多 20 条近期消息的摘录，保留 24 小时。只有成员提出要求，或成员设置的自动任务需要时，Waka 才会读取更早的消息，以及频道或群聊里分享的文件。成员也可以设置自动任务，接收所选频道的新消息。我们不会用 Teams 消息或文件训练 AI 模型。",
           "网页聊天：每位已登录成员在各自团队内拥有独立私聊，通过控制台登录会话鉴权。",
           "Telegram：仅支持一对一私聊，通过 10 分钟有效的一次性哈希 /start 绑定码关联；解绑后立即移除关联并结束会话。",
           "WhatsApp：通过 Meta 官方 WhatsApp Business Cloud API 提供一对一私聊；解绑或切换团队时自动清除 WhatsApp 线程历史。依据 Meta 的 AI 服务商条款，WhatsApp AI 对话面向欧盟、欧洲经济区、巴西和土耳其号码开放，定时结果遵循 WhatsApp 24 小时消息窗口规则。",
@@ -317,7 +322,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Dub", "通过合作伙伴链接访问时，网站会用第一方 Cookie 记录这次点击，最长保留 90 天。Dub 会根据推荐信息、账号 ID、注册时间、创建团队和 Stripe 支付记录确认佣金归属。"],
             ["Anthropic（Claude）、OpenAI（GPT）和 Google（Gemini），通过 Vercel AI Gateway 接入；以及 AIsa API", "响应单轮对话所需的模型推理（通过 Vercel AI Gateway）与商业数据查询（通过 AIsa API）。网页聊天每次回复结束后，模型还会读取最近几条消息，建议你下一条可以发什么。"],
             ["OOMOL Connector", "仅在成员主动连接第三方应用时托管其 OAuth 授权。"],
-            ["聊天平台（Meta WhatsApp Business Cloud API、Telegram、Slack）", "在你的团队接入的聊天渠道上收发消息。各平台也会按其自身条款和隐私政策处理这些数据。"],
+            ["聊天平台（Meta WhatsApp Business Cloud API、Telegram、Slack、Microsoft Teams）", "在你的团队接入的聊天渠道上收发消息。各平台也会按其自身条款和隐私政策处理这些数据。"],
             ["PostHog", "接收 Agent 运行追踪（不含消息正文）和产品分析数据，包括假名化的账号 ID、注册方式和支付信息（账单号、金额、币种和类型）。如果你不是通过 Slack 注册，还会包含注册邮箱。来自 Slack 的邮箱绝不会发送给 PostHog 或广告转化平台。"],
             ["通过 PostHog 对接 Google Ads 或 Meta Ads", "经你允许后，我们用第一方 Cookie 保存广告点击 ID 和到访时间。在到访后的 90 天内，我们可以将你的注册、开通订阅和手动充值关联到这次点击，并向提示中指明的平台回传转化。对于 Meta 广告，Meta Pixel 还可能记录页面浏览和注册。用 Slack 登录或从 Slack 添加 Waka 时创建的账号，不参与广告转化追踪。拒绝不影响使用。"],
           ],
@@ -330,6 +335,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         bullets: [
           "Slack 数据与 token：在控制台断开连接或从 Slack 卸载应用时，立即删除加密的 bot token、频道设置、话题缓存和待处理的审核草稿。其余来自 Slack 的工作区数据会在 14 个工作日内自动永久删除，无需发邮件申请。如需立即删除，管理员可以在 /team 删除团队，也可以发信至 privacy@openwaka.com。",
           "AI 记忆：团队、频道、个人和任务记忆保存在加密的私有对象存储中，在团队或成员有效期间保留。Slack 频道记忆会在断开或卸载 Slack 后的 14 个工作日内自动清除。在 /team 删除团队会立即删除该团队的全部记忆，在 /account 删除账号会立即删除你的个人记忆。",
+          "Microsoft Teams 数据：管理员在控制台「聊天应用」断开 Teams 时，我们会立即删除与你的 Microsoft 组织的关联、使用名单、消息摘录、未发送的草稿和上传请求。只在 Teams 里移除应用，会停止接收该会话的新消息，但不会断开你的组织。你们与 Waka 的对话、已保存的文件和记忆，以及在 Teams 里用过 Waka 的人的姓名和账号会继续保留，直到被删除或团队被删除。如需我们删除，请发信至 privacy@openwaka.com。",
           "WhatsApp / Telegram 绑定：解绑时立即删除，WhatsApp 线程状态同步清除。",
           "文档中的实时数据：成员发布带有已连接账号实时数据的页面时，我们会保存该成员确认过的字段的最新一份副本，供有权打开页面的人查看。每次更新都会替换这份副本。账号断开、工具设为「询问」或「关闭」、该成员离开团队、页面发布新版本或被删除时，副本会被删除。连续七天未能更新的副本不再显示，并由每日清理任务删除。",
           "工作区文件与对话：在团队账号有效期内保留以便持续协作，临时沙箱产物会定期自动清理。",
@@ -341,7 +347,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "security",
         heading: "8. 安全措施",
         paragraphs: [
-          "全站传输采用 TLS 加密，凭证与对象存储静态加密；Slack、WhatsApp 和 Telegram webhook 均做签名校验；绑定码单次有效且仅存哈希；每轮模型调用前均校验当前团队成员权限。",
+          "全站传输采用 TLS 加密，凭证与对象存储静态加密；Slack、Microsoft Teams、WhatsApp 和 Telegram webhook 均做签名校验；绑定码单次有效且仅存哈希；每轮模型调用前均校验当前团队成员权限。",
         ],
       },
       {
@@ -392,15 +398,15 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "Legal",
     title: "Política de Privacidade",
     subtitle:
-      "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 25 de dezembro de 2026",
+      "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com, o app Waka para Slack e a Waka para Microsoft Teams.",
+    updated: "Última atualização: 26 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
         id: "scope",
         heading: "1. Visão geral e escopo",
         paragraphs: [
-          "Esta Política de Privacidade aplica-se ao serviço hospedado da Waka operado pela AIPay, Inc. (\"AIsa\", \"nós\") em openwaka.com, incluindo o console web, o app Waka para Slack e os canais WhatsApp e Telegram.",
+          "Esta Política de Privacidade aplica-se ao serviço hospedado da Waka operado pela AIPay, Inc. (\"AIsa\", \"nós\") em openwaka.com, incluindo o console web, o app Waka para Slack, a Waka para Microsoft Teams e os canais WhatsApp e Telegram.",
           "A OpenWaka também pode ser auto-hospedada. Em implantações próprias, o administrador da sua organização — e não a AIPay, Inc. — controla os dados do workspace sob sua própria política.",
         ],
       },
@@ -452,8 +458,10 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       },
       {
         id: "other-channels",
-        heading: "4. WhatsApp, Telegram e chat na web",
+        heading: "4. Microsoft Teams, WhatsApp, Telegram e chat na web",
         bullets: [
+          "Microsoft Teams, dados da conta: um administrador conecta sua organização da Microsoft a uma equipe da Waka. Guardamos o ID da organização e quem fez a conexão. De quem usa a Waka, a Microsoft nos informa nome, e-mail, nome de login e ID de usuário. Em canais e chats em grupo, a Waka também verifica a lista de membros para confirmar quem pode ler as respostas.",
+          "Microsoft Teams, mensagens e arquivos: a Waka recebe o que você envia a ela em um chat privado. Em uma equipe ou chat em grupo onde foi instalada com consentimento, ela recebe todas as mensagens novas, inclusive as que não a mencionam, para poder responder à continuação da conversa. Para ter contexto, guarda trechos criptografados de até 20 mensagens recentes por conversa durante 24 horas. Ela só lê mensagens anteriores, ou arquivos compartilhados em um canal ou chat em grupo, quando um membro pede ou quando uma automação criada por um membro precisa deles. Um membro também pode criar uma automação que recebe as mensagens novas de um canal que ele escolher. Não usamos mensagens nem arquivos do Teams para treinar modelos de IA.",
           "Chat na web: conversas privadas 1:1 por membro autenticado em cada equipe.",
           "Telegram: apenas chats privados 1:1 vinculados por código /start único com hash válido por 10 minutos; desvincular encerra o vínculo e a sessão imediatamente.",
           "WhatsApp: chats privados 1:1 pela API Cloud do WhatsApp Business (Meta), vinculados por código único. Desvincular ou mudar de equipe apaga o histórico salvo do WhatsApp. Seguindo as regras da Meta para provedores de IA, o chat de IA no WhatsApp atende números da UE, EEE, Brasil e Turquia, e envios agendados respeitam a janela de 24 horas do WhatsApp.",
@@ -486,7 +494,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Dub", "Ao acessar um link de parceiro, um cookie próprio registra o clique por até 90 dias. A Dub usa os dados da indicação, o ID da sua conta, a data de cadastro, a criação da equipe e os pagamentos da Stripe para atribuir comissões."],
             ["Anthropic (Claude), OpenAI (GPT) e Google (Gemini) via Vercel AI Gateway, e API AIsa", "Inferência de modelos pelo Vercel AI Gateway e consultas de dados comerciais pela API AIsa, solicitadas na conversa. Depois de uma resposta no chat na web, um modelo também lê as mensagens mais recentes para sugerir a próxima."],
             ["OOMOL Connector", "Gestão de tokens OAuth apenas para integrações que o membro conectar explicitamente."],
-            ["Plataformas de mensagens (API Cloud do WhatsApp Business da Meta, Telegram, Slack)", "Entregam as mensagens nos canais de chat que sua equipe vincular. Cada plataforma também trata esses dados conforme seus próprios termos e política de privacidade."],
+            ["Plataformas de mensagens (API Cloud do WhatsApp Business da Meta, Telegram, Slack, Microsoft Teams)", "Entregam as mensagens nos canais de chat que sua equipe vincular. Cada plataforma também trata esses dados conforme seus próprios termos e política de privacidade."],
             ["PostHog", "Rastros de execução do agente (sem o conteúdo das mensagens) e análise de uso, incluindo IDs de conta pseudônimos, método de cadastro e dados de pagamento (ID da fatura, valor, moeda e tipo). Se você se cadastrar fora do Slack, o e-mail de cadastro também é incluído. E-mails vindos do Slack nunca são enviados ao PostHog nem a plataformas de conversão de anúncios."],
             ["Google Ads ou Meta Ads via PostHog", "Com sua permissão, um cookie próprio salva o ID do clique no anúncio e o horário da visita. Por até 90 dias, podemos associar seu cadastro, nova assinatura e recargas manuais ao anúncio e enviar essas conversões à plataforma indicada no aviso. No caso da Meta, o Pixel também pode registrar visualizações e cadastro. Contas criadas ao entrar com o Slack ou ao adicionar a Waka pelo Slack ficam fora do rastreamento de conversões de anúncios. Recusar não afeta seu acesso."],
           ],
@@ -501,18 +509,19 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         bullets: [
           "Dados e tokens do Slack: o bot token criptografado, as políticas de canais, o cache de tópicos e os rascunhos de revisão pendentes são excluídos imediatamente ao desconectar no console ou desinstalar no Slack. Os demais dados do workspace originados do Slack são excluídos de forma automática e permanente em até 14 dias úteis, sem necessidade de pedido por e-mail. Para exclusão imediata, um administrador pode excluir a equipe em /team, ou escreva para privacy@openwaka.com.",
           "Memória de IA: as notas de memória da organização, dos canais, pessoais e de tarefas ficam em armazenamento de objetos privado e criptografado enquanto a equipe ou o membro estiver ativo. A memória dos canais do Slack é excluída automaticamente em até 14 dias úteis após desconectar ou desinstalar o Slack. Excluir uma equipe em /team apaga imediatamente toda a memória dela, e excluir sua conta em /account apaga imediatamente sua memória pessoal.",
+          "Dados do Microsoft Teams: quando um administrador desconecta o Teams em Apps de mensagem, excluímos imediatamente o vínculo com sua organização da Microsoft, as listas de acesso, os trechos de mensagens, os rascunhos não enviados e os pedidos de envio de arquivos. Remover o app no Teams interrompe as novas mensagens daquele chat, mas não desconecta sua organização. As conversas com a Waka, os arquivos salvos, a memória e os nomes e contas de quem usou a Waka no Teams permanecem até serem excluídos ou até a exclusão da equipe. Para pedir a exclusão, escreva para privacy@openwaka.com.",
           "Vínculos de WhatsApp e Telegram: excluídos imediatamente ao desvincular; o histórico de tópicos do WhatsApp é limpo automaticamente.",
           "Dados ao vivo em Docs: quando um membro publica uma página com dados ao vivo de uma conta conectada, guardamos a cópia mais recente dos campos que esse membro aprovou, para que a página possa mostrá-los a quem tem acesso. Cada atualização substitui a cópia. Ela é excluída quando a conta é desconectada, a ferramenta passa para Perguntar ou Desativar, esse membro sai da equipe ou a página recebe uma nova versão ou é excluída. Após sete dias sem atualização, ela deixa de ser exibida e uma limpeza diária a exclui.",
           "Arquivos e conversas: mantidos enquanto a conta da equipe estiver ativa, com limpeza automática de artefatos temporários de sandbox.",
           "Créditos de novos usuários: para evitar resgates repetidos, guardamos uma marca irreversível do e-mail, login, workspace ou conta de chat que os recebeu, e não o e-mail, a conta ou o ID do workspace em si. Ela permanece depois que você desconecta um app ou exclui sua conta ou equipe.",
-          "Exclusão completa de conta ou equipe: você pode excluir imediatamente e de forma permanente sua conta em /account (após transferir ou encerrar equipes com outros membros onde seja o único administrador e cancelar assinaturas ativas) ou excluir uma equipe que administra em /team. A exclusão pelo console apaga imediatamente registros do OpenWaka, arquivos do workspace, memória de IA, vínculos de canais e aciona a desinstalação do Slack e revogação de conectores. Se não puder entrar na conta, envie um e-mail para privacy@openwaka.com e concluiremos em até 14 dias úteis para dados de workspaces do Slack e em até 30 dias para demais registros (salvo retenções legais ou fiscais). Mensagens já entregues aos servidores do Slack, WhatsApp ou Telegram não podem ser apagadas retroativamente pelo OpenWaka.",
+          "Exclusão completa de conta ou equipe: você pode excluir imediatamente e de forma permanente sua conta em /account (após transferir ou encerrar equipes com outros membros onde seja o único administrador e cancelar assinaturas ativas) ou excluir uma equipe que administra em /team. A exclusão pelo console apaga imediatamente registros do OpenWaka, arquivos do workspace, memória de IA, vínculos de canais e aciona a desinstalação do Slack e revogação de conectores. Se não puder entrar na conta, envie um e-mail para privacy@openwaka.com e concluiremos em até 14 dias úteis para dados de workspaces do Slack e em até 30 dias para demais registros (salvo retenções legais ou fiscais). Mensagens já entregues aos servidores do Slack, Microsoft Teams, WhatsApp ou Telegram não podem ser apagadas retroativamente pelo OpenWaka.",
         ],
       },
       {
         id: "security",
         heading: "8. Segurança",
         paragraphs: [
-          "Usamos criptografia TLS em trânsito, criptografia em repouso para credenciais e armazenamento de objetos, validação de assinatura em webhooks do Slack, WhatsApp e Telegram, códigos de vínculo com hash e verificação de permissão em cada turno.",
+          "Usamos criptografia TLS em trânsito, criptografia em repouso para credenciais e armazenamento de objetos, validação de assinatura em webhooks do Slack, Microsoft Teams, WhatsApp e Telegram, códigos de vínculo com hash e verificação de permissão em cada turno.",
         ],
       },
       {
@@ -570,14 +579,14 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Terms of Service",
     subtitle:
       "Terms governing access to and use of the hosted Waka service at openwaka.com operated by AIPay, Inc. (dba AIsa).",
-    updated: "Last updated: December 4, 2026",
+    updated: "Last updated: December 26, 2026",
     tocTitle: "On this page",
     sections: [
       {
         id: "acceptance",
         heading: "1. Acceptance & Scope",
         paragraphs: [
-          "These Terms of Service (\"Terms\") form an agreement between AIPay, Inc. (dba \"AIsa\", \"we\", \"us\") and you or the organization you represent (\"you\") governing your use of the hosted Waka service at openwaka.com, including the web console and the Waka Slack App.",
+          "These Terms of Service (\"Terms\") form an agreement between AIPay, Inc. (dba \"AIsa\", \"we\", \"us\") and you or the organization you represent (\"you\") governing your use of the hosted Waka service at openwaka.com, including the web console, the Waka Slack App and Waka for Microsoft Teams.",
           "These Terms supplement the AIsa Services Agreement (available at https://aisa.one/legal/terms-of-service). If you self-host the open-source OpenWaka software on your own infrastructure, your use of the source code is governed by the repository license rather than these hosted service terms.",
         ],
       },
@@ -586,7 +595,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "2. Accounts & Team Administration",
         bullets: [
           "You must provide an accurate, verified email address and keep your sign-in credentials secure.",
-          "If you create a team or connect a workspace channel (such as Slack), you represent that you have the authority to bind your organization and authorize Waka to access that workspace.",
+          "If you create a team or connect a workspace channel (such as Slack or Microsoft Teams), you represent that you have the authority to bind your organization and authorize Waka to access that workspace.",
           "Team administrators are responsible for managing member invitations, roles, connected chat apps, and third-party integrations for their team.",
         ],
       },
@@ -594,8 +603,8 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "chat-apps",
         heading: "3. Chat Apps & Third-Party Connectors",
         paragraphs: [
-          "Waka integrates with third-party messaging platforms (Slack, WhatsApp, Telegram) and external tools you choose to connect. Your use of those third-party services remains subject to their respective terms and policies.",
-          "An administrator may disconnect Slack at any time from Chat apps (which immediately removes OpenWaka's stored bot token and attempts to uninstall the app from Slack) or directly from Slack workspace app settings to confirm removal and revoke workspace access.",
+          "Waka integrates with third-party messaging platforms (Slack, Microsoft Teams, WhatsApp, Telegram) and external tools you choose to connect. Your use of those third-party services remains subject to their respective terms and policies.",
+          "An administrator may disconnect Slack at any time from Chat apps (which immediately removes OpenWaka's stored bot token and attempts to uninstall the app from Slack) or directly from Slack workspace app settings to confirm removal and revoke workspace access. An administrator may also disconnect Microsoft Teams from Chat apps and remove the Waka app in Teams.",
         ],
       },
       {
@@ -658,14 +667,14 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "法律条款",
     title: "服务条款",
     subtitle: "规范你和团队使用由 AIPay, Inc.（AIsa）在 openwaka.com 上运营的托管版 Waka 服务。",
-    updated: "最后更新：2026 年 12 月 4 日",
+    updated: "最后更新：2026 年 12 月 26 日",
     tocTitle: "本页目录",
     sections: [
       {
         id: "acceptance",
         heading: "1. 接受与适用范围",
         paragraphs: [
-          "本服务条款（下称「本条款」）构成你或你所代表的组织与 AIPay, Inc.（以「AIsa」名义运营）之间关于使用 openwaka.com 托管版 Waka 服务（含网页控制台与 Waka Slack 应用）的协议。",
+          "本服务条款（下称「本条款」）构成你或你所代表的组织与 AIPay, Inc.（以「AIsa」名义运营）之间关于使用 openwaka.com 托管版 Waka 服务（含网页控制台、Waka Slack 应用与 Microsoft Teams 版 Waka）的协议。",
           "本条款补充《AIsa 服务协议》（https://aisa.one/legal/terms-of-service）。如果你自行托管开源版 OpenWaka，源代码的使用受仓库开源协议约束，不适用本托管服务条款。",
         ],
       },
@@ -674,7 +683,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "2. 账号与团队管理",
         bullets: [
           "你需使用真实、已验证的邮箱并妥善保管登录凭证。",
-          "当你创建团队或接入 Slack 等工作区渠道时，你确认自己有权代表所属组织授权 Waka 访问该工作区。",
+          "当你创建团队或接入 Slack、Microsoft Teams 等工作区渠道时，你确认自己有权代表所属组织授权 Waka 访问该工作区。",
           "团队管理员负责管理成员邀请、权限角色、已连接的聊天应用以及第三方工具授权。",
         ],
       },
@@ -682,8 +691,8 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "chat-apps",
         heading: "3. 聊天应用与第三方集成",
         paragraphs: [
-          "Waka 可连接 Slack、WhatsApp、Telegram 及你主动授权的第三方工具；你对这些第三方平台的使用同时受其各自条款约束。",
-          "管理员可随时在控制台「聊天应用 → Slack → 管理」点击「断开连接」（立即删除 OpenWaka 保存的 bot token 并尝试从 Slack 卸载），或直接在 Slack 工作区应用设置中确认卸载并收回访问权限。",
+          "Waka 可连接 Slack、Microsoft Teams、WhatsApp、Telegram 及你主动授权的第三方工具；你对这些第三方平台的使用同时受其各自条款约束。",
+          "管理员可随时在控制台「聊天应用 → Slack → 管理」点击「断开连接」（立即删除 OpenWaka 保存的 bot token 并尝试从 Slack 卸载），或直接在 Slack 工作区应用设置中确认卸载并收回访问权限。管理员也可以在「聊天应用」断开 Microsoft Teams，并在 Teams 中移除 Waka 应用。",
         ],
       },
       {
@@ -747,14 +756,14 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Termos de Serviço",
     subtitle:
       "Termos que regem o acesso e uso do serviço hospedado da Waka em openwaka.com, operado pela AIPay, Inc. (AIsa).",
-    updated: "Última atualização: 4 de dezembro de 2026",
+    updated: "Última atualização: 26 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
         id: "acceptance",
         heading: "1. Aceitação e escopo",
         paragraphs: [
-          "Estes Termos de Serviço (\"Termos\") constituem um acordo entre a AIPay, Inc. (\"AIsa\", \"nós\") e você ou a organização que você representa (\"você\") para uso do serviço hospedado da Waka em openwaka.com, incluindo o console web e o app Waka para Slack.",
+          "Estes Termos de Serviço (\"Termos\") constituem um acordo entre a AIPay, Inc. (\"AIsa\", \"nós\") e você ou a organização que você representa (\"você\") para uso do serviço hospedado da Waka em openwaka.com, incluindo o console web, o app Waka para Slack e a Waka para Microsoft Teams.",
           "Estes Termos complementam o AIsa Services Agreement (https://aisa.one/legal/terms-of-service). Caso você auto-hospede o código aberto da OpenWaka em sua própria infraestrutura, aplica-se a licença do repositório.",
         ],
       },
@@ -763,7 +772,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "2. Contas e administração de equipe",
         bullets: [
           "Forneça um e-mail válido e verificado e mantenha seu acesso protegido.",
-          "Ao criar uma equipe ou conectar um canal de workspace (como o Slack), você declara ter autorização para vincular sua organização e aprovar o acesso da Waka.",
+          "Ao criar uma equipe ou conectar um canal de workspace (como o Slack ou o Microsoft Teams), você declara ter autorização para vincular sua organização e aprovar o acesso da Waka.",
           "Administradores são responsáveis por convites, permissões, apps de mensagem conectados e integrações de terceiros da equipe.",
         ],
       },
@@ -771,8 +780,8 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "chat-apps",
         heading: "3. Apps de mensagem e integrações",
         paragraphs: [
-          "A Waka conecta-se a plataformas de terceiros (Slack, WhatsApp, Telegram) e ferramentas externas autorizadas por você, sujeitas aos termos de cada provedor.",
-          "Um administrador pode desconectar o Slack a qualquer momento em Apps de mensagem (removendo imediatamente o bot token salvo pela OpenWaka e tentando desinstalar o app no Slack) ou diretamente nas configurações de apps do Slack para confirmar a remoção e revogar o acesso.",
+          "A Waka conecta-se a plataformas de terceiros (Slack, Microsoft Teams, WhatsApp, Telegram) e ferramentas externas autorizadas por você, sujeitas aos termos de cada provedor.",
+          "Um administrador pode desconectar o Slack a qualquer momento em Apps de mensagem (removendo imediatamente o bot token salvo pela OpenWaka e tentando desinstalar o app no Slack) ou diretamente nas configurações de apps do Slack para confirmar a remoção e revogar o acesso. Um administrador também pode desconectar o Microsoft Teams em Apps de mensagem e remover o app Waka no Teams.",
         ],
       },
       {

@@ -17,14 +17,14 @@ Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or ask
 
 ## Availability and prerequisites
 
-Chat apps need setup. Slack needs a connected workspace, connected services the catalog, and live data, ads and social media need an AIsa key. Ask an admin if missing. Promise only what tools support
+Chat apps need setup, Slack a workspace, connected services the catalog, and live data, ads and social media an AIsa key. Ask an admin if missing.
 
 ## How to use it
 
 Give the limit and alternative in 1–2 sentences.
 
 - WhatsApp, Telegram and iMessage are one-to-one only. Mention Waka in a joined Slack channel. Admins can [enable replies without mentions](channel-slack.md) in internal channels. Teams pilot users can @Waka in internal groups or channels.
-- No cross-app broadcasts or scheduled DMs to others. In a Slack DM or verified internal chat, full members can approve DMs to full workspace members, including first-time recipients. Recipients approve answers they send back. Ask for a new post, reply to a linked thread, or schedule a team report in a joined channel. In Slack, creators can approve moving scheduled team automations to new channel posts. External participants can switch only in the same channel with automatic posting. For a DM or another app, create one there and cancel the old one.
+- No cross-app broadcasts or scheduled DMs to others. From Slack DMs or verified internal chats, full members can approve DMs to any full workspace member. Recipients approve answers. Ask for a post, a linked thread reply or a scheduled team report in a joined channel. Creators can approve moving schedules to Slack channel posts. External participants can switch only in that channel with automatic posting. For DMs or other apps, recreate and cancel the old schedule.
 - Full members can stop a Slack reply with `!stop`, in a DM only its owner. Use `!mute` in a channel thread to pause automatic replies for 7 days. A new @mention by a member resumes them. These are free and do not cancel automations.
 - You can list accessible channels and read earlier messages and files in a joined [Slack channel](channel-slack.md) from a DM or verified internal chat. Private and shared channels can be listed or read only inside them or in a one-to-one DM, by someone who belongs. Scheduled automations follow the same rule and need a verified creator to use channels beyond their destination. They cannot read DMs or group DMs. You cannot read another DM, list channel members or search other channels from a Slack Connect, guest or unverified room.
 - The [Teams pilot](channel-teams.md) needs a connected organization, app installation and bot setup. Admins can limit who can chat. Employees can DM or mention Waka internally with files, use an upload card or resend privately. Internal rooms can connect team accounts. Their automations can use them. Everyone there can read approvals, but only the requester can answer. Follow up for seven days after a reply or scheduled result unless the channel requires mentions. Waka can use [other rooms](teams-other-rooms.md) you share. External rooms need an employee’s text mention, private approval and an unchanged verified audience. No guest requests or older history.
@@ -37,16 +37,16 @@ Give the limit and alternative in 1–2 sentences.
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
 - [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store form data. [Slack forms](slack-forms.md) post answers in-thread.
-- Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running an automation now, ad or social changes, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Automations skip these steps, so request them in chat. Exceptions for scheduled ones: [steps approved ahead](automation-approvals.md) and the approved AIsa data budget.
+- Managers set tools to Auto, Ask or Off. Outgoing and destructive actions and MCP writes ask by default. [Autonomous](approval-modes.md) can allow requested internal actions. Built-in Slack DMs, channel management, public Doc updates, account, tool, Doc or team settings, running automations now, ad or social changes and paid data over budget need approval. Automations skip them except [preapproved steps](automation-approvals.md) and approved AIsa budgets on schedules.
 - In [SharePoint](sharepoint.md), no deleting, moving, renaming or permission changes.
 - Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
 - Waka and admins cannot read others' private files or use accounts they have not shared. Suggest sharing the file or [the account](connected-accounts.md).
 - No personal memory in channels. Slack threads ask before first personal account use. Everyone sees results.
-- Waka cannot add credits, change billing, store keys, change admin roles, remove Waka team members or delete a team or account. Those stay in the console. In a verified internal chat it can change [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). After a top-up, a stopped [chat request](top-ups.md) continues if its notice says so. Automations and goals do not.
-- An installation your organization runs has one team unless its operator enables more. Full members of a connected Slack workspace join by signing in with Slack. Others need an invitation.
+- Credits, billing, keys, admin roles and removing members, teams or accounts stay in the console. Verified internal chats support [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). A stopped [chat request](top-ups.md) resumes after a top-up if its notice says so. Automations and goals do not.
+- Self-hosted installations default to one team. Full members join through connected Slack. Others need an invitation.
 
 ## Common misconceptions
 
 - "Waka is broken" when a feature is not set up.
-- "Saying yes in advance covers later approvals." An approved AIsa conversation budget covers later lookups within the remaining amount. Choosing Always approve saves Auto for one tool on one account. A one-time approval covers only that request.
+- "One yes covers future requests." An approved AIsa chat budget covers later lookups within it. Always approve saves Auto for one tool on one account. A one-time approval covers one request.
 - "My team can see my profile notes." Even admins can’t. In internal channels Waka adapts its style to the speaker without disclosing private facts.

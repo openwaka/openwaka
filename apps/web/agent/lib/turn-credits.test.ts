@@ -369,13 +369,14 @@ test("the shared chat notice uses the member's stored locale and role on a cance
     for (const role of ["member", "admin"]) {
       const webMember = { role, locale };
       const [first, second] = await Promise.all([saved, begun].map((from) => readCreditNotice(event, scope, { ...from, webMember })));
-      for (const text of [first!.admin?.text ?? first!.member, first!.admin?.card ?? await first!.named!()]) {
+      for (const text of [first!.admin ?? first!.member, await first!.named?.() ?? first!.teams, first!.teams]) {
         assert.ok(text.startsWith(beginning!) && text.endsWith(empty!), text);
       }
-      for (const text of [second!.admin?.text ?? second!.member, second!.admin?.card ?? await second!.named!()]) {
+      for (const text of [second!.admin ?? second!.member, await second!.named?.() ?? second!.teams, second!.teams]) {
         assert.ok(text.endsWith(unfinished!), text);
-        assert.doesNotMatch(text, /ask me to continue|让我继续|说一声|peça para eu continuar|bitten Sie mich dann|Bitten Sie mich nach/, text);
+        assert.doesNotMatch(text, /ask me to continue|让我继续|说一声|peça para eu continuar|bitten Sie mich dann|bitten Sie mich, weiter|Bitten Sie mich nach|Once it has credits|有积分后|Quando houver/, text);
       }
+      for (const { teams } of [first!, second!]) assert.doesNotMatch(teams, /billing|https?:|\]\(|top.?up|add credits|充值|账单|recarga|adicion|aufladen|laden Sie|\bAna\b|Bruno/i, "Teams never asks for payment");
     }
   }
   assert.doesNotMatch((await creditNotice({ ...event, turnId: "other" }, scope, saved))!, /24/, "a turn that was not saved keeps the old text");

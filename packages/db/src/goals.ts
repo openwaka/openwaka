@@ -4,6 +4,7 @@ import { settleGoalQuestion, settleWaitingApproval, type QuestionOutcome } from 
 import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId, webConversationThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
+import { GOAL_PLAN_PREFIX as planPrefix } from "./deletion";
 import { chat, chatParticipant, chatStateCache, chatStateLists, eventHandler, member, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
@@ -259,6 +260,7 @@ export async function acceptGoal(actor: Creator, id: string, { entry, capMicros,
       title, instruction, capMicros: cap, board, organizationId, createdByUserId: userId, chatId: target.id,
       visibility: "personal", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
     }).returning({ id: reminder.id });
+    await saveApprovedPlan(tx, created.id, previous.plan.map(item => item.step));
     return { id: created.id };
   });
 }
@@ -291,6 +293,7 @@ async function leaveGoal(tx: Database, goal: GoalRow, webThread?: string, questi
   await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
   // After the handler: a member who leaves takes both locks in this order too.
   await settleGoalQuestion(tx, goal, question);
+  await tx.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, planPrefix), eq(chatStateCache.cacheKey, id)));
   if (!webThread) return;
   await retainHistory(tx, webThread, false);
   await tx.delete(chatStateCache).where(offerOf(id));
@@ -298,6 +301,25 @@ async function leaveGoal(tx: Database, goal: GoalRow, webThread?: string, questi
   const prompt = await tx.query.chatStateCache.findFirst({ where: { keyPrefix: "web", cacheKey: `prompt:${webThread}` }, columns: { value: true } });
   const { id: card, check } = JSON.parse(prompt?.value ?? "{}") as { id?: string; check?: { sessionId: string } };
   if (check && card) await settleWaitingApproval(check.sessionId, card, "withdrawn", undefined, tx);
+}
+
+// The board is rewritten by the agent. Only the steps accepted at start or handover describe the owner's request.
+
+async function saveApprovedPlan(tx: Database, id: string, steps: string[]) {
+  await tx.insert(chatStateCache).values({ keyPrefix: planPrefix, cacheKey: id, value: JSON.stringify(steps) });
+}
+
+/** The goal in this conversation, if any. Never substitute progress or a revised plan for a missing approval. */
+export async function approvedGoal(actor: Creator, platform: "slack" | "web", threadId: string, id?: string) {
+  const [row] = await db.select({ title: reminder.title, doneWhen: reminder.instruction, createdAt: reminder.createdAt,
+    owner: sql<boolean>`${ownedBy(actor)}`, plan: chatStateCache.value }).from(reminder)
+    .innerJoin(chat, eq(chat.id, reminder.chatId))
+    .leftJoin(chatStateCache, and(eq(chatStateCache.keyPrefix, planPrefix), eq(chatStateCache.cacheKey, reminder.id)))
+    .where(and(goalsOf(actor.organizationId), eq(chat.platform, platform), eq(chat.channelId, threadId), isUnfinished,
+      id ? eq(reminder.id, id) : undefined));
+  if (!row) return;
+  if (!row.owner || !row.plan) return null;
+  return { ...row, plan: JSON.parse(row.plan) as string[] };
 }
 
 const grantsKey = (actor: GoalActor, id: string) => `goal-grants:${id}:${actor.userId}:${actor.threadId}`;
@@ -337,6 +359,7 @@ export async function startGoal(actor: GoalActor, input: {
       visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
     }).onConflictDoNothing().returning();
     if (!created) throw new Error("This thread already has an unfinished goal.");
+    await saveApprovedPlan(tx, created.id, input.plan);
     if (actor.app === "web") await retainHistory(tx, actor.threadId, true);
     if (actor.app === "web" && input.transferGrants?.length) {
       await tx.insert(chatStateCache).values({ keyPrefix: "web", cacheKey: grantsKey(actor, created.id),

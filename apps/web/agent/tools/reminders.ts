@@ -136,7 +136,7 @@ const cancelQuestion = {
   de: (title: string) => `„${title}“ endgültig abbrechen?`,
 };
 
-const quotePromptLine = {
+export const quotePromptLine = {
   en: (quote: LatestAisaQuote) =>
     quote.mayExceedEstimate
       ? `Latest AIsa quote: ~${formatAisaUsd(quote.totalMicros)} (actual cost may be higher)`
@@ -155,7 +155,7 @@ const quotePromptLine = {
       : `Aktuelle AIsa-Kostenschätzung: ${formatAisaUsd(quote.totalMicros)}`,
 };
 
-const budgetPromptLine = {
+export const budgetPromptLine = {
   en: (micros: number) =>
     micros === 0
       ? "AIsa data budget: US$0.00 per run (paid calls blocked)"
@@ -174,7 +174,7 @@ const budgetPromptLine = {
       : `AIsa-Datenbudget: bis zu ${formatAisaUsd(micros)} pro Ausführung`,
 };
 
-const defaultBudgetPromptLine = {
+export const defaultBudgetPromptLine = {
   en: (limit: string) => `AIsa data budget: default automatic limit (up to ${limit}/run)`,
   zh: (limit: string) => `AIsa 数据预算：默认自动上限（每次运行最多 ${limit}）`,
   "pt-BR": (limit: string) => `Orçamento de dados AIsa: limite automático padrão (até ${limit}/execução)`,

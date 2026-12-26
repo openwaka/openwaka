@@ -64,6 +64,7 @@ async function setup(t: TestContext, personal = false) {
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     if (String(url).includes("slack.com")) return fetch(url, options);
+    if (String(url).includes("/v1/actions?")) return Response.json({ data: actions.map(({ actionId: id, ...action }) => ({ id, ...action })) });
     if (String(url).endsWith("/mcp")) {
       const rpc = JSON.parse(String(options.body));
       const id = rpc.params.arguments.actionId;

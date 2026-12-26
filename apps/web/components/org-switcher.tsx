@@ -9,8 +9,10 @@ import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 
+import { cn } from "cn";
 import { AccountMenu, AccountMenuItem, AccountMenuLink, AccountMenuSeparator } from "@/components/account-menu";
 import { OrgAvatar } from "@/components/org-avatar";
+import { RAIL_BLOCK } from "@/components/sidebar-rail";
 import { useSidebar } from "@/components/ui/sidebar";
 import { WakaMark } from "@/components/waka-mark";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -31,7 +33,7 @@ export function OrgSwitcher() {
   const { t } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const workbench = useWorkbenchOrg();
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -69,24 +71,33 @@ export function OrgSwitcher() {
     <AccountMenu
       open={open}
       onOpenChange={setOpen}
-      label={t("orgSwitcherLabel")}
-      side="bottom"
+      label={t("orgSwitch")}
+      side={isMobile ? "bottom" : "right"}
       align="start"
-      sideOffset={4}
-      popupClassName="flex w-[var(--anchor-width)] min-w-56 flex-col overflow-hidden"
+      sideOffset={isMobile ? 4 : 12}
+      popupClassName={cn("flex flex-col overflow-hidden", isMobile ? "w-[var(--anchor-width)] min-w-56" : "w-60")}
       trigger={
         <button
           type="button"
-          className="flex h-[42px] w-full items-center gap-2.5 border-b border-sidebar-border px-1.5 pb-3.5 text-left outline-hidden hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
-          aria-label={t("orgSwitcherLabel")}
+          className={cn("hover:bg-accent data-popup-open:bg-accent", isMobile
+            ? "flex w-full items-center gap-2 rounded-md p-1.5 text-left outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring"
+            : cn(RAIL_BLOCK, "gap-1 py-1.5"))}
+          aria-label={current ? t("orgSwitchNamed", { name: current.name }) : t("orgSwitch")}
           title={label}
         >
           <WakaMark className="size-7 shrink-0" />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[15px] leading-tight font-semibold text-foreground">{t("appName")}</span>
-            {current ? <span className="truncate text-xs leading-tight text-muted-foreground">{current.name}</span> : null}
-          </span>
-          <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          {isMobile ? (
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-md leading-5 font-semibold text-foreground">{t("appName")}</span>
+              {current ? <span className="truncate text-xs text-muted-foreground">{current.name}</span> : null}
+            </span>
+          ) : (
+            <span className="flex max-w-full items-center gap-0.5 px-0.5">
+              <span className="truncate font-medium text-foreground">{current?.name ?? t("appName")}</span>
+              <ChevronsUpDown className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+            </span>
+          )}
+          {isMobile ? <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}
         </button>
       }
     >
@@ -100,7 +111,7 @@ export function OrgSwitcher() {
             return (
               <AccountMenuItem
                 key={org.id}
-                className="px-2 py-1.5"
+                className="min-h-11"
                 disabled={Boolean(busyId)}
                 closeOnClick={false}
                 onClick={() => void onPick(org.id)}

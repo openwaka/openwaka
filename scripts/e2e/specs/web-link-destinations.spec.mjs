@@ -40,7 +40,7 @@ test("link destinations: a link names its team, and switching teams leaves a pag
   await t.query(`INSERT INTO reminder (id,"organizationId","createdByUserId",title,instruction,kind,"minuteOfDay",weekdays,"timeZone",visibility,"updatedAt")
     VALUES ($1,$2,$3,'Weekly stock count','Count the stock','weekly',540,ARRAY[1],'UTC','org',now())`, [taskId, north.id, mia.userId]);
   const path = `/reminders/${taskId}?org=${north.id}`;
-  const current = (page, name) => page.getByRole("button", { name: "Current team" }).filter({ hasText: name }).waitFor({ timeout: 60_000 });
+  const current = (page, name) => page.getByRole("button", { name: "Switch team" }).filter({ hasText: name }).waitFor({ timeout: 60_000 });
 
   // South was open. The link opens North, and the task in it.
   const page = await t.page(mia, { viewport: DESKTOP });
@@ -58,7 +58,7 @@ test("link destinations: a link names its team, and switching teams leaves a pag
   await outsider.waitForLoadState("networkidle");
   t.assert.equal(await outsider.getByText("Weekly stock count").count(), 0);
 
-  await page.getByRole("button", { name: "Current team" }).click();
+  await page.getByRole("button", { name: "Switch team" }).click();
   await page.getByRole("menuitem", { name: /South/ }).click();
   await page.waitForURL(url => url.pathname === "/reminders");
   await current(page, "South");
@@ -196,7 +196,7 @@ test("link destinations: team creation, Slack and its skills keep the person's p
     await button(visitor, "Continue with Slack").click();
     await link(visitor, "Allow").click();
     await visitor.waitForURL(web.url + "/chat");
-    await visitor.getByRole("button", { name: "Current team" }).filter({ hasText: "Northwind" }).waitFor();
+    await visitor.getByRole("button", { name: "Switch team" }).filter({ hasText: "Northwind" }).waitFor();
     await visitor.getByRole("textbox", { name: "Message Waka" }).waitFor();
     await shots(t, visitor, "slack-sign-in", "Signing in with Slack opens the connected team without a team picker.");
     for (const tab of [page, teams, visitor]) t.assert.deepEqual(tab.errors, []);

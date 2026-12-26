@@ -1857,10 +1857,12 @@ test("signed Slack mute stays quiet across late posts and keeps context until a 
   t.after(() => clearStoppedRequests({ orgId }));
   const [here, elsewhere, theirs, dm] = [await waits(channel + ":" + root), await waits(channel + ":1.1"), await waits(channel + ":" + root, "colleague"), await waits("DSELF:1.1")];
   notices = [];
+  // In the person's own language, like the notice that credits ran out.
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, mine));
   await deliver("!stop");
   await deliver("!stop", { channel: "DSELF", channel_type: "im", thread_ts: undefined });
   assert.deepEqual(notices.map(([op, where,, text]) => [op, where, text]), [
-    ["chat.postEphemeral", channel, "OK, I won't continue."], ["chat.postMessage", "DSELF", "OK, I won't continue."],
+    ["chat.postEphemeral", channel, "好的，我不继续了。"], ["chat.postMessage", "DSELF", "好的，我不继续了。"],
   ]);
   assert.deepEqual(await Promise.all([here(), dm()]), [null, null]);
   assert.ok(await elsewhere());

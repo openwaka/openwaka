@@ -79,6 +79,7 @@ import {
 import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope, notContinuing } from "../lib/credit-notice";
+import { memberLocale } from "../lib/connector-sign-in";
 import { deliverFinalReply, RefusedDelivery, sentSlackTs } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { CONTINUED_RUN, giveBackContinuedRun, sendReply } from "../lib/continued-run";
@@ -1623,7 +1624,7 @@ async function handleThreadControl(
   const dropped = await clearStoppedThread(actor, target ? channelId + ":" + target.threadTs : token)
     .catch(() => (console.warn("Could not clear a request that waited for credits"), []));
   for (const stop of dropped) requestContinued(stop, "dropped", "cancelled");
-  if (!target && event.name && (dropped.length || forWaka)) await tell(dropped.length ? notContinuing[locale] : labels.idle);
+  if (!target && event.name && (dropped.length || forWaka)) await tell(dropped.length ? notContinuing[await memberLocale(member.userId)] : labels.idle);
   if (target) {
     const recorded = await recordSlackStop(target.key, {
       slackUserId: userId, userId: member.userId, action: event.name ? "stop_text" : "stop_button",

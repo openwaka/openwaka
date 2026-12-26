@@ -27,8 +27,6 @@ Anyone can browse the gallery. Sign in to set up a template for your current tea
 4. Choose Set up automation, then Continue in Web chat. Review and send the draft. If Open in Slack appears, you can instead copy the message into a direct message to Waka there.
 5. Tell Waka which sources to use, when to run it and where to send the results. Check the time zone, audience and instructions before approving. Manage the saved automation in [Automations](scheduled-tasks.md).
 
-Coming from one of our ads is shorter. Sign in on that page, then pick a morning update, such as website visitors, emails to answer or competitor prices. If it needs a tool, sign in to your own account there. Waka shows the first report on the page, or asks you something in web chat first. It also comes to you as a Slack message, followed by a new one every day at 8:30. Some come on Mondays only. Use Change time to pick another time or turn it off. If Waka cannot write to you in Slack, the page says why and offers web chat instead. Google allows no sign-in inside apps such as Instagram, so choose Open in Safari there, or copy the link to your browser. Admins with Slack connected can then choose colleagues, and Waka sends each one message.
-
 ## Limits and boundaries
 
 Skipping a tool grants no access. Suggest another source Waka can use. Team automations can only use shared resources. For delivery to a Slack channel, set up the automation in Slack. Web chat delivers to your private conversation.

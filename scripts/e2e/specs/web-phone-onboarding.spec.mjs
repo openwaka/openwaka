@@ -94,6 +94,7 @@ async function startSite(t, { email, reply }) {
   const origin = slack.env.WAKA_E2E_SLACK_ORIGIN;
   const web = await t.stack.startWeb("web-phone-onboarding", {
     ...base, ...slack.env, ...connector.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_MODEL: MODEL, AI_GATEWAY_API_KEY: "test-gateway-key",
+    WAKA_FLAG_PHONE_ONBOARDING: "1",
   }, { cleanEnv: true });
   const written = (to, text) => posts.filter((post) => post.to === to && `${post.text}\n${JSON.stringify(post.blocks)}`.includes(text));
   return {
@@ -291,3 +292,15 @@ test("phone: someone from an ad reads a first report, gets it in Slack, invites 
     await site.stop();
   }
 }, { timeout: 420_000 });
+
+test("phone: without the flag an ad's page is not found, and the steps after it lead a member to chat", async (t) => {
+  for (const path of ["/for/shops", "/zh/for/shops"]) t.assert.equal((await t.request(path)).status, 404, path);
+  const daniel = await t.user("Daniel Reed");
+  await t.team(daniel, "Northshore");
+  const phone = await t.page(daniel, { viewport: PHONE, touch: true, userAgent: SAFARI });
+  for (const path of ["/start", "/start/visitors", "/start/invite"]) {
+    await phone.goto(path);
+    await phone.waitForURL((url) => url.pathname === "/chat");
+  }
+  t.assert.deepEqual(phone.errors, []);
+});

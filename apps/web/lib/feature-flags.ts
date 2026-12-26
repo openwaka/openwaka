@@ -85,6 +85,15 @@ export function isSkillSubmissionsEnabled(organizationId: string): Promise<boole
   return evaluateBooleanFlag("skill-submissions", false, { team: { id: organizationId } });
 }
 
+/**
+ * Offers the first steps on a phone: the tools page behind a Slack invitation, and the pages after an ad. A visitor from an
+ * ad has no team yet, so without one this is on only when it is on for everyone. While it is off, links that were already
+ * sent still connect tools, and whoever asked for no messages still gets none.
+ */
+export function isPhoneOnboardingEnabled(organizationId?: string): Promise<boolean> {
+  return evaluateBooleanFlag("phone-onboarding", false, organizationId ? { team: { id: organizationId } } : undefined);
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

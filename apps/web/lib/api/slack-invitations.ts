@@ -12,6 +12,7 @@ import { accountsByEmail, readSlackDirectory } from "../../agent/lib/team-direct
 import { record } from "../../agent/lib/tool-support";
 import { captureProductEvent } from "../analytics/product-server";
 import { SLACK_INVITATION_ACTION_ID, toolsLinkUrl } from "../connect-link";
+import { isPhoneOnboardingEnabled } from "../feature-flags";
 import { acceptLanguageLocale, isLocale, type Locale } from "../locale";
 import type { slackConnectionForTeam } from "../slack-connection";
 import { publicSlackChannels } from "./slack-channel-join";
@@ -20,9 +21,9 @@ import { publicSlackChannels } from "./slack-channel-join";
 type Inviter = { userId: string; connection: NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>> };
 /**
  * `member` is the person's Waka user ID once they are on the team. `text` is what Waka would write to them, an invitation or
- * a reminder of it, above a button named `start`.
+ * a reminder of it, above a button named `start` where the team has the tools page.
  */
-type Person = SlackPerson & { member?: string; text: string; start: string; attribution: string };
+type Person = SlackPerson & { member?: string; text: string; start?: string; attribution: string };
 
 const DIRECTORY_MS = 12_000;
 /** After this no further message starts. With the directory and the last messages it stays below the route's `maxDuration`. */
@@ -30,20 +31,50 @@ const SENDING_MS = 35_000;
 const SEND_MS = 8_000;
 const AT_ONCE = 3;
 
-type Names = { name: string; admin: string; installed: boolean };
+type Names = { name: string; admin: string; installed: boolean; ask: string };
 const invitation: Record<Locale, (names: Names) => string> = {
-  en: ({ name, admin, installed }) => `Hi ${name}, I'm Waka, your team's AI assistant. ${admin} ${installed ? "added me to your Slack" : "asked me to write to you"}. Connect a tool you use, and I can look things up there for you. Or just tell me what you need, right here in this chat.`,
-  zh: ({ name, admin, installed }) => `${name} 你好，我是 Waka，你们团队的 AI 助手。${admin} ${installed ? "把我加进了你们的 Slack" : "让我来联系你"}。把你常用的工具连上，我就能帮你查里面的内容。有事要我做，也可以直接在这里告诉我。`,
-  "pt-BR": ({ name, admin, installed }) => `Olá, ${name}. Sou a Waka, a assistente de IA da sua equipe. ${admin} ${installed ? "me adicionou ao Slack de vocês" : "me pediu para falar com você"}. Conecte uma ferramenta que você usa e eu consulto as informações dela para você. Ou me diga do que precisa aqui mesmo, nesta conversa.`,
-  de: ({ name, admin, installed }) => `Hallo ${name}, ich bin Waka, der KI-Assistent Ihres Teams. ${admin} hat mich ${installed ? "zu Ihrem Slack hinzugefügt" : "gebeten, Ihnen zu schreiben"}. Verbinden Sie ein Tool, das Sie nutzen, dann schlage ich dort für Sie nach. Oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.`,
+  en: ({ name, admin, installed, ask }) => `Hi ${name}, I'm Waka, your team's AI assistant. ${admin} ${installed ? "added me to your Slack" : "asked me to write to you"}. ${ask}`,
+  zh: ({ name, admin, installed, ask }) => `${name} 你好，我是 Waka，你们团队的 AI 助手。${admin} ${installed ? "把我加进了你们的 Slack" : "让我来联系你"}。${ask}`,
+  "pt-BR": ({ name, admin, installed, ask }) => `Olá, ${name}. Sou a Waka, a assistente de IA da sua equipe. ${admin} ${installed ? "me adicionou ao Slack de vocês" : "me pediu para falar com você"}. ${ask}`,
+  de: ({ name, admin, installed, ask }) => `Hallo ${name}, ich bin Waka, der KI-Assistent Ihres Teams. ${admin} hat mich ${installed ? "zu Ihrem Slack hinzugefügt" : "gebeten, Ihnen zu schreiben"}. ${ask}`,
 };
-const startLabel: Record<Locale, string> = { en: "Get started", zh: "开始", "pt-BR": "Começar", de: "Loslegen" };
 
 const reminder: Record<Locale, (names: Names) => string> = {
-  en: ({ name }) => `Hi ${name}, I'm still here if you want a hand. Connect a tool you use, or just tell me what you need, right here in this chat.`,
-  zh: ({ name }) => `${name} 你好，需要帮忙的话，随时来找我。可以先把你常用的工具连上，也可以直接在这里告诉我要做什么。`,
-  "pt-BR": ({ name }) => `Olá, ${name}. Continuo por aqui se você precisar de ajuda. Conecte uma ferramenta que você usa ou me diga do que precisa aqui mesmo, nesta conversa.`,
-  de: ({ name }) => `Hallo ${name}, ich bin weiterhin für Sie da. Verbinden Sie ein Tool, das Sie nutzen, oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.`,
+  en: ({ name, ask }) => `Hi ${name}, I'm still here if you want a hand. ${ask}`,
+  zh: ({ name, ask }) => `${name} 你好，需要帮忙的话，随时来找我。${ask}`,
+  "pt-BR": ({ name, ask }) => `Olá, ${name}. Continuo por aqui se você precisar de ajuda. ${ask}`,
+  de: ({ name, ask }) => `Hallo ${name}, ich bin weiterhin für Sie da. ${ask}`,
+};
+
+/** How both messages end. */
+const writeBack: Record<Locale, string> = {
+  en: "Ask me a question or give me something to do, right here in this chat.",
+  zh: "想问什么，或者有什么事要我做，直接在这里发给我就行。",
+  "pt-BR": "Faça uma pergunta ou me passe uma tarefa aqui mesmo, nesta conversa.",
+  de: "Stellen Sie mir eine Frage oder geben Sie mir eine Aufgabe, direkt hier in diesem Chat.",
+};
+/** How they end above a button named `start`, which opens the person's tools page. */
+const connectTool: Record<Locale, { invitation: string; reminder: string; start: string }> = {
+  en: {
+    invitation: "Connect a tool you use, and I can look things up there for you. Or just tell me what you need, right here in this chat.",
+    reminder: "Connect a tool you use, or just tell me what you need, right here in this chat.",
+    start: "Get started",
+  },
+  zh: {
+    invitation: "把你常用的工具连上，我就能帮你查里面的内容。有事要我做，也可以直接在这里告诉我。",
+    reminder: "可以先把你常用的工具连上，也可以直接在这里告诉我要做什么。",
+    start: "开始",
+  },
+  "pt-BR": {
+    invitation: "Conecte uma ferramenta que você usa e eu consulto as informações dela para você. Ou me diga do que precisa aqui mesmo, nesta conversa.",
+    reminder: "Conecte uma ferramenta que você usa ou me diga do que precisa aqui mesmo, nesta conversa.",
+    start: "Começar",
+  },
+  de: {
+    invitation: "Verbinden Sie ein Tool, das Sie nutzen, dann schlage ich dort für Sie nach. Oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.",
+    reminder: "Verbinden Sie ein Tool, das Sie nutzen, oder sagen Sie mir direkt hier in diesem Chat, was Sie brauchen.",
+    start: "Loslegen",
+  },
 };
 
 /** A name as plain text, so that nothing in it becomes a link, a mention or formatting. */
@@ -87,13 +118,14 @@ async function readPeople({ userId, connection }: Inviter): Promise<Person[] | {
   const directory = await readSlackDirectory(botToken, slackTeamId, AbortSignal.timeout(DIRECTORY_MS), MAX_VERIFICATION_PAGES, { include_locale: true })
     .catch(() => ({ users: undefined, error: undefined }));
   if (!directory.users) return { error: directory.error === "missing_scope" ? "slack_missing_scope" : "slack_unavailable" };
-  const [members, blocks, invitations, accounts, sender] = await Promise.all([
+  const [members, blocks, invitations, accounts, sender, toolsPage] = await Promise.all([
     db.query.member.findMany({ where: { organizationId }, columns: { userId: true }, with: { user: { columns: { email: true } } } }),
     db.query.slackAutoJoinBlock.findMany({ where: { organizationId }, columns: { email: true } }),
     db.select({ key: cache.cacheKey, remindable }).from(cache).where(and(eq(cache.keyPrefix, SLACK_INVITATION_PREFIX),
       sql`starts_with(${cache.cacheKey}, ${invitationKey(connection, "")})`, or(isNull(cache.expiresAt), gt(cache.expiresAt, sql`now()`)))),
     accountsByEmail(directory.users.flatMap(({ contact }) => contact.email ?? [])),
     db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true } }).then(requireRow),
+    isPhoneOnboardingEnabled(organizationId),
   ]);
   const memberIds = new Set(members.map(member => member.userId));
   const byAddress = new Map(members.map(({ userId, user }) => [user.email, userId]));
@@ -111,11 +143,13 @@ async function readPeople({ userId, connection }: Inviter): Promise<Person[] | {
     const locale = [account?.locale, acceptLanguageLocale(user.locale), sender.locale].find(isLocale) ?? "en";
     const { first_name, image_192, image_72 } = user.profile ?? {};
     const remindable = member ? undefined : invited.get(invitationKey(connection, id));
+    const tool = toolsPage ? connectTool[locale] : undefined;
+    const ask = tool?.[remindable ? "reminder" : "invitation"] ?? writeBack[locale];
     return [{
       id, name, member, image: image_192 ?? image_72 ?? null, ...(remindable && { remindable }),
       state: member ? "joined" : remindable === undefined ? "new" : "invited",
-      text: (remindable ? reminder : invitation)[locale]({ name: plain(first_name) || plain(slackDisplayName) || plain(name) || id, admin, installed: connection.createdById === userId }),
-      start: startLabel[locale],
+      text: (remindable ? reminder : invitation)[locale]({ name: plain(first_name) || plain(slackDisplayName) || plain(name) || id, admin, installed: connection.createdById === userId, ask }),
+      start: tool?.start,
       attribution: slackAttribution({ senderName: admin, locale }),
     }];
   }).sort((a, b) => a.name.localeCompare(b.name));
@@ -167,7 +201,7 @@ async function write(connection: Inviter["connection"], { id, name, state, text,
   // Not once they asked Waka to stop.
   const claimedRow = and(own, eq(cache.value, claim.value));
   const forget = () => state === "new" ? db.delete(cache).where(claimedRow) : db.update(cache).set({ value: INVITED, updatedAt: sql`now() - interval '1 day'` }).where(claimedRow);
-  const url = toolsLinkUrl({ orgId: connection.organizationId, slackTeamId: connection.slackTeamId, slackUserId: id, name });
+  const url = start && toolsLinkUrl({ orgId: connection.organizationId, slackTeamId: connection.slackTeamId, slackUserId: id, name });
   const button = url && { type: "button", action_id: SLACK_INVITATION_ACTION_ID, text: { type: "plain_text", text: start }, url, style: "primary" };
   try {
     // Posting to a user ID opens their DM with Waka.

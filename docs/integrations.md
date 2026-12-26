@@ -107,7 +107,7 @@ Services that need an API key or entered credentials are connected on the servic
 
 ### The tools page of a Slack invitation
 
-**Get started** in [Waka's invitation](channels.md#slack) opens a phone page where a colleague says where they work and connects their own tools, without signing in to Waka. It is also at `/connect/<token>`. The encrypted link names the team, the Slack workspace and the Slack user, works any number of times for 30 days, and is only sent to that person's DM.
+**Get started** in [Waka's invitation](channels.md#slack) opens a phone page where a colleague says where they work and connects their own tools, without signing in to Waka. It is also at `/connect/<token>`. The encrypted link names the team, the Slack workspace and the Slack user, works any number of times for 30 days, and is only sent to that person's DM. The `phone-onboarding` [flag](observability.md#feature-flags) puts the button there and is off by default. A link that was sent works either way.
 
 The page shows one of three screens: the question where they work until it is answered ([invitee-page.tsx](../apps/web/app/%28app%29/connect/invitee-page.tsx)), then the tools ([tools-view.tsx](../apps/web/app/%28app%29/connect/tools-view.tsx)), or, once they asked Waka to stop, a way back. `?role=change` opens the question again. Every answer is a form that posts to `/api/connect/start`.
 
@@ -121,7 +121,7 @@ The page shows one of three screens: the question where they work until it is an
 
 ### The first steps after an ad
 
-An ad opens a phone page of its own, `/for/shops`, `/for/agencies` or `/for/software` ([page.tsx](../apps/web/app/%28landing%29/[locale]/for/[page]/page.tsx), out of search engines and the sitemap). **Continue with Slack** is a [direct install](channels.md#slack) with `?from=start`; email and Google go through `/login`. Everyone arrives at `/start`, which works for any signed-in member.
+An ad opens a phone page of its own, `/for/shops`, `/for/agencies` or `/for/software` ([page.tsx](../apps/web/app/%28landing%29/[locale]/for/[page]/page.tsx), out of search engines and the sitemap). **Continue with Slack** is a [direct install](channels.md#slack) with `?from=start`; email and Google go through `/login`. Everyone arrives at `/start`, which works for any signed-in member. The `phone-onboarding` [flag](observability.md#feature-flags) opens all of this and is off by default: `/for/{page}` is then not found, and `/start` and its pages lead to `/chat`.
 
 1. **Pick an update.** [`start-updates.ts`](../apps/web/lib/start-updates.ts) lists the updates and the services that know each one. An update appears when `listSignInServices` returns one of them, or when it needs none. Choosing one posts `update` and `service` to `/api/connect/start`, which signs the member in to a Private account as on the tools page, and returns to `/start/<update>`. `?failed=<service>` names a service that did not connect.
 2. **The first report.** `/start/<update>?job=<id>` ([report-view.tsx](../apps/web/app/%28app%29/start/[update]/report-view.tsx)) asks for the report as the `quiet` first message of a [job](channels.md#jobs) and polls that conversation. The message and the job have the same ID, so opening the page again follows the request that is under way and sends no second one. A reply without a level-1 heading is no report: the page goes on to `/chat?job=<id>`, where Waka's question can be answered.

@@ -20,6 +20,7 @@ import {
   type SlackInstaller,
 } from "../auth/slack-installer";
 import { deliverConnectCallback } from "../connect-link";
+import { isPhoneOnboardingEnabled } from "../feature-flags";
 import { LOCALES, requestLocale } from "../locale";
 import { SLACK_BOT_SCOPES } from "../slack-app-manifest";
 import { readSlackSettings } from "../slack-config";
@@ -255,7 +256,7 @@ export async function startSlackDirectInstall(request: Request) {
   const base = authBaseURL();
   const from = new URL(request.url).searchParams.get("from");
   const fromApp = from === "app";
-  const fromStart = from === "start";
+  const fromStart = from === "start" && await isPhoneOnboardingEnabled();
   let userId: string | null = null;
   const fail = (result: "not_configured" | "exchange_failed") => {
     captureSlackFailure(result, { userId, entry: directEntry(fromStart) });

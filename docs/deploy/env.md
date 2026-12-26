@@ -191,6 +191,7 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `WAKA_FLAG_ACTIVITY` | Optional | Shows the [Activity page](../channels.md#activity-page) in the console menu, which is off by default. Set `1`, or a comma-separated list of team IDs. |
 | `WAKA_FLAG_WEB_GOALS` | Optional | Enables [web goal starts](../scheduled-tasks.md#goals), also from Microsoft Teams, for `1` or a comma-separated list of team IDs. Off by default. Existing goals keep running. |
 | `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
+| `WAKA_FLAG_PHONE_ONBOARDING` | Optional | Turns on the first steps on a phone, which are off by default: the [page behind Waka's Slack invitation](../integrations.md#the-tools-page-of-a-slack-invitation) and the [pages for people who come from an ad](../integrations.md#the-first-steps-after-an-ad). Set `1`, or a comma-separated list of team IDs. The pages that ads open need `1`. |
 
 ### Reminder cadence
 

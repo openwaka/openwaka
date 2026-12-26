@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PHASE_TEST } from "next/constants";
-import { demoBookingUrl, isEasternVisitor, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { NextRequest } from "next/server";
+import { localePrefix } from "@/i18n/routing";
+import { AD_PAGES, adHref, demoBookingUrl, isEasternVisitor, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { LOCALES } from "@/lib/locale";
+import { proxy } from "@/proxy";
 
 describe("demoBookingUrl", () => {
   it("keeps an HTTPS booking page as given and hides booking for anything else", () => {
@@ -66,6 +70,21 @@ describe("legacyLandingPath", () => {
     assert.equal(legacyLandingPath("/landing/en/extra"), null);
     assert.equal(legacyLandingPath("/integrations/whatsapp"), null);
     assert.equal(legacyLandingPath("/"), null);
+  });
+});
+
+describe("ad pages", () => {
+  it("open in every language once their flag is on for everyone, and are not found before", async (t) => {
+    t.mock.property(process, "env", { ...process.env, FLAGS: "" });
+    const status = async (path: string) => (await proxy(new NextRequest(`http://localhost${path}`))).status;
+    const paths = AD_PAGES.flatMap((page) => LOCALES.map((locale) => localePrefix(locale) + adHref(page)));
+    assert.equal(paths.length, 12);
+    // A visitor has no team, so a list of teams opens nothing.
+    for (const [flag, expected] of [["", 404], ["org_beta_1", 404], ["1", 200]] as const) {
+      process.env.WAKA_FLAG_PHONE_ONBOARDING = flag;
+      for (const path of paths) assert.equal(await status(path), expected, `${path} with "${flag}"`);
+      assert.equal(await status(solutionHref("agencies")), 200);
+    }
   });
 });
 

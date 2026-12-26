@@ -1,8 +1,8 @@
 ---
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
-summary: Quando a Waka escreve no Slack sem ser chamada e como parar isso, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: 5c8bad7688d5
+summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
+source: b8bb96a6835e
 ---
 
 ## O que faz
@@ -42,12 +42,6 @@ Quando a equipe fica sem atividade:
 
 - Em um workspace do Slack com uma ou duas pessoas, as duas rotinas são pausadas após três dias sem atividade, mas não nos primeiros quatro dias. Um admin pode retomá-las.
 - No plano gratuito, as verificações param após 21 dias sem mensagens e voltam quando alguém escreve. Após 84 dias, as rotinas são pausadas e voltam sozinhas com a próxima mensagem.
-
-Quando a Waka se apresenta:
-
-- Um admin pode pedir que a Waka escreva para colegas no Slack. Se você recebeu essa mensagem, escolha **Começar**, diga em que área trabalha e [conecte uma ferramenta](connect-your-tools.md). Alguns minutos depois, a Waka envia um primeiro resumo com base nas suas ferramentas.
-- Escolha **Enviar de segunda a sexta às 8h30** abaixo dele para continuar recebendo. Para mudar ou parar, responda ali mesmo.
-- Para não receber mais mensagens, escolha **Não receber mais mensagens da Waka** na página que **Começar** abre. Se você já escolheu a área, escolha **Alterar** antes. Isso encerra convites, lembretes e DMs das Rotinas do sistema e pausa o seu resumo. A Waka continua respondendo quando você escreve. **Desfazer** traz tudo de volta.
 
 ## Limites
 

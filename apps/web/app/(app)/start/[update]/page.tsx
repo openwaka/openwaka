@@ -1,15 +1,13 @@
 import { db, isJobId } from "@waka/db";
 import { randomUUID } from "node:crypto";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { listSignInServices } from "@/lib/api/catalog-connection";
-import { currentMember } from "@/lib/api/org-context";
-import { CONSOLE_HOME, loginHref, START_PATH } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, START_PATH } from "@/lib/auth/post-auth-destination";
 import { readJob } from "@/lib/jobs";
 import { INVITE_HREF, START_UPDATES, updateHref } from "@/lib/start-updates";
 
-import { canInvite, hasSlack, PickPage } from "../pick-page";
+import { canInvite, hasSlack, PickPage, startMember } from "../pick-page";
 import { ReportView } from "./report-view";
 
 export const dynamic = "force-dynamic";
@@ -27,8 +25,7 @@ export default async function UpdatePage({ params, searchParams }: { params: Pro
   const update = START_UPDATES.find((known) => known.id === id);
   if (!update) redirect(START_PATH);
   if (typeof failed === "string") return <PickPage update={update.id} failed={failed} />;
-  const member = await currentMember(new Request("http://start.local", { headers: await headers() }));
-  if (!member) redirect(loginHref(updateHref(update.id)));
+  const member = await startMember(updateHref(update.id));
   const { organizationId, userId, memberId, name } = member;
   const service = update.services.length
     ? (await listSignInServices(organizationId, member))?.find((offered) => offered.connected && update.services.includes(offered.service))

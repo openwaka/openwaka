@@ -32,6 +32,8 @@ The [Activity page](channels.md#activity-page) flag `activity` defaults to off a
 
 The [skill submissions](skills.md#a-members-draft) flag `skill-submissions` defaults to off and uses only `team.id`. While it is off, a member cannot submit a skill draft. Admins can still decide the drafts that already wait.
 
+The phone onboarding flag `phone-onboarding` defaults to off and uses only `team.id`. For a team it puts **Get started** under its [Slack invitations](integrations.md#the-tools-page-of-a-slack-invitation) and opens [`/start`](integrations.md#the-first-steps-after-an-ad) to its members. People who come from an ad have no team yet, so `/for/{page}` and `?from=start` need the flag on for everyone (`1`). While it is off, links that were already sent and updates that were already planned keep working, and whoever wanted no messages still gets none.
+
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.
 
 ## Agent lifecycle logs

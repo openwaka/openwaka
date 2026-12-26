@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: 236322b263e2
+source: 1dc6764f1061
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen mit Teamkonten 
 
 Verfügbarkeit unter Chat-Apps, auch auf openwaka.com. Ein Waka-Team pro Slack-Workspace und umgekehrt. Nur Admins verbinden (Slack-Installationsrecht nötig) oder trennen. Mitglieder sehen den Status. Für neue Funktionen ggf. neu verbinden.
 
-Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Formularantwort, Erwähnung, einem passenden Beitrag in einem dafür aktivierten Kanal oder einer Antwort auf der Seite hinter Loslegen reinen Slack-Zugang. Fehlt eine Berechtigung, verbindet ein Admin Slack unter **Verwalten** erneut.
+Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Formularantwort, Erwähnung oder einem passenden Beitrag in einem dafür aktivierten Kanal reinen Slack-Zugang. Fehlt eine Berechtigung, verbindet ein Admin Slack unter **Verwalten** erneut.
 
 ## Verwendung
 

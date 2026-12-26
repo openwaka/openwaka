@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: cc625ea31026
+source: 6b9c367d6a51
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Em canais e DMs de grupo do [Slack](channel-slack.md), colegas compartilham hist
 
 Privados até para admins:
 
-- Conversas individuais, gatilhos pessoais do Slack, automações, arquivos e memória pessoais, e a área de trabalho que você informou à Waka. Só conversas individuais usam memória pessoal.
+- Conversas individuais, gatilhos pessoais do Slack, automações, arquivos e memória pessoais. Só conversas individuais usam memória pessoal.
 - Contas que você não [compartilhou](connected-accounts.md).
 
 Compartilhados na equipe:

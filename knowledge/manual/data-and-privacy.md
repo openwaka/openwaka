@@ -18,7 +18,7 @@ In [Slack](channel-slack.md) channels and group DMs, teammates share thread hist
 Private, even from admins:
 
 - Direct chats.
-- Slack listeners, private automations, files, memory and the role you gave Waka. Only direct chats use personal memory.
+- Slack listeners, private automations, files and memory. Only direct chats use personal memory.
 - Accounts you have not [shared](connected-accounts.md).
 
 Shared with your team:
@@ -33,7 +33,7 @@ Shared with your team:
 
 Applies across chats. Files and memory need storage.
 
-See openwaka.com’s Privacy Policy. Self-hosting admins use their own notice. Analytics and telemetry exports default to off.
+See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their own notice. Analytics and telemetry exports default to off.
 
 Product analytics measures team usage, approvals, delivery and billing separately from tracing. Events carry categories, counts and timings, never chat text, filenames or credentials. Approval counts reflect choices even if delivery fails. Save confirmations can state the audience without quoting sensitive notes.
 

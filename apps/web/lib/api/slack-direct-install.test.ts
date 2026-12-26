@@ -442,7 +442,11 @@ test("an install from an ad's page goes on to the first update, whoever installs
   const userId = await addUser(newEmail("ad-admin"));
   const teamId = await addTeam(userId);
   const cookie = await signedIn(userId, teamId);
-  assert.equal((await finish(await start(cookie, fromAd), { cookie, query: { error: "access_denied" } })).path, "/start?slack=denied");
+  const denied = async () => (await finish(await start(cookie, fromAd), { cookie, query: { error: "access_denied" } })).path;
+  assert.equal(await denied(), "/channels?slack=denied", "like any other install while the pages after an ad are closed");
+  process.env.WAKA_FLAG_PHONE_ONBOARDING = "1";
+  t.after(() => { delete process.env.WAKA_FLAG_PHONE_ONBOARDING; });
+  assert.equal(await denied(), "/start?slack=denied");
   assert.equal((await finish(await start(cookie, fromAd), { cookie })).path, "/start?slack=connected");
   assert.equal((await db.query.slackConnection.findFirst({ where: { slackTeamId: "TADMIN" } }))?.organizationId, teamId);
   t.mock.restoreAll();

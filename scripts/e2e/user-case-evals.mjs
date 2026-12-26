@@ -182,15 +182,14 @@ export async function startUserCaseEvals() {
       const url = new URL(input instanceof Request ? input.url : input);
       if (everyday && mode === "protocol" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
         const { stateParts, questions } = await new Request(input, init).json();
-        if (questions.outward) {
+        if (questions.asked || questions.outward) {
           const state = stateParts[0].text;
           decisions.push(state);
           const [plan, call] = state.split("The call Waka is about to make now:");
           const to = /"to":"([^"]+)"/.exec(call)?.[1];
-          const outward = { type: "boolean", probability: 0.02 };
-          return Response.json({ answers: questions.asked ? { outward,
-            asked: { type: "boolean", probability: to && plan.includes(to) ? 0.95 : 0.05 },
-            permanent: { type: "boolean", probability: 0.02 } } : { outward } });
+          // A tool set to Auto is asked about only once: whether the person wants this call.
+          const probability = { asked: to && plan.includes(to) ? 0.95 : 0.05, permanent: 0.02, outward: 0.02 };
+          return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "boolean", probability: probability[id] }])) });
         }
       }
       if (mode === "live" && url.origin === whatsapp.url && !url.pathname.startsWith("/bytes/") &&

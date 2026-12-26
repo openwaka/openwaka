@@ -3,6 +3,7 @@ import type { ApprovalResponsePolicy } from "eve/tools/approval";
 
 import { approveConnectorTarget, consumeConnectorTarget, rememberConnectorTarget, type ReviewedChange } from "../../lib/connector-approval-target";
 import { sameMemberResponder } from "./approval-ux";
+import { deniedApproval } from "./review-limit";
 import { needsUserApproval } from "./tool-support";
 
 type ReviewContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
@@ -71,7 +72,7 @@ export function reviewedApproval(
         prompts.set(callId, prompt);
         return decision;
       } catch (error) {
-        return { type: "denied" as const, reason: (error as Error).message };
+        return deniedApproval(error, session.auth);
       }
     },
     response: reviewResponse(change, choice),

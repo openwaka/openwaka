@@ -2,7 +2,7 @@
 id: social-media
 title: Social-Media-Beiträge
 summary: Team-Admins verbinden X, Instagram, LinkedIn, TikTok und mehr im Chat; Mitglieder lesen Ergebnisse und entwerfen, planen oder veröffentlichen Beiträge, mit Freigabe vor jedem Versand.
-source: 09e47d58bdc5
+source: db65269d36a0
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka (We
 
 ## Verwendung
 
-- Verbinden: Bitten Sie als Team-Admin „Verbinde unser Instagram-Konto“. Waka schickt Ihnen einen privaten Anmeldelink; fragen Sie in einem Slack-Kanal, kommt er in Ihre eigene DM. Prüfen Sie zuerst, mit welchem Konto Ihr Browser bei der Plattform angemeldet ist, denn genau dieses wird verbunden. Erlauben Sie den Zugriff; sagen Sie Waka danach, dass Sie fertig sind, damit er das Konto bestätigt. Wenn ein Konto nicht mehr funktioniert, bitten Sie Waka, es neu zu verbinden.
+- Verbinden: Bitten Sie als Team-Admin „Verbinde unser Instagram-Konto“. Waka zeigt eine Schaltfläche zum Verbinden, die nur für Sie funktioniert, auch in einem Slack-Kanal. Prüfen Sie zuerst, mit welchem Konto Ihr Browser bei der Plattform angemeldet ist, denn genau dieses wird verbunden. Erlauben Sie den Zugriff, dann können Sie die Seite schließen: Meist innerhalb einer Minute nennt Waka das Konto und macht mit Ihrer Anfrage weiter. Wenn ein Konto nicht mehr funktioniert, bitten Sie Waka, es neu zu verbinden.
 - Sehen, was verbunden ist: „Welche Social-Media-Konten haben wir verbunden?“
 - Lesen: „Wie liefen unsere LinkedIn-Beiträge diesen Monat?“ oder „Zeig die neuesten Kommentare unter unserem letzten Instagram-Beitrag“. Lesezugriffe laufen sofort.
 - Posten: Beschreiben Sie den Beitrag in einfachen Worten, mit Text, Bildern oder Videos als Links, den Konten und der Uhrzeit. Waka zeigt eine Freigabe mit den Konten, dem Text, einem Link zu jedem Bild oder Video, einem ersten Kommentar und Plattformoptionen, falls vorhanden, dem Zeitpunkt mit Zeitzone und dem Höchstbetrag, den AIsa für die Veröffentlichung berechnet. Geben Sie sie frei, um sie auszuführen, oder lehnen Sie ab.
@@ -37,7 +37,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka (We
 - Wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet, oder seine Standard-Pinnwand auf Pinterest, sein Standard-Subreddit oder seine Standard-Playlist auf YouTube, betrifft das alle späteren Beiträge. Deshalb kann das nur ein Team-Admin in einem direkten Chat.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Social-Media-Konten, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal. In Microsoft Teams sind Social-Media-Konten nicht verfügbar.
 - Bilder und Videos müssen öffentliche Links auf die Datei selbst sein. Waka kann keine Datei anhängen, die Sie im Chat senden.
-- Eine Freigabe muss in eine Chatnachricht passen. Waka kürzt sie nie: Ist eine Änderung zu lang für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.
+- Eine Freigabe muss in eine Chatnachricht passen. Waka kürzt sie nie: Ist eine Änderung zu lang für die Chat-App, gibt Waka Ihnen den Link zum Webchat, um sie dort zu erledigen.
 - Das Veröffentlichen kann einen Moment dauern. Bitten Sie Waka danach, den Beitrag zu prüfen, um zu sehen, auf welchen Plattformen er erschienen ist. Läuft eine Anfrage in eine Zeitüberschreitung, kann Waka nicht wissen, ob der Beitrag hinausging; er prüft zuerst und wiederholt ihn nie von sich aus.
 - Das Trennen entfernt nur Wakas Zugriff. Veröffentlichte Beiträge bleiben auf der Plattform, und noch geplante Beiträge für dieses Konto erscheinen möglicherweise nicht; prüfen Sie sie vorher.
 - Reddit-, Snapchat-, Bluesky- und Telegram-Kanal-Konten lassen sich nicht im Chat verbinden. Waka kann nur das tun, was AIsa Social für die jeweilige Plattform anbietet.

@@ -357,7 +357,7 @@ test("twenty file targets fit with controls or fail before review without clippi
         input: { ...site.items[0]!.input, path: "x".repeat(size) + i + ".html" } }));
       const prompt = () => batchPrompt({ ...site, items }, channel);
       if (size === 220 && Number.isFinite(limit)) {
-        assert.throws(prompt, /target list exceeds.*smaller list or use web chat/);
+        assert.throws(prompt, /target list exceeds.*smaller list may fit/);
         continue;
       }
       const card = batchRows(prompt())!;

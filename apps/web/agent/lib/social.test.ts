@@ -17,6 +17,7 @@ import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 
 const KEY = "fake-aisa-key";
@@ -467,7 +468,7 @@ test("publishing and scheduling wait for the requester's approval, and the card 
   assert.equal(sent("POST", /^\/apis\/v1\/social\/posts$/).length, count);
 });
 
-test("Autonomous saves a draft the person asked for, and everything that goes out still asks", async t => {
+test("Autonomous saves a draft the person asked for, and everything that goes out still asks", t => contextStorage.run(new ContextContainer(), async () => {
   const member = makeSession(memberUserId, memberMemberId), team = { orgId, userId: adminUserId };
   t.after(() => chooseMode(team, "standard"));
   const { say, model, states } = scriptedDecisions(t, memberUserId);
@@ -504,7 +505,7 @@ test("Autonomous saves a draft the person asked for, and everything that goes ou
   assert.equal(await ask(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Last one" } }, "auto-switch"), "approved");
   await chooseMode(team, "standard");
   await assert.rejects(() => run(tools.social_execute, session, { ...draft, body: { ...draft.body, content: "Last one" } }, "auto-switch"), /approval is missing/);
-});
+}));
 
 test("edits, deletes and replies check that the post and account are the team's", async () => {
   const member = makeSession(memberUserId, memberMemberId);

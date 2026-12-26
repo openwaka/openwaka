@@ -16,6 +16,7 @@ import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 
 const KEY = "aisa-test-key-7f3a9";
@@ -339,7 +340,7 @@ test("the ads configuration needs a key and an HTTPS or loopback API", () => {
 test("the catalog keeps connection-scoped ads operations and classifies them by declared scope", () => {
   const catalog = buildAdsCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["assignAdAccountUser", "boostPost", "createAdAccount", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "setUpBilling", "updateAccountGoals", "updateAd", "updateAdAccount", "updateCampaign", "updateCampaignStatus"]);
+    ["assignAdAccountUser", "boostPost", "createAdAccount", "createCampaign", "createLabel", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "setUpBilling", "updateAccountGoals", "updateAd", "updateAdAccount", "updateCampaign", "updateCampaignStatus"]);
   // Everything else, from campaigns to creatives, stays with every member's own approval.
   assert.deepEqual(catalog.operations.filter((op) => op.adminOnly).map((op) => op.operationId).sort(),
     ["assignAdAccountUser", "createAdAccount", "setUpBilling", "updateAccountGoals", "updateAdAccount"]);
@@ -523,7 +524,7 @@ test("a write needs approval but no spend confirmation, and an approved call can
   assert.equal(sent("POST", /\/boost$/).at(-1)?.headers["x-aisa-confirm"], undefined);
 });
 
-test("Autonomous adds what no ad uses yet when asked, and still asks for changes to the account", async t => {
+test("Autonomous adds what no ad uses yet when asked, and still asks for changes to the account", t => contextStorage.run(new ContextContainer(), async () => {
   const member = makeSession(memberUserId, memberMemberId), team = { orgId, userId: adminUserId };
   t.after(() => chooseMode(team, "standard"));
   const { say, model, states } = scriptedDecisions(t, memberUserId);
@@ -546,7 +547,7 @@ test("Autonomous adds what no ad uses yet when asked, and still asks for changes
   assert.equal(states.length, asked, "changes to what exists and spending never reach the model");
   model.error = true;
   assert.equal(await ask(tools.ads_execute, session, { ...label, body: { name: "Summer" } }, "auto-down"), "user-approval", "without the model, it waits");
-});
+}));
 
 test("the card shows every value of a change, and refuses one it cannot show in full", async (t) => {
   const member = makeSession(memberUserId, memberMemberId);

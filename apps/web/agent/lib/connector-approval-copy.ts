@@ -20,7 +20,7 @@ export const reasonCopy = {
   money: { en: "This involves a payment, purchase or refund.", zh: "这涉及付款、购买或退款。", "pt-BR": "Isso envolve um pagamento, uma compra ou um reembolso.", de: "Es geht um eine Zahlung, einen Kauf oder eine Erstattung." },
   publish: { en: "This will be public.", zh: "这会公开发布。", "pt-BR": "Isso ficará público.", de: "Das wird öffentlich." },
   share: { en: "This changes who has access.", zh: "这会改变谁能访问这些内容。", "pt-BR": "Isso altera quem tem acesso.", de: "Das ändert, wer Zugriff hat." },
-  bulk: { en: "This goes to 10 or more recipients.", zh: "这会发给至少 10 人。", "pt-BR": "Isso vai para 10 ou mais destinatários.", de: "Das geht an mindestens 10 Empfänger." },
+  bulk: { en: "This affects 10 or more people or channels.", zh: "这涉及至少 10 个人或频道。", "pt-BR": "Isso afeta 10 ou mais pessoas ou canais.", de: "Das betrifft mindestens 10 Personen oder Kanäle." },
   outward: { en: "This may affect people outside your company, move money or publish something.", zh: "这可能影响公司外的人、动用资金或公开发布内容。", "pt-BR": "Isso pode afetar pessoas de fora da empresa, movimentar dinheiro ou publicar algo.", de: "Das kann Personen außerhalb deines Unternehmens betreffen, Geld bewegen oder etwas veröffentlichen." },
   permanent: { en: "This may not be possible to undo.", zh: "这项操作可能无法撤销。", "pt-BR": "Talvez não seja possível desfazer esta ação.", de: "Das lässt sich möglicherweise nicht rückgängig machen." },
   unrequested: { en: "You did not ask for exactly this.", zh: "这和你的要求不完全一致。", "pt-BR": "Isso não é exatamente o que você pediu.", de: "Das entspricht nicht genau deiner Bitte." },

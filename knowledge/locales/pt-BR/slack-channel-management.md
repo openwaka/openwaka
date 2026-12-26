@@ -7,7 +7,7 @@ source: e6e2094ab90d
 
 ## O que faz
 
-A Waka pede sua aprovação antes de cada alteração no canal. Consultar a disponibilidade de um colega dispensa aprovação.
+A Waka pede sua aprovação antes de cada alteração no canal. No modo [Autônomo](approval-modes.md), a alteração que você pede é feita diretamente, a menos que adicione ou remova 10 pessoas ou mais, vá além do pedido ou talvez não possa ser desfeita. Consultar a disponibilidade de um colega dispensa aprovação.
 
 Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal é público, a menos que você peça um privado.
 
@@ -28,7 +28,7 @@ Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal
 3. Entrar: “Entre em #vendas.” Em canais públicos, isso substitui /invite @Waka. Fora do Slack, diga “Entre no nosso canal #vendas do Slack.”
 4. “Mude o tópico de #vendas para Renovações de junho.” O tópico pode ter até 250 caracteres.
 5. “Remova a Carla de #vendas.” Ela continua no workspace. Para remover a própria Waka, diga “Saia de #vendas”. Ela deixará de responder lá.
-6. “Arquive #plano-lancamento.” Ninguém poderá publicar até que um admin do Slack restaure o canal. Nos itens 4 a 6, a Waka entra primeiro no canal público, se necessário. Confira o canal e as alterações em cada cartão e aprove ou recuse.
+6. “Arquive #plano-lancamento.” Ninguém poderá publicar até que um admin do Slack restaure o canal. Nos itens 4 a 6, a Waka entra primeiro no canal público, se necessário. Se aparecer um cartão, confira o canal e as alterações e aprove ou recuse.
 7. “A @Ana está por aí?” A Waka mostra se um membro pleno está ativo ou ausente, a hora local, o status atual e se está em uma conversa rápida. Estar ativo não garante uma resposta imediata.
 
 Se houver nomes iguais, a Waka pergunta de quem se trata. Use uma @menção para ser exato.

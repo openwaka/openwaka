@@ -171,6 +171,25 @@ test("Autonomous makes a channel change the person asked for and shows a card fo
   assert.equal(f.writes().length, writes);
 });
 
+test("Autonomous asks before a change that adds or removes 10 or more people", async t => {
+  const f = await setup(t);
+  const { say, states } = scriptedDecisions(t, f.userId);
+  await chooseMode(f, "autonomous");
+  const ids = Array.from({ length: 10 }, (_, i) => `UMANY00${i}`);
+  for (const id of ids) f.users.set(id, { ...f.users.get("UALICE01"), id, name: id.toLowerCase() });
+  say("Add everyone to #team, then remove them again");
+  const invite = (people: string[]) => propose("invite_to_slack_channel", f.ctx, { channel: "team", people, language: "en" });
+  const ten = invite(ids);
+  assert.equal(await ten.request(), "user-approval");
+  assert.ok(ten.prompt().endsWith("\n\n" + reasonCopy.bulk.en));
+  await assert.rejects(ten.execute({}, false), /approval/);
+  assert.equal(states.length, 0, "the limit needs no decision");
+  assert.equal(f.writes().length, 0);
+  assert.equal(await invite(ids.slice(1)).request(), "approved");
+  f.members.set("CTEAM001", ["UBOT", "USENDER", ...ids]);
+  assert.equal(await propose("remove_from_slack_channel", f.ctx, { channel: "team", people: ids, language: "en" }).request(), "user-approval");
+});
+
 test("a private channel is created privately and only the requester can answer", async t => {
   const f = await setup(t);
   const draft = propose("create_slack_channel", f.ctx, { name: "预算-2027", isPrivate: true, language: "en" });

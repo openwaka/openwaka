@@ -22,7 +22,7 @@ const MODEL = "typesafe-ai/jev";
 
 export type DecisionContext = Pick<ToolContext, "callId" | "session" | "abortSignal">;
 type Verdict = "approved" | "ask" | "fallback_auto" | "fallback_ask" | { reason: ReviewReason };
-type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | null } | { server: string } | { reaches: string; send?: boolean };
+type Target = { account: ConnectionAccount; project?: SlackLookup["project"] | null } | { server: string } | { reaches: string; people?: number; send?: boolean };
 
 // Approval policies and execute receive the same callId, but only a person's approval supplies ctx.approval.
 // Keep only this turn's digests and verdicts in Eve's checkpoint, including a failed lookup.
@@ -113,7 +113,7 @@ async function review(ctx: DecisionContext, call: DecisionCall, catalog: Record<
     const scope = memberScope(ctx.session.auth);
     if (!scope?.userId || !reviewableConnectorInput({ actionId: call.action, input: call.input })) return verdict = ordinary ? "fallback_auto" : "ask";
     const signal = AbortSignal.any([ctx.abortSignal, AbortSignal.timeout(5000)]);
-    const audience = own ? { reach: "inside", text: own.reaches, count: 0, comment: false } as const : await connectorReach(catalog, rawId, call.input, scope.orgId, scope.userId,
+    const audience = own ? { reach: "inside", text: own.reaches, count: own.people ?? 0, comment: false } as const : await connectorReach(catalog, rawId, call.input, scope.orgId, scope.userId,
       "account" in target && target.project ? { account: target.account, project: target.project, signal } : undefined);
     reach = audience.reach;
     if (!ordinary) {
@@ -172,6 +172,8 @@ type OwnCall = Pick<DecisionCall, "action" | "input"> & {
   description: string;
   /** Who gets it. The tool must have confirmed that nobody outside the company does. */
   reaches: string;
+  /** How many people it affects, when that can reach the limit for one action. */
+  people?: number;
   /** A message to colleagues. Like a connector's, it runs when the check itself is unavailable. */
   send?: boolean;
 };
@@ -180,12 +182,12 @@ type OwnCall = Pick<DecisionCall, "action" | "input"> & {
  * Whether Autonomous runs a change by one of Waka's own tools without a card. Otherwise why it asks, when there is a reason to show.
  * Ask again right before running it: the answer is kept for the turn, and the mode is read live.
  */
-export async function checkOwnTool(ctx: DecisionContext, { reaches, send, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
+export async function checkOwnTool(ctx: DecisionContext, { reaches, people, send, ...call }: OwnCall): Promise<"approved" | { reason?: ReviewReason }> {
   const { auth } = ctx.session, attrs = auth.current?.attributes, scope = memberScope(auth);
   if (!scope?.userId || attrs?.eventRunId || attrs?.webParticipant || commentRun(auth) ||
       ((attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) && !isGoalWake(auth.current)) ||
       await readApprovalMode(scope.orgId) !== "autonomous") return {};
-  const verdict = await autonomousDecision(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, send });
+  const verdict = await autonomousDecision(ctx, { service: "waka", kind: "write", ...call }, {}, call.action, { reaches, people, send });
   if (verdict !== "approved" && verdict !== "fallback_auto") return typeof verdict === "object" ? verdict : {};
   // The decision can take seconds. Someone may have changed the mode meanwhile.
   return await readApprovalMode(scope.orgId) === "autonomous" ? "approved" : {};

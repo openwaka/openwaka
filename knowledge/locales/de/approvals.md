@@ -7,7 +7,7 @@ source: fbb9b55649bc
 
 ## Überblick
 
-Bei Ablehnung entfällt die Aktion. Waka fragt vor:
+Bei Ablehnung entfällt die Aktion. Im Modus [Autonom](approval-modes.md) können gewünschte Slack-DMs und Kanaländerungen ohne Karte laufen. Waka fragt vor:
 
 - jeder Slack-DM, um die Sie bitten, auch an Gruppen und an Sie selbst. Vorschau und alle Empfänger prüfen.
 - Ihrer [Antwort](channel-slack.md) auf eine DM-Frage aus dem Team, ob im Thread oder privat.

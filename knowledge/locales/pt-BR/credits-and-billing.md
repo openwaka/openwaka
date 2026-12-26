@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: ea1cc9b06989
+source: ddda9884ef01
 ---
 
 ## O que faz
@@ -12,6 +12,7 @@ Quando a cobrança está ativada, cada equipe gasta de um único saldo compartil
 Consomem créditos:
 
 - O trabalho do modelo de IA em cada pedido: cada resposta, incluindo os passos que a Waka dá com as ferramentas no caminho.
+- As sugestões de próxima mensagem no [chat da web](web-chat.md), uma pequena quantidade cada.
 - Chamadas pagas da AIsa (dados, imagens, vídeo), pelo custo real.
 - As execuções de automações, pessoais e da equipe, do mesmo jeito que um pedido no chat.
 - As [verificações e respostas de cobertura](proactive-updates.md) da própria Waka no Slack, mesmo quando ela não envia nada.

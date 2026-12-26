@@ -16,6 +16,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
+import { NextStepSuggestion, answeredMessage, useNextStep } from "@/components/chat-next-step";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { DocAccessCard } from "@/components/doc-access-card";
 import { GoalPlanCard } from "@/components/goal-plan-card";
@@ -50,6 +51,7 @@ import {
   MAX_REPLY_WAIT_MS,
   WEB_CHAT_INTRO,
   answeredElsewhere,
+  continuesElsewhere,
   answersPrompt,
   asksEveryone,
   canRestoreDraft,
@@ -744,6 +746,20 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       ) : null}
     </>
   );
+  const [loaded] = React.useState(() => new Set(initialMessages.map(message => message.id)));
+  const suggestionId = React.useId();
+  const nextStep = useNextStep({
+    orgId, answered: main ? answeredMessage(messages, loaded, request?.reply) : null, streaming: busy, empty: emptyDraft,
+    quiet: hasUserTurn && !running && !interrupted.length && !queue.length && !rejected.length && !sendFailed && !error &&
+      !resolvedPrompts.some(item => item && !item.disabled) &&
+      !continuesElsewhere(visibleItems.at(-1)?.text ?? ""),
+    onAccept: text => {
+      setDraft(text);
+      setCaret(null);
+      input.current?.focus();
+      requestAnimationFrame(() => input.current?.setSelectionRange(text.length, text.length));
+    },
+  });
   const closed = place?.closed;
   const discard = (id: string) => setRejected(current => current.filter(item => item.id !== id));
   const placeholder = place ? place.placeholder(!!activePromptId && resolvedPrompts[lastIndex]!.prompt.kind === "approval") : t("chatPlaceholder");
@@ -858,6 +874,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
           </button>
           <div className="relative min-w-0 flex-1">
             {showMirror ? <ComposerSkillMirror mirrorRef={mirror} parts={skillCommand} text={draft} models={commands} /> : null}
+            {/* There before its text, because screen readers announce only what changes in it. */}
+            {main ? <span id={suggestionId} role="status" className="sr-only">{nextStep.text ? t("chatNextStep", { text: nextStep.text }) : null}</span> : null}
+            {nextStep.text ? <NextStepSuggestion text={nextStep.text} onTap={() => nextStep.accept("touch")} /> : null}
             <textarea
               ref={input}
               name="message"
@@ -914,15 +933,18 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
                   complete(choice);
                   return;
                 }
+                if (nextStep.onKeyDown(event)) return;
                 const alternate = alternateSend(event);
                 if (event.key !== "Enter" || (event.shiftKey && !alternate)) return;
                 event.preventDefault();
                 send(alternate);
               }}
-              placeholder={placeholder}
+              placeholder={nextStep.text ? "" : placeholder}
               aria-label={placeholder}
+              aria-describedby={nextStep.text ? suggestionId : undefined}
               className={cn(
-                "field-sizing-content relative z-10 block max-h-52 min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
+                "field-sizing-content z-10 block min-h-9 w-full resize-none overflow-x-hidden overflow-y-auto bg-transparent outline-none placeholder:text-subtle-foreground",
+                nextStep.text ? "absolute inset-0 h-full" : "relative max-h-52",
                 COMPOSER_FIELD_CLASSES,
                 showMirror ? "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent dark:selection:bg-primary/35" : "text-foreground",
               )}

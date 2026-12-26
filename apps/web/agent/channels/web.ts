@@ -73,7 +73,7 @@ import {
   type PendingApprovalRecord,
 } from "../lib/approval-ux";
 import type { SignInScope } from "../lib/connector-sign-in";
-import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
+import { parseSignInTarget, signInEnding, signInProvider, type ParsedSignInTarget } from "../lib/slack-sign-in";
 import { connectedAccount, signInMember, type SignInMember } from "../lib/telegram-sign-in";
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
@@ -105,7 +105,7 @@ const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 type TrackedWebSignIn = {
   threadId: string;
   messageId: string;
-  kind: "connector" | "chat-app";
+  kind: ParsedSignInTarget["kind"];
   provider?: string;
   scope?: SignInScope;
   connectionId?: string;
@@ -366,7 +366,7 @@ const bridge = chatSdkChannel({
             threadId: attrs.webThreadId,
             messageId: replyId(attrs.webMessageId, ctx.session.id, data.interactionId),
             kind: target?.kind ?? "connector",
-            ...(target ? { provider: target.kind === "connector" ? target.service : target.channel, scope: target.scope } : {}),
+            ...(target ? { provider: signInProvider(target), scope: target.scope } : {}),
             ...(target?.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
             openedAt: new Date().toISOString(),
             member: signInMember(attrs),
@@ -406,8 +406,10 @@ const bridge = chatSdkChannel({
           )
           : null;
         const scope = account?.scope ?? tracked.scope;
-        await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
+        // While its link still works, the card keeps its button. The chat hears about it when the sign-in finishes.
+        if (ending !== "later") await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
           ending,
+          ...(tracked.kind === "connector" && (ending === "failed" || ending === "expired") ? { service: tracked.provider } : {}),
           ...(account ? { account: account.label } : {}),
           ...(scope && scope !== "choose" ? { scope } : {}),
         }).catch(() => console.warn("Could not persist web sign-in status"));

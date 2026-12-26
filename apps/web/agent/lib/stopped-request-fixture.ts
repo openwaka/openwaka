@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { db, grantManualCredits, sealChannelSecret, tables, webThreadId } from "@waka/db";
 import { makeTestMember } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
@@ -147,6 +148,10 @@ export async function stoppedRequestFixture(t: TestContext) {
     const { own, others } = await listStoppedRequests(f);
     return own.length + others;
   };
-  const sweep = () => continueStoppedRequests([f.orgId]);
+  const sweep = async () => {
+    // A sweep leaves requests from its own millisecond for the next one.
+    await sleep(2);
+    await continueStoppedRequests([f.orgId]);
+  };
   return { ...f, auth, chat, colleague, fund, lines, eve, count, sweep };
 }

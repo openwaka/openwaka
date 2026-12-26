@@ -2,6 +2,11 @@ import { LOCALES, type Locale } from "./locale";
 import { fileBatchTitle } from "./batch-selection";
 import { slackReplyCopy } from "./slack-reply-copy";
 
+/**
+ * The details of an approval do not fit the chat app. Nobody can approve what they cannot read in full. It is here and not
+ * with deniedApproval because the bundle for workflow tools keeps a class that extends Error, and with it the file's imports.
+ */
+export class ReviewTooLong extends Error {}
 
 export const WORKSPACE_APPROVAL_COPY = {
   en: { question: "Change settings for the whole team?", standard: "Standard", warm: "Warm", style: "Communication style", instructions: "Workspace instructions", clear: "Clear instructions" },

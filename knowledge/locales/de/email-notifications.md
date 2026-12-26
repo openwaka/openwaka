@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-Mails von Waka
 summary: Welche E-Mails Waka sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, Automatisierungen, abgelaufene Konten), wer sie erhält und in welcher Sprache.
-source: 888333493561
+source: ab51bdae093b
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ E-Mails an Sie:
 E-Mails an die Admins des Teams:
 
 - Wenn jemand dem Team über den Einladungslink beitritt.
-- Wenn ein verbundenes Teamkonto abläuft.
+- Wenn ein verbundenes Teamkonto abläuft oder ein eigener MCP-Server eine neue Anmeldung braucht.
 - Abrechnung: Zahlung erhalten (Tarif-Guthaben oder aufgeladenes Guthaben), eine fehlgeschlagene Verlängerung, eine Erinnerung etwa einen Tag bevor die Kulanzfrist einer unbezahlten Verlängerung endet, ein beendetes Abonnement, Rechnungen und Erinnerungen zum Aufladen, Budget- und Verbrauchswarnungen sowie Anfragen von Mitgliedern nach mehr Guthaben.
 
 ## Verfügbarkeit und Voraussetzungen

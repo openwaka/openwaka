@@ -158,6 +158,7 @@ test("activeConnectedSummary filters to active accounts, respects env gate, scop
   const userB = randomUUID();
   const memberA = randomUUID();
   const memberB = randomUUID();
+  const unauthorizedId = randomUUID();
   await db.insert(tables.user).values([
     { id: userA, name: "Ana", email: `${userA}@example.com`, emailVerified: true },
     { id: userB, name: "Bruno", email: `${userB}@example.com`, emailVerified: true },
@@ -228,7 +229,7 @@ test("activeConnectedSummary filters to active accounts, respects env gate, scop
   ]);
   await db.insert(tables.mcpServer).values([
     { organizationId: orgId, name: "Warehouse MCP", url: "https://mcp.example.test/warehouse", enabled: true },
-    { organizationId: orgId, name: "Unauthorized MCP", url: "https://mcp.example.test/pending", enabled: true, oauthCiphertext: "unreadable" },
+    { id: unauthorizedId, organizationId: orgId, name: "Unauthorized MCP", url: "https://mcp.example.test/pending", enabled: true, oauthCiphertext: "unreadable" },
     { organizationId: orgId, name: "Disabled MCP", url: "https://mcp.example.test/disabled", enabled: false },
   ]);
   t.after(async () => {
@@ -242,7 +243,7 @@ test("activeConnectedSummary filters to active accounts, respects env gate, scop
 
   // Without OOMOL_PERSONAL_API_KEY, connector accounts are skipped but enabled MCP servers still appear.
   const withoutConnectors = await activeConnectedSummary({ orgId, userId: userA, env: envOff });
-  assert.deepEqual(withoutConnectors, { accounts: [], mcpServers: ["Warehouse MCP"] });
+  assert.deepEqual(withoutConnectors, { accounts: [], mcpServers: ["Warehouse MCP"], mcpSignIn: [{ id: unauthorizedId, name: "Unauthorized MCP" }] });
 
   // 1:1 scope for userA includes team active accounts + userA personal account + enabled MCP (no expired, no userB personal).
   const directA = await activeConnectedSummary({ orgId, userId: userA, env: envOn });
@@ -343,6 +344,17 @@ test("connectedContextInstruction injects user-role summary across direct channe
   assert.match(slackDm.content, /Shopify \("Flagship Store", team\)/);
   assert.match(slackDm.content, /Gmail \("Private Inbox", personal\)/);
   assert.match(slackDm.content, /Reports MCP \(MCP\)/);
+  assert.doesNotMatch(slackDm.content, /no working sign-in/);
+
+  // A server that lost its sign-in is listed apart, with the page where an admin fixes it.
+  const [orders] = await db.insert(tables.mcpServer).values({
+    organizationId: orgId, name: "Orders MCP", url: "https://mcp.example.test/orders", enabled: true, oauthCiphertext: "unreadable",
+  }).returning({ id: tables.mcpServer.id });
+  for (const channel of ["DDIRECT2", "CPUBLIC3"]) {
+    const told = await connectedContextInstruction(makeContext(channel) as unknown as DynamicContext);
+    assert.match(told!.content, new RegExp(`no working sign-in[^.]*Orders MCP: \\S*/connector/mcp/${orders!.id}\\?org=${orgId}`));
+    assert.doesNotMatch(told!.content, /Orders MCP \(MCP\)/);
+  }
 
   // Verified internal Slack channel sees team + MCP, never personal accounts.
   const slackInternal = await connectedContextInstruction(makeContext("CPUBLIC") as unknown as DynamicContext);

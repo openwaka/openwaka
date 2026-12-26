@@ -2,6 +2,8 @@ import { defineDynamic, defineInstructions, type DynamicContext } from "eve/inst
 
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 
+import { mcpServerPath } from "../../lib/mcp-oauth-lock";
+import { chatLink } from "../../lib/org-link";
 import { interactiveSlackRoom, turnChatAudience } from "../lib/chat-audience";
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../lib/connected-summary";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
@@ -38,7 +40,11 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
       includeMcp: true,
     }),
   );
-  const content = formatConnectedSummaryForPrompt(summary);
+  const signIn = summary.mcpSignIn?.map(({ id, name }) => `${name}: ${chatLink(mcpServerPath(id), scope.orgId, principal.authenticator)}`);
+  const content = [
+    formatConnectedSummaryForPrompt(summary),
+    signIn && `These team MCP servers have no working sign-in, so their tools are missing here: ${signIn.join("; ")}. When a request needs one, say that a team admin has to sign in on that page.`,
+  ].filter(Boolean).join(" ");
   if (!content) return null;
   const ownAccounts = !personalOnly && interactiveSlackRoom(ctx.session.auth, room) && Boolean(oomolTeamConfigFromEnv(process.env));
   return defineInstructions({ role: "user", content: ownAccounts ? `${content} ${OWN_ACCOUNTS}` : content });

@@ -32,7 +32,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
 - “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”
-- “Mude o nome da equipe para North Wind e responda em português.” A Waka mostra os valores atuais e os novos. Nada muda até você aprovar. Para um novo modelo padrão, o pedido também informa quantos membros são afetados.
+- “Mude o nome da equipe para North Wind e responda em português.” A Waka mostra os valores atuais e os novos. Nada muda até você aprovar, exceto no modo [Autônomo](approval-modes.md). Para um novo modelo padrão, o cartão também informa quantos membros são afetados.
 - “Agora você se chama Momo” ou “Use esta imagem para a nossa equipe.” Anexe a imagem. “Volte a usar seu nome normal” restaura o padrão.
 - “Desative a habilidade de biblioteca de anúncios para a equipe.”
 - “Responda no Slack a perguntas factuais para quem estiver ausente.” ou “Pause o Heartbeat.” Veja [Rotinas do sistema e cobertura](proactive-updates.md).

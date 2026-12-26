@@ -933,7 +933,7 @@ async function goalWake(f: Awaited<ReturnType<typeof slackWorkspace>>, event: bo
 function scriptedDecisions(t: TestContext, userId: string) {
   process.env.AI_GATEWAY_API_KEY = "fixture";
   const states: string[] = [], questions: unknown[] = [], logs: Record<string, unknown>[] = [];
-  const model = { asked: 0.7, permanent: 0.3, outward: 0.3, error: false, timeout: false };
+  const model = { asked: 0.65, permanent: 0.5, outward: 0.5, error: false, timeout: false };
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     if (!String(input).endsWith("/decision-model")) return fetch(input, init);
@@ -1005,7 +1005,7 @@ test("a work comment leaves visibility to the decision, even without a recipient
   await contextStorage.run(new ContextContainer(), async () => {
     assert.equal(await comment(), "approved");
     assert.match(states[0], /Reaches: who can see it is not known/);
-    model.outward = 0.31;
+    model.outward = 0.51;
     assert.equal(await comment(), "user-approval");
     model.error = true;
     assert.equal(await comment(), "user-approval");
@@ -1115,7 +1115,7 @@ test("MCP reads run as in Standard and destructive hints tighten the Autonomous 
     assert.equal(await request(hints, {}, "archive_order", key), "approved");
     const resumed = new ContextContainer();
     for (const [k, v] of context.entries()) resumed.set(k, JSON.parse(JSON.stringify(v)));
-    model.asked = 0.69;
+    model.asked = 0.64;
     await contextStorage.run(resumed, async () => {
       assert.equal(await request(hints, {}, "archive_order", key), "approved");
       assert.equal(states.length, 2);
@@ -1290,12 +1290,12 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
       'Description: "Send mail to recipients."', "Reaches: 1 colleague",
       'Input: {"to":"buyer@example.test","text":"Order received"}'].join("\n")]);
     assert.deepEqual(questions, [["typesafe-ai/jev", connectorQuestions]]);
-    assert.deepEqual(logs, [{ event: "connector.decision", service: "shop", action: send, asked: 0.7, permanent: 0.3, outward: 0.3, reach: "inside", decidedBy: "model",
+    assert.deepEqual(logs, [{ event: "connector.decision", service: "shop", action: send, asked: 0.65, permanent: 0.5, outward: 0.5, reach: "inside", decidedBy: "model",
       outcome: "approved", reason: null, ms: logs[0]?.ms, source: check ? "goal" : "chat" }]);
     // Restore only the checkpoint, with a new tool instance and no in-memory decision.
     const resumed = new ContextContainer();
     for (const [key, value] of context.entries()) resumed.set(key, JSON.parse(JSON.stringify(value)));
-    model.asked = 0.69;
+    model.asked = 0.64;
     const fresh = connectorTools(env)!.connector_execute_action;
     // The token probe on resume recognizes this call's reconnect and performs the post-sign-in check.
     let probes = 0;
@@ -1317,7 +1317,7 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     assert.equal(await card().request(), "user-approval");
     const deletion = { actionId: remove, input: { id: "1" } };
     model.asked = 1;
-    model.permanent = 0.31;
+    model.permanent = 0.51;
     assert.equal(await card(deletion).request(), "user-approval");
     model.permanent = 0.18;
     const recoverable = card(deletion);
@@ -1342,9 +1342,9 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     assert.equal(logs.at(-1)?.outcome, check ? "fallback_ask" : "fallback_auto");
     deadline.mock.restore();
     model.timeout = false;
-    model.outward = 0.31;
+    model.outward = 0.51;
     assert.equal(await card().request(), "user-approval");
-    model.outward = 0.3;
+    model.outward = 0.5;
     const before = states.length, logged = logs.length;
     for (const mode of ["ask", "auto", "off"] as const) {
       await set(send, mode);
@@ -1408,13 +1408,13 @@ for (const origin of ["chat", "web", "teams", "slack"] as const) test("Autonomou
     model.asked = 0.1;
     assert.equal(await write("send_message", { to: "a@example.test" }).request(), "user-approval");
     model.permanent = 1;
-    model.outward = 0.79;
+    model.outward = 0.49;
     for (const item of [card({ actionId: add, input: { rows: Array(10).fill(["item"]) } }),
       write("save_draft", { to: "a@other.test" }), write("create_issue", {}), write("update_record", {}), write("create_purchase_order", {})]) {
       assert.equal(await item.request(), "approved");
       assert.deepEqual(questions.at(-1), ["typesafe-ai/jev", { outward: connectorQuestions.outward }]);
     }
-    model.outward = 0.8;
+    model.outward = 0.5;
     assert.equal(await card(rows).request(), "user-approval");
     model.error = true;
     assert.equal(await card(rows).request(), "not-applicable");
